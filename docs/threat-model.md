@@ -127,9 +127,11 @@ A controller is a browser the person pairs with one device; it acts for the pers
 - **A stolen phone or browser key.** The controller's P-256 key is non-extractable and stays in the browser's IndexedDB, so a script cannot copy it out, but whoever uses that browser uses the key.
   Allow, Allow always and starting a session each need the person's passkey with user verification, every time; the device verifies its signature over the prompt's id and the decision before it acts ([ADR 0510](adr/0510-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
   The passkey registered at pairing is the one in that registration's authenticator data, kept only when the ceremony verified the person. A key the page names on its own is not stored.
+  Only the join whose code the person confirmed registers it, so a thief who holds the controller's key alone cannot enrol a passkey of their own before the confirmed page does.
   Revoking the controller on the device takes effect at once, and a controller unused for 30 days expires.
   What is left: until it is revoked, the thief sees the switched-on sessions in its scope and, with the `write` and `stop` permissions, sends messages and prompts and stops turns without a passkey.
   A prompt to a remote-ready session is the person's turn, so the agent may do whatever its client allows without asking ([ADR 0512](adr/0512-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+  The device trusts the confirmed page for that one registration: passkeys send `none` attestation, so it cannot tell a real ceremony from one a script on that page wrote with a key it holds.
   Give a controller only the permissions and workspaces it needs.
 - **A compromised relay or viewer origin.** The relay forwards frames sealed with AES-256-GCM under keys only the controller and the device derive, and keeps nothing ([ADR 0511](adr/0511-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)).
   The controller's page comes from the independent viewer's pinned releases, never from the relay, so a compromised relay cannot serve a script that uses the key.

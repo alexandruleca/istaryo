@@ -469,6 +469,26 @@ class RemoteHostTests(DataCase):
                 await Controller().pair(pairing['url'])
         self.run_host(scenario)
 
+    def test_only_the_join_whose_code_was_confirmed_registers_the_passkey(self):
+        """The person compared the code on the join that paired: that join alone
+        enrols the passkey. Whoever holds the controller key and opens a later
+        join, within the registration window or not, cannot enrol one of their
+        own and so cannot Allow (ADR 0510)."""
+        async def scenario():
+            browser, record = await self.pair()
+            await browser.close()
+            # The same key comes back on a new join, well inside PASSKEY_SECONDS.
+            await self.until(browser.connect, 'coming back as the controller')
+            self.refused(await browser.request('passkey', SoftwarePasskey().registration(browser.hash)),
+                         'only on the page whose code you confirmed')
+            self.assertIsNone(remote_controllers.secret(record['id'])['passkey_record'])
+            self.assertFalse((await browser.request('whoami'))['body']['passkey'])
+
+            # The join where the person confirmed the code still enrols it.
+            phone, other = await self.pair(name='Alex tablet', passkey=SoftwarePasskey())
+            self.assertIsNotNone(remote_controllers.secret(other['id'])['passkey_record'])
+        self.run_host(scenario)
+
     def test_a_hello_without_the_token_does_not_take_the_pairing(self):
         async def scenario():
             pairing = await asyncio.to_thread(remote_controllers.start_pairing, 'dashboard', relay=self.relay)

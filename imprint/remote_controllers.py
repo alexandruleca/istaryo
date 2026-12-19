@@ -11,8 +11,9 @@ only then is it a controller. A token that a browser took, or that
 expired, opens nothing.
 
 A controller keeps its public key, never a private one: its key stays in
-the browser. Within ``PASSKEY_SECONDS`` of pairing it registers the passkey
-that every Allow and Allow always needs. Revoke takes effect at once, since
+the browser. Within ``PASSKEY_SECONDS`` of pairing, and only on the join
+whose code the person confirmed, it registers the passkey that every Allow
+and Allow always needs. Revoke takes effect at once, since
 the remote host reads the controller again for each request, and a
 controller unused for ``EXPIRES_AFTER`` expires.
 

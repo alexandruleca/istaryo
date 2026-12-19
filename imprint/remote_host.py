@@ -138,6 +138,10 @@ class Join:
         self.opened = time.monotonic()
         self.ended = False
         self._proved = False   # a pairing join, once a sealed frame showed the browser holds the token
+        # The person compared this join's code on both screens. Only such a join
+        # registers the passkey: a later join opened with the controller key alone
+        # cannot enrol one of its own (ADR 0510).
+        self.confirmed_here = False
 
     # The relay passes our frames to the browser in order: one lock keeps the
     # cipher's counter and the socket in step.
@@ -244,7 +248,7 @@ class Join:
             if state['state'] == 'paired' and state['controller']:
                 controller = await asyncio.to_thread(remote_controllers.secret, state['controller'])
                 if controller is not None and controller['key'] == self.key:
-                    self.kind, self.record = 'controller', state['controller']
+                    self.kind, self.record, self.confirmed_here = 'controller', state['controller'], True
                     await self._send_sealed({'push': 'paired', 'controller': _public(controller)})
                     return
             if state['state'] == 'waiting':
@@ -299,6 +303,9 @@ class Join:
             return _public(await self._controller(None))
         if op == 'passkey':
             controller = await self._controller(None)
+            if not self.confirmed_here:
+                raise Refused('A passkey is registered only on the page whose code you confirmed: '
+                              'pair this browser again')
             origin = controller['origin']
             passkey = remote_crypto.registered_passkey(body, controller_hash=controller['key_hash'],
                                                        rp_id=origin.split('://', 1)[1].split(':')[0], origin=origin)

@@ -43,6 +43,8 @@ The person decided on 2026-12-19:
    The person compares the codes, confirms on the device and names the controller.
 4. The phone registers a passkey (WebAuthn with user verification: a fingerprint, a face or the phone's PIN) for approvals.
    The device keeps the public key from that registration's authenticator data, and only when the ceremony verified the person.
+   It takes the registration only on the join whose code the person confirmed: a later join opened with the controller's key alone cannot enrol a passkey.
+   On that join the device trusts the browser for its one registration, since passkeys send `none` attestation and the device cannot tell a real ceremony from one a script wrote.
 5. Optionally, the person adds the page to the home screen and allows notifications.
 
 After the confirmation the token opens nothing; access lives in the phone's key.
@@ -114,7 +116,9 @@ A-h26zc weighed these across its versions; the first three were the person's dec
 - On iOS, notifications reach only a page added to the home screen.
 - The scanning browser reaches the device on the relay by the hash of the QR's token, which the device announces until a browser takes it.
   The code is derived with the join's keys from an ECDH exchange that the token joins, so a relay that knows only the hash cannot sit between the two ([sync](../sync.md#remote-control-channel)).
-- The passkey is registered once, within 10 minutes of the confirmation, and never replaced: whoever holds a controller's key alone cannot swap in a passkey of their own, and a lost passkey means pairing again.
+- The passkey is registered once, on the join whose code the person confirmed and within 10 minutes of it, and never replaced: whoever holds a controller's key alone cannot swap in a passkey of their own, and a lost passkey means pairing again.
+- The device cannot verify that registration was a real ceremony: with `none` attestation, a script on the confirmed page could write one with a key it holds.
+  It trusts the page it paired for that one registration, as it trusts the viewer's code ([threat model](../threat-model.md#remote-control)).
 
 ## Invalidation conditions
 
