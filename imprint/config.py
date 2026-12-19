@@ -67,16 +67,22 @@ if QUERY_INSTRUCTION == "auto":
     QUERY_INSTRUCTION = _profiles.QUERY_INSTRUCTION if MODEL_FAMILY == "qwen3" else ""
 
 
+_GGUF = (2, _profiles.EMBEDDING_REPO, _profiles.EMBEDDING_REVISION, _profiles.EMBEDDING_FILE)
+# The shipped MLX checkpoint as releases before the end-token fix ran it:
+# they read each vector at <|im_end|>, not at the <|endoftext|> the model was
+# trained on, and those vectors had a mean cosine of 0.48 to the GGUF's. Read
+# at <|endoftext|>, its vectors are the GGUF's (0.9991, mlx_runtime.end_token),
+# so it now has the GGUF's identity, and this one names only the retired vectors.
+_MLX = (3, *mlx_runtime.EMBEDDING, "")
+
+
 def shipped_embedding() -> bool:
-    """Whether search embeds with the shipped model as shipped: the vectors
-    Imprint's similarity cut-off was measured on (ADR 0364)."""
-    return (MODEL_NAME == _profiles.EMBEDDING_REPO and MODEL_FILE == _profiles.EMBEDDING_FILE
+    """Whether search embeds with the shipped checkpoint as shipped, on
+    llama.cpp or MLX: the vectors Imprint's similarity cut-off was measured
+    on (ADR 0364, ADR 0509). The retired MLX vectors are not among them."""
+    return (_embedding_checkpoint() == _GGUF
             and EMBEDDING_DIM == _profiles.EMBEDDING_DIM and POOLING in ("auto", "last")
             and QUERY_INSTRUCTION == _profiles.QUERY_INSTRUCTION)
-
-
-_GGUF = (2, _profiles.EMBEDDING_REPO, _profiles.EMBEDDING_REVISION, _profiles.EMBEDDING_FILE)
-_MLX = (3, *mlx_runtime.EMBEDDING, "")
 
 
 def _embedding_identity(encoder: int, repo: str, revision: str, file: str) -> str:
@@ -87,25 +93,31 @@ def _embedding_identity(encoder: int, repo: str, revision: str, file: str) -> st
 
 
 def _embedding_checkpoint() -> tuple[int, str, str, str]:
-    return (3 if mlx_runtime.enabled() else 2, MODEL_NAME, MODEL_REVISION, MODEL_FILE)
+    if not mlx_runtime.enabled():
+        return (2, MODEL_NAME, MODEL_REVISION, MODEL_FILE)
+    if (MODEL_NAME, MODEL_REVISION, MODEL_FILE) == _MLX[1:]:
+        return _GGUF
+    # A custom MLX checkpoint, read at its end token since that fix (encoder 4):
+    # a collection it filled before is refused rather than mixed.
+    return (4, MODEL_NAME, MODEL_REVISION, MODEL_FILE)
 
 
-def embedding_identity(*, legacy_mlx: bool = False) -> str:
+def embedding_identity() -> str:
     """Fingerprint vector semantics, including templates and truncation policy."""
-    checkpoint = _GGUF if legacy_mlx else _embedding_checkpoint()
-    return _embedding_identity(*checkpoint)
+    return _embedding_identity(*_embedding_checkpoint())
+
+
+def retired_mlx_identity() -> str:
+    """The retired MLX vectors' identity with this device's encoding settings."""
+    return _embedding_identity(*_MLX)
 
 
 def sibling_identity() -> str | None:
-    """The other shipped Qwen checkpoint with this device's encoding settings."""
+    """The identity of vectors the shipped profile keeps provisionally until
+    upkeep re-embeds them: the retired MLX vectors of a Mac not updated yet."""
     if POOLING not in ("auto", "last"):  # MLX supports only last-token pooling.
         return None
-    checkpoint = _embedding_checkpoint()
-    if checkpoint == _GGUF:
-        return _embedding_identity(*_MLX)
-    if checkpoint == _MLX:
-        return embedding_identity(legacy_mlx=True)
-    return None
+    return retired_mlx_identity() if _embedding_checkpoint() == _GGUF else None
 
 # ── Qdrant ──────────────────────────────────────────────────────
 QDRANT_COLLECTION = _get("collection")

@@ -1,5 +1,9 @@
 import json
+import os
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -81,7 +85,10 @@ class RelevanceGateTests(unittest.TestCase):
     def setUp(self):
         from imprint import config, model_profiles
 
+        # The shipped GGUF checkpoint on every host; the MLX one is checked from a fresh import below.
+        self.enterContext(patch('imprint.mlx_runtime.enabled', return_value=False))
         self.enterContext(patch.multiple(config, MODEL_NAME=model_profiles.EMBEDDING_REPO,
+                                        MODEL_REVISION=model_profiles.EMBEDDING_REVISION,
                                         MODEL_FILE=model_profiles.EMBEDDING_FILE))
 
     rows = [{'id': 'similar', 'content': 'Retry the reconnect with backoff.', 'similarity': .62, 'lexical_score': 0},
@@ -93,6 +100,43 @@ class RelevanceGateTests(unittest.TestCase):
         self.assertEqual([r['id'] for r in self.rows if relevant(r, .475, 2.0)], ['similar', 'exact'])
         self.assertEqual([r['id'] for r in self.rows if relevant(r, .2, 0.0)], ['similar', 'weak', 'exact'])
         self.assertFalse(relevant({'similarity': .1, 'lexical_score': 0}, .2, 0.0))  # 0 keeps overlap, not nothing
+
+    def test_a_provisional_vector_is_held_to_the_unmeasured_rule(self):
+        # A converted Mac searches its retired MLX vectors with fixed MLX queries until upkeep
+        # re-embeds them; on that mixed scale the measured cut hid 3 of 21 test answers (ADR 0509).
+        from imprint.retrieval import relevant
+        weak = {'similarity': .3, 'lexical_score': .4}
+        self.assertFalse(relevant(weak, .475, 2.0))
+        self.assertTrue(relevant(dict(weak, vector_provisional=True), .475, 2.0))
+        self.assertFalse(relevant({'similarity': .1, 'lexical_score': 0, 'vector_provisional': True}, .475, 2.0))
+        self.assertFalse(relevant(dict(weak, vector_provisional=False), .475, 2.0))
+        # A rule looser than the unmeasured one stays as asked.
+        self.assertTrue(relevant({'similarity': .15, 'lexical_score': 0, 'vector_provisional': True}, .1, 0.0))
+
+    def test_search_rows_carry_the_provisional_marker_to_the_rule(self):
+        import tempfile as tmp
+        from pathlib import Path
+        from qdrant_client import QdrantClient, models
+        from imprint import config, vectorstore as vs
+        client = QdrantClient(':memory:')
+        self.addCleanup(client.close)
+        with tmp.TemporaryDirectory() as data:
+            for item in [patch.object(config, 'get_data_dir', return_value=Path(data)),
+                         patch.object(vs, '_get_client', return_value=client), patch.object(vs, '_wal_log'),
+                         patch.object(config, 'EMBEDDING_DIM', 3), patch.object(client, 'create_payload_index'),
+                         patch('imprint.embeddings.embed_query', return_value=[.3, (1 - .09) ** .5, 0.])]:
+                self.enterContext(item)
+            vs._collections_ready.clear()
+            self.addCleanup(vs._collections_ready.clear)
+            _, coll = vs._ensure_collection('default')
+            client.upsert(coll, [models.PointStruct(id=i + 1, vector={config.QDRANT_VECTOR_NAME: [1., 0., 0.]}, payload={
+                '_mid': f'{i + 1:016x}', 'content': f'notes {i}', 'project': 'p', 'source': f's{i}.md', 'type': 'decision',
+                'tags': {}, **marker}) for i, marker in enumerate([{}, {'vector_provisional': True}])])
+            rows = vs.search('capital of australia', workspace='default')
+        self.assertEqual(sorted(row['similarity'] for row in rows), [.3, .3])
+        text = compact_search(rows, 'capital of australia', 'default', 0, 5, 4000, .475, 2.0)
+        self.assertIn(f'id:{2:016x}', text)
+        self.assertNotIn(f'id:{1:016x}', text)
 
     def test_compact_search_skips_what_the_rule_drops_and_pages_past_it(self):
         text = compact_search(self.rows, 'reconnect', 'team', 0, 3, 4000, .475, 2.0)
@@ -142,10 +186,43 @@ class RelevanceGateTests(unittest.TestCase):
         self.assertEqual(read_api.relevance_cut_off(), (.475, 2.0))
         with patch.object(config, 'EMBEDDING_DIM', 3):
             self.assertEqual(read_api.relevance_cut_off(), (.2, 0.0))
-        for key, value in [('MODEL_NAME', 'someone/other-embedding'), ('MODEL_FILE', 'other.gguf'), ('EMBEDDING_DIM', 512),
+        for key, value in [('MODEL_NAME', 'someone/other-embedding'), ('MODEL_REVISION', 'main'),
+                           ('MODEL_FILE', 'other.gguf'), ('EMBEDDING_DIM', 512),
                            ('POOLING', 'mean'), ('QUERY_INSTRUCTION', 'another task')]:
             with patch.object(config, key, value):
                 self.assertFalse(config.shipped_embedding(), key)
+        # MLX vectors read at <|im_end|> lay on another scale, where the cut-off hid nothing (ADR 0509).
+        with patch.object(config, '_embedding_checkpoint', return_value=config._MLX):
+            self.assertFalse(config.shipped_embedding())
+
+    def test_apple_silicon_gets_the_measured_cut_off_for_the_shipped_mlx_checkpoint(self):
+        # Import config from scratch with MLX on, so its platform switch to the MLX checkpoint runs (T-nd7ys).
+        script = """
+import json, sys
+from unittest.mock import patch
+with patch('imprint.mlx_runtime.enabled', return_value=sys.argv[1] == 'mlx'):
+    from imprint import config, mlx_runtime, read_api
+    print(json.dumps([config.MODEL_NAME, config.MODEL_REVISION, config.shipped_embedding(),
+                      read_api.relevance_cut_off(), list(mlx_runtime.EMBEDDING)]))
+"""
+        with tempfile.TemporaryDirectory() as data:
+            env = {k: v for k, v in os.environ.items() if not k.startswith('IMPRINT_')}
+            env['IMPRINT_DATA_DIR'] = data
+
+            def imported(runtime, **settings):
+                return json.loads(subprocess.check_output(
+                    [sys.executable, '-c', script, runtime], env={**env, **settings}))
+
+            name, revision, shipped, cut_off, checkpoint = imported('mlx')
+            self.assertEqual([name, revision], checkpoint)
+            self.assertTrue(shipped)
+            self.assertEqual(cut_off, [.475, 2.0])
+            self.assertEqual(imported('gguf')[2:4], [True, [.475, 2.0]])
+            for settings in [{'IMPRINT_MODEL_NAME': 'mlx-community/other-embedding'},
+                             {'IMPRINT_MODEL_NAME': checkpoint[0], 'IMPRINT_MODEL_REVISION': 'main'},
+                             {'IMPRINT_EMBEDDING_DIM': '512'}, {'IMPRINT_QUERY_INSTRUCTION': 'Find this'}]:
+                with self.subTest(**settings):
+                    self.assertEqual(imported('mlx', **settings)[2:4], [False, [.2, 0.0]])
 
 
 class CompactEvidenceTests(unittest.TestCase):

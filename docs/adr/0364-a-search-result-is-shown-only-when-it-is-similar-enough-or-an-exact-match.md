@@ -3,8 +3,9 @@ title: ADR 0364 — A search result is shown only when it is similar enough or a
 description: Search, full mode and recall show a ranked result when its similarity is at least 0.475 or its lexical score at least 2, a cut-off measured on the shipped embedding model; any other model keeps 0.2 or any shared word.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-05
+- Amended by: [ADR 0509](0509-the-measured-relevance-cut-off-holds-for-the-shipped-checkpoint-on-mlx-too.md) — which vectors the cut-off holds for
 - Related: [ADR 0021](0021-budgeted-mcp-evidence-and-selective-expansion.md), [ADR 0058](0058-recall-batched-reads-with-optional-local-planning.md), [ADR 0086](0086-embeddings-run-on-llama-cpp-without-cuda.md), [ADR 0363](0363-shared-words-alone-give-no-lexical-rank.md), [docs/mcp.md](../mcp.md)
 
 ## Context

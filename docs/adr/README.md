@@ -63,7 +63,8 @@ The records in force, by area. An amended record is listed with the records that
 - [ADR 0172](0172-exact-matches-survive-a-large-corpus.md) **Exact matches survive a large corpus.** The lexical channel reads the points holding every query term, then each term's points from the rarest up; a query of several terms found verbatim ranks as a third list in the fusion.
 - [ADR 0356](0356-hybrid-search-ranks-the-lexical-channel-alone-when-the-query-cannot-be-embedded.md) **Hybrid search ranks the lexical channel alone when the query cannot be embedded.** When `embed_query` fails, hybrid search returns exact-term matches with a one-line, redacted "Semantic channel unavailable" note; semantic search still fails.
 - [ADR 0363](0363-shared-words-alone-give-no-lexical-rank.md) **Shared words alone give no lexical rank.** Hybrid search ranks a candidate lexically only above lexical score 2, which an identifier term or the whole query found verbatim reaches and plain shared words do not.
-- [ADR 0364](0364-a-search-result-is-shown-only-when-it-is-similar-enough-or-an-exact-match.md) **A search result is shown only when it is similar enough or an exact match.** Search, full mode and recall show a ranked result when its similarity is at least 0.475 or its lexical score at least 2 on the shipped embedding model; otherwise the page says no relevant matches.
+- [ADR 0364](0364-a-search-result-is-shown-only-when-it-is-similar-enough-or-an-exact-match.md) **A search result is shown only when it is similar enough or an exact match.** Search, full mode and recall show a ranked result when its similarity is at least 0.475 or its lexical score at least 2 on the shipped embedding model; otherwise the page says no relevant matches. Amended by [ADR 0509](0509-the-measured-relevance-cut-off-holds-for-the-shipped-checkpoint-on-mlx-too.md) (the cut-off holds for the shipped checkpoint on MLX too).
+- [ADR 0509](0509-the-measured-relevance-cut-off-holds-for-the-shipped-checkpoint-on-mlx-too.md) **The measured relevance cut-off holds for the shipped checkpoint on MLX too.** A Mac embedding with the shipped Qwen3-Embedding-0.6B checkpoint on MLX, read at its own end token, gets ADR 0364's cut-off: on ADR 0364's evaluation its vectors match the GGUF's. A row whose vector is still provisional keeps the earlier rule. Amends ADR 0364.
 - [ADR 0392](0392-search-pages-give-every-result-its-own-block-again.md) **Search pages give every result its own block again.** Compact search and recall show each relevant result in a block of its own, with no folding and no per-source limit: folding changed 4% of default pages on learned conversations and 6% on docs, and one block per source hid the answer's words on 4 of 59 questions.
 
 ### Workspaces, ingestion and learning
@@ -947,7 +948,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0361](0361-checkpoints-identify-missing-commits.md) | 2026-12-05 | Accepted | Checkpoints identify missing commits |
 | [0362](0362-a-search-page-shows-each-stretch-of-text-once.md) | 2026-12-05 | Superseded by [ADR 0392](0392-search-pages-give-every-result-its-own-block-again.md) | A search page shows each stretch of text once |
 | [0363](0363-shared-words-alone-give-no-lexical-rank.md) | 2026-12-05 | Accepted | Shared words alone give no lexical rank |
-| [0364](0364-a-search-result-is-shown-only-when-it-is-similar-enough-or-an-exact-match.md) | 2026-12-05 | Accepted | A search result is shown only when it is similar enough or an exact match |
+| [0364](0364-a-search-result-is-shown-only-when-it-is-similar-enough-or-an-exact-match.md) | 2026-12-05 | Amended by [ADR 0509](0509-the-measured-relevance-cut-off-holds-for-the-shipped-checkpoint-on-mlx-too.md) | A search result is shown only when it is similar enough or an exact match |
 | [0365](0365-a-device-that-only-receives-keeps-refusing-what-it-deleted-and-its-sender-stops-offering-it.md) | 2026-12-05 | Amended by [ADR 0385](0385-a-refused-recording-lasts-while-its-pairing-does-and-a-removed-pairings-refusals-are-swept.md) | A device that only receives keeps refusing what it deleted, and its sender stops offering it |
 | [0366](0366-every-one-time-sync-waits-for-the-serving-sides-approval.md) | 2026-12-05 | Accepted | Every one-time sync waits for the serving side's approval |
 | [0367](0367-the-dashboard-api-refuses-other-sites-requests-and-acts-on-no-get.md) | 2026-12-05 | Accepted | The dashboard API refuses other sites' requests and acts on no GET |
@@ -1092,6 +1093,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0506](0506-public-links-open-in-an-independent-viewer.md) | 2026-12-19 | Accepted | Public links open in an independent viewer |
 | [0507](0507-relay-peers-require-mutual-tls.md) | 2026-12-19 | Accepted | Relay peers require mutual TLS |
 | [0508](0508-a-claim-made-in-a-terminal-goes-over-the-dashboard-servers-live-link.md) | 2026-12-19 | Accepted | A claim made in a terminal goes over the dashboard server's live link |
+| [0509](0509-the-measured-relevance-cut-off-holds-for-the-shipped-checkpoint-on-mlx-too.md) | 2026-12-19 | Accepted | The measured relevance cut-off holds for the shipped checkpoint on MLX too |
 
 ## How to write and maintain ADRs
 
