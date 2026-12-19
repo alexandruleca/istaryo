@@ -1468,7 +1468,7 @@ export type ConversationPart = {
   remote_actions?: ConversationEntry[];
 };
 
-function remoteAgentAction<T>(fingerprint: string, agent: string, action: "answer" | "message" | "stop", body: object) {
+function remoteAgentAction<T>(fingerprint: string, agent: string, action: "answer" | "message" | "stop" | "prompt" | "cancel", body: object) {
   return fetchAPI<T>(`/api/agents/remote/${encodeURIComponent(fingerprint)}/${encodeURIComponent(agent)}/actions/${action}`, {
     method: "POST", body: JSON.stringify(body),
   });
@@ -1476,6 +1476,16 @@ function remoteAgentAction<T>(fingerprint: string, agent: string, action: "answe
 
 export function stopRemoteAgent(fingerprint: string, agent: string, run: string) {
   return remoteAgentAction<{ stopped: boolean }>(fingerprint, agent, "stop", { run });
+}
+/** A prompt to a linked device's hosted session (ADR 0513): `sent` when it started a turn, `waiting` for the one that runs. */
+export type HostedPrompt = { id: string; text: string; sent_at: number; state: "sent" | "waiting" };
+/** The person's next turn in a session a linked device hosts; it names this device in the conversation. */
+export function promptRemoteAgent(fingerprint: string, agent: string, text: string) {
+  return remoteAgentAction<{ prompt: HostedPrompt }>(fingerprint, agent, "prompt", { text });
+}
+/** Stop the running turn of a session a linked device hosts, as Stop and send now does; `cancelled` is false when none ran. */
+export function cancelRemoteTurn(fingerprint: string, agent: string) {
+  return remoteAgentAction<{ cancelled: boolean }>(fingerprint, agent, "cancel", {});
 }
 /** A running session's conversation: its end, an earlier part (`before`), or what was written since `after`. */
 export function getConversation(sessionId: string, at: { after?: number; before?: number } = {}) {
