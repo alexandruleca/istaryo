@@ -130,6 +130,8 @@ jobs:
       ANDROID_KEYSTORE_PASSWORD: ${{ inputs.publish && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
       ANDROID_KEY_ALIAS: ${{ inputs.publish && secrets.ANDROID_KEY_ALIAS || '' }}
       ANDROID_KEY_PASSWORD: ${{ inputs.publish && secrets.ANDROID_KEY_PASSWORD || '' }}
+      # FCM's client values, in every build: not a signing secret (ADR 0518).
+      ANDROID_FIREBASE_CONFIG: ${{ secrets.ANDROID_FIREBASE_CONFIG }}
 
   dashboard:
     needs: branch-policy
