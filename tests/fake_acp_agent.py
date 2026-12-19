@@ -9,6 +9,8 @@ What a prompt does depends on its text:
   question, shaped as Cursor 2026.11.22's ``ask-question-handler.ts`` sends
   it (no session id), and says what came back;
 - ``wait`` streams a little and waits for ``session/cancel``;
+- ``stubborn`` asks permission, asks again whatever the answer, and ends
+  cancelled once the second is answered cancelled;
 - ``plan`` sends ``cursor/create_plan``, which Imprint does not implement, a
   ``cursor/ask_question`` with no question, and a fire-and-forget
   ``cursor/update_todos``;
@@ -147,6 +149,16 @@ def prompt(request_id, params):
     elif text.startswith('switch: '):
         update(session, {'sessionUpdate': 'current_mode_update', 'currentModeId': text[8:]})
         cancelled.wait(60)
+    elif text == 'stubborn':
+        options = [{'optionId': 'allow-once', 'name': 'Allow once', 'kind': 'allow_once'}]
+        for n in (1, 2):
+            answer = ask('session/request_permission', {
+                'sessionId': session, 'options': options,
+                'toolCall': {'toolCallId': f'stubborn-{n}', 'title': f'Step {n}', 'kind': 'execute', 'status': 'pending'}})
+        outcome = (answer.get('result') or {}).get('outcome') or {}
+        send({'jsonrpc': '2.0', 'id': request_id,
+              'result': {'stopReason': 'cancelled' if outcome.get('outcome') == 'cancelled' else 'end_turn'}})
+        return
     elif text == 'wait':
         update(session, {'sessionUpdate': 'agent_message_chunk', 'content': {'type': 'text', 'text': 'Working on it'}})
         cancelled.wait(60)

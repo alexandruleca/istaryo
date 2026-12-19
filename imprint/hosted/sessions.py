@@ -369,11 +369,14 @@ class Session:
     def cancel(self, *, remote_device: str | None = None) -> bool:
         """Stop the running turn, as Stop and send now does; False when none
         runs. One stopped from elsewhere says from where (ADR 0513), once
-        however often it is asked before the turn ends."""
+        however often it is asked before the turn ends. Asked again while the
+        agent is still stopping, it answers what the agent asked since as
+        cancelled, without telling the agent or noting it again."""
         with self._lock:
             if not self.turn:
                 return False
             if self.stopping_turn:
+                self._unanswered(f'you stopped the turn from {remote_device}' if remote_device else 'you stopped the turn')
                 return True
             if remote_device:
                 self.record.notice(f'You stopped the turn from {remote_device}')

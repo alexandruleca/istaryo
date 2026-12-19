@@ -364,6 +364,21 @@ class PermissionTests(PromptCase):
         self.assertEqual(str(raised.exception), pp.CLOSED)
 
 
+    def test_stopping_again_answers_what_the_agent_asked_while_it_was_stopping(self):
+        """An agent that asks once more after session/cancel: the next Stop
+        answers that request too, without telling the agent again."""
+        session = self.start('stubborn')
+        first = self.waiting(session)
+        self.assertTrue(session.cancel(remote_device='bedrock'))
+        wait_until(lambda: [p for p in session.view()['prompts'] if p['id'] != first['id']], what='the second request')
+        self.assertTrue(session.turn)
+        self.assertTrue(session.cancel(remote_device='bedrock'))
+        self.wait_state(session, 'waiting')
+        self.assertEqual(self.answers_sent(), [{'outcome': 'cancelled'}] * 2)
+        self.assertEqual(sum(m.get('method') == 'session/cancel' for m in self.received()), 1)
+        texts = [e['text'] for e in self.entries(session) if 'bedrock' in (e.get('text') or '')]
+        self.assertEqual(texts, ['You stopped the turn from bedrock'] + ['Not answered: you stopped the turn from bedrock'] * 2)
+
     def test_a_turn_stopped_from_elsewhere_says_from_where_once_and_answers_its_request_cancelled(self):
         """A paired device's or a controller's cancel (ADR 0513)."""
         session = self.start('run: echo again')
