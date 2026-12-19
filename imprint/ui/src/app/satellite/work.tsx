@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TASK_STATUSES, type BoardTask, type LiveAgent, type LiveDevice, type NeedsYouRow, type TaskQuestion } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -47,8 +47,8 @@ function Detail({ id, close }: { id: string; close: () => void }) {
   </>;
 }
 
-export function Board() {
-  const [open, setOpen] = useState("");
+export function Board({ task }: { task?: string }) {
+  const [open, setOpen] = useState(task ?? "");
   const [query, setQuery] = useState("");
   const { data, notice, reload } = useLocal<BoardTask[]>("board", {}, "sync");
   const close = () => { setOpen(""); reload(); };
@@ -89,9 +89,11 @@ async function confirmed(device: Peer, agent: LiveAgent, op: string, body: objec
   return result;
 }
 
-function Agent({ peer, agent, refresh }: { peer: Peer; agent: LiveAgent; refresh: () => void }) {
+function Agent({ peer, agent, refresh, focused }: { peer: Peer; agent: LiveAgent; refresh: () => void; focused?: boolean }) {
   const allowed = peer.answer_workspaces?.includes(agent.workspace ?? "");
-  return <article className={panel}>
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => { if (focused) card.current?.scrollIntoView({ block: "center" }); }, [focused]);
+  return <article ref={card} data-focused={focused || undefined} className={panel + (focused ? " ring-2 ring-primary" : "")}>
     <p className={hint}>{peer.name} · {agent.project} · {statusLabel(agent.state)}</p>
     <h2 className="font-semibold">{agent.name || agent.client}</h2>
     <p>{agent.task?.title || agent.question || agent.activity?.label}</p>
@@ -109,24 +111,30 @@ function Agent({ peer, agent, refresh }: { peer: Peer; agent: LiveAgent; refresh
   </article>;
 }
 
-export function Live({ waiting = false }: { waiting?: boolean }) {
+/** `prompt`: the one a notification named, shown first when its laptop reports it. */
+export function Live({ waiting = false, prompt }: { waiting?: boolean; prompt?: string }) {
   const { data, notice, reload } = useLocal<Peer[]>("live", {}, 2500);
+  const asks = (agent: LiveAgent) => !!prompt && !!agent.prompts?.some(p => p.id === prompt && !p.answered);
   const agents = data?.flatMap(peer => peer.online ? (peer.report?.agents || []).filter(agent =>
     !waiting || agent.prompts?.some(p => !p.answered)).map(agent =>
-    <Agent key={peer.fingerprint + agent.id} agent={agent} peer={peer} refresh={reload} />) : []);
+    <Agent key={peer.fingerprint + agent.id} agent={agent} peer={peer} refresh={reload} focused={asks(agent)} />) : []);
+  const found = data?.some(peer => peer.online && (peer.report?.agents || []).some(asks));
   return <>
+    {prompt && !found && <p role="status" className={hint}>
+      Looking for the agent that asked. It shows here while your laptop is reachable and its question still waits.
+    </p>}
     {notice}
     {!waiting && agents?.length === 0 && <p>{data?.some(p => p.online) ? "No agents reporting yet." : "Open Istaryo on a paired laptop to see its agents."}</p>}
     {agents}
   </>;
 }
 
-export function Needs() {
+export function Needs({ prompt }: { prompt?: string }) {
   const [open, setOpen] = useState("");
   const { data, notice, reload } = useLocal<NeedsYouRow[]>("needs", {}, "sync");
   if (open) return <Detail id={open} close={() => { setOpen(""); reload(); }} />;
   return <>
-    <Live waiting />
+    <Live waiting prompt={prompt} />
     {notice}
     {data?.length === 0 && <p>No Board requests waiting.</p>}
     {data?.map(row => <article key={row.id} className={panel}>

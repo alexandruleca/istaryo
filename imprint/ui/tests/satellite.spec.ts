@@ -2,14 +2,16 @@ import { expect, test, type Page } from '@playwright/test';
 
 test.use({ viewport: { width: 360, height: 740 } });
 
-async function phone(page: Page, grant = true) {
+async function phone(page: Page, grant = true, opened = '') {
   const calls: string[] = [];
   const writes: unknown[] = [];
   const prompt = { id: 'perm', kind: 'permission', tool: 'Bash', preview: 'printf hello', questions: [], suggestions: [] };
   const agent = { id: 'a', workspace: 'team', state: 'needs_answer', name: 'Field agent', prompts: [prompt], dispatched: { run: 'r' } };
   const data: Record<string, unknown> = {
-    status: { pairs: [{ name: 'Laptop', workspace: 'team' }], pairing: {} },
+    status: { pairs: [{ name: 'Laptop', workspace: 'team' }], pairing: {}, push: 'ntfy.example.org', channel: 'stable' },
     board: [{ id: 'T-test', project: 'field', status: 'backlog', title: 'Plans' }],
+    task: { id: 'T-test', project: 'field', status: 'review', priority: 'P2', title: 'Plans', description: 'Check the plans',
+      acceptance: [], comments: [] },
     needs: [], notes: { notes: [], total: 0 },
     live: [{ name: 'Laptop', fingerprint: 'fp', online: true, answer_workspaces: grant ? ['team'] : [], report: { agents: [agent] } }],
     artifacts: [{ id: 'paper', title: 'Brief', kind: 'page' }],
@@ -24,8 +26,8 @@ async function phone(page: Page, grant = true) {
     if (path.includes('/change/')) writes.push([path.split('/').pop(), req.postDataJSON()]);
     await route.fulfill({ json: data[path.split('/').pop()!] ?? {} });
   });
-  await page.goto('/satellite/#dashboard=unlock');
-  await expect(page.getByRole('heading', { name: 'Board' })).toBeVisible();
+  await page.goto('/satellite/#dashboard=unlock' + opened);
+  await expect(page.getByRole('heading', { name: opened.startsWith('&open=agent:') ? 'Needs you' : 'Board' })).toBeVisible();
   expect(page.url()).not.toContain('unlock');
   return { calls, writes };
 }
@@ -89,4 +91,50 @@ test('the laptop can withhold the grant while continuing to show its agents', as
   await expect(page.getByRole('button', { name: 'Allow', exact: true })).toBeDisabled();
   await expect(page.getByText('Send message')).toHaveCount(0);
   await expect(page.getByText('Stop run')).toHaveCount(0);
+});
+
+test('a notification opens the prompt it names, or its Task, after unlock and while open', async ({ page }) => {
+  await phone(page, true, '&open=agent:perm');
+  await expect(page.locator('article[data-focused]')).toContainText('Field agent');
+  expect(page.url()).not.toContain('open=');
+  // The Android host sets the fragment again when another notification is tapped.
+  await page.evaluate(() => { window.location.hash = 'open=task:T-test'; });
+  await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
+  await expect(page.getByText('Check the plans')).toBeVisible();
+  await page.getByRole('button', { name: 'Needs you' }).click();
+  await expect(page.locator('article[data-focused]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Board' }).click();
+  await expect(page.getByText('New Task')).toBeVisible();
+});
+
+test('Devices names the push service and offers updates only through the Android host', async ({ page }) => {
+  const { writes } = await phone(page);
+  const asked: string[] = [];
+  page.on('dialog', async dialog => {
+    expect(dialog.message()).toBe('update');
+    asked.push(dialog.defaultValue());
+    const ready = asked.includes('check') ? '0.82.0' : null;
+    await dialog.accept(JSON.stringify({ version: '0.81.0', status: ready ? 'Istaryo 0.82.0 is ready to install' : 'Up to date', checked: 0, ready }));
+  });
+  await page.getByText('More', { exact: true }).click();
+  await page.getByText('Devices').click();
+  await expect(page.getByText('Through ntfy.example.org, end-to-end encrypted.')).toBeVisible();
+  await expect(page.getByText('istaryo config set sync.push_hosts push.quentistaryo.com,ntfy.example.org')).toBeVisible();
+  await expect(page.getByText('Istaryo 0.81.0')).toBeVisible();
+  await page.getByLabel('Update channel').selectOption('dev');
+  await page.getByText('Check for updates').click();
+  await page.getByText('Install 0.82.0').click();
+  expect(asked.slice(0, 1)).toEqual(['status']);
+  expect(asked).toContain('check');
+  expect(asked).toContain('install');
+  expect(writes).toEqual([['update-channel', { channel: 'dev' }]]);
+});
+
+test('without the Android host the Devices page leaves updates out', async ({ page }) => {
+  await phone(page);
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.getByText('More', { exact: true }).click();
+  await page.getByText('Devices').click();
+  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Updates' })).toHaveCount(0);
 });

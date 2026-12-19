@@ -9,10 +9,11 @@ import { Toaster } from "@/components/ui/sonner";
 import { Board, Live, Needs } from "./work";
 import { Artifacts, Core, Notes, Skills } from "./library";
 import { change, hint, LastExchange, panel, Row, Save, useLocal } from "./local";
+import { Notifications, Updates, useOpened } from "./device";
 
 type Pair = { name: string; workspace: string; last: number | null; error: string; active: boolean };
 type Pairing = { stage?: string; session?: string; name?: string; fingerprint?: string; error?: string };
-type Status = { pairs: Pair[]; pairing: Pairing };
+type Status = { pairs: Pair[]; pairing: Pairing; push?: string | null; channel?: string };
 
 function Connect({ pairs, refresh }: { pairs: Pair[]; refresh: () => void }) {
   return <>
@@ -58,10 +59,13 @@ const library = ["Artifacts", "Core memories", "Skills and personas", "Devices"]
 type Page = typeof tabs[number][0] | typeof library[number];
 
 export default function Satellite() {
-  const [selected, select] = useState<Page>();
+  const [selected, setSelected] = useState<Page>();
+  // A notification opens its page until another page is chosen.
+  const [opened, setOpened] = useOpened();
+  const select = (name: Page) => { setOpened(undefined); setSelected(name); };
   const { data, notice, reload } = useLocal<Status>("status", {}, 2000);
   const pairs = data?.pairs || [];
-  const page = selected || (pairs.length ? "Board" : "Devices");
+  const page = opened ? (opened.kind === "agent" ? "Needs you" : "Board") : selected || (pairs.length ? "Board" : "Devices");
   const spinning = pairs.some(p => p.active);
   const status = !pairs.length ? "Pair a device" : spinning ? "Syncing" :
     pairs.some(p => p.error) ? "Check sync" : pairs[0].name;
@@ -81,10 +85,14 @@ export default function Satellite() {
         <h1 className="mb-1 text-2xl font-semibold tracking-tight">{page}</h1>
         {notice}
         {data && <PairProgress pairing={data.pairing} refresh={reload} />}
-        {page === "Devices" && data && <Connect pairs={pairs} refresh={reload} />}
+        {page === "Devices" && data && <>
+          <Connect pairs={pairs} refresh={reload} />
+          <Notifications host={data.push} />
+          <Updates channel={data.channel} refresh={reload} />
+        </>}
         <LastExchange.Provider value={pairs.map(pair => pair.last).join(",")}>
-          {page === "Board" && <Board />}
-          {page === "Needs you" && <Needs />}
+          {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} />}
+          {page === "Needs you" && <Needs key={opened?.at} prompt={opened?.kind === "agent" ? opened.id : undefined} />}
           {page === "Live" && <Live />}
           {page === "Notes" && <Notes />}
           {page === "More" && library.map(name => <Row key={name} title={name} open={() => select(name)} />)}

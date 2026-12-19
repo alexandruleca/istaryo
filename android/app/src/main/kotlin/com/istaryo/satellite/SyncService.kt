@@ -10,6 +10,7 @@ import android.content.res.AssetManager
 import android.util.Log
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -40,6 +41,7 @@ internal object Satellite {
         if (!Python.isStarted()) Python.start(AndroidPlatform(context.applicationContext))
         val bridge = Python.getInstance().getModule("istaryo_satellite")
         bridge.callAttr("setup", context.filesDir.absolutePath, PairKeys())
+        bridge.callAttr("set_push", Push.subscription(context))
         module = bridge
         return bridge
     }
@@ -91,5 +93,16 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
     } catch (error: Exception) {
         Log.w("Istaryo", "Periodic sync failed (${error.javaClass.simpleName})")
         Result.retry()
+    }
+
+    // A push asks for an expedited exchange, which runs as a foreground service below Android 12.
+    override fun getForegroundInfo(): ForegroundInfo {
+        applicationContext.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel("sync", "Device sync", NotificationManager.IMPORTANCE_LOW))
+        return ForegroundInfo(3, Notification.Builder(applicationContext, "sync")
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle("Istaryo")
+            .setContentText("Syncing with paired devices")
+            .build())
     }
 }
