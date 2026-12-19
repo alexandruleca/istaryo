@@ -3,7 +3,7 @@ title: ADR 0510 — A satellite device pairs without memories, and the Dispatche
 description: A phone pairs like any device but says in its paired handshake that it is a satellite; it is sent no memories, facts or source snapshots, keeps the small datasets it offers, builds its manifest without Qdrant, and a laptop's Dispatcher neither waits for it nor sends it claims.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 - Related: [ADR 0018](0018-single-sync-implementation-and-end-to-end-encryption.md) (one sync implementation), [ADR 0224](0224-a-dispatched-session-starts-only-after-its-claim-has-reached-the-paired-devices.md) (a claim reaches the paired devices first), [ADR 0451](0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md) (claims over the live link), [ADR 0486](0486-board-work-is-a-device-choice.md) (Board work is a device choice), [ADR 0511](0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (what a linked device does for a satellite), [sync](../sync.md#automatic-sync-between-paired-devices), [threat model](../threat-model.md#a-satellite-device)
 
@@ -101,10 +101,14 @@ A desktop's pairing session goes on to send each device's whole workspace once. 
 
 ## Validation
 
-Proposed: the desktop side and the satellite's sync core are built; no phone has synced yet.
 The code paths above were read on `dev` at 31ebc441 on 2026-12-19, and the sizes come from the live installation's `/api/stats` and data folder that day.
-Task T-cx0ya's spike measures the Qdrant-free sync core on an emulator.
-Task T-wxh90 built the handshake flag, the small manifest and the Dispatcher's exemption. On Linux (WSL2, Python 3.12):
+Task T-wxh90 built the handshake flag, the small manifest and the Dispatcher's exemption (`sync_delta.extras_offered`, `sync_delta.small_manifest`, `sync_pairs.exchange`, `dispatch/claimcheck.peers`); the Android app runs that sync core with `sync.satellite` on. On Linux (WSL2, Python 3.12):
 - `tests/test_satellite_sync.py` runs a paired exchange with a satellite in a fresh interpreter that refuses `qdrant_client`, `numpy` and `llama_cpp`. The phone is shown and sent no memory, fact or snapshot, and the Board, Notes and reminders travel both ways;
 - `tests/test_sync_pairs.py`, through a real relay: pairing ends the session whichever side the satellite is on and moves no workspace; a satellite takes no one-time sync and refuses an older desktop's whole-workspace request;
 - the Dispatcher's exemption, including a hello that was not written and a link that dropped, in `tests/test_satellite_sync.py` and `tests/test_dispatch_claims.py`.
+
+On devices, on 2026-12-19:
+- Task T-cx0ya's spike paired an Android 16 x86_64 emulator with a laptop through a local relay. The phone received the laptop's Board and Notes, a Task made on the phone reached the laptop's Board, and the phone imported none of Qdrant, numpy or llama.cpp ([evidence](../evidence/2026-12-19-android-spike.md)).
+- Task T-w8s8s paired a physical arm64 tablet (Android 12) running the debug APK with a scratch laptop through a local relay, and the laptop answered the tablet over the live link. The app's resident memory on that tablet is in the same evidence file.
+
+Not yet run: a released APK paired through the public relay (Task T-679g4), and a Dispatched run on a laptop while its paired phone sleeps.

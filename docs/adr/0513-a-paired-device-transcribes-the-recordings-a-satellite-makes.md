@@ -3,7 +3,7 @@ title: ADR 0513 — A paired device transcribes the recordings a satellite makes
 description: A device can be set not to transcribe its own recordings; it names a paired device that does, which transcribes the recording when it arrives untranscribed and sends the transcript back as the recording's newer version.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 - Related: [ADR 0138](0138-memories-that-wait-for-llm-tagging-travel-to-a-paired-device-that-tags.md) (tagging left to a paired device), [ADR 0177](0177-recordings-travel-between-devices-that-both-turned-it-on.md) (recordings travel between devices), [ADR 0510](0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [audio ingestion](../audio-ingestion.md)
 
@@ -21,18 +21,20 @@ LLM tagging already works this way between devices: with `tagger.llm` off and `t
 ## Decision
 
 **A device may leave transcription to another.**
-A device-local setting says whether this device transcribes its own recordings. It is on by default, and off by default on a satellite.
-With it off, stopping a recording queues nothing. The recording keeps the status `stopped` and names the paired device that will transcribe it: the person's home device ([ADR 0511](0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)) at the time it stopped.
-The person can name another paired device for a recording that waits.
+A device-local setting, `recordings.transcribe_here`, says whether this device transcribes its own recordings. It is on by default, and off by default on a satellite.
+With it off, stopping a recording queues nothing. The recording keeps the status `stopped` and names the paired device that will transcribe it.
+As built, that is the most recently seen active paired device that syncs recordings for the recording's workspace (`recordings.default_transcriber`), not the home device of [ADR 0511](0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md), which is chosen among the devices that serve the live-link ops.
+When none is known as it stops, the recording is given one later: at start-up, and at the handshake that first learns a peer takes recordings (`recordings.assign_waiting`).
+The person can name another paired device for a recording that waits, through the dashboard's API or the phone's Recordings page.
 
 **The named device transcribes what arrives.**
-When a recording arrives untranscribed and names this device, it queues the transcription as if it had stopped the recording itself, in the recording's workspace on this device.
+When a recording arrives untranscribed and names this device, it queues the transcription as if it had stopped the recording itself, in the recording's workspace on this device: the workspace their pair names there, recorded on the recording as it is named (`transcribe_workspace`), else the recording's own workspace when this device has one of that name, else the active one.
 Any other device that receives it leaves it alone, so one recording is transcribed once.
 The transcript and its segments travel back as the recording's newer version, as recordings already do.
 The transcript's memories stay on the devices that take memories; a satellite shows the transcript but takes no memories ([ADR 0510](0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
 
 **Both ends must sync recordings.**
-Turning off transcription on a device requires `sync.recordings` on there, and the named device must have it on too.
+Turning off transcription on a device takes effect only while `sync.recordings` is on there, and otherwise the device goes on transcribing its own recordings (`recordings.transcribe_here`); the named device must have it on too.
 The phone says so when the named device does not take recordings, instead of letting the recording wait without an answer.
 
 ## Rejected alternatives
@@ -55,6 +57,12 @@ The phone says so when the named device does not take recordings, instead of let
 
 ## Validation
 
-Proposed: nothing is built yet.
 The stop handler, the recording sync statuses and the tagging precedent were read on `dev` at 31ebc441 on 2026-12-19.
-Task T-azb1y builds and tests the setting and the transcription on arrival; Task T-ryb7q builds the phone's recorder.
+Task T-azb1y built the setting and the transcription on arrival; Task T-ryb7q built the phone's recorder ([ADR 0522](0522-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md)).
+On Linux (WSL2):
+- `tests/test_recordings.py` stops a recording with transcription left to a peer, queues nothing and names the most recently seen paired device that syncs recordings, with the workspace its pair names there; names another device through the API and refuses an unpaired one; reports a named device that does not take recordings; turns off only while recordings travel, and is off on a satellite unless set; and transcribes a phone's mono recording once, as the room.
+- `tests/test_recording_sync.py` queues an untranscribed recording that names this device once, names a transcriber at the first handshake that learns a peer takes recordings, transcribes in the workspace the pair names, leaves alone a recording that names another device or has a transcript, and carries the transcript and speakers back as the newer version.
+- `tests/test_android_satellite.py` shows on the phone who transcribes and the transcript by speaker.
+
+On an Android 16 x86_64 emulator running the arm64 APK on 2026-12-19, a meeting recorded on the phone reached a paired scratch laptop, which queued and ran its transcription by itself, and the transcript came back to the phone by speaker (ADR 0522's Validation).
+Not yet run: a meeting recorded on a physical phone and transcribed by a laptop.

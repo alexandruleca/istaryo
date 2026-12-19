@@ -3,9 +3,10 @@ title: ADR 0516 — Only a publishing run signs the APK with the release key, ou
 description: Gradle builds the Android app's release APK unsigned and without secrets; a networkless container signs it with apksigner and the job checks the signer against the certificate pinned in the repository; only a publishing run gets the release key, every other run signs with a throwaway key, and a release is not published without the release-signed APK.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
-- Related: [ADR 0515](0515-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) (the APK in each release, its version code and key custody), [ADR 0112](0112-ci-runs-on-the-owners-machines.md) (the trusted runner drives the host's Docker), [ADR 0202](0202-stable-releases-submit-the-extension-to-the-chrome-web-store.md) (store jobs warn and skip without their secrets), [building](../building.md#android-app)
+- Amends: [ADR 0515](0515-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) — what `publish` does without the signing secrets (it fails, so no release goes out without the APK) and how a test build is versioned and signed (`v0.0.0-dev.1` by default, a throwaway key made in the signing container)
+- Related: [ADR 0112](0112-ci-runs-on-the-owners-machines.md) (the trusted runner drives the host's Docker), [ADR 0202](0202-stable-releases-submit-the-extension-to-the-chrome-web-store.md) (store jobs warn and skip without their secrets), [building](../building.md#android-app)
 
 ## Context
 
@@ -24,7 +25,7 @@ GitHub starts a manual run only for a workflow on the default branch, and `build
 ## Decision
 
 **The build has no key.**
-Gradle builds the arm64 release APK unsigned (`-PistaryoUnsignedRelease=true`) in the pinned Android image, with the network it needs and no secret in its container.
+Gradle builds the arm64 release APK unsigned (`-PistaryoUnsignedRelease=true`) in the pinned Android image, with the network it needs and no signing secret in its container; the one secret it may get is the Firebase client configuration of [ADR 0519](0519-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md).
 
 **A container without network signs.**
 A second container from the same image, started with `--network none`, gets the unsigned APK and a key.
@@ -72,6 +73,7 @@ This replaces ADR 0515's "`publish` then leaves the APK out".
 
 ## Validation
 
-`scripts/android_release.py` and the wiring of `build-release.yml` and `android-apk.yml` are covered by `tests/test_android_release.py`, and actionlint 1.7.12 passes on the workflows.
+`scripts/android_release.py` and the wiring of `build-release.yml` and `android-apk.yml` are covered by `tests/test_android_release.py`, among them `test_the_signing_container_has_no_network` and `test_a_manual_test_build_runs_no_step_that_reads_a_signing_secret`, and actionlint 1.7.12 passes on the workflows.
 `scripts/android-sign-apk.sh` was run on 2026-12-19 in WSL with build-tools 36.0.0 and OpenJDK 17, the versions the image holds, on a minimal APK made with `aapt2`, with a throwaway key and with a stand-in release key: it signed with v2 and v3 only, kept a stored native library 16 KB aligned, and the check accepted the right certificate and refused another and a wrong version.
-Not yet run: the job on the runner (the image, Gradle, the real app), a manual test build, and a publishing run with the real key, whose secrets cannot be read outside GitHub.
+Before Task T-dfp0m landed, its holder reported on that Task that the job's Gradle command built the app, that its container steps passed on bedrock in the pinned image, and that signing the real APK with the release key gave the committed certificate.
+Not yet run: the workflow itself on the runner, a manual test build of `android-apk.yml`, and a publishing run with the real key, which wait for the Feature on `dev` and `main` (Task T-679g4).

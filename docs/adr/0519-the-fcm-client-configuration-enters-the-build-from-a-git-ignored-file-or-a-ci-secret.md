@@ -3,9 +3,9 @@ title: ADR 0519 — The FCM client configuration enters the build from a git-ign
 description: Gradle reads Firebase's four client values for com.istaryo.satellite from a google-services.json named by a build property or local.properties, or in release CI from the ANDROID_FIREBASE_CONFIG secret, and initialises Firebase in code; a build without it compiles and runs with FCM off.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
-- Scope: The Android satellite app and its release workflow on the Android Feature branch
+- Scope: The Android satellite app and its release workflow
 - Related: [ADR 0518](0518-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md) (push on the phone), [ADR 0515](0515-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) (the release APK), [ADR 0516](0516-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) (the signing secrets), [building](../building.md#android-app)
 
 ## Context
@@ -52,4 +52,5 @@ It is not a signing secret: the signing step and its container never see it ([AD
 - The FCM build registered with FCM on the emulator and received messages.
 - The build without the configuration started without FCM and registered through UnifiedPush instead (see [ADR 0518](0518-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
 - `actionlint` 1.7.12 passes on both workflows, and `tests/test_android_release.py` passes.
-- Not run: a release workflow with the secret set. Alex sets the secret, and no workflow was started.
+- The `ANDROID_FIREBASE_CONFIG` repository secret is set; `tests/test_android_release.py::test_the_firebase_config_reaches_only_the_build_container_and_is_removed` covers how the workflow handles it.
+- Not run: a release workflow with the secret set, which waits for the Feature on `dev` (Task T-679g4).

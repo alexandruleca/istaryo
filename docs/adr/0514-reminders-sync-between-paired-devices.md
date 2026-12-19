@@ -36,7 +36,8 @@ A newer edit from a device that had not fired it yet can bring the entry back at
 
 - A `reminder` or `timer` alerts on every device that holds it: a notification on the phone, and the dashboard's toast and desktop notification on a laptop.
 - A `job` fires only on the device that created it, because its queue command acts on that device's data. The other devices show it as belonging to that device.
-- A `prompt` is answered once, by the device that created it. On a satellite, that device asks its home device's chat ([ADR 0511](0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)). The other devices show the alert and say where the answer is, because chats do not sync.
+- A `prompt` is answered once, by the device that created it. The other devices show the alert and say where the answer is, because chats do not sync.
+- A satellite makes no jobs and no prompts: its schedule refuses a job (`schedule.create`), and its Reminders page lists, marks done and snoozes but creates nothing, so a prompt never runs on a phone.
 
 The phone schedules alerts with exact alarms, which work offline and need no push.
 The APK is installed directly, so it is not subject to Google Play's limits on exact alarms.
@@ -66,7 +67,16 @@ An occurrence that came due while a device was off fires once there, marked late
 
 ## Validation
 
-Proposed: nothing is built yet.
+Proposed: the dataset and the phone's side are built; laptops do not yet show which device a job or a prompt belongs to.
 The schedule's storage and firing rules were read in `schedule.py` on `dev` at 31ebc441 on 2026-12-19.
-Task T-zre8m builds and tests the dataset; Task T-ryb7q builds the phone's alarms.
-`tests/test_reminders_sync.py` covers an edit made on a device before it fired, arriving after the other device fired: nothing fires again, a one-time entry stays fired until done, and a repeating one moves to its next time.
+Task T-zre8m built the dataset (`schedule.py`, the `reminders` extra in `sync_delta.py`); Task T-ryb7q built the phone's alarms ([ADR 0523](0523-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
+On Linux (WSL2):
+- `tests/test_reminders_sync.py` makes an entry on one device and finds it on the other; carries an edit and a deletion; keeps done on both and does not let a late snooze reopen it; moves a snooze on every device; does not fire again when a newer edit from a device that had not fired arrives after the other fired, so a one-time entry stays fired until done and a repeating one moves to its next time; fires an occurrence missed while off once, late, unless already done; runs a job or prompt only on the device that made it and refuses a job a peer could make this device run; keeps a deleted alert gone after reopening; holds a received change stamp to a day past this clock; and sends nothing to a peer that does not offer reminders.
+- `tests/test_schedule.py::test_a_satellite_cannot_schedule_a_job`.
+- `tests/test_android_satellite.py` rings a laptop's reminder once on the phone, carries done back and never rings a queue job.
+
+On an Android 16 x86_64 emulator on 2026-12-19, a reminder made on a paired scratch laptop rang on the phone, and Done there reached the laptop at the next exchange (ADR 0523's Validation).
+
+Not built: the other devices' label for a job or a prompt another device made.
+Entries and alerts carry `created_on`, but the dashboard's Reminders page and alert toasts do not read it: a job's alert from another device reads "Queued." and a prompt's "The answer is in a new chat." (`alertDescription` in `imprint/ui/src/lib/schedule.ts`), as if this device had run them.
+The phone says a prompt was answered on the device that asked, but lists another device's job alert without naming that device.
