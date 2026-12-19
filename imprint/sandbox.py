@@ -84,7 +84,7 @@ def unsupported(where: str | None = None) -> str | None:
 
 def wrap(argv: list[str], *, cwd: str, tmp: str, writable: tuple[str, ...] = (), shown: tuple[str, ...] = (),
          over: tuple[tuple[str, str], ...] = (), server: str = '', client: str = '',
-         binary: str = '', auth: str = '') -> list[str]:
+         binary: str = '') -> list[str]:
     """``argv`` inside the sandbox, as a command line for the place it runs.
 
     ``shown`` names what stays visible under the home folder although it is
@@ -106,7 +106,7 @@ def wrap(argv: list[str], *, cwd: str, tmp: str, writable: tuple[str, ...] = (),
     if sys.platform == 'darwin':
         from . import sandbox_macos
         prefix = sandbox_macos.PREFIX
-        data = json.dumps(dict(data=_own_data(), client=client, binary=binary, auth=auth))
+        data = json.dumps(dict(data=_own_data(), client=client, binary=binary))
     else:
         prefix = ['sh', '-c', script(), NAME]
         data = _own_data()
@@ -152,24 +152,28 @@ def server_command(launcher: str | None = None) -> str:
             f'exec {shlex.quote(sys.executable)} -P -m imprint')
 
 
-def check(call, *, home: str, cwd: str, tmp: str, git_dir: str = '', shown: tuple[str, ...] = ()) -> str | None:
+def check(call, *, home: str, cwd: str, tmp: str, git_dir: str = '', shown: tuple[str, ...] = (),
+          around=None, name: str = "Istaryo's sandbox") -> str | None:
     """Why the sandbox does not hold for a client started in ``cwd`` with the
     temp folder ``tmp``, or None when it does. ``call(argv)`` runs a command
-    where the client will run and returns (exit code, output)."""
+    where the client will run and returns (exit code, output). ``around(argv)``
+    is the command line that runs ``argv`` confined, for a client that holds
+    itself, and ``name`` says whose sandbox that is."""
     canary = posixpath.join(home, CANARY + secrets.token_hex(6))
     probe = INSIDE
     if sys.platform == 'darwin':
         from . import sandbox_macos
         probe = sandbox_macos.INSIDE
-    inside = wrap(['sh', '-c', probe, canary, git_dir, _own_data()], cwd=cwd, tmp=tmp, shown=shown)
+    argv = ['sh', '-c', probe, canary, git_dir, _own_data()]
     try:
+        inside = around(argv) if around else wrap(argv, cwd=cwd, tmp=tmp, shown=shown)
         code, output = call(['sh', '-c', AROUND, canary, *inside])
     except (OSError, RuntimeError, ValueError) as error:
-        return f"Istaryo's sandbox could not be checked: {error}"
+        return f"{name} could not be checked: {error}"
     lines = [line.strip() for line in str(output).splitlines() if line.strip()]
     found = [line for line in lines if line.startswith(('open: ', 'closed: '))]
     if found:
-        return f"Istaryo's sandbox does not hold here: {'; '.join(line.split(': ', 1)[1] for line in found)}"
+        return f"{name} does not hold here: {'; '.join(line.split(': ', 1)[1] for line in found)}"
     if code == 0 and lines and lines[-1] == 'held':
         return None
     said = next((line[len(NAME) + 2:] for line in lines if line.startswith(NAME + ': ')), '')
@@ -177,4 +181,4 @@ def check(call, *, home: str, cwd: str, tmp: str, git_dir: str = '', shown: tupl
         said = ' '.join(lines)[:200] or f'it ended with {code}'
     if 'bwrap' in said and ('namespace' in said or 'uid map' in said or 'Operation not permitted' in said):
         said += ' (this system does not let bubblewrap make a user namespace)'
-    return f"Istaryo's sandbox cannot run here: {said}"
+    return f"{name} cannot run here: {said}"
