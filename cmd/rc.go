@@ -16,7 +16,7 @@ const rcUsage = `Usage: istaryo rc
        istaryo rc controllers
        istaryo rc revoke <controller>
   Lists this folder's sessions and their remote-control switches, turns one on or off,
-  or opens New session on your dashboard with the client (cursor, grok or opencode),
+  or opens New session on your dashboard with the client (cursor, grok, opencode, claude or codex),
   this folder and remote control filled in, for you to start.
   pair shows a QR code for a phone's browser and asks for the code it shows: that browser
   then controls this device. controllers lists them; revoke ends one at once.`
