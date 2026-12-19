@@ -64,7 +64,7 @@ def main() -> None:
     sys.path.insert(0, str(ROOT))
 
     from imprint import (agent_activity, agent_messages, agents_live, config, live_link, permission_prompts, processes,
-                         remote_controllers, remote_host, tasks)
+                         remote_controllers, remote_host, tasks, web_push)
     from imprint.dispatch import store
 
     data = config.get_data_dir()
@@ -103,7 +103,7 @@ def main() -> None:
         return {'id': id_, 'board_session': None, 'name': None, 'client': client, 'project': project,
                 'workspace': 'default', 'state': state, 'activity': {'kind': state, 'label': label, 'detail': '',
                                                                      'since': now - 300},
-                'prompts': [], 'remote_control': on, 'dispatched': None, 'task': None, 'messages': [],
+                'prompts': [], 'remote_control': {**on, 'id': f'switch-{id_}'}, 'dispatched': None, 'task': None, 'messages': [],
                 'hosted': client.endswith('-hosted'), **extra}
 
     def fake_prompt(id_: str, **fields) -> dict:
@@ -138,12 +138,22 @@ def main() -> None:
             activity = {'kind': 'waiting', 'label': 'Asks your permission', 'detail': '', 'since': waiting['created_at'],
                         'question': question, 'hint': 'Answer it here or in its terminal'}
         own = {'id': sid, 'board_session': BOARD, 'name': NAME, 'client': 'claude-code', 'project': 'imprint-memory-layer',
-               'workspace': 'default', 'state': state, 'activity': activity, 'prompts': prompts, 'remote_control': on,
+               'workspace': 'default', 'state': state, 'activity': activity, 'prompts': prompts,
+               'remote_control': {**on, 'id': sid},
                'dispatched': {'run': RUN, 'role': 'work'}, 'task': {'id': task['id'], 'title': 'Fixture task'},
                'messages': [], 'hosted': False}
         return {'now': time.time(), 'device': 'fixture-device', 'agents': [own, *others]}
 
     live_link._report = report
+    agents_live.live = lambda **kwargs: report()
+    # Mock the push service. No endpoint or subscription leaves the harness.
+    notifications = []
+
+    def send(endpoint, keys, payload, urgency):
+        notifications.append(payload)
+        return 201
+
+    web_push.send = send
     live_link.PUSH_EVERY = 0.5  # the page sees a new prompt within a moment
     remote_host.remote_url = lambda relay: f'ws://127.0.0.1:{relay_port}/_remote'
 
@@ -230,6 +240,15 @@ def main() -> None:
             return {}
         if op == 'state':
             return state()
+        if op == 'notifications':
+            return {'vapid': web_push.vapid_public_key(), 'sent': list(notifications)}
+        if op == 'turn':
+            state_name = command['state']
+            prompts = [fake_prompt('p-notified', client='codex')] if state_name == 'needs_answer' else []
+            others[:] = [item for item in others if item['id'] != command['agent']]
+            others.append(card(command['agent'], 'codex', 'api', state_name,
+                               activity={'since': time.time()}, prompts=prompts))
+            return {}
         if op == 'revoke':
             return remote_controllers.revoke(command['controller'])
         raise ValueError(f'unknown op {op}')

@@ -152,7 +152,14 @@ A controller is a browser the person pairs with one device; it acts for the pers
 - **Starting sessions.** A controller needs its `start` permission and a passkey, and another device must first grant "Let `<device>` start sessions here", off by default and set only there ([ADR 0514](adr/0514-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
   No agent can start one.
 - **Push.** A notification's content is encrypted with RFC 8291 for the controller's browser ([ADR 0515](adr/0515-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
-  The browser's push service sees the endpoint, when each message is sent, its size and its urgency, plus the sending device's address and VAPID key; never the content.
+  The device rechecks the session switch, workspace, controller's `see` permission and choice of event before sending.
+  The subscription is a bearer capability kept with the local controller, sent only over its sealed join and excluded from replies, exports and logs.
+  Revocation or expiry drops it.
+  A controller can direct a send only to an HTTPS endpoint at FCM, Mozilla, Apple or Windows push services, without redirects.
+  The service sees the endpoint, timing, size and urgency, plus the sending device's address and VAPID public key, which can link messages from that device.
+  It cannot read the content, though traffic patterns may reveal when an agent needs attention.
+  The browser can show the short title on the lock screen, even for a message already in flight at revocation.
+  Only a fixed client label and event wording appear there, keeping prompt text, commands and session names out.
 
 ## What Istaryo does not protect against
 

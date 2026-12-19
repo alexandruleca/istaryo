@@ -91,7 +91,7 @@ class Device {
 function checkRelease(found) {
   const files = found.releases[found.current].files;
   for (const name of ['remote.mjs', 'remote-channel.mjs', 'remote-limits.mjs', 'remote-conversation.mjs',
-    'remote-store.mjs', 'remote.css', 'remote-sw.js', 'remote.webmanifest']) {
+    'remote-store.mjs', 'remote-push.mjs', 'remote.css', 'remote-sw.js', 'remote.webmanifest']) {
     const here = createHash('sha256').update(readFileSync(join(ROOT, 'viewer/remote', name))).digest('hex');
     assert.equal(files[name]?.sha256, here,
       `dist/viewer is older than viewer/remote/${name}: run python3 scripts/viewer-dist.py --release <name> first`);
@@ -117,6 +117,13 @@ async function back() {
 
 async function credentials() {
   return (await cdp.send('WebAuthn.getCredentials', {authenticatorId: authenticator})).credentials;
+}
+
+async function newPage() {
+  const tab = await context.newPage();
+  tab.errors = [];
+  tab.on('pageerror', error => tab.errors.push(error.message));
+  return tab;
 }
 
 // ── Setup ─────────────────────────────────────────────────────────
@@ -188,12 +195,10 @@ before(async () => {
 
   browser = await chromium.launch({executablePath: process.env.CHROMIUM,
     args: ['--no-proxy-server', `--ignore-certificate-errors-spki-list=${pin}`,
-      `--host-resolver-rules=MAP remote.${VIEWER} 127.0.0.1, MAP ${RELAY_NAME} 127.0.0.1`]});
+      `--host-resolver-rules=MAP remote.${VIEWER} 127.0.0.1, MAP ${RELAY_NAME} 127.0.0.1, MAP * ~NOTFOUND`]});
   context = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 3, isMobile: true,
     hasTouch: true, colorScheme: 'light'});
-  page = await context.newPage();
-  page.errors = [];
-  page.on('pageerror', error => page.errors.push(error.message));
+  page = await newPage();
   cdp = await context.newCDPSession(page);
   await cdp.send('WebAuthn.enable', {enableUI: false});
   ({authenticatorId: authenticator} = await cdp.send('WebAuthn.addVirtualAuthenticator', {options: {
@@ -438,6 +443,103 @@ test('it looks right from 360 to 430 px, light and dark', async () => {
   assert.equal(backgrounds.size, 2, 'light and dark differ');
   await page.emulateMedia({colorScheme: 'light'});
   await page.setViewportSize({width: 390, height: 844});
+});
+
+test('browser push uses this pairing, shows the decrypted notice and opens the prompt or conversation', async () => {
+  await context.grantPermissions(['notifications'], {origin});
+  // The browser would subscribe at its own push service. Keep the entire test on loopback.
+  await page.evaluate(async () => {
+    const pair = await crypto.subtle.generateKey({name: 'ECDH', namedCurve: 'P-256'}, true, ['deriveBits']);
+    const encode = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-')
+      .replaceAll('/', '_').replace(/=+$/, '');
+    const keys = {p256dh: encode(await crypto.subtle.exportKey('raw', pair.publicKey)), auth: encode(new Uint8Array(16))};
+    let subscription = null;
+    PushManager.prototype.getSubscription = async () => subscription;
+    PushManager.prototype.subscribe = async options => {
+      window.subscribed = {visible: options.userVisibleOnly, key: encode(options.applicationServerKey)};
+      subscription = {options, toJSON: () => ({endpoint: 'https://fcm.googleapis.com/send/test', keys}),
+        unsubscribe: async () => { subscription = null; return true; }};
+      return subscription;
+    };
+  });
+  const choices = () => [page.getByRole('checkbox', {name: 'Needs your answer'}),
+    page.getByRole('checkbox', {name: 'Finished its turn'})];
+  const [needs, finished] = choices();
+  await needs.waitFor({timeout: 15000 * SCALE});
+  assert.ok(!await needs.isChecked() && !await finished.isChecked());
+  await needs.click();
+  await until(() => needs.isEnabled(), 'saving needs your answer');
+  assert.ok(await needs.isChecked());
+  await finished.click();
+  await until(() => finished.isEnabled(), 'saving notification preferences');
+  assert.ok(await finished.isChecked() && await needs.isChecked());
+  const {vapid} = await device.call('notifications');
+  assert.deepEqual(await page.evaluate(() => window.subscribed), {visible: true, key: vapid});
+  const worker = await until(async () => {
+    for (const worker of context.serviceWorkers()) {
+      if (await worker.evaluate(() => self.registration.scope !== self.location.origin + '/')) return worker;
+    }
+  }, 'a push registration for this device');
+
+  async function notify(agent, state, kind, title, cold) {
+    await device.call('turn', {agent, state});
+    const payload = await until(async () => (await device.call('notifications')).sent.find(item => item.kind === kind),
+      'the device notification');
+    assert.deepEqual(payload, {session: 'switch-' + agent, kind, title});
+    return worker.evaluate(async ({payload, cold}) => {
+      // Dispatch the decrypted PushEvent. Synthetic events have no lifetime
+      // extension or user activation, so collect waitUntil ourselves.
+      async function dispatch(event) {
+        const work = [];
+        event.waitUntil = promise => work.push(promise);
+        self.dispatchEvent(event);
+        await Promise.all(work);
+      }
+      // Headless Chromium grants the page permission but has no notification
+      // tray for the worker. Capture the call and tap that exact notification.
+      let notification;
+      self.registration.showNotification = async (title, options) => {
+        notification = {title, ...options, close() {}};
+      };
+      await dispatch(new PushEvent('push', {data: JSON.stringify(payload)}));
+      if (notification?.title !== payload.title) throw Error('The browser did not show the notification');
+      let opened = null;
+      let focused = false;
+      WindowClient.prototype.focus = async () => { focused = true; };
+      if (cold) self.clients.openWindow = async url => { opened = url; };
+      await dispatch(Object.assign(new Event('notificationclick'), {notification}));
+      if (!cold && !focused) throw Error('The controller did not regain focus');
+      return opened;
+    }, {payload, cold});
+  }
+
+  await notify('notified', 'needs_answer', 'needs_you', 'Codex needs your answer', false);
+  await page.locator('[data-prompt=p-notified]').waitFor();
+  await back();
+  await needs.click();
+  await until(() => needs.isEnabled(), 'turning off only needs you');
+  assert.ok(!await needs.isChecked() && await finished.isChecked());
+  assert.deepEqual(page.errors, []);
+  await page.close();
+  const opened = await notify('notified', 'waiting', 'finished', 'Codex finished its turn', true);
+  assert.ok(opened);
+  page = await newPage();
+  await page.addInitScript(() => Object.defineProperty(Notification, 'permission', {
+    get: () => localStorage.getItem('mockPermission') || 'granted',
+  }));
+  await page.goto(new URL(opened, origin).href);
+  await page.getByRole('log', {name: 'Conversation with Codex'}).waitFor();
+  assert.equal(page.url(), origin + '/remote?r=' + encodeURIComponent(relay));
+  await back();
+  const [needsAgain, finishedAgain] = choices();
+  await finishedAgain.waitFor();
+  assert.ok(!await needsAgain.isChecked() && await finishedAgain.isChecked());
+
+  // The person can also withdraw permission in the browser's own settings.
+  await page.evaluate(() => localStorage.setItem('mockPermission', 'denied'));
+  await page.reload();
+  await finishedAgain.waitFor();
+  assert.ok(!await finishedAgain.isChecked());
 });
 
 test('revoked on the device, the page says so and offers to forget it', async () => {

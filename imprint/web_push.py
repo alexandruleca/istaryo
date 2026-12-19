@@ -61,7 +61,7 @@ def _origin(endpoint: str) -> str:
     return 'https://' + url.hostname + (f':{url.port}' if url.port not in (None, 443) else '')
 
 
-def subscription(value, *, paired=False) -> dict | None:
+def subscription(value, *, paired=False, browser=False) -> dict | None:
     """Keep only a usable subscription. A peer cannot choose arbitrary POST targets."""
     from .config_schema import resolve
     if not isinstance(value, dict):
@@ -69,6 +69,10 @@ def subscription(value, *, paired=False) -> dict | None:
     try:
         endpoint = value.get('endpoint')
         origin = _origin(endpoint)
+        if browser and not re.fullmatch(
+                r'https://(?:fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|'
+                r'(?:[a-z0-9-]+\.)+(?:push\.apple\.com|notify\.windows\.com))', origin):
+            return None
         if paired:
             hosts = resolve('sync.push_hosts')[0].split(',')
             if origin.removeprefix('https://') not in {host.strip().lower() for host in hosts}:

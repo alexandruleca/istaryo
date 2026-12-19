@@ -37,7 +37,7 @@ from typing import Callable
 import websockets
 from websockets.asyncio.client import connect as ws_connect
 
-from . import live_link, remote_controllers, remote_crypto, sync_ws
+from . import live_link, remote_controllers, remote_crypto, remote_push, sync_ws
 from .sync_crypto import FrameError
 
 log = logging.getLogger(__name__)
@@ -50,9 +50,9 @@ AT_ONCE = 4             # requests from one controller handled at the same time
 RETRY_MAX = 60.0
 SEEN_EVERY = 60.0       # how often a controller's last seen is written
 # What each request needs of the controller's permissions. ``claim`` is a
-# paired device's alone; prompt, cancel, start and push come with Remote
-# control 08, 11 and 12.
-OPS = {'watch': 'see', 'live': 'see', 'trail': 'see', 'message': 'write', 'answer': 'approve', 'stop': 'stop'}
+# paired device's alone; prompt, cancel and start come with Remote control 08 and 11.
+OPS = {'watch': 'see', 'live': 'see', 'trail': 'see', 'message': 'write', 'answer': 'approve', 'stop': 'stop',
+       'push': 'see', 'typing': 'see'}
 # Decisions that let a command run: each needs the passkey (ADR 0511's decision 4).
 ALLOWING = ('allow', 'allow_always')
 
@@ -314,6 +314,8 @@ class Join:
         if op not in OPS:
             raise Refused(f'This device does not serve {op[:40]!r} to a controller')
         controller = await self._controller(OPS[op])
+        if op == 'push':
+            return await asyncio.to_thread(remote_controllers.push_settings, controller, body)
         if op == 'watch':
             self._watching(body.get('on') is True)
             return {'watching': self._watch is not None, 'every': live_link.PUSH_EVERY}
@@ -321,6 +323,9 @@ class Join:
         if op == 'live':
             return visible(report, controller['workspaces'])
         agent = _agent(report, controller, body.get('agent'))
+        if op == 'typing':
+            remote_push.typing(agent['remote_control']['id'])
+            return {}
         if op == 'trail':
             return await live_link.read_trail(agent, _page(body.get('after')), _page(body.get('before')),
                                               room=REPLY_ROOM)
@@ -546,6 +551,7 @@ async def manage(*, tick: float = TICK, wanted: Callable[[], dict] = remote_cont
         if not acquired:
             return
         _loop, _wake = asyncio.get_running_loop(), asyncio.Event()
+        notifications = asyncio.create_task(remote_push.run(tick))
         try:
             while True:
                 _wake.clear()  # before reading, so a change during the read wakes the next one
@@ -574,12 +580,15 @@ async def manage(*, tick: float = TICK, wanted: Callable[[], dict] = remote_cont
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(_wake.wait(), tick)
         finally:
+            notifications.cancel()
             for host, task in _hosts.values():
                 task.cancel()
                 for join in host.joins.values():
                     join.stop()
             _hosts.clear()
             _loop = _wake = None
+            with contextlib.suppress(asyncio.CancelledError):
+                await notifications
 
 
 def _wanted(wanted: Callable[[], dict]) -> dict:

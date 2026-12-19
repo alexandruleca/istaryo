@@ -7,6 +7,7 @@ import {Ended, Join, newKeys, readPairing, registerPasskey, signApproval} from '
 import * as store from './remote-store.mjs';
 import {clientName, controls, promptChoices, stateOf} from './remote-limits.mjs';
 import {ago, merged, messageState, rows, when} from './remote-conversation.mjs';
+import {loadNotifications, notificationControls} from './remote-push.mjs';
 
 const POLL_MS = 2500;        // as Live's conversation panel polls
 const RETRY_MAX = 30000;
@@ -72,7 +73,7 @@ function reasonList(reasons) {
 
 function render() {
   const focused = document.activeElement?.id;
-  const selection = focused && document.activeElement.selectionStart !== undefined
+  const selection = focused && typeof document.activeElement.selectionStart === 'number'
     ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
   const log = document.getElementById('log');
   const pinned = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
@@ -168,6 +169,7 @@ function deviceView(entry) {
       h('div', {class: 'row'}, h('button', {type: 'button', class: 'btn outline', onclick: () => forgetDevice(entry)},
         'Forget this device'))) : null,
     status === 'offline' ? h('p', {class: 'muted small', role: 'status'}, reason) : null,
+    notificationControls(entry, h, ask, render, say),
     groups,
     status === 'online' && !agents.length ? h('p', {class: 'muted empty-list', 'data-testid': 'no-sessions'},
       'No session has remote control on. Turn it on in Live, ask the agent with /istaryo-rc, or run ',
@@ -540,6 +542,41 @@ async function loadEarlier(entry) {
   }
 }
 
+// ── Remote notifications ──────────────────────────────────────────
+
+// Also covers the free text in a question or denial. No draft leaves this page.
+app.addEventListener('input', () => {
+  if (!open || Date.now() < open.nextTyping) return;
+  open.nextTyping = Date.now() + 2000;
+  void ask(devices.get(open.device), 'typing', {agent: open.agent}).catch(() => {});
+});
+
+let notification = null;
+
+function openNotification(entry) {
+  if (!notification || notification.device !== entry?.record.device || !entry.report) return;
+  const agent = entry.report.agents.find(agent => agent.remote_control?.id === notification.session);
+  notification = null;
+  if (!agent) return say('This session is no longer open to remote control.');
+  if (open?.device === entry.record.device && open.agent === agent.id) return;
+  if (open) closeSession();
+  openSession(entry, agent.id);
+}
+
+navigator.serviceWorker?.addEventListener('message', async event => {
+  if (event.origin !== location.origin || !event.data?.session) return;
+  notification = event.data;
+  const entry = devices.get(notification.device);
+  if (!entry?.join) return; // attach opens it on reconnection
+  try {
+    // The notification can arrive before the first Live update for a new session.
+    entry.report = await ask(entry, 'live', {});
+    openNotification(entry);
+  } catch {
+    say('Could not open this session. Check the device connection.', 'error');
+  }
+});
+
 // ── Devices ───────────────────────────────────────────────────────
 
 async function connect(entry) {
@@ -563,6 +600,7 @@ async function connect(entry) {
 /** A join that is this device's controller now: watch its sessions. */
 async function attach(entry, join) {
   entry.join = join;
+  entry.notifications = null;
   entry.retry = 1000;
   const {welcome} = join;
   if (welcome.controller) entry.record.controller = welcome.controller;
@@ -592,7 +630,9 @@ async function attach(entry, join) {
     void store.save(entry.record);
     if (whoami.permissions.includes('see')) {
       entry.report = await ask(entry, 'live', {});
+      openNotification(entry);
       await ask(entry, 'watch', {on: true});
+      await loadNotifications(entry, ask, render);
     }
   } catch (error) {
     if (entry.join === join) say(error.message, 'error');
@@ -727,7 +767,9 @@ function wantedAddress(relays) {
 async function start() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/remote-sw.js', {scope: '/'}).catch(() => {});
   let found = null;
-  if (location.hash.length > 1) {
+  if (location.hash.startsWith('#device=')) {
+    notification = Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+  } else if (location.hash.length > 1) {
     try {
       found = readPairing(location.hash);
     } catch (error) {
