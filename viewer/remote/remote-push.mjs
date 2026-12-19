@@ -6,15 +6,18 @@ const choices = [['needs_you', 'Needs your answer'], ['finished', 'Finished its 
 
 async function registration(device) {
   const worker = await navigator.serviceWorker.register('/remote-sw.js', {scope: '/push/' + device + '/'});
-  if (!worker.active) {
-    const installing = worker.installing || worker.waiting;
-    await new Promise((resolve, reject) => {
-      installing.onstatechange = () => {
-        if (installing.state === 'activated') resolve();
-        if (installing.state === 'redundant') reject(Error('Worker installation failed'));
-      };
-    });
-  }
+  if (worker.active) return worker;
+  const pending = worker.installing || worker.waiting;
+  if (!pending) throw Error('Worker installation failed');
+  await new Promise((resolve, reject) => {
+    // Checked once the listener is on too: the worker may have activated in between.
+    const settled = () => {
+      if (pending.state === 'activated') resolve();
+      else if (pending.state === 'redundant') reject(Error('Worker installation failed'));
+    };
+    pending.addEventListener('statechange', settled);
+    settled();
+  });
   return worker;
 }
 

@@ -11,8 +11,9 @@ request over the live link as op ``forward``::
     {"controller": {"id": …, "name": …}, "workspaces": [the controller's scope, as its device names them],
      "op": <the controller's op>, "body": {…}}
 
-Every op a controller may send (``remote_host.OPS``) but ``watch`` rides
-this one path. The other device checks each request as it checks its paired
+Every op a controller may send (``remote_host.OPS``) rides this one path
+but ``LOCAL_OPS``: ``watch``, ``push`` and ``typing`` concern the controller's
+own device, its frames and its notifications (ADR 0515). The other device checks each request as it checks its paired
 device's own: the pair is live on both devices, its grant is on, and the
 session is in a workspace that pair shares. It adds what a controller needs:
 the session's switch is on, and the pair brings that workspace into the
@@ -28,6 +29,9 @@ import socket
 
 from . import live_link, remote_controllers, sync_ws
 from .live_link import LinkError
+
+# Ops the controller's own device answers itself, never forwarded.
+LOCAL_OPS = frozenset({'watch', 'push', 'typing'})
 
 VIEW_WAIT = 2.5  # how long one device's sessions may take to come, in a list or a push
 WORKSPACES_LIMIT = 256
@@ -156,7 +160,7 @@ async def serve(link: 'live_link.Link', body: dict):
     from . import remote_host
     channel = link._channel
     name, workspaces, op, asked = _request(body)
-    if op == 'watch' or op not in remote_host.OPS:
+    if op in LOCAL_OPS or op not in remote_host.OPS:
         raise LinkError(f'This device does not serve {sync_ws._printable(op, 40)!r} to a controller')
     report = await link._read_report()
     allowed = await asyncio.to_thread(granted, link, channel, workspaces)

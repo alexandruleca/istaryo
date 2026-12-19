@@ -22,7 +22,7 @@ self.addEventListener('push', event => {
   const {kind, session, title} = notice ?? {};
   if (!['needs_you', 'finished'].includes(kind) || typeof session !== 'string' || !/^[\w-]{1,200}$/.test(session)
       || typeof title !== 'string' || !title || title.length > 80) return;
-  event.waitUntil(self.registration.showNotification(title, {tag: device + '/' + session, data: {device, session}}));
+  event.waitUntil(self.registration.showNotification(title, {tag: device + '/' + session, renotify: true, data: {device, session}}));
 });
 
 self.addEventListener('notificationclick', event => {

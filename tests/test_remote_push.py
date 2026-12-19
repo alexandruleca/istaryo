@@ -127,6 +127,17 @@ class PushTests(DataCase):
         for request in requests:
             self.assertEqual(str(request.url), self.subscription['endpoint'])
 
+    def test_push_and_typing_naming_another_device_stay_on_this_one(self):
+        with patch.object(remote_host.Join, '_forward', side_effect=AssertionError('forwarded')) as forward, \
+                patch.object(remote_push, 'typing') as typing:
+            settings = self.request(subscription=self.subscription, events=['finished'], device='linked-device')
+            self.assertEqual(settings['events'], ['finished'])
+            self.assertEqual(json.loads(self.stored())['events'], ['finished'])
+            self.assertEqual(asyncio.run(self.join._answer('typing', {'agent': 'first', 'device': 'linked-device'})),
+                             {})
+        forward.assert_not_called()
+        typing.assert_not_called()
+
     def test_typing_suppresses_only_that_session_including_queued_notices(self):
         self.request(subscription=self.subscription, events=['needs_you', 'finished'])
         one = {'id': 'first', 'client': 'codex', 'workspace': 'default', 'state': 'working',

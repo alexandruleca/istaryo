@@ -128,7 +128,7 @@ class GrantedTests(unittest.TestCase):
                     {**good, 'workspaces': 'default'}, {**good, 'workspaces': [''] }, {**good, 'body': []}):
             with self.subTest(bad=str(bad)[:60]), self.assertRaisesRegex(LinkError, 'Malformed'):
                 asyncio.run(remote_forward.serve(link, bad))
-        for op in ('watch', 'claim', 'forward'):
+        for op in ('watch', 'push', 'typing', 'claim', 'forward'):
             with self.subTest(op=op), self.assertRaisesRegex(LinkError, 'does not serve'):
                 asyncio.run(remote_forward.serve(link, {**good, 'op': op}))
 
