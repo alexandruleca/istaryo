@@ -55,6 +55,9 @@ import { useEffect } from "react";
 
 // ── Helpers ────────────────────────────────────────────────────
 
+/** Where to get the Android app that scans the pairing QR (docs/android.md). */
+const ANDROID_APP_GUIDE = "https://github.com/alexandruleca/istaryo/blob/main/docs/android.md#install";
+
 function formatStats(s: SyncStats | undefined): string {
   if (!s) return "";
   const parts: string[] = [];
@@ -656,7 +659,12 @@ function ServePanel({ workspaces }: { workspaces: Workspaces }) {
             {remember && direction === "both" && state.code && (
               <div className="mt-3 flex flex-wrap items-center gap-4">
                 <QRCodeSVG value={state.code} size={180} marginSize={4} title="Pair with Istaryo for Android" />
-                <p className="max-w-60 text-sm">In Istaryo on your phone, tap Scan QR code. Check the device on each screen before pairing.</p>
+                <p className="max-w-60 text-sm">
+                  In Istaryo for Android, open Devices and tap Scan QR code. Check the device on each screen before pairing.{" "}
+                  <a href={ANDROID_APP_GUIDE} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                    Get the app
+                  </a>
+                </p>
               </div>
             )}
             <div className="mt-3 flex items-center gap-2">

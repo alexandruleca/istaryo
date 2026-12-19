@@ -3,9 +3,9 @@ title: ADR 0521 — The phone installs an update only when it matches SHA256SUMS
 description: The Android app checks the GitHub releases of its update channel every six hours, downloads the APK, refuses it unless SHA256SUMS lists its checksum, its package and version code are its release's and newer, and its signing certificates are the installed app's, and installs it through PackageInstaller after the person confirms in the app and in Android's installer.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
-- Scope: The Android satellite app on the Android Feature branch
+- Scope: The Android satellite app
 - Related: [ADR 0516](0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) (the APK in each release and its version code), [ADR 0517](0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) (the release key), [ADR 0108](0108-installations-opt-in-to-dev-builds-in-settings.md) (the update channel)
 
 ## Context
@@ -65,4 +65,4 @@ The app hashes the file again while streaming it into the `PackageInstaller` ses
   - The matching APK: "Install 0.0.1", then "Update Istaryo to 0.0.1?", then Android's "Do you want to update this app?", which the run accepted at 20:20:19. No Play Protect step followed.
     The app logged "Update installed", and `dumpsys package` showed `versionName=0.0.1`, `versionCode=199`, `lastUpdateTime=2026-12-19 20:20:18`.
     The app reopened on 0.0.1, and Devices read "Istaryo 0.0.1 is installed" with the download removed.
-- Not run: a physical arm64 phone (Task T-6w904).
+- Not run: a physical arm64 phone, and an update between two real prereleases (Task T-679g4).

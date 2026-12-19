@@ -3,7 +3,7 @@ title: ADR 0522 — A satellite is sent only the recordings it holds
 description: With recordings sync on at both ends, a laptop sends a satellite newer versions of the recordings the satellite lists, such as the transcript of a meeting the phone recorded, and never its own meetings or their audio.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 - Related: [ADR 0177](0177-recordings-travel-between-devices-that-both-turned-it-on.md) (recordings travel between devices), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [ADR 0514](0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md) (a paired device transcribes a satellite's recordings), [ADR 0523](0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md) (the phone's recorder)
 

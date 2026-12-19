@@ -14,6 +14,8 @@ Repository-relative documentation links remain readable on GitHub; the site maps
 
 [Installation](installation.md) and the [dashboard](dashboard.md).
 
+[Istaryo for Android](android.md) puts the Board, Notes, Artifacts and reminders on a phone that pairs with your laptop.
+
 ## Istaryo Imprint
 
 **Istaryo Imprint** is the memory engine: search, recall, ingest, learn, snapshots and restore; later mentions on a page may say Imprint for that engine alone.

@@ -38,6 +38,7 @@ A newer edit from a device that had not fired it yet can bring the entry back at
 - A `reminder` or `timer` alerts on every device that holds it: a notification on the phone, and the dashboard's toast and desktop notification on a laptop.
 - A `job` fires only on the device that created it, because its queue command acts on that device's data. The other devices name that device.
 - A `prompt` is answered once, by the device that created it. On a satellite, that device asks its home device's chat ([ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)). The other devices show the alert and name the device whose chat answered it, because chats do not sync.
+- A satellite's schedule refuses a job (`schedule.create`), and its Reminders page lists, marks done and snoozes but creates nothing.
 
 The phone schedules alerts with exact alarms, which work offline and need no push.
 The APK is installed directly, so it is not subject to Google Play's limits on exact alarms.

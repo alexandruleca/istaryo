@@ -3,9 +3,9 @@ title: ADR 0524 — The Android app rings synced reminders with one exact alarm
 description: The phone runs the schedule's own firing in Python and sets one exact alarm at its next wake; each new alert is a notification with Done and Snooze, every change to the schedule, a synced one included, sets the alarm again, and done or snoozed there travels at the next exchange.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
-- Scope: The Android app on the Android Feature branch
+- Scope: The Android app
 - Related: [ADR 0515](0515-reminders-sync-between-paired-devices.md) (reminders sync), [ADR 0158](0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md) (the scheduler thread), [ADR 0523](0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md) (the exchange job), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked Activity)
 
 ## Context

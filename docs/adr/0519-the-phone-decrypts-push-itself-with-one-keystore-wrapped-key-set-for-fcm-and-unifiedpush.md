@@ -3,9 +3,9 @@ title: ADR 0519 — The phone decrypts push itself with one Keystore-wrapped key
 description: The Android app keeps one RFC 8291 key set sealed by the Android Keystore, registers through FCM when its build carries the Firebase configuration and Google Play services are present and through a UnifiedPush distributor otherwise, decrypts each message itself and shows a notification that opens the page it names.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
-- Scope: The Android satellite app on the Android Feature branch
+- Scope: The Android satellite app
 - Related: [ADR 0513](0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md) (the laptop side and the gateway), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked dashboard), [ADR 0520](0520-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md) (the Firebase configuration), [sync](../sync.md#on-the-android-phone)
 
 ## Context
@@ -25,7 +25,7 @@ The endpoint names the token, not the keys, so a new key set keeps the endpoint;
 
 **The transport is chosen at each unlock and when FCM rotates the token.**
 - FCM, when the APK carries the Firebase configuration and Google Play services report themselves available.
-  The app asks the gateway (`sync.push` hosts, `push.quentistaryo.com` by default) to seal its token, and registers a token again only when it changed, the endpoint is missing or seven days have passed.
+  The app asks the gateway its build names (`-PistaryoPushGateway`, `https://push.quentistaryo.com` by default; `BuildConfig.PUSH_GATEWAY`) to seal its token, and registers a token again only when it changed, the endpoint is missing or seven days have passed.
   If the gateway cannot be reached, the worker retries later and keeps the previous endpoint.
 - UnifiedPush otherwise, through the distributor the person chose, or the first one installed.
 - Neither: the app withdraws its endpoint and relies on WorkManager polling.
@@ -79,4 +79,4 @@ On Android 13 and later, the app asks for the notification permission after the 
 - The run found and fixed a bug: making the first key set had removed the endpoint just saved, so the pairs never received it.
 - `assembleArm64Release` (R8 on): the mapping keeps every component in the merged manifest (the FCM service, both receivers, the Application, Firebase's registrars and the UnifiedPush connector's components) and the workers with their constructors, with no rule of the app's own.
   The push and update code hands Python only strings, so Chaquopy calls none of it by name. The release APK is 28.6 MiB.
-- Not run: a physical arm64 phone.
+- Not run: a physical arm64 phone, and the deployed gateway (Task T-679g4).
