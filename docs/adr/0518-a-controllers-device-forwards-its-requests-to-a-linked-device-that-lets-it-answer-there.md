@@ -38,7 +38,7 @@ It reaches the conversation, the Task copy of a message, the prompt's record, a 
 
 **The controller sees the devices by name.** A `live` answer and push carry `devices`: each device the controller's device keeps a live link with that shares a workspace of the controller's scope, offline ones too.
 Each says whether it is online and whether it advertises the grant for one of those workspaces, and while both hold it carries that device's switched-on sessions, asked for with a forwarded `live` that waits 2.5 seconds at most.
-A refusal of that request overrides the last advertised grant immediately, so the page shows the online device as closed to the controller.
+When that device answers that its grant is withdrawn, this overrides the last advertised grant at once, so the page shows the online device as closed to the controller; any other refusal shows as that device's error.
 The whole answer fits one frame of the controller's channel.
 The controller page groups sessions by device: each paired device, then the devices linked with it, "through" it, each online with its sessions, not reachable with when it was last heard, or not open to this controller with the switch to turn on there.
 The welcome names the device's sync fingerprint, so a browser paired with two linked devices shows each one's sessions once.

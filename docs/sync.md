@@ -434,7 +434,7 @@ Inside a join, the device's remote host ([`remote_host.py`](../imprint/remote_ho
   Passkeys send `none` attestation, so the device cannot tell a real ceremony from one a script wrote: it trusts the confirmed page for that one registration.
 - **Linked devices.** A `live` answer and push carry `devices`: each device this one keeps a live link with that shares a workspace of the controller's scope, offline ones too, as `{fingerprint, name, online, granted, seen_at, agents, counts, truncated?, error?}` ([ADR 0518](adr/0518-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
   `agents` holds that device's switched-on sessions while it is online and grants **Let `<this device>` answer my agents** for one of those workspaces.
-  A refusal sets `granted` to false immediately, even before the next advertisement, while a timeout after 2.5 seconds shows `error`.
+  When that device answers that it no longer lets this one answer for it, `granted` turns false at once, before the next advertisement; any other refusal, or no answer within 2.5 seconds, shows `error`.
   The whole answer fits one frame.
   A request whose body names one of them in `device` is checked here for the controller (its permission, and for Allow the passkey over a prompt that still waits there), then goes to that device as the live link's `forward`, which decides; an offline device refuses it as offline.
   Each controller join can handle two forwarded requests alongside four local requests, so a stalled link leaves room for this device's own sessions.

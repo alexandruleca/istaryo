@@ -77,9 +77,11 @@ async def views(controller: dict) -> list[dict]:
             return shown
         try:
             seen = await forward(controller, device['fingerprint'], 'live', {}, timeout=VIEW_WAIT)
-        except live_link.Refused:
-            # The target checked its grant more recently than its advertisement.
-            return {**shown, 'granted': False}
+        except live_link.Refused as error:
+            if str(error).endswith(UNGRANTED):
+                # The target checked its grant more recently than its advertisement.
+                return {**shown, 'granted': False}
+            return {**shown, 'error': sync_ws._printable(error, 240)}
         except LinkError as error:
             return {**shown, 'error': sync_ws._printable(error, 240)}
         seen = seen if isinstance(seen, dict) else {}
@@ -128,9 +130,13 @@ def granted(link: 'live_link.Link', channel, workspaces: frozenset) -> frozenset
                      if pair in theirs['receives'] and pair in scope.answers and there.get(pair) in workspaces)
 
 
+# How the reason ends when a device no longer lets the controller's device
+# answer for it: views() tells that refusal from the device's other errors.
+UNGRANTED = "answer its agents in this controller's workspaces"
+
+
 def _refused(link: 'live_link.Link') -> LinkError:
-    return LinkError(f"{socket.gethostname()} doesn't let {link.plan.hostname} answer its agents "
-                     "in this controller's workspaces")
+    return LinkError(f"{socket.gethostname()} doesn't let {link.plan.hostname} {UNGRANTED}")
 
 
 def _request(body: dict) -> tuple[str, frozenset, str, dict]:
