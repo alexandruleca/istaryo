@@ -66,6 +66,8 @@ def main() -> None:
     acp_notified: list[str] = []
     if role == 'first':
         remote_controllers.viewer_origin = lambda: ORIGIN
+        # The Python controller uses the loopback test relay without TLS.
+        remote_controllers._pairing_relay = lambda address: relay
         shown = [card('a1')]
 
         def report():

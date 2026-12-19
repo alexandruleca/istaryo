@@ -2,10 +2,35 @@
 // linked device shows, offline ones included, and which ones show once.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {linkedDevices, linkedStatus} from './remote-devices.mjs';
+import {linkedDevices, linkedStatus, pageRelays} from './remote-devices.mjs';
 
 const NOW = 1_800_000_000;
 const bedrock = {fingerprint: 'b', name: 'bedrock', online: true, granted: true, agents: [{id: 's'}], seen_at: NOW - 1};
+
+test('the QR gets a relay slot before sorting and only a fifth distinct relay hits the limit', () => {
+  const records = ['d', 'a', 'c', 'b'].map(device => ({device, relay: `wss://${device}.example`}));
+  const qr = {device: 'd', relay: 'wss://z.example'};
+  assert.deepEqual(pageRelays(records, qr), {
+    relays: ['wss://a.example', 'wss://b.example', 'wss://c.example', qr.relay], limit: null,
+  });
+  const shared = pageRelays(records, {device: 'new', relay: records[0].relay});
+  assert.equal(shared.limit, null);
+  assert.deepEqual(shared.relays, records.map(r => r.relay).sort());
+  const full = pageRelays(records, {...qr, device: 'new'});
+  assert.equal(full.relays.length, 4);
+  assert.ok(full.relays.includes(qr.relay));
+  assert.deepEqual(full.relays, [...full.relays].sort());
+  assert.match(full.limit, /at most 4 relays.*Forget/);
+});
+
+test('a refused live view is closed as soon as the paired device reports the withdrawn grant', () => {
+  const refused = {...bedrock, granted: false, agents: []};
+  const status = linkedStatus(refused, 'Northrend', true, NOW);
+  assert.equal(status.status, 'closed');
+  assert.match(status.reason, /Let Northrend answer my agents/);
+  assert.doesNotMatch(status.reason, /did not answer/);
+  assert.deepEqual(linkedStatus({...refused, error: 'withdrawn'}, 'Northrend', true, NOW), status);
+});
 
 test('a linked device shows its sessions only while it is online and lets the paired device answer', () => {
   assert.deepEqual(linkedStatus(bedrock, 'Northrend', true, NOW), {status: 'online', reason: ''});

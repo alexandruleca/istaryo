@@ -102,3 +102,13 @@ async def revoke(controller: str):
         return {"controller": await run_in_threadpool(remote_controllers.revoke, controller)}
     except LookupError as error:
         return _refused(error)
+
+
+@router.delete("/controllers/{controller}")
+def forget(controller: str):
+    """Remove a revoked or expired controller."""
+    try:
+        remote_controllers.forget(controller)
+        return {"forgotten": controller}
+    except (ValueError, LookupError) as error:
+        return _refused(error)

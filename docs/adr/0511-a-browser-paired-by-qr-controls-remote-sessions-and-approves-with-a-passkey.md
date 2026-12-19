@@ -34,6 +34,7 @@ The person decided on 2026-12-19:
 
 **Pairing by QR.**
 1. The person opens **Devices → Add a controller**, or runs `istaryo rc pair`, and the device shows a QR code.
+   The device first checks that the controller page accepts the relay's public `wss://` address.
    The QR holds the relay's address, the device's id and a one-time token in the URL's fragment, valid for 10 minutes.
    Browsers send no fragment to a server.
 2. The phone opens the controller page from the viewer's origin.
@@ -80,10 +81,13 @@ No MCP tool can ([ADR 0510](0510-remote-control-is-a-switch-on-each-agent-sessio
 **Every action names its controller**, in the conversation, on the Task and in the history, as ADR 0252 names a device.
 
 **Revocation and expiry.**
-- **Devices → Controllers** lists the controllers, and Revoke takes effect at once: the device stops announcing the controller on the relay and refuses its requests.
+- **Devices → Controllers** lists the controllers with their expiry and passkey registration status.
+  Only the person's dashboard lists them, reads a pairing's code or changes them: each needs the dashboard secret.
+- **Revoke** takes effect at once as the device stops announcing the controller on the relay and refuses its requests.
 - A controller unused for 30 days expires.
+- **Forget** removes the local record, passkey and push subscription only after revocation or expiry.
 - A revoked or expired controller pairs again with the same browser key, when the person confirms a new pairing. A controller that is still usable is not paired twice.
-- `istaryo rc controllers` and `istaryo rc revoke` do the same from the CLI.
+- `istaryo rc controllers` and `istaryo rc revoke` list and revoke controllers from the CLI.
 
 **Sessions on the person's other devices.**
 - A controller pairs with one device.

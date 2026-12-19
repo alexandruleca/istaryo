@@ -414,6 +414,10 @@ The relay joins the two and passes every frame on unchanged, sealed end to end, 
 - **Several instances.** A device's connection stays where it arrived, which registers its ids with their homes; a controller is forwarded to its id's home and on to that instance.
 - **Turning it off.** `istaryo relay --no-remote` turns the channel off: both paths answer 404, as any other path off the root, and `/health` says `"remote": false`.
 
+Unlike `GET /api/sync/peers`, the [controller list](api.md#controllers) needs the dashboard secret: it names who can drive this device's agents, with which permissions and in which workspaces.
+**Devices → Controllers** shows when a controller expires and whether its passkey registration window is still open.
+Reading a pairing and every write need it too, including **Forget**, which removes a revoked or expired controller with its passkey and push subscription.
+
 Inside a join, the device's remote host ([`remote_host.py`](../imprint/remote_host.py)) and the browser speak this protocol ([`remote_crypto.py`](../imprint/remote_crypto.py)):
 
 - **Pairing QR.** `https://remote.<viewer>/remote#v=1&r=<relay>&d=<device key hash>&t=<token>`: the controller page ([ADR 0517](adr/0517-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)), then the relay, the hash of the device's P-256 key and a 32-byte token, in the fragment.
@@ -429,8 +433,11 @@ Inside a join, the device's remote host ([`remote_host.py`](../imprint/remote_ho
   `passkey` carries the registration's `client_data` and `attestation_object`. The device takes the credential and the public key from the authenticator data, and keeps them only when the client data names this controller's challenge and page, the authenticator data names the page's relying party, and its flags say the user was present and verified (UP and UV).
   Passkeys send `none` attestation, so the device cannot tell a real ceremony from one a script wrote: it trusts the confirmed page for that one registration.
 - **Linked devices.** A `live` answer and push carry `devices`: each device this one keeps a live link with that shares a workspace of the controller's scope, offline ones too, as `{fingerprint, name, online, granted, seen_at, agents, counts, truncated?, error?}` ([ADR 0518](adr/0518-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
-  `agents` holds that device's switched-on sessions while it is online and advertises **Let `<this device>` answer my agents** for one of those workspaces; it answers within 2.5 seconds or shows `error`, and the whole answer fits one frame.
+  `agents` holds that device's switched-on sessions while it is online and grants **Let `<this device>` answer my agents** for one of those workspaces.
+  When that device answers that it no longer lets this one answer for it, `granted` turns false at once, before the next advertisement; any other refusal, or no answer within 2.5 seconds, shows `error`.
+  The whole answer fits one frame.
   A request whose body names one of them in `device` is checked here for the controller (its permission, and for Allow the passkey over a prompt that still waits there), then goes to that device as the live link's `forward`, which decides; an offline device refuses it as offline.
+  Each controller join can handle two forwarded requests alongside four local requests, so a stalled link leaves room for this device's own sessions.
   The welcome's `device` carries the device's `fingerprint`, so a browser paired with both devices shows their sessions once.
 
 The controller page ([`viewer/remote/`](../viewer/remote/)) is that browser.
@@ -441,7 +448,9 @@ The message box sends a hosted session a prompt and a session started in a termi
 After each paired device come the devices linked with it, each under its own name and "through `<device>`": online with its sessions, not reachable with when it was last heard, or not open to this controller with the switch to turn on there.
 Allow and Allow always ask for the passkey each time.
 A control the session's client cannot take is disabled with the reason Live gives, per client: Codex's Allow always, Cursor's Allow, Grok's and OpenCode's answers, Stop for a terminal session that is not a Dispatched run, and Stop for a hosted session with no turn running.
-It accepts only a `wss://` relay with a public DNS name, since a page on HTTPS can reach no other.
+Both the device before it issues a QR and the page that reads it require a `wss://` relay with a public DNS name.
+The page reserves the QR's relay first and sorts the selected relays for the gateway.
+If pairing would require a fifth distinct relay, the pairing explains the four-relay limit.
 [Public link viewer](public-link-viewer.md#the-controller-page) tells how to build and test it.
 
 ### The share code
