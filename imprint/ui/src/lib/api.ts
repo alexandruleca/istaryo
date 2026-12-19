@@ -1329,6 +1329,8 @@ export type AgentSession = {
   conversation?: { source: string; project: string } | null;
   /** A Cursor session Imprint hosted: History opens its record and can reopen it (ADR 0283). */
   hosted?: boolean; reopenable?: boolean;
+  /** An ended terminal Claude Code conversation that can go on as a hosted session (ADR 0513). */
+  continuable?: boolean;
 };
 export type AgentClient = { client: string; sessions: number; connected: number; calls: number; errors: number; last_seen: number };
 export type AgentCall = {
@@ -1357,7 +1359,8 @@ export type LiveActivity = {
 };
 /**
  * A permission prompt or question Claude Code shows, recorded by Imprint's PermissionRequest hook (ADR 0249),
- * a Cursor CLI shell or MCP call about to be asked in its terminal (`client: "cursor"`, ADR 0277), or the
+ * a Cursor CLI shell or MCP call about to be asked in its terminal (`client: "cursor"`, ADR 0277), a Codex
+ * approval request about to be asked in its terminal, Allow or Deny only (`client: "codex"`, ADR 0516), or the
  * request or question of a session this device hosts (`hosted`, ADR 0281).
  */
 export type AgentPrompt = {
@@ -1368,8 +1371,9 @@ export type AgentPrompt = {
   /** When it stops waiting; none for a hosted session's, which waits as long as its turn. */
   expires_at: number | null; answered?: boolean;
   session?: string; cwd?: string | null;
-  /** Cursor's: Deny here, Allow only in its terminal, whose prompt shows once this closes (`expires_at`). */
-  client?: "cursor" | "grok" | "opencode" | null; terminal_allow?: boolean | null; answered_from?: string | null;
+  /** Cursor's: Deny here, Allow only in its terminal, whose prompt shows once this closes (`expires_at`).
+   * Codex's: Allow or Deny here until it closes, then its terminal asks. */
+  client?: "codex" | "cursor" | "grok" | "opencode" | null; terminal_allow?: boolean | null; answered_from?: string | null;
   /** The hosted session it belongs to (ADR 0281): answered with its client's own choices, a question with Skip. */
   hosted?: string | null; project?: string | null;
   /** The entries Cursor adds to its allowlist when Allow always is chosen, as it names them (`Shell(echo)`). */
@@ -1402,6 +1406,10 @@ export type LiveTokens = {
   cache_share: number | null; partial: boolean;
   rate_limit: { used_percent: number; window_minutes: number | null; resets_at: number | null } | null;
 };
+/** A local session's switch (ADR 0510). Its id follows the conversation, which can change on an OpenCode card. */
+export type RemoteControl = {
+  id: string; on: boolean; by: "person" | "agent" | "setting" | null; at: number | null;
+};
 export type LiveAgent = {
   id: string; board_session: string | null; name: string | null; client: string; client_version: string | null;
   model: string | null; directory: string | null; project: string; workspace: string | null; pid: number;
@@ -1414,6 +1422,8 @@ export type LiveAgent = {
   actions: LiveAction[]; tokens: LiveTokens | null; transcript: boolean; last_call_at: number | null;
   /** The person's last messages to it, oldest first (ADR 0245). */
   messages?: AgentMessage[];
+  /** Null when unavailable, omitted on paired devices. */
+  remote_control?: RemoteControl | null;
   /** Prompts its client shows, which the dashboard can answer (ADR 0249). */
   prompts?: AgentPrompt[];
   /** A Cursor session Imprint hosts over ACP: panel reads Imprint's record (ADR 0283). */
@@ -1509,6 +1519,12 @@ export function getLive() {
   return fetchAPI<LiveReport>("/api/agents/live");
 }
 
+export function setRemoteControl(folder: string, id: string, on: boolean) {
+  return fetchAPI<{ session: RemoteControl }>("/api/agents/remote-control", {
+    method: "POST", body: JSON.stringify({ folder, action: on ? "on" : "off", id }),
+  });
+}
+
 // ── Hosted sessions (ADR 0278) ─────────────────────────────────
 
 export type HostedState = "starting" | "working" | "waiting" | "idle" | "stopping" | "ended";
@@ -1559,10 +1575,19 @@ export function getHostedModels(project: string, client: string) {
   return fetchAPI<HostedOffer>(`/api/agents/hosted/models?${new URLSearchParams({ project, client })}`);
 }
 /** A session in `project` with `text` first; or, with `task`, one on that Task in its project, `text` a note after it. */
-export function startHosted(body: ({ project: string; task?: never } | { task: string; project?: never }) & {
+export function startHosted(body: ({ project: string; task?: never; remote_control?: boolean } | { task: string; project?: never }) & {
   text: string; client?: string; model?: string | null; mode?: string;
 }) {
   return fetchAPI<{ session: HostedSession }>("/api/agents/hosted", { method: "POST", body: JSON.stringify(body) });
+}
+/** What `istaryo rc start` asked for (ADR 0513): New session to show filled in. It starts nothing and carries no message. */
+export type HostedStartRequest = { id: string; client: string; project: string; cwd: string | null; remote_control: boolean; at: number };
+export function getHostedStartRequest() {
+  return fetchAPI<{ request: HostedStartRequest | null }>("/api/agents/hosted/request");
+}
+/** The person started the session or closed the form: the request stops waiting. */
+export function endHostedStartRequest(id: string) {
+  return fetchAPI<{ request: null }>(`/api/agents/hosted/request/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 /** The session and the entries of its record changed after `after` (0: all of it). */
 export function getHostedConversation(id: string, after = 0) {
@@ -1579,6 +1604,11 @@ export function stopHosted(id: string) {
 /** Reopen an ended hosted session: a new process loads its client's ACP session (ADR 0283). */
 export function reopenHosted(id: string) {
   return fetchAPI<{ session: HostedSession }>(`/api/agents/hosted/${encodeURIComponent(id)}/reopen`, { method: "POST" });
+}
+/** Continue an ended terminal Claude Code conversation as a hosted session, `text` its next message (ADR 0513). */
+export function continueHosted(agentSession: string, text: string) {
+  return fetchAPI<{ session: HostedSession }>("/api/agents/hosted", {
+    method: "POST", body: JSON.stringify({ continue: agentSession, text }) });
 }
 
 export function getAgents({ limit = 50, before, client, q, project, agent, substantial }: {
