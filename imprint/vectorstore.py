@@ -204,8 +204,9 @@ def _ensure_collection(workspace: str | None = None) -> tuple[QdrantClient, str]
     if dense is None or dense.size != config.EMBEDDING_DIM or (identity and identity != config.embedding_identity()):
         from . import embedding_migration
         if embedding_migration.pending(info):
-            raise EmbeddingProfileError(coll, f"Workspace collection {coll!r} needs its MLX embeddings. "
-                                        "Open the dashboard to start reindexing and check progress in Queue.")
+            raise EmbeddingProfileError(coll, f"Workspace collection {coll!r} holds the retired Apple Silicon "
+                                        "vectors. Open the dashboard to start converting it and check progress "
+                                        "in Queue; it takes minutes.")
         raise EmbeddingProfileError(coll, f"Embedding profile mismatch for collection {coll!r}. Create a new workspace and reindex your sources; --force cannot change a collection's embedding profile. See docs/embeddings.md.")
     if not identity:
         if client.count(coll, exact=True).count:
@@ -445,18 +446,53 @@ def _journal_existing_notes(client, collection: str, memory_ids: Iterable[str], 
             note_journal.upsert((point.payload or {} for point in points), workspace)
 
 
-def _tagged_at(client, collection: str, memory_ids: Iterable[str]) -> dict[str, float]:
-    """The classification stamp of each requested memory that exists (0 when
-    it was never tagged after creation)."""
+def _held_memories(client, collection: str, memory_ids: Iterable[str]) -> tuple[dict[str, float], set[str]]:
+    """Of the requested memories that exist: the classification stamp of each
+    (0 when it was never tagged after creation), and those whose vector this
+    device asked a paired device for (``vector_from_peer``)."""
     requested = list(dict.fromkeys(memory_ids))
-    stamps = {}
+    stamps: dict[str, float] = {}
+    asked: set[str] = set()
     for start in range(0, len(requested), 256):
         points = client.retrieve(collection_name=collection,
                                  ids=[_point_uuid(mid) for mid in requested[start:start + 256]],
-                                 with_payload=["_mid", "tagged_at"], with_vectors=False)
-        stamps.update((point.payload["_mid"], float(point.payload.get("tagged_at") or 0))
-                      for point in points if point.payload and point.payload.get("_mid"))
-    return stamps
+                                 with_payload=["_mid", "tagged_at", "vector_from_peer"], with_vectors=False)
+        for point in points:
+            payload = point.payload or {}
+            if payload.get("_mid"):
+                stamps[payload["_mid"]] = float(payload.get("tagged_at") or 0)
+                if payload.get("vector_from_peer"):
+                    asked.add(payload["_mid"])
+    return stamps, asked
+
+
+def _take_peer_vectors(client, collection: str, answered: dict[str, dict], identity: str) -> int:
+    """Held memories whose vector this device asked a paired device for keep
+    the vector it sent when that is this device's profile, and lose every
+    marker. The others are asked no more and stay provisional, so upkeep
+    re-embeds them here. Returns how many vectors were taken."""
+    ours = {mid: r["vector"] for mid, r in answered.items()
+            if r.get("embedding_identity") == identity and r.get("vector") is not None}
+    if ours:
+        ids = [_point_uuid(mid) for mid in ours]
+        result = client.update_vectors(
+            collection, [qm.PointVectors(id=pid, vector={config.QDRANT_VECTOR_NAME: vector})
+                         for pid, vector in zip(ids, ours.values(), strict=True)],
+            wait=True, ordering=qm.WriteOrdering.STRONG)
+        if result.status != qm.UpdateStatus.COMPLETED:
+            raise RuntimeError(f"Qdrant did not finish writing received vectors for {collection}: {result.status}")
+        # After the vector: a stop between the two writes only asks again.
+        result = client.delete_payload(collection, PROVISIONAL_FIELDS, ids, wait=True,
+                                       ordering=qm.WriteOrdering.STRONG)
+        if result.status != qm.UpdateStatus.COMPLETED:
+            raise RuntimeError(f"Qdrant did not finish clearing vector markers for {collection}: {result.status}")
+    rest = [_point_uuid(mid) for mid in answered if mid not in ours]
+    if rest:
+        result = client.delete_payload(collection, ["vector_from_peer"], rest, wait=True,
+                                       ordering=qm.WriteOrdering.STRONG)
+        if result.status != qm.UpdateStatus.COMPLETED:
+            raise RuntimeError(f"Qdrant did not finish clearing vector requests for {collection}: {result.status}")
+    return len(ours)
 
 
 def set_classifications(client, collection: str, updates: list[tuple[str, dict, str]],
@@ -648,7 +684,10 @@ def _persist_points(client, coll, points, workspace):
         note_journal.upsert(payloads, workspace)
 
 
-PROVISIONAL_MARKERS = ["vector_provisional", "vector_identity"]
+# vector_from_peer: the paired device that holds the memory is asked once for
+# its vector, which this device keeps when it is its own profile's
+# (embedding_migration, store_batch_precomputed).
+PROVISIONAL_MARKERS = ["vector_provisional", "vector_identity", "vector_from_peer"]
 RECEIVED_FIELDS = ["received_vector", "received_identity"]
 PROVISIONAL_FIELDS = [*PROVISIONAL_MARKERS, *RECEIVED_FIELDS]
 _SEARCH_PAYLOAD = qm.PayloadSelectorExclude(exclude=RECEIVED_FIELDS)
@@ -1071,7 +1110,8 @@ def store_batch_precomputed(records: list[dict], workspace: str | None = None) -
                   source?, chunk_index?, source_mtime?, timestamp?,
                   llm_tagged?, tagged_at?}.
     A record this workspace already has updates only its classification, and
-    only when its ``tagged_at`` is newer (ADR 0051).
+    only when its ``tagged_at`` is newer (ADR 0051), and its vector when this
+    device asked for it (``vector_from_peer``, ``_take_peer_vectors``).
     Keep this device's vectors and provisionally keep usable vectors from
     the other shipped runtime. Embed everything else here from its content
     under the same ID (ADRs 0421, 0437).
@@ -1122,11 +1162,12 @@ def store_batch_precomputed(records: list[dict], workspace: str | None = None) -
     from .projects import place
     records = _redacted_received(place(records, workspace), workspace)
     client, coll = _ensure_collection(workspace)
-    stamps = _tagged_at(client, coll, (record_id(r) for r in records))
+    stamps, asked = _held_memories(client, coll, (record_id(r) for r in records))
 
     new_records = []
     existing_notes = []
     retagged: dict[str, dict] = {}
+    answered: dict[str, dict] = {}
     pending_ids = set()
     for r in records:
         mid = record_id(r)
@@ -1137,6 +1178,8 @@ def store_batch_precomputed(records: list[dict], workspace: str | None = None) -
             if float(r.get("tagged_at") or 0) > stamps[mid]:
                 stamps[mid] = float(r["tagged_at"])
                 retagged[mid] = r
+            if mid in asked:
+                answered[mid] = r
         elif mid not in pending_ids:
             pending_ids.add(mid)
             new_records.append({**r, "_mid": mid})
@@ -1149,6 +1192,10 @@ def store_batch_precomputed(records: list[dict], workspace: str | None = None) -
         note_journal.patch(mid, fields, workspace)
     if retagged:
         _wal_log("sync_retag", workspace=workspace, count=len(retagged))
+    if answered:
+        taken = _take_peer_vectors(client, coll, answered, identity)
+        logging.getLogger(__name__).info("Took %d asked-for vectors from the paired device; %d stay for upkeep",
+                                         taken, len(answered) - taken)
 
     if not new_records:
         _retire_superseded(client, coll, records, workspace)

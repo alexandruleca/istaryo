@@ -136,9 +136,12 @@ def manifest(workspace: str) -> dict[str, dict[str, float]]:
     memories: dict[str, float] = {}
     # Memories that wait for LLM tagging (ADR 0138): a device that tags takes them.
     backlog: dict[str, float] = {}
-    for pl in vs._scroll_all(['_mid', 'tagged_at', 'tag_pending'], workspace=workspace):
+    for pl in vs._scroll_all(['_mid', 'tagged_at', 'tag_pending', 'vector_from_peer'], workspace=workspace):
         if pl.get('_mid'):
-            memories[pl['_mid']] = float(pl.get('tagged_at') or 0)
+            # A memory whose vector this device asks for is listed older than
+            # any copy, so a device holding it sends it with its vector
+            # (embedding_migration); a device lacking it still receives it.
+            memories[pl['_mid']] = -1.0 if pl.get('vector_from_peer') else float(pl.get('tagged_at') or 0)
             if pl.get('tag_pending') and not pl.get('tagged_at'):
                 backlog[pl['_mid']] = 0.0
     facts: dict[str, float] = {}

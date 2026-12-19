@@ -5,24 +5,29 @@ description: Pinned Qwen3 embeddings, GPU placement, model identity and reindexi
 
 Istaryo embeds code, documents, decisions and conversations locally. Apple Silicon uses MLX with the pinned Qwen3-Embedding-0.6B Safetensors checkpoint and the same query instruction and 2048-token default cap. Windows and Linux use llama.cpp. [ADR 0404](adr/0404-apple-silicon-models-run-on-mlx.md)
 
+MLX reads each vector at the `<|endoftext|>` token the checkpoint's tokenizer appends, as llama.cpp does.
+Its vectors then match the Q8_0 GGUF's: on 48 real conversation memories, a mean cosine of 0.9991 (minimum 0.9987), each memory nearest its own twin.
+So a Mac and a GGUF device share one embedding identity and keep each other's vectors.
+Releases before this fix read the vector at the chat template's `<|im_end|>`, with a mean cosine of 0.48 to the GGUF's; those vectors are retired.
+
 On Windows and Linux, the default is [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B), Apache-2.0, through Qwen's own [GGUF](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF), run by llama.cpp (llama-cpp-python 0.3.36). It runs on a GPU when llama.cpp finds one and on the CPU otherwise ([GPU embeddings](#gpu-embeddings), [ADR 0086](adr/0086-embeddings-run-on-llama-cpp-without-cuda.md)). The runtime uses 1024 dimensions and a 2048-token cap. The upstream model's advertised 32K context does not change this runtime cap. Weights download when first needed for a write or reindex. Search uses any available local checkpoint without downloading it.
 
 ## Apple Silicon upgrades
 
-After upgrading and restarting connected Istaryo clients, open the dashboard to schedule **Reindex workspace embeddings** for each matching Qwen GGUF workspace in local, Istaryo-managed Qdrant.
-Follow progress, cancel, or retry in **Queue**.
-Restarting the dashboard also schedules unfinished migrations.
-Each job runs in a background process and re-embeds the stored text, including manually stored memories and sources that no longer exist.
-It preserves point IDs, memory content, workspace names and data held in the other stores.
-
-Semantic search and indexing in a workspace wait until its job finishes.
-Each completed batch has fresh vectors and drops any provisional markers and saved copies of received vectors.
-The job checkpoints completed batches and can safely repeat a batch after a stop.
+A Mac whose workspace still holds GGUF vectors keeps them: they are its own kind.
+A workspace the retired MLX vectors fill, or that the earlier GGUF to MLX reindex left half done, is refused until it is converted.
+After upgrading and restarting connected Istaryo clients, open the dashboard to schedule **Reindex workspace embeddings** for each such workspace in local, Istaryo-managed Qdrant.
+Follow progress, cancel, or retry in **Queue**; restarting the dashboard also schedules an unfinished one.
+The job embeds nothing and takes minutes: it gives the workspace the shared identity and marks each vector not already the GGUF's as provisional, of the retired identity, and as one to ask a paired device for (`vector_from_peer`).
+It preserves point IDs, memory content, workspace names and data held in the other stores, and a stop leaves the old identity for a rerun.
+Search uses the retired vectors until each is replaced.
+The next [sync](sync.md#embedding-profile-compatibility) brings the paired device's vector for each memory it holds, and [upkeep](queue.md) re-embeds the others here.
 The Apple Silicon upgrade requires macOS 14+.
 A backup taken before changing the embedding profile can be used to roll back to the previous runtime.
 Older precomputed vector snapshots retain their earlier profile.
 
 For custom or unversioned collections, or a separately managed Qdrant server, keep the original collection and follow the new-workspace instructions below. A custom MLX embedding checkpoint must use the Qwen3 embedding architecture, Safetensors and last-token pooling. Set `model.file` to `auto`. [ADR 0405](adr/0405-reindex-apple-silicon-workspaces-in-place.md)
+A collection a custom MLX checkpoint filled before the end-token fix is refused as another profile: build a new workspace for it.
 
 ## Encoding contract
 
@@ -80,15 +85,15 @@ istaryo refresh /path/to/project --force
 Snapshot imports require matching collection identities.
 Live sync keeps vectors made with the receiver's profile and embeds new memories from other profiles on arrival ([ADR 0421](adr/0421-paired-devices-on-different-embedding-profiles-re-embed-what-they-receive.md)).
 
-Between the shipped MLX Safetensors and llama.cpp Q8_0 GGUF checkpoints, that work waits for upkeep ([ADR 0437](adr/0437-synced-memories-of-the-other-embedding-runtime-keep-their-vector-until-upkeep-re-embeds-them.md)).
-The receiver computes the other checkpoint's identity using its own dimensions, token cap, pooling and query instruction.
+For the retired MLX vectors of a Mac not updated yet, that work waits for upkeep ([ADR 0437](adr/0437-synced-memories-of-the-other-embedding-runtime-keep-their-vector-until-upkeep-re-embeds-them.md)).
+The receiver computes the retired identity using its own dimensions, token cap, pooling and query instruction.
 A matching, finite vector of the right dimension is immediately searchable if redaction leaves the text unchanged.
 The point carries `vector_provisional=true` and the original `vector_identity`.
 [Sync](sync.md#embedding-profile-compatibility) forwards that identity as `embedding_identity`, so a device using the original runtime can keep the vector as its own.
 
-With `sync.reembed_received=true` (the default), [upkeep](queue.md) replaces provisional vectors one embedding call at a time, 8 on a GPU and 1 on the CPU, and removes both markers.
+With `sync.reembed_received=true` (the default), [upkeep](queue.md) replaces provisional vectors one embedding call at a time, 8 on a GPU and 1 on the CPU, and removes the markers.
 Search and store do not wait for it, and a queued job waits only for the call in hand ([ADR 0471](adr/0471-re-embedding-received-vectors-stays-on-and-gives-way-after-each-embedding-call.md)).
-Before replacing a provisional vector from the other shipped runtime, upkeep saves it as little-endian float16 encoded in base64 in `received_vector` and records its original identity in `received_identity` ([ADR 0439](adr/0439-a-device-keeps-the-other-runtimes-vector-and-forwards-it-to-peers-of-that-runtime.md)).
+Before replacing a provisional retired MLX vector, upkeep saves it as little-endian float16 encoded in base64 in `received_vector` and records its original identity in `received_identity` ([ADR 0439](adr/0439-a-device-keeps-the-other-runtimes-vector-and-forwards-it-to-peers-of-that-runtime.md)).
 Search uses the new local vector.
 Full and delta sync send the saved copy only to a peer that advertises the same embedding identity as that copy.
 The two payload fields stay local.
