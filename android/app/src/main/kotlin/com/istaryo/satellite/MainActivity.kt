@@ -46,6 +46,14 @@ class MainActivity : ComponentActivity() {
     // From a notification: the page to open after unlock (ADR 0512), and an update to offer.
     private var target: String? = null
     private var offerUpdate = false
+    // A recording waiting for the microphone permission: its title and the page's prompt.
+    private var recordAsked: Pair<String, JsPromptResult>? = null
+    private val microphone = registerForActivityResult(RequestPermission()) { granted ->
+        val (title, result) = recordAsked ?: return@registerForActivityResult
+        recordAsked = null
+        if (granted) startRecorder(title)
+        result.confirm(if (granted) "" else "Allow the microphone to record a meeting.")
+    }
     private val notifications = registerForActivityResult(RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,6 +102,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         generation++
         gate.cancel()
+        recordAsked = null
         signal?.cancel()
         signal = null
         web?.let { frame.removeView(it); it.destroy() }
@@ -198,6 +207,11 @@ class MainActivity : ComponentActivity() {
                         confirmAction(view, value, result)
                     } else if (message == "update") {
                         update(value, result)
+                    } else if (message == "record" && value != null) {
+                        record(value, result)
+                    } else if (message == "stop-recording") {
+                        startService(Intent(this@MainActivity, RecorderService::class.java).setAction(RecorderService.STOP))
+                        result.confirm("")
                     } else result.cancel()
                     return true
                 }
@@ -225,7 +239,7 @@ class MainActivity : ComponentActivity() {
         }, { result.cancel() })
     }
 
-    /** Push and updates start with the first unlock: there is nothing to sync before pairing. */
+    /** Push, updates and the reminders' alarm start with the first unlock: there is nothing to sync before pairing. */
     private fun unlocked() {
         Push.schedule(this)
         Updates.schedule(this)
@@ -234,6 +248,9 @@ class MainActivity : ComponentActivity() {
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         if (offerUpdate) Updates.offer(this)
         offerUpdate = false
+        // Reminders ring as notifications (ADR 0523); set their alarm on each unlock.
+        val app = applicationContext
+        Satellite.background.execute { runCatching { Alarms.refresh(app) } }
     }
 
     private fun update(action: String?, result: JsPromptResult) {
@@ -243,6 +260,24 @@ class MainActivity : ComponentActivity() {
         }
         result.confirm(Updates.status(this))
     }
+
+    /** The page asked to record; the meeting's consent was confirmed there (ADR 0522). */
+    private fun record(payload: String, result: JsPromptResult) {
+        val request = runCatching { JSONObject(payload) }.getOrNull()
+        if (request == null || !request.optBoolean("consent") || recordAsked != null) return result.cancel()
+        val title = request.optString("title")
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startRecorder(title)
+            result.confirm("")
+        } else {
+            recordAsked = title to result
+            microphone.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    // Started while the app is visible, as a microphone foreground service must be.
+    private fun startRecorder(title: String) = startForegroundService(Intent(this, RecorderService::class.java)
+        .setAction(RecorderService.START).putExtra(RecorderService.TITLE, title).putExtra(RecorderService.CONSENT, true))
 
     private fun notice(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 

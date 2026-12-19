@@ -61,7 +61,7 @@ Use a fresh install for testing if you previously ran the development spike, whi
    Each answer, message and request to stop a Dispatched run needs a fresh biometric or screen-lock confirmation.
    These actions need a live connection.
 
-**More** holds Artifacts, core memories, skills and personas, and Devices.
+**More** holds Recordings, Reminders, Artifacts, core memories, skills and personas, and Devices.
 Artifact previews show static files and accept comments on the version being read.
 Scripts in an HTML preview do not run.
 Skills and personas sync as registry entries and are never installed into client folders on the phone.
@@ -85,11 +85,44 @@ It downloads `istaryo-android-arm64.apk` and offers it only when `SHA256SUMS` li
 Installing asks you in the app and then in Android's installer. The first time, Android also asks you to allow installs from Istaryo.
 On a phone with the Play Store, Play Protect may then show "App scan recommended" for the sideloaded update; you choose there whether Google scans it first or it installs without scanning.
 
+## Record a meeting
+
+The phone records a meeting in the room, and a paired laptop transcribes it and tells the voices apart ([ADR 0513](../docs/adr/0513-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
+The laptop needs **Sync recordings** on in **Devices and sync**; the phone turns it on for itself.
+
+1. In **More → Recordings**, give the meeting a title and confirm that everyone in the room knows it is being recorded.
+2. Tap **Record** and allow the microphone the first time.
+   A notification shows that the microphone is in use, with a **Stop** button.
+   The recording continues with the screen off, the phone locked or the app closed ([ADR 0522](../docs/adr/0522-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md)).
+3. Stop it on the page or in the notification.
+   The phone sends the audio to the paired laptop that syncs recordings and was seen last, as soon as a network is there, and resumes after a dropped connection.
+4. The laptop transcribes and diarizes it by itself.
+   The transcript, by speaker, appears on the phone after the next exchange: at once while the app is open, otherwise with the periodic sync.
+
+The recording's page says which laptop transcribes it, and warns when that laptop does not take recordings.
+While it waits, another paired laptop that syncs recordings can be chosen.
+The audio is mono WebM/Opus, about 14 MB an hour, and stays on the phone.
+Android does not let apps record the audio of calls held in other apps, such as the phone app, Meet, Zoom or Teams: record those calls on the laptop.
+The laptop's own meetings are not sent to the phone ([ADR 0521](../docs/adr/0521-a-satellite-is-sent-only-the-recordings-it-holds.md)).
+
+## Reminders
+
+Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0514](../docs/adr/0514-reminders-sync-between-paired-devices.md), [ADR 0523](../docs/adr/0523-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
+Allow notifications when the app asks after unlocking.
+Each alert is a notification with **Done** and **Snooze** (ten minutes); its text shows only while the phone is unlocked.
+Done or snoozed on the phone reaches the other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
+**More → Reminders** lists the alerts waiting and the reminders to come.
+The app uses exact alarms through `USE_EXACT_ALARM`, which an APK installed directly may use, and sets them again after the phone restarts.
+Scheduled jobs run only on the device that made them and never ring on the phone.
+
 ## Check the app
 
 Run `./gradlew testArm64DebugUnitTest lintArm64Debug` here and `python scripts/run-tests.py -j 2 test_android_satellite test_satellite_sync` from the repository root.
 Run `npm run test:e2e -- --workers=2 tests/satellite.spec.ts tests/sync.spec.ts` in `imprint/ui` after the dashboard build with Playwright Chromium installed.
 On a test device, background and reopen the app, cancel an agent answer, verify it is still pending on the laptop, then retry and confirm.
+To give an emulator's microphone speech on Linux, load a PulseAudio null sink, start the emulator with `-allow-host-audio` and `PULSE_SOURCE=<sink>.monitor`, and play audio into the sink.
+Use the windowed emulator (`-qt-hide-window` hides it): the headless binary that `-no-window` starts has no PulseAudio.
+The app's window is secure, so `adb screencap` shows it blank; a debug build's WebView can be captured through its DevTools socket instead.
 Check a change from each side with the relay disconnected and reconnected.
 The foreground service stops when the app leaves the screen.
 Android schedules periodic sync with a network constraint and a minimum interval of 15 minutes, so delivery while closed can take longer.
