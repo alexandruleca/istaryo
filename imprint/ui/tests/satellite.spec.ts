@@ -191,3 +191,18 @@ test('a recording in progress stops natively and reminders are marked done local
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect.poll(() => writes).toEqual([['reminder', { id: 'e1', action: 'snooze' }], ['reminder', { id: 'e1', action: 'done' }]]);
 });
+
+test('reminders name the device that runs a synced job or question', async ({ page }) => {
+  await phone(page, true, '', {
+    reminders: {
+      alerts: [{ entry: 'e1', kind: 'prompt', title: 'What did I do?', message: '', when: 'today 10:00',
+        late: false, owned: false, owner_name: 'northrend' }],
+      upcoming: [{ id: 'e2', kind: 'job', title: 'Learn', message: '', when: 'today 11:00', repeat: '',
+        owned: false, owner_name: 'northrend' }],
+    },
+  });
+  await page.getByText('More', { exact: true }).click();
+  await page.getByText('Reminders').click();
+  await expect(page.getByText('Answered in chat on northrend.')).toBeVisible();
+  await expect(page.getByText('runs on northrend')).toBeVisible();
+});

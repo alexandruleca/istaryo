@@ -522,6 +522,42 @@ class PhoneAlarmTests(unittest.TestCase):
         self.assertIsNone(json.loads(app.alarms())['next'])
         self.assertEqual(json.loads(app.alarms(fire=True))['alerts'], [])
 
+    def test_a_question_another_device_answered_names_that_device(self):
+        from imprint import schedule
+        entry = self.from_laptop(kind='prompt', due=self.now - 5, title='What did I do?',
+                                 payload={'question': 'What did I do?'})
+        self.assertEqual(schedule.import_records([{
+            'id': 'a' * 32, 'entry_id': entry['id'], 'occurrence_at': entry['due_at'],
+            'fired_at': self.now - 5, 'late': 0, 'missed': 0, 'state': 'pending',
+            'snoozed_until': None, 'ring': 1, 'alerted_at': self.now - 5, 'changed_at': self.now - 5,
+        }])['inserted'], 1)
+        with patch.object(schedule, 'device_names', return_value={'laptopfingerprint': 'northrend'}):
+            [alert] = json.loads(app.alarms())['alerts']
+        self.assertEqual(alert['text'], 'Answered in chat on northrend')
+        with patch.object(schedule, 'device_names', return_value={}):   # paired without a hostname: its id
+            [alert] = json.loads(app.alarms())['alerts']
+        self.assertEqual(alert['text'], 'Answered in chat on laptopfingerprint')
+
+    def test_the_reminders_page_names_the_device_that_owns_another_devices_job_or_question(self):
+        from imprint import schedule
+        server = app.open_dashboard(Assets())
+        self.addCleanup(server.close)
+        job = self.from_laptop(kind='job', title='Refresh links')
+        prompt = self.from_laptop(kind='prompt', due=self.now - 5, title='What did I do?',
+                                  payload={'question': 'What did I do?'})
+        self.assertEqual(schedule.import_records([{
+            'id': 'b' * 32, 'entry_id': prompt['id'], 'occurrence_at': prompt['due_at'],
+            'fired_at': self.now - 5, 'late': 0, 'missed': 0, 'state': 'pending',
+            'snoozed_until': None, 'ring': 1, 'alerted_at': self.now - 5, 'changed_at': self.now - 5,
+        }])['inserted'], 1)
+        for names, owner in (({'laptopfingerprint': 'northrend'}, 'northrend'), ({}, 'laptopfingerprint')):
+            with self.subTest(owner=owner), patch.object(schedule, 'device_names', return_value=names):
+                listed = satellite_http.read('reminders', {}, server.pairing)
+                [alert] = listed['alerts']
+                self.assertEqual((alert['entry'], alert['owned'], alert['owner_name']), (prompt['id'], False, owner))
+                upcoming = {entry['id']: entry for entry in listed['upcoming']}
+                self.assertEqual((upcoming[job['id']]['owned'], upcoming[job['id']]['owner_name']), (False, owner))
+
     def test_the_reminders_page_lists_alerts_and_marks_them_done(self):
         server = app.open_dashboard(Assets())
         self.addCleanup(server.close)
@@ -529,6 +565,7 @@ class PhoneAlarmTests(unittest.TestCase):
         app.alarms(fire=True)
         listed = satellite_http.read('reminders', {}, server.pairing)
         self.assertEqual([a['entry'] for a in listed['alerts']], [entry['id']])
+        self.assertEqual((listed['alerts'][0]['owned'], listed['alerts'][0]['owner_name']), (True, ''))
         satellite_http.change('reminder', {'id': entry['id'], 'action': 'done'}, server.pairing)
         self.assertEqual(satellite_http.read('reminders', {}, server.pairing)['alerts'], [])
         with self.assertRaises(LookupError):

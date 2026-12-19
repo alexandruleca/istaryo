@@ -27,7 +27,7 @@ until the user marks it done or snoozes it; a snoozed alert comes back.
 Whether an occurrence is done or snoozed is one shared alert, so done on one
 device is done on all. Firing bookkeeping stays local, so each device fires
 an occurrence at most once. A job or prompt runs only on the device that
-created it.
+created it; the other devices name that device.
 """
 from __future__ import annotations
 
@@ -479,14 +479,15 @@ def _db():
         conn.close()
 
 
-def _entry(row: sqlite3.Row, alert: dict | None = None, now: float | None = None) -> dict:
+def _entry(row: sqlite3.Row, alert: dict | None = None, now: float | None = None,
+           names: dict[str, str] | None = None) -> dict:
     entry = dict(row)
     entry["recurrence"] = json.loads(entry["recurrence"]) if entry["recurrence"] else None
     entry["payload"] = json.loads(entry["payload"] or "{}")
     entry["repeat"] = recurrence_text(entry["recurrence"])
     entry["when"] = describe(entry["due_at"], entry["timezone"], now)
     entry["alert"] = alert
-    return entry
+    return _with_owner(entry, names)
 
 
 def _firing(row: sqlite3.Row) -> dict:
@@ -516,6 +517,40 @@ def runs_here(entry: dict) -> bool:
     """A reminder or timer alerts everywhere. A job or prompt runs only on
     the device that created it (ADR 0515)."""
     return entry.get("kind") not in ("job", "prompt") or owns(entry)
+
+
+def device_names() -> dict[str, str]:
+    """Paired devices by the hostnames their pairings give, keyed by fingerprint."""
+    names: dict[str, str] = {}
+    try:
+        from . import sync_pairs
+        for pair in sync_pairs.pairs(public=True):
+            peer = pair.get("peer") or {}
+            fingerprint = peer.get("fingerprint") or ""
+            hostname = peer.get("hostname") or ""
+            if fingerprint and hostname:
+                names.setdefault(fingerprint, hostname)
+    except (OSError, ValueError, sqlite3.Error):
+        pass  # a name is a courtesy; the lists still say the entry runs elsewhere
+    return names
+
+
+def owner_name(entry: dict, names: dict[str, str] | None = None) -> str:
+    """The name of the device that created a job or prompt this device does
+    not run: its pairing's hostname, else its id, since a peer may pair
+    without a hostname. Empty when this device runs it."""
+    if entry.get("kind") not in ("job", "prompt") or owns(entry):
+        return ""
+    owner = entry.get("created_on") or ""
+    if not owner:
+        return ""
+    return (names if names is not None else device_names()).get(owner) or owner
+
+
+def _with_owner(item: dict, names: dict[str, str] | None = None) -> dict:
+    item["owned"] = runs_here(item)
+    item["owner_name"] = owner_name(item, names)
+    return item
 
 
 def _stamp(now: float, previous: float | None = None) -> float:
@@ -787,8 +822,9 @@ def list_entries(view: str = "upcoming", limit: int = 25, before: str | None = N
         page = rows[:limit]
         alerts = _pending_alerts(conn, [row["id"] for row in page])
     entries = []
+    names = device_names()
     for row in page:
-        entry = _entry(row, alerts.get(row["id"]), now)
+        entry = _entry(row, alerts.get(row["id"]), now, names)
         entry.pop("sort_key", None)
         entries.append(entry)
     last = page[-1] if len(rows) > limit else None
@@ -802,11 +838,12 @@ def alerts() -> list[dict]:
                             "e.created_on FROM alerts a JOIN entries e ON e.id=a.entry_id WHERE a.state='pending' "
                             "ORDER BY a.alerted_at DESC LIMIT 50").fetchall()
     result = []
+    names = device_names()
     for row in rows:
         alert = _firing(row)
         alert["repeats"] = bool(alert["repeats"])
         alert["when"] = describe(alert["occurrence_at"], alert["timezone"])
-        result.append(alert)
+        result.append(_with_owner(alert, names))
     return result
 
 

@@ -246,7 +246,8 @@ def alarms(fire=False):
             if alert['kind'] not in _NOTIFIED_KINDS:
                 continue
             if alert['kind'] == 'prompt' and not schedule.owns(alert):
-                text = 'Answered in chat on the device that asked'
+                named = alert.get('owner_name') or schedule.owner_name(alert) or 'the device that asked'
+                text = f'Answered in chat on {named}'
             else:
                 text = alert['message'] or ('Was due ' if alert['late'] else 'Due ') + alert['when']
             listed.append({'id': alert['id'], 'entry': alert['entry_id'], 'kind': alert['kind'],

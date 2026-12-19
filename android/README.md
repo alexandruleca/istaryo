@@ -135,6 +135,7 @@ Done or snoozed on the phone reaches the other devices at the next exchange, and
 **More → Reminders** lists the alerts waiting and the reminders to come.
 The app uses exact alarms through `USE_EXACT_ALARM`, which an APK installed directly may use, and sets them again after the phone restarts.
 Scheduled jobs run only on the device that made them and never ring on the phone.
+A job or question that another device runs names that device on the Reminders page, and a question's notification says which device's chat answered it.
 
 ## Push notifications
 

@@ -231,6 +231,32 @@ class Pair(unittest.TestCase):
         self.assertEqual(self.on("b", schedule.get, prompt["id"])["status"], "fired")
         self.assertEqual({alert["entry_id"] for alert in self.on("b", schedule.alerts)}, {job["id"], prompt["id"]})
 
+    def test_the_other_device_names_the_device_that_owns_a_job_or_prompt(self):
+        job = self.on("a", schedule.create, "job", payload={"command": "learn"}, in_="5m", now=NOW)
+        prompt = self.on("a", schedule.create, "prompt", payload={"question": "What did I do?"}, in_="5m", now=NOW)
+        self.exchange()
+        names = {"device-a": "northrend"}
+        with patch.object(schedule, "device_names", return_value=names):
+            listed = {entry["id"]: entry for entry in self.on("b", schedule.list_entries)["entries"]}
+            self.assertEqual((listed[job["id"]]["owned"], listed[job["id"]]["owner_name"]), (False, "northrend"))
+            self.assertEqual((listed[prompt["id"]]["owned"], listed[prompt["id"]]["owner_name"]), (False, "northrend"))
+            here = self.on("a", schedule.get, job["id"])
+            self.assertEqual((here["owned"], here["owner_name"]), (True, ""))
+        with patch("imprint.queue.submit", Mock(return_value={"job_id": "j", "merged": False})):
+            self.on("a", schedule.run_due, schedule.default_act(Mock(return_value={"chat": "c1"})), NOW + 300)
+        self.exchange()
+        with patch.object(schedule, "device_names", return_value=names):
+            alerts = {alert["entry_id"]: alert for alert in self.on("b", schedule.alerts)}
+        self.assertEqual(alerts[job["id"]]["owner_name"], "northrend")
+        self.assertEqual(alerts[prompt["id"]]["owner_name"], "northrend")
+        self.assertFalse(alerts[job["id"]]["owned"])
+        # A pairing that gave no hostname: the device is named by its id.
+        with patch.object(schedule, "device_names", return_value={}):
+            unnamed = self.on("b", schedule.get, job["id"])
+            unnamed_alert = {alert["entry_id"]: alert for alert in self.on("b", schedule.alerts)}[prompt["id"]]
+        self.assertEqual((unnamed["owned"], unnamed["owner_name"]), (False, "device-a"))
+        self.assertEqual(unnamed_alert["owner_name"], "device-a")
+
     def test_a_job_a_peer_could_make_this_device_run_is_refused(self):
         job = self.on("a", schedule.create, "job", payload={"command": "learn"}, in_="5m", now=NOW)
         [record] = self.on("a", schedule.export, [schedule.entry_key(job["id"])])

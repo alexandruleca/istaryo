@@ -113,8 +113,9 @@ def read(view, body, pairing):
         return recording(body['id'])
     if view == 'reminders':
         alerts = [{'entry': a['entry_id'], 'kind': a['kind'], 'title': a['title'], 'message': a['message'],
-                   'when': a['when'], 'late': a['late']} for a in schedule.alerts()]
-        upcoming = [{key: e[key] for key in ('id', 'kind', 'title', 'message', 'when', 'repeat')}
+                   'when': a['when'], 'late': a['late'], 'owned': a['owned'], 'owner_name': a['owner_name']}
+                  for a in schedule.alerts()]
+        upcoming = [{key: e[key] for key in ('id', 'kind', 'title', 'message', 'when', 'repeat', 'owned', 'owner_name')}
                     for e in schedule.list_entries('upcoming', 50)['entries']]
         return {'alerts': alerts, 'upcoming': upcoming}
     raise LookupError('Unknown view')

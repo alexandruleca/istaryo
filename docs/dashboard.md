@@ -477,7 +477,7 @@ They can also be set in Chat or by voice with Echo: "remind me at 10 to call Dan
 - Entries live in `data/schedule.sqlite3` and sync to paired devices as the extra dataset `reminders` ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)).
   A reminder or timer that comes due alerts on every device that holds it.
   Marking it done on one device clears it on the others at their next exchange; a later snooze from a device that had not heard yet does not reopen it.
-  A job or question runs only on the device that created it; the other devices show it as belonging to that device.
+  A job or question runs only on the device that created it; the other devices name that device.
   A satellite cannot schedule a job, because it runs no queue.
   They ring only while Istaryo's service runs; one missed while it was stopped rings once, marked late, on the next start unless another device already marked it done, and a job or question missed by more than 12 hours is not run late.
 

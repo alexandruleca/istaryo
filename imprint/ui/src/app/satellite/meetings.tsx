@@ -114,8 +114,14 @@ export function Recordings() {
   </>;
 }
 
-type Alert = { entry: string; kind: string; title: string; message: string; when: string; late: boolean };
-type Upcoming = { id: string; kind: string; title: string; message: string; when: string; repeat: string };
+type Alert = { entry: string; kind: string; title: string; message: string; when: string; late: boolean; owned?: boolean; owner_name?: string };
+type Upcoming = { id: string; kind: string; title: string; message: string; when: string; repeat: string; owned?: boolean; owner_name?: string };
+
+/** The device a job or question runs on, when that is not this phone. */
+function ownerOf(item: { kind: string; owned?: boolean; owner_name?: string }) {
+  if ((item.kind !== "job" && item.kind !== "prompt") || item.owned !== false) return "";
+  return item.owner_name || "another device";
+}
 
 export function Reminders() {
   const { data, notice, reload } = useLocal<{ alerts: Alert[]; upcoming: Upcoming[] }>("reminders", {}, 5000);
@@ -127,22 +133,29 @@ export function Reminders() {
     <p className={hint}>Reminders and timers from your paired devices ring here at their time, also offline.
       Done or snoozed here reaches them at the next exchange.</p>
     {notice}
-    {data?.alerts.map(alert => <article key={alert.entry} className={panel}>
-      <span className={hint}>{alert.late ? "Was due " : "Due "}{alert.when}</span>
-      <strong>{alert.title}</strong>
-      {alert.message && <p>{alert.message}</p>}
-      <div className="flex gap-2">
-        <Button className="h-11 flex-1" onClick={() => act(alert.entry, "done")}>Done</Button>
-        {(alert.kind === "reminder" || alert.kind === "timer") &&
-          <Button className="h-11 flex-1" variant="outline" onClick={() => act(alert.entry, "snooze")}>Snooze 10 min</Button>}
-      </div>
-    </article>)}
+    {data?.alerts.map(alert => {
+      const owner = ownerOf(alert);
+      return <article key={alert.entry} className={panel}>
+        <span className={hint}>{alert.late ? "Was due " : "Due "}{alert.when}</span>
+        <strong>{alert.title}</strong>
+        {alert.message && <p>{alert.message}</p>}
+        {owner && <p>{alert.kind === "prompt" ? `Answered in chat on ${owner}.` : `Runs on ${owner}.`}</p>}
+        <div className="flex gap-2">
+          <Button className="h-11 flex-1" onClick={() => act(alert.entry, "done")}>Done</Button>
+          {(alert.kind === "reminder" || alert.kind === "timer") &&
+            <Button className="h-11 flex-1" variant="outline" onClick={() => act(alert.entry, "snooze")}>Snooze 10 min</Button>}
+        </div>
+      </article>;
+    })}
     {data && <h2 className="font-semibold">Coming up</h2>}
     {data?.upcoming.length === 0 && <p>No reminders coming up.</p>}
-    {data?.upcoming.map(entry => <article key={entry.id} className={panel + " gap-1"}>
-      <span className={hint}>{entry.when}{entry.repeat ? " · " + entry.repeat : ""}</span>
-      <strong>{entry.title}</strong>
-      {entry.message && <span className="text-muted-foreground">{entry.message}</span>}
-    </article>)}
+    {data?.upcoming.map(entry => {
+      const owner = ownerOf(entry);
+      return <article key={entry.id} className={panel + " gap-1"}>
+        <span className={hint}>{entry.when}{entry.repeat ? " · " + entry.repeat : ""}{owner ? ` · ${entry.kind === "prompt" ? "answered" : "runs"} on ${owner}` : ""}</span>
+        <strong>{entry.title}</strong>
+        {entry.message && <span className="text-muted-foreground">{entry.message}</span>}
+      </article>;
+    })}
   </>;
 }
