@@ -16,7 +16,7 @@ from .mcp_output import fact_line, missing_label, missing_note, recorded_date
 # lexical overlap.
 def relevance_cut_off() -> tuple[float, float]:
     """``(RELEVANCE_THRESHOLD, RELEVANCE_LEXICAL_MIN)`` for the embedding model configured now."""
-    return (0.475, 2.0) if config.shipped_embedding() else (0.2, 0.0)
+    return (0.475, 2.0) if config.shipped_embedding() else retrieval.UNMEASURED_CUT_OFF
 
 
 RELEVANCE_THRESHOLD, RELEVANCE_LEXICAL_MIN = relevance_cut_off()

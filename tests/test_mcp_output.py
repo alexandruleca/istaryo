@@ -101,6 +101,43 @@ class RelevanceGateTests(unittest.TestCase):
         self.assertEqual([r['id'] for r in self.rows if relevant(r, .2, 0.0)], ['similar', 'weak', 'exact'])
         self.assertFalse(relevant({'similarity': .1, 'lexical_score': 0}, .2, 0.0))  # 0 keeps overlap, not nothing
 
+    def test_a_provisional_vector_is_held_to_the_unmeasured_rule(self):
+        # A converted Mac searches its retired MLX vectors with fixed MLX queries until upkeep
+        # re-embeds them; on that mixed scale the measured cut hid 3 of 21 test answers (ADR 0509).
+        from imprint.retrieval import relevant
+        weak = {'similarity': .3, 'lexical_score': .4}
+        self.assertFalse(relevant(weak, .475, 2.0))
+        self.assertTrue(relevant(dict(weak, vector_provisional=True), .475, 2.0))
+        self.assertFalse(relevant({'similarity': .1, 'lexical_score': 0, 'vector_provisional': True}, .475, 2.0))
+        self.assertFalse(relevant(dict(weak, vector_provisional=False), .475, 2.0))
+        # A rule looser than the unmeasured one stays as asked.
+        self.assertTrue(relevant({'similarity': .15, 'lexical_score': 0, 'vector_provisional': True}, .1, 0.0))
+
+    def test_search_rows_carry_the_provisional_marker_to_the_rule(self):
+        import tempfile as tmp
+        from pathlib import Path
+        from qdrant_client import QdrantClient, models
+        from imprint import config, vectorstore as vs
+        client = QdrantClient(':memory:')
+        self.addCleanup(client.close)
+        with tmp.TemporaryDirectory() as data:
+            for item in [patch.object(config, 'get_data_dir', return_value=Path(data)),
+                         patch.object(vs, '_get_client', return_value=client), patch.object(vs, '_wal_log'),
+                         patch.object(config, 'EMBEDDING_DIM', 3), patch.object(client, 'create_payload_index'),
+                         patch('imprint.embeddings.embed_query', return_value=[.3, (1 - .09) ** .5, 0.])]:
+                self.enterContext(item)
+            vs._collections_ready.clear()
+            self.addCleanup(vs._collections_ready.clear)
+            _, coll = vs._ensure_collection('default')
+            client.upsert(coll, [models.PointStruct(id=i + 1, vector={config.QDRANT_VECTOR_NAME: [1., 0., 0.]}, payload={
+                '_mid': f'{i + 1:016x}', 'content': f'notes {i}', 'project': 'p', 'source': f's{i}.md', 'type': 'decision',
+                'tags': {}, **marker}) for i, marker in enumerate([{}, {'vector_provisional': True}])])
+            rows = vs.search('capital of australia', workspace='default')
+        self.assertEqual(sorted(row['similarity'] for row in rows), [.3, .3])
+        text = compact_search(rows, 'capital of australia', 'default', 0, 5, 4000, .475, 2.0)
+        self.assertIn(f'id:{2:016x}', text)
+        self.assertNotIn(f'id:{1:016x}', text)
+
     def test_compact_search_skips_what_the_rule_drops_and_pages_past_it(self):
         text = compact_search(self.rows, 'reconnect', 'team', 0, 3, 4000, .475, 2.0)
         self.assertIn('id:similar ', text)
@@ -154,6 +191,9 @@ class RelevanceGateTests(unittest.TestCase):
                            ('POOLING', 'mean'), ('QUERY_INSTRUCTION', 'another task')]:
             with patch.object(config, key, value):
                 self.assertFalse(config.shipped_embedding(), key)
+        # MLX vectors read at <|im_end|> lay on another scale, where the cut-off hid nothing (ADR 0509).
+        with patch.object(config, '_embedding_checkpoint', return_value=config._MLX):
+            self.assertFalse(config.shipped_embedding())
 
     def test_apple_silicon_gets_the_measured_cut_off_for_the_shipped_mlx_checkpoint(self):
         # Import config from scratch with MLX on, so its platform switch to the MLX checkpoint runs (T-nd7ys).
