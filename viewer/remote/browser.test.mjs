@@ -495,7 +495,7 @@ test('it groups sessions by device, shows offline devices and reaches a linked o
   assert.match(await page.locator('.session-bar').textContent(), /bedrock/);
   await page.locator('#message').fill('Check bedrock');
   await page.getByTestId('send').click();
-  await toastSays('Sent.');
+  await toastSays('Sent as a message.');
   const {forwarded} = await device.call('forwarded');
   assert.ok(forwarded.every(call => call.device === 'f-bedrock' && call.controller === NAME), JSON.stringify(forwarded));
   assert.ok(forwarded.some(call => call.op === 'trail' && call.body.agent === 'bedrock-1'));
