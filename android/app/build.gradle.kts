@@ -70,7 +70,7 @@ dependencies {
     // Google Play services bring Fragment 1.1, older than the Activity Result API the scanner needs.
     implementation("androidx.fragment:fragment:1.8.9")
     testImplementation("junit:junit:4.13.2")
-    // android.jar's org.json is a stub on the JVM; push notices and release lists are JSON.
+    // android.jar's org.json is a stub on the JVM; push notices, release lists and the alarm plan are JSON.
     testImplementation("org.json:json:20240303")
 }
 
@@ -211,6 +211,8 @@ chaquopy {
             install("spake2==0.9")
             install("websockets==17.3")
             install("PyYAML==6.0.3")
+            // The IANA zones reminders repeat in (ADR 0523); Android's own are not in zoneinfo's format.
+            install("tzdata==2026.5")
         }
     }
     sourceSets {
