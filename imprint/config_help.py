@@ -484,6 +484,10 @@ HELP: dict[str, dict[str, str]] = {
         "help": "Choose on to start new Dispatched runs with remote control on. They default to off even when remote.sessions is all. A Dispatched agent cannot change its switch.",
         "example": "Keep off to decide separately for each run.",
     },
+    "remote.ideas_dir": {
+        "help": "Where a session you start from a controller or a paired device on a new idea works. Each idea gets a new folder here, named by the date and a few words of the idea, made a fresh git repository. ~/istaryo-ideas by default. Nothing outside it is created.",
+        "example": "~/code/ideas: to keep ideas beside your projects.",
+    },
     "dispatch.concurrency": {
         "help": "How many Dispatched sessions may run at once on this device, across every workspace whose Dispatcher you switched on, counting ones started with istaryo tasks dispatch run. Each one works in its own worktree and uses your client's usage. 1 by default; 0 starts none.",
         "example": "2: to let two Tasks be worked at the same time.",

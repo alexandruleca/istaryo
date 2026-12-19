@@ -171,7 +171,47 @@ def main() -> None:
                'dispatched': {'run': RUN, 'role': 'work'}, 'task': {'id': task['id'], 'title': 'Fixture task'},
                'messages': [], 'hosted': False}
         turn = card('hosted-1', 'cursor-hosted', 'web', 'working' if hosted.turn else 'idle')
-        return {'now': time.time(), 'device': 'fixture-device', 'agents': [own, *others, turn]}
+        if quiet[0]:   # no session has remote control on, but those the page started
+            return {'now': time.time(), 'device': 'fixture-device', 'agents': list(started_cards)}
+        return {'now': time.time(), 'device': 'fixture-device', 'agents': [own, *others, turn, *started_cards]}
+
+    quiet = [False]
+    started_cards: list[dict] = []
+    starts: list[dict] = []
+
+    def startable() -> dict:
+        """Stand-ins for what this device can start and the start itself
+        (ADR 0515), which tests/test_remote_host.py and
+        tests/test_remote_forwarding.py run for real. The remote host's own
+        checks stay: the start permission, the nonce and the passkey over
+        the request this page signed."""
+        from imprint import remote_start
+
+        def options(workspaces):
+            return {'workspaces': sorted(workspaces),
+                    'projects': [{'workspace': 'default', 'project': 'web', 'place': '', 'available': True,
+                                  'reason': None},
+                                 {'workspace': 'default', 'project': 'api', 'place': 'Ubuntu', 'available': False,
+                                  'reason': 'Ubuntu is not running'}],
+                    'clients': {'': [{'client': 'cursor', 'label': 'Cursor', 'modes': ['agent', 'plan', 'ask'],
+                                      'available': True, 'reason': None},
+                                     {'client': 'claude-code', 'label': 'Claude Code', 'modes': [], 'available': True,
+                                      'reason': None}],
+                                'Ubuntu': []},
+                    'ideas': {'dir': '/home/alex/istaryo-ideas', 'place': ''}, 'max': 4, 'running': len(started_cards)}
+
+        def start(request, *, workspaces, source, still_allowed=None):
+            request = remote_start.check(request)
+            if request['workspace'] not in set(workspaces):
+                raise remote_start.Refused('That workspace is not open to this start')
+            starts.append({**request, 'source': source})
+            project = f"2026-12-19-{remote_start.slug(request['idea'])}" if request['idea'] else request['project']
+            session_id = f'started-{len(starts)}'
+            started_cards.append(card(session_id, 'cursor-hosted', project, 'working'))
+            return {'id': session_id, 'project': project, 'state': 'starting'}
+
+        remote_start.options, remote_start.start = options, start
+        return {}
 
     live_link._report = report
     agents_live.live = lambda **kwargs: report()
@@ -245,7 +285,8 @@ def main() -> None:
         which tests/test_remote_forwarding.py runs for real."""
         from imprint import remote_forward
         linked = [
-            {'fingerprint': 'f-bedrock', 'name': 'bedrock', 'online': True, 'granted': True, 'seen_at': time.time(),
+            {'fingerprint': 'f-bedrock', 'name': 'bedrock', 'online': True, 'granted': True, 'starts': True,
+             'seen_at': time.time(),
              'agents': [card('bedrock-1', 'claude-code', 'infra', 'working', name='forge')]},
             {'fingerprint': 'f-den', 'name': 'den', 'online': True, 'granted': False, 'seen_at': time.time(),
              'agents': []},
@@ -254,7 +295,8 @@ def main() -> None:
         ]
 
         async def views(controller):
-            return [{**device, 'counts': live_link._counts(device['agents'])} for device in linked]
+            return [{**device, 'agents': [] if quiet[0] else device['agents'],
+                     'counts': live_link._counts([] if quiet[0] else device['agents'])} for device in linked]
 
         async def forward(controller, device, op, body, *, timeout=None):
             forwarded.append({'device': device, 'op': op, 'body': body, 'controller': controller['name']})
@@ -322,6 +364,16 @@ def main() -> None:
             return link_devices()
         if op == 'forwarded':
             return {'forwarded': forwarded}
+        if op == 'permit':
+            [controller] = remote_controllers.controllers()
+            return remote_controllers.change(controller['id'], permissions=command['permissions'])
+        if op == 'quiet':
+            quiet[0] = command['on']
+            return {}
+        if op == 'startable':
+            return startable()
+        if op == 'started':
+            return {'starts': starts}
         raise ValueError(f'unknown op {op}')
 
     out.write(json.dumps({'ready': True, 'device': remote_controllers.device_hash()}) + '\n')

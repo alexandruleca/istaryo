@@ -273,3 +273,14 @@ legend { padding: 0; margin-bottom: 0.25rem; }
   z-index: 3;
 }
 #toast[data-kind="error"] { background: var(--destructive); color: #fff; }
+
+/* A new session (ADR 0515) */
+.start-form { display: grid; gap: 0.9rem; }
+.start-form .field { display: grid; gap: 0.3rem; }
+.start-form .field > label, .start-form legend { font-weight: 600; font-size: 0.9rem; }
+.start-form select.input { width: 100%; min-height: 2.75rem; }
+.start-form .where { grid-auto-flow: column; justify-content: start; gap: 1.25rem; }
+.start-form .radio { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.75rem; }
+.start-form .radio input { width: 1.15rem; height: 1.15rem; accent-color: var(--primary, currentColor); }
+.new-session-row { justify-content: center; }
+.start-first h2 { margin-top: 0; }

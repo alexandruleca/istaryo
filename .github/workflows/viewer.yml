@@ -44,7 +44,7 @@ jobs:
             args=(--retain old.json)
           fi
           python3 scripts/viewer-dist.py --release "$VERSION" "${args[@]}"
-          node --test cmd/share/testdata/*.test.mjs viewer/gateway.test.mjs viewer/remote/limits.test.mjs viewer/remote/devices.test.mjs
+          node --test cmd/share/testdata/*.test.mjs viewer/gateway.test.mjs viewer/remote/limits.test.mjs viewer/remote/devices.test.mjs viewer/remote/start.test.mjs
           (cd dist/viewer && sha256sum -c SHA256SUMS)
       - name: Exercise the packaged Worker in workerd
         run: |

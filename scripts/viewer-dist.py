@@ -18,8 +18,8 @@ PAGE = ('bootstrap.html', 'bootstrap.js', 'canvas.js', 'deck.js', 'pin.js', 'sw.
         'replica', 'replica.js', 'rrweb-replay.js', 'rrweb-replay.css')
 # The controller page (ADR 0512), served on remote.<suffix> (ADR 0518).
 REMOTE = ('remote.html', 'remote.mjs', 'remote-channel.mjs', 'remote-conversation.mjs', 'remote-devices.mjs',
-          'remote-limits.mjs', 'remote-store.mjs', 'remote-push.mjs', 'remote.css', 'remote-sw.js', 'remote.webmanifest',
-          'remote-icon-192.png',
+          'remote-start.mjs', 'remote-limits.mjs', 'remote-store.mjs', 'remote-push.mjs', 'remote.css', 'remote-sw.js',
+          'remote.webmanifest', 'remote-icon-192.png',
           'remote-icon-512.png', 'remote-icon-maskable.png')
 RENAMED = {'replica': 'replica.html', 'rrweb-replay.js': 'vendor/rrweb/replay.umd.min.cjs',
            'rrweb-replay.css': 'vendor/rrweb/style.min.css'}

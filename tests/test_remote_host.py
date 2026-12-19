@@ -26,7 +26,7 @@ from unittest.mock import patch
 
 from cryptography.hazmat.primitives import serialization
 
-from imprint import config, live_link, remote_controllers, remote_crypto, remote_forward, remote_host
+from imprint import config, live_link, remote_controllers, remote_crypto, remote_forward, remote_host, remote_start
 from imprint.sync_crypto import FrameError
 
 import test_artifacts_share_relay as share_relay
@@ -859,6 +859,104 @@ class RemoteHostTests(DataCase):
                 f'You stopped the turn from {label}'])
             self.assertEqual([e['status'] for e in entries if e['kind'] == 'turn'], ['cancelled', 'cancelled'])
         self.run_host(scenario)
+
+
+@unittest.skipUnless(sys.platform.startswith('linux'), 'the stand-in for Cursor runs as tests/test_hosted_sessions.py runs it')
+class RemoteStartTests(RemoteHostTests):
+    """ADR 0515: a controller with ``start`` and its passkey starts a hosted
+    session on the device it paired with, in a project or a new idea folder,
+    with remote control on; anything less starts nothing and makes no folder."""
+
+    def setUp(self):
+        super().setUp()
+        from imprint import workspace_policy
+        from imprint.hosted import sessions
+        import test_hosted_sessions
+        root = self.data / 'machine'
+        self.ideas, self.project = root / 'ideas', root / 'shop'
+        self.project.mkdir(parents=True)
+        launcher = root / 'cursor-agent'
+        launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{test_hosted_sessions.FAKE}" "$@"\n',
+                            encoding='utf-8')
+        launcher.chmod(0o755)
+        self.acp_log = root / 'acp.log'
+        self.enterContext(patch.dict(os.environ, {
+            'IMPRINT_DISPATCH_CURSOR_COMMAND': str(launcher), 'IMPRINT_REMOTE_IDEAS_DIR': str(self.ideas),
+            'FAKE_ACP_LOG': str(self.acp_log), 'FAKE_ACP_PIDS': str(root / 'pids.json')}))
+        self.enterContext(patch.dict(sessions._sessions, clear=True))
+        self.enterContext(patch.object(sessions.Session, '_learn'))
+        self.addCleanup(sessions.stop_all, 'The test ended.')
+        workspace_policy.map_project('shop', str(self.project), 'default')
+
+    # The scenarios of the classes it borrows its setup from run there.
+    test_pairing_over_the_relay_takes_the_code_and_the_token_works_once = None
+    test_only_the_join_whose_code_was_confirmed_registers_the_passkey = None
+    test_a_hello_without_the_token_does_not_take_the_pairing = None
+    test_an_expired_or_cancelled_pairing_opens_nothing = None
+    test_a_controller_sees_and_acts_on_switched_on_sessions_in_its_workspaces_only = None
+    test_allow_needs_the_passkey_and_reaches_the_real_hook_naming_the_controller = None
+    test_a_controller_with_write_and_stop_prompts_a_hosted_session_and_cancels_its_turn = None
+
+    def test_a_controller_with_start_and_its_passkey_starts_a_session_in_a_project_or_a_new_idea(self):
+        from imprint.hosted import sessions
+        passkey = SoftwarePasskey()
+        label = 'Alex phone (remote control)'
+
+        def signed(options, **request):
+            request = remote_start.check({'workspace': 'default', 'client': 'cursor', **request})
+            challenge = remote_start.challenge(remote_controllers.device_hash(), options['nonce'], '', request)
+            return {'request': request, 'nonce': options['nonce'], 'passkey': passkey.assertion(challenge)}
+
+        async def scenario():
+            browser, record = await self.pair(passkey=passkey, workspaces=['default'])
+            self.refused(await browser.request('start_options'), 'may not start')
+            await asyncio.to_thread(remote_controllers.change, record['id'],
+                                    permissions=[*remote_controllers.DEFAULT_PERMISSIONS, 'start'])
+            options = (await browser.request('start_options'))['body']
+            self.assertIn({'workspace': 'default', 'project': 'shop', 'place': '', 'available': True, 'reason': None},
+                          options['projects'])
+            self.assertIn('cursor', [c['client'] for c in options['clients'][''] if c['available']])
+            self.assertEqual((options['ideas']['dir'], options['running']), (str(self.ideas), 0))
+
+            # No passkey, a signature over another request, another workspace, a used nonce: nothing starts.
+            unsigned = signed(options, idea='Plant app', text='Sketch it')
+            self.refused(await browser.request('start', {**unsigned, 'passkey': None}), 'needs your passkey')
+            options = (await browser.request('start_options'))['body']
+            tampered = signed(options, idea='Plant app', text='Sketch it')
+            tampered['request'] = {**tampered['request'], 'text': 'Delete everything'}
+            self.refused(await browser.request('start', tampered), 'another request')
+            self.refused(await browser.request('start', tampered), 'not confirmed in time')
+            options = (await browser.request('start_options'))['body']
+            self.refused(await browser.request('start', signed(options, workspace='private', idea='Plant app',
+                                                               text='Sketch it')), 'not open to this start')
+            self.assertFalse(self.ideas.exists() and any(self.ideas.iterdir()))
+            self.assertEqual(sessions.running(), [])
+
+            options = (await browser.request('start_options'))['body']
+            started = (await browser.request('start', signed(options, idea='Plant app', text='Sketch it')))['body']
+            idea = started['session']
+            self.assertEqual(idea['state'], 'starting')
+            folder = self.ideas / idea['project']
+            self.assertRegex(idea['project'], r'^\d{4}-\d{2}-\d{2}-plant-app$')
+            self.assertTrue((folder / '.git').is_dir())
+            options = (await browser.request('start_options'))['body']
+            in_project = (await browser.request('start', signed(options, project='shop', text='Check the shop')))['body']
+            self.assertEqual(in_project['session']['project'], 'shop')
+            return idea['id'], in_project['session']['id']
+
+        idea, in_project = self.run_host(scenario)
+        for session_id, folder, text in ((idea, None, 'Sketch it'), (in_project, self.project, 'Check the shop')):
+            session = sessions.get(session_id)
+            self.assertTrue(session.start_remote)
+            deadline = time.monotonic() + 20
+            while f'From {label}: {text}' not in (self.acp_log.read_text(encoding='utf-8')
+                                                   if self.acp_log.exists() else ''):
+                self.assertLess(time.monotonic(), deadline, 'the first prompt did not reach the agent')
+                time.sleep(0.05)
+            if folder is not None:
+                self.assertEqual(Path(session.place['path']), folder)
+            notices = [e['text'] for e in sessions.conversation(session_id)['entries'] if e['kind'] == 'notice']
+            self.assertIn(f'{label} started this session', notices)
 
 
 if __name__ == '__main__':

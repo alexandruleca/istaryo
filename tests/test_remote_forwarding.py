@@ -249,18 +249,19 @@ class TwoDeviceForwardingTests(unittest.TestCase):
     async def acall(self, device: dict, op: str, **fields):
         return await asyncio.to_thread(self.call, device, op, **fields)
 
-    async def pair(self, passkey: SoftwarePasskey) -> tuple[Controller, dict]:
+    async def pair(self, passkey: SoftwarePasskey, **settings) -> tuple[Controller, dict]:
         paired = await self.acall(self.first, 'pair')
         controller = Controller()
         deadline = time.monotonic() + slack(15)
         while True:
             try:
-                await controller.pair(paired['url'])
+                self.welcome = await controller.pair(paired['url'])
                 break
             except Ended:
                 self.assertLess(time.monotonic(), deadline, 'joining by the pairing token')
                 await asyncio.sleep(0.1)
-        record = await self.acall(self.first, 'confirm', id=paired['pairing'], code=controller.code, name=NAME)
+        record = await self.acall(self.first, 'confirm', id=paired['pairing'], code=controller.code, name=NAME,
+                                  **settings)
         await controller.push('paired')
         answer = await controller.request('passkey', passkey.registration(controller.hash))
         self.assertTrue(answer['ok'], answer)
@@ -413,6 +414,88 @@ class TwoDeviceForwardingTests(unittest.TestCase):
                 await controller.close()
 
         asyncio.run(asyncio.wait_for(scenario(), slack(120)))
+
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'the stand-in for Cursor runs as tests/test_hosted_sessions.py runs it')
+    def test_a_controller_starts_a_session_on_the_second_device_only_while_it_lets_the_first_start_there(self):
+        """ADR 0515: the first device checks the controller's start permission,
+        nonce and passkey; the second its own grant "Let device-a start
+        sessions here", apart from the grant to answer. Without it nothing
+        runs there and no folder is made."""
+        from imprint import remote_start
+        passkey = SoftwarePasskey()
+
+        def signed(options, **request):
+            request = remote_start.check({'workspace': 'default', 'client': 'cursor', **request})
+            challenge = remote_start.challenge(self.welcome['device']['key_hash'], options['nonce'], SECOND, request)
+            return {'device': SECOND, 'request': request, 'nonce': options['nonce'],
+                    'passkey': passkey.assertion(challenge)}
+
+        async def nonce(controller):
+            return (await controller.request('start_options'))['body']
+
+        async def scenario():
+            controller, _ = await self.pair(passkey, permissions=['see', 'write', 'approve', 'stop', 'start'])
+            try:
+                # Letting the first device answer its agents lets it start none.
+                await self.acall(self.second, 'grant', pair=P1, on=True)
+                _, device = await self.linked(controller, lambda d: d['granted'], 'the grant to answer')
+                self.assertFalse(device['starts'])
+                self.refused(await controller.request('start_options', {'device': SECOND}),
+                             "doesn't let device-a start sessions")
+                self.refused(await controller.request('start', signed(await nonce(controller), idea='Plant app',
+                                                                      text='Sketch it')),
+                             "doesn't let device-a start sessions")
+                started = await self.acall(self.second, 'started')
+                self.assertEqual((started['sessions'], started['ideas']), ([], []))
+
+                await self.acall(self.second, 'grant', pair=P1, on=True, kind='start')
+                await self.acall(self.second, 'grant', pair=P1, on=False)
+                _, device = await self.linked(controller, lambda d: d['starts'], 'the grant to start')
+                self.assertFalse(device['granted'])
+                options = (await controller.request('start_options', {'device': SECOND}))['body']
+                self.assertIn('fixture', [p['project'] for p in options['projects'] if p['workspace'] == 'default'])
+                self.assertNotIn('private', options['workspaces'])
+                # A request the passkey did not sign is refused here, before it goes out.
+                tampered = signed(options, idea='Plant app', text='Sketch it')
+                tampered['request'] = {**tampered['request'], 'text': 'Delete everything'}
+                self.refused(await controller.request('start', tampered), 'another request')
+                self.refused(await controller.request('start', signed(await nonce(controller), workspace='private',
+                                                                      idea='Plant app', text='Sketch it')),
+                             'not open to this start')
+                started = await self.acall(self.second, 'started')
+                self.assertEqual((started['sessions'], started['ideas']), ([], []))
+
+                idea = (await controller.request('start', signed(await nonce(controller), idea='Plant app',
+                                                                 text='Sketch it')))['body']
+                self.assertEqual(idea['device'], SECOND)
+                in_project = (await controller.request('start', signed(await nonce(controller), project='fixture',
+                                                                       text='Check the fixture')))['body']
+                deadline = time.monotonic() + slack(20)
+                while True:
+                    started = await self.acall(self.second, 'started')
+                    if f'From {SOURCE}: Sketch it' in started['acp'] and f'From {SOURCE}: Check the fixture' in started['acp']:
+                        break
+                    self.assertLess(time.monotonic(), deadline, 'the first prompts did not reach the agent')
+                    await asyncio.sleep(0.1)
+                by_id = {s['id']: s for s in started['sessions']}
+                self.assertEqual(set(by_id), {idea['session']['id'], in_project['session']['id']})
+                self.assertTrue(all(s['remote'] and s['workspace'] == 'default' for s in by_id.values()))
+                self.assertTrue(all(f'{SOURCE} started this session' in s['notices'] for s in by_id.values()))
+                self.assertEqual(by_id[in_project['session']['id']]['path'], started['project'])
+                self.assertEqual(started['ideas'], [idea['session']['project']])
+                self.assertEqual(started['git'], started['ideas'])
+                self.assertRegex(started['ideas'][0], r'^\d{4}-\d{2}-\d{2}-plant-app$')
+
+                # Withdrawn: the very next start is refused there.
+                await self.acall(self.second, 'grant', pair=P1, on=False, kind='start')
+                self.refused(await controller.request('start', signed(await nonce(controller), idea='Another',
+                                                                      text='Go')),
+                             "doesn't let device-a start sessions")
+                self.assertEqual(len((await self.acall(self.second, 'started'))['ideas']), 1)
+            finally:
+                await controller.close()
+
+        asyncio.run(asyncio.wait_for(scenario(), slack(150)))
 
     def test_an_offline_device_stays_listed(self):
         async def scenario():
