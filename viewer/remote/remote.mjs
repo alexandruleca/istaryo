@@ -13,6 +13,8 @@ const RETRY_MAX = 30000;
 const WHOAMI_EVERY = 30000;  // permissions changed on the device reach the page this often
 const MAX_RELAYS = 4;        // what the gateway's Content-Security-Policy names (viewer/gateway.mjs)
 const ALLOWING = ['allow', 'allow_always'];
+const PAIR_TRIES = 5;        // a QR scanned the moment it shows may beat the device's announcement to the relay
+const PAIR_RETRY_MS = 1500;
 
 const app = document.getElementById('app');
 const toast = document.getElementById('toast');
@@ -648,9 +650,20 @@ async function pair(found) {
   // A browser keeps its key for a device: a revoked controller pairs again with it (ADR 0511).
   const existing = await store.controllerFor(found.device);
   const keys = existing?.keys ?? await newKeys();
-  const join = new Join({relay: found.relay, device: found.device, keys, token: found.token});
+  let join;
   try {
-    const welcome = await join.open();
+    let welcome;
+    for (let attempt = 1; ; attempt++) {
+      join = new Join({relay: found.relay, device: found.device, keys, token: found.token});
+      try {
+        welcome = await join.open();
+        break;
+      } catch (error) {
+        // Refused by the relay before the device saw it: the device may not have announced this QR yet.
+        if (!(error instanceof Ended && error.refused) || attempt >= PAIR_TRIES) throw error;
+        await new Promise(resolve => setTimeout(resolve, PAIR_RETRY_MS));
+      }
+    }
     pairing.deviceName = welcome.device?.name || 'your computer';
     // The first sealed frame proves the token to the device, which then shows the code too.
     const proof = await join.request('whoami');

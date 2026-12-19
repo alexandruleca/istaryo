@@ -193,7 +193,7 @@ main { padding: 0.75rem 0.75rem 6rem; max-width: 40rem; margin: 0 auto; }
 .btn.destructive { background: var(--destructive); color: #fff; }
 .btn.danger { color: var(--destructive); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-.btn.back { padding: 0 0.4rem; margin-left: -0.4rem; }
+.btn.back { padding: 0 0.4rem; margin-left: -0.4rem; white-space: nowrap; flex: none; }
 
 .input, textarea {
   font: inherit;
@@ -226,7 +226,9 @@ textarea:disabled, .input:disabled { opacity: 0.6; }
 .bubble { display: grid; gap: 0.15rem; max-width: 92%; padding: 0.5rem 0.65rem; border-radius: var(--radius); }
 .bubble.you { align-self: flex-end; background: var(--muted); }
 .bubble.agent { align-self: flex-start; border: 1px solid var(--border); }
-.bubble .who { font-size: 0.7rem; font-weight: 600; color: var(--muted-foreground); display: flex; gap: 0.4rem; }
+.bubble .who { font-size: 0.7rem; font-weight: 600; color: var(--muted-foreground); display: flex; flex-wrap: wrap;
+  column-gap: 0.4rem; }
+time { white-space: nowrap; }
 .bubble .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .tool { font-size: 0.8rem; border-left: 2px solid var(--border); padding-left: 0.5rem; }
 .tool summary { cursor: pointer; display: flex; gap: 0.4rem; min-width: 0; list-style: none; }
