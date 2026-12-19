@@ -364,6 +364,22 @@ class PermissionTests(PromptCase):
         self.assertEqual(str(raised.exception), pp.CLOSED)
 
 
+    def test_a_turn_stopped_from_elsewhere_says_from_where_once_and_answers_its_request_cancelled(self):
+        """A paired device's or a controller's cancel (ADR 0513)."""
+        session = self.start('run: echo again')
+        self.waiting(session)
+        self.assertTrue(session.cancel(remote_device='bedrock'))
+        self.assertTrue(session.cancel(remote_device='bedrock'))  # again before the turn ended: asked once
+        self.wait_state(session, 'waiting')
+        self.assertFalse(session.cancel(remote_device='bedrock'))  # no turn runs
+        self.assertEqual(self.answers_sent()[-1], {'outcome': 'cancelled'})
+        self.assertEqual(sum(m.get('method') == 'session/cancel' for m in self.received()), 1)
+        entries = self.entries(session)
+        self.assertEqual([e['text'] for e in entries if 'bedrock' in (e.get('text') or '')],
+                         ['You stopped the turn from bedrock', 'Not answered: you stopped the turn from bedrock'])
+        self.assertEqual([e['status'] for e in entries if e['kind'] == 'turn'], ['cancelled'])
+
+
 class QuestionTests(PromptCase):
     def test_a_single_and_a_multiple_choice_question_show_whole_and_the_chosen_ids_go_back(self):
         session = self.start('ask')
