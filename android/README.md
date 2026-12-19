@@ -83,6 +83,7 @@ The app also checks the channel's GitHub releases every six hours ([ADR 0519](..
 It downloads `istaryo-android-arm64.apk` and offers it only when `SHA256SUMS` lists its checksum, its version code is its release's and newer, and it is signed with the installed app's certificate.
 **Devices** shows why it refused any other APK.
 Installing asks you in the app and then in Android's installer. The first time, Android also asks you to allow installs from Istaryo.
+On a phone with the Play Store, Play Protect may then show "App scan recommended" for the sideloaded update; you choose there whether Google scans it first or it installs without scanning.
 
 ## Check the app
 
@@ -100,4 +101,4 @@ Debug builds allow cleartext HTTP to `localhost` and `127.0.0.1` only.
 On the sending laptop, add the gateway's host to `sync.push_hosts`.
 `adb shell dumpsys deviceidle force-idle` puts the device into Doze.
 `adb shell dumpsys activity service com.google.android.gms/.gcm.GcmService` shows when Google Play services received and passed on each FCM message.
-On a Google Play image, Play Protect may ask to scan an APK it has not seen before it installs an update.
+On a Google Play image, Play Protect may ask to scan an APK it has not seen before it installs an update; a `google_apis` image has no Play Store and does not ask.

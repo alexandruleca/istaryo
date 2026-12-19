@@ -58,6 +58,11 @@ The app hashes the file again while streaming it into the `PackageInstaller` ses
   - SHA256SUMS listing another checksum: "Refused 0.0.1: its SHA-256 does not match SHA256SUMS".
   - The same APK re-signed with a throwaway key: "Refused 0.0.1: it is signed with another certificate".
   - The matching APK: Devices offered "Install 0.0.1"; the app asked "Update Istaryo to 0.0.1?"; Android opened its install-from-this-source setting; and after the toggle, Android's installer asked "Do you want to update this app?", which the run accepted.
-    Google Play Protect then asked to upload the unrecognised APK for a scan. The run declined, so the install ended with status 3 (aborted), and the app reported it. The final installation step was therefore not observed.
+    Google Play Protect then asked to upload the unrecognised APK for a scan. The run declined, so the install ended with status 3 (aborted), and the app reported it.
   - With an update ready, "Check for updates" queried the releases again and reported the ready update again.
-- Not run: a physical arm64 phone, and an installation that completes.
+- Emulator without the Play Store (`android-36;google_apis;x86_64`, Android 16, the arm64-v8a APK through ARM translation, `primaryCpuAbi=arm64-v8a`), 2026-12-19:
+  - Both refusals came out the same: "its SHA-256 does not match SHA256SUMS" and "it is signed with another certificate".
+  - The matching APK: "Install 0.0.1", then "Update Istaryo to 0.0.1?", then Android's "Do you want to update this app?", which the run accepted at 20:20:19. No Play Protect step followed.
+    The app logged "Update installed", and `dumpsys package` showed `versionName=0.0.1`, `versionCode=199`, `lastUpdateTime=2026-12-19 20:20:18`.
+    The app reopened on 0.0.1, and Devices read "Istaryo 0.0.1 is installed" with the download removed.
+- Not run: a physical arm64 phone (Task T-6w904).
