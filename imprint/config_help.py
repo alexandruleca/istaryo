@@ -485,7 +485,7 @@ HELP: dict[str, dict[str, str]] = {
         "example": "Keep off to decide separately for each run.",
     },
     "remote.ideas_dir": {
-        "help": "Where a session you start from a controller or a paired device on a new idea works. Each idea gets a new folder here, named by the date and a few words of the idea, made a fresh git repository. ~/istaryo-ideas by default. Nothing outside it is created.",
+        "help": "Where a session you start from a controller or a paired device on a new idea works. Each idea gets a new folder here, named by the date and a few words of the idea, made a fresh git repository. ~/istaryo-ideas by default. On Windows the folder is in WSL, where hosted sessions run: ~ is the default WSL distribution's home, or name a \\\\wsl.localhost folder. Nothing outside it is created.",
         "example": "~/code/ideas: to keep ideas beside your projects.",
     },
     "dispatch.concurrency": {

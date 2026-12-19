@@ -225,9 +225,14 @@ async def _start(link: 'live_link.Link', channel, name: str, workspaces: frozens
         return await asyncio.to_thread(remote_start.options, allowed)
     source = f"{remote_controllers.label({'name': name})} via {link.plan.hostname}"
 
-    def still_allowed() -> None:   # withdrawn while the request was checked: nothing starts
-        if not granted(link, channel, workspaces, grant='starts'):
+    def still_allowed(workspace: str) -> frozenset:
+        """The grant read again right before anything is made: withdrawn
+        for this workspace while the request was checked, nothing starts,
+        even while another workspace keeps it."""
+        now = granted(link, channel, workspaces, grant='starts')
+        if workspace not in now:
             raise _not_starting(link)
+        return now
 
     try:
         session = await asyncio.to_thread(remote_start.start, asked.get('request'), workspaces=allowed,

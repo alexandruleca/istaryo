@@ -132,6 +132,44 @@ class GrantedTests(unittest.TestCase):
             with self.subTest(op=op), self.assertRaisesRegex(LinkError, 'does not serve'):
                 asyncio.run(remote_forward.serve(link, {**good, 'op': op}))
 
+    def test_a_start_whose_workspace_lost_its_grant_meanwhile_makes_nothing_while_another_keeps_it(self):
+        """The grant is read again for the request's own workspace right
+        before anything is made: another workspace still granted does not
+        keep a withdrawn one open (ADR 0515)."""
+        from imprint import remote_start
+        from imprint.hosted import sessions
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        ideas = Path(folder.name) / 'ideas'
+        sync_pairs.set_lets_peer_start(P1, True)
+        sync_pairs.set_lets_peer_start(P2, True)
+
+        def running():   # the person turns the grant off while the request is checked
+            sync_pairs.set_lets_peer_start(P1, False)
+            return []
+        body = {'controller': {'id': 'c-1', 'name': NAME}, 'workspaces': ['default', 'private'], 'op': 'start',
+                'body': {'request': {'workspace': 'work', 'idea': 'Plant app', 'client': 'cursor',
+                                     'text': 'Sketch it'}}}
+        with patch.dict(os.environ, {'IMPRINT_REMOTE_IDEAS_DIR': str(ideas)}), \
+                patch.object(sessions, 'running', side_effect=running), \
+                patch.object(sessions, 'limit', return_value=4), \
+                patch.object(sessions, 'start') as start, \
+                self.assertRaisesRegex(LinkError, "doesn't let device-a start sessions"):
+            asyncio.run(remote_forward.serve(self.link, body))
+        start.assert_not_called()
+        self.assertFalse(ideas.exists() and any(ideas.iterdir()))
+        self.assertEqual(remote_forward.granted(self.link, self.channel, frozenset({'default', 'private'}),
+                                                grant='starts'), {'private'})
+        # Still granted there, the same request in that workspace starts.
+        with patch.dict(os.environ, {'IMPRINT_REMOTE_IDEAS_DIR': str(ideas)}), \
+                patch.object(sessions, 'running', return_value=[]), \
+                patch.object(sessions, 'limit', return_value=4), \
+                patch.object(sessions, 'start', return_value={'id': 'h-1'}) as start:
+            body['body']['request']['workspace'] = 'private'
+            self.assertEqual(asyncio.run(remote_forward.serve(self.link, body)), {'session': {'id': 'h-1'}})
+        self.assertEqual(start.call_args.kwargs['workspace'], 'private')
+        self.assertEqual(remote_start.slug('Plant app'), 'plant-app')
+
 
 class LinkedTests(unittest.TestCase):
     """Which linked devices the controller's device lists for it."""

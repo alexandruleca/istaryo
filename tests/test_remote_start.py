@@ -74,7 +74,8 @@ class IdeaFolderTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.base.iterdir()), sorted({*before, 'ideas'}))
 
     def test_a_folder_git_cannot_make_a_repository_of_goes_again(self):
-        with patch.object(remote_start.subprocess, 'run', side_effect=OSError('no git')), \
+        from imprint.dispatch import git
+        with patch.object(git, 'run', side_effect=git.GitError('no git')), \
                 self.assertRaisesRegex(remote_start.Refused, 'could not be made a git repository'):
             remote_start.new_idea('Plants', now=self.now, root=self.root)
         self.assertEqual(list(self.root.iterdir()), [])
@@ -87,6 +88,90 @@ class IdeaFolderTests(unittest.TestCase):
                 config_schema.ideas_dir(bad)
         with patch.dict(os.environ, {'IMPRINT_REMOTE_IDEAS_DIR': str(self.root)}):
             self.assertEqual(remote_start.ideas_root(), self.root)
+            self.assertEqual(remote_start.ideas_place(), ('', str(self.root)))
+
+
+class WindowsIdeasTests(unittest.TestCase):
+    """On Windows hosted sessions run inside WSL, so idea folders are made there."""
+
+    def setUp(self):
+        self.enterContext(patch.object(remote_start.sys, 'platform', 'win32'))
+        self.home = self.enterContext(patch('imprint.dispatch.wsl.home', return_value='/home/alex'))
+        self.default = self.enterContext(patch.object(remote_start, '_default_distribution',
+                                                      return_value='Ubuntu-26.04'))
+
+    def setting(self, value):
+        return patch.object(config_schema, 'resolve', return_value=(value, 'config'))
+
+    def test_home_is_the_default_distributions_and_its_place_is_offered(self):
+        with self.setting('~/istaryo-ideas'):
+            self.assertEqual(remote_start.ideas_place(), ('Ubuntu-26.04', '~/istaryo-ideas'))
+            self.home.assert_not_called()   # listing what a start may choose starts no distribution
+            self.assertEqual(str(remote_start.ideas_root()), r'\\wsl.localhost\Ubuntu-26.04\home\alex\istaryo-ideas')
+        self.home.assert_called_once_with('Ubuntu-26.04')
+        with self.setting('~'):
+            self.assertEqual(str(remote_start.ideas_root()), r'\\wsl.localhost\Ubuntu-26.04\home\alex')
+        with self.setting(r'\\wsl.localhost\Debian\srv\ideas'):
+            self.assertEqual(remote_start.ideas_place(), ('Debian', '/srv/ideas'))
+            self.assertEqual(str(remote_start.ideas_root()), r'\\wsl.localhost\Debian\srv\ideas')
+
+    def test_a_folder_of_windows_itself_is_refused(self):
+        for value in (r'C:\Users\alex\istaryo-ideas', r'\\server\share\ideas', '~alex/ideas', 'D:/ideas'):
+            with self.subTest(value=value), self.setting(value), \
+                    self.assertRaisesRegex(remote_start.Refused, 'run inside WSL'):
+                remote_start.ideas_place()
+        self.default.return_value = None
+        with self.setting('~/istaryo-ideas'), self.assertRaisesRegex(remote_start.Refused, 'No WSL distribution'):
+            remote_start.ideas_place()
+
+    def test_a_start_offers_ideas_where_they_are_made_or_says_why_not(self):
+        from imprint.hosted import clients, sessions
+        self.enterContext(patch.object(clients, 'projects', return_value=[]))
+        self.enterContext(patch.object(sessions, 'running', return_value=[]))
+        at = self.enterContext(patch.object(remote_start, '_clients_at', side_effect=lambda place: [place]))
+        with self.setting('~/istaryo-ideas'):
+            offered = remote_start.options(['default'])
+        self.assertEqual(offered['ideas'], {'dir': '~/istaryo-ideas', 'place': 'Ubuntu-26.04'})
+        self.assertEqual(offered['clients'], {'': [''], 'Ubuntu-26.04': ['Ubuntu-26.04']})
+        at.reset_mock()
+        with self.setting(r'C:\ideas'):
+            offered = remote_start.options(['default'])
+        self.assertEqual((offered['ideas']['dir'], offered['ideas']['place']), ('', ''))
+        self.assertIn('run inside WSL', offered['ideas']['reason'])
+        self.assertEqual(list(offered['clients']), [''])
+
+
+class DefaultDistributionTests(unittest.TestCase):
+    def test_the_default_distribution_comes_from_the_registry_else_the_only_one(self):
+        import sys
+        import types
+
+        class Key:
+            def __init__(self, values):
+                self.values = values
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+        keys = {'{guid}': Key({'DistributionName': 'Ubuntu-26.04'})}
+        lxss = Key({'DefaultDistribution': '{guid}'})
+        winreg = types.SimpleNamespace(
+            HKEY_CURRENT_USER=object(),
+            OpenKey=lambda parent, name: lxss if name.endswith('Lxss') else keys[name],
+            QueryValueEx=lambda key, name: (key.values[name], 1))
+        with patch.dict(sys.modules, {'winreg': winreg}), \
+                patch('imprint.wsl_paths.distributions', return_value=[]) as listed:
+            self.assertEqual(remote_start._default_distribution(), 'Ubuntu-26.04')
+            listed.assert_not_called()
+            keys['{guid}'].values['DistributionName'] = 'docker-desktop'
+            self.assertIsNone(remote_start._default_distribution())
+        with patch.dict(sys.modules, {'winreg': None}):   # no registry: the only registered one, else none
+            with patch('imprint.wsl_paths.distributions', return_value=['Debian']):
+                self.assertEqual(remote_start._default_distribution(), 'Debian')
+            with patch('imprint.wsl_paths.distributions', return_value=['Debian', 'Ubuntu']):
+                self.assertIsNone(remote_start._default_distribution())
 
 
 class RequestTests(unittest.TestCase):
@@ -205,13 +290,20 @@ class StartTests(unittest.TestCase):
         self.assertEqual(self.made(), [])
 
     def test_a_refused_start_runs_nothing_and_makes_no_folder(self):
-        def withdrawn():
+        def withdrawn(workspace):
             raise remote_start.Refused("doesn't let device-a start sessions")
+        asked = []
+
+        def elsewhere(workspace):   # the grant now opens only another workspace
+            asked.append(workspace)
+            return frozenset({'private'})
         cases = [
             (dict(request=self.request(), workspaces=['private']), 'not open to this start'),
             (dict(request=self.request(client='notepad'), workspaces=['default']), 'does not host'),
             (dict(request=self.request(mode='yolo'), workspaces=['default']), ''),
             (dict(request=self.request(), workspaces=['default'], still_allowed=withdrawn), 'start sessions'),
+            (dict(request=self.request(), workspaces=['default', 'private'], still_allowed=elsewhere),
+             'not open to this start'),
         ]
         for kwargs, why in cases:
             with self.subTest(why=why or 'mode'), self.assertRaisesRegex(Exception, why):
@@ -219,6 +311,15 @@ class StartTests(unittest.TestCase):
         with patch.object(sessions, 'running', return_value=[object()] * 4), \
                 patch.object(sessions, 'limit', return_value=4), \
                 self.assertRaisesRegex(remote_start.Refused, 'agents.hosted_max'):
+            remote_start.start(self.request(), workspaces=['default'], source='Alex phone')
+        self.assertEqual(self.started, [])
+        self.assertEqual(self.made(), [])
+        self.assertEqual(asked, ['default'])
+
+    def test_on_windows_an_idea_outside_wsl_starts_nothing_and_makes_no_folder(self):
+        with patch.object(remote_start.sys, 'platform', 'win32'), \
+                patch.object(config_schema, 'resolve', return_value=(str(self.root), 'config')), \
+                self.assertRaisesRegex(remote_start.Refused, 'run inside WSL'):
             remote_start.start(self.request(), workspaces=['default'], source='Alex phone')
         self.assertEqual(self.started, [])
         self.assertEqual(self.made(), [])

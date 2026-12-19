@@ -11,6 +11,9 @@ A new idea is a new folder under ``remote.ideas_dir``, named by the date and
 a slug of the idea's text, made a fresh git repository. The slug keeps ASCII
 letters, digits and hyphens only, so no name reaches outside that folder;
 the folder is checked to sit right inside it all the same.
+On Windows hosted sessions run inside WSL, so the folder is made there: ``~``
+is the home of the default WSL distribution, a ``\\\\wsl.localhost`` path
+names its own, and a folder of Windows itself is refused.
 
 The device that runs the session checks everything here itself: the
 workspace is one the request may reach, the project is known, the client is
@@ -20,10 +23,11 @@ start that fails after the idea folder was made removes that folder again.
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import secrets
 import shutil
-import subprocess
+import sys
 import threading
 import time
 import unicodedata
@@ -49,10 +53,67 @@ class Refused(Exception):
 
 # ── Idea folders ────────────────────────────────────────────────
 
-def ideas_root() -> Path:
-    """``remote.ideas_dir``, ``~`` expanded."""
+WINDOWS_IDEAS = ('On Windows hosted sessions run inside WSL, so new ideas are made there: set remote.ideas_dir '
+                 'to ~/istaryo-ideas or to a \\\\wsl.localhost folder')
+
+
+def ideas_place() -> tuple[str, str]:
+    """Where new idea folders go: ('', the folder, ``~`` expanded) on this
+    runtime, or on Windows (the WSL distribution, the folder as written
+    there, ``~`` kept). Refused for a folder of Windows itself, where no
+    hosted client runs. Reading it starts no distribution."""
     from .config_schema import resolve
-    return Path(os.path.expanduser(str(resolve('remote.ideas_dir')[0])))
+    raw = str(resolve('remote.ideas_dir')[0]).strip()
+    if sys.platform != 'win32':
+        return '', os.path.expanduser(raw)
+    from .wsl_paths import windows_to_linux
+    if located := windows_to_linux(raw):
+        return located
+    if raw != '~' and not raw.startswith(('~/', '~\\')):
+        raise Refused(WINDOWS_IDEAS)
+    distro = _default_distribution()
+    if not distro:
+        raise Refused(f'No WSL distribution was found. {WINDOWS_IDEAS}')
+    return distro, '~' + raw[1:].replace('\\', '/')
+
+
+def _default_distribution() -> str | None:
+    """The WSL distribution ``wsl.exe`` opens by default, read from the
+    registry, which starts nothing; else the only one registered."""
+    from .wsl_paths import UTILITY_DISTRIBUTIONS, distributions, valid_distribution
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Lxss') as lxss:
+            default, _ = winreg.QueryValueEx(lxss, 'DefaultDistribution')
+            with winreg.OpenKey(lxss, default) as entry:
+                name, _ = winreg.QueryValueEx(entry, 'DistributionName')
+        if valid_distribution(name) and not name.lower().startswith(UTILITY_DISTRIBUTIONS):
+            return name
+    except (ImportError, OSError, TypeError):
+        pass
+    found = distributions()
+    return found[0] if len(found) == 1 else None
+
+
+def ideas_root() -> Path:
+    """``remote.ideas_dir`` as this runtime opens it, ``~`` expanded: on
+    Windows the folder in its WSL distribution's share, whose home is asked
+    of the distribution, starting it."""
+    distro, folder = ideas_place()
+    if not distro:
+        return Path(folder)
+    from .wsl_paths import linux_to_windows
+    if folder.startswith('~'):
+        from .dispatch import wsl
+        try:
+            home = wsl.home(distro)
+        except RuntimeError as error:
+            raise Refused(f'{distro} did not say where its home folder is: {error}') from error
+        folder = posixpath.join(home, folder[1:].lstrip('/'))
+    try:
+        return Path(linux_to_windows(folder, distro))
+    except ValueError as error:
+        raise Refused(f'remote.ideas_dir cannot be reached in {distro}: {error}') from error
 
 
 def slug(text: str) -> str:
@@ -90,10 +151,10 @@ def new_idea(text: str, *, now: float | None = None, root: Path | None = None) -
         raise Refused('Too many idea folders share that name today: write the idea differently')
     if folder.resolve().parent != real:   # a link raced in: leave it, make nothing there
         raise Refused('That idea folder is not inside remote.ideas_dir')
-    try:
-        subprocess.run(['git', 'init', '-q', str(folder)], check=True, capture_output=True, timeout=60,
-                       stdin=subprocess.DEVNULL)
-    except (OSError, subprocess.SubprocessError) as error:
+    from .dispatch import git
+    try:   # inside the WSL distribution for a folder there
+        git.run(str(folder), 'init', '-q', timeout=60)
+    except (OSError, git.GitError) as error:
         _remove(folder, real)
         raise Refused(f'The idea folder could not be made a git repository: {error}') from error
     return folder
@@ -124,9 +185,14 @@ def options(workspaces) -> dict:
                              'available': bool(project.get('available')), 'reason': project.get('reason')})
             places.setdefault(distro, None)
     places.setdefault('', None)
+    try:
+        place, folder = ideas_place()
+        ideas = {'dir': folder, 'place': place}
+        places.setdefault(place, None)
+    except Refused as error:
+        ideas = {'dir': '', 'place': '', 'reason': str(error)}
     offered = {place: _clients_at(place) for place in places}
-    return {'workspaces': sorted(set(workspaces)), 'projects': projects, 'clients': offered,
-            'ideas': {'dir': str(ideas_root()), 'place': ''},
+    return {'workspaces': sorted(set(workspaces)), 'projects': projects, 'clients': offered, 'ideas': ideas,
             'max': sessions.limit(), 'running': len(sessions.running())}
 
 
@@ -214,10 +280,11 @@ def take_nonce(controller: str, nonce, *, now: float | None = None) -> str:
 def start(request: dict, *, workspaces, source: str, still_allowed=None) -> dict:
     """Start the hosted session ``request`` (checked) asks for, with its
     remote-control switch on, in the name of ``source``. ``workspaces`` are
-    this device's workspaces the request may reach; ``still_allowed`` is
-    called right before anything is made and raises when the grant was
-    withdrawn meanwhile. Refused, LookupError or ValueError with why it
-    did not start, and then no folder is left behind."""
+    this device's workspaces the request may reach. ``still_allowed``, given
+    the request's workspace, reads the grant again right before anything is
+    made: it returns the workspaces open to the start now, or raises when
+    that one was withdrawn meanwhile. Refused, LookupError or ValueError
+    with why it did not start, and then no folder is left behind."""
     from .hosted import clients, sessions
     request = check(request)
     if request['workspace'] not in set(workspaces):
@@ -227,12 +294,14 @@ def start(request: dict, *, workspaces, source: str, still_allowed=None) -> dict
     clients.check_mode(request['mode'] or None, client)
     if request['project']:
         clients.place(request['project'], request['workspace'])   # LookupError when no folder is known here
+    else:
+        ideas_place()   # Refused for a folder no hosted client runs in
     if len(sessions.running()) >= sessions.limit():
         cap = sessions.limit()
         raise Refused(f'{cap} hosted session{"s run" if cap != 1 else " runs"} already, the most '
                       'agents.hosted_max allows on that device: stop one first')
-    if still_allowed is not None:
-        still_allowed()
+    if still_allowed is not None and request['workspace'] not in set(still_allowed(request['workspace'])):
+        raise Refused('That workspace is not open to this start')
     folder = None
     if request['idea']:
         folder = new_idea(request['idea'])
