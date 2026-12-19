@@ -91,10 +91,11 @@ def home(where: str | None) -> str:
     return str(Path.home())
 
 
-def tried(call, shown: tuple[str, ...], attempt) -> str | None:
+def tried(call, shown: tuple[str, ...], attempt, check: bool = True) -> str | None:
     """Why a client cannot work unattended here, or None: the sandbox is
     checked, then ``attempt(work, tmp)`` has the client do something harmless
-    in it as a session would, and returns or raises the reason."""
+    in it as a session would, and returns or raises the reason. A client
+    that holds itself (``check`` False) has ``attempt`` check its own."""
     try:
         code, said = call(['sh', '-c', SCRATCH])
         folder, scratch = said.partition('@scratch\n')[2].split('\n')[:2]
@@ -104,7 +105,7 @@ def tried(call, shown: tuple[str, ...], attempt) -> str | None:
         return "its sandbox could not be tried: ~/.imprint/tmp cannot be written"
     work, tmp = posixpath.join(scratch, 'work'), posixpath.join(scratch, 'tmp')
     try:
-        return sandbox.check(call, home=folder, cwd=work, tmp=tmp, shown=shown) or attempt(work, tmp)
+        return (check and sandbox.check(call, home=folder, cwd=work, tmp=tmp, shown=shown)) or attempt(work, tmp)
     except (Unready, RuntimeError, ValueError) as error:
         return str(error)
     finally:

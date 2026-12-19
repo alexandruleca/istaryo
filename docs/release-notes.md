@@ -11,6 +11,13 @@ Before upgrading a relay with `--peers`, [issue one certificate per instance and
 The previous HMAC-only peer protocol cannot join a TLS cluster.
 Standalone relays and device encryption are unchanged.
 
+### Dispatched Grok on a Mac runs in its own sandbox
+
+On an Apple Silicon Mac, Grok could not start inside Istaryo's Seatbelt profile, because one Seatbelt profile cannot go inside another.
+A Dispatched Grok session there now runs in [Grok's own sandbox, under a profile Istaryo writes](dispatcher/clients.md) for the session; OpenCode keeps Istaryo's.
+Full sessions of both clients have now committed on their Task branches on a Mac.
+A session's commits there are unsigned when you sign yours, and Deploy signs the merge.
+
 ## v0.80.0
 
 ### Use any model in Chat, Echo and recaps
