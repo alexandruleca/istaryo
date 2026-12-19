@@ -590,7 +590,8 @@ test("a linked device's hosted Cursor Conversation opens the peer trail, not thi
       { kind: 'reply', id: 'r3', n: 3, v: 5, at: now - 5, text: 'Still writing. Done.' },
     ], start: Number(after), next: 5, size: 5, more_before: false, messages: [], transcript: true } });
   });
-  await page.route(/\/api\/agents\/hosted\//, route => {
+  // Any window polls for a start request from `istaryo rc start` (ADR 0513): not this session's panel.
+  await page.route(/\/api\/agents\/hosted\/(?!request\b)/, route => {
     localHosted.push(route.request().url());
     return route.fulfill({ status: 404, json: { error: 'No such hosted session on this device' } });
   });
