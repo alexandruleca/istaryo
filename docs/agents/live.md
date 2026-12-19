@@ -106,9 +106,11 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   - **Let `<device>` start sessions here** is a switch of its own beside it, off by default, in Live and under **Paired devices** on Devices and sync, for the workspace named beside it ([ADR 0515](../adr/0515-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
     It lets a browser controller paired with that peer, with its **start** permission and its passkey, start a new hosted session here, with remote control on, in a project this device knows a folder for or on a new idea.
     A new idea gets a folder of its own under `remote.ideas_dir` (`~/istaryo-ideas` by default, [configuration](../configuration.md#all-settings)), named by the date and a few words of the idea, and made a fresh git repository.
+    On Windows that folder is in WSL, where hosted sessions run: `~` is the default WSL distribution's home.
     The session counts against `agents.hosted_max`, and its conversation and first prompt name who started it, as "`<controller>` (remote control) via `<device>`".
     The answer switch does not let a device start sessions, and this one does not let it answer: either can be on without the other.
-    Turning it off refuses the next start; sessions started already run on.
+    Turning it off refuses the next start, even one already on its way: the grant for the start's workspace is read again right before anything is made. Sessions started already run on.
+    The controller page opens the new session only when this device also lets that peer answer its agents; otherwise it says the session started and names that switch.
     On the device a controller paired with, its **start** permission and passkey are what is checked, with no switch.
 - **On other devices** lists, from the Board, the holders whose own device has not shown them: a device that is not linked, offline, still to report, or holding a Task in a workspace the link does not share.
   Each line has the agent's name, client, device (by name when linked), Task and next step, and linked devices that are offline are named with when they were last heard.
