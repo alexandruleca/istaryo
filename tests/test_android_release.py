@@ -1,5 +1,5 @@
 """The Android app's release version, the checks on its signed APK, and how
-build-release.yml and android-apk.yml wire them (ADRs 0514, 0515)."""
+build-release.yml and android-apk.yml wire them (ADRs 0515, 0516)."""
 import importlib.util
 import re
 import tempfile
