@@ -3,7 +3,7 @@ title: ADR 0518 — The controller page is served on the viewer's remote host an
 description: The controller page lives at https://remote.<viewer suffix>/remote, served by the independent viewer's gateway from the same pinned release as Public link viewers, and its Content-Security-Policy lets it connect only to the /_remote path of the relays its public address names.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 - Related: [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) (the controller and its pairing; it left the page's name open), [ADR 0506](0506-public-links-open-in-an-independent-viewer.md) (the independent viewer, its pinned releases and its gateway), [ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md) (the relay's `/_remote`), [public link viewer](../public-link-viewer.md), [threat model](../threat-model.md#remote-control); Task T-ykma5 of Feature T-cm4yh (remote control)
 
@@ -32,7 +32,7 @@ The controller page is served at `https://remote.<viewer suffix>` (`https://remo
 
 1. **Its address.** A pairing QR opens `https://remote.<suffix>/remote#v=1&r=…&d=…&t=…` (`remote_controllers.viewer_origin()`).
    The passkey's relying party is that host.
-2. **What that host serves.** `/remote` is the page and `/remote-sw.js` its service worker, from the current release, revalidated on each load.
+2. **What that host serves.** `/remote` is the page and `/remote-sw.js` its service worker, from the current release, never cached (`Cache-Control: no-store`).
    Its scripts, styles, manifest and icons come from `/.imprint/viewer/<release>/`, immutable, and only files the manifest gives the `remote` role.
    Anything else on that host is a 404, and none of its files is served on a Public link's hosts.
 3. **What it may reach.** The page's policy is `default-src 'none'` with scripts, styles, images and the manifest from its release's path only, its worker at `/remote-sw.js` only, no frames, forms or base URL, and `frame-ancestors 'none'`.
@@ -42,7 +42,7 @@ The controller page is served at `https://remote.<viewer suffix>` (`https://remo
    It reserves the QR's relay first, replacing that device's old relay if no other device needs it, then sorts the selected relays for the gateway.
    The device before issuing a QR and the page on reading it both refuse `ws://`, IP addresses and local names.
 5. **What it runs.** Plain ES modules with no build step, written for this page, with Live's tokens, wording and per-client logic ported from `imprint/ui`.
-   Its service worker caches nothing: it only shows an offline notice when a navigation fails.
+   Its service worker caches nothing. It shows an offline notice when a navigation fails, and shows a device's notifications and opens their session ([ADR 0516](0516-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)); the page registers it once for itself and once per paired device for push.
 
 ## Rejected alternatives
 
@@ -78,9 +78,29 @@ The controller page is served at `https://remote.<viewer suffix>` (`https://remo
 
 ## Validation
 
-Proposed.
-[`viewer/gateway.test.mjs`](../../viewer/gateway.test.mjs) checks the routes, the headers, the policy built from the query, the pinned asset paths and the refused queries and paths.
-[`viewer/remote/browser.test.mjs`](../../viewer/remote/browser.test.mjs) runs the page from a release built by `scripts/viewer-dist.py`, behind a loopback TLS proxy with the relay built from the checkout and the device's remote host, in Chromium 156 through playwright-core 1.64.1 on Linux (WSL, Ubuntu 26.04).
-It checks the policy header, that a fetch or WebSocket elsewhere is blocked as a `connect-src` violation, that the page reached the relay only at `/_remote/`, and that Chromium reports no installability errors.
-[`test_remote_host.py`](../../tests/test_remote_host.py) checks the pairing URL's origin.
-Not yet run: the Cloudflare Worker route on `remote.quentistaryo.com`, `viewer/workerd.cjs` with the new routes, and Safari or Chrome on a real phone.
+The Task sessions that built and extended the page (T-ykma5, T-x8ysj, T-r5gts, T-ntay2 and T-2vxtz) ran these tests on Linux (WSL, Ubuntu 26.04).
+Branch tests ran the Python ones on the self-hosted Linux runner.
+
+- `viewer/gateway.test.mjs`, test "the controller page has its own origin, this release only and no connection but its relays":
+  - `/remote` gets the policy built from its `?r=` query, whose `connect-src` names each relay's `/_remote/`, and `'none'` without a query;
+  - the page and its worker are sent with `no-store`, and the release's files are immutable and served only with the `remote` role;
+  - other paths, malformed, unsorted or repeated queries, `ws://`, IP addresses, a fifth relay, the page's files on a Public link's hosts and look-alike hosts get 404.
+- `viewer/remote/channel.test.mjs`, test "a pairing fragment is read strictly and names only a public TLS relay".
+- `viewer/remote/devices.test.mjs`, test "the QR gets a relay slot before sorting and only a fifth distinct relay hits the limit".
+- `tests/test_remote_host.py`: the pairing URL opens `https://remote.<suffix>/remote` (`test_the_controller_page_has_an_origin_of_its_own_on_the_viewers_suffix`), and the device refuses `ws://`, IP addresses and local names before it issues a QR (`test_pairing_accepts_only_the_controller_pages_public_tls_relays`, `test_a_lan_relay_returns_advice_instead_of_a_qr`).
+- `imprint/ui/tests/remote-controllers.spec.ts`, test "a refused relay shows the pairing advice in place of a QR".
+- `viewer/remote/browser.test.mjs`, in headless Chromium 156 through playwright-core 1.64.1, with the page from a release built by `scripts/viewer-dist.py` and served by `gateway.mjs` behind a loopback TLS proxy whose self-signed certificate is pinned:
+  - the page asks for itself with its relay and drops the token from the address bar;
+  - its policy names only `wss://<relay>/_remote/`;
+  - a fetch to the relay's `/health`, a fetch to another site and a WebSocket to `/_share` are each blocked as a `connect-src` violation;
+  - every request that reached the proxy for the relay was a `/_remote/` join;
+  - Chromium reports no manifest or installability errors, and the worker at `/remote-sw.js` controls the page;
+  - a QR's relay takes the slot of its device's old one, and a fifth relay shows the limit.
+
+CI has not run these yet: its Linux job for the Node and browser tests, and its Windows and macOS matrix for the Python ones, run once the Feature reaches dev.
+
+Not yet run:
+- The Cloudflare Worker on `remote.quentistaryo.com`: the viewer workflow deploys only from `main`, which does not have the page yet.
+- `viewer/workerd.cjs`, which runs the packaged Worker, requests no `remote.<suffix>` address.
+- Safari or Chrome on a real phone: the key kept in IndexedDB, the passkey on `remote.<suffix>` and adding the page to the home screen (Task T-3f98w).
+- A deployed relay behind TLS with a real certificate (Task T-3f98w), and the public relay after release (Task T-7te98).

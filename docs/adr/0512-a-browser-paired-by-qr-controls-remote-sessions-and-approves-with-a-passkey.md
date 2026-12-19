@@ -3,9 +3,11 @@ title: ADR 0512 — A browser paired by QR controls remote sessions and approves
 description: A phone's browser, or any browser, becomes a controller of one device by scanning a QR code with a one-time token valid for 10 minutes and confirming a 6-character code on the device; its key stays non-extractable in the browser, a passkey confirms every Allow, Allow always and session start, it acts under permissions and a workspace scope of its own, the device checks every request, and it is revoked at once or expires after 30 unused days.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
-- Related: [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (would amend it once accepted: who may act on this device's agents from elsewhere: also a browser controller paired with this device, under permissions of its own and with a passkey for each approval; and a controller's request that a paired device forwards runs under ADR 0252's grant to that device and names both), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link), [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md) (answering prompts), [ADR 0245](0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md) (messages), [ADR 0225](0225-a-running-dispatched-session-stops-when-it-no-longer-holds-its-claim.md) (stopping a Dispatched run), [ADR 0024](0024-enforce-local-service-boundaries.md) and [ADR 0355](0355-the-dashboard-api-accepts-browser-requests-only-from-its-own-origin.md) (the dashboard answers only this device), [ADR 0412](0412-public-links-pass-through-a-relay-that-keeps-nothing.md) (a key kept in the URL's fragment), [ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md), [ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md), [ADR 0515](0515-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md), [ADR 0516](0516-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md), [ADR 0518](0518-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md) (where the page is served), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Artifact A-h26zc
+- Amends:
+  - [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) — who may act on this device's agents from elsewhere: also a browser controller paired with this device, under permissions of its own and with a passkey for each approval; a controller's request that a paired device forwards runs under ADR 0252's grant to that device and names both
+- Related: [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link), [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md) (answering prompts), [ADR 0245](0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md) (messages), [ADR 0225](0225-a-running-dispatched-session-stops-when-it-no-longer-holds-its-claim.md) (stopping a Dispatched run), [ADR 0024](0024-enforce-local-service-boundaries.md) and [ADR 0355](0355-the-dashboard-api-accepts-browser-requests-only-from-its-own-origin.md) (the dashboard answers only this device), [ADR 0412](0412-public-links-pass-through-a-relay-that-keeps-nothing.md) (a key kept in the URL's fragment), [ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md), [ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md), [ADR 0515](0515-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md), [ADR 0516](0516-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md), [ADR 0518](0518-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md) (where the page is served), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Artifact A-h26zc
 
 ## Context
 
@@ -18,7 +20,7 @@ Approving a prompt from the phone means running a command on the laptop.
 ADR 0252 already treats an answer from elsewhere as remote approval of commands.
 
 A page that holds a controller's key must not come from the relay: a relay that serves the page can replace its script and read what the page holds.
-The design "Public links open in an independent viewer", in progress on another branch, serves link pages from pinned releases on an origin independent of the relay.
+The independent viewer ([ADR 0506](0506-public-links-open-in-an-independent-viewer.md)) serves link pages from pinned releases on an origin independent of the relay.
 
 The person decided on 2026-12-19:
 - decision 3: build a phone-browser controller, an installable web app served from the independent viewer's origin, in addition to the Android app;
@@ -54,9 +56,10 @@ No MCP tool can ([ADR 0511](0511-remote-control-is-a-switch-on-each-agent-sessio
 
 **A passkey for what runs or starts something.**
 - Allow, Allow always and starting a session ([ADR 0515](0515-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)) each need a WebAuthn assertion with user verification, every time.
-- The phone signs the prompt's id and the decision, and the device verifies the signature against the passkey registered at pairing before it acts.
+- The phone signs this device's id, the prompt's id and the decision, and the device verifies the signature against the passkey registered at pairing before it acts.
+  It refuses a signature whose counter did not go up, as a copied passkey's would.
 - Deny, messages, prompts and stops need the controller's key alone.
-- Whether answering a choice question or a plan needs the passkey is open: decision 4 names Allow, Allow always and starting a session.
+- Answers to questions, Skip included, need the controller's key alone. Approving a plan is an Allow on its permission prompt and needs the passkey.
 
 **Permissions and a scope per controller.**
 - Each controller holds permissions by action:
@@ -74,7 +77,8 @@ No MCP tool can ([ADR 0511](0511-remote-control-is-a-switch-on-each-agent-sessio
 - Only then does it act, through the same code as Live and the conversation panel ([ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md), [ADR 0245](0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   What the controller checks serves only its display, as on a paired device.
 - The dashboard API stays on loopback: the remote host calls that code inside the server.
-- It reuses the live link's handlers for `watch`, `live`, `trail`, `message`, `answer` and `stop`, and adds `prompt` and `cancel` ([ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)), `start` ([ADR 0515](0515-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)) and `push` ([ADR 0516](0516-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
+- It reuses the live link's handlers for `watch`, `live`, `trail`, `message`, `answer` and `stop`, and adds `prompt` and `cancel` ([ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)), `start_options` and `start` ([ADR 0515](0515-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)), and `push` and `typing` ([ADR 0516](0516-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
+  `whoami` and `passkey` tell the controller about itself and register its passkey.
   It does not serve `claim` to a controller.
 - What it sends is redacted at the source by the existing readers of Live and of the conversation.
 
@@ -83,9 +87,9 @@ No MCP tool can ([ADR 0511](0511-remote-control-is-a-switch-on-each-agent-sessio
 **Revocation and expiry.**
 - **Devices → Controllers** lists the controllers with their expiry and passkey registration status.
   Only the person's dashboard lists them, reads a pairing's code or changes them: each needs the dashboard secret.
-- **Revoke** takes effect at once as the device stops announcing the controller on the relay and refuses its requests.
+- **Revoke** takes effect at once: the device stops announcing the controller on the relay, ends its open join, refuses its requests and drops its push subscription.
 - A controller unused for 30 days expires.
-- **Forget** removes the local record, passkey and push subscription only after revocation or expiry.
+- **Forget** removes the local record and its passkey, only after revocation or expiry.
 - A revoked or expired controller pairs again with the same browser key, when the person confirms a new pairing. A controller that is still usable is not paired twice.
 - `istaryo rc controllers` and `istaryo rc revoke` list and revoke controllers from the CLI.
 
@@ -94,7 +98,7 @@ No MCP tool can ([ADR 0511](0511-remote-control-is-a-switch-on-each-agent-sessio
   To reach a session on another of the person's devices, its device forwards the request over the live link ([ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
 - The forwarding device checks the controller as above.
   The other device acts only when it has granted the forwarding device ADR 0252's switch and the session's own switch is on.
-- The action names both, for example "Alex's Pixel, via Northrend".
+- The action names both, for example "Alex's Pixel (remote control) via Northrend".
 - What paired devices see and do for themselves stays as ADR 0252 has it.
 
 ## Rejected alternatives
@@ -133,10 +137,38 @@ A-h26zc weighed these across its versions; the first three were the person's dec
 
 ## Validation
 
-Proposed.
-Remote control 06 (Task T-d286x) built pairing, the remote host, **Devices → Controllers** and `istaryo rc pair`, `controllers` and `revoke`.
-[`test_remote_host.py`](../../tests/test_remote_host.py) runs them over the relay built from the checkout, with a browser and a software passkey in Python: the token works once and for 10 minutes, pairing waits for the code, a controller sees only switched-on sessions in its workspaces, a revoked one is cut off at once, and Allow reaches the permission hook only with a valid passkey, naming the controller.
-Remote control 07 (Task T-ykma5) built the controller page ([ADR 0518](0518-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)).
-[`viewer/remote/browser.test.mjs`](../../viewer/remote/browser.test.mjs) pairs it over the relay built from the checkout in Chromium with a virtual WebAuthn authenticator, at phone size: its key is not extractable, the passkey registers on the confirmed join and signs each Allow, and the device's real hook takes the answer.
-Remote control 02 (Task T-wwn1c) checks WebAuthn on the viewer's origin in phone browsers.
-Remote control 10 (Task T-x8ysj) built the forwarding to other devices ([ADR 0519](0519-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
+The Task sessions that built it (T-d286x, T-ykma5, T-x8ysj, T-r5gts and T-2vxtz) ran these tests on Linux (WSL, Ubuntu 26.04).
+Branch tests ran the Python suite on the self-hosted Linux runner; the classes that start the relay build it with Go and are skipped without it.
+
+- `tests/test_remote_host.py`, over the relay built from the checkout on loopback without TLS, with the remote host as the dashboard server runs it and `tests/remote_client.py` doing what the page does, with a software passkey:
+  - the first browser that proves the QR's token takes the pairing, a hello without the token leaves it waiting, and a second browser gets nothing (`test_pairing_over_the_relay_takes_the_code_and_the_token_works_once`, `test_a_hello_without_the_token_does_not_take_the_pairing`);
+  - a pairing needs the code, ends after 10 minutes or when another starts, and is refused to a Dispatched session (`test_a_pairing_needs_the_code_and_its_token_opens_it_once`, `test_a_pairing_ends_after_ten_minutes_or_when_another_starts`, `test_only_the_person_pairs_never_a_dispatched_session`);
+  - the device's store never holds the browser's private key, and on POSIX only its user can read it (the pairing test above, `test_the_store_is_private_to_this_user`);
+  - only the join whose code was confirmed registers the passkey, once and within 10 minutes (`test_only_the_join_whose_code_was_confirmed_registers_the_passkey`, `test_a_passkey_is_registered_once_right_after_pairing`);
+  - a controller sees and acts only on switched-on sessions in its workspaces and within its permissions, is never served `claim`, and is cut off at once when revoked (`test_a_controller_sees_and_acts_on_switched_on_sessions_in_its_workspaces_only`);
+  - Allow reaches the real permission hook only with an assertion over that prompt and that decision with the user verified, and a signature count used before is refused (`test_allow_needs_the_passkey_and_reaches_the_real_hook_naming_the_controller`, `test_an_assertion_holds_only_for_its_prompt_decision_page_and_passkey`);
+  - the answer, the message, the Task comment and the stop name the controller as "Alex phone (remote control)";
+  - a revoked or expired controller pairs again with the same key, a usable one is refused, and Forget takes only revoked or expired ones (`test_a_revoked_or_expired_controller_pairs_again_with_the_same_key`, `test_forget_removes_only_unusable_controllers_including_push_and_passkey`);
+  - `/api/remote`, reading a pairing's code included, answers only the person's dashboard (`test_only_the_persons_dashboard_pairs_or_reads_the_code`, `test_list_shows_both_deadlines_and_only_to_the_persons_dashboard`);
+  - a start needs `start`, the device's nonce and the passkey (`test_a_controller_with_start_and_its_passkey_starts_a_session_in_a_project_or_a_new_idea`).
+- `tests/test_remote_forwarding.py`, two devices over the relay built from the checkout: the first device checks the passkey of a forwarded Allow, the second acts only while it grants the first, and the action names "Alex phone (remote control) via device-a" (`test_a_controller_reaches_the_second_device_only_while_it_grants_the_first`).
+- `tests/test_remote_start.py`: the passkey signs every field of a start, its nonce and both devices, and a nonce starts one session of its controller, in time (`test_the_passkey_signs_every_field_the_nonce_and_both_devices`, `test_a_nonce_starts_one_session_of_its_controller_in_time`).
+- `tests/test_cli_rc.py`: `istaryo rc pair` shows the QR, takes the code and cancels after three wrong ones, and `controllers` and `revoke` list and end controllers (`test_pair_shows_the_qr_and_takes_the_code_the_browser_shows`, `test_a_code_wrong_three_times_cancels_the_pairing`, `test_controllers_lists_them_and_revoke_ends_one`).
+- `tests/test_qr.py`: the pairing QR matches two independent encoders.
+- `imprint/ui/tests/remote-controllers.spec.ts`, in Playwright against a stubbed `/api/remote`: **Devices → Controllers** lists, pairs with the QR and the code, edits, revokes and forgets.
+- `viewer/remote/channel.test.mjs`: the page's key hashes, relay id, passkey challenges, join keys and code match `remote_crypto.py`.
+- `viewer/remote/limits.test.mjs`: the page offers Allow only with a passkey, and Deny and answers to questions without one.
+- `viewer/remote/browser.test.mjs`, in headless Chromium at 390 px with a virtual WebAuthn authenticator that verifies the user, against the relay built from the checkout behind a loopback TLS proxy and the device's real remote host:
+  - the page pairs, both screens show the same code, and the passkey is registered for `remote.<suffix>`;
+  - the private key in IndexedDB is not extractable: `exportKey` fails with `InvalidAccessError`;
+  - Allow raises the passkey's signature count and the real hook allows, and a question is answered without the passkey;
+  - messages, answers and Stop name the controller;
+  - a start is signed with the passkey, and a linked device's session takes a message forwarded through the paired device;
+  - a revoked controller is told so.
+
+CI has not run these yet: its Windows and macOS matrix, and its Linux job for the Node, browser and dashboard tests, run once the Feature reaches dev.
+
+Not yet run:
+- A real passkey on a real phone or tablet, in Safari or Chrome (Task T-3f98w).
+- Pairing and approving through a deployed relay behind TLS with a real certificate (Task T-3f98w).
+- The same over the public relay after release (Task T-7te98).
