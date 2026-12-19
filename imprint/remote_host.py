@@ -14,7 +14,7 @@ the live link (ADR 0251)::
                → {"push": "ended", "reason": "…"}              just before the device ends the join
 
 Right after the hellos the device sends a welcome: ``{"remote": 1, "device":
-{name, key_hash}, "controller": {…} | null, "pairing": {id, expires_at} | null}``.
+{name, key_hash, fingerprint}, "controller": {…} | null, "pairing": {id, expires_at} | null}``.
 
 Before it acts on any request the host reads the controller again, so a
 revoked or expired controller is refused at once, and checks the request's
