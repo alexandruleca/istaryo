@@ -174,8 +174,10 @@ class MacTests(unittest.TestCase):
         def check(call, **words):
             seen.update(words, argv=words['around'](['sh', '-c', 'probe', '/home/me/canary', '/repo/.git', '/data']))
             return None
+        # sys.platform is one value for every module: check the Mac command line while it reads darwin.
         with patch.object(grok.sys, 'platform', 'darwin'), patch.object(grok, '_run', run), patch.object(grok.sandbox, 'check', check):
             self.assertIsNone(grok.check(ME, 'call', cwd='/home/me/w', tmp='/home/me/t', git_dir='/repo/.git'))
+            self.assertTrue(sandbox.confined(seen['argv']))
 
         self.assertEqual((seen['name'], seen['git_dir'], seen['cwd'], seen['tmp']), ("Grok's sandbox", '/repo/.git', '/home/me/w', '/home/me/t'))
         (first, during), (last, after) = stored
@@ -183,7 +185,6 @@ class MacTests(unittest.TestCase):
         self.assertEqual(during['mcp_servers'][grok.CHECK], {'command': 'sh', 'args': [
             '-c', grok.PROBE, '/home/me/t/.istaryo-check', '/home/me/w', '/home/me/t', 'sh', '-c', 'probe', '/home/me/canary', '/repo/.git', '/data']})
         self.assertNotIn('mcp_servers', after)
-        self.assertTrue(sandbox.confined(seen['argv']))
         self.assertEqual(sandbox.inner(seen['argv'])[5:], ['sh', '-c', grok.AFTER, 'sh', '/home/me/t/.istaryo-check', BINARY, '--sandbox',
                                                            grok.PROFILE, 'mcp', 'list-tools', grok.CHECK])
 
