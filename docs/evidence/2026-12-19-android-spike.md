@@ -238,7 +238,7 @@ The renderer adds about 109 MB in its own process.
 These need the person at the device, and are left for a later run of Android 13:
 
 - **Cold start to a paired exchange.** Every start of the app now opens behind a BiometricPrompt that accepts a strong biometric or the device's screen lock (ADR 0517), so a session cannot restart the app and time it by itself.
-- **Battery drain over one hour of sync every minute.** The tablet is powered over USB, so its battery level cannot fall during a run. `dumpsys battery unplug` only lets batterystats estimate the drain. A real figure needs the cable out, the app unlocked and on screen for an hour, and a run longer than a Dispatched session's default hour.
+- **Battery drain over one hour of sync every minute.** The tablet is powered over USB, so its charge cannot fall during a run. The figure will be the system's estimate: `dumpsys battery unplug` and `dumpsys batterystats --reset`, one hour with the app unlocked and on screen next to a paired laptop, then `dumpsys batterystats --charged com.istaryo.satellite` and `dumpsys battery reset`. The screen goes off after two minutes once the system thinks it is unplugged, which locks the app, so the run needs a longer screen timeout. It also needs a paired laptop that outlives a one-hour Dispatched run.
 
 ## Problems met
 
