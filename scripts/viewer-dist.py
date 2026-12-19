@@ -11,13 +11,22 @@ import tarfile
 
 SOURCE = Path('cmd/share')
 GATEWAY = Path('viewer')
+REMOTE_SOURCE = Path('viewer/remote')
 OUT = Path('dist/viewer')
 VIEWER = ('viewer.html', 'viewer.js', 'canvas-view.js', 'comment.js', 'present.js')
 PAGE = ('bootstrap.html', 'bootstrap.js', 'canvas.js', 'deck.js', 'pin.js', 'sw.js', 'present.js',
         'replica', 'replica.js', 'rrweb-replay.js', 'rrweb-replay.css')
+# The controller page (ADR 0512), served on remote.<suffix> (ADR 0518).
+REMOTE = ('remote.html', 'remote.mjs', 'remote-channel.mjs', 'remote-conversation.mjs', 'remote-devices.mjs',
+          'remote-limits.mjs', 'remote-store.mjs', 'remote.css', 'remote-sw.js', 'remote.webmanifest', 'remote-icon-192.png',
+          'remote-icon-512.png', 'remote-icon-maskable.png')
 RENAMED = {'replica': 'replica.html', 'rrweb-replay.js': 'vendor/rrweb/replay.umd.min.cjs',
            'rrweb-replay.css': 'vendor/rrweb/style.min.css'}
-MIME = {'.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html'}
+MIME = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html',
+        '.webmanifest': 'application/manifest+json', '.png': 'image/png'}
+# Served at a fixed path of the origin, from the current release: a worker's
+# address must not change between releases.
+WORKERS = ('sw.js', 'remote-sw.js')
 
 
 def digest(data):
@@ -25,10 +34,13 @@ def digest(data):
 
 
 def asset(name, prefix, parser):
-    source = SOURCE / RENAMED.get(name, name)
+    source = (REMOTE_SOURCE if name in REMOTE else SOURCE) / RENAMED.get(name, name)
     data = source.read_bytes()
     if name in ('bootstrap.js', 'bootstrap.html', 'viewer.html', 'replica'):
         data = re.sub(rb'(?<=["\'])/(?:\.imprint/)?(?=[a-z-]+\.(?:js|css)["\'])', prefix.encode(), data)
+    if name == 'remote.html':
+        # Its scripts, styles, manifest and icons come from this release; the page and its worker stay at the root.
+        data = re.sub(rb'(?<=["\'])/(?=remote[a-z0-9.-]*\.(?:mjs|css|png|webmanifest)["\'])', prefix.encode(), data)
     if name in ('viewer.js', 'bootstrap.js', 'sw.js', 'replica.js'):
         data = (f"'use strict';\nconst ExternalViewer = (() => {{\n{parser}\n"
                 f"return {{openLink, pairedViewer, path: '{prefix}'}};\n}})();\n").encode() + data
@@ -42,13 +54,14 @@ def build(version, commit, retained):
     gateway = (GATEWAY / 'gateway.mjs').read_text(encoding='utf-8')
     objects = {}
     files = {}
-    for key in sorted(set(VIEWER + PAGE)):
+    for key in sorted(set(VIEWER + PAGE + REMOTE)):
         data = asset(key, f'/.imprint/viewer/{version}/', parser.replace('export ', ''))
         objects[f'releases/{version}/{key}'] = data
         mime = MIME[Path(key).suffix or '.html']
-        files[key] = dict(roles=[r for r, group in [('viewer', VIEWER), ('page', PAGE)] if key in group],
-                          mime=mime + '; charset=utf-8', immutable=mime != 'text/html' and key != 'sw.js',
-                          size=len(data), sha256=digest(data))
+        roles = [r for r, group in [('viewer', VIEWER), ('page', PAGE), ('remote', REMOTE)] if key in group]
+        files[key] = dict(roles=roles,
+                          mime=mime if mime.startswith('image/') else mime + '; charset=utf-8',
+                          immutable=mime != 'text/html' and key not in WORKERS, size=len(data), sha256=digest(data))
     manifest = dict(release=version, commit=commit, files=files)
     manifests = {version: manifest}
     for path in retained:

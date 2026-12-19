@@ -8,6 +8,11 @@ Dispatched session's claim). Nothing of a report is stored: links, reports
 and their state live in this process. Only ``claim`` stores anything: one
 Task's records, on the Board.
 
+Under the person's grant (ADR 0252) a device also answers ``answer``,
+``message`` and ``stop`` for its agents, and ``prompt`` and ``cancel`` for
+its hosted sessions (ADR 0514). It refuses an op it does not know, and the
+link stays.
+
 The room and the key come from the pair: the room id is an HMAC of the
 pair's room keyed by its secret, and the sync handshake (``sync_ws._accept``
 and ``_join``) runs on the secret as its PIN, the lower fingerprint
@@ -180,7 +185,10 @@ def shared(report: dict, workspaces: frozenset) -> dict:
     the workspaces it shares with it, counted again. Never the Board holders
     of other devices, prompts of sessions Live does not show, or today's
     totals, which count every workspace."""
-    agents = _within(report.get('agents'), workspaces)
+    # The switch belongs only to the host. Pairing shares the same agents
+    # and actions regardless of their switch (ADR 0511).
+    agents = [{key: value for key, value in agent.items() if key != 'remote_control'}
+              for agent in _within(report.get('agents'), workspaces)]
     out = {'now': report.get('now'), 'device': report.get('device'), 'agents': agents, 'counts': _counts(agents)}
     # Hundreds of agents may outgrow a frame: show the first ones and say how many more.
     if len(_compact(out)) > FRAME_LIMIT - 1024:
@@ -312,7 +320,6 @@ async def _trail(link: 'Link', body: dict):
     device, as its own panel reads it (ADR 0244), only when the agent is shared
     with the other device (ADR 0251). A hosted session uses this device's
     hosted record reader (ADR 0278), not a terminal transcript."""
-    from . import agent_activity, agents_live
     agent_id = body.get('agent')
     if not isinstance(agent_id, str) or not agent_id or len(agent_id) > 200:
         raise LinkError('malformed trail request')
@@ -322,21 +329,27 @@ async def _trail(link: 'Link', body: dict):
     agent = next((a for a in agents or [] if isinstance(a, dict) and a.get('id') == agent_id), None)
     if agent is None or not link.shares(agent):
         raise LinkError('That agent is not shared with this device')
+    return {_TRAIL_WORKSPACE: agent.get('workspace'), **await read_trail(agent, after, before)}
+
+
+async def read_trail(agent: dict, after: int | None, before: int | None, *, room: int | None = None) -> dict:
+    """One page of a shared agent's conversation, fitted to ``room`` of a
+    frame: what a paired device's ``trail`` and a controller's read (ADR 0512)."""
+    from . import agent_activity, agents_live
+    agent_id = agent['id']
     try:
         if agent_activity.is_hosted(agent):
-            page = await asyncio.to_thread(_hosted_trail, agent_id, after, before)
-        else:
-            page = await asyncio.to_thread(agents_live.conversation, agent_id, after=after, before=before)
-            page = _fitted(page, polling=after is not None)
+            return await asyncio.to_thread(_hosted_trail, agent_id, after, before, room)
+        page = await asyncio.to_thread(agents_live.conversation, agent_id, after=after, before=before)
+        return _fitted(page, polling=after is not None, room=room)
     except OSError as error:
         raise LinkError(f'Its transcript could not be read: {error}') from error
     except LookupError as error:
         raise LinkError('That agent is not shared with this device') from error
-    return {_TRAIL_WORKSPACE: agent.get('workspace'), **page}
 
 
 def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
-    from . import agent_messages, config, permission_prompts, sync_pairs
+    from . import sync_pairs
 
     # Scope is advertised asynchronously. Re-read the local records at the
     # point of use so an in-flight request cannot rely on stale local consent.
@@ -348,8 +361,35 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
     workspace = agent['workspace']
     if not any(pair in theirs['receives'] and pair in scope.answers and here == workspace for pair, here in scope.sends):
         raise LinkError(f"{socket.gethostname()} doesn't let {link.plan.hostname} answer its agents in this workspace")
+    return act(agent, op, body, link.plan.hostname)
 
-    source = link.plan.hostname
+
+# Why an attached session (started in a terminal) takes neither, and what to do instead (ADR 0514).
+_ATTACHED = {
+    'prompt': 'That session was started in a terminal, so it takes no prompt from elsewhere: send it a message',
+    'cancel': "That session was started in a terminal, and Istaryo cannot stop its turn from elsewhere: stop it there",
+}
+
+
+def _hosted_session(agent: dict, op: str):
+    """The hosted session behind a shared agent's card, for ``op``."""
+    if not agent.get('hosted'):
+        raise LinkError(_ATTACHED.get(op, 'That session was started in a terminal'))
+    from . import hosted
+    session = hosted.get(agent['id'])
+    if session.workspace != agent['workspace']:
+        raise LinkError('That agent is not shared with this device')
+    return session
+
+
+def act(agent: dict, op: str, body: dict, source: str) -> dict:
+    """Answer a prompt of, write to, or stop an agent of this device for
+    ``source``, which the conversation, the Task copy and the prompt's
+    record name: a paired device once its grant was checked (ADR 0252), or a
+    controller once the remote host checked it (ADR 0512).
+    ``prompt`` and ``cancel`` reach only a hosted session (ADR 0514)."""
+    from . import agent_messages, config, permission_prompts
+    workspace = agent['workspace']
     agent_id = agent['id']
     if op == 'answer':
         prompt = body.get('prompt')
@@ -357,6 +397,15 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
             raise LinkError('That prompt is no longer pending for this shared agent')
         return permission_prompts.answer(config.get_data_dir(), prompt, body.get('answer'),
                                          remote_device=source, remote_agent=agent_id)
+    if op == 'prompt':
+        # The person's next turn: it starts one when none runs, and waits for the one that does (ADR 0278).
+        text = body.get('text')
+        if not isinstance(text, str):
+            raise LinkError('Write a prompt first')
+        return {'prompt': _hosted_session(agent, op).send(text, remote_device=source)}
+    if op == 'cancel':
+        # As Stop and send now cancels: the requests it waits on are answered cancelled.
+        return {'cancelled': _hosted_session(agent, op).cancel(remote_device=source)}
     if op == 'message':
         text = body.get('text')
         if not isinstance(text, str):
@@ -374,6 +423,8 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
         if board_session is None:
             raise LinkError("That agent's session has ended on this device")
         return {'message': agent_messages.send(board_session, text, remote_device=source, expected_workspace=workspace)}
+    if op != 'stop':
+        raise LinkError(f'This device does not do {sync_ws._printable(op, 40)!r} for an agent')
 
     from .dispatch import dispatched, store
     run_id = (agent.get('dispatched') or {}).get('run')
@@ -401,6 +452,16 @@ async def _stop(link: 'Link', body: dict):
     return await _remote_action(link, 'stop', body)
 
 
+@handler('prompt')
+async def _prompt(link: 'Link', body: dict):
+    return await _remote_action(link, 'prompt', body)
+
+
+@handler('cancel')
+async def _cancel(link: 'Link', body: dict):
+    return await _remote_action(link, 'cancel', body)
+
+
 async def _remote_action(link: 'Link', op: str, body: dict):
     channel = link._channel
     agent_id = body.get('agent')
@@ -416,7 +477,7 @@ async def _remote_action(link: 'Link', op: str, body: dict):
         raise LinkError(str(error)) from error
 
 
-def _hosted_trail(agent_id: str, after: int | None, before: int | None) -> dict:
+def _hosted_trail(agent_id: str, after: int | None, before: int | None, room: int | None = None) -> dict:
     """One page of a hosted session's record in the trail panel's shape."""
     from . import hosted
     if before is not None:
@@ -428,7 +489,18 @@ def _hosted_trail(agent_id: str, after: int | None, before: int | None) -> dict:
     page = {'client': 'cursor', 'entries': list(part.get('entries') or []),
             'start': after or 0, 'next': version, 'size': version, 'more_before': False,
             'messages': [], 'transcript': True}
-    return _fitted(page, polling=True, versions=True)
+    return _fitted(page, polling=True, versions=True, room=room)
+
+
+@handler('forward')
+async def _forward(link: 'Link', body: dict):
+    """``{controller, workspaces, op, body}``: a request of a browser
+    controller paired with the other device, which that device checked and
+    forwards (ADR 0519). This device checks it as the other device's own
+    request, for sessions whose remote-control switch is on, and acts in the
+    controller's name via that device."""
+    from . import remote_forward
+    return await remote_forward.serve(link, body)
 
 
 TRAIL_ROOM = FRAME_LIMIT - 64 * 1024  # what one trail page may take of its answer's frame

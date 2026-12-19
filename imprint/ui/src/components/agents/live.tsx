@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   Bot, BookOpen, Brain, Check, Clock, Eye, FlaskConical, Globe, Hammer, Hourglass, KanbanSquare, LayoutGrid, Library, List,
   MessageCircleQuestion, MessageSquare, MessagesSquare, Monitor, Moon, MoreHorizontal, PencilLine, RotateCw, Send, Split, Square,
@@ -25,7 +25,7 @@ import { openAgentsTab } from "@/lib/agents-tab";
 import { getPairedDevices } from "@/lib/sync-api";
 import { useNow } from "@/components/timestamp";
 import {
-  getLive, sendAgentMessage, type AgentMessage, type LiveAgent, type LiveDevice, type LiveReport, type LiveTokens,
+  getLive, type AgentMessage, type LiveAgent, type LiveDevice, type LiveReport, type LiveTokens,
 } from "@/lib/api";
 import { useUiMode } from "@/lib/ui-mode";
 import { useStoredString } from "@/lib/use-stored";
@@ -34,6 +34,8 @@ import { cn } from "@/lib/utils";
 import { ConversationPanel, type RemoteDevice } from "./conversation";
 import { HostedPanel, HostedSessions } from "./hosted";
 import { PromptAnswer } from "./prompt-answer";
+import { useRemoteControls } from "./remote-control";
+import { arrives, noTurn, sent, stops, write } from "./remote-write";
 import { StopDialog } from "./stop-dialog";
 import { clientName, folderName, isHosted, messageState } from "./format";
 import { ago } from "./board/format";
@@ -167,6 +169,7 @@ export function LiveView() {
   const { simple } = useUiMode();
   const now = useNow(1000);
   const live = useCached<LiveReport>("agents-live", getLive, { refreshInterval: POLL_MS, persist: false });
+  const controls = useRemoteControls(live, now);
   // The session whose conversation is open in the side panel (ADR 0244); a remote
   // one carries its device so the panel asks over the live link (ADR 0251).
   const [talking, setTalking] = useState<Talking | null>(null);
@@ -218,6 +221,7 @@ export function LiveView() {
   const conversationDevice = talking?.remote && (devices.find((d) => d.fingerprint === talking.remote?.fingerprint)
     ?? { ...talking.remote, online: false });
   const open = talking ? (talking.remote ? remoteOpen(talking, devices) : data.agents.find((a) => a.id === talking.id)) ?? null : null;
+  const remoteControl = open && !talking?.remote ? controls.get(open.id) : null;
   const groups = { now, simple, layout, onChanged: () => void live.refresh(),
     onConversation: (agent: LiveAgent, remote?: Remote) => setTalking({ id: agent.id, remote, seen: agent }) };
   return (
@@ -225,7 +229,7 @@ export function LiveView() {
       <Summary data={data} counts={counts} shown={everyone} simple={simple} filter={shownFilter} onFilter={setFilter} layout={layout}
         onLayout={setLayout} />
       {/* Sessions Istaryo hosts: started, talked to and stopped here (ADR 0278), in the simple dashboard's Tasks too (ADR 0297). */}
-      <HostedSessions now={now} />
+      <HostedSessions now={now} controls={controls} />
       <AgentAccess />
       <Tabs value={tab} onValueChange={(next) => setProjects(next as LiveProjects)} className="gap-5">
         {tabbed && (
@@ -265,7 +269,7 @@ export function LiveView() {
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
-          ) : <AgentGroups agents={agentsShown} unfolded={unfolded} {...groups} />}
+          ) : <AgentGroups agents={agentsShown} controls={controls} unfolded={unfolded} {...groups} />}
           {reporting.map((device) => {
             const agents = listed(pick(device.agents, true));
             // A device with nothing to list is named among the active projects only, where Live opens.
@@ -280,9 +284,9 @@ export function LiveView() {
       <Sheet open={!!open} onOpenChange={(o) => { if (!o) setTalking(null); }}>
         <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
           {open && (isHosted(open) && !talking?.remote
-            ? <HostedPanel key={open.id} id={open.id} now={now} onChanged={() => void live.refresh()} />
+            ? <HostedPanel key={open.id} id={open.id} now={now} remoteControl={remoteControl} onChanged={groups.onChanged} />
             : <ConversationPanel key={`${talking?.remote?.fingerprint ?? "local"}:${open.id}`}
-              agent={open} now={now} remote={remoteFor(conversationDevice, open)} onChanged={groups.onChanged} />)}
+              agent={open} now={now} remote={remoteFor(conversationDevice, open)} remoteControl={remoteControl} onChanged={groups.onChanged} />)}
         </SheetContent>
       </Sheet>
       <p className="text-xs text-muted-foreground">
@@ -309,8 +313,8 @@ function agentCount(n: number): string {
 
 /** Agents grouped by project, those that need your answer first; those idle for over 30 minutes fold away, unless
  * `unfolded`: the idle projects hold little else. */
-function AgentGroups({ agents, remote, unfolded = false, now, simple, layout, onChanged, onConversation }: GroupProps & {
-  agents: LiveAgent[]; remote?: Remote; unfolded?: boolean;
+function AgentGroups({ agents, remote, controls, unfolded = false, now, simple, layout, onChanged, onConversation }: GroupProps & {
+  agents: LiveAgent[]; remote?: Remote; controls?: ReadonlyMap<string, ReactNode>; unfolded?: boolean;
 }) {
   const projects = [...new Set(agents.map((a) => a.project || ""))];
   const Heading = remote ? "h3" : "h2";
@@ -325,7 +329,7 @@ function AgentGroups({ agents, remote, unfolded = false, now, simple, layout, on
       ? <AgentRow key={agent.id} agent={agent} now={now} remote={remoteFor(remote, agent)} onChanged={onChanged}
         onConversation={() => onConversation(agent, remote)} />
       : <AgentCard key={agent.id} agent={agent} now={now} simple={simple} remote={remoteFor(remote, agent)} onChanged={onChanged}
-        onConversation={() => onConversation(agent, remote)} />;
+        remoteControl={controls?.get(agent.id)} onConversation={() => onConversation(agent, remote)} />;
     const listClass = layout === "list"
       ? "divide-y divide-border overflow-hidden rounded-xl border border-border bg-card"
       : "grid gap-3 sm:grid-cols-2 xl:grid-cols-3";
@@ -364,7 +368,7 @@ function AgentAccess() {
   if (!eligible.length) return null;
   return (
     <section aria-label="Access to this device’s agents" className="grid gap-2 rounded-xl border border-border p-3">
-      <p className="text-xs text-muted-foreground">Paired devices you allow can approve commands, answer questions, send messages and stop Dispatched runs.</p>
+      <p className="text-xs text-muted-foreground">Paired devices you allow can approve commands, answer questions, send messages, prompt the sessions you host here, and stop their turns and Dispatched runs.</p>
       {eligible.map((peer) => <AgentAccessSwitch key={peer.id} peer={peer} onChanged={pairs.refresh} />)}
     </section>
   );
@@ -460,8 +464,8 @@ function Summary({ data, counts, shown, simple, filter, onFilter, layout, onLayo
   );
 }
 
-function AgentCard({ agent, now, simple, remote, onChanged, onConversation }: {
-  agent: LiveAgent; now: Date; simple: boolean; remote?: RemoteDevice; onChanged: () => void; onConversation: () => void;
+function AgentCard({ agent, now, simple, remote, remoteControl, onChanged, onConversation }: {
+  agent: LiveAgent; now: Date; simple: boolean; remote?: RemoteDevice; remoteControl?: ReactNode; onChanged: () => void; onConversation: () => void;
 }) {
   const seconds = now.getTime() / 1000;
   const Icon = ACTIVITY_ICONS[agent.activity.kind] ?? Bot;
@@ -470,6 +474,8 @@ function AgentCard({ agent, now, simple, remote, onChanged, onConversation }: {
   const [messaging, setMessaging] = useState(false);
   const [stopping, setStopping] = useState(false);
   const refusal = remote?.refusal;
+  const stop = stops(agent, !!remote);
+  const stopOff = refusal ?? (stop === "turn" ? noTurn(agent) : undefined);
   return (
     <li data-agent={agent.id} aria-label={`${name}, ${agent.activity.label}`}
       className={cn("flex min-w-0 flex-col gap-2.5 rounded-xl border border-border bg-card p-3.5 shadow-xs transition-opacity",
@@ -546,6 +552,7 @@ function AgentCard({ agent, now, simple, remote, onChanged, onConversation }: {
       {!agent.transcript && (
         <p className="text-xs text-muted-foreground">Its transcript is not found yet, so only its Istaryo calls show.</p>
       )}
+      {remoteControl}
 
       {/* One row: talking to it first, the rest in its menu, Stop apart. */}
       <div className="mt-auto flex items-center gap-1 border-t border-border pt-2">
@@ -554,8 +561,8 @@ function AgentCard({ agent, now, simple, remote, onChanged, onConversation }: {
         </Button>
         <Button variant="ghost" size="xs" onClick={onConversation}><MessagesSquare aria-hidden /> Conversation</Button>
         <MoreActions agent={agent} remote={remote} />
-        {agent.dispatched && (
-          <Button disabled={!!refusal} focusableWhenDisabled title={refusal ?? "Stop"} variant="ghost" size="xs" className="ml-auto text-destructive hover:text-destructive" onClick={() => setStopping(true)}>
+        {stop && (
+          <Button disabled={!!stopOff} focusableWhenDisabled title={stopOff ?? (stop === "turn" ? "Stop the turn" : "Stop")} variant="ghost" size="xs" className="ml-auto text-destructive hover:text-destructive" onClick={() => setStopping(true)}>
             <Square aria-hidden /> Stop
           </Button>
         )}
@@ -564,7 +571,7 @@ function AgentCard({ agent, now, simple, remote, onChanged, onConversation }: {
       {messaging && !refusal && (
         <MessageForm agent={agent} remote={remote} onSent={() => { setMessaging(false); onChanged(); }} onCancel={() => setMessaging(false)} />
       )}
-      {agent.dispatched && !refusal && <StopDialog agent={agent} remote={remote} name={name} open={stopping} onOpenChange={setStopping} onChanged={onChanged} />}
+      {stop && !stopOff && <StopDialog agent={agent} remote={remote} name={name} open={stopping} onOpenChange={setStopping} onChanged={onChanged} />}
     </li>
   );
 }
@@ -599,6 +606,8 @@ function AgentRow({ agent, now, remote, onChanged, onConversation }: {
   const [messaging, setMessaging] = useState(false);
   const [stopping, setStopping] = useState(false);
   const refusal = remote?.refusal;
+  const stop = stops(agent, !!remote);
+  const stopOff = refusal ?? (stop === "turn" ? noTurn(agent) : undefined);
   const figures = agent.tokens;
   const share = figures?.window ? Math.min(1, figures.context / figures.window) : null;
   return (
@@ -654,8 +663,8 @@ function AgentRow({ agent, now, remote, onChanged, onConversation }: {
         </Button>
         <Button variant="ghost" size="icon-xs" aria-label="Conversation" title="Conversation" onClick={onConversation}><MessagesSquare aria-hidden /></Button>
         <MoreActions agent={agent} remote={remote} />
-        {agent.dispatched && (
-          <Button disabled={!!refusal} focusableWhenDisabled title={refusal ?? "Stop"} variant="ghost" size="icon-xs" className="text-destructive hover:text-destructive" aria-label="Stop" onClick={() => setStopping(true)}>
+        {stop && (
+          <Button disabled={!!stopOff} focusableWhenDisabled title={stopOff ?? (stop === "turn" ? "Stop the turn" : "Stop")} variant="ghost" size="icon-xs" className="text-destructive hover:text-destructive" aria-label="Stop" onClick={() => setStopping(true)}>
             <Square aria-hidden />
           </Button>
         )}
@@ -672,7 +681,7 @@ function AgentRow({ agent, now, remote, onChanged, onConversation }: {
           <MessageForm agent={agent} remote={remote} onSent={() => { setMessaging(false); onChanged(); }} onCancel={() => setMessaging(false)} />
         </div>
       )}
-      {agent.dispatched && !refusal && <StopDialog agent={agent} remote={remote} name={name} open={stopping} onOpenChange={setStopping} onChanged={onChanged} />}
+      {stop && !stopOff && <StopDialog agent={agent} remote={remote} name={name} open={stopping} onOpenChange={setStopping} onChanged={onChanged} />}
     </li>
   );
 }
@@ -754,18 +763,21 @@ function SentMessages({ messages, now }: { messages: AgentMessage[]; now: Date }
   );
 }
 
+/** The message box of a card or a row. On another device's agent it says how the text will arrive: a hosted
+ * session takes it as a prompt, any other as a message (ADR 0514). */
 function MessageForm({ agent, remote, onSent, onCancel }: { agent: LiveAgent; remote?: RemoteDevice; onSent: () => void; onCancel: () => void }) {
   const id = useId();
+  const noteId = useId();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const name = agent.name ?? "the agent";
   return (
-    <form className="flex gap-2" onSubmit={async (e) => {
+    <form className="grid gap-1" onSubmit={async (e) => {
       e.preventDefault();
       setBusy(true);
       try {
-        const { message } = await sendAgentMessage(agent.id, text, remote?.fingerprint);
-        toast.success(`Sent to ${name}`, { description: message.task ? `Also on ${message.task}. ${messageState(message)}.` : `${messageState(message)}.` });
+        const { title, description } = sent(await write(agent, text, remote?.fingerprint), name);
+        toast.success(title, { description });
         onSent();
       } catch (err) {
         toast.error("Not sent", { description: err instanceof Error ? err.message : String(err) });
@@ -773,10 +785,14 @@ function MessageForm({ agent, remote, onSent, onCancel }: { agent: LiveAgent; re
         setBusy(false);
       }
     }}>
-      <label htmlFor={id} className="sr-only">Message to {name}</label>
-      <Input id={id} value={text} onChange={(e) => setText(e.target.value)} placeholder={`To ${name}`} maxLength={4000}
-        className="h-8 text-xs" autoFocus onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onCancel(); } }} />
-      <Button type="submit" size="sm" disabled={busy || !text.trim()}><Send aria-hidden /> Send</Button>
+      <div className="flex gap-2">
+        <label htmlFor={id} className="sr-only">Message to {name}</label>
+        <Input id={id} value={text} onChange={(e) => setText(e.target.value)} placeholder={`To ${name}`} maxLength={4000}
+          aria-describedby={remote ? noteId : undefined}
+          className="h-8 text-xs" autoFocus onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); onCancel(); } }} />
+        <Button type="submit" size="sm" disabled={busy || !text.trim()}><Send aria-hidden /> Send</Button>
+      </div>
+      {remote && <p id={noteId} className="text-[11px] text-muted-foreground" data-testid="message-note">{arrives(agent, true)}</p>}
     </form>
   );
 }

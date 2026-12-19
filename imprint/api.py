@@ -186,6 +186,8 @@ from .presentations_api import router as presentations_router
 app.include_router(presentations_router)
 from .hosted_api import router as hosted_router
 app.include_router(hosted_router)
+from .remote_api import router as remote_router
+app.include_router(remote_router)
 
 
 @app.middleware("http")
@@ -257,6 +259,9 @@ async def _start_queue_dispatcher():
     # This device answers for the person's Public links through its relay (ADR 0412).
     from .artifacts import share_provider
     app.state.share_provider = asyncio.create_task(share_provider.run())
+    # Browsers paired as controllers reach this device's agents through its relay (ADR 0512).
+    from . import remote_host
+    app.state.remote_host = asyncio.create_task(remote_host.run())
     # Reminders, timers and scheduled jobs fire from this process (ADR 0158).
     from . import schedule
     schedule.start(run_prompt=_scheduled_prompt)
@@ -1670,6 +1675,30 @@ def api_agents_live():
     return agents_live.with_devices(shared_reads.shared("live", agents_live.live))
 
 
+@app.get("/api/agents/remote-control")
+def api_remote_control(folder: str):
+    """Local sessions in the given folder with their remote-control switches (ADR 0511)."""
+    from . import remote_control
+    try:
+        return {"sessions": remote_control.sessions(folder)}
+    except ValueError as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+
+
+@app.post("/api/agents/remote-control")
+def api_set_remote_control(body: dict):
+    """Set one switch as the person, naming a session when the folder has several."""
+    from . import remote_control
+    if body.get("action") not in ("on", "off") or body.keys() - {"action", "folder", "id"}:
+        return JSONResponse({"error": "Give a folder, action on or off, and optionally a session id"}, status_code=400)
+    try:
+        return {"session": remote_control.set_for_person(body.get("folder"), body["action"], body.get("id"))}
+    except remote_control.SelectionError as error:
+        return JSONResponse({"error": str(error), "sessions": error.sessions}, status_code=409)
+    except ValueError as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+
+
 @app.post("/api/agents/{session_id}/messages")
 async def api_agent_message(session_id: str, request: Request):
     """The person's message to a running agent session on this device
@@ -1748,9 +1777,11 @@ def api_remote_agent_conversation(fingerprint: str, session_id: str,
 
 @app.post("/api/agents/remote/{fingerprint}/{session_id}/actions/{action}")
 async def api_remote_agent_action(fingerprint: str, session_id: str, action: str, request: Request):
-    """Forward an action. Only the agent's device can authorize it (ADR 0252)."""
+    """Forward an action. Only the agent's device can authorize it (ADR 0252).
+    ``prompt`` and ``cancel`` reach its hosted sessions (ADR 0514); a device
+    of an earlier release refuses them as ops it does not know."""
     from . import live_link
-    if action not in {"answer", "message", "stop"}:
+    if action not in {"answer", "message", "stop", "prompt", "cancel"}:
         return JSONResponse({"error": "Unknown agent action"}, status_code=404)
     try:
         body = await request.json()
@@ -1761,7 +1792,11 @@ async def api_remote_agent_action(fingerprint: str, session_id: str, action: str
     try:
         return await live_link.request(fingerprint, action, {**body, "agent": session_id})
     except live_link.Refused as error:
-        return JSONResponse({"error": str(error)}, status_code=409)
+        text = str(error)
+        if text.startswith(f"unknown op '{action}'"):
+            name = next((p.get("name") for p in live_link.peers() if p.get("fingerprint") == fingerprint), None)
+            text = f"{name or 'That device'} runs an earlier Istaryo, which takes no {action} from here: update it"
+        return JSONResponse({"error": text}, status_code=409)
     except live_link.LinkError as error:
         return JSONResponse({"error": str(error)}, status_code=503)
 

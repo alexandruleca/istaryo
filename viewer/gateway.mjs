@@ -13,9 +13,54 @@ function refuse(status) {
   return new Response(null, {status, headers: baseHeaders});
 }
 
+// The controller page (ADR 0512) has one origin of its own on the viewer's
+// suffix, remote.<suffix>, so its key and passkey stay bound to it (ADR 0518).
+const MAX_RELAYS = 4;
+
+function remoteRole(host, suffix) {
+  if (host !== 'remote.' + suffix || suffix.split(':')[0].length > 197 ||
+      relayOrigin('https://' + suffix) !== 'https://' + suffix) throw Error('host');
+  return {role: 'remote', origin: 'https://' + host};
+}
+
+// The relays the controller page may reach, from its public query: each
+// r= a wss:// relay with a public DNS name, in its canonical spelling,
+// sorted and once. They become the page's only connect-src.
+export function remoteRelays(url) {
+  if (/%(?![0-9a-f]{2})/i.test(url.search) || url.search.includes('&&') || url.search.endsWith('&')) throw Error('query');
+  const relays = [];
+  for (const [key, value] of url.searchParams) {
+    if (key !== 'r' || !value.startsWith('wss://')) throw Error('query');
+    const relay = 'wss://' + relayOrigin('https://' + value.slice(6)).slice(8);
+    if (relay !== value || (relays.length && relays[relays.length - 1] >= relay)) throw Error('query');
+    relays.push(relay);
+  }
+  if (relays.length > MAX_RELAYS) throw Error('query');
+  return relays;
+}
+
+function selectRemote(url, env) {
+  const role = remoteRole(url.host, env.VIEWER_HOST);
+  let release = current, key;
+  if (url.pathname === '/remote') key = 'remote.html';
+  else if (url.pathname === '/remote-sw.js') key = 'remote-sw.js';
+  else {
+    const m = /^\/\.imprint\/viewer\/([A-Za-z0-9._-]+)\/([A-Za-z0-9.-]+)$/.exec(url.pathname);
+    if (!m || m[2] === 'remote.html' || m[2] === 'remote-sw.js') throw Error();
+    [, release, key] = m;
+  }
+  if (!Object.hasOwn(releases, release)) throw Error();
+  const files = releases[release].files;
+  if (!Object.hasOwn(files, key) || !files[key].roles.includes('remote')) throw Error();
+  const relays = key === 'remote.html' ? remoteRelays(url) : null;
+  if (!relays && url.href.includes('?')) throw Error();
+  return {role, relays, release, key, file: files[key]};
+}
+
 function select(request, env) {
   const url = new URL(request.url);
   if (url.protocol !== 'https:' || url.username || url.password || url.hash) throw Error();
+  if (url.host === 'remote.' + env.VIEWER_HOST) return selectRemote(url, env);
   const role = roleOf(url.host, env.VIEWER_HOST);
   const viewer = role.role === 'viewer';
   let release = current, key;
@@ -34,11 +79,25 @@ function select(request, env) {
   return {role, params, release, key, file: files[key]};
 }
 
-function security({role, params, release, key, file}) {
+function security({role, params, relays, release, key, file}) {
   const headers = {...baseHeaders, 'Content-Type': file.mime};
   const common = "default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; ";
   const prefix = role.page + '/.imprint/viewer/' + release + '/';
-  if (role.role === 'viewer') {
+  if (role.role === 'remote') {
+    const pinned = role.origin + '/.imprint/viewer/' + release + '/';
+    if (key === 'remote.html') {
+      headers['X-Frame-Options'] = 'DENY';
+      headers['Cross-Origin-Opener-Policy'] = 'same-origin';
+      // Scripts, styles and images of this release only, and no connection
+      // but the named relays' /_remote (ADR 0518).
+      headers['Content-Security-Policy'] = common + "frame-ancestors 'none'; script-src " + pinned +
+        '; style-src ' + pinned + '; img-src ' + pinned + '; manifest-src ' + pinned + '; worker-src ' + role.origin +
+        '/remote-sw.js; connect-src ' + (relays.length ? relays.map(relay => relay + '/_remote/').join(' ') : "'none'") + ';';
+    } else if (key === 'remote-sw.js') {
+      // The worker fetches only this origin's pages, and only to tell a visit without a network so.
+      headers['Content-Security-Policy'] = "default-src 'none'; connect-src 'self'";
+    }
+  } else if (role.role === 'viewer') {
     headers['X-Frame-Options'] = 'DENY';
     headers['Cross-Origin-Opener-Policy'] = 'same-origin';
     if (params) headers['Content-Security-Policy'] = common +
