@@ -294,6 +294,7 @@ The connections themselves are in `connections.json` in the data directory, with
 | **Remote control** ([ADR 0510](adr/0510-remote-control-is-a-switch-on-each-agent-session.md)) | | |
 | `remote.sessions` | `off` | Choose which new interactive sessions start with remote control on using `off` (none), `hosted` (only sessions Istaryo hosts) or `all` (including terminal sessions) via `IMPRINT_REMOTE_SESSIONS` or the setting. |
 | `remote.dispatched` | `off` | Set `on` to enable remote control for new Dispatched runs or `off` to leave it off, independently of `remote.sessions`, via `IMPRINT_REMOTE_DISPATCHED` or the setting. |
+| `remote.ideas_dir` | `~/istaryo-ideas` | Where a session started from a controller or a paired device on a new idea works: each idea gets a new folder here, named `YYYY-MM-DD-<a few words of the idea>`, made a fresh git repository; nothing is created outside it. An absolute folder or one starting with `~`, via `IMPRINT_REMOTE_IDEAS_DIR` or the setting ([ADR 0514](adr/0514-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)). |
 | **Upkeep** | | |
 | `instructions.full_rules` | empty | Comma-separated clients that get the full Istaryo rules block instead of the short one. Claude Code, Codex, Cursor, Copilot, OpenCode and Grok load skills, so setup writes them five lines pointing to the built-in `imprint` skill and making Istaryo Artifacts the first pick ([ADR 0411](adr/0411-imprint-artifacts-are-agents-first-pick-for-work-meant-to-be-looked-at.md)); Cline and the desktop apps always get the full guidance. Takes effect when setup or `istaryo connect` next runs for the client. Env `IMPRINT_INSTRUCTIONS_FULL_RULES` ([ADR 0214](adr/0214-the-rules-block-shrinks-to-a-stub-once-agents-keep-searching-first.md)) |
 | `upkeep.background` | `true` | Bring what is stored up to date when the queue is idle, after tagging and Organize: synced memories dated back to when they were first stored, this device's data files kept whole without a refresh. A piece at a time at background priority, at most 10 minutes a run; `istaryo upkeep` does it in the foreground. Env `IMPRINT_UPKEEP_BACKGROUND` ([ADR 0201](adr/0201-upkeep-brings-what-is-stored-up-to-date-in-the-idle-slot.md)) |
@@ -344,6 +345,8 @@ Each setting also has an env var, `IMPRINT_*` except `HF_TOKEN` (shown via `ista
 ## Hosted Cursor access on paired devices
 
 For a shared workspace, the host's **Let `<device>` answer my agents** switch controls whether that paired device can answer hosted Cursor prompts. It defaults to off and is available on Live and on Sync under **Paired devices**. [ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)
+
+Beside it, **Let `<device>` start sessions here** lets that device, and a browser controller paired with it, start a new hosted session on this device in that workspace, in a project this device knows or in a new folder under `remote.ideas_dir`. It is separate from the answer switch, defaults to off, is set only on the device that would run the session, and is never synced. [ADR 0514](adr/0514-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)
 
 ## Recall
 

@@ -114,7 +114,7 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
 ## Remote control
 
 This section is the threat model of a proposed design, not of current behaviour: remote control of agent sessions from a browser controller or a paired device ([ADR 0510](adr/0510-remote-control-is-a-switch-on-each-agent-session.md) to [ADR 0515](adr/0515-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
-The local session switch, the relay's [`/_remote` channel](sync.md#remote-control-channel), pairing, the device's remote host, the controller page on `remote.<viewer suffix>` ([ADR 0517](adr/0517-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)) and forwarding to linked devices ([ADR 0518](adr/0518-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)) are built; they are not released yet.
+The local session switch, the relay's [`/_remote` channel](sync.md#remote-control-channel), pairing, the device's remote host, the controller page on `remote.<viewer suffix>` ([ADR 0517](adr/0517-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)) forwarding to linked devices ([ADR 0518](adr/0518-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)) and starting sessions from a controller ([ADR 0514](adr/0514-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)) are built; they are not released yet.
 A controller is a browser the person pairs with one device; it acts for the person only within its permissions, its workspaces and the sessions whose remote-control switch is on ([ADR 0511](adr/0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 
 - **A leaked QR code.** The pairing QR carries the relay's address, the device's id and a one-time token in the URL's fragment, which browsers send to no server.
@@ -125,7 +125,7 @@ A controller is a browser the person pairs with one device; it acts for the pers
   A hello without the token does not take the pairing: the QR stays valid until a sealed frame proves the token.
   What is left: a person who confirms without comparing, within those 10 minutes, pairs the stranger's browser; Devices then lists it, and Revoke ends it.
 - **A stolen phone or browser key.** The controller's P-256 key is non-extractable and stays in the browser's IndexedDB, so a script cannot copy it out, but whoever uses that browser uses the key.
-  Allow, Allow always and starting a session each need the person's passkey with user verification, every time; the device verifies its signature over the prompt's id and the decision before it acts ([ADR 0511](adr/0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+  Allow, Allow always and starting a session each need the person's passkey with user verification, every time; the device verifies its signature over the prompt's id and the decision, or over a single-use nonce and the whole start request, before it acts ([ADR 0511](adr/0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
   The passkey registered at pairing is the one in that registration's authenticator data, kept only when the flags the page sends say the person was present and verified (UP and UV). A key the page names on its own is not stored.
   Only the join whose code the person confirmed registers it, so a thief who holds the controller's key alone cannot enrol a passkey of their own before the confirmed page does.
   Revoking the controller on the device takes effect at once, and a controller unused for 30 days expires.
@@ -151,7 +151,11 @@ A controller is a browser the person pairs with one device; it acts for the pers
   Every action names its controller or device in the conversation, on the Task and in the history.
   What is left: Allow always adds a lasting rule on the device, and a small screen shows less of a command than the terminal does.
 - **Starting sessions.** A controller needs its `start` permission and a passkey, and another device must first grant "Let `<device>` start sessions here", off by default and set only there ([ADR 0514](adr/0514-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+  The passkey signs a nonce the device gave for that one start, the device that runs it and every field of the request, so a signature starts one session, the one the page asked for, at most once.
+  The device that runs it checks the grant again right before it makes anything, and a refused or failed start leaves no folder.
+  A new idea's folder is named only from ASCII letters, digits and hyphens of the idea's text, under `remote.ideas_dir`, and checked to sit right inside it.
   No agent can start one.
+  What is left: a device that grants starts lets that peer, and the controllers it forwards for, put a new agent to work in any project it knows a folder for in that workspace, under the client's own permission checks; the linked device takes the controller's permission and passkey on the forwarding device's word, as for Allow.
 - **Push.** A notification's content is encrypted with RFC 8291 for the controller's browser ([ADR 0515](adr/0515-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
   The browser's push service sees the endpoint, when each message is sent, its size and its urgency, plus the sending device's address and VAPID key; never the content.
 
