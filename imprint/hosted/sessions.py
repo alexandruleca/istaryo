@@ -818,13 +818,17 @@ def _idle_loop() -> None:
 
 
 def start(project: str, text: str, *, model=None, mode=None, client: str = 'cursor', workspace: str | None = None,
-          task: dict | None = None, before_first: Callable[[], None] | None = None, remote_control: bool = False) -> dict:
+          task: dict | None = None, before_first: Callable[[], None] | None = None, remote_control: bool = False,
+          directory: str | None = None, started_by: str | None = None) -> dict:
     """Start a hosted session in ``project`` with ``text`` as its first
     message; Full when ``agents.hosted_max`` run already, LookupError or
     ValueError with why it cannot start. ``task`` names the Task it was
     started to work on (:mod:`.from_task`); ``before_first`` is called
     once the session has opened, just before ``text`` is sent, and not at
-    all when it fails or is stopped before."""
+    all when it fails or is stopped before. ``directory`` is the folder it
+    works in when the project has none mapped yet (a new idea's, ADR
+    0514), and ``started_by`` who started it from elsewhere, which its
+    conversation and first message name."""
     hosted = clients.get(client)
     if not isinstance(project, str) or not project.strip():
         raise ValueError('Choose a project')
@@ -833,9 +837,11 @@ def start(project: str, text: str, *, model=None, mode=None, client: str = 'curs
     if workspace is None:
         from .. import config
         workspace = config.get_active_workspace()
-    session = Session(hosted, project.strip(), workspace, model, mode, task=task)
+    session = Session(hosted, project.strip(), workspace, model, mode, task=task, directory=directory)
     session.start_remote = remote_control
     session.before_first = before_first
+    if started_by:
+        text = f'From {started_by}: {text}'
     _take_slot(session)
     _ensure_idle_watcher()
     # Waiting before its process starts: a client that exits at once is ended by
@@ -857,6 +863,8 @@ def start(project: str, text: str, *, model=None, mode=None, client: str = 'curs
                 _write(record, {**session.meta(), 'acp_session': None, 'ended_at': time.time(), 'outcome': 'failed'})
         session.finished.set()
         raise
+    if started_by:
+        session.record.notice(f'{started_by} started this session')
     if session.state == 'starting':
         threading.Thread(target=session.boot, name=f'hosted-{session.id}-boot', daemon=True).start()
     return session.view()

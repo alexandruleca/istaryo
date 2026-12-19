@@ -122,11 +122,12 @@ class Scope:
     sends: tuple[tuple[str, str], ...] = ()     # (pair id, this device's workspace)
     receives: tuple[tuple[str, str], ...] = ()  # (pair id, the other device's workspace)
     answers: frozenset[str] = frozenset()      # local grants on sending pairs
+    starts: frozenset[str] = frozenset()       # "Let <device> start sessions here" on sending pairs (ADR 0514)
 
     def told(self) -> dict:
         """What the other device hears of it: the ids only."""
         return {'sends': sorted(pair for pair, _ in self.sends), 'receives': sorted(pair for pair, _ in self.receives),
-                'answers': sorted(self.answers)}
+                'answers': sorted(self.answers), 'starts': sorted(self.starts)}
 
 
 def _their_pairs(value) -> dict | None:
@@ -134,8 +135,8 @@ def _their_pairs(value) -> dict | None:
     if not isinstance(value, dict):
         return None
     out = {}
-    for key in ('sends', 'receives', 'answers'):
-        ids = value.get(key, [] if key == 'answers' else None)
+    for key in ('sends', 'receives', 'answers', 'starts'):
+        ids = value.get(key, [] if key in ('answers', 'starts') else None)
         if (not isinstance(ids, list) or len(ids) > PAIRS_LIMIT
                 or not all(isinstance(pair, str) and 0 < len(pair) <= 64 for pair in ids)):
             return None
@@ -171,7 +172,8 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
         enabled = [(r, sync_ws.SyncPolicy.parse(r['direction'])) for r in active if r.get('enabled') is True]
         scope = Scope(tuple((r['id'], r['workspace']) for r, policy in enabled if policy.send),
                       tuple((r['id'], r['remote_workspace']) for r, policy in enabled if policy.receive),
-                      frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_answer') is True))
+                      frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_answer') is True),
+                      frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_start') is True))
         if not scope.sends or not scope.receives:
             continue
         first = active[0]

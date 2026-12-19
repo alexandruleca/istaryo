@@ -200,6 +200,17 @@ def dispatch_mend_deploy_conflict_hours(raw: Any) -> float:
     return value
 
 
+def ideas_dir(raw: Any) -> str:
+    """Where new idea folders go (ADR 0514): an absolute folder, ``~`` allowed."""
+    value = str(raw).strip()
+    if not value or '\0' in value:
+        raise ValueError('must be a folder')
+    expanded = os.path.expanduser(value)
+    if not os.path.isabs(expanded):
+        raise ValueError('must be an absolute folder, or start with ~')
+    return value
+
+
 def hosted_max(raw: Any) -> int:
     """Hosted agent sessions at once on this device (ADR 0278): 0 starts none."""
     return _bounded_integer(raw, 0, 16)
@@ -802,6 +813,8 @@ SETTINGS: list[Setting] = [
     Setting("remote.dispatched", "IMPRINT_REMOTE_DISPATCHED", "off", remote_dispatched,
             "Start new Dispatched runs with remote control on, independently of remote.sessions",
             choices=(Choice("off", "Off"), Choice("on", "On"))),
+    Setting("remote.ideas_dir", "IMPRINT_REMOTE_IDEAS_DIR", "~/istaryo-ideas", ideas_dir,
+            "Folder where a session started from a phone on a new idea gets its own git repository (ADR 0514)"),
 
     # ── Client rules (ADR 0214) ───────────────────────────────
     # Setup gives clients that load skills a short rules block pointing to

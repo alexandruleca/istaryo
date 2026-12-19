@@ -44,7 +44,7 @@ from typing import Callable
 import websockets
 from websockets.asyncio.client import connect as ws_connect
 
-from . import live_link, remote_controllers, remote_crypto, remote_forward, sync_ws
+from . import live_link, remote_controllers, remote_crypto, remote_forward, remote_start, sync_ws
 from .sync_crypto import FrameError
 
 log = logging.getLogger(__name__)
@@ -57,10 +57,12 @@ AT_ONCE = 4             # requests from one controller handled at the same time
 RETRY_MAX = 60.0
 SEEN_EVERY = 60.0       # how often a controller's last seen is written
 # What each request needs of the controller's permissions. ``claim`` is a
-# paired device's alone; start and push come with Remote control 11 and 12.
-# ``prompt`` and ``cancel`` reach only a hosted session (ADR 0513).
+# paired device's alone; push comes with Remote control 12.
+# ``prompt`` and ``cancel`` reach only a hosted session (ADR 0513);
+# ``start_options`` and ``start`` start a new one (ADR 0514).
 OPS = {'watch': 'see', 'live': 'see', 'trail': 'see', 'message': 'write', 'prompt': 'write', 'answer': 'approve',
-       'stop': 'stop', 'cancel': 'stop'}
+       'stop': 'stop', 'cancel': 'stop', 'start_options': 'start', 'start': 'start'}
+STARTING = ('start_options', 'start')
 # Decisions that let a command run: each needs the passkey (ADR 0511's decision 4).
 ALLOWING = ('allow', 'allow_always')
 
@@ -322,6 +324,8 @@ class Join:
         if op not in OPS:
             raise Refused(f'This device does not serve {op[:40]!r} to a controller')
         controller = await self._controller(OPS[op])
+        if op in STARTING:
+            return await self._start(controller, op, body)
         if 'device' in body:
             return await self._forward(controller, op, body)
         if op == 'watch':
@@ -363,6 +367,49 @@ class Join:
             await self._approve(controller, agent, body)
         asked = {key: value for key, value in body.items() if key not in ('device', 'passkey')}
         return await remote_forward.forward(controller, body['device'], op, asked)
+
+    async def _start(self, controller: dict, op: str, body: dict):
+        """What a new session may be started with, and the start itself
+        (ADR 0514), on this device or, with ``device``, on a linked one that
+        checks its own grant. Each start takes a nonce ``start_options``
+        gave and the passkey's signature over it and the whole request."""
+        target = body.get('device')
+        if target is not None and (not isinstance(target, str) or not 0 < len(target) <= 128):
+            raise Refused('Malformed device')
+        if op == 'start_options':
+            if target is None:
+                offered = await asyncio.to_thread(remote_start.options, controller['workspaces'])
+            else:
+                offered = await remote_forward.forward(controller, target, 'start_options', {})
+                if not isinstance(offered, dict):
+                    raise Refused('That device did not say what it can start')
+            return {**offered, 'nonce': remote_start.issue_nonce(controller['id'])}
+        try:
+            request = remote_start.check(body.get('request'))
+            nonce = remote_start.take_nonce(controller['id'], body.get('nonce'))
+        except remote_start.Refused as error:
+            raise Refused(str(error)) from error
+        passkey = controller['passkey_record']
+        if passkey is None:
+            raise Refused('This controller has no passkey, so it cannot start a session: pair it again')
+        if not isinstance(body.get('passkey'), dict):
+            raise Refused('Starting a session needs your passkey')
+        challenge = remote_start.challenge(self.host.device_hash, nonce, target or '', request)
+        try:
+            count = remote_crypto.verify_assertion(passkey, body.get('passkey'), challenge)
+        except remote_crypto.RemoteCryptoError as error:
+            raise Refused(str(error)) from error
+        if not await asyncio.to_thread(remote_controllers.passkey_used, controller['id'], count):
+            raise Refused('The passkey signed with a count it used before: it may have been copied')
+        if target is not None:
+            started = await remote_forward.forward(controller, target, 'start', {'request': request})
+            return {'device': target, **(started if isinstance(started, dict) else {})}
+        try:
+            session = await asyncio.to_thread(remote_start.start, request, workspaces=controller['workspaces'],
+                                              source=remote_controllers.label(controller))
+        except remote_start.Refused as error:
+            raise Refused(str(error)) from error
+        return {'session': session}
 
     async def _approve(self, controller: dict, agent: dict, body: dict) -> None:
         """Allow and Allow always need the passkey's signature over this
