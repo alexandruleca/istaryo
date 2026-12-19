@@ -402,6 +402,7 @@ Leaving the page does not cancel the job.
   The QR opens the controller page on `remote.<viewer suffix>` ([sync](sync.md#remote-control-channel)), which sets up the passkey right after the person confirms, on that same page.
   Each controller shows whether it is active, revoked or expired (unused for 30 days), whether it has the passkey every Allow needs, and when it was last seen; **Edit permissions** and **Revoke** act at once.
   `istaryo rc pair`, `controllers` and `revoke` do the same from a terminal.
+  A controller also reaches the switched-on sessions of the devices linked with this one, each of which lets this device answer its agents ([ADR 0518](adr/0518-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
 - **Snapshots** downloads a workspace snapshot or imports one.
   **Desktop App Exports** scans Downloads for Claude Desktop and ChatGPT Desktop exports and lists those indexed, ten a page.
 

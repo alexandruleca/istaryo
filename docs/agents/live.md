@@ -97,6 +97,10 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     Remote messages name their source in the conversation and the Task copy.
     Remote prompt answers name their source in the trail, for up to 24 hours for terminal sessions.
     A Dispatched stop names its source in the trail, stop reason and Task's end-of-run note. [ADR 0252](../adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)
+  - **Controllers through a linked device.** The same switch lets a browser controller paired with that peer reach this device's sessions whose **Remote control** switch is on, in the workspaces of that controller's scope ([ADR 0518](../adr/0518-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
+    The peer checks the controller and forwards each request over the live link; this device checks the grant, the switch and the workspace again before it acts.
+    Its actions name both, as "`<controller>` (remote control) via `<device>`", in the conversation, the Task copy, the prompt's record and the stop reason.
+    Turning the switch off, or revoking the controller on the peer, stops the next request.
 - **On other devices** lists, from the Board, the holders whose own device has not shown them: a device that is not linked, offline, still to report, or holding a Task in a workspace the link does not share.
   Each line has the agent's name, client, device (by name when linked), Task and next step, and linked devices that are offline are named with when they were last heard.
   It shows with the active projects.
