@@ -77,8 +77,9 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
       </select>
     </label>
     {state.status && <p role="status" className={hint}>{state.status}</p>}
-    {state.ready
-      ? <Button className="min-h-11" onClick={() => setState(native("install"))}>Install {state.ready}</Button>
-      : <Button className="min-h-11" variant="outline" onClick={() => setState(native("check"))}>Check for updates</Button>}
+    <div className="flex flex-wrap gap-2">
+      {state.ready && <Button className="min-h-11" onClick={() => setState(native("install"))}>Install {state.ready}</Button>}
+      <Button className="min-h-11" variant="outline" onClick={() => setState(native("check"))}>Check for updates</Button>
+    </div>
   </article>;
 }

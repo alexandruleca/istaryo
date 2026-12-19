@@ -189,7 +189,7 @@ internal object Push {
             .setContentIntent(open)
             .setAutoCancel(true)
             .build())
-        Log.i(TAG, "Showed a ${notice.kind} notification")
+        Log.i(TAG, "Showed a notification (${notice.kind})")
     }
 
     fun catchUp(context: Context) {

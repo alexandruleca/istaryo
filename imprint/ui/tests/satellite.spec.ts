@@ -124,6 +124,8 @@ test('Devices names the push service and offers updates only through the Android
   await page.getByLabel('Update channel').selectOption('dev');
   await page.getByText('Check for updates').click();
   await page.getByText('Install 0.82.0').click();
+  // A ready update can still be checked again.
+  await expect(page.getByText('Check for updates')).toBeVisible();
   expect(asked.slice(0, 1)).toEqual(['status']);
   expect(asked).toContain('check');
   expect(asked).toContain('install');

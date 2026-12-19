@@ -164,7 +164,11 @@ internal object Updates {
             forget(context, "Up to date on the $channel channel")
             return
         }
-        if (ready(context)?.code == candidate.code) return
+        if (ready(context)?.code == candidate.code) {
+            // Downloaded and checked already; the installer checks it once more.
+            prefs.edit().putString("status", "Istaryo ${candidate.name} is ready to install").commit()
+            return
+        }
         val folder = File(context.noBackupFilesDir, "updates").apply { deleteRecursively(); mkdirs() }
         val file = File(folder, "istaryo-${candidate.code}.apk")
         val sha256 = download(candidate.apk, file)
