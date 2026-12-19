@@ -67,14 +67,6 @@ if QUERY_INSTRUCTION == "auto":
     QUERY_INSTRUCTION = _profiles.QUERY_INSTRUCTION if MODEL_FAMILY == "qwen3" else ""
 
 
-def shipped_embedding() -> bool:
-    """Whether search embeds with the shipped model as shipped: the vectors
-    Imprint's similarity cut-off was measured on (ADR 0364)."""
-    return (MODEL_NAME == _profiles.EMBEDDING_REPO and MODEL_FILE == _profiles.EMBEDDING_FILE
-            and EMBEDDING_DIM == _profiles.EMBEDDING_DIM and POOLING in ("auto", "last")
-            and QUERY_INSTRUCTION == _profiles.QUERY_INSTRUCTION)
-
-
 _GGUF = (2, _profiles.EMBEDDING_REPO, _profiles.EMBEDDING_REVISION, _profiles.EMBEDDING_FILE)
 # The shipped MLX checkpoint as releases before the end-token fix ran it:
 # they read each vector at <|im_end|>, not at the <|endoftext|> the model was
@@ -82,6 +74,15 @@ _GGUF = (2, _profiles.EMBEDDING_REPO, _profiles.EMBEDDING_REVISION, _profiles.EM
 # at <|endoftext|>, its vectors are the GGUF's (0.9991, mlx_runtime.end_token),
 # so it now has the GGUF's identity, and this one names only the retired vectors.
 _MLX = (3, *mlx_runtime.EMBEDDING, "")
+
+
+def shipped_embedding() -> bool:
+    """Whether search embeds with the shipped checkpoint as shipped, on
+    llama.cpp or MLX: the vectors Imprint's similarity cut-off was measured
+    on (ADR 0364, ADR 0509). The retired MLX vectors are not among them."""
+    return (_embedding_checkpoint() == _GGUF
+            and EMBEDDING_DIM == _profiles.EMBEDDING_DIM and POOLING in ("auto", "last")
+            and QUERY_INSTRUCTION == _profiles.QUERY_INSTRUCTION)
 
 
 def _embedding_identity(encoder: int, repo: str, revision: str, file: str) -> str:

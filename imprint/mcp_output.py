@@ -140,7 +140,8 @@ def compact_search(results, query, workspace, offset, limit, max_chars, threshol
     if not blocks:
         # Nothing on this page passed the relevance rule. Results further down
         # rank lower, by less similarity and no lexical rank, so no next page is
-        # offered (ADR 0364).
+        # offered (ADR 0364). While a workspace still holds provisional vectors,
+        # one further down could pass the looser rule they keep (ADR 0509).
         return header + 'No relevant matches. Read the relevant files directly if needed.'
     footer = f'More results may exist: offset={offset + advanced}; use filters or get_memory for selected evidence.' if more else ''
     return header + ''.join(blocks) + footer
