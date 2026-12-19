@@ -131,7 +131,7 @@ Test it from the repository root after building the release and the relay:
 ```bash
 python3 scripts/viewer-dist.py --release v2-$(git rev-parse --short HEAD)
 go build -o build/ .
-node --test viewer/gateway.test.mjs viewer/remote/channel.test.mjs viewer/remote/limits.test.mjs
+node --test viewer/gateway.test.mjs viewer/remote/channel.test.mjs viewer/remote/limits.test.mjs viewer/remote/devices.test.mjs
 node --test viewer/remote/browser.test.mjs
 ```
 

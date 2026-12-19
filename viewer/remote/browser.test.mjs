@@ -91,7 +91,7 @@ class Device {
 function checkRelease(found) {
   const files = found.releases[found.current].files;
   for (const name of ['remote.mjs', 'remote-channel.mjs', 'remote-limits.mjs', 'remote-conversation.mjs',
-    'remote-store.mjs', 'remote.css', 'remote-sw.js', 'remote.webmanifest']) {
+    'remote-devices.mjs', 'remote-store.mjs', 'remote.css', 'remote-sw.js', 'remote.webmanifest']) {
     const here = createHash('sha256').update(readFileSync(join(ROOT, 'viewer/remote', name))).digest('hex');
     assert.equal(files[name]?.sha256, here,
       `dist/viewer is older than viewer/remote/${name}: run python3 scripts/viewer-dist.py --release <name> first`);
@@ -438,6 +438,43 @@ test('it looks right from 360 to 430 px, light and dark', async () => {
   assert.equal(backgrounds.size, 2, 'light and dark differ');
   await page.emulateMedia({colorScheme: 'light'});
   await page.setViewportSize({width: 390, height: 844});
+});
+
+test('it groups sessions by device, shows offline devices and reaches a linked one through its device', async () => {
+  if (await page.locator('.session-view').count()) await back();
+  const paired = await page.locator('[data-device]').first().getAttribute('data-device');
+  await device.call('link');
+  await page.locator('[data-device=bedrock][data-status=online]').waitFor({timeout: 15000 * SCALE});
+  const shown = await page.locator('section.device').evaluateAll(sections =>
+    sections.map(section => [section.dataset.device, section.dataset.status, section.dataset.via ?? null]));
+  assert.deepEqual(shown, [[paired, 'online', null], ['bedrock', 'online', paired], ['den', 'closed', paired],
+    ['Mac', 'offline', paired]]);
+  const reason = name => page.locator(`[data-device="${name}"] [data-testid=linked-reason]`).textContent();
+  assert.match(await reason('den'), new RegExp(`^den doesn't let ${paired} answer its agents`));
+  assert.match(await reason('Mac'), /^Mac is off, asleep or not linked .* \(last heard 2 h ago\)\.$/);
+  assert.equal(await page.locator('[data-device=bedrock] [data-testid=linked-reason]').count(), 0);
+  assert.equal(await page.locator('[data-device=bedrock] [data-testid=session]').count(), 1);
+  assert.equal(await page.locator('[data-device=den] [data-testid=session], [data-device=Mac] [data-testid=session]').count(), 0);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+  if (process.env.REMOTE_SCREENSHOTS) {
+    await page.screenshot({path: join(process.env.REMOTE_SCREENSHOTS, 'devices.png'), fullPage: true});
+  }
+
+  // Its session opens and takes a message: the paired device forwards each request, naming bedrock.
+  await page.locator('[data-device=bedrock] [data-agent=bedrock-1]').click();
+  await page.locator('.session-view').waitFor();
+  await page.locator('#log').getByText('A reply on bedrock.').waitFor({timeout: 15000 * SCALE});
+  assert.match(await page.locator('.session-bar').textContent(), /bedrock/);
+  await page.locator('#message').fill('Check bedrock');
+  await page.getByTestId('send').click();
+  await toastSays('Sent.');
+  const {forwarded} = await device.call('forwarded');
+  assert.ok(forwarded.every(call => call.device === 'f-bedrock' && call.controller === NAME), JSON.stringify(forwarded));
+  assert.ok(forwarded.some(call => call.op === 'trail' && call.body.agent === 'bedrock-1'));
+  assert.deepEqual(forwarded.filter(call => call.op === 'message').map(call => call.body),
+    [{agent: 'bedrock-1', text: 'Check bedrock'}]);
+  assert.deepEqual((await device.call('state')).messages, [`From ${LABEL}: Check the fixture`], 'none reached this device');
+  await back();
 });
 
 test('revoked on the device, the page says so and offers to forget it', async () => {
