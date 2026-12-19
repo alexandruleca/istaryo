@@ -205,9 +205,12 @@ after(async () => {
   await browser?.close();
   if (device) {
     device.proc.stdin.end(JSON.stringify({op: 'quit'}) + '\n');
-    await Promise.race([once(device.proc, 'exit'), new Promise(done => setTimeout(done, 15000))]);
+    let timer;
+    await Promise.race([once(device.proc, 'exit'), new Promise(done => { timer = setTimeout(done, 15000); })]);
+    clearTimeout(timer);
   }
   server?.close();
+  server?.closeAllConnections();
   for (const child of children) if (child.exitCode === null) child.kill();
   if (dir) rmSync(dir, {recursive: true, force: true});
 });
