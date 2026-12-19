@@ -37,7 +37,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Which release to offer and whether a downloaded APK may be offered
- * (ADR 0514): the release's own SHA256SUMS line, this app's package, the
+ * (ADR 0515): the release's own SHA256SUMS line, this app's package, the
  * release's version code and this app's signing certificate. */
 internal object Releases {
     const val APK = "istaryo-android-arm64.apk"

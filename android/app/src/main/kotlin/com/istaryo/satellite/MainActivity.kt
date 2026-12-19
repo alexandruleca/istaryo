@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
         if (scan.originalIntent?.getBooleanExtra("MISSING_CAMERA_PERMISSION", false) == true)
             notice("Allow camera access to scan or enter the code by hand.")
     }
-    // From a notification: the page to open after unlock (ADR 0511), and an update to offer.
+    // From a notification: the page to open after unlock (ADR 0512), and an update to offer.
     private var target: String? = null
     private var offerUpdate = false
     private val notifications = registerForActivityResult(RequestPermission()) {}

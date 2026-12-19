@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The app installs its own verified updates after the person confirms (ADR 0514). -->
+    <!-- The app installs its own verified updates after the person confirms (ADR 0515). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
@@ -20,7 +20,7 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <!-- Push (ADR 0511): FCM through the relay's gateway, or a UnifiedPush distributor. -->
+        <!-- Push (ADR 0512): FCM through the relay's gateway, or a UnifiedPush distributor. -->
         <service android:name=".PushMessagingService" android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />

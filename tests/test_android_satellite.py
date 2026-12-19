@@ -157,7 +157,7 @@ PUSH_KEYS = {'auth': 'BTBZMqHH6r4Tts7J_aSIgg',
 
 
 class PushAndUpdateTests(unittest.TestCase):
-    """The phone's push subscription and update channel (ADRs 0511, 0514)."""
+    """The phone's push subscription and update channel (ADRs 0512, 0515)."""
     setUp = DashboardTests.setUp
     request = DashboardTests.request
     api = DashboardTests.api

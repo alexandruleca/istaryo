@@ -23,7 +23,7 @@ import javax.crypto.spec.SecretKeySpec
 import org.json.JSONObject
 
 /** RFC 8291: a Web Push message is one RFC 8188 aes128gcm record sealed for
- * this phone's P-256 key and authentication secret (ADR 0511). The relay's
+ * this phone's P-256 key and authentication secret (ADR 0512). The relay's
  * gateway, Google and a UnifiedPush distributor only ever carry it. */
 internal object WebPushCrypto {
     class Keys(val private: ECPrivateKey, val public: ByteArray, val auth: ByteArray) {

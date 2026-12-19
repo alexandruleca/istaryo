@@ -26,7 +26,7 @@ _push = {}
 
 def set_push(subscription):
     """This phone's Web Push subscription as JSON, or None to withdraw it
-    (ADR 0511). Every exchange offers the current one; a change while this
+    (ADR 0512). Every exchange offers the current one; a change while this
     process runs asks the pairs for an exchange now."""
     from imprint import sync_pairs
     value = json.loads(subscription) if subscription else None

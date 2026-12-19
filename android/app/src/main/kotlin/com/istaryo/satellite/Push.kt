@@ -38,7 +38,7 @@ import org.unifiedpush.android.connector.data.PushMessage
 import org.unifiedpush.android.connector.data.PublicKeySet
 import org.unifiedpush.android.connector.keys.KeyManager
 
-/** The phone's side of ADR 0511: it registers for push, hands its endpoint and
+/** The phone's side of ADR 0512: it registers for push, hands its endpoint and
  * keys to the paired devices through the pair, and shows what arrives at once.
  * FCM through the relay's gateway when this build has a Firebase config and
  * Google Play services answer, else a UnifiedPush distributor such as ntfy,
