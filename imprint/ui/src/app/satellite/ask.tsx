@@ -8,8 +8,8 @@ import { personHeaders } from "@/lib/api";
 import { hint, panel, request, Save } from "./local";
 
 // Search, Chat, Echo and shares go to the home device: the paired laptop
-// that answers for this phone (ADR 0511). Without one, search looks at this
-// phone's own data and Chat may use the phone's own cloud key (ADR 0524).
+// that answers for this phone (ADR 0512). Without one, search looks at this
+// phone's own data and Chat may use the phone's own cloud key (ADR 0525).
 
 function ask<T>(op: string, fields: object = {}): Promise<T> {
   return request("ask/" + op, JSON.stringify(fields));

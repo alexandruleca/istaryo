@@ -1,4 +1,4 @@
-"""Reminders sync between paired devices (ADR 0514): newest change wins,
+"""Reminders sync between paired devices (ADR 0515): newest change wins,
 done on one device is done on all, and a job or prompt runs only where it
 was made."""
 import asyncio

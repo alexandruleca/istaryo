@@ -28,10 +28,10 @@ Native libraries are stored uncompressed and 16 KB aligned.
 A local build is version `0.0.0-local` with version code 1.
 
 Each release carries `istaryo-android-arm64.apk`, built by the release's `android` job ([building](../docs/building.md#android-app)).
-That job passes `-PistaryoVersionName` and `-PistaryoVersionCode` (both or neither) and `-PistaryoUnsignedRelease=true`, then signs the unsigned APK with `apksigner` outside Gradle, so the release key never reaches the build ([ADR 0516](../docs/adr/0516-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md)).
+That job passes `-PistaryoVersionName` and `-PistaryoVersionCode` (both or neither) and `-PistaryoUnsignedRelease=true`, then signs the unsigned APK with `apksigner` outside Gradle, so the release key never reaches the build ([ADR 0517](../docs/adr/0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md)).
 `release-signing-cert.sha256` holds the SHA-256 of the release certificate, which the job checks every signed APK against.
 
-FCM needs the Firebase project's client configuration, which stays out of the repository ([ADR 0519](../docs/adr/0519-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)).
+FCM needs the Firebase project's client configuration, which stays out of the repository ([ADR 0520](../docs/adr/0520-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)).
 Name your `google-services.json` with `-PistaryoFirebaseConfig=FILE`, or with `istaryo.firebaseConfig=FILE` in `local.properties`.
 The build reads only the client entry for `com.istaryo.satellite`.
 Without the file, the APK builds and runs with FCM off, using UnifiedPush and polling.
@@ -68,7 +68,7 @@ Skills and personas sync as registry entries and are never installed into client
 
 ## Ask: search, Chat and Echo
 
-**Ask** brings search, Chat and Echo from the home device: the paired laptop that answers for the phone, the one named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0511](../docs/adr/0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+**Ask** brings search, Chat and Echo from the home device: the paired laptop that answers for the phone, the one named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](../docs/adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 Each request goes to that one laptop and is never repeated on another.
 
 - **Search** shows the laptop's ranked results for the paired workspace, and **Recall facts** its facts.
@@ -88,13 +88,13 @@ Each request goes to that one laptop and is never repeated on another.
 Under **Chat without a laptop**, add one connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network).
 When no laptop is reachable as a turn starts, Chat sends it to that provider instead, redacted and without your memory, and labels the answer so.
 A laptop that is reachable but fails gives its error instead.
-The key is sealed by the Android Keystore in the app's private storage, outside the synced data and backups: it never syncs, is never logged or sent to a laptop, and the page never shows it ([ADR 0524](../docs/adr/0524-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
+The key is sealed by the Android Keystore in the app's private storage, outside the synced data and backups: it never syncs, is never logged or sent to a laptop, and the page never shows it ([ADR 0525](../docs/adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
 It stays on this phone; enter it again on a new phone, or when the app no longer shows it after a screen-lock change.
 
 ## Share to Istaryo
 
 Share a link or some text from another app and choose **Save to Istaryo**, then confirm with a biometric or the screen lock.
-Any app can start a share, so each one needs that confirmation ([ADR 0525](../docs/adr/0525-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md)).
+Any app can start a share, so each one needs that confirmation ([ADR 0526](../docs/adr/0526-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md)).
 A single link goes to the home device as a URL, which it fetches from public addresses only, redacts and stores in memory under the `urls` project; other text is stored under `ingested`.
 The share waits up to 20 seconds for a laptop paired both ways and says where it went.
 Without one it waits on the phone and goes at a later sync.
@@ -108,13 +108,13 @@ Each needs a laptop online with its Notes model.
 
 ## Record a meeting
 
-The phone records a meeting in the room, and a paired laptop transcribes it and tells the voices apart ([ADR 0513](../docs/adr/0513-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
+The phone records a meeting in the room, and a paired laptop transcribes it and tells the voices apart ([ADR 0514](../docs/adr/0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
 The laptop needs **Sync recordings** on in **Devices and sync**; the phone turns it on for itself.
 
 1. In **More → Recordings**, give the meeting a title and confirm that everyone in the room knows it is being recorded.
 2. Tap **Record** and allow the microphone the first time.
    A notification shows that the microphone is in use, with a **Stop** button.
-   The recording continues with the screen off, the phone locked or the app closed ([ADR 0522](../docs/adr/0522-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md)).
+   The recording continues with the screen off, the phone locked or the app closed ([ADR 0523](../docs/adr/0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md)).
 3. Stop it on the page or in the notification.
    The phone sends the audio to the paired laptop that syncs recordings and was seen last, as soon as a network is there, and resumes after a dropped connection.
 4. The laptop transcribes and diarizes it by itself.
@@ -124,11 +124,11 @@ The recording's page says which laptop transcribes it, and warns when that lapto
 While it waits, another paired laptop that syncs recordings can be chosen.
 The audio is mono WebM/Opus, about 14 MB an hour, and stays on the phone.
 Android does not let apps record the audio of calls held in other apps, such as the phone app, Meet, Zoom or Teams: record those calls on the laptop.
-The laptop's own meetings are not sent to the phone ([ADR 0521](../docs/adr/0521-a-satellite-is-sent-only-the-recordings-it-holds.md)).
+The laptop's own meetings are not sent to the phone ([ADR 0522](../docs/adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).
 
 ## Reminders
 
-Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0514](../docs/adr/0514-reminders-sync-between-paired-devices.md), [ADR 0523](../docs/adr/0523-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
+Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0515](../docs/adr/0515-reminders-sync-between-paired-devices.md), [ADR 0524](../docs/adr/0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
 Allow notifications when the app asks after unlocking.
 Each alert is a notification with **Done** and **Snooze** (ten minutes); its text shows only while the phone is unlocked.
 Done or snoozed on the phone reaches the other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
@@ -138,7 +138,7 @@ Scheduled jobs run only on the device that made them and never ring on the phone
 
 ## Push notifications
 
-After the first unlock, the app asks for permission to show notifications (Android 13 and later) and registers for push ([ADR 0518](../docs/adr/0518-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
+After the first unlock, the app asks for permission to show notifications (Android 13 and later) and registers for push ([ADR 0519](../docs/adr/0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
 With Google Play services, it registers through FCM and the relay's gateway. Without them, install a [UnifiedPush](https://unifiedpush.org/) distributor such as ntfy before opening Istaryo.
 **Devices** › **Notifications** names the push host.
 For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop.
@@ -149,7 +149,7 @@ With no push service at all, the phone checks with your laptops every 15 minutes
 ## Updates
 
 **Devices** › **Updates** shows the installed version and the update channel, **Stable releases** or **Dev builds as well** (`update.channel`), and has a **Check for updates** button.
-The app also checks the channel's GitHub releases every six hours ([ADR 0520](../docs/adr/0520-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
+The app also checks the channel's GitHub releases every six hours ([ADR 0521](../docs/adr/0521-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
 It downloads `istaryo-android-arm64.apk` and offers it only when `SHA256SUMS` lists its checksum, its version code is its release's and newer, and it is signed with the installed app's certificate.
 **Devices** shows why it refused any other APK.
 Installing asks you in the app and then in Android's installer. The first time, Android also asks you to allow installs from Istaryo.
@@ -166,7 +166,7 @@ The app's window is secure, so `adb screencap` shows it blank; a debug build's W
 Check a change from each side with the relay disconnected and reconnected.
 The foreground service stops when the app leaves the screen.
 Android schedules periodic sync with a network constraint and a minimum interval of 15 minutes, so delivery while closed can take longer.
-See [the Android host decision](../docs/adr/0517-android-hosts-the-satellite-dashboard-only-while-unlocked.md) for what the lock protects.
+See [the Android host decision](../docs/adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) for what the lock protects.
 
 To test push and updates on an emulator without public services, run a relay with `--push-credentials`, `--push-key` and `--push-host localhost:8433`, and a stand-in releases API.
 Build with `-PistaryoPushGateway=http://localhost:8433` and `-PistaryoDebugReleasesApi=http://localhost:PORT/repos/alexandruleca/istaryo`, then forward both ports with `adb reverse`.

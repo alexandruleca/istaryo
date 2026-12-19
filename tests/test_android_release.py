@@ -1,5 +1,5 @@
 """The Android app's release version, the checks on its signed APK, and how
-build-release.yml and android-apk.yml wire them (ADRs 0515, 0516)."""
+build-release.yml and android-apk.yml wire them (ADRs 0516, 0517)."""
 import importlib.util
 import re
 import tempfile
@@ -164,7 +164,7 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIs(resolve(job['with']['release-signing'], context), publishing)
                 for name in signing:
                     self.assertEqual(resolve(job['secrets'][name], context), 'secret' if publishing else '')
-                # FCM's client values are no signing secret: every build may carry them (ADR 0519).
+                # FCM's client values are no signing secret: every build may carry them (ADR 0520).
                 self.assertEqual(resolve(job['secrets']['ANDROID_FIREBASE_CONFIG'], context), 'secret')
         self.assertEqual(set(job['secrets']), signing | {'ANDROID_FIREBASE_CONFIG'})
 

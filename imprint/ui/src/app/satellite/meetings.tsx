@@ -20,7 +20,7 @@ function clock(seconds: number) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${rest}` : `${m}:${rest}`;
 }
 
-/** Where a recording stands; a laptop that does not take recordings never answers (ADR 0513). */
+/** Where a recording stands; a laptop that does not take recordings never answers (ADR 0514). */
 function standing(r: Recording) {
   if (r.status === "recording") return "Recording";
   if (r.status === "ready") return r.speakers.length ? `Transcribed · ${r.speakers.join(", ")}` : "Transcribed";

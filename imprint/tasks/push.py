@@ -1,5 +1,5 @@
 """Notify a paired phone about local Board events after commit, and about
-an agent on this device that waits for the person's answer (ADR 0512)."""
+an agent on this device that waits for the person's answer (ADR 0513)."""
 from __future__ import annotations
 
 import logging

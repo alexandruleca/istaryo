@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
         if (scan.originalIntent?.getBooleanExtra("MISSING_CAMERA_PERMISSION", false) == true)
             notice("Allow camera access to scan or enter the code by hand.")
     }
-    // From a notification: the page to open after unlock (ADR 0512), and an update to offer.
+    // From a notification: the page to open after unlock (ADR 0513), and an update to offer.
     private var target: String? = null
     private var offerUpdate = false
     // A recording waiting for the microphone permission: its title and the page's prompt.
@@ -253,7 +253,7 @@ class MainActivity : ComponentActivity() {
             notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         if (offerUpdate) Updates.offer(this)
         offerUpdate = false
-        // Reminders ring as notifications (ADR 0523); set their alarm on each unlock.
+        // Reminders ring as notifications (ADR 0524); set their alarm on each unlock.
         val app = applicationContext
         Satellite.background.execute { runCatching { Alarms.refresh(app) } }
     }
@@ -266,7 +266,7 @@ class MainActivity : ComponentActivity() {
         result.confirm(Updates.status(this))
     }
 
-    /** The page asked to record; the meeting's consent was confirmed there (ADR 0522). */
+    /** The page asked to record; the meeting's consent was confirmed there (ADR 0523). */
     private fun record(payload: String, result: JsPromptResult) {
         val request = runCatching { JSONObject(payload) }.getOrNull()
         if (request == null || !request.optBoolean("consent") || recordAsked != null) return result.cancel()

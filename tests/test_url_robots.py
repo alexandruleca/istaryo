@@ -134,7 +134,7 @@ class DownloadSizeTests(SiteTests):
 
 
 class PublicOnlyTests(SiteTests):
-    """A fetch another device asked for reaches no local address (ADR 0511)."""
+    """A fetch another device asked for reaches no local address (ADR 0512)."""
 
     def test_a_local_address_is_refused_before_any_request(self):
         with url_ext.public_only():

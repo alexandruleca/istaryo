@@ -1,5 +1,5 @@
 """A satellite device pairs without memories, facts or source snapshots, and
-the Dispatcher does not wait for it (ADR 0510)."""
+the Dispatcher does not wait for it (ADR 0511)."""
 import asyncio
 import json
 import os
@@ -444,7 +444,7 @@ class SatelliteExchangeTests(unittest.TestCase):
 class SatellitePairingTests(unittest.TestCase):
     """The Android app pairing through a real relay, in a fresh interpreter
     that refuses Qdrant's client, numpy and llama.cpp, then its first paired
-    sync with this process as the desktop (ADR 0510)."""
+    sync with this process as the desktop (ADR 0511)."""
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -526,7 +526,7 @@ class SatellitePairingTests(unittest.TestCase):
 
 class ManifestFrameTests(unittest.TestCase):
     """The manifest frame itself, which reaches the other device before any
-    record does (ADR 0510)."""
+    record does (ADR 0511)."""
     FACT = json.dumps(['Istaryo', 'keeps', 'the laptop fact', 1.0])
 
     def shown(self, extras, provider):

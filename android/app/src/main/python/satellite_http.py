@@ -23,7 +23,7 @@ from imprint.page_reading import page_reading
 import satellite_cloud
 import satellite_home
 
-# What the phone shows of a recording (ADR 0513); the audio stays a file.
+# What the phone shows of a recording (ADR 0514); the audio stays a file.
 RECORDING = ('id', 'title', 'status', 'started_at', 'duration', 'error', 'audio_bytes', 'transcript')
 
 
@@ -184,7 +184,7 @@ def change(action, body, pairing):
 
 
 def ask(op, body, server):
-    """What needs the home device, the phone's cloud key or its share outbox (ADRs 0511, 0524)."""
+    """What needs the home device, the phone's cloud key or its share outbox (ADRs 0512, 0525)."""
     if op == 'home':
         return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud)}
     if op == 'search':

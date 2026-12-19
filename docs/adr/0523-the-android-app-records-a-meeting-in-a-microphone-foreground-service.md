@@ -1,18 +1,18 @@
 ---
-title: ADR 0522 — The Android app records a meeting in a microphone foreground service
+title: ADR 0523 — The Android app records a meeting in a microphone foreground service
 description: The phone records the room as mono WebM/Opus with MediaRecorder in a foreground service of type microphone, straight into the recording's folder, also with the screen off; stopping hands the upload to a one-time job that needs the network and retries until the exchange completes.
 ---
 
 - Status: Proposed
 - Date: 2026-12-19
 - Scope: The Android app on the Android Feature branch
-- Related: [ADR 0513](0513-a-paired-device-transcribes-the-recordings-a-satellite-makes.md) (a paired device transcribes), [ADR 0177](0177-recordings-travel-between-devices-that-both-turned-it-on.md) (resumable audio transfer), [ADR 0517](0517-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked Activity), [ADR 0521](0521-a-satellite-is-sent-only-the-recordings-it-holds.md) (what comes back)
+- Related: [ADR 0514](0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md) (a paired device transcribes), [ADR 0177](0177-recordings-travel-between-devices-that-both-turned-it-on.md) (resumable audio transfer), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked Activity), [ADR 0522](0522-a-satellite-is-sent-only-the-recordings-it-holds.md) (what comes back)
 
 ## Context
 
-Task T-ryb7q builds the phone side of [ADR 0513](0513-a-paired-device-transcribes-the-recordings-a-satellite-makes.md): the person records a meeting in the room on the phone, and a paired laptop transcribes and diarizes it.
+Task T-ryb7q builds the phone side of [ADR 0514](0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md): the person records a meeting in the room on the phone, and a paired laptop transcribes and diarizes it.
 A meeting lasts an hour or more, and the phone's screen turns off and locks meanwhile.
-The Activity that hosts the dashboard stops with the screen and closes its WebView and loopback server ([ADR 0517](0517-android-hosts-the-satellite-dashboard-only-while-unlocked.md)), and the sync service stops with it.
+The Activity that hosts the dashboard stops with the screen and closes its WebView and loopback server ([ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)), and the sync service stops with it.
 On Android 14 and later, a service that uses the microphone in the background must be a foreground service of type `microphone`, started while the app is visible, with `RECORD_AUDIO` granted.
 A recording's audio already travels in 1 MiB pieces that resume from the bytes the other device holds, and becomes the recording only when its size and SHA-256 match ([ADR 0177](0177-recordings-travel-between-devices-that-both-turned-it-on.md)).
 The laptop transcribes WebM, Ogg or WAV with PyAV (`recordings.split_channels`); a dashboard recording is stereo, the microphone on the left and the computer's audio on the right.
@@ -44,7 +44,7 @@ The page says that Android does not let apps record call audio from other apps, 
 - **Record with AudioRecord and encode Opus in the app.** MediaRecorder writes WebM/Opus itself from Android 10, and the app's minimum is Android 11.
 - **Record to a temporary file and copy it into the recording on stop.** It would hold the audio twice for no gain, and a recording that ended with the process would be harder to find.
 - **Keep the service running as a data-sync foreground service to upload after stopping.** Android 12 and later restrict starting foreground services from the background, and the service would have to watch the network itself; WorkManager waits for the network and retries.
-- **Stream the audio to the laptop while recording.** [ADR 0513](0513-a-paired-device-transcribes-the-recordings-a-satellite-makes.md) rejected it: it needs the laptop online for the whole meeting.
+- **Stream the audio to the laptop while recording.** [ADR 0514](0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md) rejected it: it needs the laptop online for the whole meeting.
 - **Capture call audio with playback capture.** It cannot capture voice calls or apps that do not allow it, which covers the calls the person means.
 
 ## Consequences
