@@ -38,7 +38,7 @@ REASON_CHARS = 240
 
 
 # The clients whose prompts and hosted sessions name themselves; a prompt without one is Claude Code's.
-CLIENTS = {'codex': 'Codex', 'cursor': 'Cursor', 'grok': 'Grok', 'opencode': 'OpenCode'}
+CLIENTS = {'claude-code': 'Claude Code', 'codex': 'Codex', 'cursor': 'Cursor', 'grok': 'Grok', 'opencode': 'OpenCode'}
 
 
 def _row(kind: str, key: str, task: str | None, title: str, reason: str, since: float | None,

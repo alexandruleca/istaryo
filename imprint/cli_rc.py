@@ -8,10 +8,11 @@ Usage:
 A bare ``rc`` lists the sessions running in the current folder.
 ``on`` and ``off`` change one: the only session there, or the one named by
 id or unique prefix. ``start`` asks the person's dashboard to show New session
-with ``cursor``, ``grok`` or ``opencode``, the folder's project and remote
-control filled in; the person writes the first message and presses Start
-(ADR 0512). Where the terminal holds the dashboard's secret, as a container
-pins it, it starts the session itself, with the first message from stdin.
+with ``cursor``, ``grok``, ``opencode``, ``claude`` (Claude Code) or
+``codex``, the folder's project and remote control filled in; the person
+writes the first message and presses Start (ADR 0512). Where the terminal
+holds the dashboard's secret, as a container pins it, it starts the session
+itself, with the first message from stdin.
 The person runs these; a Dispatched session does not.
 """
 from __future__ import annotations
@@ -26,8 +27,8 @@ import urllib.request
 from . import dashboard_auth, processes, remote_control
 from .config import get_data_dir
 
-HOSTED = ('cursor', 'grok', 'opencode')
-LATER = ('claude', 'claude-code', 'codex')
+HOSTED = ('cursor', 'grok', 'opencode', 'claude-code', 'codex')
+ALIASES = {'claude': 'claude-code'}
 START_TIMEOUT = 120
 # The dashboard starts a hosted session only for the person's own dashboard
 # (ADR 0320): a secret this terminal was given and the dashboard refused.
@@ -190,8 +191,7 @@ def _set(folder: str, action: str, session_id: str | None) -> int:
 def _start(client: str, folder: str) -> int:
     _refuse_dispatched('start')
     name = client.strip().lower()
-    if name in LATER:
-        raise ValueError('Remote control 08 adds Claude Code and Codex: Istaryo hosts cursor, grok and opencode today')
+    name = ALIASES.get(name, name)
     if name not in HOSTED:
         raise ValueError(f'Istaryo hosts {", ".join(HOSTED)}: {client} is not one of them')
     project = _project_for(folder)

@@ -58,7 +58,7 @@ Five umbrellas group its features; they are not separate products.
 |---|---|
 | **Istaryo Imprint** · memory | Search and recall, your own Notes, ingest and learn, snapshots and restore, tagging, Organize, core memories, facts, URL ingest, and the Istaryo Capture browser extension |
 | **Istaryo Echo** · assistant | Chat, voice, "Hey Echo", reminders, recordings and transcription, and the floating orb |
-| **Istaryo Forge** · your agents working as one | The Board and its Tasks, the Dispatcher and its roles, the Agents page, hosted Cursor, Grok and OpenCode sessions, and skills and personas |
+| **Istaryo Forge** · your agents working as one | The Board and its Tasks, the Dispatcher and its roles, the Agents page, hosted Cursor, Grok, OpenCode, Claude Code and Codex sessions, and skills and personas |
 | **Istaryo Mesh** · sync and share | Pairing and sync, the live link, the relay, Artifacts, Public links, Presentations and Comments |
 | **Istaryo Core** · runtime | Local models and the GPU, the vector store, workspaces, redaction and the privacy filter, connections to Claude Code, Codex, Cursor and other clients, the queue and upkeep, and install, updates and the CLI |
 
@@ -260,7 +260,7 @@ istaryo rc                 # sessions in this folder and whether remote control 
 istaryo rc on|off [session]
                            # turn remote control on or off: the only session here, or one named by id or unique prefix
 istaryo rc start <client> [folder]
-                           # open New session on your dashboard with the client (cursor, grok or opencode),
+                           # open New session on your dashboard with the client (cursor, grok, opencode, claude or codex),
                            # this folder and remote control filled in; you write the first message and press Start
 # Heavy jobs (ingest/refresh/retag/scrub/ingest-url/refresh-urls) serialize via a
 # shared queue lock. If another job is already running, the CLI hands its job to
