@@ -71,6 +71,10 @@ On Android 13 and later, the app asks for the notification permission after the 
 - The same emulator with a build without the Firebase configuration, and ntfy 1.25.2 from F-Droid installed: the app registered through UnifiedPush, and the laptop received an `ntfy.sh` endpoint.
   The laptop posted 235 bytes of `aes128gcm` to ntfy.sh at 866.927 s, which answered 200, and the phone showed the agent notification at about 867.8 s, 16 seconds after the agent began waiting.
   That image has Google Play services, so this was the fallback a build without FCM takes, not a phone without Google services.
+- Emulator without Google services (`android-36;default;x86_64`, AOSP Android 16, no `com.google` package installed), 2026-12-19. It ran the x86_64 APK built from the Feature branch at 709bdea3 without the Firebase configuration, with ntfy 1.25.2 from F-Droid installed.
+  The app registered through UnifiedPush, and Devices read "Through ntfy.sh, end-to-end encrypted". After pairing, the laptop received the `ntfy.sh` endpoint at 883.485 s.
+  With the app in the background and the screen off, the laptop's agent began waiting at 911.550. The laptop posted 235 bytes of `aes128gcm` to ntfy.sh at 926.651, which answered 200 at 927.050, and the phone showed "Claude Code asks for your permission" at 927.14 (host clock), 15.6 seconds after the agent began waiting.
+  Tapping the notification and unlocking opened Needs you at the Release agent's `make release-check` prompt.
 - Every body the laptop sent was checked for the notice's text and the prompt identifier, and neither appeared. The gateway's test (`TestRelayPushSealedAcrossInstances`) shows that FCM receives only `ciphertext`, the body encoded as base64.
 - The run found and fixed a bug: making the first key set had removed the endpoint just saved, so the pairs never received it.
 - `assembleArm64Release` (R8 on): the mapping keeps every component in the merged manifest (the FCM service, both receivers, the Application, Firebase's registrars and the UnifiedPush connector's components) and the workers with their constructors, with no rule of the app's own.
