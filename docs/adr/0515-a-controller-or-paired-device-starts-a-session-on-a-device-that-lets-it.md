@@ -5,7 +5,7 @@ description: From a controller or a paired device the person starts a new remote
 
 - Status: Accepted
 - Date: 2026-12-19
-- Scope: built for browser controllers, directly and through a linked device; a paired device, the Android app included, starting a session from its own dashboard is not built yet (Task T-wcfy6 follows it up)
+- Scope: built for browser controllers, directly and through a linked device; a paired device, the Android app included, starting a session from its own dashboard is not built yet (Task T-z9w5j follows it up)
 - Amends:
   - [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) — a second switch per paired device, "Let `<device>` start sessions here", off by default and set only on the device that would run the session, beside the switch for answering
 - Related: [ADR 0278](0278-imprint-hosts-cursor-sessions-over-acp-that-only-the-person-starts.md) (hosted sessions and `agents.hosted_max`), [ADR 0229](0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md) (agents start no session), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link), [ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md), [ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md), [ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md), [hosted sessions](../agents/hosted-cursor.md), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Artifact A-h26zc
