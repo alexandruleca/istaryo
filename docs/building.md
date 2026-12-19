@@ -188,7 +188,7 @@ How the job signs, and why a release waits for the APK, is [ADR 0515](adr/0515-o
 
 1. It runs `tests/test_android_release.py` and the sync core's satellite tests (`test_satellite`, `test_satellite_sync`), the code the app bundles.
 2. `scripts/android_release.py version` turns the release's version into the APK's version name and code, and fails on a version it cannot encode.
-3. In the image `cimg/android:2026.12.1`, pinned by digest in the workflow (Ubuntu 24.04, OpenJDK 17, Android platform 36, build-tools 36.0.0), `scripts/android-build-apk.sh` builds from a checkout that keeps no token, without any secret.
+3. In the image `cimg/android:2026.12.1`, pinned by digest in the workflow (Ubuntu 24.04, OpenJDK 17, Android platform 36, build-tools 36.0.0), `scripts/android-build-apk.sh` builds from a checkout that keeps no token, without any signing secret; only the [Firebase configuration](#firebase-configuration) can enter it.
    uv 0.13.6, checked against `requirements/runtime-manifest.json`, installs the Python 3.13 that Chaquopy compiles with.
    The Gradle 9.4.1 wrapper runs the app's JVM unit tests (`testArm64DebugUnitTest`, in `android/app/src/test`) and `assembleArm64Release` with `-PistaryoUnsignedRelease=true` and the version.
    Before packaging, Gradle downloads Node 22 and runs `npm ci` and the dashboard's static export in `imprint/ui`, whose satellite page the app serves.
@@ -242,6 +242,14 @@ Changing the key is a key rotation: it needs `apksigner`'s v3 lineage and a new 
 
 A publishing run without all four secrets warns, signs nothing and uploads no APK.
 `publish` requires `istaryo-android-arm64.apk`, so it then fails and nothing is released: no release goes out without the release-signed APK.
+
+### Firebase configuration
+
+FCM needs the Firebase project's client configuration in the APK ([ADR 0518](adr/0518-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)).
+`build-release.yml` passes the repository secret `ANDROID_FIREBASE_CONFIG`, which holds the whole `google-services.json`, to `android-apk.yml` for every release, dev or stable, and for test builds.
+The build step writes it to a file only its user can read, copies it into the build container only, and removes it when the step ends; Gradle gets it as `-PistaryoFirebaseConfig`.
+It is not a signing secret, and the signing container never sees it.
+Without it, the job prints a notice and builds the APK without FCM. Phones then use UnifiedPush or polling.
 
 ### Test builds
 

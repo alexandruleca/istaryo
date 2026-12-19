@@ -434,6 +434,16 @@ Only `push.quentistaryo.com` is trusted by default.
 For a private gateway or a UnifiedPush distributor, set `sync.push_hosts` on each sender to the exact trusted hosts, for example `istaryo config set sync.push_hosts push.example.org,ntfy.example.org`, then sync again.
 UnifiedPush receives the same encrypted POST directly and needs no Firebase gateway.
 
+#### On the Android phone
+
+The [Android app](../android/README.md#push-notifications) registers at each unlock and whenever FCM rotates its token ([ADR 0517](adr/0517-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
+With Google Play services, and an APK built with the Firebase configuration ([ADR 0518](adr/0518-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)), it asks the gateway to seal its FCM token.
+Otherwise it registers with a UnifiedPush distributor such as ntfy, and failing that it relies on WorkManager polling.
+One key set, sealed by the Android Keystore, serves both transports.
+The phone decrypts each message itself and shows the notification at once; on the lock screen it reads only "Something needs you".
+Tapping it unlocks the app and opens Needs you at the agent's prompt, or the Board at the Task. A short sync then brings the details over the pair.
+Devices names the push host and, for a host other than `push.quentistaryo.com`, the `sync.push_hosts` command to run on each laptop.
+
 ### Live link between paired devices
 
 While the dashboard server runs, it keeps a live link with each paired device it both sends to and receives from ([`live_link.py`](../imprint/live_link.py), [ADR 0251](adr/0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
