@@ -94,6 +94,9 @@ Scheduled jobs run only on the device that made them and never ring on the phone
 Run `./gradlew testArm64DebugUnitTest lintArm64Debug` here and `python scripts/run-tests.py -j 2 test_android_satellite test_satellite_sync` from the repository root.
 Run `npm run test:e2e -- --workers=2 tests/satellite.spec.ts tests/sync.spec.ts` in `imprint/ui` after the dashboard build with Playwright Chromium installed.
 On a test device, background and reopen the app, cancel an agent answer, verify it is still pending on the laptop, then retry and confirm.
+To give an emulator's microphone speech on Linux, load a PulseAudio null sink, start the emulator with `-allow-host-audio` and `PULSE_SOURCE=<sink>.monitor`, and play audio into the sink.
+Use the windowed emulator (`-qt-hide-window` hides it): the headless binary that `-no-window` starts has no PulseAudio.
+The app's window is secure, so `adb screencap` shows it blank; a debug build's WebView can be captured through its DevTools socket instead.
 Check a change from each side with the relay disconnected and reconnected.
 The foreground service stops when the app leaves the screen.
 Android schedules periodic sync with a network constraint and a minimum interval of 15 minutes, so delivery while closed can take longer.

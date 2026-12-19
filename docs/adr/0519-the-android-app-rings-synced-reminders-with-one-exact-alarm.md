@@ -26,6 +26,7 @@ The alarm is set again when the app opens, when the phone has started and when t
 
 **Each alert is a notification with Done and Snooze.**
 A waiting reminder, timer or question is notified once for each time it rings; a job never rings on the phone, since it runs only on the device that made it.
+An alert counts as notified only once Android has posted it: Python lists each alert with its ring, and the app reports the rings it posted, so an alert whose process ended or whose post failed in between is posted at the next read.
 The notification shows its title and text only while the phone is unlocked, and it stays until the person acts.
 Done calls `schedule.done`, Snooze calls `schedule.snooze` for ten minutes, and both ask for an exchange through the job of [ADR 0518](0518-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md), so the change reaches the other devices when the network allows.
 A question shows Done only, and says it was answered in chat on the device that asked.
@@ -39,6 +40,7 @@ It asks for the notification permission when the person first unlocks the app.
 
 - **One alarm for each entry.** The app would keep a set of pending alarms in step with the schedule; one alarm at the next wake does the same, because `run_due` fires everything due when it rings.
 - **`setAlarmClock`.** It shows each reminder as the person's next alarm clock in the status bar and on the lock screen.
+- **Count an alert as notified when Python lists it.** A process that ends, or a post that fails, before Android shows the notification would leave the alert waiting and never notified.
 - **A push from the laptop when a reminder comes due.** [ADR 0513](0513-reminders-sync-between-paired-devices.md) rejected it: a reminder must ring offline.
 - **A scheduler thread in the phone's Python process.** The process does not live while the app is closed.
 
@@ -58,8 +60,16 @@ It asks for the notification permission when the person first unlocks the app.
 ## Validation
 
 Gradle ran the JVM tests that plan the alarm: it rings at the next wake, only new alerts are notified, an alert that rings again is notified again, and an alert done elsewhere takes back its notification and cancels the alarm when nothing is waiting.
+They also check that the app reports an alert as shown only after posting it, and that alerts posted before a failed post are reported while the failed one is not.
 `tests/test_android_satellite.py` rings a reminder once and exports it as done, re-arms the alarm after a snooze and rings again, says "Was due" for a late occurrence, never rings a queue job, and marks an alert done from the Reminders page.
+It keeps an alert new until the app reports it posted, a test that fails on the bridge that counted it as shown when it listed it.
 Playwright marked a reminder done on the phone's Reminders page.
-On the Android 16 x86_64 emulator with the arm64 APK, a reminder due in 150 seconds was created on the paired scratch laptop.
-The emulator stopped under host load before the next exchange (its CPU threads hung for more than 15 seconds), so the alarm, the notification and a done made on the phone were not observed on a device.
-A real arm64 phone, the system's exact-alarm timing and Doze over a long idle remain untested (Task T-6w904).
+On the Android 16 x86_64 emulator with the arm64 APK, a first run's emulator stopped under host load before its reminder came due.
+In a second run, a reminder due in five minutes was created on the paired scratch laptop while the app was open.
+The phone listed it and set one exact alarm at its time, allowed by `USE_EXACT_ALARM`.
+The app was then sent to the background, the screen turned off and the app's process killed with `am kill`.
+At the due time the alarm started a new process for `AlarmReceiver` 39 milliseconds late, which started Python and the schedule.
+2.8 seconds later the notification "Call the bank, Due today 20:49" was posted with Done and Snooze, and only then recorded as shown.
+After unlocking, Done on the notification took it away, and within 24 seconds the next exchange had brought it to the laptop.
+There, no alert was left waiting and the reminder was done.
+A real arm64 phone, its exact-alarm timing and Doze over a long idle remain untested (Task T-6w904).

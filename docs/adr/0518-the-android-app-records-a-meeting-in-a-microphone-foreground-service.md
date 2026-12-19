@@ -72,7 +72,16 @@ The screen was asleep and Wi-Fi and mobile data were off for part of that time, 
 Stopping it with the network off left the upload job waiting on its network constraint.
 When the network came back, the job ran and the laptop received the 2,022,576-byte file with the same SHA-256 as the phone's.
 The laptop queued and ran the transcription without anyone acting, as the recording's `transcribe_on` asked.
-The emulator's microphone delivered only silence, so Whisper found no speech, and no transcript or speakers came back to the phone.
-The scratch laptop then failed to store memories because another installation's Qdrant held the default port.
-The installer granted permissions with `adb install -g`, so the permission prompts were not exercised.
-A real arm64 phone, a real microphone and diarized speakers shown on the phone remain untested (Task T-6w904).
+That run's microphone delivered only silence, so no transcript came back.
+A second run gave the emulator's microphone real speech, from the monitor of a PulseAudio null sink with `-allow-host-audio`; the windowed emulator binary was used, with its window hidden, because the headless one has no PulseAudio.
+The app was installed without granting permissions, so it asked for notifications after unlocking and for the microphone at the first recording, and both were allowed on screen.
+An 84-second meeting of two synthesized voices taking turns played into the sink while the service recorded, for 2 minutes 16 seconds in all.
+The screen went to sleep 5 seconds into the speech and Wi-Fi and mobile data went off a minute later; the system showed the app's microphone input as not silenced.
+Stopped with the network off, the upload job waited on its network constraint.
+About 90 seconds after the network returned, the scratch laptop, paired through a local relay, held the 1,196,361-byte file with the phone's SHA-256 and had queued the transcription itself.
+The scratch laptop ran the schedule's thread, the job queue's dispatcher and the sync worker, as its dashboard server does; its first run lacked the dispatcher, so the job waited in the queue until the dispatcher started.
+The queue transcribed the recording with large-v3-turbo and told the voices apart on Linux in about 80 seconds.
+Every sentence was transcribed, and the two voices were kept apart: each turn of one voice became "You" and each turn of the other "In the room 2", but the first and the last short sentence of the meeting went to a third speaker, "In the room 1".
+27 seconds after the laptop finished, the phone held the transcript, and its Recordings page showed it by speaker with those names.
+The app's window is secure, so adb screenshots are blank; the page was captured through the WebView's developer tools.
+A real arm64 phone and a real microphone in a room remain untested (Task T-6w904).
