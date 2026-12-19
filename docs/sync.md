@@ -382,8 +382,12 @@ While the dashboard server runs, it keeps a live link with each paired device it
   The conversation names the asking device on the prompt and in a notice for the stop.
   A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
-- **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt` and `cancel`.
+- **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`.
   It refuses any other op as unknown (`unknown op '<op>'`) and the link stays, so a device of an earlier release refuses `prompt` and `cancel` that way, and the dashboard says that device needs an update.
+- **Controllers' requests.** Op `forward` (`{controller: {id, name}, workspaces, op, body}`) carries a request of a browser controller paired with the asking device, which checked the controller first ([ADR 0518](adr/0518-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
+  `op` is any request a controller may send but `watch`: `live`, `trail`, `answer`, `message`, `stop`, `prompt` and `cancel`, and any the remote host adds.
+  The receiving device checks it as an action of the asking device's own: it reads its current pair records and takes only sessions in a workspace whose pair is on in both directions, grants **Let `<device>` answer my agents** and brings that workspace into one of `workspaces`, the controller's scope as the asking device names it.
+  It shows the controller only sessions whose remote-control switch is on, reads a trail page again after the grant, and names an action "`<controller>` (remote control) via `<device>`", with the device's name from the authenticated pair.
 - **Reports and trail pages live in the dashboard server's memory.** Action results are recorded on the agent's device as for local actions. A link that drops reconnects within a second to a minute, and within 0 to 5 seconds when the relay closed it with 1012 for a restart; a device that speaks no common version is tried again after 10 minutes, and an older device without the link stays on the Board-derived line.
 
 Pushes and `live` answers are filtered against the current pair scope under the send lock, immediately before the frame is sealed and written. Pausing a workspace while its report waits behind another frame removes its agents from that queued report too; the peer's pause has the same effect once received.
@@ -424,12 +428,17 @@ Inside a join, the device's remote host ([`remote_host.py`](../imprint/remote_ho
   `message` and `prompt` need the controller's `write` permission, `answer` its `approve`, `stop` and `cancel` its `stop`, and `push` and `typing` its `see`; `prompt` and `cancel` reach only a hosted session, as on the live link.
   `passkey` carries the registration's `client_data` and `attestation_object`. The device takes the credential and the public key from the authenticator data, and keeps them only when the client data names this controller's challenge and page, the authenticator data names the page's relying party, and its flags say the user was present and verified (UP and UV).
   Passkeys send `none` attestation, so the device cannot tell a real ceremony from one a script wrote: it trusts the confirmed page for that one registration.
+- **Linked devices.** A `live` answer and push carry `devices`: each device this one keeps a live link with that shares a workspace of the controller's scope, offline ones too, as `{fingerprint, name, online, granted, seen_at, agents, counts, truncated?, error?}` ([ADR 0518](adr/0518-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
+  `agents` holds that device's switched-on sessions while it is online and advertises **Let `<this device>` answer my agents** for one of those workspaces; it answers within 2.5 seconds or shows `error`, and the whole answer fits one frame.
+  A request whose body names one of them in `device` is checked here for the controller (its permission, and for Allow the passkey over a prompt that still waits there), then goes to that device as the live link's `forward`, which decides; an offline device refuses it as offline.
+  The welcome's `device` carries the device's `fingerprint`, so a browser paired with both devices shows their sessions once.
 
 The controller page ([`viewer/remote/`](../viewer/remote/)) is that browser.
 The independent viewer's gateway serves it at `https://remote.<viewer>/remote` from its pinned release, and its Content-Security-Policy lets it connect only to `wss://<relay>/_remote/` of the relays its address names ([ADR 0517](adr/0517-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)).
 It reads the QR's fragment, keeps one non-extractable P-256 key per device in IndexedDB, shows the code, registers the passkey on the confirmed join, and drops the token from the address bar.
 It lists the switched-on sessions by device and project, as Needs you, Working or Idle, and for one session shows its conversation, a message box, its prompts and questions, and Stop for a Dispatched run or a hosted session's running turn.
 The message box sends a hosted session a prompt and a session started in a terminal a message, says beforehand how the text will arrive, and says afterwards which it sent.
+After each paired device come the devices linked with it, each under its own name and "through `<device>`": online with its sessions, not reachable with when it was last heard, or not open to this controller with the switch to turn on there.
 Allow and Allow always ask for the passkey each time.
 A control the session's client cannot take is disabled with the reason Live gives, per client: Codex's Allow always, Cursor's Allow, Grok's and OpenCode's answers, Stop for a terminal session that is not a Dispatched run, and Stop for a hosted session with no turn running.
 It accepts only a `wss://` relay with a public DNS name, since a page on HTTPS can reach no other.

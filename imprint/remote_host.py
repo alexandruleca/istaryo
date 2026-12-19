@@ -23,6 +23,13 @@ workspace in the controller's scope, and for Allow and Allow always a passkey
 assertion over that prompt and that decision. Then it acts through the live
 link's own code, naming the controller. The dashboard API stays on loopback:
 a controller never reaches it.
+
+A ``live`` answer and push also carry ``devices``: each device this one keeps
+a live link with in the controller's workspaces, offline ones too, with its
+switched-on sessions when it lets this device answer for it. A request whose
+body names one of them in ``device`` is checked here for the controller and
+then forwarded to it, which checks the rest and acts (``remote_forward``,
+ADR 0518).
 """
 from __future__ import annotations
 
@@ -37,7 +44,7 @@ from typing import Callable
 import websockets
 from websockets.asyncio.client import connect as ws_connect
 
-from . import live_link, remote_controllers, remote_crypto, remote_push, sync_ws
+from . import live_link, remote_controllers, remote_crypto, remote_forward, remote_push, sync_ws
 from .sync_crypto import FrameError
 
 log = logging.getLogger(__name__)
@@ -318,12 +325,16 @@ class Join:
         controller = await self._controller(OPS[op])
         if op == 'push':
             return await asyncio.to_thread(remote_controllers.push_settings, controller, body)
+        if 'device' in body:
+            if op == 'typing':  # notifications come only from this device's own sessions (ADR 0515)
+                return {}
+            return await self._forward(controller, op, body)
         if op == 'watch':
             self._watching(body.get('on') is True)
             return {'watching': self._watch is not None, 'every': live_link.PUSH_EVERY}
         report = await asyncio.to_thread(live_link._report)
         if op == 'live':
-            return visible(report, controller['workspaces'])
+            return await self._sessions(controller, report)
         agent = _agent(report, controller, body.get('agent'))
         if op == 'typing':
             remote_push.typing(agent['remote_control']['id'])
@@ -335,6 +346,31 @@ class Join:
             await self._approve(controller, agent, body)
         acted = {key: value for key, value in body.items() if key != 'passkey'}
         return await asyncio.to_thread(live_link.act, agent, op, acted, remote_controllers.label(controller))
+
+    async def _sessions(self, controller: dict, report: dict) -> dict:
+        """What the controller sees: this device's switched-on sessions and,
+        in ``devices``, each linked device's that lets this one answer for
+        it, offline devices too (ADR 0518), in one frame."""
+        return remote_forward.fitted(visible(report, controller['workspaces']),
+                                     await remote_forward.views(controller), REPLY_ROOM)
+
+    async def _forward(self, controller: dict, op: str, body: dict):
+        """A request for a session on the linked device ``body['device']``
+        names: the controller is checked here as for this device's own
+        sessions, then that device checks the rest and acts (ADR 0518)."""
+        if op == 'watch':
+            raise Refused("Watch this device: what it pushes holds its linked devices' sessions too")
+        answer = body.get('answer')
+        if op == 'answer' and isinstance(answer, dict) and answer.get('decision') in ALLOWING:
+            # The passkey is this device's to check, over a prompt that still waits there.
+            seen = await remote_forward.forward(controller, body['device'], 'live', {})
+            agents = seen.get('agents') if isinstance(seen, dict) else None
+            agent = next((a for a in agents or [] if isinstance(a, dict) and a.get('id') == body.get('agent')), None)
+            if agent is None:
+                raise Refused('That session is not open to remote control, or not in your workspaces')
+            await self._approve(controller, agent, body)
+        asked = {key: value for key, value in body.items() if key not in ('device', 'passkey')}
+        return await remote_forward.forward(controller, body['device'], op, asked)
 
     async def _approve(self, controller: dict, agent: dict, body: dict) -> None:
         """Allow and Allow always need the passkey's signature over this
@@ -373,7 +409,7 @@ class Join:
                     await self.end('this controller was revoked or expired')
                 return
             report = await asyncio.to_thread(live_link._report)
-            await self._send_sealed({'push': 'live', 'body': visible(report, controller['workspaces']),
+            await self._send_sealed({'push': 'live', 'body': await self._sessions(controller, report),
                                      'at': time.time()})
             await asyncio.sleep(live_link.PUSH_EVERY)
 
@@ -404,6 +440,16 @@ def _public(controller: dict) -> dict:
     return {key: controller[key] for key in ('id', 'name', 'permissions', 'workspaces', 'passkey')}
 
 
+def _fingerprint() -> str | None:
+    """This device's sync identity, by which another device's ``devices``
+    names it: a browser paired with both shows its sessions once (ADR 0518)."""
+    from .device import current
+    try:
+        return current()['id']
+    except (OSError, KeyError, ValueError):
+        return None
+
+
 # ── One relay ───────────────────────────────────────────────────
 
 class Host:
@@ -412,6 +458,7 @@ class Host:
 
     def __init__(self, relay: str, device_hash: str):
         self.relay, self.device_hash = relay, device_hash
+        self.fingerprint = _fingerprint()
         self.keys: dict[str, tuple[str, str]] = {}   # key hash → (kind, record)
         self._ids: dict[str, str] = {}                # relay id → key hash
         self._announced: set[str] = set()
@@ -422,7 +469,7 @@ class Host:
         self.retry = 1.0
 
     def device(self) -> dict:
-        return {'name': socket.gethostname(), 'key_hash': self.device_hash}
+        return {'name': socket.gethostname(), 'key_hash': self.device_hash, 'fingerprint': self.fingerprint}
 
     async def set_keys(self, keys: dict[str, tuple[str, str]]) -> None:
         self.keys = keys

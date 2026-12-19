@@ -236,6 +236,42 @@ def main() -> None:
         hooks[prompt] = {'thread': thread, 'result': result}
         return {'prompt': prompt}
 
+    forwarded: list[dict] = []
+
+    def link_devices() -> dict:
+        """Devices linked with this one (ADR 0518): bedrock online and letting
+        this device answer, den online but not letting it, the Mac offline.
+        Stand-ins for what this device lists and forwards over its live links,
+        which tests/test_remote_forwarding.py runs for real."""
+        from imprint import remote_forward
+        linked = [
+            {'fingerprint': 'f-bedrock', 'name': 'bedrock', 'online': True, 'granted': True, 'seen_at': time.time(),
+             'agents': [card('bedrock-1', 'claude-code', 'infra', 'working', name='forge')]},
+            {'fingerprint': 'f-den', 'name': 'den', 'online': True, 'granted': False, 'seen_at': time.time(),
+             'agents': []},
+            {'fingerprint': 'f-mac', 'name': 'Mac', 'online': False, 'granted': False, 'seen_at': time.time() - 7200,
+             'agents': []},
+        ]
+
+        async def views(controller):
+            return [{**device, 'counts': live_link._counts(device['agents'])} for device in linked]
+
+        async def forward(controller, device, op, body, *, timeout=None):
+            forwarded.append({'device': device, 'op': op, 'body': body, 'controller': controller['name']})
+            if device != 'f-bedrock':
+                raise live_link.LinkError(f'{device} is offline')
+            if op == 'trail':
+                return {'client': 'claude-code', 'entries': [{'id': '0:0', 'kind': 'reply', 'text': 'A reply on bedrock.',
+                                                              'at': time.time() - 30}],
+                        'start': 0, 'next': 1, 'size': 1, 'more_before': False, 'messages': [], 'transcript': True}
+            if op == 'message':
+                return {'message': {'id': 'm-bedrock', 'text': body['text'], 'state': 'delivered', 'via': 'inbox',
+                                    'sent_at': time.time()}}
+            raise live_link.LinkError(f'{op} is not in this fixture')
+
+        remote_forward.views, remote_forward.forward = views, forward
+        return {}
+
     def state() -> dict:
         run = store.get(RUN) or {}
         found = remote_controllers.controllers()
@@ -282,6 +318,10 @@ def main() -> None:
             return {}
         if op == 'revoke':
             return remote_controllers.revoke(command['controller'])
+        if op == 'link':
+            return link_devices()
+        if op == 'forwarded':
+            return {'forwarded': forwarded}
         raise ValueError(f'unknown op {op}')
 
     out.write(json.dumps({'ready': True, 'device': remote_controllers.device_hash()}) + '\n')

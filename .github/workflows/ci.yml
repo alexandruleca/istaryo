@@ -185,7 +185,7 @@ jobs:
         run: |
           go build -o build/ .
           python scripts/viewer-dist.py --release ci-remote
-          node --test viewer/gateway.test.mjs viewer/remote/channel.test.mjs viewer/remote/limits.test.mjs
+          node --test viewer/gateway.test.mjs viewer/remote/channel.test.mjs viewer/remote/limits.test.mjs viewer/remote/devices.test.mjs
           node --test viewer/remote/browser.test.mjs
       # The same extension as a Firefox add-on, in a pinned Firefox ESR (ADR 0193).
       - run: npx playwright install-deps firefox
