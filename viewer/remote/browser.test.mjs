@@ -36,6 +36,7 @@ const {chromium} = createRequire(import.meta.url)(
 
 const children = [];
 const reached = [];   // what reached the TLS proxy for the relay: only /_remote/ joins
+const tunnels = [];   // each join's connection through the proxy, to cut one as a phone's browser would
 let dir, server, browser, context, page, cdp, authenticator, device, port, origin, relay, gateway;
 
 // ── Helpers ───────────────────────────────────────────────────────
@@ -187,6 +188,7 @@ before(async () => {
       upstream.pipe(socket);
       socket.pipe(upstream);
     });
+    tunnels.push({socket, upstream});
     socket.on('error', () => upstream.destroy());
     upstream.on('error', () => socket.destroy());
   });
@@ -543,6 +545,36 @@ test('browser push uses this pairing, shows the decrypted notice and opens the p
 
   await notify('notified', 'needs_answer', 'needs_you', 'Codex needs your answer', false);
   await page.locator('[data-prompt=p-notified]').waitFor();
+  await back();
+
+  // A phone's browser drops a background page's connection, so the tap's
+  // request goes out on a join that is ending. The page reconnects and opens
+  // the session then, without first saying it could not.
+  await page.evaluate(() => {
+    // As for the reopened page below: headless Chromium has no tray and reads
+    // the granted permission as denied, which the reconnected page checks.
+    Object.defineProperty(Notification, 'permission', {get: () => 'granted'});
+    window.toasts = [];
+    new MutationObserver(() => {
+      const shown = document.querySelector('#toast:not([hidden])');
+      if (shown) window.toasts.push(shown.textContent);
+    }).observe(document.body, {subtree: true, childList: true, characterData: true, attributes: true});
+  });
+  const swallowed = [];
+  const cut = tunnels.splice(0).filter(({socket}) => !socket.destroyed);
+  for (const {socket, upstream} of cut) {
+    socket.unpipe(upstream);
+    upstream.unpipe(socket);
+    socket.on('data', chunk => swallowed.push(chunk.length)).resume();
+  }
+  await notify('notified', 'needs_answer', 'needs_you', 'Codex needs your answer', false);
+  await until(() => swallowed.length, 'the page asking for the session');
+  for (const {socket, upstream} of cut) {
+    socket.destroy();
+    upstream.destroy();
+  }
+  await page.locator('[data-prompt=p-notified]').waitFor({timeout: 15000 * SCALE});
+  assert.deepEqual(await page.evaluate(() => window.toasts.filter(text => /Could not open/.test(text))), []);
   await back();
   await needs.click();
   await until(() => needs.isEnabled(), 'turning off only needs you');

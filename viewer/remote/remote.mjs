@@ -674,13 +674,16 @@ navigator.serviceWorker?.addEventListener('message', async event => {
   if (event.origin !== location.origin || !event.data?.session) return;
   notification = event.data;
   const entry = devices.get(notification.device);
-  if (!entry?.join) return; // attach opens it on reconnection
+  const join = entry?.join;
+  if (!join || join.ended) return; // attach opens it on reconnection
   try {
     // The notification can arrive before the first Live update for a new session.
     entry.report = await ask(entry, 'live', {});
     openNotification(entry);
   } catch {
-    say('Could not open this session. Check the device connection.', 'error');
+    // A phone's browser drops a background page's connection, so the tap
+    // often finds its join ending: attach opens the session on reconnection.
+    if (!join.ended) say('Could not open this session. Check the device connection.', 'error');
   }
 });
 
