@@ -463,8 +463,10 @@ It prefers the fingerprint in [`sync.home_device`](configuration.md#all-settings
 Otherwise it asks the most recently seen linked device that can answer.
 It never retries a request on a second device, even if the answer to a capture is lost.
 
-The Python calls `home_request(op, body)` and `home_chat(body)` take the satellite's `workspace` in the body, defaulting to its active one.
+The Python calls `home_request(op, body, timeout)` and `home_chat(body)` take the satellite's `workspace` in the body, defaulting to its active one.
 They send the corresponding home workspace over the link.
+`timeout` is 10 seconds unless the caller gives more, as the phone does for a capture or a Note's Tidy.
+A worker thread, such as the phone's dashboard, calls `home_call(op, body, timeout)` and iterates `home_chat_parts(body)`; closing that iterator stops the reply as closing `home_chat` does.
 The home device checks that both devices have a pair on that sends this workspace to the satellite, and checks again under the send lock before sealing each reply frame.
 A pause while an answer waits turns it into a refusal.
 The home device records the time, operation, workspace and asking device's name from the authenticated pair in `data/live-requests.jsonl`.

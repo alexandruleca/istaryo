@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">Istaryo</string>
     <string name="unlock">Unlock Istaryo</string>
+    <string name="share_label">Save to Istaryo</string>
+    <string name="share_confirm">Confirm with your fingerprint, face or screen lock to send this to Istaryo.</string>
+    <string name="share_sending">Sending to your laptop…</string>
 </resources>

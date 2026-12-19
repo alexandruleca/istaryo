@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Ellipsis, Inbox, Layers, ListTodo, NotebookPen, Radio, RefreshCw, ScanQrCode, Smartphone } from "lucide-react";
+import { Ellipsis, Inbox, Layers, ListTodo, MessageCircle, NotebookPen, Radio, RefreshCw, ScanQrCode, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toaster } from "@/components/ui/sonner";
 import { Board, Live, Needs } from "./work";
+import { Ask } from "./ask";
 import { Artifacts, Core, Notes, Skills } from "./library";
 import { change, hint, LastExchange, panel, Row, Save, useLocal } from "./local";
 
@@ -52,7 +53,7 @@ function PairProgress({ pairing, refresh }: { pairing: Pairing; refresh: () => v
 }
 
 const tabs = [
-  ["Board", ListTodo], ["Needs you", Inbox], ["Live", Radio], ["Notes", NotebookPen], ["More", Ellipsis],
+  ["Board", ListTodo], ["Ask", MessageCircle], ["Needs you", Inbox], ["Live", Radio], ["Notes", NotebookPen], ["More", Ellipsis],
 ] as const;
 const library = ["Artifacts", "Core memories", "Skills and personas", "Devices"] as const;
 type Page = typeof tabs[number][0] | typeof library[number];
@@ -86,6 +87,7 @@ export default function Satellite() {
           {page === "Board" && <Board />}
           {page === "Needs you" && <Needs />}
           {page === "Live" && <Live />}
+          {page === "Ask" && <Ask />}
           {page === "Notes" && <Notes />}
           {page === "More" && library.map(name => <Row key={name} title={name} open={() => select(name)} />)}
           {page === "Artifacts" && <Artifacts />}
@@ -94,7 +96,7 @@ export default function Satellite() {
         </LastExchange.Provider>
       </div>
     </div>
-    <nav aria-label="Satellite" className="grid grid-cols-5 border-t bg-card py-1">
+    <nav aria-label="Satellite" className="grid grid-cols-6 border-t bg-card py-1">
       {tabs.map(([name, Icon]) => <button key={name} onClick={() => select(name)}
         aria-current={page === name || (name === "More" && library.some(p => p === page)) ? "page" : undefined}
         className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium text-muted-foreground aria-current:bg-muted aria-current:text-foreground">

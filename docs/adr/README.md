@@ -585,6 +585,8 @@ Under consideration; not current behavior.
 - [ADR 0514](0514-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) **The Android app ships as a signed APK in each GitHub release.** An `android` job builds, tests and signs the APK with the desktop's version for the same release; version code orders dev builds before stable, the key lives in GitHub secrets with a copy outside GitHub, the app updates on its update channel, Google Play later.
 - [ADR 0515](0515-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) **Only a publishing run signs the APK with the release key, outside Gradle.** Gradle builds the APK unsigned without secrets; a container without network signs it with `apksigner` and the job checks the signer against `android/release-signing-cert.sha256`; any other run signs with a throwaway key and publishes nothing; a release is not published without the release-signed APK.
 - [ADR 0516](0516-android-hosts-the-satellite-dashboard-only-while-unlocked.md) **Android hosts the satellite dashboard only while unlocked.** An authenticated Activity owns the loopback dashboard and confirms each agent action while background sync can use the Keystore-wrapped pair secret.
+- [ADR 0517](0517-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md) **A phone keeps its own cloud key in the Android Keystore for Chat while no laptop is reachable.** One connection sealed by a Keystore key outside the synced data, read only by the unlocked dashboard; a turn uses it only when no paired laptop serves Chat, redacted, without tools or memory; the key never syncs, is never logged and never reaches the laptop.
+- [ADR 0518](0518-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md) **Android asks the person to confirm each share before it goes to their memory.** Any app can start the Share target, so each URL or text needs a biometric or screen-lock confirmation; it then goes once to the home device's ingest or waits in an outbox, and a lost answer waits for the person to send it again.
 
 ## Decision log
 
@@ -1108,6 +1110,8 @@ Every record in number order. *Date* is when the decision was made.
 | [0514](0514-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) | 2026-12-19 | Proposed | The Android app ships as a signed APK in each GitHub release |
 | [0515](0515-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) | 2026-12-19 | Proposed | Only a publishing run signs the APK with the release key, outside Gradle |
 | [0516](0516-android-hosts-the-satellite-dashboard-only-while-unlocked.md) | 2026-12-19 | Proposed | Android hosts the satellite dashboard only while unlocked |
+| [0517](0517-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md) | 2026-12-19 | Proposed | A phone keeps its own cloud key in the Android Keystore for Chat while no laptop is reachable |
+| [0518](0518-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md) | 2026-12-19 | Proposed | Android asks the person to confirm each share before it goes to their memory |
 
 ## How to write and maintain ADRs
 

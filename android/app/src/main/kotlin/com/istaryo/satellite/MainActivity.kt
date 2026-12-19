@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
         if (scan.originalIntent?.getBooleanExtra("MISSING_CAMERA_PERMISSION", false) == true)
             notice("Allow camera access to scan or enter the code by hand.")
     }
+    private val echo = Echo(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
         gate.cancel()
         signal?.cancel()
         signal = null
+        echo.stop()
         web?.let { frame.removeView(it); it.destroy() }
         web = null
         dashboard?.let { Satellite.executor.execute { it.callAttr("close") } }
@@ -109,7 +111,8 @@ class MainActivity : ComponentActivity() {
         scanned = null
         Satellite.executor.execute {
             try {
-                val server = Satellite.python(this).callAttr("open_dashboard", DashboardAssets(assets))
+                val server = Satellite.python(this).callAttr("open_dashboard", DashboardAssets(assets),
+                    CloudKeys(applicationContext))
                 val url = server.callAttr("url").toString()
                 runOnUiThread {
                     if (current != generation) {
@@ -160,6 +163,11 @@ class MainActivity : ComponentActivity() {
                                         result: JsPromptResult): Boolean {
                     if (web !== view || url.substringBefore('#') != page || view.url?.substringBefore('#') != page) {
                         result.cancel()
+                    } else if (message == "listen") {
+                        echo.listen(result)
+                    } else if (message == "speak" || message == "hush") {
+                        if (message == "speak" && value != null) echo.speak(value) else echo.hush()
+                        result.confirm("")
                     } else if (message == "scan") {
                         result.confirm("")
                         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
