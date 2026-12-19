@@ -284,14 +284,28 @@ function viaEntry(target) {
     : target.entry;
 }
 
-function openNew() {
-  const found = targets();
-  const target = found.find(one => one.ok) ?? found[0] ?? null;
-  creating = {target: target?.key ?? null, options: null, loading: false, error: null, failed: null, busy: false,
+async function openNew() {
+  const form = {target: null, options: null, loading: true, error: null, failed: null, busy: false,
     workspace: '', where: 'idea', project: '', idea: '', client: '', mode: '', model: '', text: ''};
+  creating = form;
   history.pushState({creating: true}, '', location.href);
   render();
   window.scrollTo(0, 0);
+  // Its permissions as the devices have them now, not as last read.
+  await Promise.all([...devices.values()].filter(entry => entry.status === 'online').map(async entry => {
+    try {
+      entry.record.controller = await ask(entry, 'whoami', {});
+      void store.save(entry.record);
+    } catch {
+      // its join's end says why
+    }
+  }));
+  if (creating !== form) return;
+  const found = targets();
+  const target = found.find(one => one.ok) ?? found[0] ?? null;
+  form.target = target?.key ?? null;
+  form.loading = false;
+  render();
   if (target?.ok) void loadOptions(target);
 }
 

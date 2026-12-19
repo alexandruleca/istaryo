@@ -285,7 +285,8 @@ def main() -> None:
         ]
 
         async def views(controller):
-            return [{**device, 'counts': live_link._counts(device['agents'])} for device in linked]
+            return [{**device, 'agents': [] if quiet[0] else device['agents'],
+                     'counts': live_link._counts([] if quiet[0] else device['agents'])} for device in linked]
 
         async def forward(controller, device, op, body, *, timeout=None):
             forwarded.append({'device': device, 'op': op, 'body': body, 'controller': controller['name']})
