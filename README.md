@@ -58,7 +58,7 @@ Five umbrellas group its features; they are not separate products.
 |---|---|
 | **Istaryo Imprint** · memory | Search and recall, your own Notes, ingest and learn, snapshots and restore, tagging, Organize, core memories, facts, URL ingest, and the Istaryo Capture browser extension |
 | **Istaryo Echo** · assistant | Chat, voice, "Hey Echo", reminders, recordings and transcription, and the floating orb |
-| **Istaryo Forge** · your agents working as one | The Board and its Tasks, the Dispatcher and its roles, the Agents page, hosted Cursor, Grok, OpenCode, Claude Code and Codex sessions, and skills and personas |
+| **Istaryo Forge** · your agents working as one | The Board and its Tasks, the Dispatcher and its roles, the Agents page, hosted Cursor, Grok, OpenCode, Claude Code and Codex sessions, remote control of sessions from a phone's browser, and skills and personas |
 | **Istaryo Mesh** · sync and share | Pairing and sync, the live link, the relay, Artifacts, Public links, Presentations and Comments |
 | **Istaryo Core** · runtime | Local models and the GPU, the vector store, workspaces, redaction and the privacy filter, connections to Claude Code, Codex, Cursor and other clients, the queue and upkeep, and install, updates and the CLI |
 
@@ -202,7 +202,7 @@ A custom embedding model, a custom or unversioned collection and a separately ma
 |---------------|-----------------------------------------------------|----------------------------------------------------------------------------------------|---------------------|
 | `claude-code` | Claude Code CLI (MCP + hooks + global `CLAUDE.md`) | `~/.claude/settings.json` + MCP registered via `claude mcp add`                        | Instructions + a once-per-session reminder (PreToolUse) + Board notices after each tool call and on each prompt |
 | `cursor`      | Cursor IDE (MCP + always-on rule + hooks)          | `~/.cursor/mcp.json` + `~/.cursor/rules/imprint/imprint.mdc` + `~/.cursor/hooks.json`          | Rule + a once-per-session reminder (postToolUse) |
-| `codex`       | OpenAI Codex CLI                                   | `~/.codex/config.toml` (`[mcp_servers.imprint]`)                                       | Text-only           |
+| `codex`       | OpenAI Codex CLI                                   | `~/.codex/config.toml` (`[mcp_servers.imprint]`) + `AGENTS.md` + `hooks.json` (honors `CODEX_HOME`) | Instructions + SessionStart/Stop, notice and PermissionRequest hooks |
 | `copilot`     | GitHub Copilot — VS Code (1.143+), Copilot CLI, JetBrains | `~/.copilot/mcp-config.json` + `copilot-instructions.md` + `hooks/imprint.json` (honors `COPILOT_HOME`) | Instructions + SessionStart/Stop hooks |
 | `cline`       | Cline 4 — VS Code extension and forks, CLI, JetBrains, desktop | `~/.cline/data/settings/cline_mcp_settings.json` + `~/.cline/rules/imprint.md` (honors `CLINE_DIR`, `CLINE_DATA_DIR`, `CLINE_MCP_SETTINGS_PATH`) | Text-only (rule) |
 | `opencode`    | OpenCode 1.2+ and 2                                | `~/.config/opencode/opencode.json` + `imprint.md` + `plugins/imprint.js` (honors `OPENCODE_CONFIG_DIR`) | Text-only (rule) |
@@ -298,7 +298,8 @@ istaryo sync peers          # list pairings; enable/disable/forget <pair-id> con
 istaryo sync end <pair-id>  # stop syncing one workspace; its device stays paired for the others
 istaryo sync remove <pair-id>   # drop a pairing on this device only, now (its device is gone)
 istaryo sync export | import <dir>       # snapshot bundle; import re-embeds only memories it scrubs
-istaryo relay              # run the sync relay server
+istaryo relay              # run the relay: sync rooms, Public links and remote control on /_remote
+                           # (--no-remote turns remote control off); istaryo relay --help lists every flag
 istaryo ui [start|stop|status|open|restart|log|runtime] [--port N]
                            # dashboard (FastAPI + Next.js); bare `istaryo ui` runs foreground;
                            # `runtime` prints the paths the desktop app serves, as JSON

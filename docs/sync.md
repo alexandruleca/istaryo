@@ -383,10 +383,10 @@ While the dashboard server runs, it keeps a live link with each paired device it
   A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
 - **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start` needs **Let `<device>` start sessions here** instead ([ADR 0515](adr/0515-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
-  `P` carries `starts` beside `answers`: the ids of sending pairs that grant starting sessions, missing from a device of an earlier release and then counted as off.
+  The hello's and each pairs frame's `pairs` carries `starts` beside `answers`: the ids of sending pairs that grant starting sessions, missing from a device of an earlier release and then counted as off.
   It refuses any other op as unknown (`unknown op '<op>'`) and the link stays, so a device of an earlier release refuses `prompt` and `cancel` that way, and the dashboard says that device needs an update.
 - **Controllers' requests.** Op `forward` (`{controller: {id, name}, workspaces, op, body}`) carries a request of a browser controller paired with the asking device, which checked the controller first ([ADR 0519](adr/0519-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
-  `op` is any request a controller may send but `watch`: `live`, `trail`, `answer`, `message`, `stop`, `prompt` and `cancel`, and any the remote host adds.
+  `op` is any request a controller may send but `watch`, `push` and `typing`, which its own device answers: `live`, `trail`, `answer`, `message`, `stop`, `prompt`, `cancel`, `start_options` and `start`.
   The receiving device checks it as an action of the asking device's own: it reads its current pair records and takes only sessions in a workspace whose pair is on in both directions, grants **Let `<device>` answer my agents** and brings that workspace into one of `workspaces`, the controller's scope as the asking device names it.
   It shows the controller only sessions whose remote-control switch is on, reads a trail page again after the grant, and names an action "`<controller>` (remote control) via `<device>`", with the device's name from the authenticated pair.
   A forwarded `start_options` or `start` is checked against **Let `<device>` start sessions here** in the same way, read again right before anything is made; the receiving device lists or starts in the workspaces that grant brings into `workspaces`.
@@ -398,7 +398,7 @@ The dashboard renews its watch for 15 seconds while the Agents page polls. A fai
 
 ### Remote control channel
 
-A relay also carries remote control between a device and the browsers that control it, on `/_remote` at the relay's own address ([ADR 0513](adr/0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md), proposed: the relay's side, the device's and the controller page are built).
+A relay also carries remote control between a device and the browsers that control it, on `/_remote` at the relay's own address ([ADR 0513](adr/0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)).
 A device holds one WebSocket to `/_remote` and announces a hash of each controller's key, or of the pairing secret its QR carries ([ADR 0512](adr/0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 The relay answers with the id it derives from each hash, and a controller opens `/_remote/<id>`.
 The relay joins the two and passes every frame on unchanged, sealed end to end, reading none of it; the messages are described in [`relay_remote.go`](../cmd/relay_remote.go).
@@ -427,7 +427,7 @@ Inside a join, the device's remote host ([`remote_host.py`](../imprint/remote_ho
 - **Hellos.** The device sends the first frame in clear, `{"remote":1,"key","nonce"}`, and the browser answers with its own; a browser checks that the device's key matches `d`, and a returning controller must speak with the key its id names.
   A hello alone does not take the pairing. The device answers with a welcome sealed under the token, and the pairing becomes `arrived` only when the browser's next frame opens. A browser without the token cannot open that welcome or seal a frame the device opens, so the QR still works.
   The browser sends its first sealed request, `whoami`, within 30 seconds of the welcome, or the device closes the join.
-- **Keys.** HKDF-SHA-256 over the ECDH secret, salted with both nonces and bound to both keys, gives one AES-256-GCM key each way and the 6-letter code both screens show.
+- **Keys.** HKDF-SHA-256 over the ECDH secret, salted with both nonces and bound to both keys, gives one AES-256-GCM key each way and the 6-character code both screens show.
   While pairing, the token joins the secret, so a relay that saw the announcement but not the QR derives other keys and another code, and its frames do not open.
 - **Requests.** Every later frame is sealed: `{id, op, body}` from the browser, `{id, ok, body}` or `{id, ok:false, error}` from the device, and pushes: `live` while the browser watches, `paired` when the person confirms, `ended` with a reason before the device closes the join.
   The device answers `whoami`, `passkey` (once, on the join whose code the person confirmed, within 10 minutes of pairing), `watch`, `live`, `trail`, `message`, `prompt`, `answer`, `stop`, `cancel`, `push` and `typing`, never `claim`, and checks the controller again before each.
@@ -464,7 +464,7 @@ If pairing would require a fifth distinct relay, the pairing explains the four-r
 
 #### Controller notifications
 
-On the controller page, choose **Needs your answer**, **Finished its turn** or both under **Notify me** for each device ([ADR 0516](adr/0516-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md), proposed).
+On the controller page, choose **Needs your answer**, **Finished its turn** or both under **Notify me** for each device ([ADR 0516](adr/0516-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
 Both start off.
 Allow notifications in the browser when asked.
 On iOS, add the page to the home screen and open it there first.

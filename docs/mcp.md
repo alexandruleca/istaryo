@@ -40,7 +40,7 @@ Every action is refused in a Dispatched run, even when the person has enabled it
 The switch stays on this device until the session ends.
 The person lists and sets switches with `istaryo rc`, and opens **New session** with remote control on using `istaryo rc start`, for the person to start.
 The [settings](configuration.md#all-settings) apply to new sessions, and [the built-in skill](skills.md#built-in-skills-and-forks) handles requests in plain language.
-[ADR 0511](adr/0511-remote-control-is-a-switch-on-each-agent-session.md) describes the proposed controller and the switch it will use.
+[ADR 0511](adr/0511-remote-control-is-a-switch-on-each-agent-session.md) records the switch, and [remote control](sync.md#remote-control-channel) describes the controllers that use it.
 
 ### Search & retrieval
 
@@ -117,7 +117,7 @@ The user's skills and personas ([skills](skills.md)) reach every MCP client thro
 | `status` | Memory count, active-facts count, per-project breakdown. |
 | `device_context` | Read-only. The current device and its platform (`platform`: OS and version, architecture, Apple Silicon, WSL distribution, where embeddings run), the process's working directory, the session's workspace and why, and approved roots. See [above](#mcp-tools). |
 
-Every tool except `use_workspace` accepts an optional `workspace` argument — omit it to target the session's workspace (see above).
+Every tool except `use_workspace` and `remote_control` accepts an optional `workspace` argument — omit it to target the session's workspace (see above).
 
 ### Not exposed as MCP
 

@@ -16,7 +16,13 @@ Only you start one: no agent tool can.
 2. Choose the agent. The form shows those installed where the project lives; with only one, it names it.
    One that cannot run there is switched off, with the reason.
 3. Optionally choose a model from the agent's own list, else it uses your default, and a mode: **Agent**, **Plan** or **Ask** (OpenCode, Claude Code and Codex have no Ask).
-4. Type the first message and choose **Start**. The panel opens at once.
+4. Optionally turn on **Remote control** to let your browser controllers drive the session.
+   It is on when `istaryo rc start` filled the form in; left off, `remote.sessions` decides. **Work on this** has no such switch.
+5. Type the first message and choose **Start**. The panel opens at once.
+
+A browser controller with the **start** permission starts one too, from **New session** on its page ([Live](live.md), [ADR 0515](../adr/0515-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+It starts on the device it paired with, or on a linked device that grants **Let `<device>` start sessions here**, in a project or on a new idea, which gets a fresh git repository under `remote.ideas_dir`.
+Remote control is on for it, and a passkey confirms each start.
 
 The session works in the project's folder, inside its WSL distribution on Windows and natively on Linux; Cursor also on macOS, where Claude Code and Codex are unchecked.
 A project with its folder on Windows itself is listed but cannot be chosen.
@@ -137,7 +143,7 @@ A reopened session asks again for what you had always allowed in it.
 - It is not offered for a session that ran in a worktree Istaryo keeps for its agents, which may be gone or in use.
 - The panel starts from there: the earlier turns stay in History under the terminal session.
 - Resuming the same conversation in a terminal while it runs here would split it.
-- A Codex conversation cannot continue this way yet.
+- A Codex conversation cannot continue this way.
 
 ## On a paired device
 
@@ -149,7 +155,7 @@ The first accepted answer counts, whether it comes from the host or a paired dev
 With the switch on, the peer's message box also sends the session a prompt, which is your next turn: it starts one at once when the session is idle and waits for the turn that runs, as a message typed here does.
 Its **Stop** stops the running turn as **Stop and send now** does, answering the requests it waits on as cancelled, and leaves the session open.
 The conversation names the device on its prompts and on a turn it stopped ([ADR 0514](../adr/0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
-A controller does the same from the controller page with its `write` and `stop` permissions ([sync](../sync.md#remote-control-channel)).
+A controller does the same from the controller page with its `write` and `stop` permissions, for a session whose **Remote control** switch is on ([sync](../sync.md#remote-control-channel)).
 
 ## How it works
 
