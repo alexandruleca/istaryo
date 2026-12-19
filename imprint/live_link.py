@@ -8,6 +8,11 @@ Dispatched session's claim). Nothing of a report is stored: links, reports
 and their state live in this process. Only ``claim`` stores anything: one
 Task's records, on the Board.
 
+Under the person's grant (ADR 0252) a device also answers ``answer``,
+``message`` and ``stop`` for its agents, and ``prompt`` and ``cancel`` for
+its hosted sessions (ADR 0513). It refuses an op it does not know, and the
+link stays.
+
 The room and the key come from the pair: the room id is an HMAC of the
 pair's room keyed by its secret, and the sync handshake (``sync_ws._accept``
 and ``_join``) runs on the secret as its PIN, the lower fingerprint
@@ -359,11 +364,30 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
     return act(agent, op, body, link.plan.hostname)
 
 
+# Why an attached session (started in a terminal) takes neither, and what to do instead (ADR 0513).
+_ATTACHED = {
+    'prompt': 'That session was started in a terminal, so it takes no prompt from elsewhere: send it a message',
+    'cancel': "That session was started in a terminal, and Istaryo cannot stop its turn from elsewhere: stop it there",
+}
+
+
+def _hosted_session(agent: dict, op: str):
+    """The hosted session behind a shared agent's card, for ``op``."""
+    if not agent.get('hosted'):
+        raise LinkError(_ATTACHED.get(op, 'That session was started in a terminal'))
+    from . import hosted
+    session = hosted.get(agent['id'])
+    if session.workspace != agent['workspace']:
+        raise LinkError('That agent is not shared with this device')
+    return session
+
+
 def act(agent: dict, op: str, body: dict, source: str) -> dict:
     """Answer a prompt of, write to, or stop an agent of this device for
     ``source``, which the conversation, the Task copy and the prompt's
     record name: a paired device once its grant was checked (ADR 0252), or a
-    controller once the remote host checked it (ADR 0511)."""
+    controller once the remote host checked it (ADR 0511).
+    ``prompt`` and ``cancel`` reach only a hosted session (ADR 0513)."""
     from . import agent_messages, config, permission_prompts
     workspace = agent['workspace']
     agent_id = agent['id']
@@ -373,6 +397,15 @@ def act(agent: dict, op: str, body: dict, source: str) -> dict:
             raise LinkError('That prompt is no longer pending for this shared agent')
         return permission_prompts.answer(config.get_data_dir(), prompt, body.get('answer'),
                                          remote_device=source, remote_agent=agent_id)
+    if op == 'prompt':
+        # The person's next turn: it starts one when none runs, and waits for the one that does (ADR 0278).
+        text = body.get('text')
+        if not isinstance(text, str):
+            raise LinkError('Write a prompt first')
+        return {'prompt': _hosted_session(agent, op).send(text, remote_device=source)}
+    if op == 'cancel':
+        # As Stop and send now cancels: the requests it waits on are answered cancelled.
+        return {'cancelled': _hosted_session(agent, op).cancel(remote_device=source)}
     if op == 'message':
         text = body.get('text')
         if not isinstance(text, str):
@@ -415,6 +448,16 @@ async def _message(link: 'Link', body: dict):
 @handler('stop')
 async def _stop(link: 'Link', body: dict):
     return await _remote_action(link, 'stop', body)
+
+
+@handler('prompt')
+async def _prompt(link: 'Link', body: dict):
+    return await _remote_action(link, 'prompt', body)
+
+
+@handler('cancel')
+async def _cancel(link: 'Link', body: dict):
+    return await _remote_action(link, 'cancel', body)
 
 
 async def _remote_action(link: 'Link', op: str, body: dict):

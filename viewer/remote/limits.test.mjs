@@ -3,7 +3,7 @@
 // its client can take, and each one it cannot is off with the reason.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {controls, promptChoices, stateOf} from './remote-limits.mjs';
+import {controls, promptChoices, stateOf, stopsTurn} from './remote-limits.mjs';
 
 const ALL = {permissions: ['see', 'write', 'approve', 'stop'], passkey: true};
 const agent = (client, extra = {}) => ({id: 'a', client, state: 'working', prompts: [], ...extra});
@@ -38,14 +38,20 @@ test('a terminal session gets what its client can take, by client', () => {
   for (const client of ['grok', 'opencode']) assert.match(controls(agent(client), ALL).message.note, /next call to Istaryo/);
 });
 
-test('a hosted session takes every answer, and a Dispatched run of any client stops', () => {
+test('a hosted session takes every answer, a prompt and a stop of its turn, and a Dispatched run of any client stops', () => {
   for (const client of ['claude-code-hosted', 'codex-hosted', 'cursor-hosted', 'grok-hosted', 'opencode-hosted']) {
     const can = controls(agent(client, {hosted: true}), ALL, 'Northrend');
     assert.deepEqual(summary(can),
-      {message: true, allow: true, always: true, deny: true, question: true, answer: false, stop: false}, client);
-    assert.match(can.stop.reason, /only a Dispatched run.*on Northrend/);
-    assert.match(can.message.note, /after its current turn/);
+      {message: true, allow: true, always: true, deny: true, question: true, answer: false, stop: true}, client);
+    assert.match(can.message.note, /as a prompt: it starts its next turn now, or when the current one ends/);
+    assert.match(can.stop.note, /stops the running turn.*session stays open/);
+    assert.equal(stopsTurn(agent(client, {hosted: true})), true);
+    // An idle one runs no turn to stop; one that asks you runs one.
+    assert.match(controls(agent(client, {hosted: true, state: 'idle'}), ALL).stop.reason, /No turn is running now/);
+    assert.equal(controls(agent(client, {hosted: true, state: 'needs_answer'}), ALL).stop.ok, true);
   }
+  assert.equal(stopsTurn(agent('claude-code')), false);
+  assert.equal(stopsTurn(agent('claude-code', {dispatched: {run: 'r-1'}})), false);
   for (const client of ['claude-code', 'codex', 'cursor', 'grok', 'opencode', 'cursor-hosted']) {
     const can = controls(agent(client, {dispatched: {run: 'r-1'}, hosted: client.endsWith('-hosted')}), ALL);
     assert.equal(can.stop.ok, true, client);

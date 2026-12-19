@@ -88,13 +88,15 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   - **Conversation** opens an agent's trail from its own device.
     **Message**, **Stop** and prompt answers in cards, List rows and the conversation are available when that device has granted this device access for the agent's workspace.
     The disabled controls give the reason.
+    The message box sends a session that device hosts a prompt, its next turn, and a session started in a terminal a message; it says under the box how the text will arrive and in the toast which it sent ([ADR 0513](../adr/0513-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+    **Stop** on a hosted session asks, then stops its running turn and answers the requests it waits on as cancelled; the session stays open, and it is off while no turn runs.
     The **⋯** menu has **Open Task** because the Board syncs.
     History, the floating button and the tray use this device's own agents.
   - **Let `<device>` answer my agents** is off by default.
     Change it in Live beside this device's agents or under **Paired devices** on Devices and sync.
     The switch applies to the workspace named beside it.
-    It lets that peer approve commands, answer questions, send messages and stop Dispatched runs here.
-    Remote messages name their source in the conversation and the Task copy.
+    It lets that peer approve commands, answer questions, send messages, prompt the sessions this device hosts and stop their turns, and stop Dispatched runs here.
+    Remote messages name their source in the conversation and the Task copy, and remote prompts and stopped turns in the hosted session's conversation.
     Remote prompt answers name their source in the trail, for up to 24 hours for terminal sessions.
     A Dispatched stop names its source in the trail, stop reason and Task's end-of-run note. [ADR 0252](../adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)
 - **On other devices** lists, from the Board, the holders whose own device has not shown them: a device that is not linked, offline, still to report, or holding a Task in a workspace the link does not share.

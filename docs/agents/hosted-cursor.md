@@ -146,6 +146,10 @@ A paired device sees the running session and its pending requests and questions 
 The host's **Let `<device>` answer my agents** switch enables the peer's answer controls for that workspace.
 With the switch off, the peer can still read the requests and choices.
 The first accepted answer counts, whether it comes from the host or a paired device, and a remote answer names the device in the conversation ([ADR 0252](../adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
+With the switch on, the peer's message box also sends the session a prompt, which is your next turn: it starts one at once when the session is idle and waits for the turn that runs, as a message typed here does.
+Its **Stop** stops the running turn as **Stop and send now** does, answering the requests it waits on as cancelled, and leaves the session open.
+The conversation names the device on its prompts and on a turn it stopped ([ADR 0513](../adr/0513-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+A controller does the same from the controller page with its `write` and `stop` permissions ([sync](../sync.md#remote-control-channel)).
 
 ## How it works
 
