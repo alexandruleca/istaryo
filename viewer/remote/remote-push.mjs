@@ -1,5 +1,5 @@
 // One subscription per registration. A browser paired with two devices
-// needs two scopes because they sign with different VAPID keys (ADR 0515).
+// needs two scopes because they sign with different VAPID keys (ADR 0516).
 import {b64, unb64} from './remote-channel.mjs';
 
 const choices = [['needs_you', 'Needs your answer'], ['finished', 'Finished its turn']];

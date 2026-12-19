@@ -1,5 +1,5 @@
 """The browsers paired with this device as controllers, and the pairings
-under way (ADR 0511). Never synced: a controller pairs with one device.
+under way (ADR 0512). Never synced: a controller pairs with one device.
 
 A pairing starts from Devices → Add a controller or ``istaryo rc pair``: it
 holds a one-time token, shown only in the QR, valid for ``PAIRING_SECONDS``.
@@ -38,7 +38,7 @@ PASSKEY_SECONDS = 600
 EXPIRES_AFTER = 30 * 86400
 NAME_CHARS = 60
 PERMISSIONS = ('see', 'write', 'approve', 'stop', 'start')
-# Starting sessions needs its own grant on each device (ADR 0514); a new controller does not start any.
+# Starting sessions needs its own grant on each device (ADR 0515); a new controller does not start any.
 DEFAULT_PERMISSIONS = ('see', 'write', 'approve', 'stop')
 _ID_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789'
 
@@ -165,7 +165,7 @@ def default_relay() -> str:
 def viewer_origin() -> str:
     """Where the controller page lives: an origin of its own on the
     independent viewer's suffix (ADR 0506), ``remote.<suffix>``, never the
-    relay (ADRs 0511, 0517). Its key and passkey are bound to it."""
+    relay (ADRs 0512, 0518). Its key and passkey are bound to it."""
     from .public_link import authority
     return f'https://remote.{authority(config.viewer_host())}'
 
@@ -480,7 +480,7 @@ def label(controller: dict) -> str:
     return f"{controller['name']} (remote control)"
 
 
-# ── Browser notifications (ADR 0515) ────────────────────────────
+# ── Browser notifications (ADR 0516) ────────────────────────────
 
 def push_settings(controller: dict, body: dict) -> dict:
     """Only over the sealed join. Never echo a subscription, even on failure."""

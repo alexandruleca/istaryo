@@ -1,4 +1,4 @@
-"""The remote host: the device side of browser controllers (ADRs 0511, 0512).
+"""The remote host: the device side of browser controllers (ADRs 0512, 0513).
 
 While the dashboard server runs and this device has controllers, or a
 pairing QR is valid, it keeps one WebSocket to ``/_remote`` on each relay
@@ -29,7 +29,7 @@ a live link with in the controller's workspaces, offline ones too, with its
 switched-on sessions when it lets this device answer for it. A request whose
 body names one of them in ``device`` is checked here for the controller and
 then forwarded to it, which checks the rest and acts (``remote_forward``,
-ADR 0518).
+ADR 0519).
 """
 from __future__ import annotations
 
@@ -50,7 +50,7 @@ from .sync_crypto import FrameError
 log = logging.getLogger(__name__)
 
 TICK = 5.0              # how often the store is read again, unless a change here wakes the host sooner
-PAYLOAD_LIMIT = 1 << 20  # what the relay passes in one frame (ADR 0512)
+PAYLOAD_LIMIT = 1 << 20  # what the relay passes in one frame (ADR 0513)
 REPLY_ROOM = PAYLOAD_LIMIT - 64 * 1024  # what an answer's body may take of a frame
 HELLO_WAIT = 30.0
 AT_ONCE = 4             # requests for this device per controller
@@ -59,11 +59,11 @@ RETRY_MAX = 60.0
 SEEN_EVERY = 60.0       # how often a controller's last seen is written
 # What each request needs of the controller's permissions. ``claim`` is a
 # paired device's alone; start comes with Remote control 11.
-# ``prompt`` and ``cancel`` reach only a hosted session (ADR 0513); ``push``
-# and ``typing`` set and silence browser notifications (ADR 0515).
+# ``prompt`` and ``cancel`` reach only a hosted session (ADR 0514); ``push``
+# and ``typing`` set and silence browser notifications (ADR 0516).
 OPS = {'watch': 'see', 'live': 'see', 'trail': 'see', 'message': 'write', 'prompt': 'write', 'answer': 'approve',
        'stop': 'stop', 'cancel': 'stop', 'push': 'see', 'typing': 'see'}
-# Decisions that let a command run: each needs the passkey (ADR 0511's decision 4).
+# Decisions that let a command run: each needs the passkey (ADR 0512's decision 4).
 ALLOWING = ('allow', 'allow_always')
 
 _loop: asyncio.AbstractEventLoop | None = None
@@ -151,7 +151,7 @@ class Join:
         self._proved = False   # a pairing join, once a sealed frame showed the browser holds the token
         # The person compared this join's code on both screens. Only such a join
         # registers the passkey: a later join opened with the controller key alone
-        # cannot enrol one of its own (ADR 0511).
+        # cannot enrol one of its own (ADR 0512).
         self.confirmed_here = False
 
     # The relay passes our frames to the browser in order: one lock keeps the
@@ -330,7 +330,7 @@ class Join:
         if op == 'push':
             return await asyncio.to_thread(remote_controllers.push_settings, controller, body)
         if 'device' in body:
-            if op == 'typing':  # notifications come only from this device's own sessions (ADR 0515)
+            if op == 'typing':  # notifications come only from this device's own sessions (ADR 0516)
                 return {}
             return await self._forward(controller, op, body)
         if op == 'watch':
@@ -354,14 +354,14 @@ class Join:
     async def _sessions(self, controller: dict, report: dict) -> dict:
         """What the controller sees: this device's switched-on sessions and,
         in ``devices``, each linked device's that lets this one answer for
-        it, offline devices too (ADR 0518), in one frame."""
+        it, offline devices too (ADR 0519), in one frame."""
         return remote_forward.fitted(visible(report, controller['workspaces']),
                                      await remote_forward.views(controller), REPLY_ROOM)
 
     async def _forward(self, controller: dict, op: str, body: dict):
         """A request for a session on the linked device ``body['device']``
         names: the controller is checked here as for this device's own
-        sessions, then that device checks the rest and acts (ADR 0518)."""
+        sessions, then that device checks the rest and acts (ADR 0519)."""
         if op == 'watch':
             raise Refused("Watch this device: what it pushes holds its linked devices' sessions too")
         answer = body.get('answer')
@@ -446,7 +446,7 @@ def _public(controller: dict) -> dict:
 
 def _fingerprint() -> str | None:
     """This device's sync identity, by which another device's ``devices``
-    names it: a browser paired with both shows its sessions once (ADR 0518)."""
+    names it: a browser paired with both shows its sessions once (ADR 0519)."""
     from .device import current
     try:
         return current()['id']
@@ -560,7 +560,7 @@ class Host:
         while True:
             socket_ = None
             try:
-                # No Origin: the relay answers no web page for a device (ADR 0512). Sealed frames do not compress.
+                # No Origin: the relay answers no web page for a device (ADR 0513). Sealed frames do not compress.
                 async with ws_connect(remote_url(self.relay), max_size=PAYLOAD_LIMIT + 1024, max_queue=64,
                                       close_timeout=2, compression=None) as ws:
                     socket_ = ws
