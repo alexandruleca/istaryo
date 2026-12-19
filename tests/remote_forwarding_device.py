@@ -45,11 +45,24 @@ def main() -> None:
     os.environ['HOME'] = home  # nothing here reads the person's client profiles
     for key in ('IMPRINT_DISPATCH_RUN', 'IMPRINT_HOSTED_SESSION'):
         os.environ.pop(key, None)
+    # A session a controller starts here runs the stand-in for Cursor's ACP agent (ADR 0514).
+    launcher = Path(home) / 'cursor-agent'
+    launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{Path(repo) / "tests" / "fake_acp_agent.py"}" "$@"\n',
+                        encoding='utf-8')
+    launcher.chmod(0o755)
+    ideas, project = Path(home) / 'ideas', Path(home) / 'fixture'
+    project.mkdir()
+    os.environ.update({'IMPRINT_DISPATCH_CURSOR_COMMAND': str(launcher), 'IMPRINT_REMOTE_IDEAS_DIR': str(ideas),
+                       'FAKE_ACP_LOG': str(Path(home) / 'acp.log'), 'FAKE_ACP_PIDS': str(Path(home) / 'pids.json')})
 
     from imprint import (agent_activity, agent_messages, config, live_link, permission_prompts, processes,
-                         remote_controllers, remote_host, sync_pairs, tasks)
+                         remote_controllers, remote_host, sync_pairs, tasks, workspace_policy)
     from imprint.dispatch import store
+    from imprint.hosted import sessions as hosted_sessions
     from remote_client import ORIGIN
+
+    workspace_policy.map_project('fixture', str(project), 'default')
+    hosted_sessions.Session._learn = lambda self: None   # learning needs a vector store
 
     data = config.get_data_dir()
     on = {'on': True}
@@ -171,12 +184,28 @@ def main() -> None:
             return {'url': pairing['url'], 'pairing': pairing['id']}
         if op == 'confirm':
             return remote_controllers.confirm(command['id'], command['code'], command['name'],
-                                              workspaces=command.get('workspaces'))
+                                              workspaces=command.get('workspaces'),
+                                              permissions=command.get('permissions',
+                                                                      remote_controllers.DEFAULT_PERMISSIONS))
         if op == 'revoke':
             return remote_controllers.revoke(command['controller'])
         if op == 'grant':
-            sync_pairs.set_lets_peer_answer(command['pair'], command['on'])
+            if command.get('kind') == 'start':
+                sync_pairs.set_lets_peer_start(command['pair'], command['on'])
+            else:
+                sync_pairs.set_lets_peer_answer(command['pair'], command['on'])
             return {}
+        if op == 'started':
+            log = Path(os.environ['FAKE_ACP_LOG'])
+            return {'sessions': [{'id': s.id, 'project': s.project, 'workspace': s.workspace, 'remote': s.start_remote,
+                                  'path': s.place.get('path'),
+                                  'notices': [e['text'] for e in hosted_sessions.conversation(s.id)['entries']
+                                              if e['kind'] == 'notice']}
+                                 for s in hosted_sessions.running() if hosted is None or s is not hosted],
+                    'ideas': sorted(p.name for p in ideas.iterdir()) if ideas.exists() else [],
+                    'git': sorted(p.parent.name for p in ideas.glob('*/.git')) if ideas.exists() else [],
+                    'project': str(project),
+                    'acp': log.read_text(encoding='utf-8') if log.exists() else ''}
         if op == 'prompt':
             return ask_hook()
         if op == 'hook':
@@ -208,6 +237,10 @@ def main() -> None:
             out.write(json.dumps(answer, default=str) + '\n')
             out.flush()
     finally:
+        for started in hosted_sessions.running():
+            if started is not hosted:
+                with contextlib.suppress(Exception):
+                    started.stop('The test ended.')
         loop.call_soon_threadsafe(stopping.set)
         with contextlib.suppress(Exception):
             served.result(timeout=10)
