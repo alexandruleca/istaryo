@@ -259,7 +259,7 @@ async def _start_queue_dispatcher():
     # This device answers for the person's Public links through its relay (ADR 0412).
     from .artifacts import share_provider
     app.state.share_provider = asyncio.create_task(share_provider.run())
-    # Browsers paired as controllers reach this device's agents through its relay (ADR 0510).
+    # Browsers paired as controllers reach this device's agents through its relay (ADR 0511).
     from . import remote_host
     app.state.remote_host = asyncio.create_task(remote_host.run())
     # Reminders, timers and scheduled jobs fire from this process (ADR 0158).
@@ -1677,7 +1677,7 @@ def api_agents_live():
 
 @app.get("/api/agents/remote-control")
 def api_remote_control(folder: str):
-    """Local sessions in the given folder with their remote-control switches (ADR 0509)."""
+    """Local sessions in the given folder with their remote-control switches (ADR 0510)."""
     from . import remote_control
     try:
         return {"sessions": remote_control.sessions(folder)}

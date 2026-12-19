@@ -1,5 +1,5 @@
 """A QR Code encoder with no dependencies (ISO/IEC 18004:2015), for the code
-that pairs a controller with this device (ADR 0510): the dashboard shows it as
+that pairs a controller with this device (ADR 0511): the dashboard shows it as
 SVG and ``istaryo rc pair`` in the terminal. It does only what that URL needs:
 byte mode with UTF-8, error correction level M, versions 1 to 20. A QR library
 would add a dependency, with new lock files for every runtime profile, for a

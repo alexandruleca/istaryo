@@ -36,7 +36,7 @@ import {
   type RemoteController,
 } from "@/lib/remote-api";
 
-/** What each permission lets a controller do (ADR 0510). */
+/** What each permission lets a controller do (ADR 0511). */
 const PERMISSION: Record<string, { label: string; detail: string }> = {
   see: { label: "See", detail: "Sessions whose remote control is on, and their conversations." },
   write: { label: "Write", detail: "Send them messages and prompts." },
@@ -452,7 +452,7 @@ function EditControllerDialog({ controller, list, onClose, onSaved }: {
 
 // ── The list ───────────────────────────────────────────────────
 
-/** Devices → Controllers: the browsers paired with this device to reach its agents (ADR 0510). */
+/** Devices → Controllers: the browsers paired with this device to reach its agents (ADR 0511). */
 export function RemoteControllers() {
   // Controllers belong to this device, not to a workspace.
   const list = useCached("remote-controllers", getControllers, { global: true, revalidateOnJobs: false, refreshInterval: 10_000 });

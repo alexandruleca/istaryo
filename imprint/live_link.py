@@ -181,7 +181,7 @@ def shared(report: dict, workspaces: frozenset) -> dict:
     of other devices, prompts of sessions Live does not show, or today's
     totals, which count every workspace."""
     # The switch belongs only to the host. Pairing shares the same agents
-    # and actions regardless of their switch (ADR 0509).
+    # and actions regardless of their switch (ADR 0510).
     agents = [{key: value for key, value in agent.items() if key != 'remote_control'}
               for agent in _within(report.get('agents'), workspaces)]
     out = {'now': report.get('now'), 'device': report.get('device'), 'agents': agents, 'counts': _counts(agents)}
@@ -329,7 +329,7 @@ async def _trail(link: 'Link', body: dict):
 
 async def read_trail(agent: dict, after: int | None, before: int | None, *, room: int | None = None) -> dict:
     """One page of a shared agent's conversation, fitted to ``room`` of a
-    frame: what a paired device's ``trail`` and a controller's read (ADR 0510)."""
+    frame: what a paired device's ``trail`` and a controller's read (ADR 0511)."""
     from . import agent_activity, agents_live
     agent_id = agent['id']
     try:
@@ -363,7 +363,7 @@ def act(agent: dict, op: str, body: dict, source: str) -> dict:
     """Answer a prompt of, write to, or stop an agent of this device for
     ``source``, which the conversation, the Task copy and the prompt's
     record name: a paired device once its grant was checked (ADR 0252), or a
-    controller once the remote host checked it (ADR 0510)."""
+    controller once the remote host checked it (ADR 0511)."""
     from . import agent_messages, config, permission_prompts
     workspace = agent['workspace']
     agent_id = agent['id']

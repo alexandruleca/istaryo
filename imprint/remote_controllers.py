@@ -1,5 +1,5 @@
 """The browsers paired with this device as controllers, and the pairings
-under way (ADR 0510). Never synced: a controller pairs with one device.
+under way (ADR 0511). Never synced: a controller pairs with one device.
 
 A pairing starts from Devices → Add a controller or ``istaryo rc pair``: it
 holds a one-time token, shown only in the QR, valid for ``PAIRING_SECONDS``.
@@ -38,7 +38,7 @@ PASSKEY_SECONDS = 600
 EXPIRES_AFTER = 30 * 86400
 NAME_CHARS = 60
 PERMISSIONS = ('see', 'write', 'approve', 'stop', 'start')
-# Starting sessions needs its own grant on each device (ADR 0513); a new controller does not start any.
+# Starting sessions needs its own grant on each device (ADR 0514); a new controller does not start any.
 DEFAULT_PERMISSIONS = ('see', 'write', 'approve', 'stop')
 _ID_ALPHABET = 'abcdefghijkmnpqrstuvwxyz23456789'
 
@@ -164,7 +164,7 @@ def default_relay() -> str:
 
 def viewer_origin() -> str:
     """Where the controller page lives: the independent viewer's origin
-    (ADR 0506), never the relay (ADR 0510)."""
+    (ADR 0506), never the relay (ADR 0511)."""
     from .public_link import authority
     host = authority(config.viewer_host())
     local = host.split(':')[0] in ('localhost', '127.0.0.1') or host.split(':')[0].endswith('.localhost')

@@ -1,4 +1,4 @@
-"""The remote host: the device side of browser controllers (ADRs 0510, 0511).
+"""The remote host: the device side of browser controllers (ADRs 0511, 0512).
 
 While the dashboard server runs and this device has controllers, or a
 pairing QR is valid, it keeps one WebSocket to ``/_remote`` on each relay
@@ -43,7 +43,7 @@ from .sync_crypto import FrameError
 log = logging.getLogger(__name__)
 
 TICK = 5.0              # how often the store is read again, unless a change here wakes the host sooner
-PAYLOAD_LIMIT = 1 << 20  # what the relay passes in one frame (ADR 0511)
+PAYLOAD_LIMIT = 1 << 20  # what the relay passes in one frame (ADR 0512)
 REPLY_ROOM = PAYLOAD_LIMIT - 64 * 1024  # what an answer's body may take of a frame
 HELLO_WAIT = 30.0
 AT_ONCE = 4             # requests from one controller handled at the same time
@@ -53,7 +53,7 @@ SEEN_EVERY = 60.0       # how often a controller's last seen is written
 # paired device's alone; prompt, cancel, start and push come with Remote
 # control 08, 11 and 12.
 OPS = {'watch': 'see', 'live': 'see', 'trail': 'see', 'message': 'write', 'answer': 'approve', 'stop': 'stop'}
-# Decisions that let a command run: each needs the passkey (ADR 0510's decision 4).
+# Decisions that let a command run: each needs the passkey (ADR 0511's decision 4).
 ALLOWING = ('allow', 'allow_always')
 
 _loop: asyncio.AbstractEventLoop | None = None
@@ -140,7 +140,7 @@ class Join:
         self._proved = False   # a pairing join, once a sealed frame showed the browser holds the token
         # The person compared this join's code on both screens. Only such a join
         # registers the passkey: a later join opened with the controller key alone
-        # cannot enrol one of its own (ADR 0510).
+        # cannot enrol one of its own (ADR 0511).
         self.confirmed_here = False
 
     # The relay passes our frames to the browser in order: one lock keeps the
@@ -502,7 +502,7 @@ class Host:
         while True:
             socket_ = None
             try:
-                # No Origin: the relay answers no web page for a device (ADR 0511). Sealed frames do not compress.
+                # No Origin: the relay answers no web page for a device (ADR 0512). Sealed frames do not compress.
                 async with ws_connect(remote_url(self.relay), max_size=PAYLOAD_LIMIT + 1024, max_queue=64,
                                       close_timeout=2, compression=None) as ws:
                     socket_ = ws

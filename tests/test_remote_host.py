@@ -1,4 +1,4 @@
-"""Remote control 06 (ADRs 0510, 0511): pairing a browser controller with a
+"""Remote control 06 (ADRs 0511, 0512): pairing a browser controller with a
 QR and a confirmation code, its passkey, and the remote host that answers it
 through the relay's ``/_remote``.
 
@@ -473,7 +473,7 @@ class RemoteHostTests(DataCase):
         """The person compared the code on the join that paired: that join alone
         enrols the passkey. Whoever holds the controller key and opens a later
         join, within the registration window or not, cannot enrol one of their
-        own and so cannot Allow (ADR 0510)."""
+        own and so cannot Allow (ADR 0511)."""
         async def scenario():
             browser, record = await self.pair()
             await browser.close()
