@@ -42,15 +42,27 @@ Its invalidation conditions foresee splitting that switch when the person wants 
 
 **What starts.**
 - A hosted, remote-ready session ([ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)) with its remote-control switch on ([ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md)), which opens on the controller or device that asked.
+  On another device it opens there only when that device also lets the asking device answer its agents, since the start grant does not; otherwise the page says the session started and names that switch.
 - The device that runs it checks the request itself: the grant or the controller's permission and passkey, the project, the client, and `agents.hosted_max`.
 - The session names who started it, as every remote action names its source.
 - No agent can use `start`: no MCP tool starts a session, and a Dispatched session starts none ([ADR 0229](0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md)).
 
-**Open.**
-Remote control 11 (Task T-2vxtz) settles these:
-- the exact form of an idea folder's name, and what happens when one already exists;
-- which workspace and project an idea folder belongs to;
-- which projects a device offers a controller or paired device to choose from.
+**Settled while building it** (Remote control 11, Task T-2vxtz):
+- **An idea folder's name** is `YYYY-MM-DD-<slug>`: the date on the device that runs it, and up to 40 characters of the idea's text folded to lower-case ASCII letters, digits and single hyphens, cut at a word, `idea` when nothing is left.
+  When that folder exists already, the next free of `-2` to `-999` is taken; a new folder is never reused.
+  The folder is checked to sit right inside `remote.ideas_dir`, and a start that fails after making it removes it.
+- **Idea folders on Windows** are made inside WSL, where hosted sessions run, since no hosted client runs in a folder of Windows itself.
+  `~` in `remote.ideas_dir` is the home of the default WSL distribution, read from the registry so that listing what a start may choose starts no distribution; a `\\wsl.localhost\<distribution>\…` folder names its own; any other folder is refused, and the controller page says why and still offers projects.
+  The repository is made by git inside that distribution, as Istaryo runs git on every WSL folder.
+- **The grant is read again** for the request's own workspace right before the device makes anything: withdrawn while the request was checked, nothing starts and no folder is made, even while the grant stays on for another workspace.
+- **How long a start may take.** A start forwarded to another device gets 90 seconds there, and the page waits two minutes for any start, since a WSL distribution may have to start first: a start given up on sooner would go through there, read as failed, and be made again.
+- **Its workspace and project.** The person chooses the workspace among those of the controller's scope (on another device, those its grant brings into that scope), and the idea's session belongs to it.
+  Its project is the folder's name; the folder is not mapped to the project, so it is offered later as the folder of a recent session, as any folder an agent worked in is.
+- **The projects offered** are those the hosted start form offers on that device (`hosted.clients.projects`) in each workspace the request may reach, those that cannot run there now listed with why, with the clients found where each would run.
+- **Who signs what.** `start_options` gives a nonce good for one start within 5 minutes; the passkey signs it with the device the controller paired with, the device that runs the session and every field of the request.
+  For another device, the device the controller paired with checks the controller, the nonce and the passkey, and the other device checks its grant, as ADR 0519 splits the checks for Allow.
+- **The live link** carries the start as a controller's forwarded `start_options` and `start` (ADR 0519's `forward`), checked against the new grant instead of the one to answer.
+  A paired device starting a session on another from its own dashboard, without a controller, is not built yet.
 
 ## Rejected alternatives
 
@@ -63,6 +75,7 @@ Remote control 11 (Task T-2vxtz) settles these:
 - A device that grants start accepts new agents from that peer, working under the client's own permission checks and answered as any hosted session is.
 - Idea folders gather under `remote.ideas_dir`; the design does not say when they are removed.
 - The device that runs the session must have its dashboard server running, as for every hosted session.
+- An idea folder is a project of its own name with no mapping; the person maps it with `istaryo workspace map` to make it a project with a manifest name later.
 
 ## Invalidation conditions
 
@@ -72,5 +85,11 @@ Remote control 11 (Task T-2vxtz) settles these:
 
 ## Validation
 
-Proposed: nothing is built yet.
-Remote control 11 (Task T-2vxtz) builds it after Remote control 08, 09 and 10.
+Proposed. Built for controllers by Remote control 11 (Task T-2vxtz): [`remote_start.py`](../../imprint/remote_start.py), the remote host's `start_options` and `start`, and the controller page's **New session**.
+[`tests/test_remote_start.py`](../../tests/test_remote_start.py) makes idea folders from hostile text (`../../etc/passwd`, absolute and Windows paths, `.git`, shell syntax, emoji, 5,000 characters) and finds each a git repository right inside the ideas folder, and refuses a start outside the request's workspaces, for an unknown client, at `agents.hosted_max`, or after the grant was withdrawn, with no folder left; a start that fails takes its idea folder away.
+On a Windows runtime (simulated), it resolves `~` into the default WSL distribution, read from a stand-in registry, offers that distribution's clients for ideas, and refuses a Windows folder before anything is made.
+[`tests/test_remote_forwarding.py`](../../tests/test_remote_forwarding.py) also withdraws the start grant for the request's workspace while the request is checked, with the grant still on for another workspace: nothing starts and no folder is made, and the same request in the other workspace starts.
+[`tests/test_remote_host.py`](../../tests/test_remote_host.py) runs the relay built from the checkout and starts, with the stand-in for Cursor's ACP agent, a session in a new idea and one in a mapped project from a controller with `start` and its passkey; without the permission, without a passkey, with a signature over another request, with a used nonce or outside its workspaces, nothing runs and no folder is made.
+[`tests/test_remote_forwarding.py`](../../tests/test_remote_forwarding.py) runs two devices as processes of their own: with only the grant to answer, a start on the second device is refused there and nothing is made; with **Let device-a start sessions here**, a new idea and a project start there with remote control on, named "Alex phone (remote control) via device-a"; withdrawing it refuses the next start.
+[`viewer/remote/browser.test.mjs`](../../viewer/remote/browser.test.mjs) shows, in Chromium at 390 px with a virtual authenticator, **New session** first while no session has remote control on, the reasons on a device that lacks the permission or the grant, and a start the device's real remote host checks, which then opens, and a start on a linked device that lets this one start but not answer, which the page does not open and explains; [`viewer/remote/channel.test.mjs`](../../viewer/remote/channel.test.mjs) checks the page's challenge against Python's.
+Two real machines and a real phone were not exercised.

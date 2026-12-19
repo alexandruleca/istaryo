@@ -55,6 +55,7 @@ def linked(workspaces) -> list[dict]:
         theirs = link.theirs if link.online else None
         found.append({'fingerprint': link.plan.fingerprint, 'name': link.name, 'online': bool(theirs),
                       'granted': bool(theirs and pairs & theirs['answers'] & theirs['sends']),
+                      'starts': bool(theirs and pairs & theirs.get('starts', frozenset()) & theirs['sends']),
                       'seen_at': link.seen_at})
     return sorted(found, key=lambda device: (device['name'].lower(), device['fingerprint']))
 
@@ -116,7 +117,7 @@ def fitted(own: dict, devices: list[dict], room: int) -> dict:
 
 # ── On the device that runs the sessions ─────────────────────────
 
-def granted(link: 'live_link.Link', channel, workspaces: frozenset) -> frozenset:
+def granted(link: 'live_link.Link', channel, workspaces: frozenset, *, grant: str = 'answers') -> frozenset:
     """This device's workspaces whose sessions ``link``'s device may reach
     for a controller of ``workspaces`` (that device's names): those of pairs
     on in both directions on both devices, that let it answer (ADR 0252) and
@@ -130,8 +131,9 @@ def granted(link: 'live_link.Link', channel, workspaces: frozenset) -> frozenset
         raise LinkError('That pairing is no longer active')
     there = {record['id']: record.get('remote_workspace') for record in records}
     scope = current[1]
+    given = scope.starts if grant == 'starts' else scope.answers
     return frozenset(here for pair, here in scope.sends
-                     if pair in theirs['receives'] and pair in scope.answers and there.get(pair) in workspaces)
+                     if pair in theirs['receives'] and pair in given and there.get(pair) in workspaces)
 
 
 # How the reason ends when a device no longer lets the controller's device
@@ -171,6 +173,8 @@ async def serve(link: 'live_link.Link', body: dict):
     name, workspaces, op, asked = _request(body)
     if op in LOCAL_OPS or op not in remote_host.OPS:
         raise LinkError(f'This device does not serve {sync_ws._printable(op, 40)!r} to a controller')
+    if op in remote_host.STARTING:
+        return await _start(link, channel, name, workspaces, op, asked)
     report = await link._read_report()
     allowed = await asyncio.to_thread(granted, link, channel, workspaces)
     if not allowed:
@@ -201,3 +205,38 @@ def _act(link, channel, agent: dict, op: str, body: dict, workspaces: frozenset,
         return live_link.act(agent, op, body, source)
     except (LookupError, ValueError) as error:
         raise LinkError(str(error)) from error
+
+
+def _not_starting(link: 'live_link.Link') -> LinkError:
+    return LinkError(f"{socket.gethostname()} doesn't let {link.plan.hostname} start sessions "
+                     "in this controller's workspaces")
+
+
+async def _start(link: 'live_link.Link', channel, name: str, workspaces: frozenset, op: str, asked: dict):
+    """A controller's start that ``link``'s device checked (its permission,
+    nonce and passkey) and forwards: this device checks its own grant "Let
+    <that device> start sessions here" (ADR 0515), read now, and starts the
+    session in its own name via that device."""
+    from . import remote_start
+    allowed = await asyncio.to_thread(granted, link, channel, workspaces, grant='starts')
+    if not allowed:
+        raise _not_starting(link)
+    if op == 'start_options':
+        return await asyncio.to_thread(remote_start.options, allowed)
+    source = f"{remote_controllers.label({'name': name})} via {link.plan.hostname}"
+
+    def still_allowed(workspace: str) -> frozenset:
+        """The grant read again right before anything is made: withdrawn
+        for this workspace while the request was checked, nothing starts,
+        even while another workspace keeps it."""
+        now = granted(link, channel, workspaces, grant='starts')
+        if workspace not in now:
+            raise _not_starting(link)
+        return now
+
+    try:
+        session = await asyncio.to_thread(remote_start.start, asked.get('request'), workspaces=allowed,
+                                          source=source, still_allowed=still_allowed)
+    except (remote_start.Refused, LookupError, ValueError) as error:
+        raise LinkError(str(error)) from error
+    return {'session': session}

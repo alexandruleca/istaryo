@@ -92,7 +92,8 @@ class Device {
 function checkRelease(found) {
   const files = found.releases[found.current].files;
   for (const name of ['remote.mjs', 'remote-channel.mjs', 'remote-limits.mjs', 'remote-conversation.mjs',
-    'remote-devices.mjs', 'remote-store.mjs', 'remote-push.mjs', 'remote.css', 'remote-sw.js', 'remote.webmanifest']) {
+    'remote-devices.mjs', 'remote-start.mjs', 'remote-store.mjs', 'remote-push.mjs', 'remote.css', 'remote-sw.js',
+    'remote.webmanifest']) {
     const here = createHash('sha256').update(readFileSync(join(ROOT, 'viewer/remote', name))).digest('hex');
     assert.equal(files[name]?.sha256, here,
       `dist/viewer is older than viewer/remote/${name}: run python3 scripts/viewer-dist.py --release <name> first`);
@@ -125,6 +126,17 @@ async function newPage() {
   tab.errors = [];
   tab.on('pageerror', error => tab.errors.push(error.message));
   return tab;
+}
+
+/** A virtual authenticator for `page`, holding `saved` credentials: one
+ * belongs to the page it was added on, so a new page needs its own. */
+async function attachAuthenticator(saved = []) {
+  cdp = await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable', {enableUI: false});
+  ({authenticatorId: authenticator} = await cdp.send('WebAuthn.addVirtualAuthenticator', {options: {
+    protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
+    automaticPresenceSimulation: true}}));
+  for (const credential of saved) await cdp.send('WebAuthn.addCredential', {authenticatorId: authenticator, credential});
 }
 
 // ── Setup ─────────────────────────────────────────────────────────
@@ -201,11 +213,7 @@ before(async () => {
   context = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 3, isMobile: true,
     hasTouch: true, colorScheme: 'light'});
   page = await newPage();
-  cdp = await context.newCDPSession(page);
-  await cdp.send('WebAuthn.enable', {enableUI: false});
-  ({authenticatorId: authenticator} = await cdp.send('WebAuthn.addVirtualAuthenticator', {options: {
-    protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
-    automaticPresenceSimulation: true}}));
+  await attachAuthenticator();
 });
 
 after(async () => {
@@ -580,10 +588,12 @@ test('browser push uses this pairing, shows the decrypted notice and opens the p
   await until(() => needs.isEnabled(), 'turning off only needs you');
   assert.ok(!await needs.isChecked() && await finished.isChecked());
   assert.deepEqual(page.errors, []);
+  const saved = await credentials();
   await page.close();
   const opened = await notify('notified', 'waiting', 'finished', 'Codex finished its turn', true);
   assert.ok(opened);
   page = await newPage();
+  await attachAuthenticator(saved);   // the passkey goes on with the person to the page the tap opened
   await page.addInitScript(() => Object.defineProperty(Notification, 'permission', {
     get: () => localStorage.getItem('mockPermission') || 'granted',
   }));
@@ -610,13 +620,14 @@ test('it groups sessions by device, shows offline devices and reaches a linked o
   const shown = await page.locator('section.device').evaluateAll(sections =>
     sections.map(section => [section.dataset.device, section.dataset.status, section.dataset.via ?? null]));
   assert.deepEqual(shown, [[paired, 'online', null], ['bedrock', 'online', paired], ['den', 'closed', paired],
-    ['Mac', 'offline', paired]]);
+    ['Mac', 'offline', paired], ['hearth', 'closed', paired]]);
   const reason = name => page.locator(`[data-device="${name}"] [data-testid=linked-reason]`).textContent();
   assert.match(await reason('den'), new RegExp(`^den doesn't let ${paired} answer its agents`));
   assert.match(await reason('Mac'), /^Mac is off, asleep or not linked .* \(last heard 2 h ago\)\.$/);
   assert.equal(await page.locator('[data-device=bedrock] [data-testid=linked-reason]').count(), 0);
   assert.equal(await page.locator('[data-device=bedrock] [data-testid=session]').count(), 1);
-  assert.equal(await page.locator('[data-device=den] [data-testid=session], [data-device=Mac] [data-testid=session]').count(), 0);
+  assert.equal(await page.locator(['den', 'Mac', 'hearth'].map(name => `[data-device=${name}] [data-testid=session]`)
+    .join(', ')).count(), 0);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
   if (process.env.REMOTE_SCREENSHOTS) {
     await page.screenshot({path: join(process.env.REMOTE_SCREENSHOTS, 'devices.png'), fullPage: true});
@@ -637,6 +648,82 @@ test('it groups sessions by device, shows offline devices and reaches a linked o
     [{agent: 'bedrock-1', text: 'Check bedrock'}]);
   assert.deepEqual((await device.call('state')).messages, [`From ${LABEL}: Check the fixture`], 'none reached this device');
   await back();
+});
+
+test('with no session open to remote control it offers New session first, at 390 px, and opens what it starts', async () => {
+  if (await page.locator('.session-view').count()) await back();
+  const paired = await page.locator('[data-device]').first().getAttribute('data-device');
+  await device.call('startable');
+  await device.call('quiet', {on: true});
+  await page.getByTestId('start-first').waitFor({timeout: 15000 * SCALE});
+  assert.equal(await page.locator('#app .stack > *').first().getAttribute('data-testid'), 'start-first');
+
+  // Without the start permission it says why and starts nothing.
+  await page.getByTestId('new-session').click();
+  await page.getByTestId('new-session-form').waitFor();
+  await page.getByTestId('start-reason').waitFor();
+  assert.match(await page.getByTestId('start-reason').textContent(), /This controller may not start sessions/);
+  assert.ok(await page.getByTestId('start').isDisabled());
+  await page.getByRole('button', {name: 'Back to sessions'}).click();
+  await page.getByTestId('start-first').waitFor();
+
+  await device.call('permit', {permissions: ['see', 'write', 'approve', 'stop', 'start']});
+  await page.getByTestId('new-session').click();
+  await page.locator('#start-client').waitFor({timeout: 15000 * SCALE});
+  const offered = await page.locator('#start-device option').allTextContents();
+  assert.deepEqual(offered, [paired, `bedrock · through ${paired}`, `den · through ${paired}`, `Mac · through ${paired}`,
+    `hearth · through ${paired}`]);
+  await page.locator('#start-device').selectOption({label: `den · through ${paired}`});
+  assert.match(await page.getByTestId('start-reason').textContent(),
+    new RegExp(`^den doesn't let ${paired} start sessions: turn on “Let ${paired} start sessions here”`));
+  assert.ok(await page.getByTestId('start').isDisabled());
+  await page.locator('#start-device').selectOption({label: paired});
+  await page.locator('#start-client').waitFor({timeout: 15000 * SCALE});
+
+  // A project it knows, or a new idea; one it cannot run now says why.
+  await page.getByTestId('start-project').check();
+  assert.deepEqual(await page.locator('#start-project option').evaluateAll(options =>
+    options.map(option => [option.textContent, option.disabled])), [['web', false], ['api (Ubuntu is not running)', true]]);
+  await page.getByTestId('start-idea').check();
+  assert.match(await page.locator('#start-idea-hint').textContent(), /\/home\/alex\/istaryo-ideas/);
+  assert.deepEqual(await page.locator('#start-client option').allTextContents(), ['Cursor', 'Claude Code']);
+  assert.match(await page.getByTestId('start-note').textContent(), /Write the idea/);
+  await page.locator('#start-idea').fill('Plant watering app');
+  await page.locator('#start-mode').selectOption('plan');
+  await page.locator('#start-text').fill('Sketch the screens');
+  assert.equal(await page.getByTestId('start-note').textContent(), 'Your passkey confirms the start.');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+  if (process.env.REMOTE_SCREENSHOTS) {
+    await page.screenshot({path: join(process.env.REMOTE_SCREENSHOTS, 'new-session.png'), fullPage: true});
+  }
+
+  // The passkey signs it, the device checks it, and the new session opens.
+  await page.getByTestId('start').click();
+  await toastSays(`Started on ${paired}, in a new folder for “Plant watering app”.`);
+  await page.locator('.session-view[data-agent=started-1]').waitFor({timeout: 15000 * SCALE});
+  assert.deepEqual((await device.call('started')).starts, [{workspace: 'default', project: '', idea: 'Plant watering app',
+    client: 'cursor', model: '', mode: 'plan', text: 'Sketch the screens', source: LABEL}]);
+  await back();
+  assert.equal(await page.locator('[data-testid=session][data-agent=started-1]').count(), 1);
+  assert.equal(await page.getByTestId('start-first').count(), 0, 'a session runs: New session is offered last');
+  assert.equal(await page.locator('#app .stack > *').last().getAttribute('class'), 'row new-session-row');
+
+  // hearth lets this device start sessions there but not answer its agents: it starts, and the page says why it stays closed.
+  await page.getByTestId('new-session').click();
+  await page.locator('#start-device').waitFor();
+  await page.locator('#start-device').selectOption({label: `hearth · through ${paired}`});
+  // What hearth can start, asked through the paired device: its ideas go in its WSL distribution.
+  await page.locator('#start-idea-hint', {hasText: '~/istaryo-ideas (in Ubuntu)'}).waitFor({timeout: 15000 * SCALE});
+  await page.locator('#start-idea').fill('Hearth notes');
+  await page.getByTestId('start').click();
+  await toastSays(`Started on hearth, in a new folder for “Hearth notes”. It is not shown here: hearth doesn't let ${paired} ` +
+    `answer its agents. Turn on “Let ${paired} answer my agents” on hearth’s Devices page to open it.`);
+  await page.getByTestId('new-session-form').waitFor({state: 'detached'});
+  assert.equal(await page.locator('.session-view').count(), 0, 'a session this page may not answer is not opened');
+  const {starts} = await device.call('started');
+  assert.deepEqual(starts.at(-1), {workspace: 'default', project: '', idea: 'Hearth notes', client: 'cursor', model: '',
+    mode: '', text: 'Hearth notes', source: `${NAME} via fixture-device`, device: 'f-hearth'});
+  await device.call('quiet', {on: false});
 });
 
 test('revoked on the device, the page says so and offers to forget it', async () => {

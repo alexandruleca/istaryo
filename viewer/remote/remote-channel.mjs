@@ -16,6 +16,9 @@ const PAIR_LABEL = text.encode('imprint-remote-pair-v1\0');
 const SESSION_LABEL = text.encode('imprint-remote-session-v1 ');
 const REGISTER_LABEL = text.encode('imprint-remote-register-v1\0');
 const APPROVE_LABEL = text.encode('imprint-remote-approve-v1\0');
+const START_LABEL = text.encode('imprint-remote-start-v1\0');
+/** The fields of a start request, in the order the passkey signs them (imprint/remote_start.py). */
+export const START_FIELDS = ['workspace', 'project', 'idea', 'client', 'model', 'mode', 'text'];
 const NONCE_BYTES = 16;
 const TOKEN_BYTES = 32;
 const PUBLIC_BYTES = 65;
@@ -231,6 +234,27 @@ export function registrationChallenge(controllerHash) {
 export function approvalChallenge(deviceHash, prompt, decision) {
   const zero = new Uint8Array([0]);
   return sha256(APPROVE_LABEL, text.encode(deviceHash), zero, text.encode(prompt), zero, text.encode(decision));
+}
+
+/** What the passkey signs to start one session (ADR 0515): the paired
+ * device, the nonce it gave for this start, the device that runs it ('' for
+ * the paired one) and every field of the request, joined by NUL. */
+export function startChallenge(deviceHash, nonce, target, request) {
+  const zero = new Uint8Array([0]);
+  const parts = [deviceHash, nonce, target, ...START_FIELDS.map(field => request[field] ?? '')];
+  return sha256(START_LABEL, ...parts.flatMap((part, i) => i ? [zero, text.encode(part)] : [text.encode(part)]));
+}
+
+/** A passkey assertion over one start, as the device's ``start`` takes it. */
+export async function signStart({credential, deviceHash, nonce, target = '', request,
+                                 credentials = navigator.credentials, rpId = location.hostname}) {
+  const assertion = await credentials.get({publicKey: {
+    challenge: await startChallenge(deviceHash, nonce, target, request),
+    rpId, allowCredentials: [{type: 'public-key', id: unb64(credential)}],
+    userVerification: 'required', timeout: 120000,
+  }});
+  return {credential: b64(assertion.rawId), authenticator_data: b64(assertion.response.authenticatorData),
+    client_data: b64(assertion.response.clientDataJSON), signature: b64(assertion.response.signature)};
 }
 
 /** Create the controller's passkey for this page's origin, with user

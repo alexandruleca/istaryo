@@ -2568,7 +2568,7 @@ async def api_sync_peers():
 
 @app.post('/api/sync/peers/{pair_id}')
 async def api_sync_peer_control(pair_id: str, request: Request):
-    from .sync_pairs import end, forget, remove, set_enabled, set_lets_peer_answer, pairs
+    from .sync_pairs import end, forget, remove, set_enabled, set_lets_peer_answer, set_lets_peer_start, pairs
     try:
         body = await request.json()
         if not isinstance(body, dict):
@@ -2583,8 +2583,10 @@ async def api_sync_peer_control(pair_id: str, request: Request):
             set_enabled(pair_id, body.get('enabled'))
         elif body.get('action') == 'lets_peer_answer':
             set_lets_peer_answer(pair_id, body.get('enabled'))
+        elif body.get('action') == 'lets_peer_start':
+            set_lets_peer_start(pair_id, body.get('enabled'))
         else:
-            raise ValueError('action must be enabled, lets_peer_answer, end, end_here, forget or remove')
+            raise ValueError('action must be enabled, lets_peer_answer, lets_peer_start, end, end_here, forget or remove')
         return {'peers': pairs(public=True)}
     except ValueError as exc:
         return JSONResponse({'error': str(exc)}, status_code=400)
