@@ -1777,9 +1777,11 @@ def api_remote_agent_conversation(fingerprint: str, session_id: str,
 
 @app.post("/api/agents/remote/{fingerprint}/{session_id}/actions/{action}")
 async def api_remote_agent_action(fingerprint: str, session_id: str, action: str, request: Request):
-    """Forward an action. Only the agent's device can authorize it (ADR 0252)."""
+    """Forward an action. Only the agent's device can authorize it (ADR 0252).
+    ``prompt`` and ``cancel`` reach its hosted sessions (ADR 0513); a device
+    of an earlier release refuses them as ops it does not know."""
     from . import live_link
-    if action not in {"answer", "message", "stop"}:
+    if action not in {"answer", "message", "stop", "prompt", "cancel"}:
         return JSONResponse({"error": "Unknown agent action"}, status_code=404)
     try:
         body = await request.json()
@@ -1790,7 +1792,11 @@ async def api_remote_agent_action(fingerprint: str, session_id: str, action: str
     try:
         return await live_link.request(fingerprint, action, {**body, "agent": session_id})
     except live_link.Refused as error:
-        return JSONResponse({"error": str(error)}, status_code=409)
+        text = str(error)
+        if text.startswith(f"unknown op '{action}'"):
+            name = next((p.get("name") for p in live_link.peers() if p.get("fingerprint") == fingerprint), None)
+            text = f"{name or 'That device'} runs an earlier Istaryo, which takes no {action} from here: update it"
+        return JSONResponse({"error": text}, status_code=409)
     except live_link.LinkError as error:
         return JSONResponse({"error": str(error)}, status_code=503)
 
