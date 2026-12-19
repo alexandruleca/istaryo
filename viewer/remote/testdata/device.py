@@ -280,7 +280,8 @@ def main() -> None:
 
     def link_devices() -> dict:
         """Devices linked with this one (ADR 0519): bedrock online and letting
-        this device answer, den online but not letting it, the Mac offline.
+        this device answer, den online but not letting it, the Mac offline,
+        and hearth letting this device start sessions there but not answer.
         Stand-ins for what this device lists and forwards over its live links,
         which tests/test_remote_forwarding.py runs for real."""
         from imprint import remote_forward
@@ -292,6 +293,8 @@ def main() -> None:
              'agents': []},
             {'fingerprint': 'f-mac', 'name': 'Mac', 'online': False, 'granted': False, 'seen_at': time.time() - 7200,
              'agents': []},
+            {'fingerprint': 'f-hearth', 'name': 'hearth', 'online': True, 'granted': False, 'starts': True,
+             'seen_at': time.time(), 'agents': []},
         ]
 
         async def views(controller):
@@ -300,6 +303,17 @@ def main() -> None:
 
         async def forward(controller, device, op, body, *, timeout=None):
             forwarded.append({'device': device, 'op': op, 'body': body, 'controller': controller['name']})
+            if device == 'f-hearth' and op in ('start_options', 'start'):
+                from imprint import remote_start
+                if op == 'start_options':
+                    return {'workspaces': ['default'], 'projects': [], 'ideas': {'dir': '~/istaryo-ideas', 'place': 'Ubuntu'},
+                            'clients': {'': [], 'Ubuntu': [{'client': 'cursor', 'label': 'Cursor', 'modes': [],
+                                                            'available': True, 'reason': None}]},
+                            'max': 4, 'running': 0}
+                request = remote_start.check(body.get('request'))
+                starts.append({**request, 'source': f"{controller['name']} via fixture-device", 'device': device})
+                return {'session': {'id': f'started-{len(starts)}', 'project': remote_start.slug(request['idea']),
+                                    'state': 'starting'}}
             if device != 'f-bedrock':
                 raise live_link.LinkError(f'{device} is offline')
             if op == 'trail':

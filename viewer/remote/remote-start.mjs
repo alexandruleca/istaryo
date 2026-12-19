@@ -63,10 +63,23 @@ export function startBlocked(form, options) {
       'the most it allows: stop one first.';
   }
   if (form.where === 'project' && !form.project) return 'Choose a project.';
+  if (form.where === 'idea' && options.ideas?.reason) return options.ideas.reason;
   if (form.where === 'idea' && !form.idea.trim()) return 'Write the idea.';
   if (!form.client) return 'No client Istaryo hosts is installed there.';
   if (!startRequest(form).text.trim()) return 'Write the first prompt.';
   return '';
+}
+
+/** What the page does once a session started on `target`: open it, or, on a
+ * linked device that doesn't let the paired one answer its agents, which a
+ * start does not need, say where it runs and which switch shows it here.
+ * `report`: the paired device's latest Live answer. */
+export function afterStart(target, report) {
+  if (!target.peer) return {open: true, linked: null, note: ''};
+  const linked = linkedDevices(report).find(device => device.fingerprint === target.peer) ?? null;
+  if (linked?.granted) return {open: true, linked, note: ''};
+  return {open: false, linked, note: `It is not shown here: ${target.name} doesn't let ${target.via} answer its agents. ` +
+    `Turn on “Let ${target.via} answer my agents” on ${target.name}’s Devices page to open it.`};
 }
 
 /** The clients the form offers where the session would run. */

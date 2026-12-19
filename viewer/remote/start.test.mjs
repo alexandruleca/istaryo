@@ -2,7 +2,7 @@
 // offers, why not the others, and the request the form sends.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {anySession, clientsAt, startBlocked, startRequest, startTargets} from './remote-start.mjs';
+import {afterStart, anySession, clientsAt, startBlocked, startRequest, startTargets} from './remote-start.mjs';
 
 const controller = permissions => ({permissions, passkey: true});
 const paired = (permissions, devices = [], extra = {}) => ({status: 'online', report: {agents: [], devices},
@@ -56,4 +56,23 @@ test('the form sends a project or an idea, and an idea is its own first prompt w
   assert.equal(startBlocked(form, {...options, running: 4}),
     '4 hosted sessions run there already, the most it allows: stop one first.');
   assert.equal(startBlocked(form, null), 'Choose a device first.');
+  // Where a hosted session cannot run, an idea says why; a project still starts.
+  const refused = {...options, ideas: {dir: '', place: '', reason: 'On Windows hosted sessions run inside WSL'}};
+  assert.equal(startBlocked(form, refused), 'On Windows hosted sessions run inside WSL');
+  assert.equal(startBlocked({...form, where: 'project', text: 'Check it'}, refused), '');
+});
+
+test('a started session opens here only where this page may answer it', () => {
+  const own = {peer: null, name: 'Northrend', via: null};
+  const onBedrock = {peer: 'f-bedrock', name: 'bedrock', via: 'Northrend'};
+  const onDen = {peer: 'f-den', name: 'den', via: 'Northrend'};
+  const report = {agents: [], devices: [bedrock, {...den, granted: false, starts: true}]};
+  assert.deepEqual(afterStart(own, report), {open: true, linked: null, note: ''});
+  assert.deepEqual(afterStart(onBedrock, report), {open: true, linked: bedrock, note: ''});
+  const closed = afterStart(onDen, report);
+  assert.equal(closed.open, false);
+  assert.equal(closed.note, "It is not shown here: den doesn't let Northrend answer its agents. " +
+    'Turn on “Let Northrend answer my agents” on den’s Devices page to open it.');
+  // A device the latest answer does not list is not opened on a guess.
+  assert.equal(afterStart({...onDen, peer: 'f-gone'}, report).open, false);
 });

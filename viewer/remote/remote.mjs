@@ -11,7 +11,7 @@ import {clientName, controls, isHosted, promptChoices, stateOf, stopsTurn} from 
 import {ago, merged, messageState, rows, when} from './remote-conversation.mjs';
 import {loadNotifications, notificationControls} from './remote-push.mjs';
 import {linkedDevices, linkedStatus, pageRelays} from './remote-devices.mjs';
-import {anySession, clientsAt, startBlocked, startRequest, startTargets} from './remote-start.mjs';
+import {afterStart, anySession, clientsAt, startBlocked, startRequest, startTargets} from './remote-start.mjs';
 
 const POLL_MS = 2500;        // as Live's conversation panel polls
 const RETRY_MAX = 30000;
@@ -399,7 +399,7 @@ function newSessionView() {
       h('button', {type: 'button', class: 'btn ghost back', onclick: () => history.back(), 'aria-label': 'Back to sessions'},
         '‹ Sessions'),
       h('div', {class: 'grow'}, h('h2', {}, 'New session'),
-        h('p', {class: 'muted small'}, 'It starts with remote control on and opens here.'))),
+        h('p', {class: 'muted small'}, 'It starts with remote control on and opens here when this page may answer it.'))),
     h('form', {class: 'card start-form', 'aria-label': 'New session', onsubmit: event => {
       event.preventDefault();
       void startSession();
@@ -423,7 +423,8 @@ function newSessionView() {
     form.where === 'idea'
       ? field('start-idea', 'The idea', h('input', {id: 'start-idea', class: 'input', maxlength: 2000, value: form.idea,
         placeholder: 'A plant-watering reminder app', 'aria-describedby': 'start-idea-hint', oninput: typed('idea')}),
-      `A new folder in ${options?.ideas?.dir || 'its ideas folder'}, named by today’s date and the idea, made a git repository.`)
+      options?.ideas?.reason || `A new folder in ${options?.ideas?.dir || 'its ideas folder'}` +
+        `${options?.ideas?.place ? ` (in ${options.ideas.place})` : ''}, named by today’s date and the idea, made a git repository.`)
       : field('start-project', 'Project', projects.length
         ? choice('start-project', form.project, projects.map(project => ({value: project.project,
           label: project.available ? project.project : `${project.project} (${project.reason})`,
@@ -480,12 +481,15 @@ async function startSession() {
       // the next push brings it
     }
     if (creating !== form) return;
+    const shown = afterStart(target, target.entry.report);
+    say(`Started on ${target.name}, ${request.idea ? `in a new folder for “${request.idea}”` : `in ${request.project}`}.` +
+      (shown.note ? ` ${shown.note}` : ''));
+    if (!shown.open) {
+      history.back();   // to the list: popstate closes the form
+      return;
+    }
     creating = null;
-    say(`Started on ${target.name}, ${request.idea ? `in a new folder for “${request.idea}”` : `in ${request.project}`}.`);
-    const entry = target.peer ? linkedEntry(target.entry, target.entry.report?.devices?.find(device =>
-      device.fingerprint === target.peer) ?? {fingerprint: target.peer, name: target.name, online: true, agents: []})
-      : target.entry;
-    openSession(entry, started.session.id, {replace: true});
+    openSession(target.peer ? linkedEntry(target.entry, shown.linked) : target.entry, started.session.id, {replace: true});
   } catch (error) {
     const why = error.name === 'NotAllowedError' ? 'the passkey was not used' : error.message;
     if (creating === form) {
