@@ -11,12 +11,14 @@ has; skipped without it unless IMPRINT_TEST_RELAY names a built binary."""
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import contextlib
 import http.client
 import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -650,6 +652,92 @@ class RemoteHostTests(DataCase):
         self.assertEqual([entry['text'] for entry in permission_prompts.remote_answers(self.data, sid)],
                          [f'Answered from {label}'])
         self.assertEqual(agent_messages.messages(BOARD)[0]['text'], f'From {label}: Check the fixture')
+
+    def test_a_controller_with_write_and_stop_prompts_a_hosted_session_and_cancels_its_turn(self):
+        """ADR 0513: a prompt is the person's next turn, starting one in an idle
+        session and waiting for the one that runs; cancel stops the turn as
+        Stop and send now does. ``write`` sends, ``stop`` cancels, and a
+        session started in a terminal takes neither."""
+        from imprint.hosted import clients, sessions
+        calls, notified, answered = [], [], []
+
+        class ACP:
+            """The agent of an opened, idle hosted session: a turn runs until it
+            is cancelled, and the first asks before it runs a command."""
+            turns: list = []
+
+            def call(self, method, params):
+                turn = concurrent.futures.Future()
+                self.turns.append(turn)
+                calls.append(''.join(block['text'] for block in params['prompt']))
+                if len(self.turns) == 1:
+                    session._permission('permission', {
+                        'toolCall': {'title': 'Run the tests', 'kind': 'execute'},
+                        'options': [{'optionId': 'run-once', 'name': 'Allow once', 'kind': 'allow_once'}]})
+                return turn
+
+            def notify(self, method, params):
+                notified.append((method, params))
+                for turn in self.turns:  # it stops on its own reader thread, after the cancel
+                    if not turn.done():
+                        threading.Timer(.1, turn.set_result, ({'stopReason': 'cancelled'},)).start()
+
+            def respond(self, request, result):
+                answered.append((request, result))
+
+        self.enterContext(patch.dict(sessions._sessions, clear=True))
+        session = sessions.Session(clients.CURSOR, 'fixture', 'default', None, None)
+        session.conn, session.acp_session, session.state = ACP(), 'acp-1', 'ready'
+        sessions._sessions[session.id] = session
+        on = {'on': True}
+        self.shown['agents'] = [
+            {'id': session.id, 'workspace': 'default', 'state': 'idle', 'client': 'cursor-hosted', 'hosted': True,
+             'remote_control': on},
+            {'id': 'attached', 'workspace': 'default', 'state': 'working', 'client': 'claude-code', 'remote_control': on},
+        ]
+        label = 'Alex phone (remote control)'
+
+        async def soon(check, what):
+            deadline = time.monotonic() + 10
+            while not check():
+                if time.monotonic() > deadline:
+                    raise AssertionError(f'{what} did not happen in time')
+                await asyncio.sleep(0.05)
+
+        async def scenario():
+            browser, record = await self.pair(permissions=['see'])
+            prompt, cancel = {'agent': session.id, 'text': 'Run the tests'}, {'agent': session.id}
+            self.refused(await browser.request('prompt', prompt), 'may not write')
+            self.refused(await browser.request('cancel', cancel), 'may not stop')
+            await asyncio.to_thread(remote_controllers.change, record['id'], permissions=['see', 'write'])
+            self.refused(await browser.request('cancel', cancel), 'may not stop')
+            self.refused(await browser.request('prompt', {'agent': 'attached', 'text': 'Go on'}), 'send it a message')
+            self.assertEqual(calls, [])
+
+            # Idle, so it starts a turn at once; while that runs, the next waits.
+            sent = (await browser.request('prompt', prompt))['body']['prompt']
+            self.assertEqual((sent['state'], sent['text']), ('sent', f'From {label}: Run the tests'))
+            self.assertEqual(calls, [f'From {label}: Run the tests'])
+            waiting = (await browser.request('prompt', {**prompt, 'text': 'Then the docs'}))['body']['prompt']
+            self.assertEqual(waiting['state'], 'waiting')
+
+            await asyncio.to_thread(remote_controllers.change, record['id'], permissions=['see', 'write', 'stop'])
+            self.refused(await browser.request('cancel', {'agent': 'attached'}), 'stop it there')
+            self.assertEqual((await browser.request('cancel', cancel))['body'], {'cancelled': True})
+            self.assertEqual(notified, [('session/cancel', {'sessionId': 'acp-1'})])
+            self.assertEqual(answered, [('permission', {'outcome': {'outcome': 'cancelled'}})])
+            await soon(lambda: len(calls) == 2, 'the waiting prompt going')
+            self.assertEqual(calls[1], f'From {label}: Then the docs')
+            self.assertEqual((await browser.request('cancel', cancel))['body'], {'cancelled': True})
+            await soon(lambda: not session.turn, 'the second turn ending')
+            self.assertEqual((await browser.request('cancel', cancel))['body'], {'cancelled': False})
+
+            entries = (await browser.request('trail', {'agent': session.id}))['body']['entries']
+            self.assertEqual([e['text'] for e in entries if e['kind'] in ('notice', 'permission')], [
+                f'You stopped the turn from {label}', f'Not answered: you stopped the turn from {label}',
+                f'You stopped the turn from {label}'])
+            self.assertEqual([e['status'] for e in entries if e['kind'] == 'turn'], ['cancelled', 'cancelled'])
+        self.run_host(scenario)
 
 
 if __name__ == '__main__':

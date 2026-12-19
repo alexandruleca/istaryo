@@ -91,12 +91,27 @@ The person decided on 2026-12-19 (decision 5) to have both modes: terminal sessi
 - Both go on `/_remote` for controllers, under their `write` and `stop` permissions ([ADR 0511](0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md), [ADR 0512](0512-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)).
 - The conversation names who sent each one.
 
+**How `prompt` and `cancel` work (Remote control 09, Task T-4e2et).**
+- They are ops of their own beside `message`, authorized as the others are: on the live link by the pair's grant, read again at the point of use, and on `/_remote` by the controller's permissions, read again before each request, `prompt` under `write` and `cancel` under `stop`.
+- `prompt` (`{agent, text}`) answers `{prompt: {id, text, sent_at, state}}`: `state` is `sent` when it started a turn and `waiting` when it waits for the one that runs.
+  Its text goes as `From <source>: …`, as a remote message does, and is not copied to the session's Task, as a message typed in the session's panel is not.
+- `cancel` (`{agent}`) answers `{cancelled}`, false when no turn runs.
+  A cancel that comes while the turn is already being stopped is answered true and goes no further, so Stop pressed twice is noted once.
+  The conversation notes `You stopped the turn from <source>`, and the requests it answers as cancelled say from where.
+- A session started in a terminal refuses both, saying what to do instead: send it a message, or stop it where it runs.
+  `message` to a hosted session goes on working as before, as a prompt, so a device of an earlier release that sends it still reaches the session.
+- The message box on the controller page and in the Agents page's sections for other devices decides by the card's `hosted`: a prompt to a hosted session, a message to the rest.
+  It says under the box how the text will arrive and afterwards which it sent; Stop on a hosted session asks, then cancels, and is off while no turn runs.
+- A device of an earlier release refuses both as ops it does not know, and the link stays; the dashboard turns that refusal into the words that the device needs an update.
+
 ## Rejected alternatives
 
 - **Only hosted sessions** (decision 5). The person's terminal sessions would get nothing remotely. Both modes were chosen.
 - **A terminal that starts a session on its own** (Task T-abxrk's Question). The terminal would need a credential of its own, and any agent running as the person can read what the person's terminal can, so agents could start hosted sessions, which [ADR 0320](0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md) and [ADR 0278](0278-imprint-hosts-cursor-sessions-over-acp-that-only-the-person-starts.md) rule out. The person chose to confirm in the dashboard.
 - **A first message in the request.** An agent that can reach the dashboard's server could then put its own instructions in a form the person might start without reading. The person writes the first message.
 - **Claude Code's own Remote Control for Claude Code.** It covers one client, does not work with API keys, Bedrock, Vertex, Foundry or a gateway, and keeps the transcript on Anthropic's servers while connected. The Feature leaves it out of scope.
+- **A hello flag that announces `prompt` and `cancel`,** as `claims` announces `claim` ([ADR 0451](0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md)). A claim is sent by the Dispatcher without the person, which must know beforehand whether the other device takes it; a prompt is sent by the person, and the unknown-op refusal tells them at that moment, in words the dashboard gives it.
+- **Copying a remote prompt to the session's Task,** as a remote message is ([ADR 0245](0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)). A prompt is the person's turn in a conversation Istaryo records, like one typed in the session's panel, which is not copied either.
 
 ## Consequences
 
@@ -128,3 +143,9 @@ A Claude Code conversation begun with `claude -p` in a terminal continued as a h
 `tests/test_hosted_adapters.py` covers starting, modes, forms, hooks and continuing against the fake ACP agent; macOS is unchecked.
 Remote control 02 (Task T-wwn1c) checks both routes.
 Remote control 03 (Task T-cz49p) builds `istaryo rc start` for Cursor, Grok and OpenCode, 03b (Task T-abxrk) its start request for a usual install, 08 (Task T-7w7p7) adds Claude Code and Codex, 09 (Task T-4e2et) builds `prompt` and `cancel`, and 04 (Task T-f4tyn) Codex's Allow and Deny in a terminal.
+Remote control 09's tests ran on Linux (WSL2) against a stand-in agent that runs a turn until it is cancelled, not a real client:
+- `tests/test_live_link.py` over a local relay, between two device processes and through the viewer's dashboard API: refused without the grant, a prompt that starts a turn in an idle session and one that waits, a cancel that answers the waiting request cancelled and lets the waiting prompt go, a second cancel noted once, `{cancelled: false}` once no turn runs, the device named in the conversation; a terminal session refusing both; a device without the ops refusing them as unknown while the link stays.
+- `tests/test_remote_host.py` over the relay built from this checkout: the same for a controller, refused without `write` or `stop`.
+- `tests/test_hosted_sessions.py`: a cancel from elsewhere against the fake ACP agent.
+- Playwright's `live.spec.ts` (mocked API) for the Agents page, and `viewer/remote/browser.test.mjs` for the controller page in Chromium over a local relay: the box's words for each kind of session, the prompt, the message, and Stop cancelling a hosted turn.
+macOS, Windows and real hosted clients were not run for it.

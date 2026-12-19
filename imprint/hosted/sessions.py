@@ -157,6 +157,7 @@ class Session:
         self.start_remote = False
         self.state = 'starting'         # starting, ready, stopping, ended
         self.turn = False               # a prompt is out
+        self.stopping_turn = False      # it was asked to stop, and has not ended yet
         self.turn_at: float | None = None
         self.active_at = time.time()    # last turn start or end: idle close and Live Idle use it
         self.queue: list[dict] = []
@@ -308,7 +309,7 @@ class Session:
             return
         message = self.queue.pop(0)
         self.record.prompt(message['text'])
-        self.turn, self.turn_at, self.active_at = True, time.time(), time.time()
+        self.turn, self.turn_at, self.active_at, self.stopping_turn = True, time.time(), time.time(), False
         future = self.conn.call('session/prompt', {'sessionId': self.acp_session,
                                                    'prompt': [{'type': 'text', 'text': message['text']}]})
         future.add_done_callback(self._turn_ended)
@@ -353,21 +354,36 @@ class Session:
             self._next()
             return {**message, 'text': clean(text, MESSAGE_CHARS), 'state': 'waiting' if message in self.queue else 'sent'}
 
-    def _cancel(self) -> None:
+    def _cancel(self, why: str = 'you stopped the turn') -> None:
         """Ask the agent to stop the running turn (held: the lock), and answer
         the requests it waits on as cancelled, as ACP asks; its prompt then
         ends ``cancelled``, which sends the next message."""
+        self.stopping_turn = True
         if self.acp_session and self.conn:
             try:
                 self.conn.notify('session/cancel', {'sessionId': self.acp_session})
             except acp.AcpError:
                 pass
-        self._unanswered('you stopped the turn')
+        self._unanswered(why)
 
-    def cancel(self) -> None:
+    def cancel(self, *, remote_device: str | None = None) -> bool:
+        """Stop the running turn, as Stop and send now does; False when none
+        runs. One stopped from elsewhere says from where (ADR 0513), once
+        however often it is asked before the turn ends. Asked again while the
+        agent is still stopping, it answers what the agent asked since as
+        cancelled, without telling the agent or noting it again."""
         with self._lock:
-            if self.turn:
+            if not self.turn:
+                return False
+            if self.stopping_turn:
+                self._unanswered(f'you stopped the turn from {remote_device}' if remote_device else 'you stopped the turn')
+                return True
+            if remote_device:
+                self.record.notice(f'You stopped the turn from {remote_device}')
+                self._cancel(f'you stopped the turn from {remote_device}')
+            else:
                 self._cancel()
+            return True
 
     # ── What the agent asks ───────────────────────────────────────────
 

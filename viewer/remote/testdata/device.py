@@ -6,9 +6,12 @@ fixtures behind it, as tests/test_remote_host.py sets them up.
 A Claude Code session that is a Dispatched run, with a transcript, its
 Task and a running process; its permission prompts and questions go
 through the real hook (``permission_prompts.wait``), its messages through
-``agent_messages`` and Stop through the Dispatcher. Sessions of the other
-clients are cards of the Live report only, for the page's limits. Live's
-report is the one thing stood in for, as test_remote_host does.
+``agent_messages`` and Stop through the Dispatcher. A hosted Cursor session
+(``hosted-1``) takes prompts and cancels as Istaryo's hosted layer does,
+its agent a stand-in that runs a turn until it is cancelled (ADR 0513).
+Sessions of the other clients are cards of the Live report only, for the
+page's limits. Live's report is the one thing stood in for, as
+test_remote_host does.
 
 Arguments: the relay's loopback port, the relay as the browser reaches it
 (``wss://…``, through the test's TLS proxy) and the viewer suffix with its
@@ -18,6 +21,7 @@ on stdout. Everything else Istaryo prints goes to stderr.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import contextlib
 import json
 import os
@@ -66,6 +70,7 @@ def main() -> None:
     from imprint import (agent_activity, agent_messages, agents_live, config, live_link, permission_prompts, processes,
                          remote_controllers, remote_host, tasks)
     from imprint.dispatch import store
+    from imprint.hosted import clients as hosted_clients, sessions as hosted_sessions
 
     data = config.get_data_dir()
     config.register_workspace('private')
@@ -121,11 +126,34 @@ def main() -> None:
                        'question': 'May be waiting for your permission in its terminal'}),
         card('opencode-1', 'opencode', 'web', 'idle'),
         card('claude-2', 'claude-code', 'web', 'working'),
-        card('hosted-1', 'cursor-hosted', 'web', 'idle'),
         # Neither is the controller's to see: one has the switch off, one is in another workspace.
         card('off-1', 'codex', 'web', 'working', remote_control={'on': False}),
         card('private-1', 'claude-code', 'web', 'working', workspace='private'),
     ]
+
+    class HostedAgent:
+        """The agent of an opened hosted session: a turn runs until it is
+        cancelled, and stops on its own reader thread, after the cancel."""
+        turns: list = []
+        cancels = 0
+
+        def call(self, method, params):
+            turn = concurrent.futures.Future()
+            self.turns.append(turn)
+            return turn
+
+        def notify(self, method, params):
+            HostedAgent.cancels += 1
+            for turn in self.turns:
+                if not turn.done():
+                    threading.Timer(0.1, turn.set_result, ({'stopReason': 'cancelled'},)).start()
+
+        def respond(self, request, result):
+            pass
+
+    hosted = hosted_sessions.Session(hosted_clients.CURSOR, 'web', 'default', None, None, session_id='hosted-1')
+    hosted.conn, hosted.acp_session, hosted.state = HostedAgent(), 'acp-1', 'ready'
+    hosted_sessions._sessions[hosted.id] = hosted
 
     def report() -> dict:
         prompts = [agents_live._prompt_view(p) for p in permission_prompts.pending(data)]
@@ -141,7 +169,8 @@ def main() -> None:
                'workspace': 'default', 'state': state, 'activity': activity, 'prompts': prompts, 'remote_control': on,
                'dispatched': {'run': RUN, 'role': 'work'}, 'task': {'id': task['id'], 'title': 'Fixture task'},
                'messages': [], 'hosted': False}
-        return {'now': time.time(), 'device': 'fixture-device', 'agents': [own, *others]}
+        turn = card('hosted-1', 'cursor-hosted', 'web', 'working' if hosted.turn else 'idle')
+        return {'now': time.time(), 'device': 'fixture-device', 'agents': [own, *others, turn]}
 
     live_link._report = report
     live_link.PUSH_EVERY = 0.5  # the page sees a new prompt within a moment
@@ -238,7 +267,9 @@ def main() -> None:
         found = remote_controllers.controllers()
         return {'messages': [m['text'] for m in agent_messages.messages(BOARD)], 'stop_reason': run.get('stop_reason'),
                 'run_running': child.poll() is None, 'controllers': found,
-                'remote_answers': [e['text'] for e in permission_prompts.remote_answers(data, sid)]}
+                'remote_answers': [e['text'] for e in permission_prompts.remote_answers(data, sid)],
+                'hosted': {'prompts': [e['text'] for e in hosted.record.since(0)[0] if e['kind'] == 'prompt'],
+                           'cancels': HostedAgent.cancels, 'turn': hosted.turn}}
 
     def handle(command: dict) -> dict:
         op = command['op']
