@@ -22,7 +22,8 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 from cryptography.hazmat.primitives import serialization
 
@@ -403,6 +404,26 @@ class JoinTests(DataCase):
                 self.assertEqual(started, len(blocked))
 
         asyncio.run(scenario())
+
+    def test_a_start_forwarded_to_a_linked_device_waits_as_long_as_a_start_may_take(self):
+        """A WSL distribution starting there can take longer than a request:
+        a start that goes through is not reported failed, then made again."""
+        forward = AsyncMock(side_effect=[{'workspaces': ['default']}, {'session': {'id': 'h-1'}}])
+        join = remote_host.Join(SimpleNamespace(device_hash='d' * 64), 1, 'controller', 'c-1', '')
+        controller = {'id': 'c-1', 'workspaces': ['default'], 'passkey_record': {'credential': 'x'}}
+        request = {'workspace': 'default', 'idea': 'Plant app', 'client': 'cursor', 'text': 'Sketch it'}
+
+        async def scenario():
+            options = await join._start(controller, 'start_options', {'device': 'f-x'})
+            return await join._start(controller, 'start', {'device': 'f-x', 'request': request,
+                                                            'nonce': options['nonce'], 'passkey': {}})
+        with (patch.object(remote_forward, 'forward', forward),
+              patch.object(remote_crypto, 'verify_assertion', return_value=1),
+              patch.object(remote_controllers, 'passkey_used', return_value=True)):
+            self.assertEqual(asyncio.run(scenario()), {'device': 'f-x', 'session': {'id': 'h-1'}})
+        self.assertEqual([c.args[2] for c in forward.call_args_list], ['start_options', 'start'])
+        self.assertEqual({c.kwargs.get('timeout') for c in forward.call_args_list}, {remote_host.START_WAIT})
+        self.assertGreater(remote_host.START_WAIT, live_link.REQUEST_TIMEOUT)
 
 
 class CryptoTests(unittest.TestCase):

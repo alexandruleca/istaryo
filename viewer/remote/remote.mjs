@@ -14,6 +14,7 @@ import {linkedDevices, linkedStatus, pageRelays} from './remote-devices.mjs';
 import {afterStart, anySession, clientsAt, startBlocked, startRequest, startTargets} from './remote-start.mjs';
 
 const POLL_MS = 2500;        // as Live's conversation panel polls
+const START_MS = 120000;     // a start may wait for a WSL distribution to start; the device forwards for 90 s
 const RETRY_MAX = 30000;
 const WHOAMI_EVERY = 30000;  // permissions changed on the device reach the page this often
 const ALLOWING = ['allow', 'allow_always'];
@@ -331,7 +332,7 @@ async function loadOptions(target) {
   form.loading = true;
   render();
   try {
-    const options = await ask(viaEntry(target), 'start_options', {});
+    const options = await ask(viaEntry(target), 'start_options', {}, START_MS);
     if (creating !== form || form.target !== target.key) return;
     form.options = options;
     if (!options.workspaces.includes(form.workspace)) form.workspace = options.workspaces[0] ?? '';
@@ -471,10 +472,10 @@ async function startSession() {
     const via = viaEntry(target);
     const request = startRequest(form);
     // A nonce of its own for each start: the device takes a signature once (ADR 0515).
-    const {nonce} = await ask(via, 'start_options', {});
+    const {nonce} = await ask(via, 'start_options', {}, START_MS);
     const passkey = await signStart({credential: target.entry.record.credential, deviceHash: target.entry.record.device,
       nonce, target: target.peer ?? '', request});
-    const started = await ask(via, 'start', {request, nonce, passkey});
+    const started = await ask(via, 'start', {request, nonce, passkey}, START_MS);
     try {
       target.entry.report = await ask(target.entry, 'live', {});
     } catch {
@@ -726,10 +727,10 @@ function promptView(entry, agent, prompt, can, reasons) {
 
 // ── Acting on a session ───────────────────────────────────────────
 
-async function ask(entry, op, body) {
+async function ask(entry, op, body, timeout) {
   if (!entry?.join || entry.join.ended) throw Error(`${entry?.record.deviceName || 'The device'} is not reachable now`);
   // A session on a linked device: the paired device forwards the request (ADR 0519).
-  const answer = await entry.join.request(op, entry.peer ? {...body, device: entry.peer} : body);
+  const answer = await entry.join.request(op, entry.peer ? {...body, device: entry.peer} : body, timeout);
   if (!answer.ok) throw Error(answer.error || 'The device refused it');
   return answer.body;
 }

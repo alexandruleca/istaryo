@@ -55,6 +55,7 @@ REPLY_ROOM = PAYLOAD_LIMIT - 64 * 1024  # what an answer's body may take of a fr
 HELLO_WAIT = 30.0
 AT_ONCE = 4             # requests for this device per controller
 FORWARDS_AT_ONCE = 2    # separate slots for live-link round trips
+START_WAIT = 90.0       # a start forwarded to a linked device: a WSL distribution may have to start there first
 RETRY_MAX = 60.0
 SEEN_EVERY = 60.0       # how often a controller's last seen is written
 # What each request needs of the controller's permissions. ``claim`` is a
@@ -392,7 +393,7 @@ class Join:
             if target is None:
                 offered = await asyncio.to_thread(remote_start.options, controller['workspaces'])
             else:
-                offered = await remote_forward.forward(controller, target, 'start_options', {})
+                offered = await remote_forward.forward(controller, target, 'start_options', {}, timeout=START_WAIT)
                 if not isinstance(offered, dict):
                     raise Refused('That device did not say what it can start')
             return {**offered, 'nonce': remote_start.issue_nonce(controller['id'])}
@@ -414,7 +415,8 @@ class Join:
         if not await asyncio.to_thread(remote_controllers.passkey_used, controller['id'], count):
             raise Refused('The passkey signed with a count it used before: it may have been copied')
         if target is not None:
-            started = await remote_forward.forward(controller, target, 'start', {'request': request})
+            # Given up on sooner, a start that goes through there would read as failed, and be made again.
+            started = await remote_forward.forward(controller, target, 'start', {'request': request}, timeout=START_WAIT)
             return {'device': target, **(started if isinstance(started, dict) else {})}
         try:
             session = await asyncio.to_thread(remote_start.start, request, workspaces=controller['workspaces'],
