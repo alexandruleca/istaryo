@@ -91,7 +91,7 @@ class Device {
 function checkRelease(found) {
   const files = found.releases[found.current].files;
   for (const name of ['remote.mjs', 'remote-channel.mjs', 'remote-limits.mjs', 'remote-conversation.mjs',
-    'remote-devices.mjs', 'remote-store.mjs', 'remote.css', 'remote-sw.js', 'remote.webmanifest']) {
+    'remote-devices.mjs', 'remote-start.mjs', 'remote-store.mjs', 'remote.css', 'remote-sw.js', 'remote.webmanifest']) {
     const here = createHash('sha256').update(readFileSync(join(ROOT, 'viewer/remote', name))).digest('hex');
     assert.equal(files[name]?.sha256, here,
       `dist/viewer is older than viewer/remote/${name}: run python3 scripts/viewer-dist.py --release <name> first`);

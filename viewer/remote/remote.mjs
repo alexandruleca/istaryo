@@ -1,14 +1,16 @@
 // The controller page (ADR 0511): pairs this browser with a device by the
 // QR's fragment, then lists the device's sessions whose remote-control
 // switch is on and lets the person read, write to, answer and stop them,
-// on that device and on the devices linked with it (ADR 0518).
+// on that device and on the devices linked with it (ADR 0518), and start
+// a new session on any of them that allows it (ADR 0514).
 // Everything goes sealed through the relay's /_remote (ADR 0512); the
 // device checks every request, and this page only decides what it offers.
-import {Ended, Join, newKeys, readPairing, registerPasskey, signApproval} from './remote-channel.mjs';
+import {Ended, Join, newKeys, readPairing, registerPasskey, signApproval, signStart} from './remote-channel.mjs';
 import * as store from './remote-store.mjs';
 import {clientName, controls, isHosted, promptChoices, stateOf, stopsTurn} from './remote-limits.mjs';
 import {ago, merged, messageState, rows, when} from './remote-conversation.mjs';
 import {linkedDevices, linkedStatus} from './remote-devices.mjs';
+import {anySession, clientsAt, startBlocked, startRequest, startTargets} from './remote-start.mjs';
 
 const POLL_MS = 2500;        // as Live's conversation panel polls
 const RETRY_MAX = 30000;
@@ -24,6 +26,7 @@ const devices = new Map();   // device key hash → {record, join, status, reaso
 const forms = new Map();     // prompt id → what the person chose so far
 let pairing = null;          // the QR this page was opened with, while it pairs
 let open = null;             // the session shown
+let creating = null;         // the New session form, while it shows
 let draft = '';
 let toastTimer = null;
 
@@ -79,7 +82,7 @@ function render() {
   const log = document.getElementById('log');
   const pinned = !log || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   const scrolled = log?.scrollTop;
-  app.replaceChildren(open ? sessionView() : home());
+  app.replaceChildren(open ? sessionView() : creating ? newSessionView() : home());
   const again = document.getElementById('log');
   if (again) again.scrollTop = pinned ? again.scrollHeight : scrolled;
   if (focused) {
@@ -97,7 +100,13 @@ function home() {
   const parts = [];
   if (pairing) parts.push(pairingView());
   const direct = directlyReached();
-  for (const entry of devices.values()) parts.push(deviceView(entry), linkedViews(entry, direct));
+  const entries = [...devices.values()];
+  const reachable = entries.some(entry => entry.status === 'online');
+  // Nothing to control yet: starting something comes first (ADR 0514).
+  const first = reachable && !anySession(entries);
+  if (first) parts.push(newSessionCard(true));
+  for (const entry of entries) parts.push(deviceView(entry), linkedViews(entry, direct));
+  if (reachable && !first) parts.push(newSessionCard(false));
   if (!pairing && !devices.size) {
     parts.push(h('section', {class: 'card empty', 'data-testid': 'unpaired'},
       h('h2', {}, 'Pair this browser'),
@@ -248,6 +257,229 @@ function sessionCard(entry, agent) {
     h('span', {class: 'muted small'}, [clientName(agent.client), agent.dispatched ? 'Dispatched' : null,
       agent.task?.id || null, agent.activity?.since ? ago(agent.activity.since) : null].filter(Boolean).join(' · ')),
     detail ? h('span', {class: 'session-detail'}, detail) : null);
+}
+
+// ── A new session (ADR 0514) ──────────────────────────────────────
+
+function newSessionCard(first) {
+  if (!first) {
+    return h('div', {class: 'row new-session-row'},
+      h('button', {type: 'button', class: 'btn outline', 'data-testid': 'new-session', onclick: openNew}, '+ New session'));
+  }
+  return h('section', {class: 'card start-first', 'data-testid': 'start-first'},
+    h('h2', {}, 'Start a session'),
+    h('p', {}, 'No session has remote control on. Start one on any of your devices that allows it, ',
+      'in one of its projects or on a new idea.'),
+    h('div', {class: 'row'},
+      h('button', {type: 'button', class: 'btn primary', 'data-testid': 'new-session', onclick: openNew}, 'New session')));
+}
+
+function targets() {
+  return startTargets([...devices.values()], directlyReached());
+}
+
+/** What `ask` takes for a start target: its paired device's join, naming the linked device. */
+function viaEntry(target) {
+  return target.peer ? {...target.entry, peer: target.peer, record: {...target.entry.record, deviceName: target.name}}
+    : target.entry;
+}
+
+function openNew() {
+  const found = targets();
+  const target = found.find(one => one.ok) ?? found[0] ?? null;
+  creating = {target: target?.key ?? null, options: null, loading: false, error: null, failed: null, busy: false,
+    workspace: '', where: 'idea', project: '', idea: '', client: '', mode: '', model: '', text: ''};
+  history.pushState({creating: true}, '', location.href);
+  render();
+  window.scrollTo(0, 0);
+  if (target?.ok) void loadOptions(target);
+}
+
+function closeNew() {
+  creating = null;
+  render();
+}
+
+function chooseTarget(key) {
+  const form = creating;
+  form.target = key;
+  form.options = null;
+  form.error = null;
+  form.failed = null;
+  const target = targets().find(one => one.key === key);
+  render();
+  if (target?.ok) void loadOptions(target);
+}
+
+async function loadOptions(target) {
+  const form = creating;
+  form.loading = true;
+  render();
+  try {
+    const options = await ask(viaEntry(target), 'start_options', {});
+    if (creating !== form || form.target !== target.key) return;
+    form.options = options;
+    if (!options.workspaces.includes(form.workspace)) form.workspace = options.workspaces[0] ?? '';
+    fitChoices(form);
+  } catch (error) {
+    if (creating === form && form.target === target.key) form.error = error.message;
+  } finally {
+    if (creating === form) {
+      form.loading = false;
+      render();
+    }
+  }
+}
+
+/** Keep the project, client and mode among what the device offers now. */
+function fitChoices(form) {
+  const projects = (form.options?.projects ?? []).filter(p => p.workspace === form.workspace && p.available);
+  if (form.where === 'project' && !projects.some(p => p.project === form.project)) form.project = projects[0]?.project ?? '';
+  const offered = clientsAt(form.options, form);
+  if (!offered.some(client => client.client === form.client)) form.client = offered[0]?.client ?? '';
+  const modes = offered.find(client => client.client === form.client)?.modes ?? [];
+  if (!modes.includes(form.mode)) form.mode = '';
+}
+
+function field(id, label, control, hint) {
+  return h('div', {class: 'field'}, h('label', {for: id}, label), control,
+    hint ? h('p', {class: 'muted small', id: `${id}-hint`}, hint) : null);
+}
+
+function choice(id, value, options, onchange) {
+  return h('select', {id, class: 'input', onchange},
+    options.map(option => h('option', {value: option.value, selected: option.value === value, disabled: option.disabled,
+      title: option.title}, option.label)));
+}
+
+function newSessionView() {
+  const form = creating;
+  const found = targets();
+  const target = found.find(one => one.key === form.target) ?? null;
+  const {options} = form;
+  const blocked = startNote(form, target);
+  const offered = clientsAt(options, form);
+  const modes = offered.find(client => client.client === form.client)?.modes ?? [];
+  const projects = (options?.projects ?? []).filter(project => project.workspace === form.workspace);
+  const picked = key => event => {
+    form[key] = event.target.value;
+    fitChoices(form);
+    render();
+  };
+  // Typing keeps the field: only the note and the button follow it.
+  const typed = key => event => {
+    form[key] = event.target.value;
+    const now = startNote(form, target);
+    const note = document.getElementById('start-note');
+    const button = document.getElementById('start-button');
+    if (note) {
+      note.textContent = now || 'Your passkey confirms the start.';
+      note.className = now ? 'reason grow' : 'muted small grow';
+    }
+    if (button) button.disabled = !!now || form.busy;
+  };
+
+  return h('div', {class: 'session-view new-session', 'data-testid': 'new-session-form'},
+    h('header', {class: 'session-bar'},
+      h('button', {type: 'button', class: 'btn ghost back', onclick: () => history.back(), 'aria-label': 'Back to sessions'},
+        '‹ Sessions'),
+      h('div', {class: 'grow'}, h('h2', {}, 'New session'),
+        h('p', {class: 'muted small'}, 'It starts with remote control on and opens here.'))),
+    h('form', {class: 'card start-form', 'aria-label': 'New session', onsubmit: event => {
+      event.preventDefault();
+      void startSession();
+    }},
+    field('start-device', 'Device', choice('start-device', form.target, found.map(one => ({value: one.key,
+      label: one.via ? `${one.name} · through ${one.via}` : one.name, title: one.reason || undefined})),
+    event => chooseTarget(event.target.value))),
+    target && !target.ok ? h('p', {class: 'reason', 'data-testid': 'start-reason'}, target.reason) : null,
+    options?.workspaces.length > 1 ? field('start-workspace', 'Workspace',
+      choice('start-workspace', form.workspace, options.workspaces.map(name => ({value: name, label: name})),
+        picked('workspace'))) : null,
+    h('fieldset', {class: 'where'}, h('legend', {}, 'Where it works'),
+      ['idea', 'project'].map(where => h('label', {class: 'radio'},
+        h('input', {type: 'radio', name: 'start-where', value: where, checked: form.where === where,
+          'data-testid': `start-${where}`, onchange: () => {
+            form.where = where;
+            fitChoices(form);
+            render();
+          }}),
+        where === 'idea' ? 'A new idea' : 'A project'))),
+    form.where === 'idea'
+      ? field('start-idea', 'The idea', h('input', {id: 'start-idea', class: 'input', maxlength: 2000, value: form.idea,
+        placeholder: 'A plant-watering reminder app', 'aria-describedby': 'start-idea-hint', oninput: typed('idea')}),
+      `A new folder in ${options?.ideas?.dir || 'its ideas folder'}, named by today’s date and the idea, made a git repository.`)
+      : field('start-project', 'Project', projects.length
+        ? choice('start-project', form.project, projects.map(project => ({value: project.project,
+          label: project.available ? project.project : `${project.project} (${project.reason})`,
+          disabled: !project.available})), picked('project'))
+        : h('p', {id: 'start-project', class: 'muted small'}, options ? 'It knows no project folder in this workspace.' : '…')),
+    field('start-client', 'Client', offered.length
+      ? choice('start-client', form.client, offered.map(client => ({value: client.client, label: client.label})),
+        picked('client'))
+      : h('p', {id: 'start-client', class: 'muted small'}, options ? 'No client Istaryo hosts is installed there.' : '…')),
+    modes.length ? field('start-mode', 'Mode', choice('start-mode', form.mode,
+      [{value: '', label: 'Its default'}, ...modes.map(mode => ({value: mode, label: mode}))], picked('mode'))) : null,
+    field('start-model', 'Model', h('input', {id: 'start-model', class: 'input', maxlength: 200, value: form.model,
+      placeholder: 'Its default', oninput: typed('model')})),
+    field('start-text', 'First prompt', h('textarea', {id: 'start-text', rows: 4, maxlength: 20000, value: form.text,
+      placeholder: form.where === 'idea' ? 'What to do first. Empty sends the idea itself.' : 'What to do first',
+      oninput: typed('text')})),
+    options && target ? h('p', {class: 'muted small'},
+      `${options.running} of ${options.max} hosted sessions run on ${target.name}.`) : null,
+    form.failed ? h('p', {class: 'error', role: 'alert'}, form.failed) : null,
+    h('div', {class: 'row'},
+      h('p', {id: 'start-note', class: blocked ? 'reason grow' : 'muted small grow', 'data-testid': 'start-note',
+        'aria-live': 'polite'}, blocked || 'Your passkey confirms the start.'),
+      h('button', {id: 'start-button', type: 'submit', class: 'btn primary', disabled: !!blocked || form.busy,
+        'data-testid': 'start'},
+        form.busy ? 'Starting…' : 'Start'))));
+}
+
+/** Why the form cannot start now, or ''. */
+function startNote(form, target) {
+  if (!target) return 'Pair a device first.';
+  if (!target.ok) return target.reason;
+  if (form.loading) return `Asking ${target.name} what it can start…`;
+  return form.error || startBlocked(form, form.options);
+}
+
+async function startSession() {
+  const form = creating;
+  const target = form && targets().find(one => one.key === form.target);
+  if (!form || form.busy || !target?.ok || startBlocked(form, form.options)) return;
+  form.busy = true;
+  form.failed = null;
+  render();
+  try {
+    const via = viaEntry(target);
+    const request = startRequest(form);
+    // A nonce of its own for each start: the device takes a signature once (ADR 0514).
+    const {nonce} = await ask(via, 'start_options', {});
+    const passkey = await signStart({credential: target.entry.record.credential, deviceHash: target.entry.record.device,
+      nonce, target: target.peer ?? '', request});
+    const started = await ask(via, 'start', {request, nonce, passkey});
+    try {
+      target.entry.report = await ask(target.entry, 'live', {});
+    } catch {
+      // the next push brings it
+    }
+    if (creating !== form) return;
+    creating = null;
+    say(`Started on ${target.name}, ${request.idea ? `in a new folder for “${request.idea}”` : `in ${request.project}`}.`);
+    const entry = target.peer ? linkedEntry(target.entry, target.entry.report?.devices?.find(device =>
+      device.fingerprint === target.peer) ?? {fingerprint: target.peer, name: target.name, online: true, agents: []})
+      : target.entry;
+    openSession(entry, started.session.id, {replace: true});
+  } catch (error) {
+    const why = error.name === 'NotAllowedError' ? 'the passkey was not used' : error.message;
+    if (creating === form) {
+      form.busy = false;
+      form.failed = `Not started: ${why}`;
+      render();
+    }
+    say(`Not started: ${why}`, 'error');
+  }
 }
 
 // ── One session ───────────────────────────────────────────────────
@@ -584,12 +816,12 @@ async function cancelTurn(entry, agent) {
   }
 }
 
-function openSession(entry, agentId) {
+function openSession(entry, agentId, {replace = false} = {}) {
   open = {device: entry.record.device, peer: entry.peer ?? null, peerName: entry.peer ? entry.record.deviceName : null,
     agent: agentId, entries: [], messages: [], answers: [], next: null, loaded: false,
     transcript: true, error: null, conversation: undefined, earlier: {start: 0, more: false}};
   draft = '';
-  history.pushState({session: agentId}, '', location.href);
+  history[replace ? 'replaceState' : 'pushState']({session: agentId}, '', location.href);
   render();
   window.scrollTo(0, 0);
   void poll(open);
@@ -873,7 +1105,10 @@ async function start() {
   if (found) await pair(found);
 }
 
-addEventListener('popstate', () => { if (open) closeSession(); });
+addEventListener('popstate', () => {
+  if (open) closeSession();
+  else if (creating) closeNew();
+});
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   for (const entry of devices.values()) {

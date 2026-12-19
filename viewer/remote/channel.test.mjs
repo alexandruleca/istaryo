@@ -7,14 +7,15 @@ import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {
   approvalChallenge, b64, keyHash, pairingHash, readHello, readPairing, registrationChallenge, relayAddress, relayId,
-  session, unb64,
+  session, startChallenge, unb64,
 } from './remote-channel.mjs';
 
 const python = process.env.PYTHON || 'python3';
 const VECTORS = `
 import base64, json, sys
 sys.path.insert(0, sys.argv[1])
-from imprint import remote_crypto as rc
+from imprint import remote_crypto as rc, remote_start
+START = {'workspace': 'default', 'idea': 'Caf\u00e9 app', 'client': 'cursor', 'mode': 'plan', 'text': 'Sketch it \u2728'}
 device, controller = rc.new_private(), rc.new_private()
 device_raw, controller_raw = rc.public_raw(device), rc.public_raw(controller)
 dn, cn, token = rc.new_nonce(), rc.new_nonce(), rc.new_token()
@@ -36,6 +37,7 @@ print(json.dumps({
     'hello': rc.b64(rc.hello(device_raw, dn)),
     'registration': rc.b64(rc.registration_challenge(hashed)),
     'approval': rc.b64(rc.approval_challenge(device_hash, 'prompt-\u00e9', 'allow_always')),
+    'start': rc.b64(remote_start.challenge(device_hash, 'nonce-1', 'bbbbbbbb', remote_start.check(START))),
 }))
 `;
 
@@ -56,6 +58,9 @@ test('hashes, the relay id and the passkey challenges match remote_crypto', asyn
   assert.match(await relayId(vectors.key_hash), /^[a-z2-7]{24}$/);
   assert.equal(b64(await registrationChallenge(vectors.key_hash)), vectors.registration);
   assert.equal(b64(await approvalChallenge(vectors.device_hash, 'prompt-\u00e9', 'allow_always')), vectors.approval);
+  const start = {workspace: 'default', project: '', idea: 'Caf\u00e9 app', client: 'cursor', model: '', mode: 'plan',
+    text: 'Sketch it \u2728'};
+  assert.equal(b64(await startChallenge(vectors.device_hash, 'nonce-1', 'bbbbbbbb', start)), vectors.start);
 });
 
 test('a join derives the device code and opens and seals its frames', async () => {
