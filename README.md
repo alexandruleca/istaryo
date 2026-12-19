@@ -260,7 +260,8 @@ istaryo rc                 # sessions in this folder and whether remote control 
 istaryo rc on|off [session]
                            # turn remote control on or off: the only session here, or one named by id or unique prefix
 istaryo rc start <client> [folder]
-                           # start a hosted session with remote control on (cursor, grok or opencode)
+                           # open New session on your dashboard with the client (cursor, grok or opencode),
+                           # this folder and remote control filled in; you write the first message and press Start
 istaryo rc pair [--relay <url>]
                            # show a QR code for a phone's browser, then type the code it shows: it becomes
                            # a controller of this device (the dashboard must be running)

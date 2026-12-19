@@ -16,7 +16,8 @@ const rcUsage = `Usage: istaryo rc
        istaryo rc controllers
        istaryo rc revoke <controller>
   Lists this folder's sessions and their remote-control switches, turns one on or off,
-  or starts a hosted session with its switch on (cursor, grok or opencode).
+  or opens New session on your dashboard with the client (cursor, grok or opencode),
+  this folder and remote control filled in, for you to start.
   pair shows a QR code for a phone's browser and asks for the code it shows: that browser
   then controls this device. controllers lists them; revoke ends one at once.`
 
@@ -63,9 +64,10 @@ func parseRC(args []string) error {
 	}
 }
 
-// RC lists and sets each session's remote-control switch, starts a hosted
-// session with its switch on (ADR 0509), and pairs, lists and revokes the
-// browsers that control this device (ADR 0510). Implemented by imprint.cli_rc.
+// RC lists and sets each session's remote-control switch (ADR 0509), fills in
+// New session on the person's dashboard for them to start (ADR 0512), and
+// pairs, lists and revokes the browsers that control this device (ADR 0510).
+// Implemented by imprint.cli_rc.
 func RC(args []string) {
 	if err := parseRC(args); err != nil {
 		output.Fail(err.Error())
