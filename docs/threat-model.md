@@ -114,7 +114,7 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
 ## Remote control
 
 This section is the threat model of a proposed design, not of current behaviour: remote control of agent sessions from a browser controller or a paired device ([ADR 0510](adr/0510-remote-control-is-a-switch-on-each-agent-session.md) to [ADR 0515](adr/0515-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
-The local session switch, the relay's [`/_remote` channel](sync.md#remote-control-channel), pairing, the device's remote host and the controller page on `remote.<viewer suffix>` ([ADR 0517](adr/0517-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)) are built; they are not released yet.
+The local session switch, the relay's [`/_remote` channel](sync.md#remote-control-channel), pairing, the device's remote host, the controller page on `remote.<viewer suffix>` ([ADR 0517](adr/0517-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)) and forwarding to linked devices ([ADR 0518](adr/0518-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)) are built; they are not released yet.
 A controller is a browser the person pairs with one device; it acts for the person only within its permissions, its workspaces and the sessions whose remote-control switch is on ([ADR 0511](adr/0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 
 - **A leaked QR code.** The pairing QR carries the relay's address, the device's id and a one-time token in the URL's fragment, which browsers send to no server.
@@ -147,6 +147,7 @@ A controller is a browser the person pairs with one device; it acts for the pers
 - **Remote approval of commands.** Allowing a prompt from a controller or a paired device runs a command on the device.
   The device checks every request itself: the controller is not revoked or expired, it holds `approve`, the session is switched on and in scope, the prompt still waits, and the passkey's signature is valid.
   A paired device needs ADR 0252's grant instead ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)); a request forwarded to another device needs that device's grant to the forwarding device too, and names both.
+  That device checks the grant, the session's switch and the workspace itself, but takes the controller's name, scope, permissions and passkey on the forwarding device's word ([ADR 0518](adr/0518-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)): a device it lets answer its agents can approve there on its own already.
   Every action names its controller or device in the conversation, on the Task and in the history.
   What is left: Allow always adds a lasting rule on the device, and a small screen shows less of a command than the terminal does.
 - **Starting sessions.** A controller needs its `start` permission and a passkey, and another device must first grant "Let `<device>` start sessions here", off by default and set only there ([ADR 0514](adr/0514-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).

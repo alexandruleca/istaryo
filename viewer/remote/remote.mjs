@@ -1,12 +1,14 @@
 // The controller page (ADR 0511): pairs this browser with a device by the
 // QR's fragment, then lists the device's sessions whose remote-control
-// switch is on and lets the person read, write to, answer and stop them.
+// switch is on and lets the person read, write to, answer and stop them,
+// on that device and on the devices linked with it (ADR 0518).
 // Everything goes sealed through the relay's /_remote (ADR 0512); the
 // device checks every request, and this page only decides what it offers.
 import {Ended, Join, newKeys, readPairing, registerPasskey, signApproval} from './remote-channel.mjs';
 import * as store from './remote-store.mjs';
 import {clientName, controls, isHosted, promptChoices, stateOf, stopsTurn} from './remote-limits.mjs';
 import {ago, merged, messageState, rows, when} from './remote-conversation.mjs';
+import {linkedDevices, linkedStatus} from './remote-devices.mjs';
 
 const POLL_MS = 2500;        // as Live's conversation panel polls
 const RETRY_MAX = 30000;
@@ -94,7 +96,8 @@ function render() {
 function home() {
   const parts = [];
   if (pairing) parts.push(pairingView());
-  for (const entry of devices.values()) parts.push(deviceView(entry));
+  const direct = directlyReached();
+  for (const entry of devices.values()) parts.push(deviceView(entry), linkedViews(entry, direct));
   if (!pairing && !devices.size) {
     parts.push(h('section', {class: 'card empty', 'data-testid': 'unpaired'},
       h('h2', {}, 'Pair this browser'),
@@ -147,17 +150,7 @@ function deviceView(entry) {
   const {record, report, status, reason} = entry;
   const name = record.deviceName || 'Your device';
   const agents = report?.agents ?? [];
-  const projects = new Map();
-  for (const agent of agents) {
-    const project = agent.project || 'No project';
-    if (!projects.has(project)) projects.set(project, []);
-    projects.get(project).push(agent);
-  }
-  const order = {needs: 0, working: 1, idle: 2};
-  const groups = [...projects].sort(([a], [b]) => a.localeCompare(b)).map(([project, list]) => h('section',
-    {class: 'project', 'data-project': project, 'aria-label': project},
-    h('h3', {}, project),
-    list.sort((a, b) => order[stateOf(a).key] - order[stateOf(b).key]).map(agent => sessionCard(entry, agent))));
+  const groups = projectGroups(entry, agents);
   return h('section', {class: 'device', 'data-device': name, 'data-status': status, 'aria-label': name},
     h('header', {class: 'device-head'},
       h('span', {class: `dot ${status}`, 'aria-hidden': 'true'}),
@@ -173,6 +166,71 @@ function deviceView(entry) {
       'No session has remote control on. Turn it on in Live, ask the agent with /istaryo-rc, or run ',
       h('code', {}, 'istaryo rc on'), '.') : null,
     report?.truncated ? h('p', {class: 'muted small'}, `${report.truncated} more did not fit: open Live on ${name}.`) : null);
+}
+
+/** A device's sessions by project, those that need the person first. */
+function projectGroups(entry, agents) {
+  const projects = new Map();
+  for (const agent of agents) {
+    const project = agent.project || 'No project';
+    if (!projects.has(project)) projects.set(project, []);
+    projects.get(project).push(agent);
+  }
+  const order = {needs: 0, working: 1, idle: 2};
+  return [...projects].sort(([a], [b]) => a.localeCompare(b)).map(([project, list]) => h('section',
+    {class: 'project', 'data-project': project, 'aria-label': project},
+    h('h3', {}, project),
+    list.sort((a, b) => order[stateOf(a).key] - order[stateOf(b).key]).map(agent => sessionCard(entry, agent))));
+}
+
+// ── Devices linked with a paired one (ADR 0518) ───────────────────
+
+const LINKED = {online: 'Online', offline: 'Not reachable', closed: 'Not open to this controller'};
+
+/** The fingerprints of the devices this browser reaches directly now: their
+ * sessions show once, under their own name. */
+function directlyReached() {
+  return new Set([...devices.values()].filter(entry => entry.status === 'online' && entry.record.fingerprint)
+    .map(entry => entry.record.fingerprint));
+}
+
+/** A device linked with the paired `entry`, shaped as a paired one: its
+ * requests go through `entry`'s join and name it in `device`. */
+function linkedEntry(entry, linked) {
+  const via = entry.record.deviceName || 'your device';
+  const {status, reason} = linkedStatus(linked, via, entry.status === 'online');
+  return {record: {...entry.record, deviceName: linked.name || 'That device'}, join: entry.join, status, reason,
+    report: linked, peer: linked.fingerprint, via};
+}
+
+function linkedViews(entry, direct) {
+  return linkedDevices(entry.report, direct).map(linked => linkedView(linkedEntry(entry, linked)));
+}
+
+function linkedView(view) {
+  const {record, report, status, reason, via} = view;
+  const name = record.deviceName;
+  const agents = status === 'online' ? report.agents ?? [] : [];
+  return h('section', {class: 'device linked', 'data-device': name, 'data-status': status, 'data-via': via,
+    'aria-label': `${name}, through ${via}`},
+  h('header', {class: 'device-head'},
+    h('span', {class: `dot ${status}`, 'aria-hidden': 'true'}),
+    h('h2', {}, name),
+    h('span', {class: 'muted small'}, `${LINKED[status]} · through ${via}`)),
+  reason ? h('p', {class: 'muted small', role: 'status', 'data-testid': 'linked-reason'}, reason) : null,
+  projectGroups(view, agents),
+  status === 'online' && !agents.length ? h('p', {class: 'muted empty-list'},
+    `No session on ${name} has remote control on.`) : null,
+  status === 'online' && report.truncated ? h('p', {class: 'muted small'},
+    `${report.truncated} more did not fit: open Live on ${name}.`) : null);
+}
+
+/** The device the open session `current` runs on: the paired one, or one linked with it. */
+function entryOf(current) {
+  const entry = devices.get(current?.device);
+  if (!entry || !current.peer) return entry;
+  const linked = entry.report?.devices?.find(device => device.fingerprint === current.peer);
+  return linkedEntry(entry, linked ?? {fingerprint: current.peer, name: current.peerName, online: false, agents: []});
 }
 
 function sessionCard(entry, agent) {
@@ -199,7 +257,7 @@ function agentOf(entry, id) {
 }
 
 function sessionView() {
-  const entry = devices.get(open.device);
+  const entry = entryOf(open);
   const agent = agentOf(entry, open.agent) ?? open.last;
   if (agentOf(entry, open.agent)) open.last = agent;
   const deviceName = entry?.record.deviceName || 'the device';
@@ -208,7 +266,7 @@ function sessionView() {
   const gone = !agentOf(entry, open.agent);
   const offline = entry?.status !== 'online';
   const reasons = new Map();
-  const blocked = offline ? {ok: false, reason: `${deviceName} is not reachable now.`}
+  const blocked = offline ? {ok: false, reason: (entry?.peer && entry.reason) || `${deviceName} is not reachable now.`}
     : gone ? {ok: false, reason: 'This session is no longer open to remote control.'} : null;
   const stopCan = blocked || can?.stop || {ok: false, reason: ''};
   const state = agent ? stateOf(agent) : null;
@@ -419,7 +477,8 @@ function promptView(entry, agent, prompt, can, reasons) {
 
 async function ask(entry, op, body) {
   if (!entry?.join || entry.join.ended) throw Error(`${entry?.record.deviceName || 'The device'} is not reachable now`);
-  const answer = await entry.join.request(op, body);
+  // A session on a linked device: the paired device forwards the request (ADR 0518).
+  const answer = await entry.join.request(op, entry.peer ? {...body, device: entry.peer} : body);
   if (!answer.ok) throw Error(answer.error || 'The device refused it');
   return answer.body;
 }
@@ -526,7 +585,8 @@ async function cancelTurn(entry, agent) {
 }
 
 function openSession(entry, agentId) {
-  open = {device: entry.record.device, agent: agentId, entries: [], messages: [], answers: [], next: null, loaded: false,
+  open = {device: entry.record.device, peer: entry.peer ?? null, peerName: entry.peer ? entry.record.deviceName : null,
+    agent: agentId, entries: [], messages: [], answers: [], next: null, loaded: false,
     transcript: true, error: null, conversation: undefined, earlier: {start: 0, more: false}};
   draft = '';
   history.pushState({session: agentId}, '', location.href);
@@ -543,7 +603,7 @@ function closeSession() {
 
 async function poll(current) {
   if (open !== current) return;
-  const entry = devices.get(current.device);
+  const entry = entryOf(current);
   try {
     if (entry?.join && !entry.join.ended) {
       let part = await ask(entry, 'trail', {agent: current.agent, ...(current.next === null ? {} : {after: current.next})});
@@ -615,15 +675,16 @@ async function attach(entry, join) {
   const {welcome} = join;
   if (welcome.controller) entry.record.controller = welcome.controller;
   if (welcome.device?.name) entry.record.deviceName = welcome.device.name;
+  if (welcome.device?.fingerprint) entry.record.fingerprint = welcome.device.fingerprint;
   void store.save(entry.record);
   entry.status = 'online';
   entry.reason = '';
   join.addEventListener('push', event => {
     const message = event.detail;
     if (message.push === 'live') {
-      const before = JSON.stringify(entry.report?.agents);
+      const before = JSON.stringify([entry.report?.agents, entry.report?.devices]);
       entry.report = message.body;
-      if (JSON.stringify(entry.report.agents) !== before) render();
+      if (JSON.stringify([entry.report.agents, entry.report.devices]) !== before) render();
     }
   });
   join.addEventListener('ended', event => {
