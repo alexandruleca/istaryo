@@ -24,7 +24,9 @@ def read(view, body, pairing):
         pairs = [{'name': p['peer']['hostname'], 'workspace': p['remote_workspace'],
                   'last': p['last_sync'], 'error': p['last_error'], 'active': bool(p.get('activity'))}
                  for p in sync_pairs.pairs(public=True) if p['enabled'] and p['state'] == 'active']
-        return {'pairs': pairs, 'pairing': pairing.state}
+        import istaryo_satellite
+        return {'pairs': pairs, 'pairing': pairing.state, 'push': istaryo_satellite.push_host(),
+                'channel': istaryo_satellite.update_channel()}
     if view == 'live':
         live_link.want()
         return live_link.peers()
@@ -105,6 +107,12 @@ def change(action, body, pairing):
         else:
             kind = body['kind']
             registry.create(kind, registry.compose(kind, body['name'], body['description'], body['text']))
+    elif action == 'update-channel':
+        if body.get('channel') not in ('stable', 'dev'):
+            raise ValueError('Choose the stable or dev channel')
+        from imprint import config_schema
+        config_schema.set_value('update.channel', body['channel'])
+        return
     elif action != 'sync':
         raise LookupError('Unknown action')
     sync_pairs.request_exchange()

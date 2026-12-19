@@ -21,6 +21,34 @@ def setup(files_dir, keys):
     sync_pairs.set_secret_store(keys)
 
 
+_push = {}
+
+
+def set_push(subscription):
+    """This phone's Web Push subscription as JSON, or None to withdraw it
+    (ADR 0512). Every exchange offers the current one; a change while this
+    process runs asks the pairs for an exchange now."""
+    from imprint import sync_pairs
+    value = json.loads(subscription) if subscription else None
+    changed = 'value' in _push and _push['value'] != value
+    sync_pairs.set_push_subscription(value)
+    _push['value'] = value
+    if changed:
+        sync_pairs.request_exchange()
+
+
+def push_host():
+    """Where push messages for this phone go, for the Devices page."""
+    from urllib.parse import urlsplit
+    value = _push.get('value')
+    return urlsplit(value['endpoint']).netloc if value else None
+
+
+def update_channel():
+    from imprint.config_schema import resolve
+    return resolve('update.channel')[0]
+
+
 class Sync:
     def __init__(self):
         self.lock = threading.Lock()

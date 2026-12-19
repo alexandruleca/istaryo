@@ -31,6 +31,13 @@ Each release carries `istaryo-android-arm64.apk`, built by the release's `androi
 That job passes `-PistaryoVersionName` and `-PistaryoVersionCode` (both or neither) and `-PistaryoUnsignedRelease=true`, then signs the unsigned APK with `apksigner` outside Gradle, so the release key never reaches the build ([ADR 0516](../docs/adr/0516-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md)).
 `release-signing-cert.sha256` holds the SHA-256 of the release certificate, which the job checks every signed APK against.
 
+FCM needs the Firebase project's client configuration, which stays out of the repository ([ADR 0519](../docs/adr/0519-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)).
+Name your `google-services.json` with `-PistaryoFirebaseConfig=FILE`, or with `istaryo.firebaseConfig=FILE` in `local.properties`.
+The build reads only the client entry for `com.istaryo.satellite`.
+Without the file, the APK builds and runs with FCM off, using UnifiedPush and polling.
+The release job reads the file from the `ANDROID_FIREBASE_CONFIG` repository secret.
+For tests, `-PistaryoPushGateway=URL` replaces the gateway (`https://push.quentistaryo.com`), and in debug builds only, `-PistaryoDebugReleasesApi=URL` replaces the GitHub releases API.
+
 ## Pair with a laptop
 
 Use an Android 11 or newer device with a screen lock and a laptop running a [satellite-capable build](../docs/sync.md#automatic-sync-between-paired-devices).
@@ -59,6 +66,25 @@ Artifact previews show static files and accept comments on the version being rea
 Scripts in an HTML preview do not run.
 Skills and personas sync as registry entries and are never installed into client folders on the phone.
 
+## Push notifications
+
+After the first unlock, the app asks for permission to show notifications (Android 13 and later) and registers for push ([ADR 0518](../docs/adr/0518-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
+With Google Play services, it registers through FCM and the relay's gateway. Without them, install a [UnifiedPush](https://unifiedpush.org/) distributor such as ntfy before opening Istaryo.
+**Devices** › **Notifications** names the push host.
+For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop.
+A laptop sends a notification when an agent has waited 15 seconds for an answer, when a Task enters Review or a Question is asked for you, and when a comment is addressed to you.
+The phone decrypts the message itself. The notification reads "Something needs you" on the lock screen, and tapping it opens Needs you or the Board at that item once the app is unlocked.
+With no push service at all, the phone checks with your laptops every 15 minutes or more.
+
+## Updates
+
+**Devices** › **Updates** shows the installed version and the update channel, **Stable releases** or **Dev builds as well** (`update.channel`), and has a **Check for updates** button.
+The app also checks the channel's GitHub releases every six hours ([ADR 0520](../docs/adr/0520-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
+It downloads `istaryo-android-arm64.apk` and offers it only when `SHA256SUMS` lists its checksum, its version code is its release's and newer, and it is signed with the installed app's certificate.
+**Devices** shows why it refused any other APK.
+Installing asks you in the app and then in Android's installer. The first time, Android also asks you to allow installs from Istaryo.
+On a phone with the Play Store, Play Protect may then show "App scan recommended" for the sideloaded update; you choose there whether Google scans it first or it installs without scanning.
+
 ## Check the app
 
 Run `./gradlew testArm64DebugUnitTest lintArm64Debug` here and `python scripts/run-tests.py -j 2 test_android_satellite test_satellite_sync` from the repository root.
@@ -68,3 +94,11 @@ Check a change from each side with the relay disconnected and reconnected.
 The foreground service stops when the app leaves the screen.
 Android schedules periodic sync with a network constraint and a minimum interval of 15 minutes, so delivery while closed can take longer.
 See [the Android host decision](../docs/adr/0517-android-hosts-the-satellite-dashboard-only-while-unlocked.md) for what the lock protects.
+
+To test push and updates on an emulator without public services, run a relay with `--push-credentials`, `--push-key` and `--push-host localhost:8433`, and a stand-in releases API.
+Build with `-PistaryoPushGateway=http://localhost:8433` and `-PistaryoDebugReleasesApi=http://localhost:PORT/repos/alexandruleca/istaryo`, then forward both ports with `adb reverse`.
+Debug builds allow cleartext HTTP to `localhost` and `127.0.0.1` only.
+On the sending laptop, add the gateway's host to `sync.push_hosts`.
+`adb shell dumpsys deviceidle force-idle` puts the device into Doze.
+`adb shell dumpsys activity service com.google.android.gms/.gcm.GcmService` shows when Google Play services received and passed on each FCM message.
+On a Google Play image, Play Protect may ask to scan an APK it has not seen before it installs an update; a `google_apis` image has no Play Store and does not ask.

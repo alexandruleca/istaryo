@@ -5,6 +5,7 @@ import http.client
 import json
 import os
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -148,6 +149,54 @@ class DashboardTests(unittest.TestCase):
             sync_pairs.get(pair['id'])
         # A status poll can still read the public fields without the wrapping key.
         self.assertEqual(self.api('read/status')['pairs'][0]['name'], 'laptop')
+
+
+# RFC 8291's example receiver keys, as tests/test_web_push.py uses them.
+PUSH_KEYS = {'auth': 'BTBZMqHH6r4Tts7J_aSIgg',
+             'p256dh': 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4'}
+
+
+class PushAndUpdateTests(unittest.TestCase):
+    """The phone's push subscription and update channel (ADRs 0512, 0515)."""
+    setUp = DashboardTests.setUp
+    request = DashboardTests.request
+    api = DashboardTests.api
+
+    def test_a_changed_subscription_asks_the_pairs_for_an_exchange_and_names_its_host(self):
+        ntfy = {'endpoint': 'https://ntfy.example.org/upAbc?up=1', 'keys': PUSH_KEYS}
+        app._push.clear()
+        self.addCleanup(app._push.clear)
+        self.addCleanup(sync_pairs.set_push_subscription, None)
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            # At startup every exchange offers it anyway.
+            app.set_push(json.dumps(ntfy))
+            app.set_push(json.dumps(ntfy))
+            exchange.assert_not_called()
+            self.assertEqual(sync_pairs._local_push[1], ntfy)
+            self.assertEqual(self.api('read/status')['push'], 'ntfy.example.org')
+            app.set_push(None)
+            exchange.assert_called_once_with()
+        self.assertIsNone(sync_pairs._local_push)
+        self.assertIsNone(self.api('read/status')['push'])
+
+    def test_the_phone_subscribes_without_the_senders_http_client(self):
+        """The app bundles no httpx, and only a sender needs it."""
+        code = ('import json, sys; sys.modules["httpx"] = None; from imprint import sync_pairs; '
+                'sync_pairs.set_push_subscription(json.loads(sys.argv[1])); print(sync_pairs._local_push[1]["endpoint"])')
+        subscription = json.dumps({'endpoint': 'https://push.quentistaryo.com/v1/sealed', 'keys': PUSH_KEYS})
+        result = subprocess.run([sys.executable, '-P', '-c', code, subscription], capture_output=True, text=True,
+                                encoding='utf-8', timeout=60, cwd=APP.parents[4],
+                                env={**os.environ, 'PYTHONPATH': str(APP.parents[4]), 'IMPRINT_DATA_DIR': str(self.root)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'https://push.quentistaryo.com/v1/sealed')
+
+    def test_the_update_channel_is_the_phones_own_setting(self):
+        self.assertEqual(self.api('read/status')['channel'], 'stable')
+        self.assertIsNone(self.api('change/update-channel', channel='dev'))
+        self.assertEqual(app.update_channel(), 'dev')
+        self.assertEqual(self.api('read/status')['channel'], 'dev')
+        self.assertEqual(self.request('/api/satellite/change/update-channel', {'channel': 'nightly'})[0], 400)
+        self.assertEqual(app.update_channel(), 'dev')
 
 
 class WorkerTests(unittest.TestCase):

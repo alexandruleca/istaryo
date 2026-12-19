@@ -154,6 +154,7 @@ class WorkflowTests(unittest.TestCase):
         job = self.build['android']
         self.assertEqual(job['uses'], './.github/workflows/android-apk.yml')
         self.assertEqual(job['needs'], 'branch-policy')
+        signing = {'ANDROID_KEYSTORE_B64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD'}
         for inputs, publishing in (({'version': 'v1.2.3', 'prerelease': False, 'publish': True}, True),
                                    ({'version': 'v1.2.3-dev.1', 'prerelease': True, 'publish': True}, True),
                                    ({'version': 'v1.2.3', 'publish': False}, False),
@@ -161,10 +162,11 @@ class WorkflowTests(unittest.TestCase):
             context = {'inputs': inputs, 'secrets': {name: 'secret' for name in job['secrets']}}
             with self.subTest(inputs=inputs):
                 self.assertIs(resolve(job['with']['release-signing'], context), publishing)
-                for value in job['secrets'].values():
-                    self.assertEqual(resolve(value, context), 'secret' if publishing else '')
-        self.assertEqual(set(job['secrets']), {'ANDROID_KEYSTORE_B64', 'ANDROID_KEYSTORE_PASSWORD',
-                                               'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD'})
+                for name in signing:
+                    self.assertEqual(resolve(job['secrets'][name], context), 'secret' if publishing else '')
+                # FCM's client values are no signing secret: every build may carry them (ADR 0519).
+                self.assertEqual(resolve(job['secrets']['ANDROID_FIREBASE_CONFIG'], context), 'secret')
+        self.assertEqual(set(job['secrets']), signing | {'ANDROID_FIREBASE_CONFIG'})
 
     def test_a_manual_build_only_run_has_a_version_the_apk_can_take(self):
         default = _triggers(_workflow('build-release.yml'))['workflow_dispatch']['inputs']['version']['default']
@@ -190,8 +192,11 @@ class WorkflowTests(unittest.TestCase):
         triggers = _triggers(self.android)
         self.assertNotIn('release-signing', triggers['workflow_dispatch']['inputs'])
         steps = self.android['jobs']['apk']['steps']
-        readers = [step for step in steps if 'secrets.' in str(step)]
+        readers = [step for step in steps if re.search(r'secrets\.ANDROID_KEY', str(step))]
         self.assertEqual([step.get('name') for step in readers], ['Release key'])
+        others = {name for step in steps for name in re.findall(r'secrets\.(\w+)', str(step))}
+        self.assertEqual(others - {'ANDROID_KEYSTORE_B64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS',
+                                   'ANDROID_KEY_PASSWORD'}, {'ANDROID_FIREBASE_CONFIG'})
         manual = {'inputs': {'version': 'v0.0.0-dev.1'}, 'steps': {}}
         called = {'inputs': {'version': 'v0.0.0-dev.1', 'release-signing': False}, 'steps': {}}
         for context in (manual, called):
@@ -227,6 +232,16 @@ class WorkflowTests(unittest.TestCase):
         checkout = self.android['jobs']['apk']['steps'][0]
         self.assertTrue(checkout['uses'].startswith('actions/checkout@'))
         self.assertIs(checkout['with']['persist-credentials'], False)
+
+    def test_the_firebase_config_reaches_only_the_build_container_and_is_removed(self):
+        steps = self.android['jobs']['apk']['steps']
+        build = next(step for step in steps if 'secrets.ANDROID_FIREBASE_CONFIG' in str(step))
+        self.assertEqual(build['name'], "Run the app's unit tests and build the unsigned APK")
+        self.assertNotIn('if', build)
+        self.assertIn('rm -rf "$FIREBASE"', build['run'].split('trap', 1)[1].splitlines()[0])
+        self.assertIn('umask 077', build['run'])
+        script = (ROOT / 'scripts/android-build-apk.sh').read_text(encoding='utf-8')
+        self.assertIn('${FIREBASE_CONFIG:+-PistaryoFirebaseConfig="$FIREBASE_CONFIG"}', script)
 
     def test_the_signing_container_has_no_network(self):
         steps = self.android['jobs']['apk']['steps']

@@ -1,9 +1,12 @@
 package com.istaryo.satellite
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
+import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
 import android.view.Gravity
@@ -20,6 +23,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import com.chaquo.python.PyObject
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -39,9 +43,14 @@ class MainActivity : ComponentActivity() {
         if (scan.originalIntent?.getBooleanExtra("MISSING_CAMERA_PERMISSION", false) == true)
             notice("Allow camera access to scan or enter the code by hand.")
     }
+    // From a notification: the page to open after unlock (ADR 0512), and an update to offer.
+    private var target: String? = null
+    private var offerUpdate = false
+    private val notifications = registerForActivityResult(RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        take(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         frame = FrameLayout(this)
         frame.setOnApplyWindowInsetsListener { view, insets ->
@@ -56,6 +65,25 @@ class MainActivity : ComponentActivity() {
         }
         frame.addView(unlock, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         setContentView(frame)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        take(intent)
+    }
+
+    /** An open dashboard follows the link at once; a locked one after unlock. */
+    private fun take(intent: Intent) {
+        PushNotice.validTarget(intent.getStringExtra(OPEN))?.let { open ->
+            val view = web
+            if (view != null) view.evaluateJavascript("location.hash = ${JSONObject.quote("open=$open")}", null)
+            else target = open
+        }
+        if (intent.getBooleanExtra(UPDATE, false)) {
+            if (web != null) Updates.offer(this) else offerUpdate = true
+        }
+        intent.removeExtra(OPEN)
+        intent.removeExtra(UPDATE)
     }
 
     override fun onStart() {
@@ -116,7 +144,9 @@ class MainActivity : ComponentActivity() {
                         Satellite.executor.execute { server.callAttr("close") }
                     } else {
                         dashboard = server
-                        showDashboard(url)
+                        showDashboard(url + (target?.let { "&open=$it" } ?: ""))
+                        target = null
+                        unlocked()
                         if (code != null) Satellite.executor.execute {
                             try {
                                 server["pairing"]!!.callAttr("start", code)
@@ -166,6 +196,8 @@ class MainActivity : ComponentActivity() {
                             .setOrientationLocked(false).setBeepEnabled(false).setPrompt("Scan the code on your laptop"))
                     } else if (message == "agent" && value != null) {
                         confirmAction(view, value, result)
+                    } else if (message == "update") {
+                        update(value, result)
                     } else result.cancel()
                     return true
                 }
@@ -193,5 +225,29 @@ class MainActivity : ComponentActivity() {
         }, { result.cancel() })
     }
 
+    /** Push and updates start with the first unlock: there is nothing to sync before pairing. */
+    private fun unlocked() {
+        Push.schedule(this)
+        Updates.schedule(this)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (offerUpdate) Updates.offer(this)
+        offerUpdate = false
+    }
+
+    private fun update(action: String?, result: JsPromptResult) {
+        when (action) {
+            "check" -> Updates.checkNow(this)
+            "install" -> Updates.offer(this)
+        }
+        result.confirm(Updates.status(this))
+    }
+
     private fun notice(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
+    companion object {
+        const val OPEN = "open"
+        const val UPDATE = "update"
+    }
 }

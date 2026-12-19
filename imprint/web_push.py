@@ -15,7 +15,6 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import httpx
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -149,6 +148,8 @@ def send(endpoint: str, keys: dict, payload: dict, urgency: str = 'normal') -> i
     """Send once without redirects. Return the status so callers can retire a 410."""
     if urgency not in ('very-low', 'low', 'normal', 'high'):
         raise ValueError('Invalid Web Push urgency')
+    # Imported here: the Android app subscribes through this module and bundles no httpx.
+    import httpx
     origin = _origin(endpoint)
     body = encrypt(keys, _json(payload))
     headers = {'Authorization': _authorization(origin), 'Content-Encoding': 'aes128gcm',

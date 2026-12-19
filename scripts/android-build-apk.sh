@@ -6,6 +6,9 @@
 #
 #   VERSION_NAME=0.81.0-dev.3 VERSION_CODE=8100003 bash scripts/android-build-apk.sh
 #
+# FIREBASE_CONFIG, when set, names a google-services.json whose client values
+# turn FCM on (ADR 0519); without it the APK receives push through UnifiedPush.
+#
 # Leaves android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk.
 set -euo pipefail
 : "${VERSION_NAME:?VERSION_NAME is required}" "${VERSION_CODE:?VERSION_CODE is required}"
@@ -32,4 +35,5 @@ echo "sdk.dir=$ANDROID_HOME" > local.properties
   -PistaryoVersionName="$VERSION_NAME" \
   -PistaryoVersionCode="$VERSION_CODE" \
   -PistaryoUnsignedRelease=true \
+  ${FIREBASE_CONFIG:+-PistaryoFirebaseConfig="$FIREBASE_CONFIG"} \
   testArm64DebugUnitTest assembleArm64Release

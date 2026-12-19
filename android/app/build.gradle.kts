@@ -1,4 +1,5 @@
 import com.github.gradle.node.npm.task.NpmTask
+import java.util.Properties
 
 // The Android app: a Kotlin shell around Istaryo's own Python sync core,
 // embedded with Chaquopy (decision 2 of Feature T-qyb18, settled by the
@@ -63,7 +64,14 @@ dependencies {
     implementation("androidx.activity:activity:1.9.0")
     implementation("androidx.work:work-runtime:2.9.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // Push (ADR 0512): FCM when the build has a Firebase config, UnifiedPush otherwise.
+    implementation("com.google.firebase:firebase-messaging:25.0.1")
+    implementation("org.unifiedpush.android:connector:3.3.6")
+    // Google Play services bring Fragment 1.1, older than the Activity Result API the scanner needs.
+    implementation("androidx.fragment:fragment:1.8.9")
     testImplementation("junit:junit:4.13.2")
+    // android.jar's org.json is a stub on the JVM; push notices and release lists are JSON.
+    testImplementation("org.json:json:20240303")
 }
 
 // Include Python and the built-in skills, never the dashboard's Node modules.
@@ -87,6 +95,51 @@ if ((releaseVersionName == null) != (releaseVersionCode == null)) {
     throw GradleException("Pass istaryoVersionName and istaryoVersionCode together")
 }
 
+// FCM's client values for com.istaryo.satellite, read at build time from a git-ignored
+// google-services.json (ADR 0519): -PistaryoFirebaseConfig=FILE, as the release job
+// passes it, or istaryo.firebaseConfig=FILE in local.properties. Without one the app
+// builds with FCM off and receives push through UnifiedPush, or polls.
+val localProperties = Properties().apply {
+    rootDir.resolve("local.properties").takeIf { it.isFile }?.reader(Charsets.UTF_8)?.use { load(it) }
+}
+val firebaseConfig = ((findProperty("istaryoFirebaseConfig") as String?)
+    ?: localProperties.getProperty("istaryo.firebaseConfig"))?.takeIf { it.isNotBlank() }?.let { file(it) }
+
+@Suppress("UNCHECKED_CAST")
+fun firebaseClient(config: File): Map<String, String> {
+    if (!config.isFile) throw GradleException("istaryoFirebaseConfig names no file")
+    // The messages never quote a value from the file.
+    val json = groovy.json.JsonSlurper().parse(config, "UTF-8") as Map<String, Any?>
+    val project = json["project_info"] as? Map<String, Any?> ?: throw GradleException("The Firebase config has no project_info")
+    val client = (json["client"] as? List<Map<String, Any?>>).orEmpty().firstOrNull {
+        val info = it["client_info"] as? Map<String, Any?>
+        (info?.get("android_client_info") as? Map<String, Any?>)?.get("package_name") == "com.istaryo.satellite"
+    } ?: throw GradleException("The Firebase config has no Android app com.istaryo.satellite")
+    val values = mapOf(
+        "FIREBASE_APP_ID" to (client["client_info"] as Map<String, Any?>)["mobilesdk_app_id"],
+        "FIREBASE_API_KEY" to ((client["api_key"] as? List<Map<String, Any?>>)?.firstOrNull())?.get("current_key"),
+        "FIREBASE_PROJECT_ID" to project["project_id"],
+        "FIREBASE_SENDER_ID" to project["project_number"],
+    )
+    return values.mapValues { (name, value) ->
+        (value as? String)?.takeIf { Regex("[A-Za-z0-9:._-]{1,200}").matches(it) }
+            ?: throw GradleException("The Firebase config has no usable $name")
+    }
+}
+val firebase = firebaseConfig?.let(::firebaseClient).orEmpty()
+
+// The push gateway goes with the Firebase project whose tokens it forwards. A build
+// with its own project names its own gateway; a debug build may name a local one.
+val pushGateway = (findProperty("istaryoPushGateway") as String?) ?: "https://push.quentistaryo.com"
+// Updates come from the public repository's releases. Only a debug build may read
+// them from elsewhere, such as a local stand-in for the update checks (android/README.md).
+val releasesApi = "https://api.github.com/repos/alexandruleca/istaryo"
+val debugReleasesApi = (findProperty("istaryoDebugReleasesApi") as String?) ?: releasesApi
+fun quoted(value: String): String {
+    require(Regex("[A-Za-z0-9:/._-]*").matches(value)) { "Build value with unexpected characters" }
+    return "\"$value\""
+}
+
 android {
     namespace = "com.istaryo.satellite"
     compileSdk = 36
@@ -97,7 +150,13 @@ android {
         targetSdk = 36
         versionCode = releaseVersionCode ?: 1
         versionName = releaseVersionName ?: "0.0.0-local"
+        for (name in listOf("FIREBASE_APP_ID", "FIREBASE_API_KEY", "FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID")) {
+            buildConfigField("String", name, quoted(firebase[name] ?: ""))
+        }
+        buildConfigField("String", "PUSH_GATEWAY", quoted(pushGateway))
     }
+
+    buildFeatures { buildConfig = true }
 
     // One APK per ABI: x86_64 runs on the emulator, arm64-v8a is the target.
     flavorDimensions += "abi"
@@ -113,7 +172,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "RELEASES_API", quoted(debugReleasesApi))
+        }
         release {
+            buildConfigField("String", "RELEASES_API", quoted(releasesApi))
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // The release job builds it unsigned and signs it with apksigner outside

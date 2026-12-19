@@ -25,6 +25,10 @@ on:
         required: false
       ANDROID_KEY_PASSWORD:
         required: false
+      # Not a signing secret: Firebase's client values (google-services.json),
+      # which every APK built with them carries (ADR 0519).
+      ANDROID_FIREBASE_CONFIG:
+        required: false
   workflow_dispatch:
     inputs:
       version:
@@ -77,15 +81,27 @@ jobs:
       - name: Run the app's unit tests and build the unsigned APK
         # The runner drives the host's Docker, where its workspace path does not
         # exist, so the tree is copied in and the APK out (ADR 0112). Gradle,
-        # its plugins and Chaquopy download what they need; no secret is here.
+        # its plugins and Chaquopy download what they need; no signing secret is
+        # here. The Firebase config, when set, turns FCM on (ADR 0519).
         env:
           VERSION_NAME: ${{ steps.version.outputs.name }}
           VERSION_CODE: ${{ steps.version.outputs.code }}
+          ANDROID_FIREBASE_CONFIG: ${{ secrets.ANDROID_FIREBASE_CONFIG }}
         run: |
           set -euo pipefail
-          cid=$(docker create -u root -w /work -e VERSION_NAME -e VERSION_CODE "$ANDROID_IMAGE" bash scripts/android-build-apk.sh)
-          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          FIREBASE="$RUNNER_TEMP/firebase"
+          trap 'rm -rf "$FIREBASE"; [ -z "${cid:-}" ] || docker rm -f "$cid" >/dev/null' EXIT
+          FIREBASE_CONFIG=
+          if [ -n "$ANDROID_FIREBASE_CONFIG" ]; then
+            (umask 077 && mkdir -p "$FIREBASE" && printf '%s' "$ANDROID_FIREBASE_CONFIG" > "$FIREBASE/google-services.json")
+            FIREBASE_CONFIG=/tmp/google-services.json
+          else
+            echo '::notice::ANDROID_FIREBASE_CONFIG is not set, so this APK has no FCM: phones get push through UnifiedPush or poll.'
+          fi
+          export FIREBASE_CONFIG
+          cid=$(docker create -u root -w /work -e VERSION_NAME -e VERSION_CODE -e FIREBASE_CONFIG "$ANDROID_IMAGE" bash scripts/android-build-apk.sh)
           docker cp . "$cid:/work"
+          [ -z "$FIREBASE_CONFIG" ] || docker cp "$FIREBASE/google-services.json" "$cid:$FIREBASE_CONFIG"
           docker start -a "$cid"
           mkdir -p build/android
           docker cp "$cid:/work/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk" build/android/unsigned.apk
