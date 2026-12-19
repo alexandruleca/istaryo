@@ -590,7 +590,7 @@ test("a linked device's hosted Cursor Conversation opens the peer trail, not thi
       { kind: 'reply', id: 'r3', n: 3, v: 5, at: now - 5, text: 'Still writing. Done.' },
     ], start: Number(after), next: 5, size: 5, more_before: false, messages: [], transcript: true } });
   });
-  // Any window polls for a start request from `istaryo rc start` (ADR 0513): not this session's panel.
+  // Any window polls for a start request from `istaryo rc start` (ADR 0514): not this session's panel.
   await page.route(/\/api\/agents\/hosted\/(?!request\b)/, route => {
     localHosted.push(route.request().url());
     return route.fulfill({ status: 404, json: { error: 'No such hosted session on this device' } });
@@ -671,7 +671,7 @@ test("paired Live shows hosted prompt details before the host grants permission 
   ]);
 });
 
-test("a linked device's hosted session takes a prompt and Stop cancels its turn; a terminal one takes a message; each says which (ADR 0513)", async ({ page }) => {
+test("a linked device's hosted session takes a prompt and Stop cancels its turn; a terminal one takes a message; each says which (ADR 0514)", async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   const forge = agent({
     id: 'h9', name: 'forge', client: 'cursor-hosted', hosted: true, title: 'Land the retry', tokens: null,
@@ -1070,7 +1070,7 @@ test('a Cursor CLI call on the card is denied here or sent to its terminal, neve
   expect(answered[1]).toEqual({ id: 'dddd000011112222', body: { decision: 'terminal' } });
 });
 
-// A Codex approval request about to be asked in its terminal: Allow or Deny here, nothing else (ADR 0516).
+// A Codex approval request about to be asked in its terminal: Allow or Deny here, nothing else (ADR 0517).
 const codexRequest = { id: 'eeee000011112222', tool: 'Bash', kind: 'permission', description: 'Allow `touch notes.txt` outside the read-only sandbox?',
   preview: 'touch notes.txt', questions: [], suggestions: [], created_at: now - 2, expires_at: now + 13, client: 'codex' };
 

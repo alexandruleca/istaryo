@@ -1,5 +1,5 @@
 """One device of tests/test_remote_forwarding.py, in a process of its own
-(ADR 0518): its live links as the dashboard server runs them and, on the
+(ADR 0519): its live links as the dashboard server runs them and, on the
 first device, the remote host its controller joins.
 
 Arguments: the repository, ``first`` or ``second``, the relay, the other
@@ -12,7 +12,7 @@ Dispatched run with its Task and a running process, whose permission prompts
 go through the real hook (``permission_prompts.wait``), its messages through
 ``agent_messages`` and Stop through the Dispatcher. Beside it, a hosted
 Cursor session whose agent stands in for Cursor's ACP connection, as
-tests/test_remote_host.py has it, for prompts and cancels (ADR 0513), a
+tests/test_remote_host.py has it, for prompts and cancels (ADR 0514), a
 session with the switch off and one in the private workspace. Live's report is the one
 thing stood in for, as tests/test_remote_host.py does.
 """

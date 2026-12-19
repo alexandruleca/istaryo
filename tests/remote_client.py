@@ -1,5 +1,5 @@
 """A controller for tests, doing what the controller page does in a browser
-(ADRs 0511, 0512): it scans a pairing QR's URL, joins the device on the
+(ADRs 0512, 0513): it scans a pairing QR's URL, joins the device on the
 relay's ``/_remote``, sends its hello, derives the join's keys and code, and
 then speaks sealed requests. ``SoftwarePasskey`` stands in for the phone's
 passkey: it registers and signs as WebAuthn does, with a key of its own."""

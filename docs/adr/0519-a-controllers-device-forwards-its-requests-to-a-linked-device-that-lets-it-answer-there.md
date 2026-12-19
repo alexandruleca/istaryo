@@ -1,21 +1,21 @@
 ---
-title: ADR 0518 — A controller's device forwards its requests to a linked device that lets it answer there
+title: ADR 0519 — A controller's device forwards its requests to a linked device that lets it answer there
 description: A browser controller reaches the switched-on sessions of the devices its own device keeps a live link with; its device checks the controller and forwards each request as the live link's `forward` op, the other device checks its ADR 0252 grant, the session's switch and the workspace against its current pair records, acts in the name of "<controller> (remote control) via <device>", and the controller page lists those devices by name, offline ones too.
 ---
 
 - Status: Proposed
 - Date: 2026-12-19
-- Related: [ADR 0511](0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) (this record builds its "Sessions on the person's other devices"), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (the grant), [ADR 0510](0510-remote-control-is-a-switch-on-each-agent-session.md) (the switch), [ADR 0512](0512-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md) (the controller's channel), [ADR 0513](0513-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md) (prompts and cancels), [ADR 0517](0517-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md) (the controller page), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Task T-x8ysj
+- Related: [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) (this record builds its "Sessions on the person's other devices"), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (the grant), [ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md) (the switch), [ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md) (the controller's channel), [ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md) (prompts and cancels), [ADR 0518](0518-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md) (the controller page), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Task T-x8ysj
 
 ## Context
 
-A controller pairs with one device, for example Northrend ([ADR 0511](0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+A controller pairs with one device, for example Northrend ([ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 The person's other devices, bedrock and the Mac, run agents too, and the controller should reach their switched-on sessions without pairing with each of them.
-ADR 0511 settled the principle: the controller's device forwards the request over the live link, the other device acts only under ADR 0252's grant to the forwarding device and for sessions switched on there, and the action names both.
+ADR 0512 settled the principle: the controller's device forwards the request over the live link, the other device acts only under ADR 0252's grant to the forwarding device and for sessions switched on there, and the action names both.
 It left open what travels, who checks what, and how the controller learns which devices there are.
 
 Three facts of the existing code shaped the answer:
-- The Live report a device shares over the live link strips each session's remote-control switch, which belongs to its host alone ([`live_link.shared`](../../imprint/live_link.py), [ADR 0510](0510-remote-control-is-a-switch-on-each-agent-session.md)), so the forwarding device cannot tell from it which sessions a controller may see.
+- The Live report a device shares over the live link strips each session's remote-control switch, which belongs to its host alone ([`live_link.shared`](../../imprint/live_link.py), [ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md)), so the forwarding device cannot tell from it which sessions a controller may see.
 - A controller's record, its permissions and its passkey live on the device it paired with and are never synced ([`remote_controllers.py`](../../imprint/remote_controllers.py)).
 - The ADR 0252 grant is per pair, that is per workspace, and the controller's scope names the workspaces of its own device; a pair maps one of them to a workspace of the other device, whose name may differ.
 
@@ -23,7 +23,7 @@ Three facts of the existing code shaped the answer:
 
 **One op on the live link.** The controller names a linked device in its request's `device`.
 Its device forwards the request as the live link's `forward` op: `{controller: {id, name}, workspaces, op, body}`, where `workspaces` is the controller's scope as that device names it and `op` and `body` are the controller's own.
-Every op the remote host serves to a controller but `watch` rides it the same way: `live`, `trail`, and every agent action, `answer`, `message`, `stop`, `prompt` and `cancel` ([ADR 0513](0513-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)), and any the remote host's table adds later.
+Every op the remote host serves to a controller but `watch` rides it the same way: `live`, `trail`, and every agent action, `answer`, `message`, `stop`, `prompt` and `cancel` ([ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)), and any the remote host's table adds later.
 The other device serves only its own sessions: a forwarded request is never forwarded again.
 Each controller join handles up to two forwarded requests independently of its four local requests so a stalled linked device cannot take all the slots for local sessions.
 
@@ -49,7 +49,7 @@ These were weighed while building it (Task T-x8ysj):
 
 - **The other device verifies the passkey itself.** The passkey's public key lives only on the device the controller paired with, and the page signs for that device. The grant already trusts the forwarding device to approve on its own, so a second check there would add a synced secret and no protection.
 - **The other device runs its paired device's own handlers for `answer`, `message` and `stop`, flagged as forwarded.** It would spread the controller's checks and naming through the link's handlers, and their report path strips the switch. A separate `forward` handler calls the same `live_link.act` instead.
-- **The forwarding device filters the linked devices' shared reports it already watches.** Those reports carry no switch, by ADR 0510's rule that it stays with its host; the device that runs the session filters instead.
+- **The forwarding device filters the linked devices' shared reports it already watches.** Those reports carry no switch, by ADR 0511's rule that it stays with its host; the device that runs the session filters instead.
 - **Trust the advertised grant.** The forwarding device uses it only to decide what to show and what to ask; the other device reads its own records for every request, so a grant withdrawn before the other side hears of it already counts.
 - **List only the devices that grant the controller's device.** A device that does not shows as not open to this controller, with the switch to turn on there, so the person knows why its sessions are missing.
 

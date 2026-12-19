@@ -1,7 +1,7 @@
-"""A controller's requests for sessions on the person's other devices (ADR 0518).
+"""A controller's requests for sessions on the person's other devices (ADR 0519).
 
-A controller pairs with one device (ADR 0511). Through it, it reaches the
-switched-on sessions (ADR 0510) of each device that device keeps a live link
+A controller pairs with one device (ADR 0512). Through it, it reaches the
+switched-on sessions (ADR 0511) of each device that device keeps a live link
 with (ADR 0251), when that device lets it answer its agents (ADR 0252) in
 the workspace. The controller names the other device in its request's
 ``device``; its own device checks the controller as for its own sessions

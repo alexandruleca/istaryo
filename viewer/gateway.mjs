@@ -13,8 +13,8 @@ function refuse(status) {
   return new Response(null, {status, headers: baseHeaders});
 }
 
-// The controller page (ADR 0511) has one origin of its own on the viewer's
-// suffix, remote.<suffix>, so its key and passkey stay bound to it (ADR 0517).
+// The controller page (ADR 0512) has one origin of its own on the viewer's
+// suffix, remote.<suffix>, so its key and passkey stay bound to it (ADR 0518).
 const MAX_RELAYS = 4;
 
 function remoteRole(host, suffix) {
@@ -89,7 +89,7 @@ function security({role, params, relays, release, key, file}) {
       headers['X-Frame-Options'] = 'DENY';
       headers['Cross-Origin-Opener-Policy'] = 'same-origin';
       // Scripts, styles and images of this release only, and no connection
-      // but the named relays' /_remote (ADR 0517).
+      // but the named relays' /_remote (ADR 0518).
       headers['Content-Security-Policy'] = common + "frame-ancestors 'none'; script-src " + pinned +
         '; style-src ' + pinned + '; img-src ' + pinned + '; manifest-src ' + pinned + '; worker-src ' + role.origin +
         '/remote-sw.js; connect-src ' + (relays.length ? relays.map(relay => relay + '/_remote/').join(' ') : "'none'") + ';';

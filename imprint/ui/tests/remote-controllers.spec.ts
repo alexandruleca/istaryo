@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { RemoteController as Controller } from '../src/lib/remote-api';
 import { base } from './ui-fixtures';
 
-// Devices → Controllers (ADR 0511): the browsers paired with this device by
+// Devices → Controllers (ADR 0512): the browsers paired with this device by
 // QR, their permissions and workspaces, and the pairing of a new one.
 
 const SECRET = 'test-dashboard-secret';

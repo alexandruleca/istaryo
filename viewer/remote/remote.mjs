@@ -1,8 +1,8 @@
-// The controller page (ADR 0511): pairs this browser with a device by the
+// The controller page (ADR 0512): pairs this browser with a device by the
 // QR's fragment, then lists the device's sessions whose remote-control
 // switch is on and lets the person read, write to, answer and stop them,
-// on that device and on the devices linked with it (ADR 0518).
-// Everything goes sealed through the relay's /_remote (ADR 0512); the
+// on that device and on the devices linked with it (ADR 0519).
+// Everything goes sealed through the relay's /_remote (ADR 0513); the
 // device checks every request, and this page only decides what it offers.
 import {Ended, Join, newKeys, readPairing, registerPasskey, signApproval} from './remote-channel.mjs';
 import * as store from './remote-store.mjs';
@@ -126,7 +126,7 @@ function pairingView() {
       h('p', {class: 'code', 'data-testid': 'pairing-code', 'aria-label': `Code ${code.split('').join(' ')}`}, code),
       h('p', {class: 'muted'}, 'If the codes differ, cancel on your computer: someone else may have the QR code.'));
   }
-  // Paired: the passkey, on this join only (ADR 0511).
+  // Paired: the passkey, on this join only (ADR 0512).
   return h('section', {class: 'card', 'data-testid': 'pairing', 'data-stage': stage},
     h('h2', {}, `Paired with ${deviceName}`),
     h('p', {}, `This browser is “${controller.name}” there. Allow and Allow always need your passkey every time: `,
@@ -182,7 +182,7 @@ function projectGroups(entry, agents) {
     list.sort((a, b) => order[stateOf(a).key] - order[stateOf(b).key]).map(agent => sessionCard(entry, agent))));
 }
 
-// ── Devices linked with a paired one (ADR 0518) ───────────────────
+// ── Devices linked with a paired one (ADR 0519) ───────────────────
 
 const LINKED = {online: 'Online', offline: 'Not reachable', closed: 'Not open to this controller'};
 
@@ -476,7 +476,7 @@ function promptView(entry, agent, prompt, can, reasons) {
 
 async function ask(entry, op, body) {
   if (!entry?.join || entry.join.ended) throw Error(`${entry?.record.deviceName || 'The device'} is not reachable now`);
-  // A session on a linked device: the paired device forwards the request (ADR 0518).
+  // A session on a linked device: the paired device forwards the request (ADR 0519).
   const answer = await entry.join.request(op, entry.peer ? {...body, device: entry.peer} : body);
   if (!answer.ok) throw Error(answer.error || 'The device refused it');
   return answer.body;
@@ -490,7 +490,7 @@ async function answerPrompt(entry, agent, prompt, answer, said) {
   try {
     const body = {agent: agent.id, prompt: prompt.id, answer};
     if (ALLOWING.includes(answer.decision)) {
-      // Allow and Allow always: the passkey signs this prompt and this decision, every time (ADR 0511).
+      // Allow and Allow always: the passkey signs this prompt and this decision, every time (ADR 0512).
       body.passkey = await signApproval({credential: entry.record.credential, deviceHash: entry.record.device,
         prompt: prompt.id, decision: answer.decision});
     }
@@ -537,7 +537,7 @@ async function stopRun(entry, agent) {
   }
 }
 
-// ── A hosted session's turns (ADR 0513) ───────────────────────────
+// ── A hosted session's turns (ADR 0514) ───────────────────────────
 
 /** The message box's text as the person's next turn: it starts one in an idle
  * session and waits for the one that runs. It shows in the conversation once
@@ -755,7 +755,7 @@ async function forgetDevice(entry) {
 async function pair(found) {
   pairing = {stage: 'joining', relay: found.relay, device: found.device, deviceName: 'your computer'};
   render();
-  // A browser keeps its key for a device: a revoked controller pairs again with it (ADR 0511).
+  // A browser keeps its key for a device: a revoked controller pairs again with it (ADR 0512).
   const existing = await store.controllerFor(found.device);
   const keys = existing?.keys ?? await newKeys();
   let join;

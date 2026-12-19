@@ -1,4 +1,4 @@
-// The person's other devices on the controller page (ADR 0518): how each
+// The person's other devices on the controller page (ADR 0519): how each
 // linked device shows, offline ones included, and which ones show once.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';

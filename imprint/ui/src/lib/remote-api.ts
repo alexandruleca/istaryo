@@ -1,5 +1,5 @@
 /** The browsers paired with this device as controllers, and the pairing of a
- * new one (ADR 0511), as /api/remote serves them. Every write acts for the
+ * new one (ADR 0512), as /api/remote serves them. Every write acts for the
  * person, and so does reading a pairing, since it shows the code to compare:
  * each request carries the launch secret (ADR 0320). */
 

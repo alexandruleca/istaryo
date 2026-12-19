@@ -6,7 +6,7 @@ description: Task T-wwn1c of Feature T-cm4yh drove Claude Code through its ACP a
 ## Result
 
 Run on **2026-12-19** on the branch `task/wwn1c-remote-spike`, from the Feature branch `feature/cm4yh-remote-control-drive-any-agent-connected` at `fa312772`.
-**Status: spike evidence for [ADR 0513](../adr/0513-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md), not a shipped feature.**
+**Status: spike evidence for [ADR 0514](../adr/0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md), not a shipped feature.**
 Nothing in `imprint/` changed: the drivers were scratch scripts that imported `imprint.hosted.acp.Connection`, and every agent worked in a fresh `git init` folder.
 
 **Claude Code over ACP works for every question asked.**
@@ -72,7 +72,7 @@ Every adapter was started with `npx -y <package>@<exact version>`.
 - **Models and effort are config options**, not a `models` field: `session/set_config_option` with `configId` `model` (`default`, `opus`, `fable`, `sonnet`, `haiku` and full ids) and `effort` (`low` to `max`); `fast` and `ultracode` are there too.
 - **A terminal conversation continues in place.**
   The hosted turns were appended to the terminal's own transcript (`~/.claude/projects/<folder>/<id>.jsonl`, `entrypoint` `sdk-ts` beside the terminal's `sdk-cli`), under the same session id, so `claude --resume <id>` sees them too.
-  This answers ADR 0513's open question: a conversation started in a terminal can continue as a hosted session.
+  This answers ADR 0514's open question: a conversation started in a terminal can continue as a hosted session.
 - **The person's own hooks run in a hosted session.**
   A marker hook in the scratch project's `.claude/settings.json` logged `SessionStart` once per session, and `PreToolUse` and `PermissionRequest` in the same second as each `session/request_permission`, also for AskUserQuestion and ExitPlanMode.
   The person's `~/.claude/settings.json` holds Istaryo's own `PermissionRequest` hook (timeout 3,660 s) and session hooks, so a hosted session would also show its permission prompts the way a terminal session does and register as a terminal session; whether that hook would also hold the ACP request was not tested.
@@ -187,7 +187,7 @@ CODEX_PATH=<wrapper around $CODEX> NO_BROWSER=1 npx -y @agentclientprotocol/code
 
 Host Claude Code through `@agentclientprotocol/claude-agent-acp` and Codex through `@agentclientprotocol/codex-acp`, as two more entries in `imprint/hosted/clients.py`.
 
-- **One protocol.** `imprint/hosted/sessions.py` speaks ACP only. Both adapters fit it as Cursor, Grok and OpenCode do: `session/prompt`, `session/cancel`, `session/request_permission` and `session/load` for **Reopen** work as they are, so ADR 0513's remote `prompt` and `cancel` behave the same for all five clients.
+- **One protocol.** `imprint/hosted/sessions.py` speaks ACP only. Both adapters fit it as Cursor, Grok and OpenCode do: `session/prompt`, `session/cancel`, `session/request_permission` and `session/load` for **Reopen** work as they are, so ADR 0514's remote `prompt` and `cancel` behave the same for all five clients.
 - **One new capability covers both clients' questions.** Advertise `elicitation.form` and handle `elicitation/create`: Claude Code's AskUserQuestion and Codex's questions both arrive as a form with one `oneOf` field per question and a free-text companion, answered `accept` with the chosen labels, `decline` for **Skip**, and `cancel` when the turn ends. Without it Claude Code has no AskUserQuestion, and app-server's questions would need a path of their own, since they end the turn.
 - **No new runtime.** The Claude adapter needs Node 22 and `npx` anyway; the Codex adapter adds an npm package, not a runtime.
 - **Pin both, run the person's binaries.** Set `CLAUDE_CODE_EXECUTABLE` and `CODEX_PATH` to what the Dispatcher's runners find, so the person's own versions and sign-ins are used; the adapters bundle Claude Code 2.1.347 and Codex 0.178 otherwise. The adapter's README asks for Claude Code 2.1.327 or newer there.
@@ -210,5 +210,5 @@ The passkey and Web Push checks in a phone browser are recorded separately: Task
 - Codex: `thread/resume` of a terminal conversation, `item/tool/requestUserInput` in any configuration, `item/permissions/requestApproval`, and whether `accept_execpolicy_amendment` persists.
 - `codex-acp` with `session/load`, file-change permissions and a `permission-profile:<id>` mode.
 - Claude adapter features not exercised: `_meta.steering` and prompt queueing during a turn, `acceptEdits`, `auto` with `askWhenAutoModeCannotCheck`, and ACP v2.
-- How hosted Claude Code and Codex are confined (ADR 0513 leaves it to Remote control 08): both ran here with their own sandboxing only.
+- How hosted Claude Code and Codex are confined (ADR 0514 leaves it to Remote control 08): both ran here with their own sandboxing only.
 - macOS and a Windows host's WSL distribution other than this one.

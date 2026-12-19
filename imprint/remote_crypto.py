@@ -1,4 +1,4 @@
-"""The keys, codes and signatures of remote control (ADRs 0511 and 0512).
+"""The keys, codes and signatures of remote control (ADRs 0512 and 0513).
 
 A controller is a browser paired with this device. The relay joins them on
 ``/_remote`` by an id it derives from a hash of the controller's public key,

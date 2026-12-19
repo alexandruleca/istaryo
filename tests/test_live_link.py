@@ -625,7 +625,7 @@ class LinkTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await a.request('live'))['agents'][0]['id'], 'b1')
 
     async def test_a_device_without_prompt_and_cancel_refuses_them_as_ops_it_does_not_know(self):
-        """An earlier release has neither (ADR 0513): the refusal any unknown op
+        """An earlier release has neither (ADR 0514): the refusal any unknown op
         gets, and the link stays."""
         with patch.dict(live_link.HANDLERS):
             del live_link.HANDLERS['prompt'], live_link.HANDLERS['cancel']
@@ -846,7 +846,7 @@ class CallTests(unittest.TestCase):
 
 class ActionApiTests(unittest.TestCase):
     def test_a_device_of_an_earlier_release_refusing_prompt_or_cancel_is_said_to_need_an_update(self):
-        """The dashboard's words for the unknown-op refusal (ADR 0513); any
+        """The dashboard's words for the unknown-op refusal (ADR 0514); any
         other refusal passes as that device gave it."""
         from fastapi.testclient import TestClient
         from imprint import dashboard_auth
@@ -1160,7 +1160,7 @@ async def main():
         return
     if mode == 'serve_turns':
         # A hosted session that has opened and is idle, its agent a stand-in that
-        # runs a turn until it is cancelled, as cursor-agent acp does (ADR 0513).
+        # runs a turn until it is cancelled, as cursor-agent acp does (ADR 0514).
         import concurrent.futures, threading
         from imprint.hosted import clients, sessions
 
@@ -1432,7 +1432,7 @@ class TwoDeviceTests(unittest.TestCase):
                          ['You chose Allow once from device-b', 'You answered: Green from device-b'])
 
     def test_a_granted_device_prompts_a_hosted_session_and_cancels_its_turn(self):
-        """ADR 0513 over a local relay, through the viewer's dashboard API: a
+        """ADR 0514 over a local relay, through the viewer's dashboard API: a
         prompt is the person's next turn, starting one in an idle session and
         waiting for the one that runs; cancel stops the turn as Stop and send
         now does, answering its waiting request cancelled. Both need the
@@ -1535,7 +1535,7 @@ class TwoDeviceTests(unittest.TestCase):
         self.assertIn('not shared', request('message', {'text': 'hello'}, target='nobody')['error'])
         self.assertIn('no longer pending', request('answer', {'prompt': 'some-other-prompt', 'answer': {}})['error'])
         self.assertIn('does not belong', request('stop', {'run': 'some-other-run'})['error'])
-        # A session started in a terminal takes neither (ADR 0513): the message box writes to it.
+        # A session started in a terminal takes neither (ADR 0514): the message box writes to it.
         self.assertIn('send it a message', request('prompt', {'text': 'Go on'})['error'])
         self.assertIn('stop it there', request('cancel')['error'])
         with self._as(A):

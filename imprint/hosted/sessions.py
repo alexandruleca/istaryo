@@ -368,7 +368,7 @@ class Session:
 
     def cancel(self, *, remote_device: str | None = None) -> bool:
         """Stop the running turn, as Stop and send now does; False when none
-        runs. One stopped from elsewhere says from where (ADR 0513), once
+        runs. One stopped from elsewhere says from where (ADR 0514), once
         however often it is asked before the turn ends. Asked again while the
         agent is still stopping, it answers what the agent asked since as
         cancelled, without telling the agent or noting it again."""
@@ -973,7 +973,7 @@ def continuable(session: dict) -> bool:
 
 def carry_on(agent_session: str, text: str, *, remote_control: bool = False) -> dict:
     """Continue an ended terminal Claude Code conversation as a hosted
-    session (ADR 0513): a new process ``session/load``s it in the folder it
+    session (ADR 0514): a new process ``session/load``s it in the folder it
     ran in, which Claude Code finds it by, and ``text`` goes on from it as
     the person's next message. Full at the cap; LookupError or ValueError
     with why it cannot."""

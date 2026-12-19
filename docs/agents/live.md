@@ -27,7 +27,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   - what it is doing and for how long: Editing *file*, Building, Testing, Running *command*, Reading code, Searching the web, Searching or Saving to Istaryo, Updating the Board, Delegating or Thinking, else Waiting for you (15 minutes after its turn ends), then Idle;
   - the Task it holds, as Working on, Reviewing or Taking over, with its last checkpoint's next step;
   - its context in use (with a bar where the client reports its window, as Codex does), its tokens in one line (all input with its cached share, and output; the split and thinking in the tooltip), and its last three actions.
-- Each local session has its own **Remote control** switch on its card and in its conversation panel when available ([ADR 0510](../adr/0510-remote-control-is-a-switch-on-each-agent-session.md)).
+- Each local session has its own **Remote control** switch on its card and in its conversation panel when available ([ADR 0511](../adr/0511-remote-control-is-a-switch-on-each-agent-session.md)).
   When it is on, the line below the switch says who turned it on (you, the agent or a setting) and how long ago.
   If Istaryo does not know the session's folder, you can see the switch but cannot change it here.
   The switch lasts until the session ends and never appears for a paired device's agents.
@@ -58,7 +58,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
 - A Cursor CLI session started in a terminal shows a shell or MCP call Cursor is about to ask about on its card, in its conversation panel and in **Needs you**, for 10 seconds before Cursor's own prompt appears in the terminal ([ADR 0277](../adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md)): **Deny** refuses it, with an optional reason the agent sees, and **Ask in the terminal now** brings Cursor's prompt up at once.
   Allow is given only in the terminal, since Cursor's hooks cannot approve a call; after the 10 seconds the call leaves the dashboard and Cursor asks there as always.
   Calls Cursor runs by itself (allowlisted, sandboxed, Run Everything, Auto-review), print-mode runs and Dispatched sessions are not held.
-- A Codex session started in a terminal shows a request Codex is about to ask you to approve (a command outside its sandbox, a patch, an MCP tool) on its card, in its conversation panel and in **Needs you**, for 15 seconds before Codex's own prompt appears in the terminal ([ADR 0516](../adr/0516-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
+- A Codex session started in a terminal shows a request Codex is about to ask you to approve (a command outside its sandbox, a patch, an MCP tool) on its card, in its conversation panel and in **Needs you**, for 15 seconds before Codex's own prompt appears in the terminal ([ADR 0517](../adr/0517-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
   **Allow** lets it run, and **Deny** refuses it, with an optional reason the agent sees; a paired device you let answer your agents has the same two.
   Allow always is given only in the terminal, since Codex's hook cannot add to its rules; after the 15 seconds the request leaves the dashboard and Codex asks there as always.
   The terminal cannot answer during those seconds, but **Esc** there ends the turn and the request leaves the dashboard.
@@ -88,7 +88,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   - **Conversation** opens an agent's trail from its own device.
     **Message**, **Stop** and prompt answers in cards, List rows and the conversation are available when that device has granted this device access for the agent's workspace.
     The disabled controls give the reason.
-    The message box sends a session that device hosts a prompt, its next turn, and a session started in a terminal a message; it says under the box how the text will arrive and in the toast which it sent ([ADR 0513](../adr/0513-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+    The message box sends a session that device hosts a prompt, its next turn, and a session started in a terminal a message; it says under the box how the text will arrive and in the toast which it sent ([ADR 0514](../adr/0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
     **Stop** on a hosted session asks, then stops its running turn and answers the requests it waits on as cancelled; the session stays open, and it is off while no turn runs.
     The **⋯** menu has **Open Task** because the Board syncs.
     History, the floating button and the tray use this device's own agents.
@@ -99,7 +99,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     Remote messages name their source in the conversation and the Task copy, and remote prompts and stopped turns in the hosted session's conversation.
     Remote prompt answers name their source in the trail, for up to 24 hours for terminal sessions.
     A Dispatched stop names its source in the trail, stop reason and Task's end-of-run note. [ADR 0252](../adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)
-  - **Controllers through a linked device.** The same switch lets a browser controller paired with that peer reach this device's sessions whose **Remote control** switch is on, in the workspaces of that controller's scope ([ADR 0518](../adr/0518-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
+  - **Controllers through a linked device.** The same switch lets a browser controller paired with that peer reach this device's sessions whose **Remote control** switch is on, in the workspaces of that controller's scope ([ADR 0519](../adr/0519-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
     The peer checks the controller and forwards each request over the live link; this device checks the grant, the switch and the workspace again before it acts.
     Its actions name both, as "`<controller>` (remote control) via `<device>`", in the conversation, the Task copy, the prompt's record, a hosted session's prompts and stopped turns, and the stop reason.
     Turning the switch off, or revoking the controller on the peer, stops the next request.

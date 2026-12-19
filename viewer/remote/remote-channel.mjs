@@ -1,4 +1,4 @@
-// The controller's side of remote control (ADRs 0511, 0512) in WebCrypto:
+// The controller's side of remote control (ADRs 0512, 0513) in WebCrypto:
 // what imprint/remote_crypto.py derives and tests/remote_client.py does,
 // for a browser. Every constant here is that module's.
 //
@@ -22,7 +22,7 @@ const PUBLIC_BYTES = 65;
 const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567';
 export const ES256 = -7;
-const FRAME_LIMIT = 1 << 20;   // what the relay passes in one frame (ADR 0512)
+const FRAME_LIMIT = 1 << 20;   // what the relay passes in one frame (ADR 0513)
 const WAIT_MS = 10000;          // for the device's hello and welcome, as tests/remote_client.py waits
 
 export class Ended extends Error {

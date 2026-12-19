@@ -6,7 +6,7 @@ confines it, which models and modes its start form offers and how they are
 set, what it asks the person besides permissions, and what stays of a
 session so that History can reopen it. Cursor CLI is below; Grok and
 OpenCode, which run inside Istaryo's own sandbox, are in :mod:`.inside`; Claude
-Code and Codex, through their ACP adapters, in :mod:`.adapters` (ADR 0513).
+Code and Codex, through their ACP adapters, in :mod:`.adapters` (ADR 0514).
 
 A session runs where the project lives, by the Dispatcher's rules (ADR
 0222): inside the project's WSL distribution on a Windows runtime, natively

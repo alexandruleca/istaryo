@@ -1,20 +1,20 @@
 ---
-title: ADR 0517 — The controller page is served on the viewer's remote host and reaches only its relays
+title: ADR 0518 — The controller page is served on the viewer's remote host and reaches only its relays
 description: The controller page lives at https://remote.<viewer suffix>/remote, served by the independent viewer's gateway from the same pinned release as Public link viewers, and its Content-Security-Policy lets it connect only to the /_remote path of the relays its public address names.
 ---
 
 - Status: Proposed
 - Date: 2026-12-19
-- Related: [ADR 0511](0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) (the controller and its pairing; it left the page's name open), [ADR 0506](0506-public-links-open-in-an-independent-viewer.md) (the independent viewer, its pinned releases and its gateway), [ADR 0512](0512-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md) (the relay's `/_remote`), [public link viewer](../public-link-viewer.md), [threat model](../threat-model.md#remote-control); Task T-ykma5 of Feature T-cm4yh (remote control)
+- Related: [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) (the controller and its pairing; it left the page's name open), [ADR 0506](0506-public-links-open-in-an-independent-viewer.md) (the independent viewer, its pinned releases and its gateway), [ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md) (the relay's `/_remote`), [public link viewer](../public-link-viewer.md), [threat model](../threat-model.md#remote-control); Task T-ykma5 of Feature T-cm4yh (remote control)
 
 ## Context
 
-[ADR 0511](0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) puts the controller page on the independent viewer's domain and never on the relay, and leaves its name open.
+[ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) puts the controller page on the independent viewer's domain and never on the relay, and leaves its name open.
 A non-extractable key in IndexedDB and a passkey both belong to one origin, so the page needs one name that does not change.
 
 The names the viewer's domain already has:
 
-- The apex, `quentistaryo.com`, is the relay: Sync, Public link transport and `/_remote` ([ADR 0512](0512-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)).
+- The apex, `quentistaryo.com`, is the relay: Sync, Public link transport and `/_remote` ([ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)).
   The viewer's Worker routes exclude it ([public link viewer](../public-link-viewer.md#first-deployment-and-routes)).
   Remote control 06 (Task T-d286x) had built pairing URLs on `https://<viewer suffix>`, which is that apex.
 - Each Public link has hosts of its own, `v-<id>-<tag>.<suffix>` for its viewer and `…-p.<suffix>` for the Artifact page, whose scripts are the Artifact's ([ADR 0506](0506-public-links-open-in-an-independent-viewer.md)).
@@ -24,7 +24,7 @@ The gateway serves only files of a release it built itself, each checked against
 A v2 viewer already learns its relay from its public query (`?r=`), and its policy names that relay alone.
 
 A page served over HTTPS opens only `wss://` connections, and Chromium asks the person before a public page reaches a private address.
-The controller page has to reach the relay a device uses, which may be the person's own: [ADR 0512](0512-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md) lets any relay offer `/_remote`.
+The controller page has to reach the relay a device uses, which may be the person's own: [ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md) lets any relay offer `/_remote`.
 
 ## Decision
 
@@ -46,12 +46,12 @@ The controller page is served at `https://remote.<viewer suffix>` (`https://remo
 
 ## Rejected alternatives
 
-- **The apex, `quentistaryo.com/remote`.** The apex is the relay, and [ADR 0511](0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) keeps the page away from the relay: a relay that serves it could replace its script.
+- **The apex, `quentistaryo.com/remote`.** The apex is the relay, and [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) keeps the page away from the relay: a relay that serves it could replace its script.
 - **A Public link's host.** Those names change with every link, so neither the key nor the passkey would be found again.
   The Artifact page's host runs the Artifact's own scripts.
 - **`connect-src wss:`, or the relay's whole origin.** Any script that got into the page could then send what it decrypts to any server, or use other relay paths such as `/_share`.
   The relays are no secret, since the QR carries them, so naming them in the public address keeps the gateway without state.
-- **Only the production relay in the release.** A device on its own relay could not be controlled, though [ADR 0512](0512-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md) lets every relay offer `/_remote`.
+- **Only the production relay in the release.** A device on its own relay could not be controlled, though [ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md) lets every relay offer `/_remote`.
 - **Building the page from Live's React components.** The dashboard is a Next.js export that calls the dashboard's loopback API.
   A viewer release is a list of static files that `scripts/viewer-dist.py` copies and hashes one by one, with no bundler.
   Bundling React and Next into it would add a build toolchain and a large bundle to the code a person has to trust.

@@ -1,5 +1,5 @@
 """``imprint rc``: each session's remote-control switch from a terminal
-(ADR 0510), and the browsers that control this device (ADR 0511).
+(ADR 0511), and the browsers that control this device (ADR 0512).
 
 Usage:
     python -m imprint.cli_rc
@@ -14,7 +14,7 @@ A bare ``rc`` lists the sessions running in the current folder.
 id or unique prefix. ``start`` asks the person's dashboard to show New session
 with ``cursor``, ``grok``, ``opencode``, ``claude`` (Claude Code) or
 ``codex``, the folder's project and remote control filled in; the person
-writes the first message and presses Start (ADR 0513). Where the terminal
+writes the first message and presses Start (ADR 0514). Where the terminal
 holds the dashboard's secret, as a container pins it, it starts the session
 itself, with the first message from stdin.
 ``pair`` shows a QR code for a phone or another computer's browser to scan,
@@ -206,7 +206,7 @@ def _start(client: str, folder: str) -> int:
         raise ValueError(f'Istaryo hosts {", ".join(HOSTED)}: {client} is not one of them')
     project = _project_for(folder)
     if not _dashboard_secret():
-        # A usual install: the terminal has no secret, so the person starts it (ADR 0513).
+        # A usual install: the terminal has no secret, so the person starts it (ADR 0514).
         _request('POST', '/api/agents/hosted/request', {'client': name, 'project': project, 'remote_control': True})
         print(f'New session is waiting on your dashboard: {name} in {folder}, with remote control on. '
               'Write the first message there and press Start.', flush=True)

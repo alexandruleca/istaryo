@@ -1,4 +1,4 @@
-"""Remote control 06 (ADRs 0511, 0512): pairing a browser controller with a
+"""Remote control 06 (ADRs 0512, 0513): pairing a browser controller with a
 QR and a confirmation code, its passkey, and the remote host that answers it
 through the relay's ``/_remote``.
 
@@ -259,7 +259,7 @@ class StoreTests(DataCase):
 
 class ViewerOriginTests(unittest.TestCase):
     def test_the_controller_page_has_an_origin_of_its_own_on_the_viewers_suffix(self):
-        """remote.<suffix>: neither the relay's apex nor a Public link's host (ADR 0517)."""
+        """remote.<suffix>: neither the relay's apex nor a Public link's host (ADR 0518)."""
         for host, origin in (('quentistaryo.com', 'https://remote.quentistaryo.com'),
                              ('Viewer.Example.com:8443', 'https://remote.viewer.example.com:8443')):
             with self.subTest(host), patch.dict(os.environ, {'IMPRINT_SHARE_VIEWER_HOST': host}):
@@ -607,7 +607,7 @@ class RemoteHostTests(DataCase):
         """The person compared the code on the join that paired: that join alone
         enrols the passkey. Whoever holds the controller key and opens a later
         join, within the registration window or not, cannot enrol one of their
-        own and so cannot Allow (ADR 0511)."""
+        own and so cannot Allow (ADR 0512)."""
         async def scenario():
             browser, record = await self.pair()
             await browser.close()
@@ -775,7 +775,7 @@ class RemoteHostTests(DataCase):
         self.assertEqual(agent_messages.messages(BOARD)[0]['text'], f'From {label}: Check the fixture')
 
     def test_a_controller_with_write_and_stop_prompts_a_hosted_session_and_cancels_its_turn(self):
-        """ADR 0513: a prompt is the person's next turn, starting one in an idle
+        """ADR 0514: a prompt is the person's next turn, starting one in an idle
         session and waiting for the one that runs; cancel stops the turn as
         Stop and send now does. ``write`` sends, ``stop`` cancels, and a
         session started in a terminal takes neither."""

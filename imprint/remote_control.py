@@ -1,4 +1,4 @@
-"""Remote control of one local agent session (ADR 0510).
+"""Remote control of one local agent session (ADR 0511).
 
 The activity row owns the switches and ends them all. A server starts
 with one switch, which follows its first conversation as the client names

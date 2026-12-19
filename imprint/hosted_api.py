@@ -98,12 +98,12 @@ async def hosted_start(request: Request):
     """Start a hosted session: ``project``, the first message ``text``, and
     optionally ``client`` (cursor by default), ``model``, ``mode`` (agent,
     plan or ask, where the client has it) and ``remote_control: true``
-    to start with the switch on (ADR 0510); or, with
+    to start with the switch on (ADR 0511); or, with
     ``task``, a session on that Task in its project, the Task its first
     message and ``text`` an optional note after it (ADR 0297); or, with
     ``continue``, the id of an ended terminal Claude Code session, that
     conversation continued as a hosted one, ``text`` its next message (ADR
-    0513). 409 when the cap is reached, it cannot start where the project
+    0514). 409 when the cap is reached, it cannot start where the project
     lives, or the Task or the conversation cannot be taken up now."""
     try:
         body = await _body(request)
@@ -133,7 +133,7 @@ async def hosted_start(request: Request):
     return {"session": session}
 
 
-# A start request from `istaryo rc start` (ADR 0513). It starts nothing and
+# A start request from `istaryo rc start` (ADR 0514). It starts nothing and
 # carries no message: the person's dashboard shows New session filled in,
 # and only the person's Start, a person action (ADR 0320), starts a session.
 # One request waits at a time, in this server's memory, for ten minutes.

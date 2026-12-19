@@ -9,7 +9,7 @@ import { cancelRemoteTurn, stopDispatched, stopRemoteAgent, type LiveAgent } fro
 import type { RemoteDevice } from "./conversation";
 import { stops } from "./remote-write";
 
-/** Ask before stopping a Dispatched session, or the running turn of a session a linked device hosts (ADR 0513). */
+/** Ask before stopping a Dispatched session, or the running turn of a session a linked device hosts (ADR 0514). */
 export function StopDialog({ agent, remote, name, open, onOpenChange, onChanged }: {
   agent: LiveAgent; remote?: RemoteDevice; name: string; open: boolean; onOpenChange: (open: boolean) => void; onChanged: () => void;
 }) {

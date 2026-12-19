@@ -1,5 +1,5 @@
 // The person's other devices, as a controller reaches them through the
-// device it paired with (ADR 0518). That device lists, in `devices` of its
+// device it paired with (ADR 0519). That device lists, in `devices` of its
 // Live answer and pushes, each device it keeps a live link with in the
 // controller's workspaces, offline ones too, with the switched-on sessions
 // of each that lets it answer there; a request naming one in `device` goes
