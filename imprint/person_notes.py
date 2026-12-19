@@ -855,11 +855,17 @@ def summarize(note_id: str, workspace: str | None = None) -> dict:
     ws = _workspace(workspace)
     with _db(ws) as conn:
         row = _row(conn, note_id)
-    summary = suggest_summary(row['body'])
+    return keep_summary(note_id, suggest_summary(row['body']), row['revision'], ws)
+
+
+def keep_summary(note_id: str, summary: str, revision: int, workspace: str | None = None) -> dict:
+    """Write a summary of the Note's ``revision`` beside its text: one made
+    here, or one a paired device suggested for a satellite (ADR 0510)."""
+    ws = _workspace(workspace)
     with _db(ws) as conn:
         now = _stamp(_row(conn, note_id)['changed_at'])
         conn.execute('UPDATE notes SET summary=?, summary_of=?, summary_at=?, changed_at=? WHERE id=?',
-                     (summary, row['revision'], now, now, note_id))
+                     (summary, revision, now, now, note_id))
     return get(note_id, ws)
 
 

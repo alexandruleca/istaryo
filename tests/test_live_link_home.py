@@ -268,6 +268,37 @@ class SatelliteTests(LinkHarness, SourceFixture):
                 self.assertTrue(await until(stopped.is_set))
                 self.assertTrue(await until(lambda: not home._streams and not phone._listening))
 
+    async def test_a_worker_thread_asks_and_streams_through_the_home_device(self):
+        """The phone's dashboard answers from its own threads (T-w8s8s)."""
+        phone, home = await self.satellite()
+        stopped = threading.Event()
+
+        def reply(*args, cancel_event, **kwargs):
+            yield {'type': 'token', 'text': 'one'}
+            yield {'type': 'token', 'text': 'two'}
+            if cancel_event.wait(slack(10)):
+                stopped.set()
+
+        def worker():
+            title = live_link.home_call('notes_assist', {'action': 'title', 'note': {'body': 'A trip'}}, 30)
+            parts = live_link.home_chat_parts({'message': 'Hello'})
+            first = [next(parts)['text'], next(parts)['text']]
+            parts.close()
+            return title, first
+
+        with patch.object(chat, 'stream_reply', side_effect=reply), \
+                patch.object(person_notes, '_ask', return_value={'title': 'Trip'}):
+            title, first = await asyncio.to_thread(worker)
+        self.assertEqual((title, first), ({'suggestion': 'Trip'}, ['one', 'two']))
+        self.assertTrue(await until(stopped.is_set))
+        self.assertTrue(await until(lambda: not home._streams and not phone._listening))
+        self.assertEqual(self.records(), ['notes_assist', 'chat'])
+        with patch.object(live_link, '_loop', None):
+            with self.assertRaisesRegex(LinkError, 'No live links'):
+                live_link.home_call('search', {'query': 'x'})
+            with self.assertRaisesRegex(LinkError, 'No live links'):
+                next(live_link.home_chat_parts({'message': 'x'}))
+
     async def test_chat_uses_the_home_model_and_never_acts_outside_the_read_tools(self):
         await self.satellite()
         client, patches = remote_provider([call_chunk(0, 'take_note', '{"text":"save me","title":"x"}', id='a')],

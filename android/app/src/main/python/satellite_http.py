@@ -6,6 +6,7 @@ are public. All local data, including reads, needs this unlock's credential.
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import logging
 import mimetypes
@@ -17,6 +18,9 @@ from urllib.parse import urlsplit
 
 from imprint import artifacts, core_memories, live_link, needs_you, person_notes, registry, sync_pairs, tasks
 from imprint.page_reading import page_reading
+
+import satellite_cloud
+import satellite_home
 
 
 def read(view, body, pairing):
@@ -110,14 +114,40 @@ def change(action, body, pairing):
     sync_pairs.request_exchange()
 
 
+def ask(op, body, server):
+    """What needs the home device, the phone's cloud key or its share outbox (ADRs 0510, 0517)."""
+    if op == 'home':
+        return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud)}
+    if op == 'search':
+        return satellite_home.search(body.get('query'), body.get('mode', 'search'))
+    if op == 'assist':
+        return satellite_home.assist(body.get('action'), body.get('text'), body.get('id'))
+    if op in ('cloud-save', 'cloud-clear'):
+        if server.cloud is None:
+            raise ValueError('This app cannot keep a key')
+        if op == 'cloud-clear':
+            return satellite_cloud.clear(server.cloud)
+        return satellite_cloud.save(server.cloud, body)
+    if op == 'share':
+        satellite_home.share(body.get('text'))
+    elif op == 'share-retry':
+        satellite_home.retry(body.get('id'))
+    elif op == 'share-remove':
+        satellite_home.remove(body.get('id'))
+    elif op != 'shares':
+        raise LookupError('Unknown request')
+    return satellite_home.shares()
+
+
 class Dashboard(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 32
 
-    def __init__(self, assets, pairing):
+    def __init__(self, assets, pairing, cloud=None):
         super().__init__(('127.0.0.1', 0), Handler)
         self.assets = assets
         self.pairing = pairing
+        self.cloud = cloud  # the host's Keystore-wrapped cloud key, read only for a turn
         self.token = secrets.token_hex(32)
         self.host = f'127.0.0.1:{self.server_port}'
         self.origin = 'http://' + self.host
@@ -141,17 +171,37 @@ class Handler(BaseHTTPRequestHandler):
         pass  # No addresses, contents or credentials in logcat.
 
     def reply(self, status, data=b'', mime='application/json'):
+        self.head(status, mime, len(data))
+        self.wfile.write(data)
+
+    def head(self, status, mime, length=None):
         self.send_response(status)
         self.send_header('Content-Type', mime)
         self.send_header('Cache-Control', 'no-store')
-        self.send_header('Content-Length', str(len(data)))
+        if length is not None:  # without one the reply ends when the connection closes
+            self.send_header('Content-Length', str(length))
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; "
                          "style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; "
                          "img-src 'self' data:; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
-        self.wfile.write(data)
+
+    def stream(self, events):
+        """One JSON event per line as Chat writes them. The page stopping
+        its read closes the events, which stops the reply where it is made."""
+        self.head(200, 'application/x-ndjson')
+        try:
+            for event in events:
+                self.wfile.write(json.dumps(event).encode() + b'\n')
+        except OSError:
+            pass
+        except Exception as error:
+            logging.error('Satellite chat failed (%s)', type(error).__name__)
+            with contextlib.suppress(OSError):
+                self.wfile.write(b'{"type":"error","error":"Chat could not finish this reply."}\n')
+        finally:
+            events.close()
 
     def do_GET(self):
         path = urlsplit(self.path).path
@@ -172,7 +222,7 @@ class Handler(BaseHTTPRequestHandler):
         if (self.headers.get('Host') != server.host or self.headers.get('Origin') != server.origin
                 or not server.token or not secrets.compare_digest(token.encode(), server.token.encode())):
             return self.reply(403)
-        route = re.fullmatch(r'/api/satellite/(read|change)/([a-z-]+)', self.path)
+        route = re.fullmatch(r'/api/satellite/(read|change|ask)/([a-z-]+)|/api/satellite/(chat)', self.path)
         if not route:
             return self.reply(404)
         try:
@@ -182,15 +232,21 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict) or not server.token:
                 return self.reply(400)
-            if route[1] == 'read':
+            if route[3]:
+                events = satellite_home.chat(body.get('message'), body.get('history', []), server.cloud)
+            elif route[1] == 'ask':
+                value = ask(route[2], body, server)
+            elif route[1] == 'read':
                 with page_reading():
                     value = read(route[2], body, server.pairing)
             else:
                 value = change(route[2], body, server.pairing)
-            response = json.dumps(value).encode()
+            response = None if route[3] else json.dumps(value).encode()
         except (ValueError, LookupError, TypeError, PermissionError) as error:
             return self.reply(400, json.dumps({'error': str(error)}).encode())
         except Exception as error:
             logging.error('Satellite request failed (%s)', type(error).__name__)
             return self.reply(500, b'{"error":"Could not open the local data. Try again."}')
+        if route[3]:
+            return self.stream(events)
         self.reply(200, response)

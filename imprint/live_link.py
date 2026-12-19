@@ -1274,12 +1274,65 @@ def home_device(op: str, workspace: str = '') -> str:
     return _home(op, workspace)[0].plan.fingerprint
 
 
-async def home_request(op: str, body: dict):
-    """Ask one home device. Even on a timeout, never repeat a capture elsewhere."""
+async def home_request(op: str, body: dict, timeout: float = REQUEST_TIMEOUT):
+    """Ask one home device. Even on a timeout, never repeat a capture elsewhere.
+    A capture or a Note's Tidy may take longer than the usual 10 s ``timeout``."""
     if op not in HOME_OPS or op == 'chat':
         raise LinkError('Use home_request for search, recall, ingest or notes_assist')
     link, workspace = _home(op, body.get('workspace', ''))
-    return await request(link.plan.fingerprint, op, {**body, 'workspace': workspace})
+    return await request(link.plan.fingerprint, op, {**body, 'workspace': workspace}, timeout)
+
+
+def home_call(op: str, body: dict, timeout: float = REQUEST_TIMEOUT):
+    """``home_request`` for a worker thread, such as a satellite's dashboard."""
+    loop = _loop
+    if loop is None:
+        raise LinkError('No live links run in this process')
+    asked = asyncio.run_coroutine_threadsafe(home_request(op, body, timeout), loop)
+    try:
+        return asked.result(timeout + 5)
+    except TimeoutError:
+        raise LinkError('The home device did not answer in time') from None
+    except concurrent.futures.CancelledError:
+        raise LinkError('The live links of this process are closing') from None
+    finally:
+        asked.cancel()  # nothing once it has answered
+
+
+def home_chat_parts(body: dict):
+    """``home_chat`` for a worker thread: yield its events in order. Closing
+    the iterator stops the reply on the home device as ``aclose`` does."""
+    import queue
+    loop = _loop
+    if loop is None:
+        raise LinkError('No live links run in this process')
+    parts: queue.Queue = queue.Queue()
+
+    async def pump():
+        try:
+            async with contextlib.aclosing(home_chat(body)) as chat:
+                async for part in chat:
+                    parts.put(('part', part))
+            parts.put(('end', None))
+        except Exception as error:  # LinkError, Refused: the reader raises it
+            parts.put(('error', error))
+
+    pumping = asyncio.run_coroutine_threadsafe(pump(), loop)
+    try:
+        while True:
+            try:
+                kind, value = parts.get(timeout=1.0)
+            except queue.Empty:  # the loop may have closed meanwhile
+                if pumping.done() and parts.empty():
+                    raise LinkError('The live links of this process are closing') from None
+                continue
+            if kind == 'end':
+                return
+            if kind == 'error':
+                raise value
+            yield value
+    finally:
+        pumping.cancel()  # cancels the pump on the loop, which closes home_chat
 
 
 async def home_chat(body: dict):

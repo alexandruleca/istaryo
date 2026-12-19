@@ -30,6 +30,7 @@ class Sync:
     def _run(self):
         async def watch():
             from imprint import sync_pairs, live_link
+            import satellite_home
             self.loop = asyncio.get_running_loop()
             self.stop = asyncio.Event()
             self.ready.set()
@@ -37,9 +38,11 @@ class Sync:
             async with asyncio.TaskGroup() as group:
                 links = group.create_task(live_link.run(report=lambda: {'agents': []}))
                 pairs = group.create_task(sync_pairs.run())
+                shares = group.create_task(satellite_home.deliver_forever())
                 await self.stop.wait()
                 links.cancel()
                 pairs.cancel()
+                shares.cancel()
         asyncio.run(watch())
 
     def acquire(self, owner):
@@ -185,6 +188,23 @@ def confirmed_action(payload):
         return json.dumps({'error': str(error) or 'The laptop did not respond.'})
 
 
-def open_dashboard(assets):
+def share(text, seconds=20):
+    """The Share target, after the person confirmed: keep the URL or text,
+    then run sync for up to ``seconds`` so it can reach the home device.
+    JSON with its state: sent, waiting, failed or unconfirmed (ADR 0510)."""
+    import satellite_home
+    item = satellite_home.share(text)
+    owner = object()
+    try:
+        _sync.acquire(owner)
+        item = satellite_home.wait_sent(item['id'], float(seconds))
+    except RuntimeError:
+        pass  # sync did not start: it waits on the phone for the next one
+    finally:
+        _sync.release(owner)
+    return json.dumps(satellite_home.public(item))
+
+
+def open_dashboard(assets, cloud=None):
     from satellite_http import Dashboard
-    return Dashboard(assets, Pairing())
+    return Dashboard(assets, Pairing(), cloud)
