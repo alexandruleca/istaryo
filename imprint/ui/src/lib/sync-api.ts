@@ -158,7 +158,7 @@ export interface PairedDevice {
   direction: SyncDirection;
   enabled: boolean;
   lets_peer_answer?: boolean;
-  /** "Let <device> start sessions here" (ADR 0514): local, off by default, never synced. */
+  /** "Let <device> start sessions here" (ADR 0515): local, off by default, never synced. */
   lets_peer_start?: boolean;
   state: "active" | "end_pending" | "forget_pending";
   created_at: number;

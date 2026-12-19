@@ -1,4 +1,4 @@
-// Starting a new session from the controller page (ADR 0514): which devices
+// Starting a new session from the controller page (ADR 0515): which devices
 // the person can start one on, and why not on the others. The device it
 // would run on checks everything again: the controller's start permission
 // and passkey on the paired device, and on a linked one its own grant "Let

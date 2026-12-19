@@ -1,7 +1,7 @@
-"""A controller's requests for sessions on the person's other devices (ADR 0518).
+"""A controller's requests for sessions on the person's other devices (ADR 0519).
 
-A controller pairs with one device (ADR 0511). Through it, it reaches the
-switched-on sessions (ADR 0510) of each device that device keeps a live link
+A controller pairs with one device (ADR 0512). Through it, it reaches the
+switched-on sessions (ADR 0511) of each device that device keeps a live link
 with (ADR 0251), when that device lets it answer its agents (ADR 0252) in
 the workspace. The controller names the other device in its request's
 ``device``; its own device checks the controller as for its own sessions
@@ -202,7 +202,7 @@ def _not_starting(link: 'live_link.Link') -> LinkError:
 async def _start(link: 'live_link.Link', channel, name: str, workspaces: frozenset, op: str, asked: dict):
     """A controller's start that ``link``'s device checked (its permission,
     nonce and passkey) and forwards: this device checks its own grant "Let
-    <that device> start sessions here" (ADR 0514), read now, and starts the
+    <that device> start sessions here" (ADR 0515), read now, and starts the
     session in its own name via that device."""
     from . import remote_start
     allowed = await asyncio.to_thread(granted, link, channel, workspaces, grant='starts')

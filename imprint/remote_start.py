@@ -1,4 +1,4 @@
-"""Starting a hosted session from a controller or a paired device (ADR 0514).
+"""Starting a hosted session from a controller or a paired device (ADR 0515).
 
 A controller with the ``start`` permission asks the device it paired with,
 or through it a linked device that lets that device start sessions there,

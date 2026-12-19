@@ -10,7 +10,7 @@ Task's records, on the Board.
 
 Under the person's grant (ADR 0252) a device also answers ``answer``,
 ``message`` and ``stop`` for its agents, and ``prompt`` and ``cancel`` for
-its hosted sessions (ADR 0513). It refuses an op it does not know, and the
+its hosted sessions (ADR 0514). It refuses an op it does not know, and the
 link stays.
 
 The room and the key come from the pair: the room id is an HMAC of the
@@ -122,7 +122,7 @@ class Scope:
     sends: tuple[tuple[str, str], ...] = ()     # (pair id, this device's workspace)
     receives: tuple[tuple[str, str], ...] = ()  # (pair id, the other device's workspace)
     answers: frozenset[str] = frozenset()      # local grants on sending pairs
-    starts: frozenset[str] = frozenset()       # "Let <device> start sessions here" on sending pairs (ADR 0514)
+    starts: frozenset[str] = frozenset()       # "Let <device> start sessions here" on sending pairs (ADR 0515)
 
     def told(self) -> dict:
         """What the other device hears of it: the ids only."""
@@ -188,7 +188,7 @@ def shared(report: dict, workspaces: frozenset) -> dict:
     of other devices, prompts of sessions Live does not show, or today's
     totals, which count every workspace."""
     # The switch belongs only to the host. Pairing shares the same agents
-    # and actions regardless of their switch (ADR 0510).
+    # and actions regardless of their switch (ADR 0511).
     agents = [{key: value for key, value in agent.items() if key != 'remote_control'}
               for agent in _within(report.get('agents'), workspaces)]
     out = {'now': report.get('now'), 'device': report.get('device'), 'agents': agents, 'counts': _counts(agents)}
@@ -336,7 +336,7 @@ async def _trail(link: 'Link', body: dict):
 
 async def read_trail(agent: dict, after: int | None, before: int | None, *, room: int | None = None) -> dict:
     """One page of a shared agent's conversation, fitted to ``room`` of a
-    frame: what a paired device's ``trail`` and a controller's read (ADR 0511)."""
+    frame: what a paired device's ``trail`` and a controller's read (ADR 0512)."""
     from . import agent_activity, agents_live
     agent_id = agent['id']
     try:
@@ -366,7 +366,7 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
     return act(agent, op, body, link.plan.hostname)
 
 
-# Why an attached session (started in a terminal) takes neither, and what to do instead (ADR 0513).
+# Why an attached session (started in a terminal) takes neither, and what to do instead (ADR 0514).
 _ATTACHED = {
     'prompt': 'That session was started in a terminal, so it takes no prompt from elsewhere: send it a message',
     'cancel': "That session was started in a terminal, and Istaryo cannot stop its turn from elsewhere: stop it there",
@@ -388,8 +388,8 @@ def act(agent: dict, op: str, body: dict, source: str) -> dict:
     """Answer a prompt of, write to, or stop an agent of this device for
     ``source``, which the conversation, the Task copy and the prompt's
     record name: a paired device once its grant was checked (ADR 0252), or a
-    controller once the remote host checked it (ADR 0511).
-    ``prompt`` and ``cancel`` reach only a hosted session (ADR 0513)."""
+    controller once the remote host checked it (ADR 0512).
+    ``prompt`` and ``cancel`` reach only a hosted session (ADR 0514)."""
     from . import agent_messages, config, permission_prompts
     workspace = agent['workspace']
     agent_id = agent['id']
@@ -498,7 +498,7 @@ def _hosted_trail(agent_id: str, after: int | None, before: int | None, room: in
 async def _forward(link: 'Link', body: dict):
     """``{controller, workspaces, op, body}``: a request of a browser
     controller paired with the other device, which that device checked and
-    forwards (ADR 0518). This device checks it as the other device's own
+    forwards (ADR 0519). This device checks it as the other device's own
     request, for sessions whose remote-control switch is on, and acts in the
     controller's name via that device."""
     from . import remote_forward

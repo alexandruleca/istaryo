@@ -764,7 +764,7 @@ function SentMessages({ messages, now }: { messages: AgentMessage[]; now: Date }
 }
 
 /** The message box of a card or a row. On another device's agent it says how the text will arrive: a hosted
- * session takes it as a prompt, any other as a message (ADR 0513). */
+ * session takes it as a prompt, any other as a message (ADR 0514). */
 function MessageForm({ agent, remote, onSent, onCancel }: { agent: LiveAgent; remote?: RemoteDevice; onSent: () => void; onCancel: () => void }) {
   const id = useId();
   const noteId = useId();
