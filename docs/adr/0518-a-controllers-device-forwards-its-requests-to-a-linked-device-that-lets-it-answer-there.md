@@ -23,7 +23,7 @@ Three facts of the existing code shaped the answer:
 
 **One op on the live link.** The controller names a linked device in its request's `device`.
 Its device forwards the request as the live link's `forward` op: `{controller: {id, name}, workspaces, op, body}`, where `workspaces` is the controller's scope as that device names it and `op` and `body` are the controller's own.
-Every op the remote host serves to a controller but `watch` rides it the same way: `live`, `trail`, and every agent action, `answer`, `message` and `stop` now and any the remote host's table adds, such as `prompt` and `cancel` ([ADR 0513](0513-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+Every op the remote host serves to a controller but `watch` rides it the same way: `live`, `trail`, and every agent action, `answer`, `message`, `stop`, `prompt` and `cancel` ([ADR 0513](0513-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)), and any the remote host's table adds later.
 The other device serves only its own sessions: a forwarded request is never forwarded again.
 
 **Each device checks what it holds.**
@@ -33,7 +33,7 @@ The other device serves only its own sessions: a forwarded request is never forw
 - Nothing is cached on either side, so revoking the controller or withdrawing the grant stops the next request.
 
 **Every action names both**, as "`<controller>` (remote control) via `<device>`": the controller's name as its device sends it, and the device's name from the other device's authenticated pair record.
-It reaches the conversation, the Task copy of a message, the prompt's record and a Dispatched run's stop reason.
+It reaches the conversation, the Task copy of a message, the prompt's record, a hosted session's prompts and stopped turns, and a Dispatched run's stop reason.
 
 **The controller sees the devices by name.** A `live` answer and push carry `devices`: each device the controller's device keeps a live link with that shares a workspace of the controller's scope, offline ones too.
 Each says whether it is online and whether it advertises the grant for one of those workspaces, and while both hold it carries that device's switched-on sessions, asked for with a forwarded `live` that waits 2.5 seconds at most.
@@ -69,5 +69,6 @@ These were weighed while building it (Task T-x8ysj):
 
 Proposed.
 [`tests/test_remote_forwarding.py`](../../tests/test_remote_forwarding.py) runs two devices, each a process with its own data folder and pairs, over the relay built from the checkout, the first with the remote host and a controller as the page drives it: before the second device grants the first, and with a grant for a workspace outside the controller's scope, every forwarded request is refused and nothing happens; with the grant, the controller sees only the switched-on session in its scope, its Allow takes the passkey on the first device and reaches the real hook on the second, and the message, the Task comment, the prompt record and the stop reason name "Alex phone (remote control) via device-a"; withdrawing the grant refuses the very next request, revoking the controller ends it, and an offline device stays listed.
+A hosted Cursor session there, with a stand-in for Cursor's ACP connection, takes a forwarded `prompt` as its next turn and a forwarded `cancel` as Stop, both named via the first device, while a session started in a terminal refuses both.
 [`viewer/remote/browser.test.mjs`](../../viewer/remote/browser.test.mjs) shows the page in Chromium through playwright-core 1.64.1 on Linux (WSL, Ubuntu 26.04), with stand-ins for what the paired device lists and forwards: the sessions grouped by device, an offline and a closed device with their reasons, and a linked session's trail and message going out with its `device`; [`viewer/remote/devices.test.mjs`](../../viewer/remote/devices.test.mjs) covers each device's status.
-Two real machines, and `prompt` and `cancel` from Task T-4e2et, were not exercised.
+Two real machines were not exercised.

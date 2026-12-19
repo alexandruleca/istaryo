@@ -182,6 +182,7 @@ class TwoDeviceForwardingTests(unittest.TestCase):
         self.first = self._start(FIRST, 'first', SECOND)
         self.second = self._start(SECOND, 'second', FIRST)
         self.agent = self.second['ready']['agent']
+        self.hosted = self.second['ready']['hosted']
 
     def _relay(self, root: Path) -> str:
         binary, port = share_relay.relay_binary(), share_relay.free_port()
@@ -306,7 +307,7 @@ class TwoDeviceForwardingTests(unittest.TestCase):
         # Granted: the switched-on session in its scope, and no other.
         await self.acall(self.second, 'grant', pair=P1, on=True)
         _, device = await self.linked(controller, lambda d: d['granted'] and d['agents'], 'the grant')
-        self.assertEqual([a['id'] for a in device['agents']], [agent])
+        self.assertEqual([a['id'] for a in device['agents']], [agent, self.hosted])
         self.assertEqual(device['agents'][0]['prompts'][0]['id'], prompt)
         self.assertEqual(device['counts']['needs_answer'], 1)
         for hidden in ('off-1', 'private-1'):
@@ -314,7 +315,7 @@ class TwoDeviceForwardingTests(unittest.TestCase):
                          'not open to remote control')
         self.assertTrue((await controller.request('watch', {'on': True}))['ok'])
         pushed = await controller.push('live')
-        self.assertEqual([a['id'] for a in pushed['body']['devices'][0]['agents']], [agent])
+        self.assertEqual([a['id'] for a in pushed['body']['devices'][0]['agents']], [agent, self.hosted])
 
         # Allow needs the passkey, checked on the first device, then reaches the real hook there.
         def allow(signed='allow'):
@@ -361,6 +362,41 @@ class TwoDeviceForwardingTests(unittest.TestCase):
         with self.assertRaises(Ended):
             await controller.connect()
         self.assertEqual((await self.acall(self.second, 'state'))['messages'], [f'From {SOURCE}: Check the fixture'])
+
+    def test_prompt_and_cancel_reach_a_hosted_session_on_the_second_device(self):
+        """ADR 0513's ops ride the same path: a prompt is the hosted session's
+        next turn and cancel stops it, both named via the first device."""
+        async def scenario():
+            controller, _ = await self.pair(SoftwarePasskey())
+            try:
+                prompt = {'device': SECOND, 'agent': self.hosted, 'text': 'Run the tests'}
+                cancel = {'device': SECOND, 'agent': self.hosted}
+                for op, body in (('prompt', prompt), ('cancel', cancel)):
+                    self.refused(await controller.request(op, body), "doesn't let device-a answer its agents")
+                await self.acall(self.second, 'grant', pair=P1, on=True)
+                await self.linked(controller, lambda d: len(d['agents']) == 2, 'the grant')
+
+                sent = (await controller.request('prompt', prompt))['body']['prompt']
+                self.assertEqual((sent['state'], sent['text']), ('sent', f'From {SOURCE}: Run the tests'))
+                # A session started in a terminal takes neither there, and says what to do instead.
+                self.refused(await controller.request('prompt', {**prompt, 'agent': self.agent}), 'send it a message')
+                self.refused(await controller.request('cancel', {**cancel, 'agent': self.agent}), 'stop it there')
+                self.assertEqual((await controller.request('cancel', cancel))['body'], {'cancelled': True})
+                state = await self.acall(self.second, 'state')
+                self.assertEqual((state['acp_calls'], state['acp_notified']),
+                                 ([f'From {SOURCE}: Run the tests'], ['session/cancel']))
+                trail = (await controller.request('trail', {'device': SECOND, 'agent': self.hosted}))['body']
+                self.assertIn(f'You stopped the turn from {SOURCE}',
+                              [entry['text'] for entry in trail['entries'] if entry['kind'] == 'notice'])
+
+                # Withdrawn: the next prompt is refused there, and nothing reaches the agent.
+                await self.acall(self.second, 'grant', pair=P1, on=False)
+                self.refused(await controller.request('prompt', prompt), "doesn't let device-a answer its agents")
+                self.assertEqual((await self.acall(self.second, 'state'))['acp_calls'], [f'From {SOURCE}: Run the tests'])
+            finally:
+                await controller.close()
+
+        asyncio.run(asyncio.wait_for(scenario(), slack(120)))
 
     def test_an_offline_device_stays_listed(self):
         async def scenario():

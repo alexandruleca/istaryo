@@ -10,13 +10,16 @@ one JSON line on stdout.
 The second device runs a Claude Code session with remote control on: a
 Dispatched run with its Task and a running process, whose permission prompts
 go through the real hook (``permission_prompts.wait``), its messages through
-``agent_messages`` and Stop through the Dispatcher. Beside it, a session with
-the switch off and one in the private workspace. Live's report is the one
+``agent_messages`` and Stop through the Dispatcher. Beside it, a hosted
+Cursor session whose agent stands in for Cursor's ACP connection, as
+tests/test_remote_host.py has it, for prompts and cancels (ADR 0513), a
+session with the switch off and one in the private workspace. Live's report is the one
 thing stood in for, as tests/test_remote_host.py does.
 """
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import contextlib
 import json
 import os
@@ -57,8 +60,10 @@ def main() -> None:
                 'prompts': [], 'remote_control': switch, 'dispatched': None, 'task': None, 'messages': [],
                 'hosted': False, **extra}
 
-    child = sid = task = None
+    child = sid = task = hosted = None
     hooks: dict[str, dict] = {}
+    acp_calls: list[str] = []
+    acp_notified: list[str] = []
     if role == 'first':
         remote_controllers.viewer_origin = lambda: ORIGIN
         shown = [card('a1')]
@@ -75,7 +80,32 @@ def main() -> None:
         store.add({'id': RUN, 'workspace': 'default', 'task': task['id'], 'project': 'fixture', 'title': 'Fixture task',
                    'role': 'work', 'client': 'claude-code', 'session': BOARD, 'pid': child.pid,
                    'pid_started': processes.started(child.pid)})
-        others = [card('off-1', switch={'on': False}), card('private-1', workspace='private')]
+        from imprint.hosted import clients, sessions
+
+        class ACP:
+            """The agent of an opened, idle hosted session: a turn runs until it is cancelled."""
+            turns: list = []
+
+            def call(self, method, params):
+                turn = concurrent.futures.Future()
+                self.turns.append(turn)
+                acp_calls.append(''.join(block['text'] for block in params['prompt']))
+                return turn
+
+            def notify(self, method, params):
+                acp_notified.append(method)
+                for turn in self.turns:  # it stops on its own reader thread, after the cancel
+                    if not turn.done():
+                        threading.Timer(.1, turn.set_result, ({'stopReason': 'cancelled'},)).start()
+
+            def respond(self, request, result):
+                pass
+
+        hosted = sessions.Session(clients.CURSOR, 'fixture', 'default', None, None)
+        hosted.conn, hosted.acp_session, hosted.state = ACP(), 'acp-1', 'ready'
+        sessions._sessions[hosted.id] = hosted
+        others = [card(hosted.id, client='cursor-hosted', hosted=True, state='idle'),
+                  card('off-1', switch={'on': False}), card('private-1', workspace='private')]
 
         def report():
             prompts = [p for p in permission_prompts.pending(data) if not p.get('answered')]
@@ -160,10 +190,11 @@ def main() -> None:
                     'pending': [p['id'] for p in permission_prompts.pending(data) if not p.get('answered')],
                     'stop_reason': run.get('stop_reason'), 'run_running': child.poll() is None,
                     'comments': [c['text'] for c in tasks.get(task['id'], workspace='default')['comments']],
-                    'agent': sid}
+                    'agent': sid, 'acp_calls': acp_calls, 'acp_notified': acp_notified,
+                    'turn': bool(hosted.turn)}
         raise ValueError(f'unknown op {op}')
 
-    out.write(json.dumps({'ready': True, 'agent': sid}) + '\n')
+    out.write(json.dumps({'ready': True, 'agent': sid, 'hosted': hosted.id if hosted else None}) + '\n')
     out.flush()
     try:
         for line in sys.stdin:
