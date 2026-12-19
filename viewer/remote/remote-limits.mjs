@@ -18,6 +18,14 @@ export const baseClient = client => (client || '').replace(/-hosted$/, '');
 
 export const isHosted = agent => !!agent.hosted || !!agent.client?.endsWith('-hosted');
 
+/** Whether Stop stops this session's running turn (``cancel``) rather than a
+ * Dispatched run (``stop``): a hosted session that is not one (ADR 0513). */
+export const stopsTurn = agent => isHosted(agent) && !agent.dispatched?.run;
+
+// How the message box's text reaches a hosted session, and why its Stop is off (ADR 0513).
+const PROMPTS = 'It goes as a prompt: it starts its next turn now, or when the current one ends.';
+const NO_TURN = 'No turn is running now, so there is none to stop.';
+
 /** Live's states as the page shows them (ADR 0246's Needs you takes both
  * a question and a finished turn waiting for the person). */
 export function stateOf(agent) {
@@ -91,7 +99,7 @@ export function controls(agent, controller, device = 'the device') {
     message = agent.served_by
       ? off(`${clientName(agent.client)} has one connection to Istaryo for every conversation in this folder, and more than ` +
         'one is open, so a message could reach another one.')
-      : on(hosted ? 'It gets the message after its current turn.' : row.message);
+      : on(hosted ? PROMPTS : row.message);
   }
 
   // A client that sends nothing here to answer takes no answer at all (Grok and OpenCode in a terminal).
@@ -108,7 +116,9 @@ export function controls(agent, controller, device = 'the device') {
   let stop = lacks('stop');
   if (!stop) {
     if (dispatched) stop = on('The Dispatcher stops the run and keeps its worktree.');
-    else if (hosted) stop = off(`A controller stops only a Dispatched run for now: stop this turn on ${device}.`);
+    else if (hosted) stop = agent.state === 'working' || agent.state === 'needs_answer'
+      ? on('It stops the running turn and answers the requests it waits on as cancelled; the session stays open.')
+      : off(NO_TURN);
     else stop = off(row.stop);
   }
   return {message, allow, always, deny, question, answer, stop};
