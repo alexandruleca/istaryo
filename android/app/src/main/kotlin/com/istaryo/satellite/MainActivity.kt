@@ -48,12 +48,9 @@ class MainActivity : ComponentActivity() {
     private var offerUpdate = false
     // A recording waiting for the microphone permission: its title and the page's prompt.
     private var recordAsked: Pair<String, JsPromptResult>? = null
-    private val microphone = registerForActivityResult(RequestPermission()) { granted ->
-        val (title, result) = recordAsked ?: return@registerForActivityResult
-        recordAsked = null
-        if (granted) startRecorder(title)
-        result.confirm(if (granted) "" else "Allow the microphone to record a meeting.")
-    }
+    // Echo and recordings ask for the microphone through one request.
+    private val microphone = Microphone(this)
+    private val echo = Echo(this, microphone)
     private val notifications = registerForActivityResult(RequestPermission()) {}
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,8 +100,10 @@ class MainActivity : ComponentActivity() {
         generation++
         gate.cancel()
         recordAsked = null
+        microphone.cancel()
         signal?.cancel()
         signal = null
+        echo.stop()
         web?.let { frame.removeView(it); it.destroy() }
         web = null
         dashboard?.let { Satellite.executor.execute { it.callAttr("close") } }
@@ -146,7 +145,8 @@ class MainActivity : ComponentActivity() {
         scanned = null
         Satellite.executor.execute {
             try {
-                val server = Satellite.python(this).callAttr("open_dashboard", DashboardAssets(assets))
+                val server = Satellite.python(this).callAttr("open_dashboard", DashboardAssets(assets),
+                    CloudKeys(applicationContext))
                 val url = server.callAttr("url").toString()
                 runOnUiThread {
                     if (current != generation) {
@@ -199,6 +199,11 @@ class MainActivity : ComponentActivity() {
                                         result: JsPromptResult): Boolean {
                     if (web !== view || url.substringBefore('#') != page || view.url?.substringBefore('#') != page) {
                         result.cancel()
+                    } else if (message == "listen") {
+                        echo.listen(result)
+                    } else if (message == "speak" || message == "hush") {
+                        if (message == "speak" && value != null) echo.speak(value) else echo.hush()
+                        result.confirm("")
                     } else if (message == "scan") {
                         result.confirm("")
                         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -266,12 +271,13 @@ class MainActivity : ComponentActivity() {
         val request = runCatching { JSONObject(payload) }.getOrNull()
         if (request == null || !request.optBoolean("consent") || recordAsked != null) return result.cancel()
         val title = request.optString("title")
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            startRecorder(title)
-            result.confirm("")
-        } else {
-            recordAsked = title to result
-            microphone.launch(Manifest.permission.RECORD_AUDIO)
+        val asked = title to result
+        recordAsked = asked
+        microphone.use { granted ->
+            if (recordAsked !== asked) return@use
+            recordAsked = null
+            if (granted) startRecorder(title)
+            result.confirm(if (granted) "" else "Allow the microphone to record a meeting.")
         }
     }
 

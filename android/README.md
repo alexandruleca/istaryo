@@ -66,24 +66,45 @@ Artifact previews show static files and accept comments on the version being rea
 Scripts in an HTML preview do not run.
 Skills and personas sync as registry entries and are never installed into client folders on the phone.
 
-## Push notifications
+## Ask: search, Chat and Echo
 
-After the first unlock, the app asks for permission to show notifications (Android 13 and later) and registers for push ([ADR 0518](../docs/adr/0518-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
-With Google Play services, it registers through FCM and the relay's gateway. Without them, install a [UnifiedPush](https://unifiedpush.org/) distributor such as ntfy before opening Istaryo.
-**Devices** › **Notifications** names the push host.
-For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop.
-A laptop sends a notification when an agent has waited 15 seconds for an answer, when a Task enters Review or a Question is asked for you, and when a comment is addressed to you.
-The phone decrypts the message itself. The notification reads "Something needs you" on the lock screen, and tapping it opens Needs you or the Board at that item once the app is unlocked.
-With no push service at all, the phone checks with your laptops every 15 minutes or more.
+**Ask** brings search, Chat and Echo from the home device: the paired laptop that answers for the phone, the one named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0511](../docs/adr/0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+Each request goes to that one laptop and is never repeated on another.
 
-## Updates
+- **Search** shows the laptop's ranked results for the paired workspace, and **Recall facts** its facts.
+  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts.
+- **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory with read-only tools.
+  The phone keeps the conversation while the page is open and sends its last 200 messages with each turn.
+  **Stop** stops the reply on the laptop.
+- **Talk** is Echo's push-to-talk: tap it, ask, and pause.
+  Android's speech recognizer turns the question into text, preferring on-device recognition, Chat answers, and Android's text-to-speech reads the answer.
+  When the phone has no on-device speech pack for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
+  The microphone opens only after a tap; the phone has no wake word.
+  **Stop reading aloud** silences the voice.
+  Talk needs a speech recognition service on the phone, such as the one in Google's app, and says so when there is none.
 
-**Devices** › **Updates** shows the installed version and the update channel, **Stable releases** or **Dev builds as well** (`update.channel`), and has a **Check for updates** button.
-The app also checks the channel's GitHub releases every six hours ([ADR 0520](../docs/adr/0520-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
-It downloads `istaryo-android-arm64.apk` and offers it only when `SHA256SUMS` lists its checksum, its version code is its release's and newer, and it is signed with the installed app's certificate.
-**Devices** shows why it refused any other APK.
-Installing asks you in the app and then in Android's installer. The first time, Android also asks you to allow installs from Istaryo.
-On a phone with the Play Store, Play Protect may then show "App scan recommended" for the sideloaded update; you choose there whether Google scans it first or it installs without scanning.
+### Chat without a laptop
+
+Under **Chat without a laptop**, add one connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network).
+When no laptop is reachable as a turn starts, Chat sends it to that provider instead, redacted and without your memory, and labels the answer so.
+A laptop that is reachable but fails gives its error instead.
+The key is sealed by the Android Keystore in the app's private storage, outside the synced data and backups: it never syncs, is never logged or sent to a laptop, and the page never shows it ([ADR 0524](../docs/adr/0524-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
+It stays on this phone; enter it again on a new phone, or when the app no longer shows it after a screen-lock change.
+
+## Share to Istaryo
+
+Share a link or some text from another app and choose **Save to Istaryo**, then confirm with a biometric or the screen lock.
+Any app can start a share, so each one needs that confirmation ([ADR 0525](../docs/adr/0525-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md)).
+A single link goes to the home device as a URL, which it fetches from public addresses only, redacts and stores in memory under the `urls` project; other text is stored under `ingested`.
+The share waits up to 20 seconds for a laptop paired both ways and says where it went.
+Without one it waits on the phone and goes at a later sync.
+**Ask → Shared** lists the shares, takes a link or text typed there, and offers **Send again** when a laptop refused one or did not confirm it, in which case it may be stored already.
+
+## Note help
+
+In a Note, **Title** and **Tidy** ask the home device for a suggestion and put it in the editor; save the Note to keep it.
+**Summarize** asks about the saved Note and keeps the summary beside it, as the laptop's Notes do, and the summary syncs with the Note.
+Each needs a laptop online with its Notes model.
 
 ## Record a meeting
 
@@ -115,10 +136,29 @@ Done or snoozed on the phone reaches the other devices at the next exchange, and
 The app uses exact alarms through `USE_EXACT_ALARM`, which an APK installed directly may use, and sets them again after the phone restarts.
 Scheduled jobs run only on the device that made them and never ring on the phone.
 
+## Push notifications
+
+After the first unlock, the app asks for permission to show notifications (Android 13 and later) and registers for push ([ADR 0518](../docs/adr/0518-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
+With Google Play services, it registers through FCM and the relay's gateway. Without them, install a [UnifiedPush](https://unifiedpush.org/) distributor such as ntfy before opening Istaryo.
+**Devices** › **Notifications** names the push host.
+For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop.
+A laptop sends a notification when an agent has waited 15 seconds for an answer, when a Task enters Review or a Question is asked for you, and when a comment is addressed to you.
+The phone decrypts the message itself. The notification reads "Something needs you" on the lock screen, and tapping it opens Needs you or the Board at that item once the app is unlocked.
+With no push service at all, the phone checks with your laptops every 15 minutes or more.
+
+## Updates
+
+**Devices** › **Updates** shows the installed version and the update channel, **Stable releases** or **Dev builds as well** (`update.channel`), and has a **Check for updates** button.
+The app also checks the channel's GitHub releases every six hours ([ADR 0520](../docs/adr/0520-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
+It downloads `istaryo-android-arm64.apk` and offers it only when `SHA256SUMS` lists its checksum, its version code is its release's and newer, and it is signed with the installed app's certificate.
+**Devices** shows why it refused any other APK.
+Installing asks you in the app and then in Android's installer. The first time, Android also asks you to allow installs from Istaryo.
+On a phone with the Play Store, Play Protect may then show "App scan recommended" for the sideloaded update; you choose there whether Google scans it first or it installs without scanning.
+
 ## Check the app
 
-Run `./gradlew testArm64DebugUnitTest lintArm64Debug` here and `python scripts/run-tests.py -j 2 test_android_satellite test_satellite_sync` from the repository root.
-Run `npm run test:e2e -- --workers=2 tests/satellite.spec.ts tests/sync.spec.ts` in `imprint/ui` after the dashboard build with Playwright Chromium installed.
+Run `./gradlew testArm64DebugUnitTest lintArm64Debug` here and `python scripts/run-tests.py -j 2 test_android_satellite test_android_satellite_home test_live_link_home test_satellite_sync` from the repository root.
+Run `npm run test:e2e -- --workers=2 tests/satellite.spec.ts tests/satellite-ask.spec.ts tests/sync.spec.ts` in `imprint/ui` after the dashboard build with Playwright Chromium installed.
 On a test device, background and reopen the app, cancel an agent answer, verify it is still pending on the laptop, then retry and confirm.
 To give an emulator's microphone speech on Linux, load a PulseAudio null sink, start the emulator with `-allow-host-audio` and `PULSE_SOURCE=<sink>.monitor`, and play audio into the sink.
 Use the windowed emulator (`-qt-hide-window` hides it): the headless binary that `-no-window` starts has no PulseAudio.

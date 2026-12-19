@@ -592,6 +592,8 @@ Under consideration; not current behavior.
 - [ADR 0521](0521-a-satellite-is-sent-only-the-recordings-it-holds.md) **A satellite is sent only the recordings it holds.** With recordings sync on at both ends, a laptop sends a satellite newer versions of the recordings it lists, such as the transcript of a meeting the phone recorded, and never its own meetings or their audio.
 - [ADR 0522](0522-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md) **The Android app records a meeting in a microphone foreground service.** MediaRecorder writes mono WebM/Opus straight into the recording's folder, also with the screen off; stopping hands the upload to a one-time job that needs the network and retries until the exchange completes; call audio from other apps is not recorded.
 - [ADR 0523](0523-the-android-app-rings-synced-reminders-with-one-exact-alarm.md) **The Android app rings synced reminders with one exact alarm.** The schedule's own firing runs in Python at one exact alarm set at its next wake; each new alert is a notification with Done and Snooze, every change sets the alarm again, and done or snoozed there travels at the next exchange.
+- [ADR 0524](0524-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md) **A phone keeps its own cloud key in the Android Keystore for Chat while no laptop is reachable.** One connection sealed by a Keystore key outside the synced data, read only by the unlocked dashboard; a turn uses it only when no paired laptop serves Chat, redacted, without tools or memory; the key never syncs, is never logged and never reaches the laptop.
+- [ADR 0525](0525-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md) **Android asks the person to confirm each share before it goes to their memory.** Any app can start the Share target, so each URL or text needs a biometric or screen-lock confirmation; it then goes once to the home device's ingest or waits in an outbox, and a lost answer waits for the person to send it again.
 
 ## Decision log
 
@@ -1122,6 +1124,8 @@ Every record in number order. *Date* is when the decision was made.
 | [0521](0521-a-satellite-is-sent-only-the-recordings-it-holds.md) | 2026-12-19 | Proposed | A satellite is sent only the recordings it holds |
 | [0522](0522-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md) | 2026-12-19 | Proposed | The Android app records a meeting in a microphone foreground service |
 | [0523](0523-the-android-app-rings-synced-reminders-with-one-exact-alarm.md) | 2026-12-19 | Proposed | The Android app rings synced reminders with one exact alarm |
+| [0524](0524-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md) | 2026-12-19 | Proposed | A phone keeps its own cloud key in the Android Keystore for Chat while no laptop is reachable |
+| [0525](0525-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md) | 2026-12-19 | Proposed | Android asks the person to confirm each share before it goes to their memory |
 
 ## How to write and maintain ADRs
 

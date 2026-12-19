@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { personHeaders } from "@/lib/api";
 
-async function request(path: string, body: string) {
+export async function request(path: string, body: string) {
   const response = await fetch("/api/satellite/" + path, {
     method: "POST", headers: { ...personHeaders(), "Content-Type": "application/json" }, body,
   });
