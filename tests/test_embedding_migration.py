@@ -9,7 +9,7 @@ from qdrant_client import models
 from imprint import config, embedding_migration as migration, mlx_runtime, queue, vectorstore
 
 
-class AppleSiliconMigrationTests(unittest.TestCase):
+class AppleSiliconConversionTests(unittest.TestCase):
     def setUp(self):
         directory = self.enterContext(TemporaryDirectory())
         self.enterContext(patch.dict("os.environ", {"IMPRINT_DATA_DIR": directory}))
@@ -18,16 +18,16 @@ class AppleSiliconMigrationTests(unittest.TestCase):
                                         MODEL_REVISION=mlx_runtime.EMBEDDING[1],
                                         MODEL_FILE="", QDRANT_HOST="127.0.0.1", QDRANT_NO_SPAWN=False,
                                         EMBEDDING_DIM=2, POOLING="auto"))
+        self.retired = config.retired_mlx_identity()
         self.info = SimpleNamespace(config=SimpleNamespace(
-            metadata={"imprint_embedding_identity": config.embedding_identity(legacy_mlx=True), "other": "keep"},
+            metadata={"imprint_embedding_identity": self.retired, "other": "keep"},
             params=SimpleNamespace(vectors={config.QDRANT_VECTOR_NAME: SimpleNamespace(size=2)}),
         ))
-        self.points = [SimpleNamespace(id=1, payload={"content": "manual memory", "created": 1}),
-                       SimpleNamespace(id=2, payload={"content": "missing source", "tags": {"lang": "en"}})]
         self.client = Mock()
         self.client.get_collection.return_value = self.info
-        self.client.count.return_value.count = 2
-        self.client.update_vectors.return_value.status = models.UpdateStatus.COMPLETED
+        self.client.count.return_value.count = 3
+        self.client.set_payload.return_value.status = models.UpdateStatus.COMPLETED
+        self.client.delete_payload.return_value.status = models.UpdateStatus.COMPLETED
         self.client.update_collection.side_effect = self.save_metadata
         self.enterContext(patch.object(vectorstore, "_get_client", return_value=self.client))
 
@@ -35,48 +35,68 @@ class AppleSiliconMigrationTests(unittest.TestCase):
         self.info.config.metadata = copy.deepcopy(metadata)
         return True
 
-    def test_interruption_preserves_memory_ids_and_resumes_at_acknowledged_cursor(self):
-        old_payloads = copy.deepcopy(self.points)
-        self.client.scroll.side_effect = [([self.points[0]], 2), RuntimeError("interrupted"),
-                                          ([self.points[1]], None)]
-        with patch("imprint.embeddings.embed_documents_batch", return_value=[[0.0, 1.0]]) as embed:
-            with self.assertRaisesRegex(RuntimeError, "interrupted"):
-                migration.run()
-            self.assertTrue(migration.pending(self.info))
-            self.assertEqual(self.info.config.metadata["imprint_embedding_migration"]["offset"], 2)
-            self.assertTrue(self.info.config.metadata["imprint_embedding_identity"].startswith("reindexing:"))
-            migration.run()
+    def test_a_mac_on_the_shipped_checkpoint_has_the_gguf_identity(self):
+        gguf = config._embedding_identity(*config._GGUF)
+        self.assertEqual(config.embedding_identity(), gguf)
+        self.assertNotEqual(self.retired, gguf)
+        self.assertEqual(config.sibling_identity(), self.retired)
 
-        self.assertEqual([call.args[0] for call in embed.call_args_list], [["manual memory"], ["missing source"]])
-        self.assertEqual([call.kwargs["offset"] for call in self.client.scroll.call_args_list], [None, 2, 2])
-        self.assertEqual([call.args[1][0].id for call in self.client.update_vectors.call_args_list], [1, 2])
-        self.assertEqual(self.points, old_payloads)
-        self.assertEqual(self.info.config.metadata["imprint_embedding_identity"], config.embedding_identity())
+    def test_conversion_marks_every_vector_but_the_ggufs_and_takes_the_shared_identity(self):
+        self.client.scroll.side_effect = [([SimpleNamespace(id=1), SimpleNamespace(id=2)], 2),
+                                          ([SimpleNamespace(id=3)], None)]
+        marker = config.get_data_dir() / "provisional-vectors-default"
+        migration.run()
+
+        target = config.embedding_identity()
+        marks = {"vector_provisional": True, "vector_identity": self.retired, "vector_from_peer": True}
+        self.assertEqual([call.args[1:3] for call in self.client.set_payload.call_args_list],
+                         [(marks, [1, 2]), (marks, [3])])
+        # Every page skips the vectors received from a GGUF device...
+        shared = models.FieldCondition(key="vector_identity", match=models.MatchValue(value=target))
+        for call in self.client.scroll.call_args_list:
+            self.assertEqual(call.kwargs["scroll_filter"], models.Filter(must_not=[shared]))
+            self.assertFalse(call.kwargs["with_vectors"])
+        # ...which lose their markers: they are this device's kind now.
+        name, keys, selector = self.client.delete_payload.call_args.args
+        self.assertEqual((keys, selector), (vectorstore.PROVISIONAL_MARKERS, models.Filter(must=[shared])))
+        self.assertEqual(self.info.config.metadata["imprint_embedding_identity"], target)
         self.assertIsNone(self.info.config.metadata["imprint_embedding_migration"])
         self.assertEqual(self.info.config.metadata["other"], "keep")
         self.assertFalse(migration.pending(self.info))
+        self.assertTrue(marker.read_text())  # upkeep re-embeds what no paired device sends
+        self.client.update_vectors.assert_not_called()
         self.client.upsert.assert_not_called()
         self.client.delete.assert_not_called()
 
-    def test_migration_discards_both_provisional_and_saved_vectors(self):
-        self.points[0].payload.update(vector_identity='mlx', vector_provisional=True)
-        self.points[1].payload.update(received_identity='mlx', received_vector='saved')
-        self.client.scroll.return_value = (self.points, None)
-        self.client.set_payload.return_value.status = models.UpdateStatus.COMPLETED
-        self.client.delete_payload.return_value.status = models.UpdateStatus.COMPLETED
-        with patch("imprint.embeddings.embed_documents_batch", return_value=[[0., 1.], [1., 0.]]):
+    def test_a_stop_while_marking_keeps_the_old_identity_and_a_rerun_finishes(self):
+        self.client.scroll.side_effect = [([SimpleNamespace(id=1)], 2), RuntimeError("interrupted"),
+                                          ([SimpleNamespace(id=1)], 2), ([SimpleNamespace(id=2)], None)]
+        with self.assertRaisesRegex(RuntimeError, "interrupted"):
             migration.run()
-        # Both are relabelled before their vectors are written, so neither is
-        # forwarded as the other runtime's: a migration keeps no saved copy.
-        name, payload, ids = self.client.set_payload.call_args.args
-        self.assertEqual((payload, ids), ({'vector_identity': 're-embedding'}, [1, 2]))
-        fields = self.client.scroll.call_args.kwargs['with_payload']
-        self.assertFalse(self.client.scroll.call_args.kwargs['with_vectors'])
-        expected = ['vector_provisional', 'vector_identity', 'received_identity', 'received_vector']
-        self.assertTrue(set(expected).issubset(fields))
-        name, keys, ids = self.client.delete_payload.call_args.args
-        self.assertEqual((name, ids), (config.collection_name(), [1, 2]))
-        self.assertCountEqual(keys, expected)
+        self.assertEqual(self.info.config.metadata["imprint_embedding_identity"], self.retired)
+        self.assertTrue(migration.pending(self.info))
+        migration.run()
+        self.assertEqual(self.info.config.metadata["imprint_embedding_identity"], config.embedding_identity())
+        self.assertEqual([call.kwargs["offset"] for call in self.client.scroll.call_args_list], [None, 2, None, 2])
+
+    def test_a_half_done_gguf_to_mlx_reindex_converts_too(self):
+        self.info.config.metadata.update(imprint_embedding_identity=f"reindexing:{self.retired}",
+                                         imprint_embedding_migration={"offset": 7, "done": 7})
+        self.assertTrue(migration.pending(self.info))
+        self.client.scroll.return_value = ([SimpleNamespace(id=1)], None)
+        migration.run()
+        self.assertEqual(self.info.config.metadata["imprint_embedding_identity"], config.embedding_identity())
+        self.assertIsNone(self.info.config.metadata["imprint_embedding_migration"])
+
+    def test_gguf_collections_and_custom_checkpoints_are_left_alone(self):
+        self.info.config.metadata["imprint_embedding_identity"] = config._embedding_identity(*config._GGUF)
+        self.assertFalse(migration.pending(self.info))
+        migration.run()  # nothing to do
+        self.client.set_payload.assert_not_called()
+        self.info.config.metadata["imprint_embedding_identity"] = self.retired
+        with patch.object(config, "MODEL_NAME", "custom/model"):
+            self.assertFalse(migration.supported())
+            self.assertFalse(migration.pending(self.info))
 
     def test_schedule_enqueues_only_eligible_managed_workspaces(self):
         (config.get_data_dir() / "qdrant_storage").mkdir()
@@ -98,3 +118,45 @@ class AppleSiliconMigrationTests(unittest.TestCase):
             with self.assertRaises(embeddings.ModelNotDownloaded):
                 embeddings.embed_query("look up a memory")
             download.assert_not_called()
+
+
+class EndTokenTests(unittest.TestCase):
+    class Tokenizer:
+        """Qwen3-Embedding's: <|endoftext|> after every input, while the chat
+        template's <|im_end|> is what mlx_lm calls eos."""
+        eos_token_id = 151645
+
+        def __init__(self, appended):
+            self.appended = appended
+
+        def encode(self, text, add_special_tokens):
+            return [ord(c) for c in text] + (self.appended if add_special_tokens else [])
+
+    def test_the_vector_is_read_at_the_token_the_tokenizer_appends(self):
+        self.assertEqual(mlx_runtime.end_token(self.Tokenizer([151643])), 151643)
+
+    def test_a_tokenizer_that_appends_no_single_token_is_refused(self):
+        for appended in ([], [151643, 151643]):
+            with self.subTest(appended=appended), self.assertRaisesRegex(ValueError, "one end token"):
+                mlx_runtime.end_token(self.Tokenizer(appended))
+
+    @unittest.skipUnless(mlx_runtime.enabled(), "MLX runs on Apple Silicon")
+    def test_embed_pads_with_and_reads_at_the_end_token(self):
+        import mlx.core as mx
+        import numpy as np
+
+        class Backbone:
+            def __call__(self, batch):
+                # Each position's hidden state is its token, so the pooled
+                # vector shows which token was read.
+                return mx.broadcast_to(batch[:, :, None].astype(mx.float32), (*batch.shape, 2))
+
+        model = mlx_runtime.EmbeddingModel.__new__(mlx_runtime.EmbeddingModel)
+        model.tokenizer, model.backbone, model.device = self.Tokenizer([151643]), Backbone(), mx.cpu
+        model.end = mlx_runtime.end_token(model.tokenizer)
+        pooled = model.embed(["a", "abc"])
+        np.testing.assert_array_equal(pooled, [[151643, 151643], [151643, 151643]])
+
+
+if __name__ == "__main__":
+    unittest.main()

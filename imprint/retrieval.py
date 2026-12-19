@@ -13,12 +13,22 @@ CANDIDATE_LIMIT = 256
 # above it. Below it, a row sharing one word with the query took lexical
 # rank 1 and doubled its fused score.
 LEXICAL_RANK_MIN = 2.0
+# The rule for similarities no cut-off was measured on (ADR 0364): 0.2 or any
+# lexical overlap.
+UNMEASURED_CUT_OFF = (0.2, 0.0)
 
 
 def relevant(row: dict, similarity_min: float, lexical_min: float = 0.0) -> bool:
     """Whether a ranked row is shown: its similarity is at least
     ``similarity_min`` or its lexical score at least ``lexical_min``.
-    A ``lexical_min`` of 0 keeps any lexical overlap."""
+    A ``lexical_min`` of 0 keeps any lexical overlap.
+
+    A provisional vector, another identity's kept until upkeep re-embeds it,
+    gives a similarity on another scale, so its row is held to no more than
+    ``UNMEASURED_CUT_OFF`` (ADR 0509)."""
+    if row.get('vector_provisional'):
+        similarity_min = min(similarity_min, UNMEASURED_CUT_OFF[0])
+        lexical_min = min(lexical_min, UNMEASURED_CUT_OFF[1])
     lexical = row.get('lexical_score') or 0
     return row['similarity'] >= similarity_min or (lexical > 0 and lexical >= lexical_min)
 
