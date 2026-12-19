@@ -296,7 +296,7 @@ istaryo wipe --all         # wipe everything (all workspaces)
 istaryo sync serve [--relay <host>] [--workspace <name>] [--send-only | --receive-only]
                            # expose one workspace for encrypted peer sync; add --remember on BOTH sides to pair
 istaryo sync <code> [--workspace <name>] [--two-way | --send-only] [--fresh]
-                           # join with that code; receives only unless --two-way/--send-only (confirmed before sending)
+                           # join with that code; 'istaryo sync join <code>' is the same; receives only unless --two-way/--send-only (confirmed before sending)
 istaryo sync watch          # auto-sync explicitly paired devices while this process runs
 istaryo sync peers          # list pairings; enable/disable/forget <pair-id> controls them
 istaryo sync end <pair-id>  # stop syncing one workspace; its device stays paired for the others
