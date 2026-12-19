@@ -327,7 +327,7 @@ test('at 390 px it lists sessions, follows one, writes, answers, asks the passke
 
   await page.locator('#message').fill('Check the fixture');
   await page.getByTestId('send').click();
-  await toastSays('Sent.');
+  await toastSays('Sent as a message.');
   await log.locator('[data-kind=message]', {hasText: 'Check the fixture'}).waitFor();
   assert.deepEqual((await device.call('state')).messages, [`From ${LABEL}: Check the fixture`]);
 
@@ -367,7 +367,6 @@ test('at 390 px it lists sessions, follows one, writes, answers, asks the passke
 
 test('controls a client cannot take are off and say why, per client', async () => {
   if (await page.locator('.session-view').count()) await back();
-  const hostname = await page.locator('[data-device]').getAttribute('data-device');
   const cases = [
     {card: '[data-agent=codex-1]', on: ['answer-allow', 'answer-deny', 'send'], off: ['answer-allow_always', 'stop'],
       reasons: ["Allow always stays in Codex's terminal: Codex takes only Allow or Deny from here (ADR 0516).",
@@ -388,8 +387,8 @@ test('controls a client cannot take are off and say why, per client', async () =
       reasons: ['Claude Code in a terminal has no documented way to stop a turn from elsewhere: stop it in its terminal.'],
       note: 'Claude Code gets it in its inbox as a message from another session, and an idle session wakes for it.'},
     {card: '[data-agent=hosted-1]', on: ['send'], off: ['stop'],
-      reasons: [`A controller stops only a Dispatched run for now: stop this turn on ${hostname}.`],
-      note: 'It gets the message after its current turn.'},
+      reasons: ['No turn is running now, so there is none to stop.'],
+      note: 'It goes as a prompt: it starts its next turn now, or when the current one ends.'},
   ];
   for (const expected of cases) {
     if (await page.locator('.session-view').count()) await back();
@@ -417,6 +416,35 @@ test('controls a client cannot take are off and say why, per client', async () =
     }
     await page.locator('#message').fill('');
   }
+  await back();
+});
+
+test('a hosted session takes the message box as a prompt, its next turn, and Stop cancels the turn', async () => {
+  if (await page.locator('.session-view').count()) await back();
+  await page.locator('[data-agent=hosted-1]').click();
+  await page.locator('.session-view').waitFor();
+  await page.locator('#message').fill('Run the hosted tests');
+  await page.getByTestId('send').click();
+  await toastSays('Sent as a prompt: it started a turn.');
+  assert.deepEqual((await device.call('state')).hosted.prompts, [`From ${LABEL}: Run the hosted tests`]);
+  const log = page.locator('#log');
+  await log.locator('[data-kind=prompt]', {hasText: 'Run the hosted tests'}).waitFor({timeout: 15000 * SCALE});
+
+  // Working now, so Stop is on: it asks first, then cancels the turn.
+  await page.locator('[data-testid=session-state]', {hasText: 'Working'}).waitFor({timeout: 15000 * SCALE});
+  assert.ok(await page.getByTestId('stop').isEnabled());
+  await page.getByTestId('stop').click();
+  assert.equal(await page.getByRole('alertdialog').getAttribute('aria-label'), "Stop Cursor (hosted)'s turn?");
+  await page.getByTestId('stop-confirm').click();
+  await toastSays("Stopping Cursor (hosted)'s turn.");
+  const stopped = await until(async () => {
+    const {hosted} = await device.call('state');
+    return !hosted.turn && hosted;
+  }, 'the turn stopping');
+  assert.equal(stopped.cancels, 1);
+  await log.locator('[data-kind=notice]', {hasText: `You stopped the turn from ${LABEL}`}).waitFor({timeout: 15000 * SCALE});
+  await page.locator('[data-testid=session-state]', {hasText: 'Idle'}).waitFor({timeout: 15000 * SCALE});
+  assert.ok(await page.getByTestId('stop').isDisabled());
   await back();
 });
 

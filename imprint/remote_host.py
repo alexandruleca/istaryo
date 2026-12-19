@@ -50,9 +50,11 @@ AT_ONCE = 4             # requests from one controller handled at the same time
 RETRY_MAX = 60.0
 SEEN_EVERY = 60.0       # how often a controller's last seen is written
 # What each request needs of the controller's permissions. ``claim`` is a
-# paired device's alone; prompt, cancel and start come with Remote control 08 and 11.
-OPS = {'watch': 'see', 'live': 'see', 'trail': 'see', 'message': 'write', 'answer': 'approve', 'stop': 'stop',
-       'push': 'see', 'typing': 'see'}
+# paired device's alone; start comes with Remote control 11.
+# ``prompt`` and ``cancel`` reach only a hosted session (ADR 0513); ``push``
+# and ``typing`` set and silence browser notifications (ADR 0515).
+OPS = {'watch': 'see', 'live': 'see', 'trail': 'see', 'message': 'write', 'prompt': 'write', 'answer': 'approve',
+       'stop': 'stop', 'cancel': 'stop', 'push': 'see', 'typing': 'see'}
 # Decisions that let a command run: each needs the passkey (ADR 0511's decision 4).
 ALLOWING = ('allow', 'allow_always')
 

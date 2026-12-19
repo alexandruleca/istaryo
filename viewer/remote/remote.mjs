@@ -5,7 +5,7 @@
 // device checks every request, and this page only decides what it offers.
 import {Ended, Join, newKeys, readPairing, registerPasskey, signApproval} from './remote-channel.mjs';
 import * as store from './remote-store.mjs';
-import {clientName, controls, promptChoices, stateOf} from './remote-limits.mjs';
+import {clientName, controls, isHosted, promptChoices, stateOf, stopsTurn} from './remote-limits.mjs';
 import {ago, merged, messageState, rows, when} from './remote-conversation.mjs';
 import {loadNotifications, notificationControls} from './remote-push.mjs';
 
@@ -224,7 +224,8 @@ function sessionView() {
         agent?.task ? `${agent.task.id} ${agent.task.title || ''}`.trim() : null].filter(Boolean).join(' · '))),
     state ? h('span', {class: `pill ${state.key}`, 'data-testid': 'session-state'}, state.label) : null);
 
-  const stop = open.confirmStop && stopCan.ok
+  const stop = open.confirmStop && stopCan.ok && stopsTurn(agent) ? confirmTurnStop(entry, agent, name)
+    : open.confirmStop && stopCan.ok
     ? h('div', {class: 'card confirm', role: 'alertdialog', 'aria-label': `Stop ${name}?`},
       h('p', {}, h('strong', {}, `Stop ${name}?`), ' The Dispatcher stops this session and keeps its worktree',
         agent.task ? `; ${agent.task.id} goes back to the Board.` : '.'),
@@ -450,6 +451,7 @@ async function answerPrompt(entry, agent, prompt, answer, said) {
 }
 
 async function sendMessage(entry, agent) {
+  if (agent && isHosted(agent)) return sendPrompt(entry, agent);
   const text = draft.trim();
   if (!text || open.sending || !agent) return;
   open.sending = true;
@@ -458,7 +460,7 @@ async function sendMessage(entry, agent) {
     const result = await ask(entry, 'message', {agent: agent.id, text});
     draft = '';
     if (result?.message) open.messages = [...open.messages, result.message];
-    say('Sent.');
+    say('Sent as a message.');
   } catch (error) {
     say(`Not sent: ${error.message}`, 'error');
   } finally {
@@ -474,6 +476,52 @@ async function stopRun(entry, agent) {
   try {
     await ask(entry, 'stop', {agent: agent.id, run: agent.dispatched.run});
     say(`Stopping ${name}.`);
+  } catch (error) {
+    say(`Not stopped: ${error.message}`, 'error');
+  }
+}
+
+// ── A hosted session's turns (ADR 0513) ───────────────────────────
+
+/** The message box's text as the person's next turn: it starts one in an idle
+ * session and waits for the one that runs. It shows in the conversation once
+ * it goes, read from the session's record. */
+async function sendPrompt(entry, agent) {
+  const text = draft.trim();
+  if (!text || open.sending) return;
+  open.sending = true;
+  render();
+  try {
+    const result = await ask(entry, 'prompt', {agent: agent.id, text});
+    draft = '';
+    say(result?.prompt?.state === 'sent' ? 'Sent as a prompt: it started a turn.'
+      : 'Sent as a prompt: it goes when the current turn ends.');
+  } catch (error) {
+    say(`Not sent: ${error.message}`, 'error');
+  } finally {
+    if (open) open.sending = false;
+    render();
+  }
+}
+
+function confirmTurnStop(entry, agent, name) {
+  return h('div', {class: 'card confirm', role: 'alertdialog', 'aria-label': `Stop ${name}'s turn?`},
+    h('p', {}, h('strong', {}, `Stop ${name}'s turn?`),
+      ' It stops what it is doing now and answers the requests it waits on as cancelled. The session stays open.'),
+    h('div', {class: 'row'},
+      h('button', {type: 'button', class: 'btn destructive', 'data-testid': 'stop-confirm',
+        onclick: () => cancelTurn(entry, agent)}, 'Stop the turn'),
+      h('button', {type: 'button', class: 'btn ghost', onclick: () => { open.confirmStop = false; render(); }},
+        'Keep it running')));
+}
+
+async function cancelTurn(entry, agent) {
+  open.confirmStop = false;
+  render();
+  const name = agent.name || clientName(agent.client);
+  try {
+    const result = await ask(entry, 'cancel', {agent: agent.id});
+    say(result?.cancelled ? `Stopping ${name}'s turn.` : `${name} was not running a turn.`);
   } catch (error) {
     say(`Not stopped: ${error.message}`, 'error');
   }

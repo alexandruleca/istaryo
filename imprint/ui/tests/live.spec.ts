@@ -590,7 +590,8 @@ test("a linked device's hosted Cursor Conversation opens the peer trail, not thi
       { kind: 'reply', id: 'r3', n: 3, v: 5, at: now - 5, text: 'Still writing. Done.' },
     ], start: Number(after), next: 5, size: 5, more_before: false, messages: [], transcript: true } });
   });
-  await page.route(/\/api\/agents\/hosted\//, route => {
+  // Any window polls for a start request from `istaryo rc start` (ADR 0513): not this session's panel.
+  await page.route(/\/api\/agents\/hosted\/(?!request\b)/, route => {
     localHosted.push(route.request().url());
     return route.fulfill({ status: 404, json: { error: 'No such hosted session on this device' } });
   });
@@ -668,6 +669,88 @@ test("paired Live shows hosted prompt details before the host grants permission 
     { prompt: approval.id, answer: { decision: 'allow' } },
     { prompt: question.id, answer: { decision: 'answer', answers: [{ options: [0] }] } },
   ]);
+});
+
+test("a linked device's hosted session takes a prompt and Stop cancels its turn; a terminal one takes a message; each says which (ADR 0513)", async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const forge = agent({
+    id: 'h9', name: 'forge', client: 'cursor-hosted', hosted: true, title: 'Land the retry', tokens: null,
+    directory: '/home/hunter/code/shop', project: 'shop', workspace: 'default',
+    activity: { kind: 'thinking', label: 'Working', detail: '', since: now - 20, long: false },
+  });
+  const smith = agent({ ...forge, id: 'h8', name: 'smith', state: 'idle',
+    activity: { kind: 'idle', label: 'Idle', detail: '', since: now - 600, long: false } });
+  const anvil = agent({ id: 'r3', name: 'anvil', client: 'claude-code', directory: '/home/hunter/code/shop', tokens: null });
+  await mockLive(page);
+  await page.unroute('**/api/agents/live');
+  await page.route('**/api/agents/live', route => route.fulfill({ json: linked([device({
+    answer_workspaces: ['default'], agents: [forge, smith, anvil], counts: { needs_answer: 0, waiting: 0, working: 2, idle: 1 },
+  })]) }));
+  await page.route('**/api/agents/remote/bbbbbbbb/*/conversation**', route => route.fulfill({ json: {
+    client: 'cursor', entries: [], start: 0, next: 0, size: 0, more_before: false, messages: [], transcript: true,
+  } }));
+  const actions: { path: string; body: unknown }[] = [];
+  await page.route('**/api/agents/remote/bbbbbbbb/*/actions/*', route => {
+    const path = new URL(route.request().url()).pathname;
+    const body = route.request().postDataJSON();
+    actions.push({ path, body });
+    if (path.endsWith('/cancel')) return route.fulfill({ json: { cancelled: true } });
+    if (path.endsWith('/prompt')) {
+      return route.fulfill({ json: { prompt: { id: 'p1', text: `From device-a: ${body.text}`, sent_at: now, state: 'waiting' } } });
+    }
+    return route.fulfill({ json: { message: { id: 'm1', text: `From device-a: ${body.text}`, sent_at: now, state: 'waiting',
+      via: null, delivered_at: null, note: null, task: null } } });
+  });
+  await page.goto('/agents/#live');
+
+  // The card's message box says how the text will arrive, and the toast which was sent.
+  const hosted = page.locator('li[data-agent="h9"]');
+  await hosted.getByRole('button', { name: 'Message' }).click();
+  await expect(hosted.getByTestId('message-note')).toHaveText('Goes as a prompt: it starts its next turn now, or when the current one ends.');
+  await hosted.getByLabel('Message to forge').fill('Run the hosted tests');
+  await hosted.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Sent to forge as a prompt')).toBeVisible();
+  await expect(page.getByText('It goes when the current turn ends.')).toBeVisible();
+  const terminal = page.locator('li[data-agent="r3"]');
+  await expect(terminal.getByRole('button', { name: 'Stop' })).toHaveCount(0);  // no turn Istaryo can stop
+  await terminal.getByRole('button', { name: 'Message' }).click();
+  await expect(terminal.getByTestId('message-note')).toHaveText('Goes as a message: it hears it after its next tool call.');
+  await terminal.getByLabel('Message to anvil').fill('Check the logs');
+  await terminal.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Sent to anvil as a message')).toBeVisible();
+
+  // Stop cancels a hosted turn, after asking; an idle hosted session has none to stop.
+  const idle = page.locator('li[data-agent="h8"]').getByRole('button', { name: 'Stop' });
+  await expect(idle).toBeDisabled();
+  await expect(idle).toHaveAttribute('title', 'No turn is running now');
+  await hosted.getByRole('button', { name: 'Stop' }).click();
+  const asking = page.getByRole('alertdialog', { name: "Stop forge's turn?" });
+  await expect(asking).toContainText('It stops what forge is doing on bedrock and answers the requests it waits on as cancelled.');
+  await asking.getByRole('button', { name: 'Stop the turn' }).click();
+  await expect(page.getByText("Stopping forge's turn")).toBeVisible();
+
+  // The same from the conversation panel, in the list.
+  await page.getByRole('group', { name: 'Show agents as' }).getByRole('button', { name: 'List' }).click();
+  await hosted.getByRole('button', { name: 'Conversation' }).click();
+  const panel = page.getByRole('dialog', { name: 'forge' });
+  await expect(panel.getByTestId('message-note')).toHaveText('Goes as a prompt: it starts its next turn now, or when the current one ends. Ctrl+Enter sends.');
+  await panel.getByLabel('Message to forge').fill('Then the docs');
+  await panel.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Sent to forge as a prompt').first()).toBeVisible();
+  await panel.getByRole('button', { name: 'Stop' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Stop the turn' }).click();
+  await expect.poll(() => actions.length).toBe(5);
+  expect(actions).toEqual([
+    { path: '/api/agents/remote/bbbbbbbb/h9/actions/prompt', body: { text: 'Run the hosted tests' } },
+    { path: '/api/agents/remote/bbbbbbbb/r3/actions/message', body: { text: 'Check the logs' } },
+    { path: '/api/agents/remote/bbbbbbbb/h9/actions/cancel', body: {} },
+    { path: '/api/agents/remote/bbbbbbbb/h9/actions/prompt', body: { text: 'Then the docs' } },
+    { path: '/api/agents/remote/bbbbbbbb/h9/actions/cancel', body: {} },
+  ]);
+  await page.keyboard.press('Escape');
+  await page.locator('li[data-agent="r3"]').getByRole('button', { name: 'Conversation' }).click();
+  await expect(page.getByRole('dialog', { name: 'anvil' }).getByTestId('message-note'))
+    .toHaveText('Goes as a message: it hears it after its next tool call. Ctrl+Enter sends.');
 });
 
 test("a linked device's agents fit a phone, and one that goes offline leaves for the Board's line", async ({ page }) => {

@@ -11,12 +11,13 @@ import { Button } from "@/components/ui/button";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  ApiError, getConversation, getRemoteConversation, sendAgentMessage,
+  ApiError, getConversation, getRemoteConversation,
   type AgentMessage, type ConversationEntry, type LiveAgent,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { clientName, isHosted, messageState } from "./format";
 import { PromptAnswer } from "./prompt-answer";
+import { arrives, noTurn, sent, stops, write } from "./remote-write";
 import { StopDialog } from "./stop-dialog";
 
 /** How often an open panel asks for what was written since. */
@@ -99,6 +100,9 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
     ? `${clientName(agent.client)} has one connection to Istaryo for every conversation in this folder, and more than one is open, so a message could reach another one.`
     : undefined;
   const name = agent.name || clientName(agent.client);
+  // Another device's Dispatched run, or its hosted session's running turn (ADR 0513).
+  const stop = remote ? stops(agent, true) : null;
+  const stopOff = refusal ?? (stop === "turn" ? noTurn(agent) : undefined);
 
   useEffect(() => {
     let alive = true;
@@ -184,9 +188,9 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
             : " Read from its transcript on this device while this is open; thinking is left out and secrets are redacted."}
         </SheetDescription>
         {remoteControl}
-        {remote && agent.dispatched && (
-          <Button size="xs" variant="outline" className="self-start" disabled={!!refusal}
-            focusableWhenDisabled title={refusal} onClick={() => setStopping(true)}>Stop</Button>
+        {stop && (
+          <Button size="xs" variant="outline" className="self-start" disabled={!!stopOff}
+            focusableWhenDisabled title={stopOff ?? (stop === "turn" ? "Stop the turn" : undefined)} onClick={() => setStopping(true)}>Stop</Button>
         )}
       </SheetHeader>
       <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4" aria-label={`Conversation with ${name}`}
@@ -229,8 +233,13 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
         </section>
       )}
       <Composer agent={agent} name={name} fingerprint={fingerprint} refusal={refusal ?? notAddressed}
-        onSent={(message) => { pinned.current = true; setMessages((m) => [...m, message]); onChanged?.(); }} />
-      {remote && agent.dispatched && !refusal && <StopDialog agent={agent} remote={remote} name={name}
+        onSent={(message) => {
+          pinned.current = true;
+          // A prompt shows as its turn's first entry once it goes, read from the session's record.
+          if (message) setMessages((m) => [...m, message]);
+          onChanged?.();
+        }} />
+      {remote && stop && !stopOff && <StopDialog agent={agent} remote={remote} name={name}
         open={stopping} onOpenChange={setStopping} onChanged={() => onChanged?.()} />}
     </>
   );
@@ -352,8 +361,10 @@ function MessageRow({ message, now }: { message: AgentMessage; now: Date }) {
   );
 }
 
+/** The panel's message box. On another device's agent it sends what the session takes (ADR 0513): a prompt to a
+ * hosted one, a message to the rest, and says which it sent. */
 function Composer({ agent, name, fingerprint, refusal, onSent }: {
-  agent: LiveAgent; name: string; fingerprint?: string; refusal?: string; onSent: (message: AgentMessage) => void;
+  agent: LiveAgent; name: string; fingerprint?: string; refusal?: string; onSent: (message?: AgentMessage) => void;
 }) {
   const id = useId();
   const [text, setText] = useState("");
@@ -362,8 +373,12 @@ function Composer({ agent, name, fingerprint, refusal, onSent }: {
     if (refusal || !text.trim() || busy) return;
     setBusy(true);
     try {
-      const { message } = await sendAgentMessage(agent.id, text, fingerprint);
-      onSent(message);
+      const written = await write(agent, text, fingerprint);
+      if (fingerprint) {
+        const { title, description } = sent(written, name);
+        toast.success(title, { description });
+      }
+      onSent(written.kind === "message" ? written.message : undefined);
       setText("");
     } catch (e) {
       toast.error("Not sent", { description: e instanceof Error ? e.message : String(e) });
@@ -378,9 +393,8 @@ function Composer({ agent, name, fingerprint, refusal, onSent }: {
         placeholder={`Message ${name}`} disabled={!!refusal}
         onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }} />
       <div className="flex items-center gap-2">
-        <p className="text-[11px] text-muted-foreground">
-          {refusal ?? (agent.hosted ? "It receives the message after its current turn. Ctrl+Enter sends."
-            : "It hears it after its next tool call. Ctrl+Enter sends.")}
+        <p className="text-[11px] text-muted-foreground" data-testid="message-note">
+          {refusal ?? `${arrives(agent, !!fingerprint)} Ctrl+Enter sends.`}
         </p>
         <Button type="submit" size="sm" className="ml-auto" disabled={!!refusal || busy || !text.trim()}>
           <Send aria-hidden /> Send
