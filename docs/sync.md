@@ -553,8 +553,9 @@ A matching vector must have the configured dimension and finite values or the wh
 By default the receiver embeds memories with a different or missing identity from their redacted content ([ADR 0421](adr/0421-paired-devices-on-different-embedding-profiles-re-embed-what-they-receive.md)).
 A memory already held keeps its vector and takes only newer tags.
 
-One exception holds for the shipped MLX Safetensors and llama.cpp Q8_0 GGUF checkpoints of Qwen3-Embedding-0.6B ([ADR 0437](adr/0437-synced-memories-of-the-other-embedding-runtime-keep-their-vector-until-upkeep-re-embeds-them.md)).
-When dimensions, token cap, pooling and query instruction match, the receiver stores a usable vector from the other runtime and searches it at once.
+The shipped MLX Safetensors and llama.cpp Q8_0 GGUF checkpoints of Qwen3-Embedding-0.6B share one identity, so a Mac and a GGUF device keep each other's vectors ([why](embeddings.md)).
+One exception holds for the retired MLX vectors of a Mac not updated yet ([ADR 0437](adr/0437-synced-memories-of-the-other-embedding-runtime-keep-their-vector-until-upkeep-re-embeds-them.md)).
+When dimensions, token cap, pooling and query instruction match, the receiver stores such a usable vector and searches it at once.
 It marks that vector **provisional** until upkeep replaces it with a local embedding.
 A missing or unusable vector from that runtime still triggers embedding on arrival, as does any change to the text during redaction.
 
@@ -564,7 +565,13 @@ Each peer can advertise its current `embedding_identity` in the encrypted handsh
 If that identity matches the saved copy, sync sends that vector under its original identity.
 Other peers, including older releases that send no identity, receive the searchable vector as before.
 Only one vector travels with each memory.
-For example, a Linux device can forward the first Mac's MLX vector to a second Mac even after upkeep, so the second Mac can use it without embedding the memory again.
+For example, a Linux device can forward an old Mac's MLX vector to a second old Mac even after upkeep, so the second Mac can use it without embedding the memory again.
+
+A Mac that converts its retired vectors ([Apple Silicon upgrades](embeddings.md#apple-silicon-upgrades)) asks its paired devices for them.
+Its manifest lists each memory marked `vector_from_peer` at version -1, below any copy, so a paired device of any release that holds the memory sends it with its vector.
+The Mac keeps a received vector of its own identity in place of the old one and drops the markers.
+Otherwise it asks no more for that memory and leaves it to upkeep, so a memory is sent again at most once.
+A memory the paired device lacks still goes to it, labelled with the retired identity.
 
 Set `sync.reembed_received=false` to keep using received vectors on this device.
 The default is `true`, and turning it back on lets upkeep catch up.
