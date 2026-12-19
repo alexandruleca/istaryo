@@ -393,6 +393,7 @@ class PhoneAlarmTests(unittest.TestCase):
         self.assertEqual([(a['entry'], a['title'], a['snooze'], a['new']) for a in state['alerts']],
                          [(entry['id'], 'Call the bank', True, True)])
         self.assertIsNone(state['next'])
+        self.posted(state)
         # Read again, say after the next exchange: it is not notified twice.
         self.assertFalse(json.loads(app.alarms(fire=True))['alerts'][0]['new'])
         state = json.loads(app.alert_action(entry['id'], 'done'))
@@ -404,10 +405,24 @@ class PhoneAlarmTests(unittest.TestCase):
         # A second tap, or a laptop that marked it done first, changes nothing.
         self.assertEqual(json.loads(app.alert_action(entry['id'], 'done'))['alerts'], [])
 
+    def posted(self, state):
+        """What the app reports once Android posted each new alert's notification."""
+        app.alerts_shown(json.dumps({a['id']: a['ring'] for a in state['alerts'] if a['new']}))
+
+    def test_an_alert_counts_as_shown_only_once_the_app_posted_it(self):
+        self.from_laptop(due=self.now - 5)
+        state = json.loads(app.alarms(fire=True))
+        self.assertEqual([a['new'] for a in state['alerts']], [True])
+        # The process ended, or posting failed, before the app reported it: the next read posts it.
+        self.assertEqual([a['new'] for a in json.loads(app.alarms())['alerts']], [True])
+        self.posted(state)
+        self.assertEqual([a['new'] for a in json.loads(app.alarms())['alerts']], [False])
+
     def test_a_snoozed_alert_sets_the_alarm_and_rings_again(self):
         entry = self.from_laptop(due=self.now - 5)
         state = json.loads(app.alarms(fire=True))
         self.assertTrue(state['alerts'][0]['new'])
+        self.posted(state)
         state = json.loads(app.alert_action(entry['id'], 'snooze'))
         self.assertEqual((state['alerts'], state['next']), ([], int((self.now + 600) * 1000)))
         self.now += 600

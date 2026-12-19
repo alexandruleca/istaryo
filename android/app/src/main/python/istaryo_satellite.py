@@ -180,41 +180,65 @@ def _shown_path():
     return config.get_data_dir() / 'phone-alerts.json'
 
 
+def _read_shown():
+    """Each alert's id and the ring its notification was last posted for."""
+    try:
+        return json.loads(_shown_path().read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_shown(shown):
+    path = _shown_path()
+    staged = path.with_suffix('.tmp')
+    staged.write_text(json.dumps(shown), encoding='utf-8')
+    staged.replace(path)
+
+
 def alarms(fire=False):
     """What the phone shows and when it wakes next, as JSON (ADR 0519).
 
     With ``fire``, what is due fires first, as the scheduler thread fires it
     on a laptop. ``next`` is the time in milliseconds for the one exact alarm,
     or null. ``alerts`` are those waiting for the person; ``new`` is true for
-    one not yet notified at its current ring, which is then counted as shown."""
+    one whose notification was not yet posted at its current ``ring``. It
+    stays new until the app reports it posted with ``alerts_shown``, so one
+    the process ended before posting, or whose post failed, is posted at the
+    next read."""
     from imprint import schedule
     if fire:
         schedule.run_due(schedule.default_act())
     with _shown_lock:
-        path = _shown_path()
-        try:
-            shown = json.loads(path.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            shown = {}
-        listed, kept = [], {}
+        shown = _read_shown()
+        listed = []
         for alert in schedule.alerts():
             if alert['kind'] not in _NOTIFIED_KINDS:
                 continue
-            new = int(shown.get(alert['id']) or 0) < int(alert['ring'])
-            kept[alert['id']] = int(alert['ring'])
             if alert['kind'] == 'prompt' and not schedule.owns(alert):
                 text = 'Answered in chat on the device that asked'
             else:
                 text = alert['message'] or ('Was due ' if alert['late'] else 'Due ') + alert['when']
             listed.append({'id': alert['id'], 'entry': alert['entry_id'], 'kind': alert['kind'],
                            'title': alert['title'], 'text': text, 'snooze': alert['kind'] in ('reminder', 'timer'),
-                           'new': new})
+                           'ring': int(alert['ring']), 'new': int(shown.get(alert['id']) or 0) < int(alert['ring'])})
+        # An alert no longer waiting is forgotten.
+        kept = {alert['id']: shown[alert['id']] for alert in listed if alert['id'] in shown}
         if kept != shown:
-            staged = path.with_suffix('.tmp')
-            staged.write_text(json.dumps(kept), encoding='utf-8')
-            staged.replace(path)
+            _write_shown(kept)
     upcoming = schedule.next_wake()
     return json.dumps({'next': None if upcoming is None else int(upcoming * 1000), 'alerts': listed})
+
+
+def alerts_shown(rings):
+    """The app posted these alerts' notifications: JSON of each alert's id
+    and the ring ``alarms`` listed it at. Each counts as shown up to that
+    ring, so it is posted again only when it rings again (ADR 0519)."""
+    posted = json.loads(str(rings))
+    with _shown_lock:
+        shown = _read_shown()
+        for alert_id, ring in posted.items():
+            shown[str(alert_id)] = max(int(shown.get(str(alert_id)) or 0), int(ring))
+        _write_shown(shown)
 
 
 def alert_action(entry_id, action):

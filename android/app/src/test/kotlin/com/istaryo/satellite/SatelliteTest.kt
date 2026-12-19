@@ -45,9 +45,9 @@ class SatelliteTest {
     private fun state(next: Long?, vararg alerts: String) = JSONObject(
         """{"next": ${next ?: "null"}, "alerts": [${alerts.joinToString(",")}]}""")
 
-    private fun alert(id: String, new: Boolean, snooze: Boolean = true) =
+    private fun alert(id: String, new: Boolean, snooze: Boolean = true, ring: Int = 1) =
         """{"id": "$id", "entry": "e-$id", "kind": "reminder", "title": "Call the bank", "text": "Due 10:00",
-           "snooze": $snooze, "new": $new}"""
+           "snooze": $snooze, "ring": $ring, "new": $new}"""
 
     @Test fun theAlarmRingsAtTheNextWakeAndOnlyNewAlertsAreNotified() {
         val plan = AlarmPlan.of(state(1_900_000_600_000, alert("a", true), alert("b", false)), setOf("b"))
@@ -69,6 +69,22 @@ class SatelliteTest {
         val plan = AlarmPlan.of(state(null, alert("a", true)), setOf("a"))
         assertEquals(listOf("a"), plan.post.map { it.id })
         assertEquals(emptySet<String>(), plan.cancel)
+    }
+
+    @Test fun anAlertCountsAsShownOnlyAfterItsNotificationIsPosted() {
+        val plan = AlarmPlan.of(state(null, alert("a", true, ring = 2), alert("b", true)), emptySet())
+        val events = mutableListOf<String>()
+        plan.postEach(notify = { events.add("post ${it.id}") }, shown = { events.add("shown $it") })
+        assertEquals(listOf("post a", "post b", "shown {a=2, b=1}"), events)
+    }
+
+    @Test fun anAlertWhosePostFailedStaysNewForTheNextRead() {
+        val plan = AlarmPlan.of(state(null, alert("a", true), alert("b", true), alert("c", true)), emptySet())
+        val shown = mutableListOf<Map<String, Long>>()
+        assertThrows(SecurityException::class.java) {
+            plan.postEach(notify = { if (it.id == "b") throw SecurityException("no notifications") }, shown = { shown.add(it) })
+        }
+        assertEquals(listOf(mapOf("a" to 1L)), shown)
     }
 
     @Test fun theRecorderWritesMonoOpusSmallEnoughForAnHourOnAPhone() {

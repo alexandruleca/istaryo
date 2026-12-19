@@ -17,18 +17,30 @@ import org.json.JSONObject
 
 /** One alert waiting for the person, as the bridge's alarms() reports it. */
 internal data class Alert(val id: String, val entry: String, val title: String, val text: String,
-                          val snooze: Boolean, val new: Boolean)
+                          val snooze: Boolean, val ring: Long, val new: Boolean)
 
 /** What the schedule's state asks of Android: when the one alarm rings,
  * which alerts to notify, and which notifications to take back because
  * their alert is done or gone, on this device or another (ADR 0519). */
 internal data class AlarmPlan(val next: Long?, val post: List<Alert>, val cancel: Set<String>) {
+    /** Post each new alert, then report those posted, each alert's id and
+     * its ring, so the bridge counts them as shown. One not posted, because
+     * the process ended first or its post failed, stays new for the next read. */
+    fun postEach(notify: (Alert) -> Unit, shown: (Map<String, Long>) -> Unit) {
+        val posted = linkedMapOf<String, Long>()
+        try {
+            post.forEach { notify(it); posted[it.id] = it.ring }
+        } finally {
+            if (posted.isNotEmpty()) shown(posted)
+        }
+    }
+
     companion object {
         fun of(state: JSONObject, showing: Set<String>): AlarmPlan {
             val list = state.getJSONArray("alerts")
             val alerts = (0 until list.length()).map { list.getJSONObject(it) }.map {
                 Alert(it.getString("id"), it.getString("entry"), it.getString("title"), it.getString("text"),
-                    it.getBoolean("snooze"), it.getBoolean("new"))
+                    it.getBoolean("snooze"), it.getLong("ring"), it.getBoolean("new"))
             }
             val waiting = alerts.map { it.id }.toSet()
             // One swiped away is notified again only when its alert rings again.
@@ -85,8 +97,10 @@ internal object Alarms {
         plan.cancel.forEach { notifications.cancel(it, ALERT) }
         if (plan.post.isEmpty()) return
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH))
-        plan.post.forEach { notifications.notify(it.id, ALERT, notification(context, it)) }
-        Log.i("Istaryo", "Reminder alerts shown: ${plan.post.size}")
+        plan.postEach(notify = { notifications.notify(it.id, ALERT, notification(context, it)) }, shown = {
+            Satellite.python(context).callAttr("alerts_shown", JSONObject(it).toString())
+            Log.i("Istaryo", "Reminder alerts shown: ${it.size}")
+        })
     }
 
     private fun arm(context: Context, at: Long?) {
