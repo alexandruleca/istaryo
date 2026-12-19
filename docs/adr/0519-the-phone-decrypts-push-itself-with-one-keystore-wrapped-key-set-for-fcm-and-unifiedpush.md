@@ -1,16 +1,16 @@
 ---
-title: ADR 0518 — The phone decrypts push itself with one Keystore-wrapped key set for FCM and UnifiedPush
+title: ADR 0519 — The phone decrypts push itself with one Keystore-wrapped key set for FCM and UnifiedPush
 description: The Android app keeps one RFC 8291 key set sealed by the Android Keystore, registers through FCM when its build carries the Firebase configuration and Google Play services are present and through a UnifiedPush distributor otherwise, decrypts each message itself and shows a notification that opens the page it names.
 ---
 
 - Status: Accepted
 - Date: 2026-12-19
 - Scope: The Android satellite app
-- Related: [ADR 0512](0512-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md) (the laptop side and the gateway), [ADR 0517](0517-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked dashboard), [ADR 0519](0519-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md) (the Firebase configuration), [sync](../sync.md#on-the-android-phone)
+- Related: [ADR 0513](0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md) (the laptop side and the gateway), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked dashboard), [ADR 0520](0520-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md) (the Firebase configuration), [sync](../sync.md#on-the-android-phone)
 
 ## Context
 
-[ADR 0512](0512-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md) decided how a laptop encrypts and sends a push message and how the relay's gateway forwards it.
+[ADR 0513](0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md) decided how a laptop encrypts and sends a push message and how the relay's gateway forwards it.
 Task T-sc9dn needs the phone's half: where the keys live, which transport the phone registers with, what it does with a message, and how it behaves when a transport fails.
 The UnifiedPush connector 3.x generates its own Web Push keys and decrypts in its own receiver, while the FCM path delivers raw ciphertext that the app has to decrypt itself.
 The gateway seals a token with a fresh nonce on every registration, so every registration produces a different endpoint, and the pairs hear of each new endpoint at an exchange.
@@ -37,14 +37,14 @@ The subscription travels in every exchange; a change asks the pairs for an excha
 A message must be a single `aes128gcm` record whose sender key is a valid P-256 point and whose padding ends the record. Anything else is dropped and logged without its content.
 The plaintext must be one of the four notices (`agent`, `question`, `review`, `comment`), with identifiers that match a strict pattern and a title of at most 200 characters with control characters removed.
 The notification's lock-screen version says only "Something needs you".
-Tapping it opens the app, which unlocks ([ADR 0517](0517-android-hosts-the-satellite-dashboard-only-while-unlocked.md)) and then opens Needs you at the agent's prompt, or the Board at the Task.
+Tapping it opens the app, which unlocks ([ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)) and then opens Needs you at the agent's prompt, or the Board at the Task.
 Each message also starts a short expedited sync, which brings the details over the pair.
 On Android 13 and later, the app asks for the notification permission after the first unlock.
 
 ## Rejected alternatives
 
 - **The connector's own keys for UnifiedPush.** That would mean two key sets and two decryption paths, and the FCM path needs the app's own keys anyway.
-- **A visible FCM notification payload.** Google would see the text, which [ADR 0512](0512-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md) rules out.
+- **A visible FCM notification payload.** Google would see the text, which [ADR 0513](0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md) rules out.
 - **Falling back to UnifiedPush when the gateway fails.** A passing network error would withdraw a working FCM endpoint from every pair.
 - **Registering on every unlock.** Each registration seals the token anew, so every unlock would hand each pair a new endpoint and start an exchange for nothing.
 
@@ -53,7 +53,7 @@ On Android 13 and later, the app asks for the notification permission after the 
 - With Google Play services, a waiting agent reaches the phone in seconds, also in Doze, through a high-priority data message only the phone can read.
 - Without Google services, the person installs a distributor such as ntfy. Devices names the push host and the `sync.push_hosts` command that lets the laptops post to it.
 - Reinstalling the app makes a new key set, and the pairs learn it at the next exchange; until then, messages sealed for the old keys are dropped.
-- A build without the Firebase configuration uses only UnifiedPush and polling ([ADR 0519](0519-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)).
+- A build without the Firebase configuration uses only UnifiedPush and polling ([ADR 0520](0520-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)).
 
 ## Invalidation conditions
 

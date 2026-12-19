@@ -1,17 +1,17 @@
 ---
-title: ADR 0524 — A phone keeps its own cloud key in the Android Keystore for Chat while no laptop is reachable
+title: ADR 0525 — A phone keeps its own cloud key in the Android Keystore for Chat while no laptop is reachable
 description: The Android app may hold one model connection of the person's own, sealed by a Keystore key outside the synced data, and uses it for a Chat turn only when no paired laptop serves Chat at that moment; the key never syncs, is never logged and never reaches the laptop.
 ---
 
 - Status: Accepted
 - Date: 2026-12-19
-- Related: [ADR 0511](0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (the home device and a phone's own connection), [ADR 0502](0502-the-person-adds-model-connections-with-their-own-address-and-key.md) (model connections), [ADR 0517](0517-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked dashboard and the Keystore-wrapped pair secret), [ADR 0510](0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (a satellite holds no memories), [Android app](../../android/README.md#chat-without-a-laptop)
+- Related: [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (the home device and a phone's own connection), [ADR 0502](0502-the-person-adds-model-connections-with-their-own-address-and-key.md) (model connections), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked dashboard and the Keystore-wrapped pair secret), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (a satellite holds no memories), [Android app](../../android/README.md#chat-without-a-laptop)
 
 ## Context
 
-On the phone, Chat replies come from the home device over the live link ([ADR 0511](0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
-With every laptop asleep or offline, the phone has no model: a satellite holds no memories and runs no model ([ADR 0510](0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
-ADR 0511 lets the person add a connection on the phone whose key stays in the Android Keystore and never syncs; Task T-w8s8s asks that it be used only when no laptop is reachable, and that keys are never logged and never sent to the laptop.
+On the phone, Chat replies come from the home device over the live link ([ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+With every laptop asleep or offline, the phone has no model: a satellite holds no memories and runs no model ([ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
+ADR 0512 lets the person add a connection on the phone whose key stays in the Android Keystore and never syncs; Task T-w8s8s asks that it be used only when no laptop is reachable, and that keys are never logged and never sent to the laptop.
 
 A laptop keeps a connection's key in the system keychain or an owner-only file, never in `connections.json` ([`connections.py`](../../imprint/connections.py)).
 The phone's data folder (`files/istaryo`) is what its Python sync core reads and exchanges.
@@ -27,7 +27,7 @@ It keeps the sealed value in the app's private preferences, outside the synced d
 A server of the person's own needs `https://` unless its address is on their own network.
 
 **Only the unlocked dashboard reads it.**
-The host hands the key's holder only to the dashboard it opens after an unlock ([ADR 0517](0517-android-hosts-the-satellite-dashboard-only-while-unlocked.md)); background sync, the periodic worker and the Share target never get it.
+The host hands the key's holder only to the dashboard it opens after an unlock ([ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)); background sync, the periodic worker and the Share target never get it.
 The page sees the provider, model and host and whether a key is saved, never the key.
 A value the Keystore can no longer open counts as none, and the person enters the key again.
 

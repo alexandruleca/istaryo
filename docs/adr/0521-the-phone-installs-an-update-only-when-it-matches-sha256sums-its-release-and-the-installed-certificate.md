@@ -1,16 +1,16 @@
 ---
-title: ADR 0520 — The phone installs an update only when it matches SHA256SUMS, its release and the installed certificate
+title: ADR 0521 — The phone installs an update only when it matches SHA256SUMS, its release and the installed certificate
 description: The Android app checks the GitHub releases of its update channel every six hours, downloads the APK, refuses it unless SHA256SUMS lists its checksum, its package and version code are its release's and newer, and its signing certificates are the installed app's, and installs it through PackageInstaller after the person confirms in the app and in Android's installer.
 ---
 
 - Status: Accepted
 - Date: 2026-12-19
 - Scope: The Android satellite app
-- Related: [ADR 0515](0515-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) (the APK in each release and its version code), [ADR 0516](0516-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) (the release key), [ADR 0108](0108-installations-opt-in-to-dev-builds-in-settings.md) (the update channel)
+- Related: [ADR 0516](0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) (the APK in each release and its version code), [ADR 0517](0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) (the release key), [ADR 0108](0108-installations-opt-in-to-dev-builds-in-settings.md) (the update channel)
 
 ## Context
 
-[ADR 0515](0515-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) attaches `istaryo-android-arm64.apk` and its line in `SHA256SUMS` to every release, and says the app offers updates on its channel.
+[ADR 0516](0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) attaches `istaryo-android-arm64.apk` and its line in `SHA256SUMS` to every release, and says the app offers updates on its channel.
 Outside a store, the app itself has to find, verify and install updates.
 Android refuses an update signed with another key, but only after the person has confirmed, and with a generic error. Android's check also does not catch a mismatched asset, an older build or another package.
 
@@ -19,7 +19,7 @@ Android refuses an update signed with another key, but only after the person has
 **Where and when.**
 The app reads `update.channel` (`stable` or `dev`) from its settings, as a desktop does.
 A stable check asks the GitHub API for `releases/latest`, skipping prereleases and `-dev.` tags. A dev check reads the last 30 releases.
-The highest version code wins, using [ADR 0515](0515-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)'s formula.
+The highest version code wins, using [ADR 0516](0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)'s formula.
 The source is `alexandruleca/istaryo` in every release build; only a debug build can point elsewhere (`-PistaryoDebugReleasesApi`), for tests.
 WorkManager checks every six hours when a network is available and the battery is not low. Devices also has a "Check for updates" button and a channel picker.
 
@@ -53,7 +53,7 @@ The app hashes the file again while streaming it into the `PackageInstaller` ses
 
 ## Validation
 
-- JVM unit tests (`UpdateTest`): version codes match ADR 0515's examples; channel picks skip drafts, prereleases and `-dev.` tags on stable; checksum lines are read exactly as the desktop reads them; every refusal reason is reported.
+- JVM unit tests (`UpdateTest`): version codes match ADR 0516's examples; channel picks skip drafts, prereleases and `-dev.` tags on stable; checksum lines are read exactly as the desktop reads them; every refusal reason is reported.
 - Emulator (Pixel 9 image, Android 16, Google Play services, 2026-12-19), checked against a stand-in release server:
   - SHA256SUMS listing another checksum: "Refused 0.0.1: its SHA-256 does not match SHA256SUMS".
   - The same APK re-signed with a throwaway key: "Refused 0.0.1: it is signed with another certificate".

@@ -1,12 +1,12 @@
 ---
-title: ADR 0515 — The Android app ships as a signed APK in each GitHub release
+title: ADR 0516 — The Android app ships as a signed APK in each GitHub release
 description: Every release builds, tests and signs the Android app with the desktop's version and attaches the APK to the same GitHub release; the version code orders dev builds before their stable release, the signing key lives in GitHub secrets with a copy outside GitHub, the app updates itself on its update channel, and Google Play comes later.
 ---
 
 - Status: Amended
 - Date: 2026-12-19
-- Amended by: [ADR 0516](0516-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) — what `publish` does without the signing secrets (it fails, so no release goes out without the APK) and how a test build is versioned and signed (`v0.0.0-dev.1` by default, a throwaway key made in the signing container)
-- Related: [ADR 0108](0108-installations-opt-in-to-dev-builds-in-settings.md) (the update channel), [ADR 0202](0202-stable-releases-submit-the-extension-to-the-chrome-web-store.md) (store jobs that skip without secrets), [ADR 0335](0335-releases-start-only-by-hand.md) (releases start by hand), [ADR 0510](0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [building](../building.md)
+- Amended by: [ADR 0517](0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) — what `publish` does without the signing secrets (it fails, so no release goes out without the APK) and how a test build is versioned and signed (`v0.0.0-dev.1` by default, a throwaway key made in the signing container)
+- Related: [ADR 0108](0108-installations-opt-in-to-dev-builds-in-settings.md) (the update channel), [ADR 0202](0202-stable-releases-submit-the-extension-to-the-chrome-web-store.md) (store jobs that skip without secrets), [ADR 0335](0335-releases-start-only-by-hand.md) (releases start by hand), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [building](../building.md)
 
 ## Context
 
@@ -20,7 +20,7 @@ Store jobs run after `publish` and skip with a warning when their secrets are mi
 Desktop installations follow `update.channel`, `stable` or `dev` ([ADR 0108](0108-installations-opt-in-to-dev-builds-in-settings.md)).
 The repository is public, so its releases can be read without a token.
 
-A satellite only pairs with a desktop that understands it ([ADR 0510](0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)), so the phone and the laptops should run releases that know each other.
+A satellite only pairs with a desktop that understands it ([ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)), so the phone and the laptops should run releases that know each other.
 
 ## Decision
 
@@ -77,7 +77,7 @@ With Play App Signing on the existing key, APK and Play installations can update
 ## Validation
 
 `release.yml` and `build-release.yml` (the extension, `publish` and store jobs) were read on `dev` at 31ebc441 on 2026-12-19.
-Task T-dfp0m built the `android` job (`build-release.yml` calling `android-apk.yml`, `scripts/android_release.py`, `scripts/android-build-apk.sh`, `scripts/android-sign-apk.sh`, `android/release-signing-cert.sha256`), generated the key and stored it in the four secrets, and told the person on that Task where the copies outside GitHub are; Task T-sc9dn built the in-app updater ([ADR 0520](0520-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
+Task T-dfp0m built the `android` job (`build-release.yml` calling `android-apk.yml`, `scripts/android_release.py`, `scripts/android-build-apk.sh`, `scripts/android-sign-apk.sh`, `android/release-signing-cert.sha256`), generated the key and stored it in the four secrets, and told the person on that Task where the copies outside GitHub are; Task T-sc9dn built the in-app updater ([ADR 0521](0521-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
 `tests/test_android_release.py` checks the version code (0.81.0-dev.3 is 8,100,003 and 0.81.0 is 8,100,099; a dev number above 98 and `v0.0.0-test` are refused), the signer, version and size check, and the workflow wiring; the JVM `UpdateTest` checks that the app computes the same codes.
 Not yet run: the job inside a real release, because `android-apk.yml` reaches `dev` and `main` only when the Feature lands, and so no GitHub release carries an APK yet (Task T-679g4).
 The Google Play job and the CI emulator smoke are not built; both are later steps above.

@@ -1,6 +1,6 @@
 import {latestReleaseAsset} from './chrome-extension.mjs';
 
-// Every release carries the signed arm64 APK (ADR 0515, docs/android.md).
+// Every release carries the signed arm64 APK (ADR 0516, docs/android.md).
 export const androidApkName = 'istaryo-android-arm64.apk';
 
 // The APK of the latest stable release that carries one, else the releases

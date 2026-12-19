@@ -1,12 +1,12 @@
 ---
-title: ADR 0519 — The FCM client configuration enters the build from a git-ignored file or a CI secret
+title: ADR 0520 — The FCM client configuration enters the build from a git-ignored file or a CI secret
 description: Gradle reads Firebase's four client values for com.istaryo.satellite from a google-services.json named by a build property or local.properties, or in release CI from the ANDROID_FIREBASE_CONFIG secret, and initialises Firebase in code; a build without it compiles and runs with FCM off.
 ---
 
 - Status: Accepted
 - Date: 2026-12-19
 - Scope: The Android satellite app and its release workflow
-- Related: [ADR 0518](0518-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md) (push on the phone), [ADR 0515](0515-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) (the release APK), [ADR 0516](0516-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) (the signing secrets), [building](../building.md#android-app)
+- Related: [ADR 0519](0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md) (push on the phone), [ADR 0516](0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) (the release APK), [ADR 0517](0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) (the signing secrets), [building](../building.md#android-app)
 
 ## Context
 
@@ -21,13 +21,13 @@ Gradle reads the file named by `-PistaryoFirebaseConfig=FILE`, or by `istaryo.fi
 It takes only the client entry for `com.istaryo.satellite` and writes the four values to `BuildConfig`.
 Each value must match `[A-Za-z0-9:._-]{1,200}`, and a build error names the problem without quoting any value.
 The Google services plugin is not used. The app initialises Firebase in code (`FirebaseOptions`) when it starts, and only when the application id is present.
-Without the file, the APK builds and runs with FCM off, using UnifiedPush and polling ([ADR 0518](0518-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
+Without the file, the APK builds and runs with FCM off, using UnifiedPush and polling ([ADR 0519](0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
 
 Release CI takes the whole JSON from the repository secret `ANDROID_FIREBASE_CONFIG`.
 `build-release.yml` passes it to `android-apk.yml` for dev and stable releases alike, as an optional secret.
 The build step writes it with mode 0600 under the runner's temporary folder and copies it into the build container only. A trap removes it when the step ends.
 When the secret is missing, the job prints a notice and builds the APK without FCM.
-It is not a signing secret: the signing step and its container never see it ([ADR 0516](0516-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md)).
+It is not a signing secret: the signing step and its container never see it ([ADR 0517](0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md)).
 
 ## Rejected alternatives
 
@@ -50,7 +50,7 @@ It is not a signing secret: the signing step and its container never see it ([AD
 
 - `./gradlew assembleArm64Debug` succeeds with and without `-PistaryoFirebaseConfig`, as does `assembleArm64Release` with it, and the build logs do not contain the values.
 - The FCM build registered with FCM on the emulator and received messages.
-- The build without the configuration started without FCM and registered through UnifiedPush instead (see [ADR 0518](0518-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
+- The build without the configuration started without FCM and registered through UnifiedPush instead (see [ADR 0519](0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
 - `actionlint` 1.7.12 passes on both workflows, and `tests/test_android_release.py` passes.
 - The `ANDROID_FIREBASE_CONFIG` repository secret is set; `tests/test_android_release.py::test_the_firebase_config_reaches_only_the_build_container_and_is_removed` covers how the workflow handles it.
 - Not run: a release workflow with the secret set, which waits for the Feature on `dev` (Task T-679g4).

@@ -1,11 +1,11 @@
 ---
-title: ADR 0514 — Reminders sync between paired devices
+title: ADR 0515 — Reminders sync between paired devices
 description: Reminders, timers and scheduled entries become a dataset paired devices exchange like core memories; an alert marked done on one device is done on all, reminders and timers alert on every device, and jobs and questions fire only on the device that made them.
 ---
 
 - Status: Proposed
 - Date: 2026-12-19
-- Related: [ADR 0158](0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md) (reminders, device-local today; accepting this record amends it), [ADR 0384](0384-times-a-paired-device-sends-are-held-to-a-day-past-this-devices-clock.md) (times a paired device sends), [ADR 0510](0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [ADR 0512](0512-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md) (push), [dashboard](../dashboard.md)
+- Related: [ADR 0158](0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md) (reminders, device-local today; accepting this record amends it), [ADR 0384](0384-times-a-paired-device-sends-are-held-to-a-day-past-this-devices-clock.md) (times a paired device sends), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [ADR 0513](0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md) (push), [dashboard](../dashboard.md)
 
 ## Context
 
@@ -69,13 +69,13 @@ An occurrence that came due while a device was off fires once there, marked late
 
 Proposed: the dataset and the phone's side are built; laptops do not yet show which device a job or a prompt belongs to.
 The schedule's storage and firing rules were read in `schedule.py` on `dev` at 31ebc441 on 2026-12-19.
-Task T-zre8m built the dataset (`schedule.py`, the `reminders` extra in `sync_delta.py`); Task T-ryb7q built the phone's alarms ([ADR 0523](0523-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
+Task T-zre8m built the dataset (`schedule.py`, the `reminders` extra in `sync_delta.py`); Task T-ryb7q built the phone's alarms ([ADR 0524](0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
 On Linux (WSL2):
 - `tests/test_reminders_sync.py` makes an entry on one device and finds it on the other; carries an edit and a deletion; keeps done on both and does not let a late snooze reopen it; moves a snooze on every device; does not fire again when a newer edit from a device that had not fired arrives after the other fired, so a one-time entry stays fired until done and a repeating one moves to its next time; fires an occurrence missed while off once, late, unless already done; runs a job or prompt only on the device that made it and refuses a job a peer could make this device run; keeps a deleted alert gone after reopening; holds a received change stamp to a day past this clock; and sends nothing to a peer that does not offer reminders.
 - `tests/test_schedule.py::test_a_satellite_cannot_schedule_a_job`.
 - `tests/test_android_satellite.py` rings a laptop's reminder once on the phone, carries done back and never rings a queue job.
 
-On an Android 16 x86_64 emulator on 2026-12-19, a reminder made on a paired scratch laptop rang on the phone, and Done there reached the laptop at the next exchange (ADR 0523's Validation).
+On an Android 16 x86_64 emulator on 2026-12-19, a reminder made on a paired scratch laptop rang on the phone, and Done there reached the laptop at the next exchange (ADR 0524's Validation).
 
 Not built: the other devices' label for a job or a prompt another device made.
 Entries and alerts carry `created_on`, but the dashboard's Reminders page and alert toasts do not read it: a job's alert from another device reads "Queued." and a prompt's "The answer is in a new chat." (`alertDescription` in `imprint/ui/src/lib/schedule.ts`), as if this device had run them.
