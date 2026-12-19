@@ -390,6 +390,8 @@ def act(agent: dict, op: str, body: dict, source: str) -> dict:
         if board_session is None:
             raise LinkError("That agent's session has ended on this device")
         return {'message': agent_messages.send(board_session, text, remote_device=source, expected_workspace=workspace)}
+    if op != 'stop':
+        raise LinkError(f'This device does not do {sync_ws._printable(op, 40)!r} for an agent')
 
     from .dispatch import dispatched, store
     run_id = (agent.get('dispatched') or {}).get('run')
@@ -445,6 +447,17 @@ def _hosted_trail(agent_id: str, after: int | None, before: int | None, room: in
             'start': after or 0, 'next': version, 'size': version, 'more_before': False,
             'messages': [], 'transcript': True}
     return _fitted(page, polling=True, versions=True, room=room)
+
+
+@handler('forward')
+async def _forward(link: 'Link', body: dict):
+    """``{controller, workspaces, op, body}``: a request of a browser
+    controller paired with the other device, which that device checked and
+    forwards (ADR 0518). This device checks it as the other device's own
+    request, for sessions whose remote-control switch is on, and acts in the
+    controller's name via that device."""
+    from . import remote_forward
+    return await remote_forward.serve(link, body)
 
 
 TRAIL_ROOM = FRAME_LIMIT - 64 * 1024  # what one trail page may take of its answer's frame
