@@ -145,12 +145,15 @@ internal object Updates {
     }
 
     /** For the Devices page. */
-    fun status(context: Context): String = JSONObject()
-        .put("version", packageInfo(context, 0).versionName)
-        .put("status", prefs(context).getString("status", ""))
-        .put("checked", prefs(context).getLong("checked", 0) / 1000)
-        .put("ready", ready(context)?.name ?: JSONObject.NULL)
-        .toString()
+    fun status(context: Context): String {
+        installedAlready(context)
+        return JSONObject()
+            .put("version", packageInfo(context, 0).versionName)
+            .put("status", prefs(context).getString("status", ""))
+            .put("checked", prefs(context).getLong("checked", 0) / 1000)
+            .put("ready", ready(context)?.name ?: JSONObject.NULL)
+            .toString()
+    }
 
     /** Blocking; UpdateWorker runs it. */
     fun check(context: Context) {
@@ -189,6 +192,14 @@ internal object Updates {
     fun failed(context: Context, error: Exception) {
         Log.w(TAG, "Update check failed (${error.javaClass.simpleName})")
         prefs(context).edit().putString("status", "Could not check for updates. Istaryo tries again later.").commit()
+    }
+
+    /** Drops a downloaded update once this app is that version or newer, as after it installed. */
+    fun installedAlready(context: Context) {
+        val code = prefs(context).getLong("code", 0)
+        if (code != 0L && code <= installed(context).versionCode) {
+            forget(context, "Istaryo ${packageInfo(context, 0).versionName} is installed")
+        }
     }
 
     private fun forget(context: Context, status: String) {
@@ -355,7 +366,10 @@ class InstallReceiver : BroadcastReceiver() {
                     else intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 confirm?.let { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
-            PackageInstaller.STATUS_SUCCESS -> Log.i("Istaryo", "Update installed")
+            PackageInstaller.STATUS_SUCCESS -> {
+                Log.i("Istaryo", "Update installed")
+                Updates.installedAlready(context)
+            }
             else -> {
                 Log.w("Istaryo", "Update not installed (status $status)")
                 Toast.makeText(context, "The update was not installed.", Toast.LENGTH_LONG).show()
