@@ -71,6 +71,7 @@ Each request goes to that one laptop and is never repeated on another.
   **Stop** stops the reply on the laptop.
 - **Talk** is Echo's push-to-talk: tap it, ask, and pause.
   Android's speech recognizer turns the question into text, preferring on-device recognition, Chat answers, and Android's text-to-speech reads the answer.
+  When the phone has no on-device speech pack for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
   The microphone opens only after a tap; the phone has no wake word.
   **Stop reading aloud** silences the voice.
   Talk needs a speech recognition service on the phone, such as the one in Google's app, and says so when there is none.

@@ -49,4 +49,5 @@ The Ask page lists the outbox and also accepts a URL or text typed there.
 Built by Task T-w8s8s.
 `tests/test_android_satellite_home.py` covers the outbox: waiting while offline, sending once, a refusal, a lost answer that waits for the person, and the Share target's wait for sync.
 `EchoShareTest.kt` covers which intents are accepted and what the person is told.
-The emulator run recorded in Task T-w8s8s covers the prompt and the delivery; a real phone is Task T-6w904.
+On 2026-12-19, on an Android 16 x86_64 emulator running the arm64 APK, a text share started with `am start -a android.intent.action.SEND` showed the screen-lock prompt with its preview, and after the PIN the paired scratch laptop received one `ingest` and the phone's Shared list said it was saved there.
+A real phone and sharing from other apps' share sheets are Task T-6w904.

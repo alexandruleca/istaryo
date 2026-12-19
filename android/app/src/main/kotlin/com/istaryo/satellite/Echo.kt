@@ -39,7 +39,9 @@ internal class Echo(private val activity: ComponentActivity) {
         else microphone.launch(Manifest.permission.RECORD_AUDIO)
     }
 
-    private fun start() {
+    /** Ask the recognizer to stay on the phone first. When the phone has no
+     * speech pack for its language, ask once more without that preference. */
+    private fun start(offline: Boolean = true) {
         val listener = when {
             SpeechRecognizer.isRecognitionAvailable(activity) -> SpeechRecognizer.createSpeechRecognizer(activity)
             Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(activity) ->
@@ -52,7 +54,12 @@ internal class Echo(private val activity: ComponentActivity) {
                 val text = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                 if (text.isBlank()) answer(Speech.problem(SpeechRecognizer.ERROR_NO_MATCH)) else answer(null, text)
             }
-            override fun onError(error: Int) = answer(Speech.problem(error))
+            override fun onError(error: Int) {
+                if (!Speech.retryOnline(error, offline)) return answer(Speech.problem(error))
+                listener.destroy()
+                recognizer = null
+                activity.window.decorView.post { if (heard != null) start(offline = false) }
+            }
             override fun onReadyForSpeech(params: Bundle?) {}
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
@@ -63,7 +70,7 @@ internal class Echo(private val activity: ComponentActivity) {
         })
         listener.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, offline)
             .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1))
     }
 
@@ -136,6 +143,16 @@ internal object Speech {
             "Speech recognition needs the network on this phone."
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech recognition is busy. Try again."
         SpeechRecognizer.ERROR_AUDIO -> "The microphone could not record."
+        LANGUAGE_UNAVAILABLE -> "Download this phone's speech pack for its language, or connect to the network, to talk to Echo."
+        LANGUAGE_NOT_SUPPORTED -> "Speech recognition on this phone does not support its language."
         else -> "Speech recognition failed (error $code)."
     }
+
+    // SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED and ERROR_LANGUAGE_UNAVAILABLE, added in Android 12.
+    private const val LANGUAGE_NOT_SUPPORTED = 12
+    private const val LANGUAGE_UNAVAILABLE = 13
+
+    /** An offline attempt that failed for want of a language pack is asked again online. */
+    fun retryOnline(code: Int, offline: Boolean): Boolean =
+        offline && (code == LANGUAGE_UNAVAILABLE || code == LANGUAGE_NOT_SUPPORTED)
 }

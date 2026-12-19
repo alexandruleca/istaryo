@@ -69,4 +69,7 @@ The page labels these answers as coming from the provider, without the person's 
 Built by Task T-w8s8s.
 `tests/test_android_satellite_home.py` runs the phone's dashboard against a stand-in provider on loopback: an Anthropic turn sends the key only in its header with the conversation redacted, an OpenAI-compatible server streams, a refused key, a redirect and a mid-stream error give errors without the key, the key is not used while a laptop serves Chat, and the page never receives the key.
 `EchoShareTest.kt` checks that the sealed value is bound to its entry.
+On 2026-12-19 the arm64 debug APK ran on an Android 16 x86_64 emulator through ARM translation, paired with a scratch laptop of this branch on a local relay.
+With the laptop online the page said answers come from it and its Chat reply arrived with the earlier turns.
+With the laptop stopped, the page offered a cloud key; a stand-in OpenAI-compatible server on a private address took the saved connection, received the question with the key in its header, and its reply showed as coming from that server without memory.
 On a real phone, a provider over the internet and a Keystore after a screen-lock change are unverified (Task T-6w904).

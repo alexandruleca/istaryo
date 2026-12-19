@@ -63,9 +63,11 @@ function CloudKey({ cloud, changed }: { cloud: Cloud | null; changed: () => void
         <option value="gemini">Google Gemini</option>
         <option value="server">Your own server</option>
       </select>
-      <Input name="model" required aria-label="Model" placeholder={placeholders[kind]}
-        defaultValue={kind === "anthropic" ? "claude-opus-5-5" : ""} key={kind} />
-      {kind === "server" && <Input name="url" required aria-label="Address" placeholder="https://models.example.org/v1" />}
+      {/* Phone keyboards capitalize a field's first letter: model names and addresses are lowercase. */}
+      <Input name="model" required aria-label="Model" placeholder={placeholders[kind]} autoCapitalize="none"
+        autoCorrect="off" spellCheck={false} defaultValue={kind === "anthropic" ? "claude-opus-5-5" : ""} key={kind} />
+      {kind === "server" && <Input name="url" type="url" required aria-label="Address" autoCapitalize="none"
+        autoCorrect="off" spellCheck={false} placeholder="https://models.example.org/v1" />}
       <Input name="key" type="password" autoComplete="off" aria-label="Key"
         placeholder={cloud?.key && cloud.kind === kind ? "Keep the saved key" : "Key"} />
     </Save>

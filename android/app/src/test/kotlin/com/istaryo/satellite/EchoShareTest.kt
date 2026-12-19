@@ -35,6 +35,14 @@ class EchoShareTest {
         assertTrue(Speech.chunks("   ", 10).isEmpty())
     }
 
+    @Test fun aMissingOfflineSpeechPackIsAskedAgainOnlineOnce() {
+        assertTrue(Speech.retryOnline(13, offline = true))
+        assertTrue(Speech.retryOnline(12, offline = true))
+        assertFalse(Speech.retryOnline(13, offline = false))
+        assertFalse(Speech.retryOnline(SpeechRecognizer.ERROR_NO_MATCH, offline = true))
+        assertTrue(Speech.problem(13).startsWith("Download this phone's speech pack"))
+    }
+
     @Test fun recognizerErrorsAreExplained() {
         assertEquals("Echo heard nothing. Try again.", Speech.problem(SpeechRecognizer.ERROR_SPEECH_TIMEOUT))
         assertEquals("Allow the microphone to talk to Echo.", Speech.problem(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS))
