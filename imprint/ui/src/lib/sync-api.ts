@@ -158,6 +158,8 @@ export interface PairedDevice {
   direction: SyncDirection;
   enabled: boolean;
   lets_peer_answer?: boolean;
+  /** "Let <device> start sessions here" (ADR 0514): local, off by default, never synced. */
+  lets_peer_start?: boolean;
   state: "active" | "end_pending" | "forget_pending";
   created_at: number;
   /** When the device last answered on its pairing; null until the first reconnect. */
@@ -198,12 +200,13 @@ export async function getPairedDevices(): Promise<PairedDevice[]> {
 
 /** Pause/resume; end this workspace's pairing on both devices, or only here; forget the device on both
  * (the peer is told); remove it from this device only, now. */
-export type PairedDeviceAction = "enabled" | "lets_peer_answer" | "end" | "end_here" | "forget" | "remove";
+export type PairedDeviceAction = "enabled" | "lets_peer_answer" | "lets_peer_start" | "end" | "end_here" | "forget" | "remove";
 
 export async function controlPairedDevice(id: string, action: PairedDeviceAction, enabled?: boolean): Promise<void> {
   const res = await fetch(`${API_BASE}/api/sync/peers/${encodeURIComponent(id)}`, {
     method: "POST", headers: { "Content-Type": "application/json", ...personHeaders() },
-    body: JSON.stringify(action === "enabled" || action === "lets_peer_answer" ? { action, enabled } : { action, confirm: true }),
+    body: JSON.stringify(action === "enabled" || action === "lets_peer_answer" || action === "lets_peer_start"
+      ? { action, enabled } : { action, confirm: true }),
   });
   if (!res.ok) throw new Error(refusalMessage(res.status, await res.json().catch(() => ({})), "Could not update paired device"));
 }

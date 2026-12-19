@@ -465,13 +465,16 @@ test("Devices and Agents edit the same local grant", async ({ page }) => {
     id: 'pair1', peer: { hostname: 'bedrock', fingerprint: 'bbbbbbbb', os: 'linux', user: 'user' },
     workspace: 'default', remote_workspace: 'default', relay: 'wss://relay.example', direction: 'both',
     enabled: true, state: 'active', created_at: now, last_seen: now, last_sync: null, last_error: '',
-    lets_peer_answer: false,
+    lets_peer_answer: false, lets_peer_start: false,
   };
+  const actions: string[] = [];
   await page.route('**/api/sync/peers', route => route.fulfill({ json: { peers: [peer] } }));
   await page.route('**/api/sync/peers/pair1', route => {
     const body = route.request().postDataJSON();
-    expect(body.action).toBe('lets_peer_answer');
-    peer.lets_peer_answer = body.enabled;
+    actions.push(body.action);
+    expect(['lets_peer_answer', 'lets_peer_start']).toContain(body.action);
+    if (body.action === 'lets_peer_start') peer.lets_peer_start = body.enabled;
+    else peer.lets_peer_answer = body.enabled;
     return route.fulfill({ json: { peers: [peer] } });
   });
   await page.goto('/sync/');
@@ -487,6 +490,19 @@ test("Devices and Agents edit the same local grant", async ({ page }) => {
   await grant.click();
   await expect(grant).not.toBeChecked();
   expect(peer.lets_peer_answer).toBe(false);
+
+  // Starting sessions here is a grant of its own (ADR 0514), on both pages, apart from answering.
+  const start = page.getByRole('switch', { name: 'Let bedrock start sessions here · default', exact: true });
+  await expect(start).not.toBeChecked();
+  await start.click();
+  await expect(start).toBeChecked();
+  await expect(grant).not.toBeChecked();
+  await page.goto('/sync/');
+  await expect(start).toBeChecked();
+  await start.click();
+  await expect(start).not.toBeChecked();
+  expect([peer.lets_peer_answer, peer.lets_peer_start]).toEqual([false, false]);
+  expect(actions).toEqual(['lets_peer_answer', 'lets_peer_answer', 'lets_peer_start', 'lets_peer_start']);
 });
 
 // A remote agent's conversation (ADR 0251, T-z5222): same panel, trail from its device over the link;

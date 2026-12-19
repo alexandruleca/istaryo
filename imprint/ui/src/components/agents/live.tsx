@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList } from "@/components/ui/tabs";
 import { Hint } from "@/components/hint";
 import { CountTab } from "@/components/review/review-header";
-import { AgentAccessSwitch } from "@/components/agent-access-switch";
+import { AgentAccessSwitches } from "@/components/agent-access-switch";
 import { openAgentsTab } from "@/lib/agents-tab";
 import { getPairedDevices } from "@/lib/sync-api";
 import { useNow } from "@/components/timestamp";
@@ -368,8 +368,8 @@ function AgentAccess() {
   if (!eligible.length) return null;
   return (
     <section aria-label="Access to this device’s agents" className="grid gap-2 rounded-xl border border-border p-3">
-      <p className="text-xs text-muted-foreground">Paired devices you allow can approve commands, answer questions, send messages, prompt the sessions you host here, and stop their turns and Dispatched runs.</p>
-      {eligible.map((peer) => <AgentAccessSwitch key={peer.id} peer={peer} onChanged={pairs.refresh} />)}
+      <p className="text-xs text-muted-foreground">Paired devices you allow can approve commands, answer questions, send messages, prompt the sessions you host here, and stop their turns and Dispatched runs. Starting new sessions here, from that device or a phone paired with it, is a switch of its own.</p>
+      {eligible.map((peer) => <AgentAccessSwitches key={peer.id} peer={peer} onChanged={pairs.refresh} />)}
     </section>
   );
 }
