@@ -537,13 +537,14 @@ def device_names() -> dict[str, str]:
 
 def owner_name(entry: dict, names: dict[str, str] | None = None) -> str:
     """The name of the device that created a job or prompt this device does
-    not run. Empty when this device runs it, or when no pairing names it."""
+    not run: its pairing's hostname, else its id, since a peer may pair
+    without a hostname. Empty when this device runs it."""
     if entry.get("kind") not in ("job", "prompt") or owns(entry):
         return ""
     owner = entry.get("created_on") or ""
     if not owner:
         return ""
-    return (names if names is not None else device_names()).get(owner) or ""
+    return (names if names is not None else device_names()).get(owner) or owner
 
 
 def _with_owner(item: dict, names: dict[str, str] | None = None) -> dict:

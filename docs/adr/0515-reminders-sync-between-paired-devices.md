@@ -68,7 +68,7 @@ An occurrence that came due while a device was off fires once there, marked late
 ## Validation
 
 `tests/test_reminders_sync.py` covers a reminder created on one device appearing on the other, an edit or delete travelling, done on one device staying done when a late snooze arrives, a newer edit that does not reopen an occurrence already fired, a job or prompt running only on the device that created it, and the other device naming that device on the entry and on its alert.
-`tests/test_android_satellite.py` rings a reminder from the laptop, never rings a job another device runs, and names the laptop on a question that laptop answered, falling back to "the device that asked" when no pairing names it.
+`tests/test_android_satellite.py` rings a reminder from the laptop, never rings a job another device runs, and names the laptop on a question that laptop answered, by its device id when its pairing gave no hostname, and the phone's Reminders view names that device on another device's job and question.
 Playwright checks that the Reminders page and the phone's Reminders page name the device a synced job or question runs on, and that the page does not offer Open chat for a question answered elsewhere.
 These ran on Linux (WSL2) on 2026-12-19.
 No Android device or emulator was used.

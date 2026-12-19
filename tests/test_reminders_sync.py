@@ -250,9 +250,12 @@ class Pair(unittest.TestCase):
         self.assertEqual(alerts[job["id"]]["owner_name"], "northrend")
         self.assertEqual(alerts[prompt["id"]]["owner_name"], "northrend")
         self.assertFalse(alerts[job["id"]]["owned"])
+        # A pairing that gave no hostname: the device is named by its id.
         with patch.object(schedule, "device_names", return_value={}):
             unnamed = self.on("b", schedule.get, job["id"])
-        self.assertEqual((unnamed["owned"], unnamed["owner_name"]), (False, ""))
+            unnamed_alert = {alert["entry_id"]: alert for alert in self.on("b", schedule.alerts)}[prompt["id"]]
+        self.assertEqual((unnamed["owned"], unnamed["owner_name"]), (False, "device-a"))
+        self.assertEqual(unnamed_alert["owner_name"], "device-a")
 
     def test_a_job_a_peer_could_make_this_device_run_is_refused(self):
         job = self.on("a", schedule.create, "job", payload={"command": "learn"}, in_="5m", now=NOW)
