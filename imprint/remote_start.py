@@ -124,14 +124,26 @@ def options(workspaces) -> dict:
                              'available': bool(project.get('available')), 'reason': project.get('reason')})
             places.setdefault(distro, None)
     places.setdefault('', None)
-    offered = {place: [_client(c) for c in clients.found_at(place or None)] for place in places}
+    offered = {place: _clients_at(place) for place in places}
     return {'workspaces': sorted(set(workspaces)), 'projects': projects, 'clients': offered,
             'ideas': {'dir': str(ideas_root()), 'place': ''},
             'max': sessions.limit(), 'running': len(sessions.running())}
 
 
-def _client(found: dict) -> dict:
-    return {key: found.get(key) for key in ('client', 'label', 'modes', 'available', 'reason')}
+def _clients_at(place: str) -> list[dict]:
+    """The clients at ``place`` ('' for this runtime, else a WSL
+    distribution). Looking for a binary runs a command inside the
+    distribution, which would start one that is not running: there the
+    clients Istaryo hosts are offered unchecked, and the start, which starts
+    it anyway, says when one is missing."""
+    from .dispatch import folders
+    from .hosted import clients
+    if place and place not in set(folders._running_distributions(30.0)):
+        return [{'client': c.client, 'label': c.label, 'modes': list(c.modes), 'available': True,
+                 'reason': f'Not checked: {place} is not running, and starts with the session'}
+                for c in clients.every().values() if not c.unsupported(place)]
+    return [{key: found.get(key) for key in ('client', 'label', 'modes', 'available', 'reason')}
+            for found in clients.found_at(place or None)]
 
 
 def check(request) -> dict:

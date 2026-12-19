@@ -132,6 +132,35 @@ class RequestTests(unittest.TestCase):
                 remote_start.take_nonce('c-1', bad)
 
 
+class OptionsTests(unittest.TestCase):
+    def test_it_offers_known_projects_and_never_wakes_a_stopped_distribution_to_look_for_clients(self):
+        from imprint.dispatch import folders
+        from imprint.hosted import clients
+        projects = {'default': [{'project': 'shop', 'distro': None, 'available': True, 'reason': None},
+                                {'project': 'api', 'distro': 'Ubuntu', 'available': True, 'reason': None},
+                                {'project': 'web', 'distro': 'Debian', 'available': True, 'reason': None}],
+                    'private': [{'project': 'diary', 'distro': None, 'available': True, 'reason': None}]}
+        looked = []
+
+        def found_at(distro):
+            looked.append(distro)
+            return [{'client': 'cursor', 'label': 'Cursor', 'modes': ['agent'], 'available': True, 'reason': None,
+                     'notice': 'x'}]
+        with patch.object(clients, 'projects', side_effect=lambda workspace: projects[workspace]), \
+                patch.object(clients, 'found_at', side_effect=found_at), \
+                patch.object(folders, '_running_distributions', return_value=['Debian']), \
+                patch.object(sessions, 'running', return_value=[]), patch.object(sessions, 'limit', return_value=4):
+            offered = remote_start.options(['default'])
+        self.assertEqual([(p['project'], p['place']) for p in offered['projects']],
+                         [('shop', ''), ('api', 'Ubuntu'), ('web', 'Debian')])
+        self.assertEqual(sorted(looked, key=str), sorted([None, 'Debian'], key=str))
+        self.assertEqual(offered['clients'][''], [{'client': 'cursor', 'label': 'Cursor', 'modes': ['agent'],
+                                                   'available': True, 'reason': None}])
+        self.assertTrue(offered['clients']['Ubuntu'])
+        self.assertTrue(all(c['reason'].startswith('Not checked: Ubuntu is not running') for c in offered['clients']['Ubuntu']))
+        self.assertEqual((offered['workspaces'], offered['max'], offered['running']), (['default'], 4, 0))
+
+
 class StartTests(unittest.TestCase):
     """What the device that runs the session checks before anything is made."""
 
