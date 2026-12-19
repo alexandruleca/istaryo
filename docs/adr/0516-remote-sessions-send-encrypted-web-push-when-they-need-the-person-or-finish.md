@@ -27,8 +27,10 @@ The person decided on 2026-12-19 (decision 6) that push sends both "needs you" a
 
 **Two events, for remote sessions only.**
 - **Needs you:** a session with remote control on ([ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md)) waits for the person, with a permission prompt or a question.
-- **Finished:** such a session's agent finishes.
-  Whether that is each turn's end or only the session's is open.
+- **Finished:** such a session's agent finishes its turn and Live shows it waiting for the person.
+  A turn ending in a question counts as Needs you.
+- Each controller opts in to the two events independently.
+  While the person types in the session on a controller, neither event goes to any controller.
 - A session with remote control off sends neither.
 
 **Who receives.**
@@ -39,7 +41,8 @@ Its device keeps the push subscription in the controller's record, stops using i
 - The device posts a Web Push request to the subscription's endpoint, signed with VAPID (ES256) keys it holds, one pair per device.
 - The content is encrypted with RFC 8291 (`aes128gcm`) for the subscription's keys.
 - No gateway carries it: the browser's own push service delivers it.
-- What the content holds is redacted at the source, like everything a controller receives; its exact fields are open.
+- The content holds the stable remote session id, event kind and a short title built from a fixed client label and event wording.
+  No name, command, transcript or prompt text goes into the title.
 - For a session on another device, reached through the device the controller paired with, which device sends is open.
 
 **One sender.**
@@ -63,7 +66,7 @@ A-h26zc weighed these across its versions:
 - A closed controller learns within seconds that an agent needs the person, or has finished.
 - Push services learn when and how often the person's remote sessions need them or finish, and how large each message is.
 - On iOS the person adds the controller to the home screen to get notifications.
-- Push for controllers waits for T-qb5tt's sender to land.
+- The browser uses a separate service worker registration per paired device so each subscription can use its device's VAPID key.
 
 ## Invalidation conditions
 
@@ -73,6 +76,9 @@ A-h26zc weighed these across its versions:
 
 ## Validation
 
-Proposed: nothing is built yet.
-Remote control 02 (Task T-wwn1c) checks Web Push sent from Python to Chrome on Android and to a home-screen web app on iOS.
-Remote control 12 (Task T-ntay2) builds it.
+Proposed.
+Remote control 12 (Task T-ntay2) uses the [shared sender](../../imprint/web_push.py) for local sessions.
+[`test_remote_push.py`](../../tests/test_remote_push.py) decrypts captured HTTP requests with an independent RFC 8291 receiver and checks event selection, typing, permission and scope changes, confidentiality and removal of subscriptions.
+[`browser.test.mjs`](../../viewer/remote/browser.test.mjs) exercises the packaged page and its worker in Chromium over a loopback relay with a mocked push service and notification tray.
+It checks the device's VAPID key and follows a notification to a prompt on the open page and a finished turn on a fresh page.
+Delivery through live push services on Chrome for Android and an iOS home-screen web app still needs a phone check.

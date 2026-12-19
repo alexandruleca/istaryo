@@ -44,7 +44,7 @@ from typing import Callable
 import websockets
 from websockets.asyncio.client import connect as ws_connect
 
-from . import live_link, remote_controllers, remote_crypto, remote_forward, sync_ws
+from . import live_link, remote_controllers, remote_crypto, remote_forward, remote_push, sync_ws
 from .sync_crypto import FrameError
 
 log = logging.getLogger(__name__)
@@ -58,10 +58,11 @@ FORWARDS_AT_ONCE = 2    # separate slots for live-link round trips
 RETRY_MAX = 60.0
 SEEN_EVERY = 60.0       # how often a controller's last seen is written
 # What each request needs of the controller's permissions. ``claim`` is a
-# paired device's alone; start and push come with Remote control 11 and 12.
-# ``prompt`` and ``cancel`` reach only a hosted session (ADR 0514).
+# paired device's alone; start comes with Remote control 11.
+# ``prompt`` and ``cancel`` reach only a hosted session (ADR 0514); ``push``
+# and ``typing`` set and silence browser notifications (ADR 0516).
 OPS = {'watch': 'see', 'live': 'see', 'trail': 'see', 'message': 'write', 'prompt': 'write', 'answer': 'approve',
-       'stop': 'stop', 'cancel': 'stop'}
+       'stop': 'stop', 'cancel': 'stop', 'push': 'see', 'typing': 'see'}
 # Decisions that let a command run: each needs the passkey (ADR 0512's decision 4).
 ALLOWING = ('allow', 'allow_always')
 
@@ -273,7 +274,8 @@ class Join:
             await self.end('this controller was revoked or expired')
 
     async def _handle(self, ask: str, op: str, body: dict) -> None:
-        slots = self._forwarding if op in OPS and 'device' in body else self._busy
+        forwarded = op in OPS and op not in remote_forward.LOCAL_OPS and 'device' in body
+        slots = self._forwarding if forwarded else self._busy
         async with slots:
             try:
                 answer = await self._answer(op, body)
@@ -325,7 +327,11 @@ class Join:
         if op not in OPS:
             raise Refused(f'This device does not serve {op[:40]!r} to a controller')
         controller = await self._controller(OPS[op])
+        if op == 'push':
+            return await asyncio.to_thread(remote_controllers.push_settings, controller, body)
         if 'device' in body:
+            if op == 'typing':  # notifications come only from this device's own sessions (ADR 0516)
+                return {}
             return await self._forward(controller, op, body)
         if op == 'watch':
             self._watching(body.get('on') is True)
@@ -334,6 +340,9 @@ class Join:
         if op == 'live':
             return await self._sessions(controller, report)
         agent = _agent(report, controller, body.get('agent'))
+        if op == 'typing':
+            remote_push.typing(agent['remote_control']['id'])
+            return {}
         if op == 'trail':
             return await live_link.read_trail(agent, _page(body.get('after')), _page(body.get('before')),
                                               room=REPLY_ROOM)
@@ -595,6 +604,7 @@ async def manage(*, tick: float = TICK, wanted: Callable[[], dict] = remote_cont
         if not acquired:
             return
         _loop, _wake = asyncio.get_running_loop(), asyncio.Event()
+        notifications = asyncio.create_task(remote_push.run(tick))
         try:
             while True:
                 _wake.clear()  # before reading, so a change during the read wakes the next one
@@ -623,12 +633,15 @@ async def manage(*, tick: float = TICK, wanted: Callable[[], dict] = remote_cont
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(_wake.wait(), tick)
         finally:
+            notifications.cancel()
             for host, task in _hosts.values():
                 task.cancel()
                 for join in host.joins.values():
                     join.stop()
             _hosts.clear()
             _loop = _wake = None
+            with contextlib.suppress(asyncio.CancelledError):
+                await notifications
 
 
 def _wanted(wanted: Callable[[], dict]) -> dict:

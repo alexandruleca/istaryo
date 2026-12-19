@@ -428,8 +428,8 @@ Inside a join, the device's remote host ([`remote_host.py`](../imprint/remote_ho
 - **Keys.** HKDF-SHA-256 over the ECDH secret, salted with both nonces and bound to both keys, gives one AES-256-GCM key each way and the 6-letter code both screens show.
   While pairing, the token joins the secret, so a relay that saw the announcement but not the QR derives other keys and another code, and its frames do not open.
 - **Requests.** Every later frame is sealed: `{id, op, body}` from the browser, `{id, ok, body}` or `{id, ok:false, error}` from the device, and pushes: `live` while the browser watches, `paired` when the person confirms, `ended` with a reason before the device closes the join.
-  The device answers `whoami`, `passkey` (once, on the join whose code the person confirmed, within 10 minutes of pairing), `watch`, `live`, `trail`, `message`, `prompt`, `answer`, `stop` and `cancel`, never `claim`, and checks the controller again before each.
-  `message` and `prompt` need the controller's `write` permission, `answer` its `approve`, and `stop` and `cancel` its `stop`; `prompt` and `cancel` reach only a hosted session, as on the live link.
+  The device answers `whoami`, `passkey` (once, on the join whose code the person confirmed, within 10 minutes of pairing), `watch`, `live`, `trail`, `message`, `prompt`, `answer`, `stop`, `cancel`, `push` and `typing`, never `claim`, and checks the controller again before each.
+  `message` and `prompt` need the controller's `write` permission, `answer` its `approve`, `stop` and `cancel` its `stop`, and `push` and `typing` its `see`; `prompt` and `cancel` reach only a hosted session, as on the live link.
   `passkey` carries the registration's `client_data` and `attestation_object`. The device takes the credential and the public key from the authenticator data, and keeps them only when the client data names this controller's challenge and page, the authenticator data names the page's relying party, and its flags say the user was present and verified (UP and UV).
   Passkeys send `none` attestation, so the device cannot tell a real ceremony from one a script wrote: it trusts the confirmed page for that one registration.
 - **Linked devices.** A `live` answer and push carry `devices`: each device this one keeps a live link with that shares a workspace of the controller's scope, offline ones too, as `{fingerprint, name, online, granted, seen_at, agents, counts, truncated?, error?}` ([ADR 0519](adr/0519-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
@@ -452,6 +452,32 @@ Both the device before it issues a QR and the page that reads it require a `wss:
 The page reserves the QR's relay first and sorts the selected relays for the gateway.
 If pairing would require a fifth distinct relay, the pairing explains the four-relay limit.
 [Public link viewer](public-link-viewer.md#the-controller-page) tells how to build and test it.
+
+#### Controller notifications
+
+On the controller page, choose **Needs your answer**, **Finished its turn** or both under **Notify me** for each device ([ADR 0516](adr/0516-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md), proposed).
+Both start off.
+Allow notifications in the browser when asked.
+On iOS, add the page to the home screen and open it there first.
+Tap a notification to open the session's prompt or conversation.
+The page checks the session against its current Live report, so a notification gives no access to a session that was switched off.
+
+The sealed `push` request with an empty body reads the device's VAPID public key and this controller's event choices.
+The browser subscribes with that key using a separate service worker registration for each device.
+It sends `subscription` and `events` (`needs_you` and/or `finished`) back over the same pairing.
+An empty event list removes the subscription, which the page also requests if the browser reports permission denied on reconnection.
+The device keeps it only in the controller's local record and drops it on revocation, expiry or a push service's 404 or 410.
+
+While the dashboard server runs, its remote host checks local Live sessions every five seconds when a controller subscribes, even with the page closed.
+It queues new requests for an answer and completed turns, skipping old waiting sessions.
+The controller must still have `see` and the session must still be switched on in its workspaces when delivery starts.
+Typing a message or answer sends a sealed `typing` request with just the Live card id, at most once every two seconds.
+Each request silences that session for eight seconds on all controllers.
+Delivery is best effort and a prompt answered between checks can pass without a notification.
+
+The device sends directly to the browser's push service using [Web Push](../imprint/web_push.py) with RFC 8291 encryption and a VAPID signature.
+The service sees the endpoint, timing, size and urgency, the sender's address and its VAPID public key.
+It cannot read the session id, event kind or title.
 
 ### The share code
 

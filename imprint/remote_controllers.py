@@ -413,7 +413,7 @@ def revoke(controller: str, *, now: float | None = None) -> dict:
     and stops announcing it."""
     now = time.time() if now is None else now
     with _writing() as conn:
-        changed = conn.execute('UPDATE controllers SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL',
+        changed = conn.execute('UPDATE controllers SET revoked_at = ?, push = NULL WHERE id = ? AND revoked_at IS NULL',
                                (now, controller)).rowcount
         if not changed and conn.execute('SELECT 1 FROM controllers WHERE id = ?', (controller,)).fetchone() is None:
             raise LookupError('No such controller')
@@ -480,6 +480,36 @@ def label(controller: dict) -> str:
     return f"{controller['name']} (remote control)"
 
 
+# ── Browser notifications (ADR 0516) ────────────────────────────
+
+def push_settings(controller: dict, body: dict) -> dict:
+    """Only over the sealed join. Never echo a subscription, even on failure."""
+    from . import web_push
+    vapid = web_push.vapid_public_key()
+    if not body:
+        with connection() as conn:
+            row = conn.execute('SELECT push FROM controllers WHERE id = ?', (controller['id'],)).fetchone()
+        events = json.loads(row['push'])['events'] if row and row['push'] else []
+    else:
+        events = body.get('events')
+        if (not isinstance(events, list) or len(events) > 2
+                or any(kind not in ('needs_you', 'finished') for kind in events) or len(set(events)) != len(events)):
+            raise ValueError('Choose which remote notifications to receive')
+        value = None
+        if events:
+            target = web_push.subscription(body.get('subscription'), browser=True)
+            if not target:
+                raise ValueError('Invalid or unsupported browser push subscription')
+            value = json.dumps({'events': events, 'subscription': target})
+        with _writing() as conn:
+            changed = conn.execute('UPDATE controllers SET push = ? WHERE id = ? AND paired_at = ?'
+                                   ' AND revoked_at IS NULL AND COALESCE(last_seen, paired_at) > ?',
+                                   (value, controller['id'], controller['paired_at'], time.time() - EXPIRES_AFTER))
+            if not changed.rowcount:
+                raise PermissionError('This controller was revoked or expired')
+    return {'vapid': vapid, 'events': events}
+
+
 # ── The remote host's view ──────────────────────────────────────
 
 def announced(*, now: float | None = None) -> dict[str, dict[str, tuple[str, str]]]:
@@ -493,6 +523,9 @@ def announced(*, now: float | None = None) -> dict[str, dict[str, tuple[str, str
         for row in conn.execute('SELECT * FROM controllers WHERE revoked_at IS NULL').fetchall():
             if _view(row, now)['usable']:
                 wanted.setdefault(row['relay'], {})[row['key_hash']] = ('controller', row['id'])
+            elif row['push'] is not None:
+                conn.execute('UPDATE controllers SET push = NULL WHERE id = ? AND COALESCE(last_seen, paired_at) <= ?',
+                             (row['id'], now - EXPIRES_AFTER))
         for row in conn.execute("SELECT * FROM pairings WHERE state = 'waiting' AND token IS NOT NULL"
                                 ' AND expires_at > ?', (now,)).fetchall():
             wanted.setdefault(row['relay'], {})[row['key_hash']] = ('pairing', row['id'])
