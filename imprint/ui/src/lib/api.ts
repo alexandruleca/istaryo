@@ -1329,7 +1329,7 @@ export type AgentSession = {
   conversation?: { source: string; project: string } | null;
   /** A Cursor session Imprint hosted: History opens its record and can reopen it (ADR 0283). */
   hosted?: boolean; reopenable?: boolean;
-  /** An ended terminal Claude Code conversation that can go on as a hosted session (ADR 0512). */
+  /** An ended terminal Claude Code conversation that can go on as a hosted session (ADR 0513). */
   continuable?: boolean;
 };
 export type AgentClient = { client: string; sessions: number; connected: number; calls: number; errors: number; last_seen: number };
@@ -1360,7 +1360,7 @@ export type LiveActivity = {
 /**
  * A permission prompt or question Claude Code shows, recorded by Imprint's PermissionRequest hook (ADR 0249),
  * a Cursor CLI shell or MCP call about to be asked in its terminal (`client: "cursor"`, ADR 0277), a Codex
- * approval request about to be asked in its terminal, Allow or Deny only (`client: "codex"`, ADR 0515), or the
+ * approval request about to be asked in its terminal, Allow or Deny only (`client: "codex"`, ADR 0516), or the
  * request or question of a session this device hosts (`hosted`, ADR 0281).
  */
 export type AgentPrompt = {
@@ -1406,7 +1406,7 @@ export type LiveTokens = {
   cache_share: number | null; partial: boolean;
   rate_limit: { used_percent: number; window_minutes: number | null; resets_at: number | null } | null;
 };
-/** A local session's switch (ADR 0509). Its id follows the conversation, which can change on an OpenCode card. */
+/** A local session's switch (ADR 0510). Its id follows the conversation, which can change on an OpenCode card. */
 export type RemoteControl = {
   id: string; on: boolean; by: "person" | "agent" | "setting" | null; at: number | null;
 };
@@ -1580,7 +1580,7 @@ export function startHosted(body: ({ project: string; task?: never; remote_contr
 }) {
   return fetchAPI<{ session: HostedSession }>("/api/agents/hosted", { method: "POST", body: JSON.stringify(body) });
 }
-/** What `istaryo rc start` asked for (ADR 0512): New session to show filled in. It starts nothing and carries no message. */
+/** What `istaryo rc start` asked for (ADR 0513): New session to show filled in. It starts nothing and carries no message. */
 export type HostedStartRequest = { id: string; client: string; project: string; cwd: string | null; remote_control: boolean; at: number };
 export function getHostedStartRequest() {
   return fetchAPI<{ request: HostedStartRequest | null }>("/api/agents/hosted/request");
@@ -1605,7 +1605,7 @@ export function stopHosted(id: string) {
 export function reopenHosted(id: string) {
   return fetchAPI<{ session: HostedSession }>(`/api/agents/hosted/${encodeURIComponent(id)}/reopen`, { method: "POST" });
 }
-/** Continue an ended terminal Claude Code conversation as a hosted session, `text` its next message (ADR 0512). */
+/** Continue an ended terminal Claude Code conversation as a hosted session, `text` its next message (ADR 0513). */
 export function continueHosted(agentSession: string, text: string) {
   return fetchAPI<{ session: HostedSession }>("/api/agents/hosted", {
     method: "POST", body: JSON.stringify({ continue: agentSession, text }) });

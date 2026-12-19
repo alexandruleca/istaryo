@@ -237,7 +237,7 @@ let needsYou = 0;
 let needsYouListed = false;
 let waitingSeen = null;
 const waitingNotes = new Set();
-// `istaryo rc start` asks for New session filled in (ADR 0512). The dashboard
+// `istaryo rc start` asks for New session filled in (ADR 0513). The dashboard
 // shows the form on its own; this brings its window forward when a new request
 // comes. The request starts nothing: only the person's Start in the form does.
 const START_REQUEST_POLL = 3000;

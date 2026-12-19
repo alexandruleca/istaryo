@@ -43,8 +43,8 @@ func parseRC(args []string) error {
 	}
 }
 
-// RC lists and sets each session's remote-control switch (ADR 0509), and fills
-// in New session on the person's dashboard for them to start (ADR 0512).
+// RC lists and sets each session's remote-control switch (ADR 0510), and fills
+// in New session on the person's dashboard for them to start (ADR 0513).
 // Implemented by imprint.cli_rc.
 func RC(args []string) {
 	if err := parseRC(args); err != nil {

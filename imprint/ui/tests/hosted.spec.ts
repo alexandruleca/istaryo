@@ -90,7 +90,7 @@ async function mockHosted(page: Page, {
     const body = request.postData() ? JSON.parse(request.postData()!) : null;
     asked.push({ method: request.method(), path: url.pathname + url.search, body });
     const path = url.pathname;
-    // What `istaryo rc start` asked for (ADR 0512), until the form ends it.
+    // What `istaryo rc start` asked for (ADR 0513), until the form ends it.
     if (path === '/api/agents/hosted/request') return route.fulfill({ json: { request: startRequest } });
     if (path.startsWith('/api/agents/hosted/request/') && request.method() === 'DELETE') {
       startRequest = null;
@@ -577,7 +577,7 @@ test("Grok's always ends with the session, and its button says so in Grok's word
   await expect.poll(() => asked.find(a => a.path === '/api/agents/prompts/p1/answer')?.body).toEqual({ decision: 'allow_always' });
 });
 
-// ── `istaryo rc start` on a usual install (ADR 0512) ──
+// ── `istaryo rc start` on a usual install (ADR 0513) ──
 
 const RC_REQUEST = { id: '0123456789abcdef', client: 'grok', project: 'shop', cwd: '/home/alex/code/shop', remote_control: true, at: now };
 
