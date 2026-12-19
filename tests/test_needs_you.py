@@ -189,6 +189,18 @@ class ReasonTests(NeedsYouCase):
         self.assertEqual(row['task'], self.task)
         self.assertIn('grimforge asks: Ship it to main too?', row['reason'])
 
+    def test_a_hosted_session_waiting_for_an_answer_names_its_client(self):
+        for client, name in (('claude-code-hosted', 'Claude Code'), ('codex-hosted', 'Codex'),
+                             ('cursor-hosted', 'Cursor')):
+            with self.subTest(client=client):
+                agent = {'id': f'hosted-{client}', 'client': client, 'hosted': True, 'state': 'needs_answer',
+                         'question': 'Run npm test?', 'since': 1795800000.0, 'workspace': 'default',
+                         'project': 'shop', 'activity': {}}
+                with patch('imprint.agents_live.answer_report', return_value={'agents': [agent]}):
+                    [row] = self.rows('answer')
+                self.assertEqual(row['title'], f'{name} (hosted) in shop')
+                self.assertEqual(row['reason'], f'{name} asks: Run npm test?')
+
     def test_nothing_of_a_done_or_cancelled_task_waits(self):
         agent = tasks.agent('conversation:worker', name='anvil', client='codex')
         other = tasks.create('Second', project='shop', acceptance=['ok'], status='ready')['id']
