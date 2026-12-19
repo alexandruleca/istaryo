@@ -64,7 +64,7 @@ dependencies {
     implementation("androidx.activity:activity:1.9.0")
     implementation("androidx.work:work-runtime:2.9.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
-    // Push (ADR 0512): FCM when the build has a Firebase config, UnifiedPush otherwise.
+    // Push (ADR 0513): FCM when the build has a Firebase config, UnifiedPush otherwise.
     implementation("com.google.firebase:firebase-messaging:25.0.1")
     implementation("org.unifiedpush.android:connector:3.3.6")
     // Google Play services bring Fragment 1.1, older than the Activity Result API the scanner needs.
@@ -96,7 +96,7 @@ if ((releaseVersionName == null) != (releaseVersionCode == null)) {
 }
 
 // FCM's client values for com.istaryo.satellite, read at build time from a git-ignored
-// google-services.json (ADR 0519): -PistaryoFirebaseConfig=FILE, as the release job
+// google-services.json (ADR 0520): -PistaryoFirebaseConfig=FILE, as the release job
 // passes it, or istaryo.firebaseConfig=FILE in local.properties. Without one the app
 // builds with FCM off and receives push through UnifiedPush, or polls.
 val localProperties = Properties().apply {
@@ -180,7 +180,7 @@ android {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // The release job builds it unsigned and signs it with apksigner outside
-            // Gradle, so the release key never reaches the build (ADR 0516). A local
+            // Gradle, so the release key never reaches the build (ADR 0517). A local
             // release build keeps the debug key, so it installs on a test phone.
             signingConfig = if (findProperty("istaryoUnsignedRelease") == "true") null else signingConfigs.getByName("debug")
         }
@@ -211,7 +211,7 @@ chaquopy {
             install("spake2==0.9")
             install("websockets==17.3")
             install("PyYAML==6.0.3")
-            // The IANA zones reminders repeat in (ADR 0523); Android's own are not in zoneinfo's format.
+            // The IANA zones reminders repeat in (ADR 0524); Android's own are not in zoneinfo's format.
             install("tzdata==2026.5")
         }
     }

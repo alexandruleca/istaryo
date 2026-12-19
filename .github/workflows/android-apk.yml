@@ -1,6 +1,6 @@
 name: Build the Android app
 
-# The Android app's APK for a release (ADRs 0515, 0516, docs/building.md#android-app).
+# The Android app's APK for a release (ADRs 0516, 0517, docs/building.md#android-app).
 # build-release.yml calls it as its `android` job, with release-signing on only
 # in a publishing run; publish then requires the release-signed APK.
 # Any other run is a test build: it signs with a throwaway key, touches no
@@ -26,7 +26,7 @@ on:
       ANDROID_KEY_PASSWORD:
         required: false
       # Not a signing secret: Firebase's client values (google-services.json),
-      # which every APK built with them carries (ADR 0519).
+      # which every APK built with them carries (ADR 0520).
       ANDROID_FIREBASE_CONFIG:
         required: false
   workflow_dispatch:
@@ -69,7 +69,7 @@ jobs:
           python-version: '3.12'
       - if: steps.baked.outputs.venv != 'true'
         run: python -m pip install --require-hashes -r requirements/base.lock.txt -r requirements/cpu.lock.txt -r requirements/llm.lock.txt
-      # The release checks, and the sync core the app bundles in satellite mode (ADR 0510).
+      # The release checks, and the sync core the app bundles in satellite mode (ADR 0511).
       - run: python scripts/run-tests.py -j 1 test_android_release test_satellite test_satellite_sync
 
       - name: Version name and code
@@ -82,7 +82,7 @@ jobs:
         # The runner drives the host's Docker, where its workspace path does not
         # exist, so the tree is copied in and the APK out (ADR 0112). Gradle,
         # its plugins and Chaquopy download what they need; no signing secret is
-        # here. The Firebase config, when set, turns FCM on (ADR 0519).
+        # here. The Firebase config, when set, turns FCM on (ADR 0520).
         env:
           VERSION_NAME: ${{ steps.version.outputs.name }}
           VERSION_CODE: ${{ steps.version.outputs.code }}
@@ -107,7 +107,7 @@ jobs:
           docker cp "$cid:/work/android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk" build/android/unsigned.apk
 
       # Only a publishing run brings the release key. Without it this run signs
-      # nothing, and publish refuses a release without the APK (ADR 0516).
+      # nothing, and publish refuses a release without the APK (ADR 0517).
       - name: Release key
         id: release-key
         if: inputs.release-signing

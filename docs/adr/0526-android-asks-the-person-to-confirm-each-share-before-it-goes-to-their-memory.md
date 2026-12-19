@@ -1,18 +1,18 @@
 ---
-title: ADR 0525 — Android asks the person to confirm each share before it goes to their memory
+title: ADR 0526 — Android asks the person to confirm each share before it goes to their memory
 description: The Android Share target accepts text and URLs from any app but keeps one only after the person confirms it with a biometric or their screen lock, then sends it once to the home device's ingest or keeps it in an outbox on the phone.
 ---
 
 - Status: Proposed
 - Date: 2026-12-19
-- Related: [ADR 0511](0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (the home device's `ingest`), [ADR 0517](0517-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked dashboard), [Android app](../../android/README.md#share-to-istaryo)
+- Related: [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (the home device's `ingest`), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked dashboard), [Android app](../../android/README.md#share-to-istaryo)
 
 ## Context
 
-Task T-w8s8s adds Istaryo to Android's share sheet: a URL or text shared from another app goes to the home device, which fetches, redacts and stores it in the person's memory ([ADR 0511](0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+Task T-w8s8s adds Istaryo to Android's share sheet: a URL or text shared from another app goes to the home device, which fetches, redacts and stores it in the person's memory ([ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 A share target must be an exported Activity with an `ACTION_SEND` filter, and any installed app can start it with an intent the person never sees.
 What it stores reaches the person's agents through search, so text injected there could instruct them.
-The dashboard opens only after an authentication ([ADR 0517](0517-android-hosts-the-satellite-dashboard-only-while-unlocked.md)), but a share should not need the whole app to open.
+The dashboard opens only after an authentication ([ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)), but a share should not need the whole app to open.
 
 ## Decision
 
@@ -31,7 +31,7 @@ The Ask page lists the outbox and also accepts a URL or text typed there.
 
 - **Accept shares without a confirmation, as most share targets do.** Any app could then write into the person's memory without their knowledge.
 - **Open the full dashboard for each share.** It shows the person's data to confirm one write and needs the WebView and the loopback server for a single request.
-- **Retry a share that got no answer, on the same or another laptop.** A capture would be stored twice ([ADR 0511](0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) sends each request to one device only).
+- **Retry a share that got no answer, on the same or another laptop.** A capture would be stored twice ([ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) sends each request to one device only).
 
 ## Consequences
 

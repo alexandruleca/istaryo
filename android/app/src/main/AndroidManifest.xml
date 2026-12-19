@@ -2,13 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- The app installs its own verified updates after the person confirms (ADR 0515). -->
+    <!-- The app installs its own verified updates after the person confirms (ADR 0516). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <!-- Push-to-talk Echo, only while the person holds a question (ADR 0511), and meetings
-         recorded in the room, also with the screen off (ADR 0522). -->
+    <!-- Push-to-talk Echo, only while the person holds a question (ADR 0512), and meetings
+         recorded in the room, also with the screen off (ADR 0523). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <queries>
@@ -20,7 +20,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- Synced reminders ring at their time (ADR 0523). The APK ships directly,
+    <!-- Synced reminders ring at their time (ADR 0524). The APK ships directly,
          outside Google Play's limits on USE_EXACT_ALARM. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -36,7 +36,7 @@
         android:networkSecurityConfig="@xml/network_security_config"
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
-        <!-- Push (ADR 0512): FCM through the relay's gateway, or a UnifiedPush distributor. -->
+        <!-- Push (ADR 0513): FCM through the relay's gateway, or a UnifiedPush distributor. -->
         <service android:name=".PushMessagingService" android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />

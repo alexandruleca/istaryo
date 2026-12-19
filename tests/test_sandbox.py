@@ -104,6 +104,25 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(sandbox.check(unreachable, home='/home/me', cwd='/w', tmp='/t'),
                          "Istaryo's sandbox could not be checked: the distribution did not answer")
 
+    def test_a_client_that_holds_itself_runs_the_probe_in_its_own_sandbox_and_is_named(self):
+        ran = []
+
+        def call(argv):
+            ran.append(argv)
+            return 0, 'open: the home folder can be written\nheld'
+        with patch.object(sandbox, 'wrap', side_effect=AssertionError('not in Istaryo\'s')):
+            said = sandbox.check(call, home='/home/me', cwd='/w', tmp='/t', git_dir='/r/.git', around=lambda argv: ['own', *argv],
+                                 name="Grok's sandbox")
+        self.assertEqual(said, "Grok's sandbox does not hold here: the home folder can be written")
+        canary, inside = ran[0][3], ran[0][4:]
+        self.assertTrue(canary.startswith('/home/me/' + sandbox.CANARY))
+        self.assertEqual((inside[0], inside[1:3], inside[4:6]), ('own', ['sh', '-c'], [canary, '/r/.git']))
+
+        def refused(argv):
+            raise ValueError('cannot write its settings')
+        self.assertEqual(sandbox.check(call, home='/h', cwd='/w', tmp='/t', around=refused, name="Grok's sandbox"),
+                         "Grok's sandbox could not be checked: cannot write its settings")
+
 
 @unittest.skipUnless(_runs(), 'bubblewrap does not run here')
 class RealSandboxTests(unittest.TestCase):

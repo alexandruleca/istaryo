@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { change, hint, panel } from "./local";
 
-/** What a tapped notification opens (ADR 0512): an agent's prompt or a Task. */
+/** What a tapped notification opens (ADR 0513): an agent's prompt or a Task. */
 export type Opened = { kind: "agent" | "task"; id: string; at: number };
 
 /** The Android host adds `open=agent:<prompt>` or `open=task:<id>` to the

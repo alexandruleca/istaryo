@@ -2,7 +2,7 @@
 
 The foreground service and periodic worker share one sync owner. Neither
 needs a WebView, a dashboard credential or an agent-action endpoint. The
-recorder service and the alarm receivers call in here too (ADRs 0522, 0523).
+recorder service and the alarm receivers call in here too (ADRs 0523, 0524).
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import time
 
 def setup(files_dir, keys, host=None, zone=''):
     # Set these before importing even the config module. The phone cannot
-    # transcribe: its recordings travel to a paired device that does (ADR 0513).
+    # transcribe: its recordings travel to a paired device that does (ADR 0514).
     os.environ.update(IMPRINT_DATA_DIR=os.path.join(files_dir, 'istaryo'),
                       IMPRINT_SYNC_SATELLITE='1', IMPRINT_SYNC_RECORDINGS='1', USER='android', HOME=files_dir)
     if zone:
@@ -37,7 +37,7 @@ _push = {}
 
 def set_push(subscription):
     """This phone's Web Push subscription as JSON, or None to withdraw it
-    (ADR 0512). Every exchange offers the current one; a change while this
+    (ADR 0513). Every exchange offers the current one; a change while this
     process runs asks the pairs for an exchange now."""
     from imprint import sync_pairs
     value = json.loads(subscription) if subscription else None
@@ -134,7 +134,7 @@ def periodic(seconds=120):
         _sync.release(owner)
 
 
-# ── Recordings (ADRs 0513, 0522) ─────────────────────────────
+# ── Recordings (ADRs 0514, 0523) ─────────────────────────────
 
 def begin_recording(title, consent):
     """A new recording, whose audio the native recorder writes straight into
@@ -184,7 +184,7 @@ def finish_orphans():
         recordings.stop(meta['id'], max(0.0, audio.stat().st_mtime - meta['started_at']))
 
 
-# ── Reminders (ADRs 0514, 0523) ──────────────────────────────
+# ── Reminders (ADRs 0515, 0524) ──────────────────────────────
 
 class _Alarms:
     """Android's exact alarm stands in for the API process's scheduler
@@ -201,7 +201,7 @@ class _Alarms:
         pass
 
 
-# Alerts the phone notifies: a job alerts only where it runs (ADR 0514).
+# Alerts the phone notifies: a job alerts only where it runs (ADR 0515).
 _NOTIFIED_KINDS = ('reminder', 'timer', 'prompt')
 _shown_lock = threading.Lock()
 
@@ -227,7 +227,7 @@ def _write_shown(shown):
 
 
 def alarms(fire=False):
-    """What the phone shows and when it wakes next, as JSON (ADR 0523).
+    """What the phone shows and when it wakes next, as JSON (ADR 0524).
 
     With ``fire``, what is due fires first, as the scheduler thread fires it
     on a laptop. ``next`` is the time in milliseconds for the one exact alarm,
@@ -264,7 +264,7 @@ def alarms(fire=False):
 def alerts_shown(rings):
     """The app posted these alerts' notifications: JSON of each alert's id
     and the ring ``alarms`` listed it at. Each counts as shown up to that
-    ring, so it is posted again only when it rings again (ADR 0523)."""
+    ring, so it is posted again only when it rings again (ADR 0524)."""
     posted = json.loads(str(rings))
     with _shown_lock:
         shown = _read_shown()
@@ -391,7 +391,7 @@ def confirmed_action(payload):
 def share(text, seconds=20):
     """The Share target, after the person confirmed: keep the URL or text,
     then run sync for up to ``seconds`` so it can reach the home device.
-    JSON with its state: sent, waiting, failed or unconfirmed (ADR 0511)."""
+    JSON with its state: sent, waiting, failed or unconfirmed (ADR 0512)."""
     import satellite_home
     item = satellite_home.share(text)
     owner = object()

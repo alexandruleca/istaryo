@@ -168,7 +168,7 @@ Every instance must read the same share tokens and block list, since each checks
   When a purge stops after saving its exclusion, a synced project move skips the excluded chunks and snapshots and moves the remaining sources.
 - Moved memories travel with their origin project, and each device computes IDs from its own placement. A peer on an older version gets no rules and keeps its own layout; copies dedupe instead of undoing a move ([ADR 0036](adr/0036-move-memories-between-projects.md)).
 - Imported records are evidence, not authority: `istaryo refresh-urls` (and the MCP refresh) re-fetch only URLs this device recorded, never URLs that arrived through sync.
-- A satellite device, such as the Android app, takes none of the points, snapshots and facts above, only the extra datasets both devices offer ([ADR 0510](adr/0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
+- A satellite device, such as the Android app, takes none of the points, snapshots and facts above, only the extra datasets both devices offer ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
 
 ### Core memories
 
@@ -182,8 +182,8 @@ A core memory without an origin, or that names `user` without that stamp, is kep
 ### Meeting recordings
 
 Recordings stay on the device that made them unless **Settings → Device sync → Sync recordings** (`sync.recordings`, off by default) is on at both ends ([ADR 0177](adr/0177-recordings-travel-between-devices-that-both-turned-it-on.md)). Then each finished recording, its audio, details, transcript and speakers' names, reaches the other device by itself, end-to-end encrypted like the rest of sync; the transcript's memories sync either way, as memories. The audio goes in 1 MiB pieces, each stored and acknowledged before the next, into a partial file that becomes the recording only once its size and SHA-256 match, so an interrupted transfer resumes where it stopped, and audio the other device already holds is not sent again. Deleting a recording, or only its audio, on one device does the same on the other. A recording larger than `audio.max_file_size_mb` is not received. Audio from a release that did not yet give it its length and seek index is given them on arrival, and that newer version goes back to the sender ([ADR 0184](adr/0184-a-recordings-audio-states-its-length-and-can-be-sought.md)); audio that cannot replace the copy held, as when Windows has it open, is sent again by the next sync. The relay forwards ciphertext and keeps nothing, but sees how much passes and when, so it can tell roughly how long a recording is.
-A device with `recordings.transcribe_here` off leaves transcription to a named paired device: the untranscribed recording travels, that device transcribes it when it arrives, and the newer version comes back ([ADR 0513](adr/0513-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
-A satellite, such as the Android app, turns recordings sync on for itself and is sent back only the recordings it made, with their transcripts, never the laptop's own meetings ([ADR 0521](adr/0521-a-satellite-is-sent-only-the-recordings-it-holds.md)).
+A device with `recordings.transcribe_here` off leaves transcription to a named paired device: the untranscribed recording travels, that device transcribes it when it arrives, and the newer version comes back ([ADR 0514](adr/0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
+A satellite, such as the Android app, turns recordings sync on for itself and is sent back only the recordings it made, with their transcripts, never the laptop's own meetings ([ADR 0522](adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).
 
 ### Skills and personas
 
@@ -203,14 +203,14 @@ A one-time session and snapshot files carry no Notes.
 
 ### Reminders
 
-Reminders, timers, scheduled jobs and questions ([ADR 0514](adr/0514-reminders-sync-between-paired-devices.md)) belong to no workspace, so every paired workspace's sync carries them as the extra dataset `reminders`.
+Reminders, timers, scheduled jobs and questions ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)) belong to no workspace, so every paired workspace's sync carries them as the extra dataset `reminders`.
 Each entry is one record, and its newest change wins: an edit, a pause or a deletion on any device holds on all of them.
 Each occurrence's alert is one record, keyed by its entry and its time.
 Marking it done on any device marks it done everywhere, and a later snooze from a device that had not heard yet does not reopen it.
 A snooze changes the alert's next time on every device.
 A device sends them only to a peer whose handshake offers them; a release before that is sent none and is not broken by them.
 A reminder or timer alerts on every device that holds it.
-The Android app rings it with an exact alarm and a notification with Done and Snooze, and done or snoozed there travels at the next exchange ([ADR 0523](adr/0523-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
+The Android app rings it with an exact alarm and a notification with Done and Snooze, and done or snoozed there travels at the next exchange ([ADR 0524](adr/0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
 A job fires only on the device that created it, and a prompt is answered once, by that device.
 The other devices name the device that created it.
 The change stamps a paired device sends are held to a day past this device's clock ([ADR 0384](adr/0384-times-a-paired-device-sends-are-held-to-a-day-past-this-devices-clock.md)).
@@ -258,7 +258,7 @@ The phone shares its one local workspace with every approved laptop.
 Its foreground service requests an exchange when the app opens.
 A network-constrained periodic worker also requests exchanges while the app is closed.
 
-A **satellite**, such as the Android app, says `satellite: true` in this handshake ([ADR 0510](adr/0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md), `sync.satellite`).
+A **satellite**, such as the Android app, says `satellite: true` in this handshake ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md), `sync.satellite`).
 It is sent no memories, facts, source snapshots or memories that wait for tagging, and sends none; it exchanges the Board, Notes, Artifacts, core memories, skills, personas and reminders, and recordings where both devices turn them on.
 Its manifest lists only those, so it reads no Qdrant and loads no embedding runtime, and a device lists a satellite the same small manifest, so the phone sees no key of a memory, fact or snapshot.
 Pairing with a satellite skips the whole-workspace sync that follows a desktop's pairing: the session ends once paired, whichever side the satellite is on, and the paired exchange brings the rest. A satellite takes no one-time sync.
@@ -432,15 +432,15 @@ Delivery runs in the background and can be missed if the service is unreachable,
 The phone can still catch up by sync.
 
 The optional [relay gateway](docker.md#encrypted-web-push-on-your-relay) uses `--push-credentials FILE`, `--push-key FILE` and `--push-host HOST` and reports `"push": true` or `false` on `/health`.
-It opens the sealed FCM token and forwards ciphertext without retaining the registration or learning the title ([ADR 0512](adr/0512-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md)).
+It opens the sealed FCM token and forwards ciphertext without retaining the registration or learning the title ([ADR 0513](adr/0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md)).
 Only `push.quentistaryo.com` is trusted by default.
 For a private gateway or a UnifiedPush distributor, set `sync.push_hosts` on each sender to the exact trusted hosts, for example `istaryo config set sync.push_hosts push.example.org,ntfy.example.org`, then sync again.
 UnifiedPush receives the same encrypted POST directly and needs no Firebase gateway.
 
 #### On the Android phone
 
-The [Android app](../android/README.md#push-notifications) registers at each unlock and whenever FCM rotates its token ([ADR 0518](adr/0518-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
-With Google Play services, and an APK built with the Firebase configuration ([ADR 0519](adr/0519-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)), it asks the gateway to seal its FCM token.
+The [Android app](../android/README.md#push-notifications) registers at each unlock and whenever FCM rotates its token ([ADR 0519](adr/0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
+With Google Play services, and an APK built with the Firebase configuration ([ADR 0520](adr/0520-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)), it asks the gateway to seal its FCM token.
 Otherwise it registers with a UnifiedPush distributor such as ntfy, and failing that it relies on WorkManager polling.
 One key set, sealed by the Android Keystore, serves both transports.
 The phone decrypts each message itself and shows the notification at once; on the lock screen it reads only "Something needs you".
@@ -468,7 +468,7 @@ The dashboard renews its watch for 15 seconds while the Agents page polls. A fai
 
 A device with `sync.satellite` on includes `satellite: true` and `claims: false` in its live hello. The other device writes that into its pairs with the satellite, carries it no claim and leaves it out of the devices its Dispatcher waits for; a satellite refuses a claim that reaches it anyway.
 The link keeps what the last hello said while the device sleeps, so a satellite stays left out even when writing it into the pairs failed.
-A home device names the operations it offers in `serves` and answers them only for a peer whose hello said it was a satellite ([ADR 0511](adr/0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+A home device names the operations it offers in `serves` and answers them only for a peer whose hello said it was a satellite ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 An older device ignores the extra hello fields and refuses an unknown operation without dropping the link.
 
 The satellite asks one home device for each request.
@@ -707,7 +707,7 @@ Nothing besides the memories themselves travels, and nothing derived from a secr
 ## Exchanging at once for the Dispatcher
 
 A device's Dispatcher ([Dispatcher claims](dispatcher/sessions.md)) claims a Task before it starts an agent, and asks the sync worker to exchange with the paired devices of that workspace at once rather than at its next attempt. Each pair's record keeps when its last completed exchange began, so the Dispatcher can wait until an exchange that began after its claim has completed with every pair seen in the last 10 minutes, at most 2 minutes, before it starts the agent. A request to exchange at once is honoured for 150 seconds, so a device that does not answer is not asked again in a loop ([ADR 0224](adr/0224-a-dispatched-session-starts-only-after-its-claim-has-reached-the-paired-devices.md)). A device with a live link answers the claim over that link instead, and no exchange is asked for ([ADR 0451](adr/0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md)). Only the dashboard server holds the links: a claim made in a terminal asks the server to carry it, through its loopback route `/api/live-link/claims` ([ADR 0508](adr/0508-a-claim-made-in-a-terminal-goes-over-the-dashboard-servers-live-link.md)).
-A satellite runs no agents and cannot hold a competing claim, so the Dispatcher leaves it out: it neither waits for one, nor holds claims because its exchange failed, nor sends it the claim ([ADR 0510](adr/0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
+A satellite runs no agents and cannot hold a competing claim, so the Dispatcher leaves it out: it neither waits for one, nor holds claims because its exchange failed, nor sends it the claim ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
 
 Only this device starts out of turn: the other one keeps its own minute between attempts.
 When this device joins the paired room (the higher device id), it waits 90 seconds for the other one to answer, longer than that minute, so the exchange meets the other device's next attempt.

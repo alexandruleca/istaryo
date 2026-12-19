@@ -180,9 +180,9 @@ Version injection uses `main.version`; override with `VERSION=vX.Y.Z`. Avoid com
 
 ## Android app
 
-Every release carries `istaryo-android-arm64.apk`, the [Android app](../android/README.md) with the release's version ([ADR 0515](adr/0515-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)).
+Every release carries `istaryo-android-arm64.apk`, the [Android app](../android/README.md) with the release's version ([ADR 0516](adr/0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)).
 `build-release.yml` builds it in its `android` job, which calls the reusable workflow [`android-apk.yml`](../.github/workflows/android-apk.yml) on the self-hosted Linux runner.
-How the job signs, and why a release waits for the APK, is [ADR 0516](adr/0516-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md).
+How the job signs, and why a release waits for the APK, is [ADR 0517](adr/0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md).
 
 ### The job
 
@@ -245,7 +245,7 @@ A publishing run without all four secrets warns, signs nothing and uploads no AP
 
 ### Firebase configuration
 
-FCM needs the Firebase project's client configuration in the APK ([ADR 0519](adr/0519-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)).
+FCM needs the Firebase project's client configuration in the APK ([ADR 0520](adr/0520-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)).
 `build-release.yml` passes the repository secret `ANDROID_FIREBASE_CONFIG`, which holds the whole `google-services.json`, to `android-apk.yml` for every release, dev or stable, and for test builds.
 The build step writes it to a file only its user can read, copies it into the build container only, and removes it when the step ends; Gradle gets it as `-PistaryoFirebaseConfig`.
 It is not a signing secret, and the signing container never sees it.

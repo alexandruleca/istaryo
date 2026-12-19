@@ -160,7 +160,7 @@ PUSH_KEYS = {'auth': 'BTBZMqHH6r4Tts7J_aSIgg',
 
 
 class PushAndUpdateTests(unittest.TestCase):
-    """The phone's push subscription and update channel (ADRs 0512, 0515)."""
+    """The phone's push subscription and update channel (ADRs 0513, 0516)."""
     setUp = DashboardTests.setUp
     request = DashboardTests.request
     api = DashboardTests.api
@@ -301,7 +301,7 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
 
 class PhoneRecordingTests(unittest.TestCase):
     """The recorder's Python side and the upload of its audio to the laptop
-    that transcribes it (ADRs 0513, 0522). ``phone`` and ``laptop`` are two
+    that transcribes it (ADRs 0514, 0523). ``phone`` and ``laptop`` are two
     data folders; the native recorder is replaced by writing to its path."""
 
     LAPTOP = 'laptopfingerprint1'
@@ -432,7 +432,7 @@ class PhoneRecordingTests(unittest.TestCase):
 
 class PhoneAlarmTests(unittest.TestCase):
     """Reminders from the laptop ring on the phone, and done or snoozed there
-    reaches the other devices (ADRs 0514, 0523)."""
+    reaches the other devices (ADRs 0515, 0524)."""
 
     def setUp(self):
         from imprint import schedule

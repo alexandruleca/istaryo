@@ -1,4 +1,4 @@
-"""The phone's remote calls: search, Chat, its cloud key, Note help and shares (ADRs 0511, 0524)."""
+"""The phone's remote calls: search, Chat, its cloud key, Note help and shares (ADRs 0512, 0525)."""
 
 import asyncio
 import http.client

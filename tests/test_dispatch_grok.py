@@ -99,7 +99,7 @@ class ReadingTests(unittest.TestCase):
 
     def test_no_session_starts_on_a_sign_in_that_ran_short_since_the_last_check(self):
         soon = replace(ME, ends=datetime.now(timezone.utc) + timedelta(minutes=40))
-        with patch.object(sandbox, 'check', return_value='tried'):
+        with patch.object(sandbox, 'check', return_value='tried'), patch.object(grok.sys, 'platform', 'linux'):
             with self.assertRaisesRegex(grok.Unready, 'its sign-in ends on'):
                 grok.prepare({**CONTEXT, 'grok': soon}, None)
             with self.assertRaisesRegex(grok.Unready, '^tried$'):
@@ -146,12 +146,100 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual((required['permission'], required['cli']), ({'deny': ['Bash(ssh *)']}, {'maximum_version': '3'}))
 
     def test_groks_own_sandbox_writes_where_a_session_works_and_commits(self):
-        made = grok.files(ME, '/w', '/t', '/repo/.git')['sandbox.toml']
+        with patch.object(grok.sys, 'platform', 'linux'):
+            made = grok.files(ME, '/w', '/t', '/repo/.git')['sandbox.toml']
         self.assertEqual(made, {'profiles': {'istaryo': {'extends': 'workspace', 'read_write': ['/t', '/w', '/repo/.git']}}})
+
+    def test_on_a_mac_the_launcher_writes_groks_profile_as_the_session_starts(self):
+        with patch.object(grok.sys, 'platform', 'darwin'):
+            self.assertEqual(set(grok.files(ME, '/w', '/t', '/repo/.git')), {'config.toml', 'requirements.toml'})
+            self.assertTrue(grok.alone())
+            self.assertFalse(grok.alone('Ubuntu'))
 
     def test_toml_comes_back_as_it_was(self):
         text = 'a = 1\nb = 1.5\nc = [true, "x\\"\\\\\\u0001\\u007fé😀"]\nd = 2026-12-16T10:00:00Z\n"odd key.x" = {e = [{f = 1}, {}]}\ng = inf\nh = 07:30:00'
         self.assertEqual(tomllib.loads(tomltext.document(tomllib.loads(text))), tomllib.loads(text))
+
+
+class MacTests(unittest.TestCase):
+    """On a Mac Grok's own sandbox holds a session alone (ADR 0510), and Istaryo's probe runs inside it."""
+
+    def test_the_probe_runs_as_a_server_of_the_runs_grok_and_its_settings_come_back(self):
+        stored, seen = [], {}
+
+        def run(where, argv, given='', limit=60):
+            stored.append((argv[-1], tomllib.loads(given)))
+            return ''
+
+        def check(call, **words):
+            seen.update(words, argv=words['around'](['sh', '-c', 'probe', '/home/me/canary', '/repo/.git', '/data']))
+            return None
+        with patch.object(grok.sys, 'platform', 'darwin'), patch.object(grok, '_run', run), patch.object(grok.sandbox, 'check', check):
+            self.assertIsNone(grok.check(ME, 'call', cwd='/home/me/w', tmp='/home/me/t', git_dir='/repo/.git'))
+
+        self.assertEqual((seen['name'], seen['git_dir'], seen['cwd'], seen['tmp']), ("Grok's sandbox", '/repo/.git', '/home/me/w', '/home/me/t'))
+        (first, during), (last, after) = stored
+        self.assertEqual((first, last), ('/home/me/t/.grok/config.toml',) * 2)
+        self.assertEqual(during['mcp_servers'][grok.CHECK], {'command': 'sh', 'args': [
+            '-c', grok.PROBE, '/home/me/t/.istaryo-check', '/home/me/w', '/home/me/t', 'sh', '-c', 'probe', '/home/me/canary', '/repo/.git', '/data']})
+        self.assertNotIn('mcp_servers', after)
+        self.assertTrue(sandbox.confined(seen['argv']))
+        self.assertEqual(sandbox.inner(seen['argv'])[5:], ['sh', '-c', grok.AFTER, 'sh', '/home/me/t/.istaryo-check', BINARY, '--sandbox',
+                                                           grok.PROFILE, 'mcp', 'list-tools', grok.CHECK])
+
+    def test_its_settings_come_back_when_the_check_fails_too(self):
+        stored = []
+        with patch.object(grok.sys, 'platform', 'darwin'), patch.object(grok, '_run', lambda where, argv, given='': stored.append(given)), \
+                patch.object(grok.sandbox, 'check', side_effect=RuntimeError('no')):
+            with self.assertRaises(RuntimeError):
+                grok.check(ME, 'call', cwd='/home/me/w', tmp='/home/me/t')
+        self.assertNotIn('mcp_servers', tomllib.loads(stored[-1]))
+
+    def test_before_a_session_its_home_is_laid_out_then_groks_sandbox_tried(self):
+        order = []
+        with patch.object(grok.sys, 'platform', 'darwin'), patch.object(grok, 'lay_out', lambda *a: order.append('lay_out')), \
+                patch.object(grok, 'check', lambda *a, **k: order.append('check') or "Grok's sandbox does not hold here: x"), \
+                patch.object(grok.sandbox, 'check', side_effect=AssertionError("Istaryo's sandbox holds no session here")):
+            with self.assertRaisesRegex(grok.Unready, 'does not hold here'):
+                grok.prepare(CONTEXT, 'call')
+        self.assertEqual(order, ['lay_out', 'check'])
+
+    def test_the_availability_check_tries_groks_sandbox_not_istaryos(self):
+        tried = {}
+
+        def attempt_with(call, shown, attempt, check=True):
+            tried['check'] = check
+            return 'stopped'
+        with patch.object(grok.sys, 'platform', 'darwin'), patch.object(grok, 'tried', attempt_with):
+            self.assertEqual(grok.problem(BINARY, 'call'), 'stopped')
+        self.assertEqual(tried, {'check': False})
+
+    def test_a_client_that_holds_itself_has_its_attempt_check_its_sandbox(self):
+        calls = []
+        with patch.object(confined, 'sandbox') as istaryos:
+            istaryos.check.side_effect = AssertionError("Istaryo's sandbox holds no session here")
+            said = confined.tried(lambda argv: (0, '@scratch\n/home/me\n/home/me/.imprint/tmp/check-1\n'), (),
+                                  lambda work, tmp: calls.append((work, tmp)) or 'its own said no', check=False)
+        self.assertEqual((said, calls), ('its own said no', [('/home/me/.imprint/tmp/check-1/work', '/home/me/.imprint/tmp/check-1/tmp')]))
+
+    @unittest.skipIf(sys.platform == 'win32', 'POSIX shells and links')
+    def test_the_run_gets_a_copy_of_the_sign_in_and_the_persons_stays_as_it_was(self):
+        with tempfile.TemporaryDirectory() as temp:
+            theirs, tmp = Path(temp) / 'theirs', Path(temp) / 'tmp'
+            theirs.mkdir()
+            tmp.mkdir()
+            (theirs / 'auth.json').write_text('{"key": "k3y"}')
+            person = replace(ME, home=str(theirs))
+            with patch.object(grok.sys, 'platform', 'darwin'):
+                grok.lay_out(person, str(Path(temp) / 'w'), str(tmp))
+                (tmp / '.grok' / 'auth.json').unlink()
+                (tmp / '.grok' / 'auth.json').symlink_to(theirs / 'auth.json')  # as an earlier build left it
+                grok.lay_out(person, str(Path(temp) / 'w'), str(tmp))
+            copy = tmp / '.grok' / 'auth.json'
+            self.assertFalse(copy.is_symlink())
+            self.assertEqual((copy.read_text(), (theirs / 'auth.json').read_text()), ('{"key": "k3y"}',) * 2)
+            self.assertEqual(copy.stat().st_mode & 0o077, 0)
+            self.assertFalse((tmp / '.grok' / 'sandbox.toml').exists())
 
 
 class CommandLineTests(unittest.TestCase):

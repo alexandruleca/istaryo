@@ -1,4 +1,4 @@
-"""Web Push for paired devices and browsers (ADR 0512).
+"""Web Push for paired devices and browsers (ADR 0513).
 
 A subscription is a bearer capability. Only the push service's origin goes
 in VAPID, and neither URLs nor response bodies belong in errors.

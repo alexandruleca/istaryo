@@ -2,12 +2,12 @@
 # Run the Android app's JVM unit tests and build its unsigned arm64 release APK,
 # inside the pinned Android image, from the repository's root (android-apk.yml,
 # docs/building.md#android-app). No signing key comes in here:
-# scripts/android-sign-apk.sh signs the APK in a container of its own (ADR 0516).
+# scripts/android-sign-apk.sh signs the APK in a container of its own (ADR 0517).
 #
 #   VERSION_NAME=0.81.0-dev.3 VERSION_CODE=8100003 bash scripts/android-build-apk.sh
 #
 # FIREBASE_CONFIG, when set, names a google-services.json whose client values
-# turn FCM on (ADR 0519); without it the APK receives push through UnifiedPush.
+# turn FCM on (ADR 0520); without it the APK receives push through UnifiedPush.
 #
 # Leaves android/app/build/outputs/apk/arm64/release/app-arm64-release-unsigned.apk.
 set -euo pipefail

@@ -95,7 +95,7 @@ each channel and name them ([ADR 0180](adr/0180-a-recordings-transcript-tells-vo
 
 `recordings.transcribe_here` says whether this device transcribes the meeting recordings it makes.
 It is on by default.
-A satellite, as the Android app is, treats an unset value as off, because the transcription models do not run there ([ADR 0513](adr/0513-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
+A satellite, as the Android app is, treats an unset value as off, because the transcription models do not run there ([ADR 0514](adr/0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
 Off takes effect only while `sync.recordings` is on here, since nothing else carries a recording to a paired device.
 Stopping a recording names the paired device that syncs recordings and was seen last.
 A recording stopped before any paired device was known to take recordings is named by the first handshake that learns one does, or at the next start.
@@ -114,9 +114,9 @@ The named device, when it receives a recording that is still untranscribed and n
 Any other device that receives the recording leaves it alone.
 A recording that already has a transcript, is transcribing, or was already queued is not queued again.
 The transcript, the speakers' names and the transcript's memories travel back by sync, as recordings and memories already do.
-A satellite takes no memories, and a laptop sends it back only the recordings it made, never the laptop's own meetings ([ADR 0521](adr/0521-a-satellite-is-sent-only-the-recordings-it-holds.md)).
+A satellite takes no memories, and a laptop sends it back only the recordings it made, never the laptop's own meetings ([ADR 0522](adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).
 
-The Android app records a meeting in the room with the phone's microphone, as mono WebM/Opus, also with the screen off ([ADR 0522](adr/0522-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md), [the app's README](../android/README.md#record-a-meeting)).
+The Android app records a meeting in the room with the phone's microphone, as mono WebM/Opus, also with the screen off ([ADR 0523](adr/0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md), [the app's README](../android/README.md#record-a-meeting)).
 A recording with one channel is the room alone: it is transcribed and diarized as the microphone, with no computer's audio to tell apart.
 Android does not let an app capture another app's call audio, so a call held on the phone is recorded from the laptop instead.
 
