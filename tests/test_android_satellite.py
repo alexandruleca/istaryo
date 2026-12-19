@@ -4,6 +4,7 @@ import asyncio
 import http.client
 import json
 import os
+import re
 import sqlite3
 import sys
 import tempfile
@@ -148,6 +149,35 @@ class DashboardTests(unittest.TestCase):
             sync_pairs.get(pair['id'])
         # A status poll can still read the public fields without the wrapping key.
         self.assertEqual(self.api('read/status')['pairs'][0]['name'], 'laptop')
+
+
+def _call_arguments(source, opening):
+    """The argument text of each call that starts with `opening`, across lines."""
+    calls = []
+    start = source.find(opening)
+    while start != -1:
+        depth, end = 1, start + len(opening)
+        while depth:
+            depth += {'(': 1, ')': -1}.get(source[end], 0)
+            end += 1
+        calls.append(source[start + len(opening):end - 1])
+        start = source.find(opening, end)
+    return calls
+
+
+class ReleaseBuildTests(unittest.TestCase):
+    def test_every_object_handed_to_python_keeps_its_names_in_release_builds(self):
+        """R8 renames what Python calls by name unless proguard-rules.pro keeps
+        it: the release APK lost CloudKeys.load/save/clear that way."""
+        android = APP.parents[2]
+        kotlin = '\n'.join(path.read_text(encoding='utf-8')
+                           for path in (android / 'src/main/kotlin').rglob('*.kt'))
+        handed = {name for call in _call_arguments(kotlin, 'callAttr(')
+                  for name in re.findall(r'\b([A-Z]\w*)\(', call)}
+        self.assertTrue({'PairKeys', 'DashboardAssets', 'CloudKeys'} <= handed, handed)
+        rules = (android / 'proguard-rules.pro').read_text(encoding='utf-8')
+        for name in sorted(handed):
+            self.assertIn(f'-keep class com.istaryo.satellite.{name} {{ public *; }}', rules)
 
 
 class WorkerTests(unittest.TestCase):
