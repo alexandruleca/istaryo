@@ -77,6 +77,9 @@ internal object Push {
 
     fun transport(context: Context): String? = prefs(context).getString("via", null)
 
+    /** The transport the last registration chose, which an endpoint arriving later must match. */
+    fun mode(context: Context): String? = prefs(context).getString("mode", null)
+
     /** Register again once per unlock and whenever FCM rotates the token. */
     fun schedule(context: Context) {
         val request = OneTimeWorkRequestBuilder<PushRegistration>()
@@ -89,12 +92,14 @@ internal object Push {
     fun register(context: Context) {
         val google = startFirebase(context) &&
             GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
+        val prefs = prefs(context)
+        prefs.edit().putString("mode", if (google) FCM else UNIFIED_PUSH).commit()
         if (google) {
             val token = Tasks.await(FirebaseMessaging.getInstance().token, 30, TimeUnit.SECONDS)
-            val prefs = prefs(context)
             val digest = Releases.hex(Releases.sha256().digest(token.toByteArray()))
             // Each registration seals the token anew, so the pairs would hear of a new endpoint on every unlock.
-            if (transport(context) == FCM && prefs.getString("token", null) == digest &&
+            if (transport(context) == FCM && prefs.getString("endpoint", null) != null &&
+                prefs.getString("token", null) == digest &&
                 System.currentTimeMillis() - prefs.getLong("registered", 0) < TimeUnit.DAYS.toMillis(7)) return
             val before = transport(context)
             save(context, gateway(token), FCM)
@@ -230,7 +235,7 @@ class UnifiedPushReceiver : MessagingReceiver() {
     override fun getKeyManager(context: Context): KeyManager = PushKeyManager(context)
 
     override fun onNewEndpoint(context: Context, endpoint: PushEndpoint, instance: String) {
-        if (Push.transport(context) != Push.FCM) Push.save(context, endpoint.url, Push.UNIFIED_PUSH)
+        if (Push.mode(context) == Push.UNIFIED_PUSH) Push.save(context, endpoint.url, Push.UNIFIED_PUSH)
     }
 
     override fun onMessage(context: Context, message: PushMessage, instance: String) =

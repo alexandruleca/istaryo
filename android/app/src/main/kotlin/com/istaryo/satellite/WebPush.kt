@@ -149,8 +149,9 @@ internal object PushKeys {
         val keys = prefs.getString("keys", null)?.let {
             runCatching { unpack(PairEnvelope.open(wrapping, ALIAS, it)) }.getOrNull()
         } ?: WebPushCrypto.generate().also {
-            // A new key set needs a new subscription on every paired device.
-            prefs.edit().putString("keys", PairEnvelope.seal(wrapping, ALIAS, pack(it))).remove("endpoint").commit()
+            // The endpoint stays: it names the token, not the keys. Every subscription handed to
+            // sync carries the keys as they are now, so the pairs learn a new set at the next exchange.
+            prefs.edit().putString("keys", PairEnvelope.seal(wrapping, ALIAS, pack(it))).commit()
         }
         cached = keys
         return keys
