@@ -26,6 +26,7 @@ import {
   cancelPairing,
   changeController,
   confirmPairing,
+  forgetController,
   getControllers,
   getPairing,
   revokeController,
@@ -81,7 +82,7 @@ function sameSet(a: string[], b: string[]): boolean {
 }
 
 function State({ controller }: { controller: RemoteController }) {
-  const [tone, text] = controller.revoked_at
+  const [tone, text] = controller.revoked_at != null
     ? ["border-border bg-muted text-muted-foreground", "Revoked"]
     : controller.expired
       ? ["border-border bg-muted text-muted-foreground", "Expired"]
@@ -96,9 +97,21 @@ function State({ controller }: { controller: RemoteController }) {
 
 /** Why a controller no longer works, or when it was last used. */
 function seenLine(controller: RemoteController): string {
-  if (controller.revoked_at) return `Revoked ${ago(controller.revoked_at)}: the browser must pair again`;
-  if (controller.expired) return "Unused for 30 days: the browser must pair again";
-  return `Last seen ${ago(controller.last_seen ?? controller.paired_at)}`;
+  if (controller.revoked_at != null) return `Revoked ${ago(controller.revoked_at)}: the browser must pair again`;
+  const expiry = controller.expires_at != null ? new Date(controller.expires_at * 1000).toLocaleString() : "";
+  if (controller.expired) return `Expired ${expiry} · The browser must pair again`;
+  return `Last seen ${ago(controller.last_seen ?? controller.paired_at)}` + (expiry ? ` · Expires ${expiry}` : "");
+}
+
+/** Change the hint at the registration deadline, even between list refreshes. */
+function PasskeyHint({ until }: { until: number | null }) {
+  const [waiting, setWaiting] = useState(() => until != null && Date.now() <= until * 1000);
+  useEffect(() => {
+    if (!waiting || until == null) return;
+    const timer = setTimeout(() => setWaiting(false), until * 1000 - Date.now() + 1);
+    return () => clearTimeout(timer);
+  }, [until, waiting]);
+  return waiting ? "Waiting for its passkey" : "Pair again to add a passkey";
 }
 
 // ── Name, permissions and workspaces ───────────────────────────
@@ -462,10 +475,11 @@ export function RemoteControllers() {
   const shown = [...controllers.filter((c) => c.usable), ...controllers.filter((c) => !c.usable)];
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<RemoteController | null>(null);
-  const [revoking, setRevoking] = useState<RemoteController | null>(null);
-  const [revokeOpen, setRevokeOpen] = useState(false);
+  const [removing, setRemoving] = useState<RemoteController | null>(null);
+  const [removeOpen, setRemoveOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [revokeError, setRevokeError] = useState("");
+  const [removeError, setRemoveError] = useState("");
+  const action = removing?.usable ? "Revoke" : "Forget";
   const { refresh } = list;
   const error = list.error ? list.error.message : "";
 
@@ -475,23 +489,24 @@ export function RemoteControllers() {
     void refresh();
   }, [refresh]);
 
-  function askRevoke(controller: RemoteController) {
-    setRevoking(controller);
-    setRevokeError("");
-    setRevokeOpen(true);
+  function askRemove(controller: RemoteController) {
+    setRemoving(controller);
+    setRemoveError("");
+    setRemoveOpen(true);
   }
 
-  async function revoke() {
-    if (!revoking || busy) return;
+  async function remove() {
+    if (!removing || busy) return;
     setBusy(true);
-    setRevokeError("");
+    setRemoveError("");
     try {
-      await revokeController(revoking.id);
-      setRevokeOpen(false);
-      toast.success(`Revoked ${revoking.name}`);
+      if (removing.usable) await revokeController(removing.id);
+      else await forgetController(removing.id);
+      setRemoveOpen(false);
+      toast.success(`${removing.usable ? "Revoked" : "Forgot"} ${removing.name}`);
       await refresh();
     } catch (e) {
-      setRevokeError(message(e));
+      setRemoveError(message(e));
     } finally {
       setBusy(false);
     }
@@ -549,8 +564,9 @@ export function RemoteControllers() {
                       <KeyRound className="size-3" aria-hidden /> Passkey
                     </span>
                   ) : (
-                    <span className={`${PILL} ${WARN}`}>
-                      <AlertTriangle className="size-3" aria-hidden /> No passkey: it cannot allow
+                    <span className={cn(PILL, WARN, "whitespace-normal")}>
+                      <AlertTriangle className="size-3 shrink-0" aria-hidden />
+                      <PasskeyHint key={controller.passkey_until} until={controller.passkey_until} />
                     </span>
                   ))}
                 </p>
@@ -569,20 +585,22 @@ export function RemoteControllers() {
                   {" · "}{seenLine(controller)}
                 </p>
               </div>
-              {controller.usable && (
+              {controller.usable ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger render={<Button variant="ghost" size="icon" disabled={busy} aria-label={`Actions for ${controller.name}`} />}>
-                    {busy && revoking?.id === controller.id ? <Spinner className="size-3.5" /> : <MoreHorizontal />}
+                    {busy && removing?.id === controller.id ? <Spinner className="size-3.5" /> : <MoreHorizontal />}
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-56">
                     <DropdownMenuItem onClick={() => setEditing(controller)}>
                       <Pencil /> Edit permissions…
                     </DropdownMenuItem>
-                    <DropdownMenuItem variant="destructive" onClick={() => askRevoke(controller)}>
+                    <DropdownMenuItem variant="destructive" onClick={() => askRemove(controller)}>
                       <ShieldOff /> Revoke…
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
+              ) : (
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => askRemove(controller)}>Forget</Button>
               )}
             </li>
           ))}
@@ -595,19 +613,21 @@ export function RemoteControllers() {
         <EditControllerDialog controller={editing} list={list.data} onClose={() => setEditing(null)}
           onSaved={() => { setEditing(null); void refresh(); }} />
       )}
-      <AlertDialog open={revokeOpen} onOpenChange={(next) => { if (!next && !busy) setRevokeOpen(false); }}>
+      <AlertDialog open={removeOpen} onOpenChange={(next) => { if (!next && !busy) setRemoveOpen(false); }}>
         <AlertDialogContent aria-busy={busy}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="wrap-anywhere">Revoke {revoking?.name ?? "this controller"}?</AlertDialogTitle>
+            <AlertDialogTitle className="wrap-anywhere">{action} {removing?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              It is revoked at once: this device refuses its next request. To use it again, the browser must pair again.
+              {removing?.usable
+                ? "It is revoked at once: this device refuses its next request. To use it again, the browser must pair again."
+                : "This removes the controller, its saved passkey and its push subscription from this device."}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          {revokeError && <p role="alert" className="text-sm text-destructive">{revokeError}</p>}
+          {removeError && <p role="alert" className="text-sm text-destructive">{removeError}</p>}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-            <Button variant="destructive" disabled={busy} onClick={() => void revoke()}>
-              {busy && <Spinner />} Revoke
+            <Button variant="destructive" disabled={busy} onClick={() => void remove()}>
+              {busy && <Spinner />} {action}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -33,7 +33,7 @@ The person decided on 2026-12-19 (decision 6) that push sends both "needs you" a
 
 **Who receives.**
 A controller receives an event when it allowed notifications, holds `see`, and the session is in its scope ([ADR 0511](0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
-Its push subscription is kept in its record on the device it paired with, and goes with that record when the controller is revoked or expires.
+Its device keeps the push subscription in the controller's record, stops using it on revocation or expiry and removes it when the person forgets the controller.
 
 **The device sends directly.**
 - The device posts a Web Push request to the subscription's endpoint, signed with VAPID (ES256) keys it holds, one pair per device.

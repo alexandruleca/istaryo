@@ -512,3 +512,29 @@ test('revoked on the device, the page says so and offers to forget it', async ()
   assert.match(await page.locator('[data-device] [role=alert]').textContent(), /revoked or expired/);
   assert.deepEqual(page.errors, []);
 });
+
+test('a QR sorting last replaces the old relay, and a fifth required relay explains the limit', async () => {
+  const paired = await device.call('pair');
+  const store = `/.imprint/viewer/${gateway.current}/remote-store.mjs`;
+  // Four saved relays. The device being paired used to share one with another device.
+  await page.routeWebSocket(/^wss:\/\/[a-d]\.example\//, socket => socket.close());
+  await page.evaluate(async ({store, device}) => {
+    const {controllerFor, save} = await import(store);
+    const previous = await controllerFor(device);
+    await save({...previous, relay: 'wss://d.example'});
+    for (const id of ['a', 'b', 'c', 'd']) {
+      await save({...previous, device: id, deviceName: id, relay: `wss://${id}.example`});
+    }
+  }, {store, device: paired.device});
+  await page.goto(paired.url);
+  const error = page.locator('[data-testid=pairing][data-stage=failed] [role=alert]');
+  assert.match(await error.textContent(), /at most 4 relays/);
+  assert.equal((await device.call('pairing', {id: paired.pairing})).state, 'waiting');
+  // With the old relay free, the same code reaches the device on the new relay.
+  await page.evaluate(async store => (await import(store)).forget('d'), store);
+  await page.goto(paired.url);
+  await page.getByTestId('pairing-code').waitFor({timeout: 20000 * SCALE});
+  assert.deepEqual(new URL(page.url()).searchParams.getAll('r'), ['wss://a.example', 'wss://b.example', 'wss://c.example', relay]);
+  assert.equal((await device.call('pairing', {id: paired.pairing})).state, 'arrived');
+  assert.deepEqual(page.errors, []);
+});

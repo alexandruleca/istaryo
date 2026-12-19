@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { RemoteController as Controller } from '../src/lib/remote-api';
 import { base } from './ui-fixtures';
 
 // Devices → Controllers (ADR 0511): the browsers paired with this device by
@@ -11,10 +12,6 @@ const TOKEN = 'one-time-token-Zx81';
 const MISMATCH = 'That is not the code this pairing shows: compare both screens again';
 
 type Call = { method: string; path: string; secret?: string; body?: unknown };
-type Controller = {
-  id: string; name: string; permissions: string[]; workspaces: string[]; relay: string; paired_at: number;
-  last_seen: number | null; revoked_at: number | null; expired: boolean; passkey: boolean; usable: boolean;
-};
 type PairingState = 'waiting' | 'arrived' | 'paired' | 'cancelled' | 'expired';
 
 /** The controllers and pairings that /api/remote serves, which a test changes as it goes. */
@@ -22,16 +19,19 @@ async function mockRemote(page: Page) {
   const now = Math.floor(Date.now() / 1000);
   const controller = (id: string, name: string, extra: Partial<Controller>): Controller => ({
     id, name, permissions: ['see', 'write', 'approve', 'stop'], workspaces: ['default'], relay: 'wss://relay.example',
-    paired_at: now - 3 * 86400, last_seen: now - 120, revoked_at: null, expired: false, passkey: true, usable: true, ...extra,
+    paired_at: now - 3 * 86400, last_seen: now - 120, revoked_at: null, expired: false, passkey: true, usable: true,
+    passkey_until: null, expires_at: now + 7 * 86400, ...extra,
   });
   const state = {
     controllers: [
-      controller('c-old', 'Old phone', { revoked_at: now - 86400, usable: false }),
+      controller('c-old', 'Old phone', { revoked_at: now - 86400, expires_at: null, usable: false }),
       controller('c-pixel', 'Pixel 9', {}),
-      controller('c-tablet', 'Kitchen tablet', { permissions: ['see'], workspaces: ['default', 'team'], passkey: false }),
-      controller('c-laptop', 'Work laptop browser', { last_seen: now - 40 * 86400, expired: true, usable: false }),
+      controller('c-tablet', 'Kitchen tablet', { permissions: ['see'], workspaces: ['default', 'team'], passkey: false,
+        passkey_until: now - 10 }),
+      controller('c-laptop', 'Work laptop browser', { last_seen: now - 40 * 86400, expires_at: now - 86400, expired: true, usable: false }),
     ],
     pairings: 0,
+    startError: '',
     pairing: { id: '', state: 'waiting' as PairingState, code: null as string | null, suggested_name: null as string | null },
     /** Answers the next confirm with this refusal, once. */
     refuse: '',
@@ -51,6 +51,7 @@ async function mockRemote(page: Page) {
         defaults: ['see', 'write', 'approve', 'stop'], workspaces: ['default', 'team'], active: 'default' } });
     }
     if (method === 'POST' && path === '/pairings') {
+      if (state.startError) return route.fulfill({ status: 400, json: { error: state.startError } });
       state.pairings += 1;
       state.pairing = { id: `p-${state.pairings}`, state: 'waiting', code: null, suggested_name: null };
       const url = `https://viewer.example/remote/#r=wss%3A%2F%2Frelay.example&d=device&t=${TOKEN}`;
@@ -67,7 +68,7 @@ async function mockRemote(page: Page) {
         }
         const choices = body as { name: string; permissions: string[]; workspaces: string[] };
         const added = controller('c-new', choices.name, { permissions: choices.permissions, workspaces: choices.workspaces,
-          paired_at: now, last_seen: now, passkey: false });
+          paired_at: now, last_seen: now, passkey: false, passkey_until: now + 600 });
         state.controllers = [added, ...state.controllers];
         state.pairing.state = 'paired';
         return route.fulfill({ json: { controller: added } });
@@ -76,12 +77,16 @@ async function mockRemote(page: Page) {
     }
     const changed = path.match(/^\/controllers\/([^/]+)(\/revoke)?$/);
     const found = changed && state.controllers.find((c) => c.id === changed[1]);
+    if (found && method === 'DELETE' && !found.usable) {
+      state.controllers = state.controllers.filter((c) => c !== found);
+      return route.fulfill({ json: { forgotten: found.id } });
+    }
     if (found && method === 'PATCH') {
       Object.assign(found, body);
       return route.fulfill({ json: { controller: found } });
     }
     if (found && changed[2]) {
-      Object.assign(found, { revoked_at: now, usable: false });
+      Object.assign(found, { revoked_at: now, expires_at: null, usable: false });
       return route.fulfill({ json: { controller: found } });
     }
     return route.fulfill({ status: 404, json: { error: 'No such pairing' } });
@@ -107,8 +112,10 @@ for (const [mode, width] of [['advanced', 1280], ['simple', 390]] as const) {
     test.beforeEach(async ({ page }) => { await base(page, { mode, tutorials: false }); });
 
     test('the list shows each controller, its permissions, workspaces and state', async ({ page }) => {
-      await mockRemote(page);
+      const { state } = await mockRemote(page);
       await page.goto('/sync/');
+      const expiry = (name: string) => page.evaluate((ts) => new Date(ts * 1000).toLocaleString(),
+        state.controllers.find((c) => c.name === name)!.expires_at!);
       await expect(region(page)).toContainText('A controller is a browser');
       await expect(region(page)).toContainText('needs its passkey');
       const rows = region(page).getByRole('listitem');
@@ -125,21 +132,65 @@ for (const [mode, width] of [['advanced', 1280], ['simple', 390]] as const) {
       await expect(pixel).not.toContainText('No passkey');
       await expect(pixel).toContainText('Permissions: SeeWriteApproveStop');
       await expect(pixel).toContainText('Last seen 2 min ago');
+      await expect(pixel).toContainText(`Expires ${await expiry('Pixel 9')}`);
+      await expect(pixel.getByRole('button', { name: 'Forget' })).toHaveCount(0);
       await expect(pixel.getByRole('button', { name: 'Actions for Pixel 9' })).toBeVisible();
 
       const tablet = row(page, 'Kitchen tablet');
-      await expect(tablet).toContainText('No passkey: it cannot allow');
+      await expect(tablet).toContainText('Pair again to add a passkey');
       await expect(tablet).toContainText('Workspaces: default, team');
 
       const old = row(page, 'Old phone');
       await expect(old).toContainText('Revoked');
       await expect(old).toContainText(/Revoked \S.*: the browser must pair again/);
-      await expect(old.getByRole('button')).toHaveCount(0);
+      await expect(old.getByRole('button', { name: 'Forget' })).toBeVisible();
+      await expect(old).not.toContainText('Expires');
       const laptop = row(page, 'Work laptop browser');
-      await expect(laptop).toContainText('Expired');
-      await expect(laptop).toContainText('Unused for 30 days: the browser must pair again');
-      await expect(laptop.getByRole('button')).toHaveCount(0);
+      await expect(laptop).toContainText(`Expired ${await expiry('Work laptop browser')}`);
+      await expect(laptop.getByRole('button', { name: 'Forget' })).toBeVisible();
       await noSideways(page, width);
+    });
+
+    test('the passkey hint changes at the API deadline between refreshes', async ({ page }) => {
+      const { state } = await mockRemote(page);
+      const now = new Date();
+      await page.clock.install({ time: new Date(now.getTime() - 60_000) });
+      await page.clock.pauseAt(now);
+      const tablet = state.controllers.find(c => c.id === 'c-tablet')!;
+      tablet.passkey_until = now.getTime() / 1000 + 2;
+      await page.goto('/sync/');
+      await expect(row(page, tablet.name)).toContainText('Waiting for its passkey');
+      await page.clock.fastForward(3000);
+      await expect(row(page, tablet.name)).toContainText('Pair again to add a passkey');
+    });
+
+    test('forget removes only revoked and expired rows after confirmation', async ({ page }) => {
+      const remote = await mockRemote(page);
+      await page.goto('/sync/');
+      await expect(region(page).getByRole('button', { name: 'Forget' })).toHaveCount(2);
+      for (const name of ['Old phone', 'Work laptop browser']) {
+        const old = row(page, name);
+        await old.getByRole('button', { name: 'Forget' }).click();
+        const dialog = page.getByRole('alertdialog', { name: `Forget ${name}?` });
+        await noSideways(page, width, dialog);
+        await dialog.getByRole('button', { name: 'Forget', exact: true }).click();
+        await expect(old).toHaveCount(0);
+      }
+      await expect(region(page).getByRole('listitem')).toHaveCount(2);
+      expect(remote.writes()).toEqual([
+        { method: 'DELETE', path: '/controllers/c-old', secret: SECRET },
+        { method: 'DELETE', path: '/controllers/c-laptop', secret: SECRET },
+      ]);
+    });
+
+    test('a refused relay shows the pairing advice in place of a QR', async ({ page }) => {
+      const { state } = await mockRemote(page);
+      state.startError = 'The HTTPS controller page requires TLS and a public DNS name. Use a public wss:// relay.';
+      await page.goto('/sync/');
+      await region(page).getByRole('button', { name: 'Add a controller' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Add a controller' });
+      await expect(dialog.getByRole('alert')).toHaveText(state.startError);
+      await expect(dialog.getByRole('img')).toHaveCount(0);
     });
 
     test('adding one shows a QR, then the code to compare, and pairs with the chosen name and scope', async ({ page }) => {
@@ -206,6 +257,7 @@ for (const [mode, width] of [['advanced', 1280], ['simple', 390]] as const) {
       await expect(dialog).toHaveCount(0);
       await expect(row(page, 'My Pixel')).toContainText('Permissions: SeeApproveStopStart');
       await expect(row(page, 'My Pixel')).toContainText('default, team');
+      await expect(row(page, 'My Pixel')).toContainText('Waiting for its passkey');
 
       const confirm = { code: 'K7P2QX', name: 'My Pixel', permissions: ['see', 'approve', 'stop', 'start'], workspaces: ['default', 'team'] };
       expect(remote.writes()).toEqual([
@@ -316,7 +368,7 @@ for (const [mode, width] of [['advanced', 1280], ['simple', 390]] as const) {
       await expect(dialog).toHaveCount(0);
       await expect(page.getByText('Revoked Pixel 9')).toBeVisible();
       await expect(row(page, 'Pixel 9')).toContainText('Revoked');
-      await expect(row(page, 'Pixel 9').getByRole('button')).toHaveCount(0);
+      await expect(row(page, 'Pixel 9').getByRole('button', { name: 'Forget' })).toBeVisible();
       expect(remote.writes()).toEqual([{ method: 'POST', path: '/controllers/c-pixel/revoke', secret: SECRET }]);
     });
   });

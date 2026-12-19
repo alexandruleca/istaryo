@@ -136,6 +136,18 @@ class GrantedTests(unittest.TestCase):
 class LinkedTests(unittest.TestCase):
     """Which linked devices the controller's device lists for it."""
 
+    def test_a_refused_live_view_overrides_a_stale_grant_but_a_timeout_stays_an_error(self):
+        devices = [{'fingerprint': name, 'online': True, 'granted': True} for name in ('closed', 'slow')]
+        with patch.object(remote_forward, 'linked', return_value=devices), \
+                patch.object(remote_forward, 'forward', side_effect=[live_link.Refused('withdrawn'), LinkError('timeout')]):
+            closed, slow = asyncio.run(remote_forward.views({'workspaces': ['default']}))
+        self.assertTrue(closed['online'])
+        self.assertFalse(closed['granted'])
+        self.assertEqual(closed['agents'], [])
+        self.assertNotIn('error', closed)
+        self.assertTrue(slow['granted'])
+        self.assertEqual(slow['error'], 'timeout')
+
     def test_devices_sharing_a_workspace_of_its_scope_offline_ones_too(self):
         def link(fingerprint, name, receives, theirs=None):
             return SimpleNamespace(plan=SimpleNamespace(fingerprint=fingerprint), name=name, online=theirs is not None,

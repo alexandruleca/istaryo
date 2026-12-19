@@ -20,8 +20,11 @@ export interface RemoteController {
   paired_at: number;
   last_seen: number | null;
   revoked_at: number | null;
-  /** Unused for 30 days. */
+  /** Unix seconds, null once revoked. */
+  expires_at: number | null;
   expired: boolean;
+  /** Registration deadline in Unix seconds, null once registered. */
+  passkey_until: number | null;
   /** Whether it registered the passkey that every Allow needs. */
   passkey: boolean;
   /** Neither revoked nor expired. */
@@ -121,4 +124,8 @@ export async function revokeController(id: string): Promise<RemoteController> {
   return (await remote<{ controller: RemoteController }>(`/controllers/${encodeURIComponent(id)}/revoke`, {
     method: "POST",
   })).controller;
+}
+
+export async function forgetController(id: string): Promise<void> {
+  await remote(`/controllers/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

@@ -77,6 +77,9 @@ async def views(controller: dict) -> list[dict]:
             return shown
         try:
             seen = await forward(controller, device['fingerprint'], 'live', {}, timeout=VIEW_WAIT)
+        except live_link.Refused:
+            # The target checked its grant more recently than its advertisement.
+            return {**shown, 'granted': False}
         except LinkError as error:
             return {**shown, 'error': sync_ws._printable(error, 240)}
         seen = seen if isinstance(seen, dict) else {}
