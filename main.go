@@ -154,7 +154,7 @@ Usage:
   istaryo sync serve [--relay <host>] [--workspace <n>] [--send-only | --receive-only]
                              Serve a workspace for end-to-end encrypted sync; prints a share code
   istaryo sync <code> [--workspace <n>] [--two-way | --send-only]
-                             Receive from the serving machine; --two-way also sends (confirmed first)
+                             Receive from the serving machine; 'istaryo sync join <code>' is the same; --two-way also sends (confirmed first)
   istaryo sync export         Export snapshot bundle (no re-embed on import)
   istaryo sync import <dir>   Import snapshot bundle from another device
   istaryo sync peers          List paired devices; enable|disable <id> resumes|pauses one,
