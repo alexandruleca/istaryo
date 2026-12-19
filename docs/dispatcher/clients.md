@@ -3,7 +3,7 @@ title: Dispatcher clients and sandboxes
 ---
 
 A dispatched session receives its claim token in a prompt carrying the built-in `imprint-dispatch` skill.
-The launchers in [`runners.py`](../../imprint/dispatch/runners.py) use `claude -p --permission-mode auto`, `codex exec --approve-for-me`, `cursor-agent -p --sandbox enabled --trust` and, inside Istaryo's own sandbox, `opencode run --standalone` and `grok -p --permission-mode auto` for their respective clients.
+The launchers in [`runners.py`](../../imprint/dispatch/runners.py) use `claude -p --permission-mode auto`, `codex exec --approve-for-me`, `cursor-agent -p --sandbox enabled --trust` and, inside Istaryo's own sandbox, `opencode run --standalone` and `grok -p --permission-mode auto` (on a Mac, in Grok's own sandbox alone) for their respective clients.
 The Cursor settings copy is selected with `CURSOR_CONFIG_DIR`.
 Cursor CLI is `cursor-agent`, else `agent`, on PATH, only when that program is Cursor's: its file lies in Cursor's install folder, or its `--version` reads like `2026.12.14-b001b4d`.
 Another program with the name, such as Grok, is passed over for the newest version in `~/.local/share/cursor-agent/versions`; with none there, the client list names the program that holds the name ([ADR 0440](../adr/0440-cursor-cli-is-told-from-other-programs-that-take-its-name.md)).
@@ -15,7 +15,8 @@ A Task assigned to a client still goes there; otherwise the role's pin, then `di
 When Review is pinned to the client that did the work, the next allowed client reviews that Task, and the strip says so.
 When a role's pinned client cannot run here, that role falls back to the clients in turn and the strip says so ([ADR 0261](../adr/0261-the-dispatcher-hands-new-work-to-its-clients-in-turn.md), [ADR 0298](../adr/0298-each-dispatcher-role-may-pin-its-own-client.md)).
 It starts Claude Code, Codex, Cursor CLI, OpenCode and Grok, each only through a one-shot mode with an OS sandbox or a check of each action and never with a bypass flag ([ADR 0222](../adr/0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md)).
-Dispatched OpenCode and Grok use bubblewrap on Linux and in WSL, and Seatbelt on Apple Silicon Macs ([ADR 0499](../adr/0499-seatbelt-confines-dispatched-clients-on-apple-silicon.md)).
+Dispatched OpenCode and Grok use bubblewrap on Linux and in WSL.
+On Apple Silicon Macs OpenCode runs in Istaryo's Seatbelt profile ([ADR 0499](../adr/0499-seatbelt-confines-dispatched-clients-on-apple-silicon.md)), and Grok in its own sandbox under a profile Istaryo writes for the run ([ADR 0510](../adr/0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md)).
 They remain unavailable on native Windows.
 Clients still without a safe mode, such as Cline and OpenClaw, are listed where they are installed and never started.
 Each can write in its run's temp folder, its `$TMPDIR`: Claude Code and Cursor CLI get it with `--add-dir` as a working folder of their own (Cursor CLI's sandbox otherwise refuses it), and Codex as its only entry in `writable_roots` ([ADR 0324](../adr/0324-each-dispatched-run-gets-a-temp-folder-of-its-own-on-disk.md); checked on Linux in WSL with Claude Code 2.1.332, Codex 0.171 and Cursor CLI 2026.12.02).
@@ -33,12 +34,13 @@ OpenCode is found on PATH or in a folder its installers use, such as `~/.opencod
 Once Istaryo is connected to it, OpenCode takes its turn among your clients: untick it on the Board's strip when its model is too small for your Tasks.
 
 Grok has a sandbox and a check of each action, in which its model reviews what reaches beyond the project, but its sandbox leaves your keys, Docker and Windows programs in reach, so it runs inside Istaryo's too, in the same places as OpenCode ([ADR 0463](../adr/0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md)).
+On a Mac, where one Seatbelt profile cannot go inside another, Grok's own sandbox holds it alone ([ADR 0510](../adr/0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md)).
 Each session gets a Grok folder of its own that ends with it; your `~/.grok` is not changed.
 From your settings it takes the model, the sign-in, what leaves your computer, which tools there are, and what you refuse or want to be asked about, in Claude Code's settings too.
 Everything else stays behind: what you always approve, hooks, plugins, your other MCP servers, and pictures and videos.
 An answer you gave in one of Grok's prompts stays behind too, so put a command no session may run under `[permission] deny` in `~/.grok/config.toml`.
 When an action needs an approval, Grok is told that nobody can give one and goes another way.
-Your sign-in is shown to the session and never copied, so a session starts only when the sign-in outlasts it; otherwise the client list says to run `grok login`, or to open Grok once.
+Your sign-in is shown to the session and never copied (on a Mac, Grok's folder for the session holds a copy that goes with it), and a session never renews it, so a session starts only when the sign-in outlasts it; otherwise the client list says to run `grok login`, or to open Grok once.
 `dispatch.grok.command` names Grok's binary when it is neither on PATH nor in `~/.grok/bin`.
 Once Istaryo is connected to it, Grok takes its turn among your clients; untick it on the Board's strip to leave it out.
 
@@ -59,13 +61,16 @@ A session that moves its worktree to a branch in another folder than its own can
 On macOS, the client checks use [process groups](../adr/0488-bound-macos-client-checks-with-process-groups.md) so they can end a timed-out command and its children without installing GNU `timeout`.
 The [Seatbelt launcher](../../imprint/sandbox_macos.py) needs Apple Silicon, `/usr/bin/sandbox-exec` and a linked worktree with file-based Git refs.
 Before a run, the Dispatcher tries the sandbox and refuses to start the client if the check fails.
-The client has a private home, the worktree, its scratch folder and the parts of Git that a Task commit writes.
+OpenCode runs in Istaryo's Seatbelt profile, with a private home and private XDG folders, the worktree, its scratch folder and the parts of Git that a Task commit writes.
 It cannot open applications or send Apple events, since macOS would run those outside the sandbox.
-OpenCode uses private XDG folders and Grok reads its existing sign-in through a read-only link.
+Grok runs in its own sandbox alone ([ADR 0510](../adr/0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md)): the launcher writes the run's Grok profile with the same folders, denies by path what that profile cannot leave out, and runs the check inside Grok's sandbox.
+Its git works in a copy of the worktree's git folder, which goes back when the session ends, and the links and stray refs a session left where git writes are removed then.
+Unlike Istaryo's profile, Grok's lets a command reach a Unix socket it does not deny by path; ADR 0510 lists that and the other gaps.
 Istaryo's server stays outside and connects through named pipes.
 Hosted Grok and OpenCode sessions remain unavailable on macOS.
 
-Live sessions of both clients on a Mac still need verification.
+On 2026-12-19, on an Apple Silicon Mac with macOS 26.7.3, a real Dispatched session of OpenCode 2.5.1 in Istaryo's profile and one of Grok 1.0.116 in its own each committed on its Task branch, used Istaryo's tools and moved its Task to Review, and writes outside the worktree were refused ([ADR 0510](../adr/0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md)).
+When you sign your commits, a session's commits there are unsigned: the key is out of reach, and Deploy signs the merge.
 CI runs the launcher on a Mac with a disposable repository.
 The probe in `tests/test_seatbelt.py` compares a Task commit, protected paths, private files and a listener named `docker.sock` without using the real Docker daemon or client profiles.
 

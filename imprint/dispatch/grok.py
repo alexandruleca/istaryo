@@ -3,14 +3,17 @@ Hosted sessions, which the person watches, use the same confinement (ADR 0477).
 
 Grok has a sandbox and has each action reviewed (``--permission-mode auto``),
 but its sandbox leaves the person's keys, Docker and WSL's Windows programs
-in reach, so all of it runs inside Istaryo's (ADR 0448).
+in reach, so all of it runs inside Istaryo's (ADR 0448). On a Mac, where one
+Seatbelt profile cannot go inside another, Grok's own holds it alone, with
+Istaryo's limits written into it (ADR 0510).
 
 A run has a Grok home of its own, mounted where the person's is and only
 there: Grok keeps its commands from writing its settings at that path, and at
 no other. It holds the settings that say which model answers, what leaves the
 computer and what is refused; those that allow or start something stay behind.
-The sign-in itself is shown read-only and never copied. Renewed by a session
-it would be lost to the person, so none starts that could outlast it.
+The sign-in itself is shown read-only and never copied, except on a Mac,
+where Grok reads it only in the folders its profile grants. Renewed by a
+session it would be lost to the person, so none starts that could outlast it.
 
 An action nobody can approve ends a ``grok -p`` without a result. ``ROUNDS``
 goes on with the same session then, and says what was not done.
@@ -59,7 +62,8 @@ VARIABLES = ('GROK_CODE_XAI_API_KEY', 'GROK_AUTH_PROVIDER_*', 'GROK_OIDC_*', 'GR
              'GROK_FORCE_LOGIN_TEAM_ID', 'GROK_DISABLE_*', 'GROK_DEPLOYMENT_KEY')
 # ``sh -c COPY sh <the run's home> <the person's> <an empty folder>``: their instructions. A link that leads nowhere is
 # left out. The other file is what the sandbox mounts the real one over.
-COPY = ('umask 077; mkdir -p -- "$1/downloads" "$3" && cd -- "$2" || exit; [ ! -e auth.json ] || : >"$1/auth.json" || exit; '
+COPY = ('umask 077; mkdir -p -- "$1/downloads" "$3" && cd -- "$2" || exit; '
+        '[ ! -e auth.json ] || { rm -f -- "$1/auth.json" && : >"$1/auth.json"; } || exit; '
         'for name in AGENTS.md rules skills agents personas roles; do '
         '[ ! -e "$name" ] || cp -RL -- "$name" "$1/" || [ -n "$(find -L "$name" -type l | head -n 1)" ] || exit; done')
 # ``sh -c START sh <Grok's home> <word>...``. At 0 Grok renews no sign-in before it has ended.
@@ -90,6 +94,15 @@ done'''
 MOST_ROUNDS = 25
 FLAGS = ('--output-format', 'stream-json', '--permission-mode', 'auto', '--sandbox', PROFILE, '--no-memory', '--no-plan',
          '--allow', 'MCPTool(imprint__*)')
+CHECK = 'istaryo-check'    # the MCP server whose command ``check`` runs inside Grok's sandbox
+# The command of that server, ``sh -c PROBE <file> <worktree> <temp folder> <probe>...``: the probe, where a session
+# works, writing what it finds to the file. It is no server, so Grok ends once it has; with no ``exec``, which would
+# close Grok's pipe, and Grok end the probe, before it has. Grok puts the value of its own variables in place of their
+# names in these words: the probe's one, ``$TMPDIR``, has the same value in both.
+PROBE = 'cd -- "$1" && TMPDIR=$2 && export TMPDIR && shift 2 && "$@" >"$0" 2>&1'
+# ``sh -c AFTER sh <file> <Grok>...``: Grok starting that server, then what the file says.
+AFTER = ('out=$1; shift; rm -f -- "$out" "$out.said"; "$@" >"$out.said" 2>&1; [ ! -s "$out" ] || exec cat -- "$out"; '
+         f'echo "{sandbox.NAME}: Grok\'s sandbox did not start: $(tail -n 2 -- "$out.said" | tr "\\n" " ")"; exit 1')
 SIGNED_OUT = ('You are not authenticated', 'Authentication required', 'Not logged in', 'Not signed in', 'Unauthorized (401)')
 
 
@@ -177,10 +190,16 @@ def _over(below: dict, above: dict) -> dict:
                         for name, of in above.items()}}
 
 
+def alone(where: str | None = None) -> bool:
+    """Whether Grok's own sandbox holds a session alone: on a Mac (ADR 0510)."""
+    return sys.platform == 'darwin' and not where
+
+
 def files(person: Person, cwd: str, tmp: str, git_dir: str = '', watched: bool = False) -> dict[str, dict]:
     """The settings files in a run's own Grok home. Commits write in the
     repository's ``git_dir``: Grok's sandbox leaves all of it to Istaryo's,
-    which lets only the parts be written that a commit needs."""
+    which lets only the parts be written that a commit needs. On a Mac the
+    launcher writes Grok's profile as the session starts."""
     taken = {name: person.settings[name] for name in TAKEN if person.settings.get(name)}
     if isinstance(taken.get('shell_environment_policy'), dict):  # its values reach every command
         taken['shell_environment_policy'] = {name: of for name, of in taken['shell_environment_policy'].items() if name != 'set'}
@@ -189,8 +208,10 @@ def files(person: Person, cwd: str, tmp: str, git_dir: str = '', watched: bool =
     required = {**_over(person.required, PINS), 'mcp_servers': {'imprint': {'command': command, 'args': args, 'enabled': True}}}
     if 'permission' in required:
         required['permission'] = _refusals(required['permission'])
-    return {'config.toml': _over(_over(taken, SET), WATCHED if watched else {}), 'requirements.toml': required,
-            'sandbox.toml': {'profiles': {PROFILE: {'extends': 'workspace', 'read_write': [tmp, cwd, *([git_dir] if git_dir else [])]}}}}
+    made = {'config.toml': _over(_over(taken, SET), WATCHED if watched else {}), 'requirements.toml': required}
+    if not alone():
+        made['sandbox.toml'] = {'profiles': {PROFILE: {'extends': 'workspace', 'read_write': [tmp, cwd, *([git_dir] if git_dir else [])]}}}
+    return made
 
 
 def _own(tmp: str) -> str:
@@ -204,14 +225,14 @@ def _empty(tmp: str) -> str:
 def confine(person: Person, words: list[str], *, cwd: str, tmp: str, server: str = '') -> list[str]:
     """``words`` inside the sandbox, with the run's own Grok home (``lay_out``)
     where the person's is, and in it their sign-in and Grok itself. In the
-    temp folder, where a command could change its settings, it is not seen."""
+    temp folder, where a command could change its settings, it is not seen.
+    On a Mac the launcher only starts Grok, in that home, under its profile."""
     auth = posixpath.join(person.home, 'auth.json')
     over = [(person.binary, person.binary), *([(auth, auth)] if person.signed_in else []), (_own(tmp), person.home),
             (_empty(tmp), _own(tmp))]
     home = _own(tmp) if sys.platform == 'darwin' else person.home
     return sandbox.wrap(['sh', '-c', START, 'sh', home, *words], cwd=cwd, tmp=tmp, shown=SHOWN,
-                        over=tuple(over), server=server, client='grok', binary=person.binary,
-                        auth=auth if person.signed_in else '')
+                        over=tuple(over), server=server, client='grok', binary=person.binary)
 
 
 def command(binary: str, context: dict) -> list[str]:
@@ -297,11 +318,13 @@ def lay_out(person: Person, cwd: str, tmp: str, where: str | None = None, git_di
         _run(where, ['sh', '-c', COPY, 'sh', own, person.home, _empty(tmp)])
     except Unready as error:
         raise Unready(f'its settings could not be copied: {error}') from None
-    if sys.platform == 'darwin' and person.signed_in:
-        # Seatbelt has no bind mounts. The real credential stays read-only.
-        link = posixpath.join(own, 'auth.json')
-        os.unlink(link)
-        os.symlink(posixpath.join(person.home, 'auth.json'), link)
+    if alone(where) and person.signed_in:
+        # Grok's sandbox lets it read only in the folders it grants, and a grant takes no file (ADR 0510): a copy,
+        # the run's alone, which ``COPY`` has just made a new file, and which goes with the temp folder.
+        with open(posixpath.join(person.home, 'auth.json'), 'rb') as theirs:
+            given = theirs.read()
+        with os.fdopen(os.open(posixpath.join(own, 'auth.json'), os.O_WRONLY | os.O_TRUNC | os.O_NOFOLLOW), 'wb') as copy:
+            copy.write(given)
     for name, made in files(person, cwd, tmp, git_dir, watched).items():
         _run(where, ['sh', '-c', STORE, 'sh', posixpath.join(own, name)], tomltext.document(made))
 
@@ -319,15 +342,38 @@ def outlasted(person: Person, minutes: float | None = None, spare: int = TO_SPAR
             'lost to you: run `grok login`, or open Grok once it has ended')
 
 
+def check(person: Person, call, *, cwd: str, tmp: str, git_dir: str = '', where: str | None = None) -> str | None:
+    """Why Grok's own sandbox does not hold a session in ``cwd`` alone, or
+    None: Istaryo's probe, started by Grok as an MCP server of the run's Grok
+    home (``lay_out``), so in its sandbox with the profile the launcher writes."""
+    out, own = posixpath.join(tmp, '.istaryo-check'), posixpath.join(_own(tmp), 'config.toml')
+    config = files(person, cwd, tmp, git_dir)['config.toml']
+
+    def around(argv: list[str]) -> list[str]:
+        server = {'command': 'sh', 'args': ['-c', PROBE, out, cwd, tmp, *argv]}
+        _run(where, ['sh', '-c', STORE, 'sh', own], tomltext.document(_over(config, {'mcp_servers': {CHECK: server}})))
+        return confine(person, ['sh', '-c', AFTER, 'sh', out, person.binary, '--sandbox', PROFILE, 'mcp', 'list-tools', CHECK],
+                       cwd=cwd, tmp=tmp)
+    try:
+        return sandbox.check(call, home=_home(where), cwd=cwd, tmp=tmp, git_dir=git_dir, around=around, name="Grok's sandbox")
+    finally:
+        _run(where, ['sh', '-c', STORE, 'sh', own], tomltext.document(config))
+
+
 def prepare(context: dict, call, where: str | None = None) -> None:
     """Before a session starts: its sign-in, the sandbox tried with exactly the folders it gets, and its Grok home."""
-    if why := outlasted(context['grok'], context.get('minutes')):
+    person, cwd, tmp = context['grok'], context['cwd'], context['tmp_dir']
+    if why := outlasted(person, context.get('minutes')):
         raise Unready(why)
     git_dir = context.get('git_dir') or ''
-    open_ = sandbox.check(call, home=_home(where), cwd=context['cwd'], tmp=context['tmp_dir'], git_dir=git_dir, shown=SHOWN)
-    if open_:
+    if alone(where):  # its sandbox needs its home
+        lay_out(person, cwd, tmp, where, git_dir)
+        if open_ := check(person, call, cwd=cwd, tmp=tmp, git_dir=git_dir, where=where):
+            raise Unready(open_)
+        return
+    if open_ := sandbox.check(call, home=_home(where), cwd=cwd, tmp=tmp, git_dir=git_dir, shown=SHOWN):
         raise Unready(open_)
-    lay_out(context['grok'], context['cwd'], context['tmp_dir'], where, git_dir)
+    lay_out(person, cwd, tmp, where, git_dir)
 
 
 def problem(binary: str, call, where: str | None = None) -> str | None:
@@ -338,6 +384,8 @@ def problem(binary: str, call, where: str | None = None) -> str | None:
         if why := outlasted(person, spare=BETWEEN):
             return why
         lay_out(person, work, tmp, where)
+        if alone(where) and (open_ := check(person, call, cwd=work, tmp=tmp, where=where)):
+            return open_
         try:
             said = _run(where, confine(person, [person.binary, '--sandbox', PROFILE, 'models'], cwd=work, tmp=tmp, server=person.server),
                         limit=sandbox.STARTING + TIMEOUT)
@@ -346,4 +394,4 @@ def problem(binary: str, call, where: str | None = None) -> str | None:
         if any(mark in said for mark in SIGNED_OUT):
             return 'it is not signed in here: run `grok login`'
         return None
-    return tried(call, SHOWN, attempt)
+    return tried(call, SHOWN, attempt, check=not alone(where))
