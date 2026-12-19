@@ -28,7 +28,7 @@ Native libraries are stored uncompressed and 16 KB aligned.
 A local build is version `0.0.0-local` with version code 1.
 
 Each release carries `istaryo-android-arm64.apk`, built by the release's `android` job ([building](../docs/building.md#android-app)).
-That job passes `-PistaryoVersionName` and `-PistaryoVersionCode` (both or neither) and `-PistaryoUnsignedRelease=true`, then signs the unsigned APK with `apksigner` outside Gradle, so the release key never reaches the build ([ADR 0515](../docs/adr/0515-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md)).
+That job passes `-PistaryoVersionName` and `-PistaryoVersionCode` (both or neither) and `-PistaryoUnsignedRelease=true`, then signs the unsigned APK with `apksigner` outside Gradle, so the release key never reaches the build ([ADR 0516](../docs/adr/0516-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md)).
 `release-signing-cert.sha256` holds the SHA-256 of the release certificate, which the job checks every signed APK against.
 
 ## Pair with a laptop
@@ -61,13 +61,13 @@ Skills and personas sync as registry entries and are never installed into client
 
 ## Record a meeting
 
-The phone records a meeting in the room, and a paired laptop transcribes it and tells the voices apart ([ADR 0512](../docs/adr/0512-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
+The phone records a meeting in the room, and a paired laptop transcribes it and tells the voices apart ([ADR 0513](../docs/adr/0513-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
 The laptop needs **Sync recordings** on in **Devices and sync**; the phone turns it on for itself.
 
 1. In **More → Recordings**, give the meeting a title and confirm that everyone in the room knows it is being recorded.
 2. Tap **Record** and allow the microphone the first time.
    A notification shows that the microphone is in use, with a **Stop** button.
-   The recording continues with the screen off, the phone locked or the app closed ([ADR 0518](../docs/adr/0518-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md)).
+   The recording continues with the screen off, the phone locked or the app closed ([ADR 0522](../docs/adr/0522-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md)).
 3. Stop it on the page or in the notification.
    The phone sends the audio to the paired laptop that syncs recordings and was seen last, as soon as a network is there, and resumes after a dropped connection.
 4. The laptop transcribes and diarizes it by itself.
@@ -77,11 +77,11 @@ The recording's page says which laptop transcribes it, and warns when that lapto
 While it waits, another paired laptop that syncs recordings can be chosen.
 The audio is mono WebM/Opus, about 14 MB an hour, and stays on the phone.
 Android does not let apps record the audio of calls held in other apps, such as the phone app, Meet, Zoom or Teams: record those calls on the laptop.
-The laptop's own meetings are not sent to the phone ([ADR 0517](../docs/adr/0517-a-satellite-is-sent-only-the-recordings-it-holds.md)).
+The laptop's own meetings are not sent to the phone ([ADR 0521](../docs/adr/0521-a-satellite-is-sent-only-the-recordings-it-holds.md)).
 
 ## Reminders
 
-Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0513](../docs/adr/0513-reminders-sync-between-paired-devices.md), [ADR 0519](../docs/adr/0519-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
+Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0514](../docs/adr/0514-reminders-sync-between-paired-devices.md), [ADR 0523](../docs/adr/0523-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
 Allow notifications when the app asks after unlocking.
 Each alert is a notification with **Done** and **Snooze** (ten minutes); its text shows only while the phone is unlocked.
 Done or snoozed on the phone reaches the other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
@@ -100,4 +100,4 @@ The app's window is secure, so `adb screencap` shows it blank; a debug build's W
 Check a change from each side with the relay disconnected and reconnected.
 The foreground service stops when the app leaves the screen.
 Android schedules periodic sync with a network constraint and a minimum interval of 15 minutes, so delivery while closed can take longer.
-See [the Android host decision](../docs/adr/0516-android-hosts-the-satellite-dashboard-only-while-unlocked.md) for what the lock protects.
+See [the Android host decision](../docs/adr/0517-android-hosts-the-satellite-dashboard-only-while-unlocked.md) for what the lock protects.

@@ -119,7 +119,7 @@ android {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // The release job builds it unsigned and signs it with apksigner outside
-            // Gradle, so the release key never reaches the build (ADR 0515). A local
+            // Gradle, so the release key never reaches the build (ADR 0516). A local
             // release build keeps the debug key, so it installs on a test phone.
             signingConfig = if (findProperty("istaryoUnsignedRelease") == "true") null else signingConfigs.getByName("debug")
         }
@@ -150,7 +150,7 @@ chaquopy {
             install("spake2==0.9")
             install("websockets==17.3")
             install("PyYAML==6.0.3")
-            // The IANA zones reminders repeat in (ADR 0519); Android's own are not in zoneinfo's format.
+            // The IANA zones reminders repeat in (ADR 0523); Android's own are not in zoneinfo's format.
             install("tzdata==2026.5")
         }
     }

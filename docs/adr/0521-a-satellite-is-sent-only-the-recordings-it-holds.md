@@ -1,18 +1,18 @@
 ---
-title: ADR 0517 — A satellite is sent only the recordings it holds
+title: ADR 0521 — A satellite is sent only the recordings it holds
 description: With recordings sync on at both ends, a laptop sends a satellite newer versions of the recordings the satellite lists, such as the transcript of a meeting the phone recorded, and never its own meetings or their audio.
 ---
 
 - Status: Proposed
 - Date: 2026-12-19
-- Related: [ADR 0177](0177-recordings-travel-between-devices-that-both-turned-it-on.md) (recordings travel between devices), [ADR 0509](0509-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [ADR 0512](0512-a-paired-device-transcribes-the-recordings-a-satellite-makes.md) (a paired device transcribes a satellite's recordings), [ADR 0518](0518-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md) (the phone's recorder)
+- Related: [ADR 0177](0177-recordings-travel-between-devices-that-both-turned-it-on.md) (recordings travel between devices), [ADR 0510](0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [ADR 0513](0513-a-paired-device-transcribes-the-recordings-a-satellite-makes.md) (a paired device transcribes a satellite's recordings), [ADR 0522](0522-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md) (the phone's recorder)
 
 ## Context
 
-A phone's recording reaches a laptop only while `sync.recordings` is on at both ends ([ADR 0512](0512-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)), so the Android app turns it on for itself.
+A phone's recording reaches a laptop only while `sync.recordings` is on at both ends ([ADR 0513](0513-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)), so the Android app turns it on for itself.
 Recordings sync sends every finished recording a device holds, with its audio, to a peer that lacks it (`recording_sync.manifest` and `sync_delta.wanted`).
 A laptop's own meetings would then all go to the phone: a recording may be up to `audio.max_file_size_mb` (1 GiB by default), and a laptop that has recorded meetings for months holds many.
-A satellite takes only the person's small datasets ([ADR 0509](0509-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)); a library of meeting audio is not one of them.
+A satellite takes only the person's small datasets ([ADR 0510](0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)); a library of meeting audio is not one of them.
 What the phone needs back from a recording it made is its newer version: the status, the transcript, the parts by speaker and the speakers' names.
 
 ## Decision
@@ -37,7 +37,7 @@ Deletions are unchanged: a recording deleted on either device is deleted on the 
 ## Invalidation conditions
 
 - If the person wants the laptop's meetings on the phone, then a satellite is sent them under a new rule, without their audio unless asked, and this record is amended.
-- If a satellite starts to transcribe ([ADR 0512](0512-a-paired-device-transcribes-the-recordings-a-satellite-makes.md) amended), then this record is reopened with it.
+- If a satellite starts to transcribe ([ADR 0513](0513-a-paired-device-transcribes-the-recordings-a-satellite-makes.md) amended), then this record is reopened with it.
 
 ## Validation
 

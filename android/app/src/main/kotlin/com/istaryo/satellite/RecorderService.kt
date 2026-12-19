@@ -18,7 +18,7 @@ import android.util.Log
 import org.json.JSONObject
 
 /** How the phone records a meeting: mono Opus in WebM, which the laptop
- * transcribes as the room alone, about 14 MB an hour (ADR 0518). */
+ * transcribes as the room alone, about 14 MB an hour (ADR 0522). */
 internal object RecordingFormat {
     const val SAMPLE_RATE = 48_000
     const val CHANNELS = 1
@@ -26,7 +26,7 @@ internal object RecordingFormat {
 }
 
 /** Records a meeting with the microphone, also with the screen off, straight
- * into the recording's folder; stopping hands it to sync (ADR 0518). The
+ * into the recording's folder; stopping hands it to sync (ADR 0522). The
  * Activity starts it while visible, after the microphone was allowed. */
 class RecorderService : Service() {
     private val main = Handler(Looper.getMainLooper())

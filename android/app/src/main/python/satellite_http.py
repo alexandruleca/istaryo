@@ -19,7 +19,7 @@ from imprint import (artifacts, core_memories, live_link, needs_you, person_note
                      sync_pairs, tasks)
 from imprint.page_reading import page_reading
 
-# What the phone shows of a recording (ADR 0512); the audio stays a file.
+# What the phone shows of a recording (ADR 0513); the audio stays a file.
 RECORDING = ('id', 'title', 'status', 'started_at', 'duration', 'error', 'audio_bytes', 'transcript')
 
 

@@ -63,7 +63,7 @@ internal object Satellite {
 }
 
 /** An exchange as soon as a network allows, tried again until one completes:
- * a stopped recording's upload or an alert marked done (ADRs 0518, 0519). */
+ * a stopped recording's upload or an alert marked done (ADRs 0522, 0523). */
 internal object Exchange {
     fun soon(context: Context) {
         val request = OneTimeWorkRequestBuilder<SyncWorker>()

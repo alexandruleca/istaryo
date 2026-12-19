@@ -213,7 +213,7 @@ class MainActivity : ComponentActivity() {
         }, { result.cancel() })
     }
 
-    /** The page asked to record; the meeting's consent was confirmed there (ADR 0518). */
+    /** The page asked to record; the meeting's consent was confirmed there (ADR 0522). */
     private fun record(payload: String, result: JsPromptResult) {
         val request = runCatching { JSONObject(payload) }.getOrNull()
         if (request == null || !request.optBoolean("consent") || recordAsked != null) return result.cancel()
@@ -231,7 +231,7 @@ class MainActivity : ComponentActivity() {
     private fun startRecorder(title: String) = startForegroundService(Intent(this, RecorderService::class.java)
         .setAction(RecorderService.START).putExtra(RecorderService.TITLE, title).putExtra(RecorderService.CONSENT, true))
 
-    /** Reminders ring as notifications (ADR 0519); set their alarm on each unlock. */
+    /** Reminders ring as notifications (ADR 0523); set their alarm on each unlock. */
     private fun askForNotifications() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)

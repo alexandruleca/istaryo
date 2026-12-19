@@ -180,7 +180,7 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual([name for name, _ in recordings.split_channels(audio, self.data)], ['You'])
 
     def test_a_phones_mono_recording_is_the_room_alone(self):
-        # Android's recorder writes mono WebM/Opus (ADR 0512): mixed up to
+        # Android's recorder writes mono WebM/Opus (ADR 0513): mixed up to
         # stereo, the room would be transcribed a second time as the call.
         import av
         audio = self.data / 'phone.webm'

@@ -219,7 +219,7 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
 
 class PhoneRecordingTests(unittest.TestCase):
     """The recorder's Python side and the upload of its audio to the laptop
-    that transcribes it (ADRs 0512, 0518). ``phone`` and ``laptop`` are two
+    that transcribes it (ADRs 0513, 0522). ``phone`` and ``laptop`` are two
     data folders; the native recorder is replaced by writing to its path."""
 
     LAPTOP = 'laptopfingerprint1'
@@ -350,7 +350,7 @@ class PhoneRecordingTests(unittest.TestCase):
 
 class PhoneAlarmTests(unittest.TestCase):
     """Reminders from the laptop ring on the phone, and done or snoozed there
-    reaches the other devices (ADRs 0513, 0519)."""
+    reaches the other devices (ADRs 0514, 0523)."""
 
     def setUp(self):
         from imprint import schedule

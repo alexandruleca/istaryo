@@ -21,7 +21,7 @@ internal data class Alert(val id: String, val entry: String, val title: String, 
 
 /** What the schedule's state asks of Android: when the one alarm rings,
  * which alerts to notify, and which notifications to take back because
- * their alert is done or gone, on this device or another (ADR 0519). */
+ * their alert is done or gone, on this device or another (ADR 0523). */
 internal data class AlarmPlan(val next: Long?, val post: List<Alert>, val cancel: Set<String>) {
     /** Post each new alert, then report those posted, each alert's id and
      * its ring, so the bridge counts them as shown. One not posted, because
@@ -69,7 +69,7 @@ class AlarmHost(private val context: Context) {
 }
 
 /** The schedule decides; Android rings one exact alarm at its next wake
- * and shows each alert as a notification with Done and Snooze (ADR 0519).
+ * and shows each alert as a notification with Done and Snooze (ADR 0523).
  * Call these on Satellite.background. */
 internal object Alarms {
     const val FIRE = "com.istaryo.satellite.FIRE"

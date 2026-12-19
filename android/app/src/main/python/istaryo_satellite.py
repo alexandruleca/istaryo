@@ -2,7 +2,7 @@
 
 The foreground service and periodic worker share one sync owner. Neither
 needs a WebView, a dashboard credential or an agent-action endpoint. The
-recorder service and the alarm receivers call in here too (ADRs 0518, 0519).
+recorder service and the alarm receivers call in here too (ADRs 0522, 0523).
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import time
 
 def setup(files_dir, keys, host=None, zone=''):
     # Set these before importing even the config module. The phone cannot
-    # transcribe: its recordings travel to a paired device that does (ADR 0512).
+    # transcribe: its recordings travel to a paired device that does (ADR 0513).
     os.environ.update(IMPRINT_DATA_DIR=os.path.join(files_dir, 'istaryo'),
                       IMPRINT_SYNC_SATELLITE='1', IMPRINT_SYNC_RECORDINGS='1', USER='android', HOME=files_dir)
     if zone:
@@ -103,7 +103,7 @@ def periodic(seconds=120):
         _sync.release(owner)
 
 
-# ── Recordings (ADRs 0512, 0518) ─────────────────────────────
+# ── Recordings (ADRs 0513, 0522) ─────────────────────────────
 
 def begin_recording(title, consent):
     """A new recording, whose audio the native recorder writes straight into
@@ -153,7 +153,7 @@ def finish_orphans():
         recordings.stop(meta['id'], max(0.0, audio.stat().st_mtime - meta['started_at']))
 
 
-# ── Reminders (ADRs 0513, 0519) ──────────────────────────────
+# ── Reminders (ADRs 0514, 0523) ──────────────────────────────
 
 class _Alarms:
     """Android's exact alarm stands in for the API process's scheduler
@@ -170,7 +170,7 @@ class _Alarms:
         pass
 
 
-# Alerts the phone notifies: a job alerts only where it runs (ADR 0513).
+# Alerts the phone notifies: a job alerts only where it runs (ADR 0514).
 _NOTIFIED_KINDS = ('reminder', 'timer', 'prompt')
 _shown_lock = threading.Lock()
 
@@ -196,7 +196,7 @@ def _write_shown(shown):
 
 
 def alarms(fire=False):
-    """What the phone shows and when it wakes next, as JSON (ADR 0519).
+    """What the phone shows and when it wakes next, as JSON (ADR 0523).
 
     With ``fire``, what is due fires first, as the scheduler thread fires it
     on a laptop. ``next`` is the time in milliseconds for the one exact alarm,
@@ -232,7 +232,7 @@ def alarms(fire=False):
 def alerts_shown(rings):
     """The app posted these alerts' notifications: JSON of each alert's id
     and the ring ``alarms`` listed it at. Each counts as shown up to that
-    ring, so it is posted again only when it rings again (ADR 0519)."""
+    ring, so it is posted again only when it rings again (ADR 0523)."""
     posted = json.loads(str(rings))
     with _shown_lock:
         shown = _read_shown()
