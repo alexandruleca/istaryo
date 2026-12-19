@@ -26,13 +26,13 @@ from unittest.mock import patch
 
 from cryptography.hazmat.primitives import serialization
 
-from imprint import config, live_link, remote_controllers, remote_crypto, remote_host
+from imprint import config, live_link, remote_controllers, remote_crypto, remote_forward, remote_host
 from imprint.sync_crypto import FrameError
 
 import test_artifacts_share_relay as share_relay
 from remote_client import ORIGIN, RP_ID, Controller, Ended, SoftwarePasskey, read_url
 
-RELAY = 'ws://relay.example'
+RELAY = 'wss://relay.example'
 BOARD = 'conversation:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
 
 
@@ -71,6 +71,18 @@ class DataCase(unittest.TestCase):
 
 
 class StoreTests(DataCase):
+    def test_pairing_accepts_only_the_controller_pages_public_tls_relays(self):
+        pairing = remote_controllers.start_pairing('cli', relay='WSS://Sync.Example.com:443/')
+        self.assertEqual(read_url(pairing['url'])['relay'], 'wss://sync.example.com')
+        for relay in ('ws://sync.example.com', 'wss://127.0.0.1:8430', 'wss://[::1]', 'wss://localhost',
+                      'wss://relay.local', 'wss://relay.home.arpa', 'https://sync.example.com',
+                      'wss://sync.example.com/_remote', 'wss://xn--e1a.example.com', 'wss://a.example:99999'):
+            with self.subTest(relay=relay), self.assertRaisesRegex(ValueError, 'public wss://'):
+                remote_controllers.start_pairing('dashboard', relay=relay)
+        self.assertEqual(remote_controllers.pairing_state(pairing['id'])['state'], 'waiting')
+        custom = remote_controllers.start_pairing('dashboard', relay='wss://Sync.Example.com:9443')
+        self.assertEqual(custom['relay'], 'wss://sync.example.com:9443')
+
     def test_a_pairing_needs_the_code_and_its_token_opens_it_once(self):
         pairing = remote_controllers.start_pairing('cli', relay=RELAY)
         found = read_url(pairing['url'])
@@ -191,6 +203,39 @@ class StoreTests(DataCase):
         remote_controllers.seen(quiet['id'], now=start + 86400)
         self.assertIsNotNone(remote_controllers.secret(quiet['id'], now=month))
 
+    def test_deadlines_start_at_pairing_even_without_a_last_seen_time(self):
+        start = 1000
+        controller, _ = self.paired(now=start)
+        with remote_controllers.connection() as conn:
+            conn.execute('UPDATE controllers SET last_seen = NULL WHERE id = ?', (controller['id'],))
+        expiry = start + remote_controllers.EXPIRES_AFTER
+        listed, = remote_controllers.controllers(now=expiry)
+        self.assertTrue(listed['expired'])
+        self.assertEqual(listed['expires_at'], expiry)
+        self.assertEqual(listed['passkey_until'], start + remote_controllers.PASSKEY_SECONDS)
+
+    def test_forget_removes_only_unusable_controllers_including_push_and_passkey(self):
+        start = 1000
+        old, key = self.paired(now=start)
+        other, _ = self.paired(now=start + 1)
+        controller = old['id']
+        remote_controllers.register_passkey(controller, {'credential': 'AA'}, now=start + 2)
+        with remote_controllers.connection() as conn:
+            conn.execute('UPDATE controllers SET push = ? WHERE id = ?', ('{"endpoint":"test"}', controller))
+        expiry = start + remote_controllers.EXPIRES_AFTER
+        with self.assertRaisesRegex(ValueError, 'Revoke'):
+            remote_controllers.forget(controller, now=expiry - 1)
+        self.assertIsNone(remote_controllers.get(controller, now=expiry - 1)['passkey_until'])
+        remote_controllers.forget(controller, now=expiry)
+        self.assertIsNone(remote_controllers.by_hash(remote_crypto.key_hash(remote_crypto.public_raw(key))))
+        with remote_controllers.connection() as conn:
+            self.assertIsNone(conn.execute('SELECT push, passkey FROM controllers WHERE id = ?', (controller,)).fetchone())
+            self.assertEqual(conn.execute('PRAGMA foreign_key_check').fetchall(), [])
+        self.assertEqual(remote_controllers.controllers(now=expiry), [other])
+        remote_controllers.revoke(other['id'], now=expiry)
+        remote_controllers.forget(other['id'], now=expiry)
+        self.assertEqual(remote_controllers.controllers(now=expiry), [])
+
     def test_a_passkey_is_registered_once_right_after_pairing(self):
         start = time.time()
         controller, key = self.paired(now=start)
@@ -220,7 +265,7 @@ class ViewerOriginTests(unittest.TestCase):
             with self.subTest(host), patch.dict(os.environ, {'IMPRINT_SHARE_VIEWER_HOST': host}):
                 self.assertEqual(remote_controllers.viewer_origin(), origin)
                 pairing_url = remote_controllers.pairing_url(origin, RELAY, 'd' * 43, b'\0' * 32)
-                self.assertTrue(pairing_url.startswith(f'{origin}/remote#v=1&r=ws%3A%2F%2Frelay.example&'))
+                self.assertTrue(pairing_url.startswith(f'{origin}/remote#v=1&r=wss%3A%2F%2Frelay.example&'))
 
 
 class RemoteApiTests(DataCase):
@@ -269,6 +314,43 @@ class RemoteApiTests(DataCase):
         self.assertEqual(self.api.post('/api/remote/controllers/c-nobody/revoke').status_code, 404)
         self.assertEqual(self.api.get('/api/remote/pairings/p-nobody').status_code, 404)
 
+    def test_list_shows_both_deadlines_and_only_to_the_persons_dashboard(self):
+        self.assertEqual(self.stranger.get('/api/remote/controllers').status_code, 403)
+        start = time.time()
+        controller, _ = self.paired(now=start)
+        remote_controllers.seen(controller['id'], now=start + 50)
+        listed, = self.api.get('/api/remote/controllers').json()['controllers']
+        self.assertEqual(listed['passkey_until'], start + remote_controllers.PASSKEY_SECONDS)
+        self.assertEqual(listed['expires_at'], start + 50 + remote_controllers.EXPIRES_AFTER)
+        remote_controllers.register_passkey(controller['id'], {'credential': 'AA'})
+        remote_controllers.revoke(controller['id'])
+        revoked, = self.api.get('/api/remote/controllers').json()['controllers']
+        self.assertIsNone(revoked['passkey_until'])
+        self.assertIsNone(revoked['expires_at'])
+        self.assertNotIn('passkey_record', revoked)
+        self.assertNotIn('push', revoked)
+
+    def test_only_the_dashboard_can_forget_and_only_after_revocation_or_expiry(self):
+        active, _ = self.paired()
+        route = f"/api/remote/controllers/{active['id']}"
+        refused = self.api.delete(route)
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn('Revoke', refused.json()['error'])
+        self.api.post(f'{route}/revoke')
+        self.assertEqual(self.stranger.delete(route).status_code, 403)
+        self.assertEqual(self.api.delete(route).json(), {'forgotten': active['id']})
+        self.assertEqual(self.api.delete(route).status_code, 404)
+        expired, _ = self.paired(now=1000)
+        self.assertEqual(self.api.delete(f"/api/remote/controllers/{expired['id']}").status_code, 200)
+        self.assertEqual(self.api.get('/api/remote/controllers').json()['controllers'], [])
+
+    def test_a_lan_relay_returns_advice_instead_of_a_qr(self):
+        with patch.object(remote_controllers, 'default_relay', return_value='ws://relay.lan'):
+            refused = self.api.post('/api/remote/pairings')
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn('public wss://', refused.json()['error'])
+        self.assertEqual(remote_controllers.announced(), {})
+
     def test_only_the_persons_dashboard_pairs_or_reads_the_code(self):
         pairing = self.api.post('/api/remote/pairings').json()['pairing']
         route = f"/api/remote/pairings/{pairing['id']}"
@@ -284,6 +366,43 @@ class RemoteApiTests(DataCase):
         self.assertEqual(refused.status_code, 403)
         self.assertIn('Dispatched', refused.json()['error'])
         self.assertEqual(self.api.post(f'{route}/cancel').json()['pairing']['state'], 'cancelled')
+
+
+class JoinTests(DataCase):
+    def test_stalled_forwards_leave_the_devices_own_sessions_responsive(self):
+        controller, _ = self.paired()
+        report = {'agents': [{'id': 'own', 'workspace': 'default', 'remote_control': {'on': True}}]}
+
+        async def scenario():
+            join = remote_host.Join(None, 1, 'controller', controller['id'], '')
+            full, release = asyncio.Event(), asyncio.Event()
+            started = 0
+
+            async def stall(*args):
+                nonlocal started
+                started += 1
+                if started == remote_host.FORWARDS_AT_ONCE:
+                    full.set()
+                await release.wait()
+
+            with (patch.object(remote_forward, 'forward', side_effect=stall),
+                  patch.object(join, '_reply') as reply,
+                  patch.object(live_link, '_report', return_value=report),
+                  patch.object(remote_forward, 'views', return_value=[])):
+                blocked = [asyncio.create_task(join._handle(str(i), 'trail', {'device': 'other', 'agent': 'there'}))
+                           for i in range(remote_host.AT_ONCE)]
+                try:
+                    await asyncio.wait_for(full.wait(), 5)
+                    await asyncio.wait_for(join._handle('local', 'live', {}), 5)
+                    own = reply.await_args.args[0]
+                    self.assertEqual((own['id'], own['body']['agents'][0]['id']), ('local', 'own'))
+                    self.assertEqual(started, remote_host.FORWARDS_AT_ONCE)
+                finally:
+                    release.set()
+                    await asyncio.gather(*blocked)
+                self.assertEqual(started, len(blocked))
+
+        asyncio.run(scenario())
 
 
 class CryptoTests(unittest.TestCase):
@@ -392,6 +511,8 @@ class RemoteHostTests(DataCase):
         else:
             self.fail(f'the relay did not start: {log.read_text(encoding="utf-8")}')
         self.relay = f'ws://127.0.0.1:{port}'
+        # This Python controller speaks directly to the loopback test relay.
+        self.enterContext(patch.object(remote_controllers, '_pairing_relay', return_value=self.relay))
         self.shown = {'now': 0, 'device': {'name': 'here'}, 'agents': []}
         self.enterContext(patch.object(live_link, '_report', side_effect=lambda: self.shown))
         self.controllers: list[Controller] = []

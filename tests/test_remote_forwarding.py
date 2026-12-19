@@ -136,6 +136,22 @@ class GrantedTests(unittest.TestCase):
 class LinkedTests(unittest.TestCase):
     """Which linked devices the controller's device lists for it."""
 
+    def test_a_withdrawn_grant_overrides_a_stale_one_but_other_refusals_and_timeouts_stay_errors(self):
+        devices = [{'fingerprint': name, 'online': True, 'granted': True} for name in ('closed', 'failing', 'slow')]
+        withdrawn = live_link.Refused(str(remote_forward._refused(SimpleNamespace(plan=SimpleNamespace(hostname='laptop')))))
+        failing = live_link.Refused("That session is not open to remote control, or not in this controller's workspaces")
+        with patch.object(remote_forward, 'linked', return_value=devices), \
+                patch.object(remote_forward, 'forward', side_effect=[withdrawn, failing, LinkError('timeout')]):
+            closed, failed, slow = asyncio.run(remote_forward.views({'workspaces': ['default']}))
+        self.assertTrue(closed['online'])
+        self.assertFalse(closed['granted'])
+        self.assertEqual(closed['agents'], [])
+        self.assertNotIn('error', closed)
+        self.assertTrue(failed['granted'])
+        self.assertIn('not open to remote control', failed['error'])
+        self.assertTrue(slow['granted'])
+        self.assertEqual(slow['error'], 'timeout')
+
     def test_devices_sharing_a_workspace_of_its_scope_offline_ones_too(self):
         def link(fingerprint, name, receives, theirs=None):
             return SimpleNamespace(plan=SimpleNamespace(fingerprint=fingerprint), name=name, online=theirs is not None,

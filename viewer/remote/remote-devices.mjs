@@ -7,6 +7,23 @@
 // the page shows.
 import {ago} from './remote-conversation.mjs';
 
+const MAX_RELAYS = 4;  // viewer/gateway.mjs
+
+/** Reserve the QR's relay before limiting the list. A device pairing again
+ * replaces its old relay unless another device still needs it. The gateway
+ * requires the final query to be sorted, even when the QR sorts last. */
+export function pageRelays(records, pairing) {
+  const wanted = new Set(pairing ? [pairing.relay] : []);
+  for (const record of records) {
+    if (!pairing || record.device !== pairing.device) wanted.add(record.relay);
+  }
+  const relays = [...wanted].slice(0, MAX_RELAYS).sort();
+  const limit = wanted.size > MAX_RELAYS
+    ? `This page reaches at most ${MAX_RELAYS} relays at once. Forget a device you no longer use and try again.`
+    : null;
+  return {relays, limit};
+}
+
 /** How a linked device shows, and why it shows no sessions: `online`,
  * `offline`, or `closed` when it does not let the paired device answer its
  * agents (ADR 0252). `via` names the paired device and `viaOnline` says

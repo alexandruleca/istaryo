@@ -177,6 +177,16 @@ def pairing_url(origin: str, relay: str, device: str, token: bytes) -> str:
             f'&t={remote_crypto.b64(token)}')
 
 
+def _pairing_relay(relay: str) -> str:
+    """Canonical address accepted by relayAddress in viewer/remote/remote-channel.mjs."""
+    from .public_link import authority
+    if isinstance(relay, str) and relay[:6].lower() == 'wss://':
+        with contextlib.suppress(ValueError):
+            return 'wss://' + authority(relay[6:].removesuffix('/'), 226)
+    raise ValueError('The HTTPS controller page requires TLS and a public DNS name. '
+                     'Use a public wss:// relay instead of ws://, an IP address or a local name.')
+
+
 def start_pairing(started_by: str, *, relay: str | None = None, now: float | None = None) -> dict:
     """A new pairing and its QR's URL. Any earlier one still waiting ends:
     one QR at a time is valid."""
@@ -185,7 +195,7 @@ def start_pairing(started_by: str, *, relay: str | None = None, now: float | Non
     if os.environ.get('IMPRINT_DISPATCH_RUN'):
         raise PermissionError('Pairing a controller is refused inside a Dispatched session: only the person pairs one')
     now = time.time() if now is None else now
-    relay = relay or default_relay()
+    relay = _pairing_relay(default_relay() if relay is None else relay)
     origin = viewer_origin()
     device = device_hash()
     token = remote_crypto.new_token()
@@ -330,10 +340,13 @@ def cancel(pairing: str) -> dict:
 # ── Controllers ─────────────────────────────────────────────────
 
 def _view(row, now: float) -> dict:
-    expired = row['revoked_at'] is None and (row['last_seen'] or row['paired_at']) <= now - EXPIRES_AFTER
+    expires_at = (row['last_seen'] or row['paired_at']) + EXPIRES_AFTER if row['revoked_at'] is None else None
+    expired = expires_at is not None and expires_at <= now
+    passkey_until = row['paired_at'] + PASSKEY_SECONDS if row['passkey'] is None else None
     return {'id': row['id'], 'name': row['name'], 'permissions': json.loads(row['permissions']),
             'workspaces': json.loads(row['workspaces']), 'relay': row['relay'], 'paired_at': row['paired_at'],
             'last_seen': row['last_seen'], 'revoked_at': row['revoked_at'], 'expired': expired,
+            'expires_at': expires_at, 'passkey_until': passkey_until,
             'passkey': row['passkey'] is not None, 'usable': row['revoked_at'] is None and not expired}
 
 
@@ -405,6 +418,22 @@ def revoke(controller: str, *, now: float | None = None) -> dict:
         if not changed and conn.execute('SELECT 1 FROM controllers WHERE id = ?', (controller,)).fetchone() is None:
             raise LookupError('No such controller')
     return get(controller, now=now)
+
+
+def forget(controller: str, *, now: float | None = None) -> None:
+    """Check under the write lock in case this browser just paired again."""
+    with _writing() as conn:
+        row = conn.execute('SELECT * FROM controllers WHERE id = ?', (controller,)).fetchone()
+        if row is None:
+            raise LookupError('No such controller')
+        if _view(row, time.time() if now is None else now)['usable']:
+            raise ValueError('This controller is still active. Revoke it before forgetting it.')
+        # A join can still be polling its completed pairing. Keep the terminal
+        # state, clearing the reference and the browser details it held.
+        conn.execute('UPDATE pairings SET controller = NULL, key = NULL, code = NULL, suggested = NULL'
+                     ' WHERE controller = ?', (controller,))
+        # The passkey and push subscription live on this row.
+        conn.execute('DELETE FROM controllers WHERE id = ?', (controller,))
 
 
 def seen(controller: str, *, now: float | None = None) -> None:

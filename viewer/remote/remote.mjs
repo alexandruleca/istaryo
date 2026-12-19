@@ -9,12 +9,11 @@ import * as store from './remote-store.mjs';
 import {clientName, controls, isHosted, promptChoices, stateOf, stopsTurn} from './remote-limits.mjs';
 import {ago, merged, messageState, rows, when} from './remote-conversation.mjs';
 import {loadNotifications, notificationControls} from './remote-push.mjs';
-import {linkedDevices, linkedStatus} from './remote-devices.mjs';
+import {linkedDevices, linkedStatus, pageRelays} from './remote-devices.mjs';
 
 const POLL_MS = 2500;        // as Live's conversation panel polls
 const RETRY_MAX = 30000;
 const WHOAMI_EVERY = 30000;  // permissions changed on the device reach the page this often
-const MAX_RELAYS = 4;        // what the gateway's Content-Security-Policy names (viewer/gateway.mjs)
 const ALLOWING = ['allow', 'allow_always'];
 const PAIR_TRIES = 5;        // a QR scanned the moment it shows may beat the device's announcement to the relay
 const PAIR_RETRY_MS = 1500;
@@ -891,11 +890,7 @@ async function start() {
   } catch {
     say('This browser keeps no data for this page, so it cannot stay paired: allow site data and pair again.', 'error');
   }
-  const relays = [...new Set([...records.map(record => record.relay), ...(found ? [found.relay] : [])])].sort();
-  if (relays.length > MAX_RELAYS) {
-    say(`This page reaches at most ${MAX_RELAYS} relays at once: forget a device you no longer use.`, 'error');
-    relays.length = MAX_RELAYS;
-  }
+  const {relays, limit} = pageRelays(records, found);
   // The gateway lets the page reach only the relays its address names (its
   // Content-Security-Policy's connect-src): ask for this page with them.
   const wanted = wantedAddress(relays);
@@ -905,6 +900,12 @@ async function start() {
   }
   // The token stays out of the address bar and history once read.
   if (location.hash) history.replaceState(null, '', wanted);
+  if (limit && found && !records.some(record => record.relay === found.relay)) {
+    pairing = {stage: 'failed', error: limit};
+    found = null;
+  } else if (limit) {
+    say(limit, 'error');
+  }
   for (const record of records) {
     if (!relays.includes(record.relay)) continue;
     const entry = {record, retry: 1000, status: 'connecting'};

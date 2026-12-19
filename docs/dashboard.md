@@ -399,9 +399,14 @@ Leaving the page does not cancel the job.
   Automatic sync can be paused and resumed; a device can be forgotten on both devices or removed from this one, each confirmed first ([ADR 0020](adr/0020-explicit-pairing-and-automatic-workspace-sync.md), [ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)).
 - **Controllers**, below them, are the browsers that drive this device's agents from a phone or another computer ([ADR 0511](adr/0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
   **Add a controller** shows a QR code valid for 10 minutes; once a browser proves it holds the token, the dialog shows a 6-character code, and the person ticks that the phone shows the same one, names the controller and chooses its permissions and workspaces.
+  If the relay uses `ws://`, an IP address or a local name, the dialog explains how to switch to a public `wss://` relay before pairing.
   The QR opens the controller page on `remote.<viewer suffix>` ([sync](sync.md#remote-control-channel)), which sets up the passkey right after the person confirms, on that same page.
-  Each controller shows whether it is active, revoked or expired (unused for 30 days), whether it has the passkey every Allow needs, and when it was last seen; **Edit permissions** and **Revoke** act at once.
-  `istaryo rc pair`, `controllers` and `revoke` do the same from a terminal.
+  An active controller without a passkey shows **Waiting for its passkey** during the registration window and **Pair again to add a passkey** afterwards.
+  To pair an active controller again, revoke it first.
+  Each row shows when the controller was last seen and when it expires, or when it expired or was revoked.
+  **Edit permissions** and **Revoke** act at once.
+  Only revoked and expired controllers offer **Forget**, which removes the local record, saved passkey and push subscription after confirmation.
+  In a terminal, `istaryo rc pair`, `controllers` and `revoke` pair, list and revoke controllers.
   A controller also reaches the switched-on sessions of the devices linked with this one, each of which lets this device answer its agents ([ADR 0518](adr/0518-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
 - **Snapshots** downloads a workspace snapshot or imports one.
   **Desktop App Exports** scans Downloads for Claude Desktop and ChatGPT Desktop exports and lists those indexed, ten a page.

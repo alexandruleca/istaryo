@@ -25,6 +25,7 @@ Three facts of the existing code shaped the answer:
 Its device forwards the request as the live link's `forward` op: `{controller: {id, name}, workspaces, op, body}`, where `workspaces` is the controller's scope as that device names it and `op` and `body` are the controller's own.
 Every op the remote host serves to a controller but `watch` rides it the same way: `live`, `trail`, and every agent action, `answer`, `message`, `stop`, `prompt` and `cancel` ([ADR 0513](0513-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)), and any the remote host's table adds later.
 The other device serves only its own sessions: a forwarded request is never forwarded again.
+Each controller join handles up to two forwarded requests independently of its four local requests so a stalled linked device cannot take all the slots for local sessions.
 
 **Each device checks what it holds.**
 - The controller's device checks the controller as for its own sessions, before it forwards: its record is usable, it holds the op's permission, and for Allow and Allow always the passkey signed this prompt and this decision, for a prompt the other device still shows waiting.
@@ -37,6 +38,7 @@ It reaches the conversation, the Task copy of a message, the prompt's record, a 
 
 **The controller sees the devices by name.** A `live` answer and push carry `devices`: each device the controller's device keeps a live link with that shares a workspace of the controller's scope, offline ones too.
 Each says whether it is online and whether it advertises the grant for one of those workspaces, and while both hold it carries that device's switched-on sessions, asked for with a forwarded `live` that waits 2.5 seconds at most.
+When that device answers that its grant is withdrawn, this overrides the last advertised grant at once, so the page shows the online device as closed to the controller; any other refusal shows as that device's error.
 The whole answer fits one frame of the controller's channel.
 The controller page groups sessions by device: each paired device, then the devices linked with it, "through" it, each online with its sessions, not reachable with when it was last heard, or not open to this controller with the switch to turn on there.
 The welcome names the device's sync fingerprint, so a browser paired with two linked devices shows each one's sessions once.

@@ -39,7 +39,8 @@ The controller page is served at `https://remote.<viewer suffix>` (`https://remo
    Its `connect-src` names `wss://<relay>/_remote/` for each `r=` in the page's public query and nothing else, or `'none'` without one.
    Each `r=` must be a `wss://` relay with a public DNS name, in its canonical spelling, sorted, once, and at most four; the gateway refuses any other query.
 4. **How the page gets that address.** The page asks for itself again with the relays of the QR it was opened with and of the devices it holds keys for, then drops the fragment from the address bar.
-   It refuses a QR whose relay a browser could not reach from it: `ws://`, an IP address or a local name.
+   It reserves the QR's relay first, replacing that device's old relay if no other device needs it, then sorts the selected relays for the gateway.
+   The device before issuing a QR and the page on reading it both refuse `ws://`, IP addresses and local names.
 5. **What it runs.** Plain ES modules with no build step, written for this page, with Live's tokens, wording and per-client logic ported from `imprint/ui`.
    Its service worker caches nothing: it only shows an offline notice when a navigation fails.
 
@@ -60,7 +61,7 @@ The controller page is served at `https://remote.<viewer suffix>` (`https://remo
 
 - The viewer's wildcard route must cover `remote.<suffix>`.
   Unlike the apex and `sync`, it is not excluded, and a self-hosted gateway behind a wildcard certificate serves it unchanged.
-- The page reaches at most four relays at once; a fifth device on another relay waits until one is forgotten.
+- The page reaches at most four relays at once and shows that limit as a pairing error if the devices would require a fifth.
 - A device whose relay is `ws://`, an IP address or a local name cannot be paired from the page, which says why.
 - A browser's key and passkey belong to `remote.<suffix>`: a new viewer suffix means pairing again.
 - No other site can use the passkey, Public link pages on the same domain included, since its relying party is the `remote` host itself.

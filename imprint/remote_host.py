@@ -53,7 +53,8 @@ TICK = 5.0              # how often the store is read again, unless a change her
 PAYLOAD_LIMIT = 1 << 20  # what the relay passes in one frame (ADR 0512)
 REPLY_ROOM = PAYLOAD_LIMIT - 64 * 1024  # what an answer's body may take of a frame
 HELLO_WAIT = 30.0
-AT_ONCE = 4             # requests from one controller handled at the same time
+AT_ONCE = 4             # requests for this device per controller
+FORWARDS_AT_ONCE = 2    # separate slots for live-link round trips
 RETRY_MAX = 60.0
 SEEN_EVERY = 60.0       # how often a controller's last seen is written
 # What each request needs of the controller's permissions. ``claim`` is a
@@ -139,6 +140,7 @@ class Join:
         self._nonce = remote_crypto.new_nonce()
         self._send_lock = asyncio.Lock()
         self._busy = asyncio.Semaphore(AT_ONCE)
+        self._forwarding = asyncio.Semaphore(FORWARDS_AT_ONCE)
         self._tasks: set[asyncio.Task] = set()
         self._watch: asyncio.Task | None = None
         self._seen = 0.0
@@ -272,7 +274,9 @@ class Join:
             await self.end('this controller was revoked or expired')
 
     async def _handle(self, ask: str, op: str, body: dict) -> None:
-        async with self._busy:
+        forwarded = op in OPS and op not in remote_forward.LOCAL_OPS and 'device' in body
+        slots = self._forwarding if forwarded else self._busy
+        async with slots:
             try:
                 answer = await self._answer(op, body)
             except Refused as error:
