@@ -114,7 +114,7 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
 ## Remote control
 
 This section is the threat model of a proposed design, not of current behaviour: remote control of agent sessions from a browser controller or a paired device ([ADR 0510](adr/0510-remote-control-is-a-switch-on-each-agent-session.md) to [ADR 0515](adr/0515-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
-The local session switch, the relay's [`/_remote` channel](sync.md#remote-control-channel), pairing and the device's remote host are built; the controller page is not yet.
+The local session switch, the relay's [`/_remote` channel](sync.md#remote-control-channel), pairing, the device's remote host and the controller page on `remote.<viewer suffix>` ([ADR 0517](adr/0517-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)) are built; they are not released yet.
 A controller is a browser the person pairs with one device; it acts for the person only within its permissions, its workspaces and the sessions whose remote-control switch is on ([ADR 0511](adr/0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 
 - **A leaked QR code.** The pairing QR carries the relay's address, the device's id and a one-time token in the URL's fragment, which browsers send to no server.
@@ -126,7 +126,7 @@ A controller is a browser the person pairs with one device; it acts for the pers
   What is left: a person who confirms without comparing, within those 10 minutes, pairs the stranger's browser; Devices then lists it, and Revoke ends it.
 - **A stolen phone or browser key.** The controller's P-256 key is non-extractable and stays in the browser's IndexedDB, so a script cannot copy it out, but whoever uses that browser uses the key.
   Allow, Allow always and starting a session each need the person's passkey with user verification, every time; the device verifies its signature over the prompt's id and the decision before it acts ([ADR 0511](adr/0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
-  The passkey registered at pairing is the one in that registration's authenticator data, kept only when the ceremony verified the person. A key the page names on its own is not stored.
+  The passkey registered at pairing is the one in that registration's authenticator data, kept only when the flags the page sends say the person was present and verified (UP and UV). A key the page names on its own is not stored.
   Only the join whose code the person confirmed registers it, so a thief who holds the controller's key alone cannot enrol a passkey of their own before the confirmed page does.
   Revoking the controller on the device takes effect at once, and a controller unused for 30 days expires.
   What is left: until it is revoked, the thief sees the switched-on sessions in its scope and, with the `write` and `stop` permissions, sends messages and prompts and stops turns without a passkey.
@@ -135,6 +135,7 @@ A controller is a browser the person pairs with one device; it acts for the pers
   Give a controller only the permissions and workspaces it needs.
 - **A compromised relay or viewer origin.** The relay forwards frames sealed with AES-256-GCM under keys only the controller and the device derive, and keeps nothing ([ADR 0512](adr/0512-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)).
   The controller's page comes from the independent viewer's pinned releases, never from the relay, so a compromised relay cannot serve a script that uses the key.
+  Its Content-Security-Policy lets it connect only to the `/_remote` path of the relays its address names, so a script that got into it cannot send what it reads elsewhere ([ADR 0517](adr/0517-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)).
   What is left: a relay sees addresses, ids, sizes and timing, and how many controllers a device has, and it can refuse or delay frames.
   The viewer's operator, its release pipeline and the browser stay trusted.
   A compromised viewer origin runs inside the controller's origin: it can use the key while the page is open, read what the controller may see, and send what the controller may send.
