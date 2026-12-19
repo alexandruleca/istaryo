@@ -207,6 +207,39 @@ The arm64-v8a release APK also installs and pairs on the x86_64 emulator, which 
 That proves only that the arm64 build works: `Python.start()` took 5.2 s and importing the sync core 1.87 s under translation, which says nothing about a real arm64 phone.
 That run came before release builds stopped taking the `adb` extras (f4e52480); to repeat it, build `assembleArm64Debug`.
 
+## On a physical arm64 device
+
+Android 13 (Task T-6w904) repeats these measurements on a physical arm64 device.
+The device is a Lenovo Tab P11 Plus (TB-J616F): Android 12, MediaTek MT8789V/T, 5.9 GB of RAM, `primaryCpuAbi=arm64-v8a`.
+It ran a debug build (`0.0.0-local`) of the Feature branch's app, which hosts the satellite dashboard in a WebView (ADR 0517) rather than the spike's bare screen.
+
+### Memory
+
+Read on 2026-12-19 at 21:35 with `dumpsys meminfo`, about eight minutes after the app was unlocked, with the dashboard on screen and the sync service in the foreground.
+A 30-second recording had been made and stopped in that time.
+
+| Measure | kB |
+| --- | --- |
+| Total PSS, app process | 184,862 to 191,146 |
+| Native heap (PSS), mostly Python | 27,304 |
+| Unknown (PSS), mostly Python's own allocations | 26,921 |
+| Java heap (PSS) | 12,320 |
+| Graphics (PSS, EGL and GL) | 25,295 |
+| Code (PSS, including the mapped APK) | 46,552 |
+| Total RSS, app process (peak 326,416) | 322,164 to 341,655 |
+| Total PSS, the WebView's sandboxed renderer | 109,298 |
+
+The Python side (native heap and unknown, about 54 MB) is in line with the emulator's figure.
+The process is larger than the spike's 68 MB because it now holds a WebView, its graphics buffers and the dashboard.
+The renderer adds about 109 MB in its own process.
+
+### Still to measure
+
+These need the person at the device, and are left for a later run of Android 13:
+
+- **Cold start to a paired exchange.** Every start of the app now opens behind a BiometricPrompt that accepts a strong biometric or the device's screen lock (ADR 0517), so a session cannot restart the app and time it by itself.
+- **Battery drain over one hour of sync every minute.** The tablet is powered over USB, so its battery level cannot fall during a run. `dumpsys battery unplug` only lets batterystats estimate the drain. A real figure needs the cable out, the app unlocked and on screen for an hour, and a run longer than a Dispatched session's default hour.
+
 ## Problems met
 
 - Android Gradle Plugin 9.3.1 needs Gradle 9.5.0; the project uses AGP 9.2.1 with the Gradle 9.4.1 wrapper, both within Chaquopy 17.2's range.
@@ -248,7 +281,7 @@ Plan B would make sense if a physical phone shows the battery or start-up cost t
 
 ## Left open
 
-- A battery figure from a physical arm64 phone, cold start times on one, and the 55 s of CPU an hour that the emulator run could not place.
+- A battery figure from a physical arm64 phone, cold start times on one, and the 55 s of CPU an hour that the emulator run could not place. Memory on a physical device is [above](#on-a-physical-arm64-device).
 - Running the app against the Feature branch's real satellite handshake (ADR 0510): the bridge already sets `IMPRINT_SYNC_SATELLITE`, but the spike measured only its own switch.
 - The device's name in the handshake instead of Android's `localhost`.
 - Trimming the bundled `imprint` modules to those the phone imports, if size matters.
