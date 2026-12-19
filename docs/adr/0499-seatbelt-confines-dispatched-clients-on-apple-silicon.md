@@ -3,10 +3,11 @@ title: ADR 0499 — Seatbelt confines Dispatched clients on Apple Silicon
 description: Grok and OpenCode can run Dispatched work on Apple Silicon when the local Seatbelt and client probes succeed.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-16
 - Scope: Apple Silicon macOS, Dispatched sessions only
 - Amends: [ADR 0449](0449-istaryo-starts-grok-and-opencode-only-where-its-sandbox-holds.md) — macOS eligibility for Dispatched Grok and OpenCode sessions
+- Amended by: [ADR 0510](0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md) — Grok inside Istaryo's Seatbelt profile: Grok no longer runs inside it
 
 ## Context
 
