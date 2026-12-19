@@ -63,4 +63,16 @@ The page says that Android does not let apps record call audio from other apps, 
 
 ## Validation
 
-To be completed by Task T-ryb7q with the JVM, Python and emulator checks.
+On Linux under WSL, Gradle built the arm64 APK, passed lint and ran the JVM test that keeps the recorder at mono Opus, 48 kHz and 32 kbit/s, small enough for an hour on a phone.
+`tests/test_android_satellite.py` sends a phone recording to a laptop in six pieces, drops the transfer after two and resumes it, checks the size and SHA-256, and sees the laptop queue the transcription itself; it also checks that consent is required, that an empty recording is removed, that an orphaned recording is stopped, and that the pages show the transcriber and the transcript by speaker.
+`tests/test_recordings.py` checks that a mono phone recording is transcribed once, as the room.
+Playwright drove the phone's Recordings and Reminders pages at phone width.
+On an Android 16 x86_64 emulator running the arm64 APK with ARM translation, paired with a scratch laptop through the public relay, the service recorded for 665 seconds in the foreground with type microphone.
+The screen was asleep and Wi-Fi and mobile data were off for part of that time, and the system still showed the app's microphone input as active and not silenced.
+Stopping it with the network off left the upload job waiting on its network constraint.
+When the network came back, the job ran and the laptop received the 2,022,576-byte file with the same SHA-256 as the phone's.
+The laptop queued and ran the transcription without anyone acting, as the recording's `transcribe_on` asked.
+The emulator's microphone delivered only silence, so Whisper found no speech, and no transcript or speakers came back to the phone.
+The scratch laptop then failed to store memories because another installation's Qdrant held the default port.
+The installer granted permissions with `adb install -g`, so the permission prompts were not exercised.
+A real arm64 phone, a real microphone and diarized speakers shown on the phone remain untested (Task T-6w904).

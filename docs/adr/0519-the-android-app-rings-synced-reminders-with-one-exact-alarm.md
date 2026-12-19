@@ -57,4 +57,9 @@ It asks for the notification permission when the person first unlocks the app.
 
 ## Validation
 
-To be completed by Task T-ryb7q with the JVM, Python and emulator checks.
+Gradle ran the JVM tests that plan the alarm: it rings at the next wake, only new alerts are notified, an alert that rings again is notified again, and an alert done elsewhere takes back its notification and cancels the alarm when nothing is waiting.
+`tests/test_android_satellite.py` rings a reminder once and exports it as done, re-arms the alarm after a snooze and rings again, says "Was due" for a late occurrence, never rings a queue job, and marks an alert done from the Reminders page.
+Playwright marked a reminder done on the phone's Reminders page.
+On the Android 16 x86_64 emulator with the arm64 APK, a reminder due in 150 seconds was created on the paired scratch laptop.
+The emulator stopped under host load before the next exchange (its CPU threads hung for more than 15 seconds), so the alarm, the notification and a done made on the phone were not observed on a device.
+A real arm64 phone, the system's exact-alarm timing and Doze over a long idle remain untested (Task T-6w904).
