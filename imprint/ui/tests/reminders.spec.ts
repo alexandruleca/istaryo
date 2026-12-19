@@ -103,6 +103,22 @@ test('a refused job shows why and keeps the form open', async ({ page }) => {
   await expect(page.getByRole('dialog')).toBeVisible();
 });
 
+test('a job or question another device runs names that device', async ({ page }) => {
+  await mockSchedule(page, {
+    upcoming: [entry({ id: ID('4'), kind: 'job', title: 'Learn', payload: { command: 'learn' }, owned: false, owner_name: 'northrend' })],
+    alerts: [
+      alert({ id: ID('e'), entry_id: ID('5'), kind: 'prompt', title: 'What did I do?', message: '', owned: false, owner_name: 'northrend', outcome: { chat: 'c1' } }),
+      alert({ id: ID('d'), entry_id: ID('6'), kind: 'job', title: 'Refresh', message: '', owned: false, owner_name: 'northrend', missed: true }),
+    ],
+  });
+  await page.goto('/reminders/');
+  await expect(page.getByRole('listitem', { name: 'Learn' })).toContainText('runs on northrend');
+  const question = page.getByRole('listitem', { name: 'What did I do?' });
+  await expect(question).toContainText('Answered in chat on northrend.');
+  await expect(question.getByRole('button', { name: 'Open chat' })).toHaveCount(0);
+  await expect(page.getByRole('listitem', { name: 'Refresh' })).toContainText('Runs on northrend.');
+});
+
 test('a reminder that rings shows a toast on any page with snooze choices and Done', async ({ page }) => {
   const state = await mockSchedule(page, { alerts: [alert({})] });
   await page.goto('/search/');

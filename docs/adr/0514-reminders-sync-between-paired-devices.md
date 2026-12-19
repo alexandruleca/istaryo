@@ -3,9 +3,10 @@ title: ADR 0514 — Reminders sync between paired devices
 description: Reminders, timers and scheduled entries become a dataset paired devices exchange like core memories; an alert marked done on one device is done on all, reminders and timers alert on every device, and jobs and questions fire only on the device that made them.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
-- Related: [ADR 0158](0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md) (reminders, device-local today; accepting this record amends it), [ADR 0384](0384-times-a-paired-device-sends-are-held-to-a-day-past-this-devices-clock.md) (times a paired device sends), [ADR 0510](0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [ADR 0512](0512-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md) (push), [dashboard](../dashboard.md)
+- Amends: [ADR 0158](0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md) — reminders, timers, jobs and questions sync between paired devices, and a job or question fires only on the device that made it
+- Related: [ADR 0384](0384-times-a-paired-device-sends-are-held-to-a-day-past-this-devices-clock.md) (times a paired device sends), [ADR 0510](0510-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [ADR 0512](0512-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md) (push), [dashboard](../dashboard.md)
 
 ## Context
 
@@ -35,8 +36,8 @@ A newer edit from a device that had not fired it yet can bring the entry back at
 **Where each kind fires.**
 
 - A `reminder` or `timer` alerts on every device that holds it: a notification on the phone, and the dashboard's toast and desktop notification on a laptop.
-- A `job` fires only on the device that created it, because its queue command acts on that device's data. The other devices show it as belonging to that device.
-- A `prompt` is answered once, by the device that created it. On a satellite, that device asks its home device's chat ([ADR 0511](0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)). The other devices show the alert and say where the answer is, because chats do not sync.
+- A `job` fires only on the device that created it, because its queue command acts on that device's data. The other devices name that device.
+- A `prompt` is answered once, by the device that created it. On a satellite, that device asks its home device's chat ([ADR 0511](0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)). The other devices show the alert and name the device whose chat answered it, because chats do not sync.
 
 The phone schedules alerts with exact alarms, which work offline and need no push.
 The APK is installed directly, so it is not subject to Google Play's limits on exact alarms.
@@ -66,7 +67,8 @@ An occurrence that came due while a device was off fires once there, marked late
 
 ## Validation
 
-Proposed: nothing is built yet.
-The schedule's storage and firing rules were read in `schedule.py` on `dev` at 31ebc441 on 2026-12-19.
-Task T-zre8m builds and tests the dataset; Task T-ryb7q builds the phone's alarms.
-`tests/test_reminders_sync.py` covers an edit made on a device before it fired, arriving after the other device fired: nothing fires again, a one-time entry stays fired until done, and a repeating one moves to its next time.
+`tests/test_reminders_sync.py` covers a reminder created on one device appearing on the other, an edit or delete travelling, done on one device staying done when a late snooze arrives, a newer edit that does not reopen an occurrence already fired, a job or prompt running only on the device that created it, and the other device naming that device on the entry and on its alert.
+`tests/test_android_satellite.py` rings a reminder from the laptop, never rings a job another device runs, and names the laptop on a question that laptop answered, falling back to "the device that asked" when no pairing names it.
+Playwright checks that the Reminders page and the phone's Reminders page name the device a synced job or question runs on, and that the page does not offer Open chat for a question answered elsewhere.
+These ran on Linux (WSL2) on 2026-12-19.
+No Android device or emulator was used.

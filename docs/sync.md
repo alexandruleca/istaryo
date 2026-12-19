@@ -212,6 +212,7 @@ A device sends them only to a peer whose handshake offers them; a release before
 A reminder or timer alerts on every device that holds it.
 The Android app rings it with an exact alarm and a notification with Done and Snooze, and done or snoozed there travels at the next exchange ([ADR 0523](adr/0523-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
 A job fires only on the device that created it, and a prompt is answered once, by that device.
+The other devices name the device that created it.
 The change stamps a paired device sends are held to a day past this device's clock ([ADR 0384](adr/0384-times-a-paired-device-sends-are-held-to-a-day-past-this-devices-clock.md)).
 An entry's due time is kept as sent.
 Firing bookkeeping that keeps an occurrence from firing twice stays on each device.

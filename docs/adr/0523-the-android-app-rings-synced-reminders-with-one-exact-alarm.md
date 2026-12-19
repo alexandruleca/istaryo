@@ -29,7 +29,7 @@ A waiting reminder, timer or question is notified once for each time it rings; a
 An alert counts as notified only once Android has posted it: Python lists each alert with its ring, and the app reports the rings it posted, so an alert whose process ended or whose post failed in between is posted at the next read.
 The notification shows its title and text only while the phone is unlocked, and it stays until the person acts.
 Done calls `schedule.done`, Snooze calls `schedule.snooze` for ten minutes, and both ask for an exchange through the job of [ADR 0522](0522-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md), so the change reaches the other devices when the network allows.
-A question shows Done only, and says it was answered in chat on the device that asked.
+A question shows Done only, and names the device whose chat answered it.
 
 **Exact alarms by `USE_EXACT_ALARM`.**
 The app declares `USE_EXACT_ALARM` for Android 13 and later and `SCHEDULE_EXACT_ALARM` below, and rings with `setExactAndAllowWhileIdle`.
