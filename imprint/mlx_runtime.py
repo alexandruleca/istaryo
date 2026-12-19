@@ -157,6 +157,18 @@ class TextModel:
                 tokens.close()
 
 
+def end_token(tokenizer) -> int:
+    """The token the checkpoint's own tokenizer appends to every input, where
+    Qwen3-Embedding reads its vector and llama.cpp pools: ``<|endoftext|>``.
+    mlx_lm's ``eos_token_id`` is the chat template's ``<|im_end|>``; vectors
+    read there had a mean cosine of 0.48 to the GGUF's, and 0.9991 read here."""
+    plain = tokenizer.encode("a", add_special_tokens=False)
+    full = tokenizer.encode("a", add_special_tokens=True)
+    if len(full) != len(plain) + 1 or full[:-1] != plain:
+        raise ValueError("Apple Silicon embeddings require a checkpoint whose tokenizer appends one end token")
+    return full[-1]
+
+
 class EmbeddingModel:
     def __init__(self, *, download: bool = True):
         from . import config
@@ -181,19 +193,20 @@ class EmbeddingModel:
         with mx.stream(mx.default_stream(self.device)):
             self.backbone, metadata = load_model(path, get_model_classes=lambda config: (Qwen3Model, ModelArgs))
         self.tokenizer = load_tokenizer(path, eos_token_ids=metadata["eos_token_id"])
+        self.end = end_token(self.tokenizer)
 
     def embed(self, texts):
         import mlx.core as mx
         import numpy as np
         from . import config
 
-        eos = self.tokenizer.eos_token_id
-        tokens = [self.tokenizer.encode(t, add_special_tokens=False)[:config.MAX_SEQ_LENGTH - 1] + [eos]
+        end = self.end
+        tokens = [self.tokenizer.encode(t, add_special_tokens=False)[:config.MAX_SEQ_LENGTH - 1] + [end]
                   for t in texts]
         width = max(map(len, tokens))
-        # Causal attention makes right padding invisible at each selected EOS.
+        # Causal attention makes right padding invisible at each selected end token.
         with mx.stream(mx.default_stream(self.device)):
-            batch = mx.array([row + [eos] * (width - len(row)) for row in tokens])
+            batch = mx.array([row + [end] * (width - len(row)) for row in tokens])
             hidden = self.backbone(batch)
             pooled = hidden[mx.arange(len(tokens)), mx.array([len(row) - 1 for row in tokens])]
             return np.array(pooled.astype(mx.float32))
