@@ -111,6 +111,30 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
 - Landing merges a Task's branch into its base. Merging work the base already holds changes nothing.
   A step that acts outside the repository, such as a push, a pull request or a message to the person, can happen twice when the work runs twice.
 
+## A satellite device
+
+The [Android host](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) implements pairing, local data and live agent actions.
+Remote search, push and updates below also cover the proposed designs for those features.
+
+- **A lost phone.** A satellite keeps the Board, Notes, Artifacts, core memories, skills and personas in app-private storage.
+  It holds no synchronized memories, facts or source snapshots.
+  The UI requires a strong biometric or screen lock and closes when the Activity stops.
+  The pair secret is wrapped by Android Keystore with a key that background sync can use without another unlock.
+  Someone who controls the app process could therefore read the local data and use a pairing.
+- **An untrusted page or app.** The phone binds its dashboard to a random loopback port while unlocked.
+  Each data request needs the local origin and a fresh per-unlock credential.
+  The WebView blocks external navigation, and HTML Artifact previews run in a sandbox without scripts.
+- **Pairing.** The QR contains the same private share code as the text on screen.
+  Check the other device before approving, since every laptop paired to this phone shares its local workspace.
+  Removing its pairing from a laptop ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)) cuts it off from sync and the live link, but the data already on the phone stays there.
+- **Answering agents from the phone.** An answer can approve a permission prompt on the laptop.
+  It still needs the laptop's per-device grant ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)), and the phone requires a fresh strong biometric or screen-lock confirmation for each answer, message or stop request.
+- **Remote search.** A laptop answers a satellite's search, recall, chat, ingest and note help only from the workspaces their pair covers, checked under the send lock before each frame is sealed, and only for a peer that paired as a satellite ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)). Results are redacted as local results are. A satellite therefore reads, through the laptop, the memories it would have received as a full device.
+- **Push.** A notification's content is encrypted end to end for the phone's key ([ADR 0513](adr/0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md)).
+  Google sees when a message arrives, its size and the app's token. The relay's gateway sees the same plus the sending device's address, keeps no list of tokens and logs neither tokens nor payloads.
+  The Firebase credential exists only in the relay's deployment. A stranger who learns an endpoint can send ciphertext the phone rejects, within the gateway's rate limits, but cannot read anything.
+- **Updates.** The app installs an update only when its SHA-256 matches the release's `SHA256SUMS` and its signing certificate is the installed app's, and the person confirms each one ([ADR 0516](adr/0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)). Whoever holds the signing key can sign an update the phone accepts, so the key stays in GitHub secrets and one copy outside GitHub.
+
 ## What Istaryo does not protect against
 
 - **Programs running as the same user.** They can read the data folder, including `data/qdrant.key`, the Board's database and the snapshots, and can act as the person.
