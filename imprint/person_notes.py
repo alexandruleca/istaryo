@@ -860,7 +860,7 @@ def summarize(note_id: str, workspace: str | None = None) -> dict:
 
 def keep_summary(note_id: str, summary: str, revision: int, workspace: str | None = None) -> dict:
     """Write a summary of the Note's ``revision`` beside its text: one made
-    here, or one a paired device suggested for a satellite (ADR 0510)."""
+    here, or one a paired device suggested for a satellite (ADR 0511)."""
     ws = _workspace(workspace)
     with _db(ws) as conn:
         now = _stamp(_row(conn, note_id)['changed_at'])

@@ -1,4 +1,4 @@
-"""What the phone asks its home device for, and what it does without one (ADRs 0510, 0517).
+"""What the phone asks its home device for, and what it does without one (ADRs 0511, 0524).
 
 The home device is the paired laptop ``live_link`` chooses for each op: the
 one the person prefers when it is online, otherwise the one seen last. Search

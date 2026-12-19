@@ -28,7 +28,7 @@ Native libraries are stored uncompressed and 16 KB aligned.
 A local build is version `0.0.0-local` with version code 1.
 
 Each release carries `istaryo-android-arm64.apk`, built by the release's `android` job ([building](../docs/building.md#android-app)).
-That job passes `-PistaryoVersionName` and `-PistaryoVersionCode` (both or neither) and `-PistaryoUnsignedRelease=true`, then signs the unsigned APK with `apksigner` outside Gradle, so the release key never reaches the build ([ADR 0515](../docs/adr/0515-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md)).
+That job passes `-PistaryoVersionName` and `-PistaryoVersionCode` (both or neither) and `-PistaryoUnsignedRelease=true`, then signs the unsigned APK with `apksigner` outside Gradle, so the release key never reaches the build ([ADR 0516](../docs/adr/0516-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md)).
 `release-signing-cert.sha256` holds the SHA-256 of the release certificate, which the job checks every signed APK against.
 
 ## Pair with a laptop
@@ -61,7 +61,7 @@ Skills and personas sync as registry entries and are never installed into client
 
 ## Ask: search, Chat and Echo
 
-**Ask** brings search, Chat and Echo from the home device: the paired laptop that answers for the phone, the one named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0510](../docs/adr/0510-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+**Ask** brings search, Chat and Echo from the home device: the paired laptop that answers for the phone, the one named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0511](../docs/adr/0511-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 Each request goes to that one laptop and is never repeated on another.
 
 - **Search** shows the laptop's ranked results for the paired workspace, and **Recall facts** its facts.
@@ -81,13 +81,13 @@ Each request goes to that one laptop and is never repeated on another.
 Under **Chat without a laptop**, add one connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network).
 When no laptop is reachable as a turn starts, Chat sends it to that provider instead, redacted and without your memory, and labels the answer so.
 A laptop that is reachable but fails gives its error instead.
-The key is sealed by the Android Keystore in the app's private storage, outside the synced data and backups: it never syncs, is never logged or sent to a laptop, and the page never shows it ([ADR 0517](../docs/adr/0517-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
+The key is sealed by the Android Keystore in the app's private storage, outside the synced data and backups: it never syncs, is never logged or sent to a laptop, and the page never shows it ([ADR 0524](../docs/adr/0524-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
 It stays on this phone; enter it again on a new phone, or when the app no longer shows it after a screen-lock change.
 
 ## Share to Istaryo
 
 Share a link or some text from another app and choose **Save to Istaryo**, then confirm with a biometric or the screen lock.
-Any app can start a share, so each one needs that confirmation ([ADR 0518](../docs/adr/0518-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md)).
+Any app can start a share, so each one needs that confirmation ([ADR 0525](../docs/adr/0525-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md)).
 A single link goes to the home device as a URL, which it fetches from public addresses only, redacts and stores in memory under the `urls` project; other text is stored under `ingested`.
 The share waits up to 20 seconds for a laptop paired both ways and says where it went.
 Without one it waits on the phone and goes at a later sync.
@@ -107,4 +107,4 @@ On a test device, background and reopen the app, cancel an agent answer, verify 
 Check a change from each side with the relay disconnected and reconnected.
 The foreground service stops when the app leaves the screen.
 Android schedules periodic sync with a network constraint and a minimum interval of 15 minutes, so delivery while closed can take longer.
-See [the Android host decision](../docs/adr/0516-android-hosts-the-satellite-dashboard-only-while-unlocked.md) for what the lock protects.
+See [the Android host decision](../docs/adr/0517-android-hosts-the-satellite-dashboard-only-while-unlocked.md) for what the lock protects.

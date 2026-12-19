@@ -115,7 +115,7 @@ def change(action, body, pairing):
 
 
 def ask(op, body, server):
-    """What needs the home device, the phone's cloud key or its share outbox (ADRs 0510, 0517)."""
+    """What needs the home device, the phone's cloud key or its share outbox (ADRs 0511, 0524)."""
     if op == 'home':
         return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud)}
     if op == 'search':

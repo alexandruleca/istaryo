@@ -1,4 +1,4 @@
-"""The phone's own model connection, for Chat while no laptop is reachable (ADR 0517).
+"""The phone's own model connection, for Chat while no laptop is reachable (ADR 0524).
 
 The person may add one connection on the phone: a company API (Anthropic,
 OpenAI, Google Gemini) or a server of their own. Its settings and key are one

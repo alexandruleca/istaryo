@@ -191,7 +191,7 @@ def confirmed_action(payload):
 def share(text, seconds=20):
     """The Share target, after the person confirmed: keep the URL or text,
     then run sync for up to ``seconds`` so it can reach the home device.
-    JSON with its state: sent, waiting, failed or unconfirmed (ADR 0510)."""
+    JSON with its state: sent, waiting, failed or unconfirmed (ADR 0511)."""
     import satellite_home
     item = satellite_home.share(text)
     owner = object()

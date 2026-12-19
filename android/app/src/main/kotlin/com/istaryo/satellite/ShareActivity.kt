@@ -14,7 +14,7 @@ import org.json.JSONObject
 /** The Share target for a URL or text (ACTION_SEND text/plain). Any app may
  * start it, so each share needs the person's biometric or screen lock before
  * it is kept. It then goes to the home device's ingest, or waits on the phone
- * until one is online (ADR 0510). */
+ * until one is online (ADR 0511). */
 class ShareActivity : Activity() {
     private var signal: CancellationSignal? = null
 

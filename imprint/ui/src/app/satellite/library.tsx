@@ -22,7 +22,7 @@ function NoteEditor({ id, close }: Editor) {
 type Assist = "title" | "summarize" | "tidy";
 
 /** Title and Tidy fill the editor; Summarize keeps a summary of the saved
- * Note beside it. Each asks the home device (ADR 0510). */
+ * Note beside it. Each asks the home device (ADR 0511). */
 function NoteFields({ note, close, summarized }: { note?: Note; close: () => void; summarized?: () => void }) {
   const title = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);

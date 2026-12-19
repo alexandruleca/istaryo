@@ -5,7 +5,7 @@ import android.content.Context
 import javax.crypto.SecretKey
 
 /** The phone's own model connection for Chat while no laptop is reachable
- * (ADR 0517): its settings and key as one JSON value, sealed with a Keystore
+ * (ADR 0524): its settings and key as one JSON value, sealed with a Keystore
  * key of its own. It lives in the app's private preferences, outside the
  * data folder that syncs and excluded from backups. Python reads it only
  * for a Chat turn; nothing here logs or shows it. */
