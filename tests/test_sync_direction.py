@@ -219,11 +219,12 @@ class WorkspaceSyncStorageTests(unittest.TestCase):
         self.addCleanup(os.unlink, buffer.name)
         return sync_ws.process_import_buffer(buffer.name, workspace)
 
-    def test_a_mac_vector_is_searchable_and_forwarded_to_another_mac_without_embedding(self):
+    def test_an_old_macs_vector_is_searchable_and_forwarded_to_another_old_mac_without_embedding(self):
         from imprint import mlx_runtime, model_profiles, sync_delta
 
         self.addCleanup(kg._close_all)
         config.register_workspace('mac')
+        config.register_workspace('updated-mac')
         self.enterContext(patch.object(config, 'POOLING', 'auto'))
         text = 'Meeting notes from the laptop'
         vector = [0., 1., 0.]
@@ -251,9 +252,11 @@ class WorkspaceSyncStorageTests(unittest.TestCase):
                 self.assertNotIn('vector_provisional', record)
                 self.assertNotIn('vector_identity', record)
 
-        with patch.object(mlx_runtime, 'enabled', return_value=True), patch.multiple(
-                config, MODEL_NAME=mlx_runtime.EMBEDDING[0], MODEL_REVISION=mlx_runtime.EMBEDDING[1],
-                MODEL_FILE=''), patch('imprint.embeddings.embed_documents_batch') as embed:
+        mac = lambda: patch.multiple(config, MODEL_NAME=mlx_runtime.EMBEDDING[0],  # noqa: E731
+                                     MODEL_REVISION=mlx_runtime.EMBEDDING[1], MODEL_FILE='')
+        with patch.object(mlx_runtime, 'enabled', return_value=True), mac(), \
+                patch.object(config, '_embedding_checkpoint', return_value=config._MLX), \
+                patch('imprint.embeddings.embed_documents_batch') as embed:
             self.assertEqual(config.embedding_identity(), mlx)
             self.assertEqual(self.import_buffer('\n'.join(delta), 'mac')['memories']['inserted'], 1)
             embed.assert_not_called()
@@ -262,7 +265,17 @@ class WorkspaceSyncStorageTests(unittest.TestCase):
             self.assertNotIn('vector_identity', stored)
             self.assertNotIn('vector_provisional', stored)
 
-    def test_full_and_delta_forward_the_first_macs_vector_after_gguf_upkeep(self):
+        # An updated Mac has the GGUF's identity: it keeps the old Mac's
+        # vector only until upkeep re-embeds it.
+        with patch.object(mlx_runtime, 'enabled', return_value=True), mac(), \
+                patch('imprint.embeddings.embed_documents_batch') as embed:
+            self.assertEqual(config.sibling_identity(), mlx)
+            self.assertEqual(self.import_buffer('\n'.join(delta), 'updated-mac')['memories']['inserted'], 1)
+            embed.assert_not_called()
+            stored, = vs.retrieve_payloads([hit['id']], True, 'updated-mac', with_vectors=True)
+            self.assertEqual((stored['vector_provisional'], stored['vector_identity']), (True, mlx))
+
+    def test_full_and_delta_forward_the_first_old_macs_vector_after_gguf_upkeep(self):
         from imprint import mlx_runtime, model_profiles, sync_delta, upkeep
 
         self.addCleanup(kg._close_all)
@@ -275,7 +288,9 @@ class WorkspaceSyncStorageTests(unittest.TestCase):
         saved = list(struct.unpack('<3e', struct.pack('<3e', *original)))
         local = [1., 0., 0.]
         mac = dict(MODEL_NAME=mlx_runtime.EMBEDDING[0], MODEL_REVISION=mlx_runtime.EMBEDDING[1], MODEL_FILE='')
-        with patch.object(mlx_runtime, 'enabled', return_value=True), patch.multiple(config, **mac), \
+        # Macs not updated yet, on the retired MLX vectors.
+        old_mac = lambda: patch.object(config, '_embedding_checkpoint', return_value=config._MLX)  # noqa: E731
+        with patch.object(mlx_runtime, 'enabled', return_value=True), patch.multiple(config, **mac), old_mac(), \
                 patch('imprint.embeddings.embed_document', return_value=original):
             mid = vs.store(text, workspace='first-mac')
             sent = sync_ws.stream_export_lines('first-mac')
@@ -307,7 +322,7 @@ class WorkspaceSyncStorageTests(unittest.TestCase):
                 exports(peer, gguf, local)
             full, delta = exports(mlx, mlx, saved)
 
-        with patch.object(mlx_runtime, 'enabled', return_value=True), patch.multiple(config, **mac), \
+        with patch.object(mlx_runtime, 'enabled', return_value=True), patch.multiple(config, **mac), old_mac(), \
                 patch('imprint.embeddings.embed_documents_batch') as embed:
             for destination, lines in (('full-mac', full), ('delta-mac', delta)):
                 self.assertEqual(self.import_buffer('\n'.join(lines), destination)['memories']['inserted'], 1)
@@ -316,6 +331,78 @@ class WorkspaceSyncStorageTests(unittest.TestCase):
                 for actual, expected in zip(stored['_vector'], original, strict=True):
                     self.assertAlmostEqual(actual, expected, delta=.0005)
             embed.assert_not_called()
+
+    def test_a_converted_mac_takes_each_vector_from_its_paired_device_once(self):
+        from imprint import embedding_migration, mlx_runtime, sync_delta, upkeep
+
+        self.addCleanup(kg._close_all)
+        config.register_workspace('mac')
+        self.enterContext(patch.dict(os.environ, {'IMPRINT_WORKSPACE': 'mac'}))
+        self.enterContext(patch.multiple(config, POOLING='auto', QDRANT_HOST='127.0.0.1', QDRANT_NO_SPAWN=False))
+        self.enterContext(patch.object(mlx_runtime, 'enabled', return_value=True))
+        self.enterContext(patch.multiple(config, MODEL_NAME=mlx_runtime.EMBEDDING[0],
+                                         MODEL_REVISION=mlx_runtime.EMBEDDING[1], MODEL_FILE=''))
+        gguf, retired = config.embedding_identity(), config.retired_mlx_identity()
+        both, old_there, only_here, received = ('held by both devices', 'held there with an old Mac vector',
+                                                'only on this Mac', 'received from a GGUF device')
+        texts = [both, old_there, only_here, received]
+        with patch.object(config, '_embedding_checkpoint', return_value=config._MLX):
+            vs.store_batch(self.records(texts), workspace='mac')
+            client, coll = vs._ensure_collection('mac')
+        mids = {p.payload['content']: p.payload['_mid'] for p in client.scroll(coll, limit=10)[0]}
+        # A GGUF device's vector the old Mac kept provisionally (ADR 0437).
+        client.set_payload(coll, {'vector_provisional': True, 'vector_identity': gguf},
+                           [vs._point_uuid(mids[received])])
+
+        # The updated Mac refuses the retired vectors until the job converts them.
+        vs._collections_ready.clear()
+        with self.assertRaisesRegex(vs.EmbeddingProfileError, 'retired Apple Silicon'):
+            vs._ensure_collection('mac')
+        embedding_migration.run()
+        vs._ensure_collection('mac')
+
+        def payloads():
+            found = vs.retrieve_payloads([mids[text] for text in texts], True, 'mac', with_vectors=True)
+            return {payload['content']: payload for payload in found}
+
+        stored = payloads()
+        self.assertTrue(set(vs.PROVISIONAL_FIELDS).isdisjoint(stored[received]))
+        for text in (both, old_there, only_here):
+            self.assertEqual((stored[text]['vector_provisional'], stored[text]['vector_identity'],
+                              stored[text]['vector_from_peer']), (True, retired, True))
+        # Listed older than any copy, so the paired device sends each it holds.
+        self.assertEqual(sync_delta.manifest('mac')['memories'],
+                         {mids[both]: -1.0, mids[old_there]: -1.0, mids[only_here]: -1.0, mids[received]: 0.0})
+
+        def sent(text, identity, vector):
+            return {**sync_ws.memory_record(stored[text], gguf), 'embedding_identity': identity, 'vector': vector}
+
+        with patch('imprint.embeddings.embed_documents_batch') as embed:
+            answer = [sent(both, gguf, [0., 1., 0.]), sent(old_there, retired, [0., 0., 1.])]
+            stats = self.import_buffer(self.receive(answer, delta=True), 'mac')
+        embed.assert_not_called()
+        self.assertEqual(stats['memories']['inserted'], 0)
+        stored = payloads()
+        self.assertEqual(stored[both]['_vector'], [0., 1., 0.])
+        self.assertTrue(set(vs.PROVISIONAL_FIELDS).isdisjoint(stored[both]))
+        # The paired device had only an old Mac's vector: asked no more, left to upkeep.
+        self.assertEqual(stored[old_there]['_vector'], [1., 0., 0.])
+        self.assertEqual((stored[old_there]['vector_provisional'], stored[old_there]['vector_identity']),
+                         (True, retired))
+        self.assertNotIn('vector_from_peer', stored[old_there])
+        self.assertIs(stored[only_here]['vector_from_peer'], True)
+        self.assertEqual(sync_delta.manifest('mac')['memories'],
+                         {mids[both]: 0.0, mids[old_there]: 0.0, mids[only_here]: -1.0, mids[received]: 0.0})
+        # A device lacking a memory still receives it, as the retired vector it is.
+        chunk, = sync_delta.export_chunks('mac', {'memories': [mids[only_here]]})
+        record, = json.loads(chunk[1])['records']
+        self.assertEqual(record['embedding_identity'], retired)
+
+        self.assertTrue(upkeep._provisional_run('mac', {}, upkeep.Pass()))
+        stored = payloads()
+        for text in texts:
+            self.assertFalse({'vector_provisional', 'vector_identity', 'vector_from_peer'} & set(stored[text]))
+        self.assertEqual(set(sync_delta.manifest('mac')['memories'].values()), {0.0})
 
     def test_a_damaged_saved_vector_cannot_relabel_the_local_vector(self):
         point = {'_vector': [1., 0., 0.], 'received_identity': 'sibling'}
