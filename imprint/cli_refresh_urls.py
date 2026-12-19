@@ -17,6 +17,7 @@ from imprint.cli_ingest_url import ingest_one
 from imprint.extractors import url as url_ext
 from imprint import extractors as _ext
 from imprint.progress import Task
+from imprint.text_files import utf8_output
 
 C_RESET = "\033[0m"
 C_CYAN = "\033[0;36m"
@@ -26,6 +27,7 @@ C_DIM = "\033[2m"
 
 
 def main():
+    utf8_output()
     project_filter = ""
     args = sys.argv[1:]
     i = 0

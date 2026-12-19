@@ -15,6 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from imprint import tagger, vectorstore as vs
+from imprint.text_files import utf8_output
 
 # Minimum length for a message to be worth storing
 MIN_LENGTH = 200
@@ -123,6 +124,7 @@ def derive_project_from_path(transcript_path: str) -> str:
 
 
 def main():
+    utf8_output()
     transcript_path = None
     project = ""
 

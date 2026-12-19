@@ -23,6 +23,7 @@ from qdrant_client import models as qm
 
 from . import config as _config, vectorstore
 from .progress import Task
+from .text_files import utf8_output
 
 
 _SCROLL_BATCH = 100
@@ -340,6 +341,7 @@ def preview(from_workspace: str, to_workspace: str, mode: str, values: list[str]
 
 
 def main():
+    utf8_output()
     parser = argparse.ArgumentParser(
         description="Move or copy memories (by project, topic or source) between workspaces",
     )

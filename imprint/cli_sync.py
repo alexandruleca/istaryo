@@ -29,6 +29,7 @@ from pathlib import Path
 
 from . import config, sync_ws, vectorstore
 from .progress import Task
+from .text_files import utf8_output
 
 
 def _snapshots_dir() -> Path:
@@ -555,6 +556,7 @@ def _direction_flags(parser: argparse.ArgumentParser, *flags: tuple[str, str, st
 
 
 def main():
+    utf8_output()
     parser = argparse.ArgumentParser(prog="istaryo sync", description="Live peer sync and snapshot bundles")
     sub = parser.add_subparsers(dest="action", required=True)
 

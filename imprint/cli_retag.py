@@ -25,6 +25,7 @@ from qdrant_client import models as qm
 from . import tag_backlog, tagger, vectorstore
 from .progress import Task
 from ._cli_signals import install as _install_signals
+from .text_files import utf8_output
 
 _install_signals()
 
@@ -163,6 +164,7 @@ def _flush_updates(
 
 
 def main():
+    utf8_output()
     parser = argparse.ArgumentParser(
         description="Re-tag existing memories with current tagger pipeline",
     )

@@ -47,6 +47,7 @@ from imprint.chunker import chunk_file
 from imprint.config_schema import resolve
 from imprint.progress import Task
 from imprint._cli_signals import install as _install_signals
+from imprint.text_files import utf8_output
 
 _install_signals()
 
@@ -399,6 +400,7 @@ def _print_summary(stats: dict, prefix: str = "") -> None:
 
 
 def main() -> int:
+    utf8_output()
     args = sys.argv[1:]
     watch = False
     interval = 30

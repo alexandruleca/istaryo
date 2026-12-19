@@ -37,6 +37,7 @@ from imprint import chunker, tagger, transcripts, vectorstore as vs
 from imprint.classifier import classify
 from imprint.projects import derive_project, reuse_worktree_projects, worktree_project
 from imprint._cli_signals import install as _install_signals
+from imprint.text_files import utf8_output
 
 _install_signals()
 
@@ -504,6 +505,7 @@ def learn(stores: list[tuple[str, str]]) -> int:
 
 
 def main():
+    utf8_output()
     parser = argparse.ArgumentParser(description="Learn coding-client conversations.")
     parser.add_argument("--store", nargs=2, action="append", default=[], metavar=("CLIENT", "DIR"),
                         help="client store to learn (claude-code, codex, cursor, copilot, cline, opencode or grok); repeatable")

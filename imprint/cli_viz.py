@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from imprint import config, vectorstore as vs, imprint_graph as kg
 from imprint import topics as _topics
 from imprint import chat as chat_mod, chat_store
+from imprint.text_files import utf8_output
 from imprint.http_security import (FRAME_HEADERS, from_another_site, local_host, loopback_address, opens_a_page,
                                    own_origin)
 from qdrant_client import models as qm
@@ -3833,6 +3834,7 @@ def launch_app_window(url: str):
 # ── Main ──────────────────────────────────────────────────────
 
 def main():
+    utf8_output()
     port = DEFAULT_PORT
     args = sys.argv[1:]
     for i, arg in enumerate(args):

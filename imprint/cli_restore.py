@@ -49,6 +49,7 @@ from pathlib import Path
 
 from . import device, source_snapshots
 from .long_paths import os_path, realpath
+from .text_files import utf8_output
 
 PLACEHOLDER = re.compile(r'\[REDACTED:[a-z0-9-]+:[0-9]+\]')
 EXTRACTED = '.extracted.txt'
@@ -464,6 +465,7 @@ def _report_notes(result: dict) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    utf8_output()
     parser = argparse.ArgumentParser(
         prog='istaryo restore',
         description='Write indexed files back from their source snapshots, or re-embed journaled notes. '

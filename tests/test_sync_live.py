@@ -738,5 +738,30 @@ class KeyExchangeTests(unittest.TestCase):
                 KeyExchange('provider', 'pin', 'r').finish(message)
 
 
+class RedirectedOutputTests(unittest.TestCase):
+    def test_the_cli_writes_utf8_when_its_output_is_redirected(self):
+        # Windows gives redirected output its ANSI code page (cp1252 here),
+        # which cannot encode the sync header's box drawing.
+        import sys
+
+        out = io.TextIOWrapper(io.BytesIO(), encoding='cp1252')
+        err = io.TextIOWrapper(io.BytesIO(), encoding='cp1252')
+
+        async def finished(*_args, **_kwargs):
+            return 0
+
+        with patch.object(sys, 'argv', ['cli_sync', 'join', '7f3a9c21-Ab3xY9Kq', '--workspace', 'new-space']), \
+                patch.object(cli_sync.sync_ws, 'sync_workspace', return_value=('new-space', False)), \
+                patch.object(cli_sync, '_receive', side_effect=finished), \
+                patch('sys.stdout', out), patch('sys.stderr', err):
+            with self.assertRaises(SystemExit) as raised:
+                cli_sync.main()
+            self.assertEqual(raised.exception.code, 0)
+            out.flush()
+        printed = out.buffer.getvalue().decode('utf-8')
+        self.assertIn('═══ Istaryo Sync ═══', printed)
+        self.assertIn('(new — created when data arrives)', printed)
+
+
 if __name__ == '__main__':
     unittest.main()

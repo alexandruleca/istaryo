@@ -27,6 +27,7 @@ from imprint.long_paths import os_path
 from imprint.source_state import (allowed_source, secret_name, fingerprint, stamp_records, unchanged, missing_sources,
                                   extraction_profile, no_text_reason, known_no_text, remember_no_text)
 from imprint._cli_signals import install as _install_signals
+from imprint.text_files import utf8_output
 
 _install_signals()
 
@@ -692,6 +693,7 @@ def _ingest_single_file(task, file_path, rel, project, is_doc, batch_size, force
 
 
 def main(command: str = "ingest"):
+    utf8_output()
     # A long-running operation must not follow a dashboard workspace switch.
     from imprint import config
     previous = os.environ.get("IMPRINT_WORKSPACE")

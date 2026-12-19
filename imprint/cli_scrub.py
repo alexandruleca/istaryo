@@ -25,6 +25,7 @@ from . import config, embeddings, imprint_graph as kg, note_journal, vectorstore
 from ._cli_signals import install as _install_signals
 from .progress import Task
 from .redaction import kinds, redact_all
+from .text_files import utf8_output
 
 _BATCH = 64
 
@@ -161,6 +162,7 @@ def summary(result: dict) -> str:
 
 
 def main() -> None:
+    utf8_output()
     _install_signals()
     parser = argparse.ArgumentParser(prog="istaryo scrub",
                                      description="Find secrets stored in a workspace's memories and facts. "

@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from . import workspace_policy as policy
+from .text_files import utf8_output
 
 
 def directory_workspace(args):
@@ -20,6 +21,7 @@ def directory_workspace(args):
 
 
 def main():
+    utf8_output()
     parser = argparse.ArgumentParser()
     parser.add_argument('action', choices=['roots', 'add', 'remove', 'exclusions', 'restore', 'purge', 'map',
                                            'resolve', 'use'])

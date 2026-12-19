@@ -23,7 +23,7 @@ from imprint.chunker import chunk_file
 from imprint.extractors import url as url_ext
 from imprint.progress import Task
 from imprint._cli_signals import install as _install_signals
-from imprint.text_files import read_text
+from imprint.text_files import read_text, utf8_output
 
 _install_signals()
 
@@ -207,6 +207,7 @@ def ingest_one(url: str, project: str, known: dict, force: bool = False,
 
 
 def main():
+    utf8_output()
     urls, project, force, follow, no_follow, follow_depth_override = _parse_args(sys.argv[1:])
     if not urls:
         print(

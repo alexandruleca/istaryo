@@ -7,6 +7,17 @@ import os
 import sys
 
 
+def utf8_output() -> None:
+    """Write UTF-8 wherever CLI output goes.
+
+    Windows gives redirected stdout and stderr the ANSI code page, which
+    cannot encode box drawing, arrows or other Unicode the commands print.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8', errors='replace')
+
+
 def read_text(path: str | os.PathLike, newline: str | None = None) -> str:
     """A text file's words: UTF-8, or the system's own encoding for a file
     that is not (an older Windows program's), leaving out what neither reads."""
