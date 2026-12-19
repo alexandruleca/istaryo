@@ -98,3 +98,50 @@ test('the bootstrap, worker and replica stay on the selected release', async () 
   assert.match((await get(root + pinned + 'viewer.js')).headers.get('Cache-Control'), /immutable/);
   assert.equal((await get(page + pinned.replace(current,'missing') + 'sw.js')).status,404);
 });
+
+test('the controller page has its own origin, this release only and no connection but its relays', async () => {
+  const remote = 'https://remote.' + suffix;
+  const relays = ['wss://sync.example.com:9443', 'wss://sync.quentistaryo.com'];
+  const shown = await get(remote + '/remote?' + relays.map(r => 'r=' + encodeURIComponent(r)).join('&'));
+  assert.equal(shown.status, 200);
+  const csp = shown.headers.get('Content-Security-Policy');
+  const prefix = remote + '/' + pinned;
+  assert.match(csp, new RegExp(`script-src ${prefix.replace(/\./g, '\\.')};`));
+  assert.ok(csp.includes(`connect-src wss://sync.example.com:9443/_remote/ wss://sync.quentistaryo.com/_remote/;`), csp);
+  assert.ok(csp.includes("frame-ancestors 'none'") && csp.includes('worker-src ' + remote + '/remote-sw.js;'), csp);
+  assert.doesNotMatch(csp, /unsafe|'self'|\*/);
+  assert.equal(shown.headers.get('X-Frame-Options'), 'DENY');
+  assert.equal(shown.headers.get('Cache-Control'), 'no-store, no-transform');
+  const html = await shown.text();
+  for (const name of ['remote.mjs', 'remote.css', 'remote.webmanifest', 'remote-icon-192.png']) {
+    assert.ok(html.includes('"/' + pinned + name + '"'), name);
+  }
+  // Without a relay it reaches nothing; the page asks for itself with its relays.
+  assert.match((await get(remote + '/remote')).headers.get('Content-Security-Policy'), /connect-src 'none';/);
+  const worker = await get(remote + '/remote-sw.js');
+  assert.equal(worker.status, 200);
+  assert.match(worker.headers.get('Cache-Control'), /no-store/);
+  assert.equal(worker.headers.get('Content-Security-Policy'), "default-src 'none'; connect-src 'self'");
+  for (const name of ['remote.mjs', 'remote-channel.mjs', 'remote.webmanifest', 'remote-icon-512.png']) {
+    const response = await get(remote + '/' + pinned + name);
+    assert.equal(response.status, 200, name);
+    assert.match(response.headers.get('Cache-Control'), /immutable/);
+    assert.equal(response.headers.get('Content-Type'), releases[current].files[name].mime);
+  }
+  const manifest = await (await get(remote + '/' + pinned + 'remote.webmanifest')).json();
+  assert.equal(manifest.start_url, '/remote');
+  assert.equal(manifest.display, 'standalone');
+  for (const bad of [
+    remote + '/', remote + '/remote?r=ws%3A%2F%2Fsync.example.com', remote + '/remote?r=wss%3A%2F%2F127.0.0.1%3A8430',
+    remote + '/remote?r=wss%3A%2F%2Fsync.example.com%2F', remote + '/remote?r=wss%3A%2F%2Fsync.example.com%3A443',
+    remote + '/remote?r=wss%3A%2F%2Fb.example.com&r=wss%3A%2F%2Fa.example.com',
+    remote + '/remote?r=wss%3A%2F%2Fa.example.com&r=wss%3A%2F%2Fa.example.com',
+    remote + '/remote?' + ['a', 'b', 'c', 'd', 'e'].map(l => 'r=wss%3A%2F%2F' + l + '.example.com').join('&'),
+    remote + '/remote?title=x', remote + '/remote-sw.js?x', remote + '/' + pinned + 'remote.html',
+    remote + '/' + pinned + 'remote-sw.js', remote + '/' + pinned + 'viewer.js', remote + '/' + pinned + 'sw.js',
+    root + pinned + 'remote.mjs', page + pinned + 'remote.mjs',
+    'https://remote.' + suffix + '.evil.example/remote', 'https://remote2.' + suffix + '/remote',
+  ]) {
+    assert.equal((await get(bad)).status, 404, bad);
+  }
+});

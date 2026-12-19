@@ -210,6 +210,17 @@ class StoreTests(DataCase):
             self.assertEqual(remote_controllers.path().stat().st_mode & 0o777, 0o600)
 
 
+class ViewerOriginTests(unittest.TestCase):
+    def test_the_controller_page_has_an_origin_of_its_own_on_the_viewers_suffix(self):
+        """remote.<suffix>: neither the relay's apex nor a Public link's host (ADR 0517)."""
+        for host, origin in (('quentistaryo.com', 'https://remote.quentistaryo.com'),
+                             ('Viewer.Example.com:8443', 'https://remote.viewer.example.com:8443')):
+            with self.subTest(host), patch.dict(os.environ, {'IMPRINT_SHARE_VIEWER_HOST': host}):
+                self.assertEqual(remote_controllers.viewer_origin(), origin)
+                pairing_url = remote_controllers.pairing_url(origin, RELAY, 'd' * 43, b'\0' * 32)
+                self.assertTrue(pairing_url.startswith(f'{origin}/remote#v=1&r=ws%3A%2F%2Frelay.example&'))
+
+
 class RemoteApiTests(DataCase):
     """``/api/remote``: what Devices → Controllers calls, acting for the person (ADR 0320)."""
 
