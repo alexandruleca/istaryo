@@ -384,7 +384,7 @@ The dashboard renews its watch for 15 seconds while the Agents page polls. A fai
 
 ### Remote control channel
 
-A relay also carries remote control between a device and the browsers that control it, on `/_remote` at the relay's own address ([ADR 0512](adr/0512-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md), proposed: the relay's side and the device's are built, and the controller page is not yet).
+A relay also carries remote control between a device and the browsers that control it, on `/_remote` at the relay's own address ([ADR 0512](adr/0512-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md), proposed: the relay's side, the device's and the controller page are built).
 A device holds one WebSocket to `/_remote` and announces a hash of each controller's key, or of the pairing secret its QR carries ([ADR 0511](adr/0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 The relay answers with the id it derives from each hash, and a controller opens `/_remote/<id>`.
 The relay joins the two and passes every frame on unchanged, sealed end to end, reading none of it; the messages are described in [`relay_remote.go`](../cmd/relay_remote.go).
@@ -404,7 +404,7 @@ The relay joins the two and passes every frame on unchanged, sealed end to end, 
 
 Inside a join, the device's remote host ([`remote_host.py`](../imprint/remote_host.py)) and the browser speak this protocol ([`remote_crypto.py`](../imprint/remote_crypto.py)):
 
-- **Pairing QR.** `https://<viewer>/remote#v=1&r=<relay>&d=<device key hash>&t=<token>`: the relay, the hash of the device's P-256 key and a 32-byte token, in the fragment.
+- **Pairing QR.** `https://remote.<viewer>/remote#v=1&r=<relay>&d=<device key hash>&t=<token>`: the controller page ([ADR 0517](adr/0517-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)), then the relay, the hash of the device's P-256 key and a 32-byte token, in the fragment.
   The device announces the token's hash (SHA-256 of `imprint-remote-pair-v1\0` and the token) until a browser proves it holds the token, for 10 minutes at most.
 - **Hellos.** The device sends the first frame in clear, `{"remote":1,"key","nonce"}`, and the browser answers with its own; a browser checks that the device's key matches `d`, and a returning controller must speak with the key its id names.
   A hello alone does not take the pairing. The device answers with a welcome sealed under the token, and the pairing becomes `arrived` only when the browser's next frame opens. A browser without the token cannot open that welcome or seal a frame the device opens, so the QR still works.
@@ -413,7 +413,17 @@ Inside a join, the device's remote host ([`remote_host.py`](../imprint/remote_ho
   While pairing, the token joins the secret, so a relay that saw the announcement but not the QR derives other keys and another code, and its frames do not open.
 - **Requests.** Every later frame is sealed: `{id, op, body}` from the browser, `{id, ok, body}` or `{id, ok:false, error}` from the device, and pushes: `live` while the browser watches, `paired` when the person confirms, `ended` with a reason before the device closes the join.
   The device answers `whoami`, `passkey` (once, on the join whose code the person confirmed, within 10 minutes of pairing), `watch`, `live`, `trail`, `message`, `answer` and `stop`, never `claim`, and checks the controller again before each.
-  `passkey` carries the registration's `client_data` and `attestation_object`. The device takes the credential and the public key from the authenticator data, and keeps them only when the ceremony was for this controller's page and relying party, with the user present and verified.
+  `passkey` carries the registration's `client_data` and `attestation_object`. The device takes the credential and the public key from the authenticator data, and keeps them only when the client data names this controller's challenge and page, the authenticator data names the page's relying party, and its flags say the user was present and verified (UP and UV).
+  Passkeys send `none` attestation, so the device cannot tell a real ceremony from one a script wrote: it trusts the confirmed page for that one registration.
+
+The controller page ([`viewer/remote/`](../viewer/remote/)) is that browser.
+The independent viewer's gateway serves it at `https://remote.<viewer>/remote` from its pinned release, and its Content-Security-Policy lets it connect only to `wss://<relay>/_remote/` of the relays its address names ([ADR 0517](adr/0517-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)).
+It reads the QR's fragment, keeps one non-extractable P-256 key per device in IndexedDB, shows the code, registers the passkey on the confirmed join, and drops the token from the address bar.
+It lists the switched-on sessions by device and project, as Needs you, Working or Idle, and for one session shows its conversation, a message box, its prompts and questions, and Stop for a Dispatched run.
+Allow and Allow always ask for the passkey each time.
+A control the session's client cannot take is disabled with the reason Live gives, per client: Codex's Allow always, Cursor's Allow, Grok's and OpenCode's answers, and Stop for anything but a Dispatched run.
+It accepts only a `wss://` relay with a public DNS name, since a page on HTTPS can reach no other.
+[Public link viewer](public-link-viewer.md#the-controller-page) tells how to build and test it.
 
 ### The share code
 

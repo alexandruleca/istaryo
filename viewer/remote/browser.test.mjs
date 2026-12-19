@@ -1,0 +1,449 @@
+// The controller page end to end (ADR 0511): the relay built from this
+// checkout, the device's remote host (viewer/remote/testdata/device.py) and
+// the page from the viewer release, in Chromium at phone size with a
+// virtual WebAuthn authenticator. Run from the repository root after
+// `python3 scripts/viewer-dist.py --release <name>` and `go build -o build/ .`:
+//
+//   node --test viewer/remote/browser.test.mjs
+//
+// RELAY names another relay binary, PYTHON the Python with Istaryo's
+// dependencies, PLAYWRIGHT_PATH playwright-core, CHROMIUM a browser binary.
+// REMOTE_SCREENSHOTS names a folder to keep the look test's screenshots in.
+// The only TLS trust exception is the throwaway proxy's exact public key.
+import assert from 'node:assert/strict';
+import {after, before, test} from 'node:test';
+import {createHash, X509Certificate} from 'node:crypto';
+import {execFileSync, spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {createServer} from 'node:https';
+import {connect, createServer as createTcpServer} from 'node:net';
+import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join, resolve} from 'node:path';
+import {createInterface} from 'node:readline';
+import {pathToFileURL} from 'node:url';
+
+const ROOT = resolve(import.meta.dirname, '../..');
+const SCALE = Number(process.env.IMPRINT_TEST_TIME_SCALE) || (process.env.CI ? 3 : 1);
+const VIEWER = 'viewer.example.com';
+const RELAY_NAME = 'sync.relay.example.com';
+const NAME = 'Alex phone';
+const LABEL = `${NAME} (remote control)`;
+const QUESTION = 'Which relay should the test use?';
+const {chromium} = createRequire(import.meta.url)(
+  resolve(ROOT, process.env.PLAYWRIGHT_PATH || 'imprint/ui/node_modules/playwright-core'));
+
+const children = [];
+const reached = [];   // what reached the TLS proxy for the relay: only /_remote/ joins
+let dir, server, browser, context, page, cdp, authenticator, device, port, origin, relay, gateway;
+
+// ── Helpers ───────────────────────────────────────────────────────
+
+function freePort() {
+  return new Promise((done, fail) => {
+    const probe = createTcpServer().once('error', fail).listen(0, '127.0.0.1', () => {
+      const {port: found} = probe.address();
+      probe.close(() => done(found));
+    });
+  });
+}
+
+async function until(check, what, timeout = 20000) {
+  const end = Date.now() + timeout * SCALE;
+  for (;;) {
+    const found = await check();
+    if (found) return found;
+    if (Date.now() > end) throw Error(`${what} did not happen in time`);
+    await new Promise(done => setTimeout(done, 100));
+  }
+}
+
+/** The device side, one JSON line per command and per answer. */
+class Device {
+  constructor(proc) {
+    this.proc = proc;
+    this.lines = createInterface({input: proc.stdout})[Symbol.asyncIterator]();
+    this.queue = Promise.resolve();
+  }
+
+  async ready() {
+    const {value, done} = await this.lines.next();
+    if (done) throw Error('the device harness ended before it was ready');
+    return JSON.parse(value);
+  }
+
+  call(op, fields = {}) {
+    const answer = this.queue.then(async () => {
+      this.proc.stdin.write(JSON.stringify({op, ...fields}) + '\n');
+      const {value, done} = await this.lines.next();
+      if (done) throw Error(`the device harness ended during ${op}`);
+      const reply = JSON.parse(value);
+      if (!reply.ok) throw Error(`device ${op}: ${reply.error}`);
+      return reply.body;
+    });
+    this.queue = answer.catch(() => {});
+    return answer;
+  }
+}
+
+/** The release in dist/viewer must carry the page as it is in this checkout. */
+function checkRelease(found) {
+  const files = found.releases[found.current].files;
+  for (const name of ['remote.mjs', 'remote-channel.mjs', 'remote-limits.mjs', 'remote-conversation.mjs',
+    'remote-store.mjs', 'remote.css', 'remote-sw.js', 'remote.webmanifest']) {
+    const here = createHash('sha256').update(readFileSync(join(ROOT, 'viewer/remote', name))).digest('hex');
+    assert.equal(files[name]?.sha256, here,
+      `dist/viewer is older than viewer/remote/${name}: run python3 scripts/viewer-dist.py --release <name> first`);
+  }
+  assert.ok(readFileSync(join(ROOT, 'dist/viewer/gateway.mjs'), 'utf8').endsWith(
+    readFileSync(join(ROOT, 'viewer/gateway.mjs'), 'utf8')), 'dist/viewer/gateway.mjs is older than viewer/gateway.mjs');
+}
+
+const session = text => page.locator('[data-testid=session]', {hasText: text});
+const toastSays = text => page.locator('#toast:not([hidden])', {hasText: text}).waitFor({timeout: 15000 * SCALE});
+const reasons = async () => (await page.locator('[data-testid=reason]').allTextContents()).map(s => s.trim());
+
+async function openCard(text) {
+  if (await page.locator('.session-view').count()) await back();
+  await session(text).click();
+  await page.locator('.session-view').waitFor();
+}
+
+async function back() {
+  await page.getByRole('button', {name: 'Back to sessions'}).click();
+  await page.locator('[data-testid=session]').first().waitFor();
+}
+
+async function credentials() {
+  return (await cdp.send('WebAuthn.getCredentials', {authenticatorId: authenticator})).credentials;
+}
+
+// ── Setup ─────────────────────────────────────────────────────────
+
+before(async () => {
+  assert.ok(existsSync(join(ROOT, 'dist/viewer/gateway.mjs')),
+    'Build the viewer release first: python3 scripts/viewer-dist.py --release <name>');
+  gateway = await import(pathToFileURL(join(ROOT, 'dist/viewer/gateway.mjs')));
+  checkRelease(gateway);
+  dir = mkdtempSync(join(tmpdir(), 'remote-page-'));
+  port = Number(process.env.LOCAL_HTTPS_PORT) || await freePort();
+  const relayPort = await freePort();
+  const suffix = `${VIEWER}:${port}`;
+  origin = `https://remote.${suffix}`;
+  relay = `wss://${RELAY_NAME}:${port}`;
+
+  const binary = process.env.RELAY || join(ROOT, 'build/imprint');
+  assert.ok(existsSync(binary), `No relay at ${binary}: run go build -o build/ . or set RELAY`);
+  const relayProc = spawn(binary, ['relay', '--port', String(relayPort)], {stdio: ['ignore', 'ignore', 'inherit']});
+  children.push(relayProc);
+  await until(() => fetch(`http://127.0.0.1:${relayPort}/health`).then(r => r.ok, () => false), 'the relay starting');
+
+  const proc = spawn(process.env.PYTHON || 'python3',
+    ['-P', join(ROOT, 'viewer/remote/testdata/device.py'), String(relayPort), relay, suffix],
+    {cwd: ROOT, stdio: ['pipe', 'pipe', 'inherit']});
+  children.push(proc);
+  device = new Device(proc);
+  await device.ready();
+
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-keyout', join(dir, 'key'), '-out', join(dir, 'cert'),
+    '-nodes', '-days', '1', '-subj', `/CN=remote.${VIEWER}`], {stdio: 'ignore'});
+  const cert = readFileSync(join(dir, 'cert'));
+  const pin = createHash('sha256').update(new X509Certificate(cert).publicKey.export({format: 'der', type: 'spki'}))
+    .digest('base64');
+  const env = {VIEWER_HOST: suffix, BUCKET_ORIGIN: 'https://test.nbg1.your-objectstorage.com'};
+  server = createServer({cert, key: readFileSync(join(dir, 'key'))}, async (req, res) => {
+    if (req.headers.host !== `remote.${suffix}`) {
+      reached.push(`${req.headers.host}${req.url}`);
+      res.writeHead(404).end();
+      return;
+    }
+    const result = await gateway.serve(new Request(`https://${req.headers.host}${req.url}`), env, async request => {
+      const file = new URL(request.url).pathname;
+      const [, , release, name] = file.split('/');
+      return new Response(readFileSync(join(ROOT, 'dist/viewer', file)),
+        {headers: {'Content-Type': gateway.releases[release].files[name].mime}});
+    });
+    res.writeHead(result.status, Object.fromEntries(result.headers));
+    res.end(Buffer.from(await result.arrayBuffer()));
+  });
+  server.on('upgrade', (req, socket, head) => {
+    reached.push(`${req.headers.host}${req.url}`);
+    if (req.headers.host !== `${RELAY_NAME}:${port}`) {
+      socket.destroy();
+      return;
+    }
+    const upstream = connect(relayPort, '127.0.0.1', () => {
+      upstream.write(`GET ${req.url} HTTP/1.1\r\n` +
+        Object.entries(req.headers).map(([key, value]) => `${key}: ${value}`).join('\r\n') + '\r\n\r\n');
+      upstream.write(head);
+      upstream.pipe(socket);
+      socket.pipe(upstream);
+    });
+    socket.on('error', () => upstream.destroy());
+    upstream.on('error', () => socket.destroy());
+  });
+  server.listen(port, '127.0.0.1');
+  await once(server, 'listening');
+
+  browser = await chromium.launch({executablePath: process.env.CHROMIUM,
+    args: ['--no-proxy-server', `--ignore-certificate-errors-spki-list=${pin}`,
+      `--host-resolver-rules=MAP remote.${VIEWER} 127.0.0.1, MAP ${RELAY_NAME} 127.0.0.1`]});
+  context = await browser.newContext({viewport: {width: 390, height: 844}, deviceScaleFactor: 3, isMobile: true,
+    hasTouch: true, colorScheme: 'light'});
+  page = await context.newPage();
+  page.errors = [];
+  page.on('pageerror', error => page.errors.push(error.message));
+  cdp = await context.newCDPSession(page);
+  await cdp.send('WebAuthn.enable', {enableUI: false});
+  ({authenticatorId: authenticator} = await cdp.send('WebAuthn.addVirtualAuthenticator', {options: {
+    protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true,
+    automaticPresenceSimulation: true}}));
+});
+
+after(async () => {
+  await browser?.close();
+  if (device) {
+    device.proc.stdin.end(JSON.stringify({op: 'quit'}) + '\n');
+    let timer;
+    await Promise.race([once(device.proc, 'exit'), new Promise(done => { timer = setTimeout(done, 15000); })]);
+    clearTimeout(timer);
+  }
+  server?.close();
+  server?.closeAllConnections();
+  for (const child of children) if (child.exitCode === null) child.kill();
+  if (dir) rmSync(dir, {recursive: true, force: true});
+});
+
+// ── The tests, in order: each goes on from the one before ─────────
+
+test('it pairs over the relay, keeps non-extractable keys, registers a passkey and installs', async () => {
+  const paired = await device.call('pair');
+  assert.ok(paired.url.startsWith(`${origin}/remote#v=1&`), paired.url);
+  const documents = [];
+  page.on('response', response => {
+    if (response.request().resourceType() === 'document') documents.push(response);
+  });
+  await page.goto(paired.url);
+  await page.locator('[data-testid=pairing][data-stage=code]').waitFor({timeout: 20000 * SCALE});
+
+  // The page asked for itself with its relay, and the token left the address bar.
+  const wanted = `${origin}/remote?r=${encodeURIComponent(relay)}`;
+  assert.equal(page.url(), wanted);
+  const shown = documents.find(response => response.url() === wanted);
+  const policy = shown.headers()['content-security-policy'];
+  assert.match(policy, new RegExp(`connect-src ${relay.replace(/[.]/g, '\\.')}/_remote/;`));
+  assert.ok(!/connect-src[^;]*('self'|\*|https:)/.test(policy), policy);
+
+  const code = (await page.getByTestId('pairing-code').textContent()).trim();
+  assert.match(code, /^[0-9A-HJKMNP-TV-Z]{6}$/);
+  const pairing = await device.call('pairing', {id: paired.pairing});
+  assert.equal(pairing.state, 'arrived');
+  assert.equal(pairing.code, code, 'the device and the page show the same code');
+  await device.call('confirm', {id: paired.pairing, code, name: NAME});
+
+  await page.locator('[data-testid=pairing][data-stage=passkey]').waitFor();
+  await page.getByTestId('passkey').click();
+  await toastSays('Passkey ready');
+  const [controller] = (await device.call('state')).controllers;
+  assert.equal(controller.name, NAME);
+  assert.equal(controller.passkey, true);
+  const [credential] = await credentials();
+  assert.equal(credential.rpId, `remote.${VIEWER}`);
+
+  // Its keys live in IndexedDB and cannot be read out, not even by the page.
+  const keys = await page.evaluate(async () => {
+    const db = await new Promise((done, fail) => {
+      const opening = indexedDB.open('istaryo-remote');
+      opening.onsuccess = () => done(opening.result);
+      opening.onerror = () => fail(opening.error);
+    });
+    const records = await new Promise((done, fail) => {
+      const reading = db.transaction('controllers').objectStore('controllers').getAll();
+      reading.onsuccess = () => done(reading.result);
+      reading.onerror = () => fail(reading.error);
+    });
+    const {privateKey} = records[0].keys;
+    const exported = await Promise.all(['pkcs8', 'jwk'].map(format =>
+      crypto.subtle.exportKey(format, privateKey).then(() => 'exported', error => error.name)));
+    return {count: records.length, extractable: privateKey.extractable, algorithm: privateKey.algorithm,
+      usages: privateKey.usages, exported};
+  });
+  assert.deepEqual(keys, {count: 1, extractable: false, algorithm: {name: 'ECDH', namedCurve: 'P-256'},
+    usages: ['deriveBits'], exported: ['InvalidAccessError', 'InvalidAccessError']});
+
+  // It installs: a manifest, icons and a service worker Chromium accepts.
+  const worker = await page.evaluate(() => navigator.serviceWorker.ready.then(ready => ready.active?.scriptURL));
+  assert.equal(worker, `${origin}/remote-sw.js`);
+  const manifest = await cdp.send('Page.getAppManifest');
+  assert.deepEqual(manifest.errors, []);
+  assert.equal(manifest.url, `${origin}/.imprint/viewer/${gateway.current}/remote.webmanifest`);
+  assert.deepEqual((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors, []);
+
+  // The policy holds: nothing but the relay's /_remote/ is reachable from the page.
+  const blocked = await page.evaluate(async ({relayName, port: at}) => {
+    const seen = [];
+    document.addEventListener('securitypolicyviolation', event => seen.push(event.effectiveDirective));
+    await fetch(`https://${relayName}:${at}/health`).catch(() => {});
+    await fetch('https://example.org/').catch(() => {});
+    try {
+      new WebSocket(`wss://${relayName}:${at}/_share`).close();
+    } catch {
+      seen.push('connect-src (thrown)');
+    }
+    await new Promise(done => setTimeout(done, 300));
+    return seen;
+  }, {relayName: RELAY_NAME, port});
+  assert.equal(blocked.length, 3, JSON.stringify(blocked));
+  assert.ok(blocked.every(directive => directive.startsWith('connect-src')), JSON.stringify(blocked));
+
+  // Opened again, it comes back as the controller by its own key.
+  await page.reload();
+  await page.locator('[data-device][data-status=online]').waitFor({timeout: 20000 * SCALE});
+  assert.ok(await page.evaluate(() => !!navigator.serviceWorker.controller));
+  assert.ok(reached.every(path => path.startsWith(`${RELAY_NAME}:${port}/_remote/`)), JSON.stringify(reached));
+});
+
+test('at 390 px it lists sessions, follows one, writes, answers, asks the passkey for Allow and stops', async () => {
+  await until(async () => await page.locator('[data-testid=session]').count() === 7, 'the switched-on sessions');
+  assert.deepEqual(await page.locator('[data-project]').evaluateAll(sections => sections.map(s => s.dataset.project)),
+    ['api', 'imprint-memory-layer', 'web']);
+  for (const hidden of ['off-1', 'private-1']) assert.equal(await page.locator(`[data-agent=${hidden}]`).count(), 0);
+  assert.equal(await session('grimforge').getAttribute('data-state'), 'working');
+  assert.equal(await page.locator('[data-agent=grok-1]').getAttribute('data-state'), 'needs');
+  assert.equal(await page.locator('[data-agent=opencode-1]').getAttribute('data-state'), 'idle');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scrolling');
+
+  await openCard('grimforge');
+  const log = page.locator('#log');
+  await log.getByText('The relay tests pass. Running the rest next.').waitFor({timeout: 15000 * SCALE});
+  await device.call('say', {text: 'A reply written while the page watches.'});
+  await log.getByText('A reply written while the page watches.').waitFor({timeout: 15000 * SCALE});
+
+  await page.locator('#message').fill('Check the fixture');
+  await page.getByTestId('send').click();
+  await toastSays('Sent.');
+  await log.locator('[data-kind=message]', {hasText: 'Check the fixture'}).waitFor();
+  assert.deepEqual((await device.call('state')).messages, [`From ${LABEL}: Check the fixture`]);
+
+  // A permission prompt through the real hook: Allow takes the passkey, and the device checks its signature.
+  const signed = (await credentials())[0].signCount;
+  const {prompt: permission} = await device.call('prompt', {kind: 'permission'});
+  const asked = page.locator(`[data-testid=prompt][data-prompt="${permission}"]`);
+  await asked.waitFor({timeout: 15000 * SCALE});
+  assert.match(await asked.textContent(), /go test \.\/cmd\/\.\.\. -run Relay/);
+  await asked.getByTestId('answer-allow').click();
+  await toastSays('Allowed.');
+  const allowed = await device.call('hook', {prompt: permission});
+  assert.ok(allowed.done);
+  assert.equal(allowed.output.hookSpecificOutput.decision.behavior, 'allow');
+  assert.ok((await credentials())[0].signCount > signed, 'the passkey signed the Allow');
+
+  const {prompt: question} = await device.call('prompt', {kind: 'question'});
+  const choosing = page.locator(`[data-testid=prompt][data-prompt="${question}"]`);
+  await choosing.waitFor({timeout: 15000 * SCALE});
+  await choosing.getByRole('button', {name: 'Staging'}).click();
+  await choosing.getByTestId('answer').click();
+  await toastSays('Answered.');
+  const answered = await device.call('hook', {prompt: question});
+  assert.deepEqual(answered.output.hookSpecificOutput.decision.updatedInput.answers, {[QUESTION]: 'Staging'});
+  assert.deepEqual((await device.call('state')).remote_answers, [`Answered from ${LABEL}`, `Answered from ${LABEL}`]);
+
+  // Stop, for the Dispatched run behind this session, after a confirmation.
+  await page.getByTestId('stop').click();
+  await page.getByTestId('stop-confirm').click();
+  await toastSays('Stopping grimforge.');
+  const stopped = await until(async () => {
+    const state = await device.call('state');
+    return !state.run_running && state;
+  }, 'the Dispatched run stopping');
+  assert.equal(stopped.stop_reason, `was stopped by the person from ${LABEL}`);
+});
+
+test('controls a client cannot take are off and say why, per client', async () => {
+  if (await page.locator('.session-view').count()) await back();
+  const hostname = await page.locator('[data-device]').getAttribute('data-device');
+  const cases = [
+    {card: '[data-agent=codex-1]', on: ['answer-allow', 'answer-deny', 'send'], off: ['answer-allow_always', 'stop'],
+      reasons: ["Allow always stays in Codex's terminal: Codex takes only Allow or Deny from here (ADR 0516).",
+        'Codex in a terminal cannot stop a turn from elsewhere: stop it in its terminal.'],
+      note: 'Codex reads it after its next tool call; an idle Codex does not wake for it.'},
+    {card: '[data-agent=cursor-1]', on: ['answer-deny', 'answer-terminal', 'send'], off: ['answer-allow', 'stop'],
+      reasons: ['Cursor takes Allow only in its terminal: Deny is the one answer from here (ADR 0277).',
+        'Cursor in a terminal cannot stop a turn from elsewhere: stop it in its terminal.'],
+      note: 'Cursor reads it after its next tool call; an idle Cursor does not wake for it.'},
+    {card: '[data-agent=grok-1]', on: ['send'], off: ['answer', 'stop'],
+      reasons: ['Grok in a terminal asks in its terminal and sends nothing here to answer: answer it there.',
+        'Grok in a terminal cannot stop a turn from elsewhere: stop it in its terminal.'],
+      note: 'Grok reads it after its next call to Istaryo; an idle Grok does not wake for it.'},
+    {card: '[data-agent=opencode-1]', on: ['send'], off: ['stop'],
+      reasons: ['OpenCode in a terminal cannot stop a turn from elsewhere: stop it in its terminal.'],
+      note: 'OpenCode reads it after its next call to Istaryo; an idle OpenCode does not wake for it.'},
+    {card: '[data-agent=claude-2]', on: ['send'], off: ['stop'],
+      reasons: ['Claude Code in a terminal has no documented way to stop a turn from elsewhere: stop it in its terminal.'],
+      note: 'Claude Code gets it in its inbox as a message from another session, and an idle session wakes for it.'},
+    {card: '[data-agent=hosted-1]', on: ['send'], off: ['stop'],
+      reasons: [`A controller stops only a Dispatched run for now: stop this turn on ${hostname}.`],
+      note: 'It gets the message after its current turn.'},
+  ];
+  for (const expected of cases) {
+    if (await page.locator('.session-view').count()) await back();
+    await page.locator(expected.card).click();
+    await page.locator('.session-view').waitFor();
+    if (await page.locator('#message').isEnabled()) await page.locator('#message').fill('x');
+    for (const id of expected.on) {
+      assert.ok(await page.getByTestId(id).first().isEnabled(), `${expected.card} ${id} should be on`);
+    }
+    for (const id of expected.off) {
+      const button = page.getByTestId(id).first();
+      assert.ok(await button.isDisabled(), `${expected.card} ${id} should be off`);
+      const reason = await button.getAttribute('title');
+      assert.ok(expected.reasons.includes(reason), `${expected.card} ${id}: ${reason}`);
+      // The reason is beside the control too, for touch screens and screen readers.
+      const describedBy = await button.getAttribute('aria-describedby');
+      assert.equal((await page.locator(`#${describedBy}`).textContent()).trim(), reason);
+    }
+    assert.deepEqual((await reasons()).sort(), [...expected.reasons].sort(), expected.card);
+    assert.equal((await page.getByTestId('message-note').textContent()).trim(), expected.note);
+    if (process.env.REMOTE_SCREENSHOTS) {
+      mkdirSync(process.env.REMOTE_SCREENSHOTS, {recursive: true});
+      await page.screenshot({path: join(process.env.REMOTE_SCREENSHOTS,
+        `limits-${expected.card.replace(/\W+/g, '-').replace(/^-|-$/g, '')}.png`), fullPage: true});
+    }
+    await page.locator('#message').fill('');
+  }
+  await back();
+});
+
+test('it looks right from 360 to 430 px, light and dark', async () => {
+  const keep = process.env.REMOTE_SCREENSHOTS;
+  if (keep) mkdirSync(keep, {recursive: true});
+  const backgrounds = new Set();
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMedia({colorScheme: scheme});
+    for (const width of [360, 430]) {
+      await page.setViewportSize({width, height: 800});
+      for (const view of ['sessions', 'session']) {
+        if (view === 'session') await openCard('grimforge');
+        else if (await page.locator('.session-view').count()) await back();
+        const fits = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+        assert.ok(fits[0] <= fits[1], `${scheme} ${width} ${view}: ${fits[0]} px wide in ${fits[1]}`);
+        backgrounds.add(await page.evaluate(() => getComputedStyle(document.body).backgroundColor));
+        await page.evaluate(() => scrollTo(0, 0));
+        if (keep) await page.screenshot({path: join(keep, `${view}-${width}-${scheme}.png`), fullPage: true});
+      }
+      await back();
+    }
+  }
+  assert.equal(backgrounds.size, 2, 'light and dark differ');
+  await page.emulateMedia({colorScheme: 'light'});
+  await page.setViewportSize({width: 390, height: 844});
+});
+
+test('revoked on the device, the page says so and offers to forget it', async () => {
+  const [controller] = (await device.call('state')).controllers;
+  await device.call('revoke', {controller: controller.id});
+  await page.locator('[data-device][data-status=revoked]').waitFor({timeout: 15000 * SCALE});
+  assert.match(await page.locator('[data-device] [role=alert]').textContent(), /revoked or expired/);
+  assert.deepEqual(page.errors, []);
+});

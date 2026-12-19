@@ -163,12 +163,11 @@ def default_relay() -> str:
 
 
 def viewer_origin() -> str:
-    """Where the controller page lives: the independent viewer's origin
-    (ADR 0506), never the relay (ADR 0511)."""
+    """Where the controller page lives: an origin of its own on the
+    independent viewer's suffix (ADR 0506), ``remote.<suffix>``, never the
+    relay (ADRs 0511, 0517). Its key and passkey are bound to it."""
     from .public_link import authority
-    host = authority(config.viewer_host())
-    local = host.split(':')[0] in ('localhost', '127.0.0.1') or host.split(':')[0].endswith('.localhost')
-    return f"{'http' if local else 'https'}://{host}"
+    return f'https://remote.{authority(config.viewer_host())}'
 
 
 def pairing_url(origin: str, relay: str, device: str, token: bytes) -> str:

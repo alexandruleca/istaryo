@@ -119,6 +119,26 @@ All browser scripts and styles use the reserved `/.imprint/viewer/<release>/` pa
 The pinned service worker is revalidated and has root scope on the page origin only.
 An Artifact still has its documented script, CDN and local file capabilities.
 
+### The controller page
+
+The same release carries the remote-control controller page ([sync](sync.md#remote-control-channel), [ADR 0517](adr/0517-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)).
+The gateway serves it on `remote.<suffix>` only: `/remote`, its service worker `/remote-sw.js`, and its files under `/.imprint/viewer/<release>/`.
+Its Content-Security-Policy connects only to `wss://<relay>/_remote/` for each relay in its `?r=` query, at most four, and the page asks for that address itself.
+A wildcard certificate and route for the suffix cover it.
+
+Test it from the repository root after building the release and the relay:
+
+```bash
+python3 scripts/viewer-dist.py --release v2-$(git rev-parse --short HEAD)
+go build -o build/ .
+node --test viewer/gateway.test.mjs viewer/remote/channel.test.mjs viewer/remote/limits.test.mjs
+node --test viewer/remote/browser.test.mjs
+```
+
+`channel.test.mjs` checks the page's WebCrypto against vectors from [`remote_crypto.py`](../imprint/remote_crypto.py).
+`browser.test.mjs` runs the relay, the device's remote host ([`device.py`](../viewer/remote/testdata/device.py)) and the page behind a loopback TLS proxy, in Chromium at phone size with a virtual WebAuthn authenticator.
+Both need the Python environment, named by `PYTHON`; `RELAY`, `CHROMIUM` and `PLAYWRIGHT_PATH` name other binaries, and `REMOTE_SCREENSHOTS` a folder for the look test's screenshots.
+
 ## Release operations
 
 Create a dedicated bucket, preferably in a separate Hetzner project.
@@ -158,6 +178,7 @@ Keep the staging routes more specific than the wildcard.
 Upload only manifest objects under an unused release prefix and verify anonymous reads at the regional bucket endpoint.
 Use a proxied wildcard with first-level TLS, HTTPS enforcement and fail-closed routing.
 Exclude the apex, sync and every other named service with more specific routes before binding `*.quentistaryo.com/*`.
+Do not exclude `remote`: the controller page lives there.
 Keep the reverse proxy restricted to legacy labels.
 Disable analytics, Rocket Loader and script rewriting on viewer names.
 Do not log request URLs or headers.

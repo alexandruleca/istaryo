@@ -1,0 +1,85 @@
+---
+title: ADR 0517 — The controller page is served on the viewer's remote host and reaches only its relays
+description: The controller page lives at https://remote.<viewer suffix>/remote, served by the independent viewer's gateway from the same pinned release as Public link viewers, and its Content-Security-Policy lets it connect only to the /_remote path of the relays its public address names.
+---
+
+- Status: Proposed
+- Date: 2026-12-19
+- Related: [ADR 0511](0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) (the controller and its pairing; it left the page's name open), [ADR 0506](0506-public-links-open-in-an-independent-viewer.md) (the independent viewer, its pinned releases and its gateway), [ADR 0512](0512-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md) (the relay's `/_remote`), [public link viewer](../public-link-viewer.md), [threat model](../threat-model.md#remote-control); Task T-ykma5 of Feature T-cm4yh (remote control)
+
+## Context
+
+[ADR 0511](0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) puts the controller page on the independent viewer's domain and never on the relay, and leaves its name open.
+A non-extractable key in IndexedDB and a passkey both belong to one origin, so the page needs one name that does not change.
+
+The names the viewer's domain already has:
+
+- The apex, `quentistaryo.com`, is the relay: Sync, Public link transport and `/_remote` ([ADR 0512](0512-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)).
+  The viewer's Worker routes exclude it ([public link viewer](../public-link-viewer.md#first-deployment-and-routes)).
+  Remote control 06 (Task T-d286x) had built pairing URLs on `https://<viewer suffix>`, which is that apex.
+- Each Public link has hosts of its own, `v-<id>-<tag>.<suffix>` for its viewer and `…-p.<suffix>` for the Artifact page, whose scripts are the Artifact's ([ADR 0506](0506-public-links-open-in-an-independent-viewer.md)).
+- Everything else under `*.quentistaryo.com` reaches the viewer's gateway, which refuses names it does not know.
+
+The gateway serves only files of a release it built itself, each checked against the release's manifest by length, type and SHA-256, and sets each response's Content-Security-Policy.
+A v2 viewer already learns its relay from its public query (`?r=`), and its policy names that relay alone.
+
+A page served over HTTPS opens only `wss://` connections, and Chromium asks the person before a public page reaches a private address.
+The controller page has to reach the relay a device uses, which may be the person's own: [ADR 0512](0512-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md) lets any relay offer `/_remote`.
+
+## Decision
+
+The controller page is served at `https://remote.<viewer suffix>` (`https://remote.quentistaryo.com` in production), by the viewer's gateway, from the same release as Public link viewers.
+
+1. **Its address.** A pairing QR opens `https://remote.<suffix>/remote#v=1&r=…&d=…&t=…` (`remote_controllers.viewer_origin()`).
+   The passkey's relying party is that host.
+2. **What that host serves.** `/remote` is the page and `/remote-sw.js` its service worker, from the current release, revalidated on each load.
+   Its scripts, styles, manifest and icons come from `/.imprint/viewer/<release>/`, immutable, and only files the manifest gives the `remote` role.
+   Anything else on that host is a 404, and none of its files is served on a Public link's hosts.
+3. **What it may reach.** The page's policy is `default-src 'none'` with scripts, styles, images and the manifest from its release's path only, its worker at `/remote-sw.js` only, no frames, forms or base URL, and `frame-ancestors 'none'`.
+   Its `connect-src` names `wss://<relay>/_remote/` for each `r=` in the page's public query and nothing else, or `'none'` without one.
+   Each `r=` must be a `wss://` relay with a public DNS name, in its canonical spelling, sorted, once, and at most four; the gateway refuses any other query.
+4. **How the page gets that address.** The page asks for itself again with the relays of the QR it was opened with and of the devices it holds keys for, then drops the fragment from the address bar.
+   It refuses a QR whose relay a browser could not reach from it: `ws://`, an IP address or a local name.
+5. **What it runs.** Plain ES modules with no build step, written for this page, with Live's tokens, wording and per-client logic ported from `imprint/ui`.
+   Its service worker caches nothing: it only shows an offline notice when a navigation fails.
+
+## Rejected alternatives
+
+- **The apex, `quentistaryo.com/remote`.** The apex is the relay, and [ADR 0511](0511-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) keeps the page away from the relay: a relay that serves it could replace its script.
+- **A Public link's host.** Those names change with every link, so neither the key nor the passkey would be found again.
+  The Artifact page's host runs the Artifact's own scripts.
+- **`connect-src wss:`, or the relay's whole origin.** Any script that got into the page could then send what it decrypts to any server, or use other relay paths such as `/_share`.
+  The relays are no secret, since the QR carries them, so naming them in the public address keeps the gateway without state.
+- **Only the production relay in the release.** A device on its own relay could not be controlled, though [ADR 0512](0512-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md) lets every relay offer `/_remote`.
+- **Building the page from Live's React components.** The dashboard is a Next.js export that calls the dashboard's loopback API.
+  A viewer release is a list of static files that `scripts/viewer-dist.py` copies and hashes one by one, with no bundler.
+  Bundling React and Next into it would add a build toolchain and a large bundle to the code a person has to trust.
+- **A service worker that caches the page for offline use.** A cached page keeps running an old release after the gateway has moved on, and without the relay the page can do nothing.
+
+## Consequences
+
+- The viewer's wildcard route must cover `remote.<suffix>`.
+  Unlike the apex and `sync`, it is not excluded, and a self-hosted gateway behind a wildcard certificate serves it unchanged.
+- The page reaches at most four relays at once; a fifth device on another relay waits until one is forgotten.
+- A device whose relay is `ws://`, an IP address or a local name cannot be paired from the page, which says why.
+- A browser's key and passkey belong to `remote.<suffix>`: a new viewer suffix means pairing again.
+- No other site can use the passkey, Public link pages on the same domain included, since its relying party is the `remote` host itself.
+  The page uses no cookies, so a cookie that an Artifact page sets for the whole domain changes nothing for it.
+- The gateway sees the relay names in the page's address, as it sees a v2 viewer's relay; [its operations](../public-link-viewer.md#first-deployment-and-routes) keep request URLs out of logs.
+- Pairing QR codes from before this change opened the apex; the feature was not released, so none were in use.
+
+## Invalidation conditions
+
+- If a supported phone browser keeps no IndexedDB data or refuses WebAuthn on `remote.<suffix>`, then where the page lives reopens.
+- If a person needs to control devices on more than four relays at once, then the gateway's and the page's limit rise together.
+- If the viewer's domain gets a public suffix entry, making each subdomain a site of its own, then the cookie argument above no longer matters, and nothing else changes.
+- If the gateway stops building releases itself or stops checking each file, then the page's trust follows ADR 0506's, and this record reopens with it.
+
+## Validation
+
+Proposed.
+[`viewer/gateway.test.mjs`](../../viewer/gateway.test.mjs) checks the routes, the headers, the policy built from the query, the pinned asset paths and the refused queries and paths.
+[`viewer/remote/browser.test.mjs`](../../viewer/remote/browser.test.mjs) runs the page from a release built by `scripts/viewer-dist.py`, behind a loopback TLS proxy with the relay built from the checkout and the device's remote host, in Chromium 156 through playwright-core 1.64.1 on Linux (WSL, Ubuntu 26.04).
+It checks the policy header, that a fetch or WebSocket elsewhere is blocked as a `connect-src` violation, that the page reached the relay only at `/_remote/`, and that Chromium reports no installability errors.
+[`test_remote_host.py`](../../tests/test_remote_host.py) checks the pairing URL's origin.
+Not yet run: the Cloudflare Worker route on `remote.quentistaryo.com`, `viewer/workerd.cjs` with the new routes, and Safari or Chrome on a real phone.
