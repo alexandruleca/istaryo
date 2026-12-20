@@ -415,7 +415,7 @@ class Session:
         with the client's own choices, Allow always among them (ADR 0281)."""
         call = params.get('toolCall') if isinstance(params.get('toolCall'), dict) else {}
         options = self.client.options(
-            [o for o in params.get('options') or [] if isinstance(o, dict) and isinstance(o.get('optionId'), str)])
+            [o for o in params.get('options') or [] if isinstance(o, dict) and isinstance(o.get('optionId'), str)], call)
         record = permission_prompts.hosted_permission(self._where(), call, options, ends=self.client.always_ends)
         self._hold({'record': record, 'request': request_id, 'call': call.get('toolCallId'),
                     'title': str(call.get('title') or 'A tool call'), 'options': options, 'unanswered': clients.CANCELLED})
