@@ -234,6 +234,27 @@ class ReleaseBuildTests(unittest.TestCase):
             self.assertIn(f'-keep class com.istaryo.satellite.{name} {{ public *; }}', rules)
 
 
+class RotationTests(unittest.TestCase):
+    def test_turning_the_screen_keeps_the_unlocked_app_instead_of_locking_it(self):
+        """Without configChanges a rotation recreates MainActivity: onStop
+        destroys the WebView and locks the app, so every turn of a tablet
+        asked for the fingerprint again and lost the open page (T-3dqp1)."""
+        import xml.etree.ElementTree as ET
+        android = APP.parents[2]
+        name = '{http://schemas.android.com/apk/res/android}'
+        root = ET.parse(android / 'src/main/AndroidManifest.xml').getroot()
+        main = next(a for a in root.iter('activity') if a.get(name + 'name') == '.MainActivity')
+        kept = set((main.get(name + 'configChanges') or '').split('|'))
+        self.assertLessEqual({'orientation', 'screenSize', 'screenLayout', 'smallestScreenSize',
+                              'keyboard', 'keyboardHidden', 'navigation'}, kept)
+        # Leaving the app still locks it.
+        activity = (android / 'src/main/kotlin/com/istaryo/satellite/MainActivity.kt').read_text(encoding='utf-8')
+        stop = activity[activity.index('override fun onStop()'):]
+        stop = stop[:stop.index('super.onStop()')]
+        self.assertIn('it.destroy()', stop)
+        self.assertIn('unlock.visibility = View.VISIBLE', stop)
+
+
 class WorkerTests(unittest.TestCase):
     def test_periodic_and_foreground_share_one_watcher_until_both_finish(self):
         owner = app.Sync()
