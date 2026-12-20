@@ -2,7 +2,8 @@
 // Echo's pages and meeting recordings (ADR 0131): the microphone and Echo's controls.
 const AUDIO_PAGES = ['/voice', '/companion', '/recordings'];
 // Pages with a dictation button (ADR 0462): the microphone, none of Echo's controls.
-const DICTATION_PAGES = ['/notes', '/chat'];
+// The Agents page's message boxes dictate too (T-hh9tz), and so does Ranyar's /satellite when it is opened here.
+const DICTATION_PAGES = ['/notes', '/chat', '/agents', '/satellite'];
 function onPage(value, origin, pages) {
   try {
     const url = new URL(value);
