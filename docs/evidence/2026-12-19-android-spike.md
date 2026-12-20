@@ -264,7 +264,7 @@ Method as on the emulator: `dumpsys battery unplug` and `dumpsys batterystats --
 
 **The drain is the system's estimate, not a measured fall in charge**: the tablet stayed on USB power, and its power profile gives no CPU or radio estimate, so only the screen is counted.
 Sync went over USB (`adb reverse`), so no Wi-Fi cost is attributed.
-The live link stayed online the whole hour (the laptop saw the phone every 5 s).
+The live link stayed online the whole hour.
 
 The CPU time is about three and a half times the emulator's 65 s.
 Most of it is the app process, which now keeps the live link open and serves the dashboard to its WebView, which the spike's bare worker did not do; placing it needs `simpleperf`.
