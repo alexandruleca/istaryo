@@ -27,7 +27,8 @@ from unittest.mock import AsyncMock, patch
 
 from cryptography.hazmat.primitives import serialization
 
-from imprint import config, live_link, remote_controllers, remote_crypto, remote_forward, remote_host, remote_start
+from imprint import (config, imprint_graph, live_link, remote_controllers, remote_crypto, remote_forward, remote_host,
+                     remote_start)
 from imprint.sync_crypto import FrameError
 
 import test_artifacts_share_relay as share_relay
@@ -57,6 +58,7 @@ class DataCase(unittest.TestCase):
         self.enterContext(patch.object(remote_controllers, 'viewer_origin', return_value=ORIGIN))
         agent_activity.close()
         self.addCleanup(agent_activity.close)
+        self.addCleanup(imprint_graph._close_all)  # Windows cannot delete an open database
         config.register_workspace('private')
 
     def paired(self, *, now=None, name='Alex phone', permissions=remote_controllers.DEFAULT_PERMISSIONS,

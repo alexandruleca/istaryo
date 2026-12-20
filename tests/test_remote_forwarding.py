@@ -141,6 +141,8 @@ class GrantedTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         ideas = Path(folder.name) / 'ideas'
+        from test_remote_start import on_this_runtime
+        on_this_runtime(self, ideas)
         sync_pairs.set_lets_peer_start(P1, True)
         sync_pairs.set_lets_peer_start(P2, True)
 
