@@ -99,5 +99,5 @@ Task T-r5gts gave forwarded requests their own two slots per join, and shows a l
 - The repository records no manual check of forwarding in `docs/evidence/`.
 
 **Not verified:**
-- Two real machines: the person's tablet or phone controlling a session on a linked device through a relay behind TLS is Task T-3f98w's run, which has not happened yet.
+- Two real machines. On 2026-12-20 the person's tablet started and drove a session on a linked device through a local relay behind TLS, but both devices ran on one laptop (Task T-3f98w, [the tablet run](../evidence/2026-12-20-remote-control-tablet.md)).
 - The public relay after release: Task T-7te98.

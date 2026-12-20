@@ -137,7 +137,7 @@ No test checks the page's two minutes.
 - The repository records no manual check of starting sessions in `docs/evidence/`.
 
 **Not verified:**
-- A start from the person's tablet or phone through a relay behind TLS, including an idea session on a second device: Task T-3f98w's run, which has not happened yet.
+- A start from the person's tablet through a local relay behind TLS, including an idea session on a second device reached through the first: checked on 2026-12-20 in Task T-3f98w ([the tablet run](../evidence/2026-12-20-remote-control-tablet.md)).
 - The public relay after release: Task T-7te98.
 - An idea folder made in a real WSL distribution from a Windows device.
 - That nothing a peer sends can turn the start grant on: no test sends such a message. Only `sync_pairs.set_lets_peer_start` sets it.

@@ -102,5 +102,5 @@ CI has not run these yet: its Linux job for the Node and browser tests, and its 
 Not yet run:
 - The Cloudflare Worker on `remote.quentistaryo.com`: the viewer workflow deploys only from `main`, which does not have the page yet.
 - `viewer/workerd.cjs`, which runs the packaged Worker, requests no `remote.<suffix>` address.
-- Safari or Chrome on a real phone: the key kept in IndexedDB, the passkey on `remote.<suffix>` and adding the page to the home screen (Task T-3f98w).
-- A deployed relay behind TLS with a real certificate (Task T-3f98w), and the public relay after release (Task T-7te98).
+- Safari on a real phone; Chrome on Android was checked on 2026-12-20, with the passkey on `remote.<suffix>` and the page installed as an app, in Task T-3f98w ([the tablet run](../evidence/2026-12-20-remote-control-tablet.md)).
+- A deployed relay with a public certificate, and the public relay after release (Task T-7te98).

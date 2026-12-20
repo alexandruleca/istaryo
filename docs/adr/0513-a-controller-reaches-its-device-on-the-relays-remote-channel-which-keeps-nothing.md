@@ -172,6 +172,6 @@ Each side is built:
 **Not verified:**
 - macOS and Windows.
 - A deployed relay behind Traefik or Cloudflare.
-- A real tablet or phone reaching its device through a relay behind TLS: Task T-3f98w's run, which has not happened yet.
+- A real tablet reaching its device through a local relay behind TLS: checked on 2026-12-20 in Task T-3f98w ([the tablet run](../evidence/2026-12-20-remote-control-tablet.md)).
 - The public relay after release: Task T-7te98.
 - The 1012 a drain gives a device's controllers.

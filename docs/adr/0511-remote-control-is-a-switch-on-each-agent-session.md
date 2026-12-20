@@ -126,5 +126,5 @@ Not verified:
 - Windows and macOS: the CI matrix runs only once the Feature reaches dev, and it has not run yet.
 - The skill and the tool in a real client: the repository records no run of `/istaryo-rc` in a real Claude Code, Codex, Cursor, Grok or OpenCode session.
 - `istaryo rc on`, `off` and `start` refusing a Dispatched run: no test covers it; only `pair` and `revoke` are covered (`CliRcControllersTests.test_pair_is_the_persons_at_a_terminal_with_the_dashboard_running`).
-- A real controller on the person's tablet or phone, through a relay behind TLS, seeing only switched-on sessions: Task T-3f98w, which has not run yet.
+- A real controller on the person's tablet, through a local relay behind TLS, saw only switched-on sessions: checked on 2026-12-20 in Task T-3f98w ([the tablet run](../evidence/2026-12-20-remote-control-tablet.md)).
 - The same over the public relay after release: Task T-7te98.

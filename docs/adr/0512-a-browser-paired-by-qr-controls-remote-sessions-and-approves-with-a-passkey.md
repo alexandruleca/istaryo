@@ -168,7 +168,8 @@ Branch tests ran the Python suite on the self-hosted Linux runner; the classes t
 
 CI has not run these yet: its Windows and macOS matrix, and its Linux job for the Node, browser and dashboard tests, run once the Feature reaches dev.
 
+Checked on a real tablet on 2026-12-20 in Task T-3f98w ([the tablet run](../evidence/2026-12-20-remote-control-tablet.md)): pairing by QR with the code matched on both screens, a passkey created in Chrome on Android and used to approve a permission request, and a revoke, through a local relay behind TLS.
+Chrome refuses WebAuthn on a page with a certificate error, so that run trusted a local certificate authority limited to the test host.
+
 Not yet run:
-- A real passkey on a real phone or tablet, in Safari or Chrome (Task T-3f98w).
-- Pairing and approving through a deployed relay behind TLS with a real certificate (Task T-3f98w).
-- The same over the public relay after release (Task T-7te98).
+- Safari, and a deployed relay with a public certificate: the run over the public relay after release (Task T-7te98).

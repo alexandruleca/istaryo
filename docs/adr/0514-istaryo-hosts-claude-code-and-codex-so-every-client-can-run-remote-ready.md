@@ -120,7 +120,7 @@ The person decided on 2026-12-19 (decision 5) to have both modes: terminal sessi
 - ADR 0278's "only the person starts one" keeps one door: `istaryo rc start` fills in the dashboard's form, and the person's Start there starts the session; no agent tool is added.
 - Any process that can reach the dashboard's server can put a filled-in **New session** in front of the person, as `istaryo rc start` does; it cannot start anything or choose the first message.
 - A paired device holding ADR 0252's grant can now also prompt and cancel a hosted session, not only answer and message it.
-- A Claude Code conversation begun in a terminal can continue as a hosted session once the terminal session has ended; a Codex one cannot yet.
+- A Claude Code conversation begun in a terminal can continue as a hosted session once the terminal session has ended; a Codex one cannot.
   Resuming it in the terminal while it runs hosted would split the conversation, which the dialog says.
 - Hosted Claude Code and Codex run on the person's subscription sign-in as their terminals do.
 - Hosted Claude Code has the person's whole terminal access, so a hosted session started from a phone can do what the person's terminal session can, asking first as its rules say.
@@ -180,5 +180,6 @@ Not verified:
 - That Istaryo's Codex permission hook stays out of a real hosted Codex session: the hook acts only on a rollout whose source is `cli` ([ADR 0517](0517-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)), and no test uses a rollout written through `codex-acp`.
 - Whether Codex's Allow always, an execpolicy amendment, outlives the session: the request says it lasts this session only (`always_ends` in `imprint/hosted/adapters.py`), and the spike left it unchecked.
 - `istaryo rc start` refusing a Dispatched run: no test covers it.
-- A prompt and a cancel sent to a real hosted client from the person's tablet or phone, through a relay behind TLS: Task T-3f98w, which has not run yet.
+- A prompt and a cancel sent to a real hosted Claude Code session from the person's tablet, through a local relay behind TLS: checked on 2026-12-20 in Task T-3f98w ([the tablet run](../evidence/2026-12-20-remote-control-tablet.md)).
+  That run found that choosing "allow all edits during this session" on a file write ended the session; T-v6p4n leaves the choice out.
 - The same over the public relay after release: Task T-7te98.

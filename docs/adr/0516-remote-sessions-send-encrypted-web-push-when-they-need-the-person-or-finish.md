@@ -100,6 +100,8 @@ Branch tests ran the Python suite on the self-hosted Linux runner.
 
 CI has not run these yet: its Windows and macOS matrix, and its Linux job for the browser test, run once the Feature reaches dev.
 
+Delivery through a real push service to Chrome on Android, for a request that needs the person and for a finished turn, was checked on 2026-12-20 in Task T-3f98w ([the tablet run](../evidence/2026-12-20-remote-control-tablet.md)).
+A device's Do Not Disturb can hide the notification entirely.
+
 Not yet run:
-- Delivery through a real push service, to Chrome on Android and to an iOS web app on the home screen (Task T-3f98w).
-- The same over the public relay after release (Task T-7te98).
+- An iOS web app on the home screen, and delivery over the public relay after release (Task T-7te98).

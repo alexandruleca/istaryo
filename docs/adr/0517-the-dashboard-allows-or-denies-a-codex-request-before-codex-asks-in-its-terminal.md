@@ -118,5 +118,5 @@ Not verified:
 - An MCP tool's or `apply_patch`'s request in a real run.
 - A paired device answering a Codex request: the tests answer as the dashboard, and none sends a Codex answer over the live link.
 - A Codex older than 0.179.
-- Allow or Deny on a real Codex request from the person's tablet or phone, through a relay behind TLS: Task T-3f98w, which has not run yet.
+- Allow or Deny on a real Codex request from the person's tablet or phone: not part of Task T-3f98w's run; the run over the public relay checks it (Task T-7te98).
 - The same over the public relay after release: Task T-7te98.
