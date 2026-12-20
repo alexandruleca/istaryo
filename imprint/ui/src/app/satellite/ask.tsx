@@ -82,6 +82,7 @@ function CloudKey({ cloud, changed }: { cloud: Cloud | null; changed: () => void
   </details>;
 }
 
+/** The chats Ask lists (ADR 0538): the home device's, when it keeps them, and this phone's own. */
 export function useChats() {
   const [list, setList] = useState<ChatList>();
   const reload = useCallback(() => {
@@ -99,6 +100,7 @@ export function useChats() {
 const ROW = "flex h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm hover:bg-black/[0.04] "
   + "aria-[current=page]:bg-black/[0.06] aria-[current=page]:font-medium dark:hover:bg-white/5 dark:aria-[current=page]:bg-white/10";
 
+/** The chats by day, newest first, then the phone's own: the tablet's sidebar and the phone's Ask page. */
 export function ChatHistory({ list, current, open }: {
   list?: ChatList; current: ChatRef | null; open: (chat: ChatRef) => void;
 }) {
@@ -111,20 +113,20 @@ export function ChatHistory({ list, current, open }: {
       <span className="min-w-0 flex-1 truncate">{item.title}</span>
     </button>;
   };
-  return <>
+  return <div>
     {groupByTime(list.home, r => r.updated_at * 1000, { older: "single" }).map(group =>
-      <section key={group.key} aria-label={group.label}>
+      <section key={group.key} aria-label={group.label} className="mt-2">
         <h3 className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{group.label}</h3>
         {group.items.map(item => row(item, "home"))}
       </section>)}
-    {!!list.phone.length && <section aria-label="On this phone">
+    {!!list.phone.length && <section aria-label="On this phone" className="mt-2">
       <h3 className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">On this phone</h3>
-      <p className="px-2.5 pb-1 text-xs text-muted-foreground">Answered without a laptop, kept on this phone</p>
+      <p className="px-2.5 pb-1 text-xs text-muted-foreground">Started without a laptop that keeps chats</p>
       {list.phone.map(item => row(item, "phone"))}
     </section>}
     {empty && <p className="px-2.5 text-xs text-muted-foreground">No chats yet.</p>}
     {list.note && <p className="px-2.5 text-xs text-muted-foreground">{list.note}</p>}
-  </>;
+  </div>;
 }
 
 function footnote(home: Home | undefined, chat: ChatRef | null) {

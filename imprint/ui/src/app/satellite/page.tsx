@@ -141,7 +141,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       open: () => prompt ? open({ kind: "agent", id: prompt.id }) : go("Agents") };
   }).sort((a, b) => Number(b.waiting) - Number(a.waiting));
   const sidebar = (className: string, onClose?: () => void) => <Sidebar page={page} go={go} counts={counts}
-    running={running} history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />}
+    running={running} history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} chatOpen={!!asking.chat}
     sync={sync} newSession={() => go("Home", "devices")} onClose={onClose} className={className} />;
 
   return <div style={keyboard.style} className="flex h-full min-w-0 bg-background wrap-anywhere">

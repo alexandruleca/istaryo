@@ -73,9 +73,10 @@ function Item({ icon: Icon, children, active, count, warn, onClick }: {
 }
 
 /** Layout B's sidebar: New chat, New session on a device, Search, the pages
- * with counts, running sessions on every device, chats, the device row. */
-export function Sidebar({ page, go, counts, running, history, sync, newSession, onClose, className }: {
-  page: Page; go: Go; counts: Counts; running: RunningRow[]; history?: ReactNode; sync: SyncState;
+ * with counts, running sessions on every device, chats, the device row.
+ * New chat shows as current only while no kept chat is open (`chatOpen`). */
+export function Sidebar({ page, go, counts, running, history, chatOpen, sync, newSession, onClose, className }: {
+  page: Page; go: Go; counts: Counts; running: RunningRow[]; history?: ReactNode; chatOpen?: boolean; sync: SyncState;
   newSession: () => void; onClose?: () => void; className?: string;
 }) {
   const count = (name: Page) => name === "Agents" ? counts.agents : name === "Needs you" ? counts.needs : 0;
@@ -90,7 +91,7 @@ export function Sidebar({ page, go, counts, running, history, sync, newSession, 
     </div>
     <nav aria-label="Pages" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
       <div className="space-y-0.5">
-        <Item icon={SquarePen} onClick={() => go("Ask")} active={page === "Ask"}>New chat</Item>
+        <Item icon={SquarePen} onClick={() => go("Ask")} active={page === "Ask" && !chatOpen}>New chat</Item>
         <Item icon={SquareTerminal} onClick={newSession}>New session on a device</Item>
         <Item icon={Search} onClick={() => go("Search")} active={page === "Search"}>Search</Item>
       </div>
