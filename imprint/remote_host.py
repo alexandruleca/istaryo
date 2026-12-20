@@ -152,6 +152,7 @@ class Join:
         self.opened = time.monotonic()
         self.ended = False
         self._proved = False   # a pairing join, once a sealed frame showed the browser holds the token
+        self._proving = False  # while _prove records the arrival in a thread
         # The person compared this join's code on both screens. Only such a join
         # registers the passkey: a later join opened with the controller key alone
         # cannot enrol one of its own (ADR 0528).
@@ -238,7 +239,15 @@ class Join:
 
     async def _prove(self) -> bool:
         """Take the pairing now that a frame opened on the token's keys."""
-        if not await asyncio.to_thread(remote_controllers.arrive, self.record, self.key, self.session.code):
+        # check() looks at the store beside this: once arrive() has written
+        # 'arrived' in its thread, it must find this join taking the pairing,
+        # not one that lost it, or it ends the join the browser is pairing on.
+        self._proving = True
+        try:
+            taken = await asyncio.to_thread(remote_controllers.arrive, self.record, self.key, self.session.code)
+        finally:
+            self._proving = False
+        if not taken:
             await self.end('another browser took this pairing code first')
             return False
         self._proved = True
@@ -269,7 +278,7 @@ class Join:
                 if time.monotonic() - self.opened > HELLO_WAIT:
                     await self.end('the browser did not prove the pairing token')
                 return
-            if state['state'] == 'arrived' and self._proved:
+            if state['state'] == 'arrived' and (self._proved or self._proving):
                 return
             await self.end(f"the pairing was {state['state'] if state['state'] != 'paired' else 'given to another browser'}")
             return
