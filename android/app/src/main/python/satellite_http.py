@@ -20,6 +20,7 @@ from imprint import (artifacts, core_memories, live_link, needs_you, person_note
                      sync_pairs, tasks)
 from imprint.page_reading import page_reading
 
+import satellite_agents
 import satellite_cloud
 import satellite_home
 
@@ -65,15 +66,22 @@ def recording(recording_id):
 
 def read(view, body, pairing):
     if view == 'status':
+        # last: when data last moved; checked: when an exchange last found both sides equal.
         pairs = [{'name': p['peer']['hostname'], 'workspace': p['remote_workspace'],
-                  'last': p['last_sync'], 'error': p['last_error'], 'active': bool(p.get('activity'))}
+                  'last': p['last_sync'], 'checked': p.get('last_checked'), 'error': p['last_error'],
+                  'active': bool(p.get('activity'))}
                  for p in sync_pairs.pairs(public=True) if p['enabled'] and p['state'] == 'active']
         import istaryo_satellite
+        from imprint.config_schema import resolve
         return {'pairs': pairs, 'pairing': pairing.state, 'push': istaryo_satellite.push_host(),
-                'channel': istaryo_satellite.update_channel()}
+                'channel': istaryo_satellite.update_channel(), 'sidebar': resolve('ui.satellite_sidebar')[0]}
     if view == 'live':
         live_link.want()
-        return live_link.peers()
+        peers = live_link.peers()
+        satellite_agents.note(peers)
+        return peers
+    if view == 'history':
+        return satellite_agents.history()
     if view == 'board':
         return [{k: t[k] for k in ('id', 'project', 'title', 'status', 'priority')}
                 for t in tasks.listing(workspace='default')]
@@ -83,10 +91,6 @@ def read(view, body, pairing):
         task = tasks.get(body['id'])
         comments = [e['data']['text'] for e in tasks.history(task['id']) if e['kind'] == 'comment']
         return {**task, 'comments': comments, 'question': tasks.pending_question(task) or tasks.assumption(task)}
-    if view == 'notes':
-        return person_notes.list_notes(limit=100, offset=body.get('offset', 0), query=body.get('query', ''))
-    if view == 'note':
-        return person_notes.get(body['id'])
     if view == 'artifacts':
         return [{k: a[k] for k in ('id', 'kind', 'title', 'description')} for a in artifacts.listing()]
     if view == 'artifact':
@@ -142,11 +146,6 @@ def change(action, body, pairing):
         tasks.answer(body['id'], body['text'], question=body['question'])
     elif action == 'dismiss':
         needs_you.dismiss(body['id'])
-    elif action == 'save-note':
-        if body.get('id'):
-            person_notes.update(body['id'], revision=body['revision'], title=body['title'], body=body['body'], done=True)
-        else:
-            person_notes.create(body['body'], body['title'])
     elif action == 'artifact-comment':
         from imprint.artifacts import comments
         comments.add(body['id'], body['version'], body['text'])
@@ -170,6 +169,13 @@ def change(action, body, pairing):
         from imprint import config_schema
         config_schema.set_value('update.channel', body['channel'])
         return
+    elif action == 'sidebar':
+        # The sidebar folded to icons or not, kept on this device (ADR 0537).
+        if body.get('sidebar') not in ('expanded', 'collapsed'):
+            raise ValueError('Choose an expanded or collapsed sidebar')
+        from imprint import config_schema
+        config_schema.set_value('ui.satellite_sidebar', body['sidebar'])
+        return
     elif action == 'transcriber':
         recordings.leave_waiting(body['id'], body['fingerprint'])
     elif action == 'reminder':
@@ -184,12 +190,80 @@ def change(action, body, pairing):
     sync_pairs.request_exchange()
 
 
+NOTE_FIELDS = {
+    'list': {'view', 'query', 'project', 'limit', 'offset'},
+    'get': {'id'}, 'versions': {'id'},
+    'create': {'id', 'title', 'body', 'project'},
+    'save': {'id', 'revision', 'title', 'body', 'done', 'keep'},
+    'pick': {'id', 'project'}, 'decide': {'id', 'accept', 'project'},
+    'trash': {'id'}, 'restore': {'id'}, 'remove': {'id'},
+    'summarize': {'id'}, 'tidy': {'id', 'revision'}, 'stop-tidy': {'id'},
+    'restore-version': {'id', 'number', 'revision'},
+}
+
+
+def note(op, body):
+    """The desktop Notes operations on the phone's one local workspace."""
+    if op not in NOTE_FIELDS:
+        raise LookupError('Unknown note operation')
+    if unknown := set(body) - NOTE_FIELDS[op]:
+        raise person_notes.NoteError(f'Unknown fields: {", ".join(sorted(unknown))}')
+    if op in ('list', 'get', 'versions'):
+        with page_reading():
+            if op == 'list':
+                return {**person_notes.list_notes(**body), 'model': satellite_home.home('notes_assist') is not None,
+                        'trash_days': person_notes.TRASH_DAYS}
+            if op == 'get':
+                return person_notes.get(body['id'])
+            return {'versions': person_notes.versions(body['id']), 'kept': person_notes.VERSIONS}
+
+    if op == 'stop-tidy':
+        return {'stopping': satellite_home.stop_tidying(body['id'])}
+    if op == 'create':
+        result = person_notes.create(body.get('body', ''), body.get('title', ''), note_id=body.get('id'),
+                                     project=body.get('project') or None)
+    elif op == 'save':
+        done = body.get('done') is True
+        result = person_notes.update(body['id'], revision=body.get('revision'), title=body.get('title'),
+                                     body=body.get('body'), done=done, keep=body.get('keep') is True)
+        if not done:
+            return result  # Typing autosaves travel at the next periodic exchange.
+    elif op == 'pick':
+        result = person_notes.pick_project(body['id'], body['project'])
+    elif op == 'decide':
+        if type(body.get('accept')) is not bool:
+            raise person_notes.NoteError('accept must be true or false')
+        result = person_notes.decide_move(body['id'], body['accept'], project=body.get('project'))
+    elif op == 'trash':
+        result = person_notes.trash(body['id'])
+    elif op == 'restore':
+        result = person_notes.restore(body['id'])
+    elif op == 'remove':
+        person_notes.remove(body['id'])
+        result = {'removed': body['id']}
+    elif op == 'summarize':
+        result = satellite_home.summarize_note(body['id'])
+    elif op == 'tidy':
+        result = satellite_home.tidy_note(body['id'], body.get('revision'))
+    elif op == 'restore-version':
+        result = person_notes.restore_version(body['id'], body['number'], revision=body.get('revision'))
+    else:
+        raise LookupError('Unknown note operation')
+    sync_pairs.request_exchange()
+    return result
+
+
 def ask(op, body, server):
     """What needs the home device, the phone's cloud key or its share outbox (ADRs 0512, 0525)."""
     if op == 'home':
-        return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud)}
+        return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud),
+                'keeps': bool(satellite_home.home('chats'))}
     if op == 'search':
         return satellite_home.search(body.get('query'), body.get('mode', 'search'))
+    if op == 'chats':
+        return satellite_home.chats()
+    if op == 'chat-open':
+        return satellite_home.chat_open(body.get('where'), body.get('id'), body.get('device'))
     if op == 'assist':
         return satellite_home.assist(body.get('action'), body.get('text'), body.get('id'))
     if op in ('cloud-save', 'cloud-clear'):
@@ -292,7 +366,7 @@ class Handler(BaseHTTPRequestHandler):
         if (self.headers.get('Host') != server.host or self.headers.get('Origin') != server.origin
                 or not server.token or not secrets.compare_digest(token.encode(), server.token.encode())):
             return self.reply(403)
-        route = re.fullmatch(r'/api/satellite/(read|change|ask)/([a-z-]+)|/api/satellite/(chat)', self.path)
+        route = re.fullmatch(r'/api/satellite/(read|change|ask|note)/([a-z-]+)|/api/satellite/(chat)', self.path)
         if not route:
             return self.reply(404)
         try:
@@ -303,9 +377,29 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict) or not server.token:
                 return self.reply(400)
             if route[3]:
-                events = satellite_home.chat(body.get('message'), body.get('history', []), server.cloud)
+                events = satellite_home.chat(body.get('message'), server.cloud, body.get('chat'), body.get('retry'))
             elif route[1] == 'ask':
                 value = ask(route[2], body, server)
+            elif route[1] == 'note':
+                # Match person_notes_api._answer before the generic 400 below.
+                try:
+                    value = note(route[2], body)
+                except person_notes.NotFound:
+                    return self.reply(404, b'{"error":"This note does not exist","code":"missing"}')
+                except person_notes.Changed as error:
+                    return self.reply(409, json.dumps({'error': str(error), 'code': 'changed'}).encode())
+                except person_notes.InTrash as error:
+                    return self.reply(400, json.dumps({'error': str(error), 'code': 'trashed'}).encode())
+                except person_notes.Stopped as error:
+                    return self.reply(409, json.dumps({'error': str(error), 'code': 'stopped'}).encode())
+                except person_notes.ModelUnavailable as error:
+                    return self.reply(503, json.dumps({'error': str(error), 'code': 'model'}).encode())
+            elif route[1] == 'read' and route[2] == 'conversation':
+                # Waits on the live link, not on the local stores (ADR 0539).
+                value = satellite_agents.conversation(body)
+            elif route[1] == 'read' and route[2] == 'start-options':
+                # Asks that device what it lets this phone start (ADR 0542); the start is native-only.
+                value = satellite_agents.start_options(body)
             elif route[1] == 'read':
                 with page_reading():
                     value = read(route[2], body, server.pairing)

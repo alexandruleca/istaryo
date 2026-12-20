@@ -68,11 +68,13 @@ class End:
 async def main():
     # Write through the phone's local API while there is no connection.
     sys.path.insert(0, os.path.join(sys.argv[-1], 'android', 'app', 'src', 'main', 'python'))
-    from satellite_http import change, read
+    from satellite_http import change, note, read
     change('create', {'title': 'Made on the phone', 'project': 'istaryo'}, None)
     phone_task = read('board', {}, None)[0]['id']
     change('comment', {'id': phone_task, 'text': 'On the train'}, None)
-    change('save-note', {'title': 'Offline', 'body': 'Written offline.'}, None)
+    offline = note('create', {'title': 'Offline', 'body': 'Written'})
+    note('save', {'id': offline['id'], 'revision': offline['revision'], 'body': 'Written offline.'})
+    note('pick', {'id': offline['id'], 'project': 'istaryo'})
     reader, writer = await asyncio.open_connection('127.0.0.1', int(sys.argv[1]), limit=1 << 26)
     end = End(reader, writer)
     # The handshake's snapshot, as sync_pairs.exchange swaps it.
@@ -84,6 +86,7 @@ async def main():
                                         result=result, extras=theirs, pair='pair-desktop'):
         pass
     writer.close()
+    await writer.wait_closed()
     held = sync_delta.manifest('default')
     print(json.dumps({
         'received': result.get('received') or {},

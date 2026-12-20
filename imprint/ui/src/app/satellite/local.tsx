@@ -48,7 +48,9 @@ export function useLocal<T>(view: string, fields: object = {}, refresh: number |
   const notice = result?.error
     ? <div role="alert">{result.error} <Button variant="outline" onClick={reload}>Retry</Button></div>
     : data === undefined ? <p role="status">Loading…</p> : null;
-  return { data, notice, reload };
+  // Waiting for the first answer: neither data nor an error yet.
+  const loading = data === undefined && !result?.error;
+  return { data, notice, reload, loading };
 }
 
 export const panel = "grid min-w-0 gap-3 rounded-2xl border bg-card p-4 text-sm";

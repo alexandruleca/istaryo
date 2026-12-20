@@ -3,7 +3,7 @@
 import { Check, Cpu } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
-import type { Setup } from "../_lib/turns";
+import type { Setup } from "./types";
 
 const gb = (bytes: number) => `${(bytes / 1e9).toFixed(bytes >= 1e10 ? 0 : 1)} GB`;
 

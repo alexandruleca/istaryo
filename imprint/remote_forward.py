@@ -21,6 +21,11 @@ controller's scope. Then it acts through the same code, naming
 "<controller> via <device>". Nothing is kept on either device: the pair
 records and the controller's record are read again for every request, so a
 revoked controller or a withdrawn grant stops the next one.
+
+A paired device's own ``start_options`` and ``start`` (ADR 0542), which the
+Android app sends with no controller, take the same start path here: the
+grant "Let <device> start sessions here" is checked for that device alone,
+with no controller's scope to narrow it, and the session names that device.
 """
 from __future__ import annotations
 
@@ -117,12 +122,14 @@ def fitted(own: dict, devices: list[dict], room: int) -> dict:
 
 # ── On the device that runs the sessions ─────────────────────────
 
-def granted(link: 'live_link.Link', channel, workspaces: frozenset, *, grant: str = 'answers') -> frozenset:
+def granted(link: 'live_link.Link', channel, workspaces: frozenset | None, *, grant: str = 'answers') -> frozenset:
     """This device's workspaces whose sessions ``link``'s device may reach
     for a controller of ``workspaces`` (that device's names): those of pairs
     on in both directions on both devices, that let it answer (ADR 0252) and
-    that bring the workspace into one of ``workspaces``. Read from the pair
-    records now, as a paired device's own action is (``live_link._act``)."""
+    that bring the workspace into one of ``workspaces``. ``None`` is that
+    device's own request (ADR 0542), which no controller's scope narrows.
+    Read from the pair records now, as a paired device's own action is
+    (``live_link._act``)."""
     from . import sync_pairs
     records = sync_pairs.pairs()
     current = live_link.plans(records, link.identity['fingerprint']).get(link.plan.fingerprint)
@@ -132,8 +139,8 @@ def granted(link: 'live_link.Link', channel, workspaces: frozenset, *, grant: st
     there = {record['id']: record.get('remote_workspace') for record in records}
     scope = current[1]
     given = scope.starts if grant == 'starts' else scope.answers
-    return frozenset(here for pair, here in scope.sends
-                     if pair in theirs['receives'] and pair in given and there.get(pair) in workspaces)
+    return frozenset(here for pair, here in scope.sends if pair in theirs['receives'] and pair in given
+                     and (workspaces is None or there.get(pair) in workspaces))
 
 
 # How the reason ends when a device no longer lets the controller's device
@@ -174,7 +181,8 @@ async def serve(link: 'live_link.Link', body: dict):
     if op in LOCAL_OPS or op not in remote_host.OPS:
         raise LinkError(f'This device does not serve {sync_ws._printable(op, 40)!r} to a controller')
     if op in remote_host.STARTING:
-        return await _start(link, channel, name, workspaces, op, asked)
+        source = f"{remote_controllers.label({'name': name})} via {link.plan.hostname}"
+        return await _start(link, channel, workspaces, op, asked, source=source, refused=_not_starting)
     report = await link._read_report()
     allowed = await asyncio.to_thread(granted, link, channel, workspaces)
     if not allowed:
@@ -212,18 +220,34 @@ def _not_starting(link: 'live_link.Link') -> LinkError:
                      "in this controller's workspaces")
 
 
-async def _start(link: 'live_link.Link', channel, name: str, workspaces: frozenset, op: str, asked: dict):
-    """A controller's start that ``link``'s device checked (its permission,
-    nonce and passkey) and forwards: this device checks its own grant "Let
-    <that device> start sessions here" (ADR 0531), read now, and starts the
-    session in its own name via that device."""
+def _not_starting_here(link: 'live_link.Link') -> LinkError:
+    return LinkError(f"{device_name()} doesn't let {link.plan.hostname} start sessions here")
+
+
+async def own_start(link: 'live_link.Link', op: str, body: dict):
+    """``link``'s device's own ``start_options`` or ``start`` (ADR 0542),
+    which the Android app sends with no controller: checked against this
+    device's grant "Let <that device> start sessions here" alone, and
+    started in that device's name, as its answer or message is (ADR 0252)."""
+    from . import satellite
+    if await asyncio.to_thread(satellite.enabled):  # a satellite runs no sessions (ADR 0511)
+        raise LinkError('A satellite starts no sessions')
+    return await _start(link, link._channel, None, op, body, source=link.plan.hostname, refused=_not_starting_here)
+
+
+async def _start(link: 'live_link.Link', channel, workspaces: frozenset | None, op: str, asked: dict, *,
+                 source: str, refused):
+    """A start ``link``'s device asks for: a controller's that it checked
+    (its permission, nonce and passkey) and forwards, with that controller's
+    ``workspaces``, or its own, with None. This device checks its own grant
+    "Let <that device> start sessions here" (ADR 0531), read now, and starts
+    the session in its own name for ``source``; ``refused`` says why not."""
     from . import remote_start
     allowed = await asyncio.to_thread(granted, link, channel, workspaces, grant='starts')
     if not allowed:
-        raise _not_starting(link)
+        raise refused(link)
     if op == 'start_options':
         return await asyncio.to_thread(remote_start.options, allowed)
-    source = f"{remote_controllers.label({'name': name})} via {link.plan.hostname}"
 
     def still_allowed(workspace: str) -> frozenset:
         """The grant read again right before anything is made: withdrawn
@@ -231,7 +255,7 @@ async def _start(link: 'live_link.Link', channel, name: str, workspaces: frozens
         even while another workspace keeps it."""
         now = granted(link, channel, workspaces, grant='starts')
         if workspace not in now:
-            raise _not_starting(link)
+            raise refused(link)
         return now
 
     try:

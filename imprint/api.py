@@ -1404,10 +1404,6 @@ def _chat_events(sid: str, prior: list[dict], user_msg: str, workspace: str, sum
     """Stream one reply as SSE and record it in the session, with the
     running summary it updates (ADR 0141). A question the reply asks and its
     answer are recorded as its ask_user tool exchange (ADR 0159)."""
-    pending_tool = None
-    # The reply as streamed so far. When the user stops the reply (or this
-    # generator is closed), what was already shown stays in the conversation.
-    partial, answered, note = [], False, None
     options = {"cancel_event": cancel} if cancel is not None else {}
     if ask is not None:
         options["ask"] = ask
@@ -1415,36 +1411,12 @@ def _chat_events(sid: str, prior: list[dict], user_msg: str, workspace: str, sum
         # Written in a chat, not spoken, but with voice's tools.
         options.update(read_only=True, spoken=False)
     try:
-        for ev in chat_mod.stream_reply(prior, user_msg, workspace=workspace, summary=summary, **options):
-            etype = ev.get("type")
-            if etype == "summary":
-                chat_store.set_summary(sid, ev.get("text", ""), ev.get("covers", 0), ev.get("retry_after", 0))
-            elif etype == "fallback":
-                note = ev.get("text")
-            elif etype == "token":
-                partial.append(ev.get("text", ""))
-            elif etype == "tool_call":
-                partial.append("\n")
-                pending_tool = ev
-            elif etype == "tool_result" and pending_tool:
-                chat_store.append_message(
-                    sid, role="tool", content=ev.get("result", ""),
-                    tool_name=pending_tool.get("name"),
-                    tool_args=pending_tool.get("args"),
-                )
-                pending_tool = None
-            elif etype == "assistant_message":
-                answered = True
-                chat_store.append_message(
-                    sid, role="assistant", content=ev.get("text", ""), **({"note": note} if note else {}),
-                )
-            yield f"data: {json.dumps(ev)}\n\n"
+        with contextlib.closing(chat_store.recorded(sid, chat_mod.stream_reply(
+                prior, user_msg, workspace=workspace, summary=summary, **options), workspace)) as events:
+            for ev in events:
+                yield f"data: {json.dumps(ev)}\n\n"
     except Exception as e:
         yield f"data: {json.dumps({'type': 'error', 'error': str(e)})}\n\n"
-    finally:
-        text = "".join(partial).strip()
-        if not answered and text:
-            chat_store.append_message(sid, role="assistant", content=text, **({"note": note} if note else {}))
 
 
 # ── SSE live updates ───────────────────────────────────────────

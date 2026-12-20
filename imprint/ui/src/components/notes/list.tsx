@@ -49,7 +49,9 @@ function RowMeta({ at, project, move, now }: { at: number; project: string; move
   );
 }
 
-export function NotesList({ view, list, failed, draft, unsaved, query, project, firstUse, now, onQuery, onProject, onView, onOpen, onNew, onMore, onRetry }: {
+export function NotesList({ view, list, failed, draft, unsaved, query, project, firstUse, now, onQuery, onProject, onView, onOpen, onNew, onMore, onRetry, headingLevel = 1 }: {
+  /** 2 where the page has a heading of its own above the list. */
+  headingLevel?: 1 | 2;
   view: NoteView;
   /** What was read last; undefined until the first answer. */
   list: NoteList | undefined;
@@ -80,6 +82,7 @@ export function NotesList({ view, list, failed, draft, unsaved, query, project, 
   const item = (row: NoteRow, meta: React.ReactNode) => (draft && row.id === draft.id
     ? <OpenRow key={row.id} draft={draft} row={row} now={now} onOpen={(byKey) => onOpen(row.id, byKey)} />
     : <Row key={row.id} heading={row.heading} byEcho={row.made_by === "echo"} meta={unsaved.some((note) => note.id === row.id) ? <NotSaved /> : meta} onOpen={(byKey) => onOpen(row.id, byKey)} />);
+  const Heading = headingLevel === 1 ? "h1" : "h2";
   const heading = "flex items-baseline gap-2 text-lg font-semibold tracking-tight";
   const count = "text-sm font-normal text-muted-foreground tabular-nums";
 
@@ -88,13 +91,13 @@ export function NotesList({ view, list, failed, draft, unsaved, query, project, 
       {trash ? (
         <div className="space-y-1 p-3 pb-2">
           <Button id="notes-all" variant="ghost" size="sm" className={cn("-ml-1.5 text-muted-foreground", TOUCH)} onClick={() => onView("active")}><ArrowLeft /> All notes</Button>
-          <h1 className={cn(heading, "px-1")}>Trash {list && <span className={count}>{all}</span>}</h1>
+          <Heading className={cn(heading, "px-1")}>Trash {list && <span className={count}>{all}</span>}</Heading>
           <p className="px-1 text-xs text-muted-foreground">Notes stay here for {list?.trash_days ?? 30} days, then they are deleted for good.</p>
         </div>
       ) : (
         <div className="space-y-2 p-3">
           <div className="flex items-center justify-between gap-2 pl-1">
-            <h1 className={heading}>Notes {list && <span className={count}>{all}</span>}</h1>
+            <Heading className={heading}>Notes {list && <span className={count}>{all}</span>}</Heading>
             <Button size="sm" className={TOUCH} data-tour="notes-new" onClick={onNew}><SquarePen /> New note</Button>
           </div>
           {!firstUse && (

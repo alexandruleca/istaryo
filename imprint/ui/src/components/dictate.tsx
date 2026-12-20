@@ -10,7 +10,7 @@ type Field = RefObject<HTMLTextAreaElement | null>;
 
 /** Use the live selection when the words arrive. The normal input event updates
  * both a controlled Chat draft and the Notes autosave without sending either. */
-function insert(field: Field, text: string) {
+export function insertAtCaret(field: Field, text: string) {
   const box = field.current;
   if (!box || box.readOnly || box.disabled) return;
   const at = box.selectionEnd;
@@ -23,8 +23,10 @@ function insert(field: Field, text: string) {
   box.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-export function Dictate({ field, compact = false, onActive }: {
+export function Dictate({ field, compact = false, onActive, buttonClassName }: {
   field: Field; compact?: boolean; onActive?: (active: boolean) => void;
+  /** The microphone button's size and shape, where a page's buttons differ (Chat's composer). */
+  buttonClassName?: string;
 }) {
   const [state, setState] = useState<DictationState>({ phase: "idle" });
   const session = useRef<Dictation | null>(null);
@@ -64,7 +66,7 @@ export function Dictate({ field, compact = false, onActive }: {
       onActive?.(["loading", "listening", "finishing"].includes(next.phase));
       setState(next);
       if (next.phase === "listening") field.current?.focus();
-    }, text => insert(field, text));
+    }, text => insertAtCaret(field, text));
     session.current.start(install);
   }
 
@@ -89,7 +91,7 @@ export function Dictate({ field, compact = false, onActive }: {
           <Button type="button" aria-label={label} title={label} disabled={phase === "finishing"}
             variant={phase === "listening" ? "destructive" : compact ? "ghost" : "default"}
             size={compact ? "icon" : "icon-lg"}
-            className={compact ? "rounded-full" : "size-12 rounded-full shadow-sm"}
+            className={buttonClassName ?? (compact ? "rounded-full" : "size-12 rounded-full shadow-sm")}
             onClick={() => busy ? session.current?.stop() : start(false)}>
             {busy ? <Square className="size-3.5 fill-current" /> : <Mic className={compact ? "size-4" : "size-5"} />}
           </Button>

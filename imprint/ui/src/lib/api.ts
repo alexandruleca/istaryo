@@ -2450,11 +2450,16 @@ const NOTES_PAGE = 200;
 export async function getNotes(workspace: string, { view = "active", query = "", project = "", count = 50 }: {
   view?: NoteView; query?: string; project?: string; count?: number;
 } = {}): Promise<NoteList> {
+  return readNotePages(count, (offset, limit) => fetchAPI<Partial<NoteList>>(notesPath(workspace, "", {
+    view, query, project, offset: String(offset), limit: String(limit),
+  })));
+}
+
+/** Both Notes stores serve the same bounded pages, over different routes. */
+export async function readNotePages(count: number, read: (offset: number, limit: number) => Promise<Partial<NoteList>>): Promise<NoteList> {
   const notes = new Map<string, NoteRow>(); // By id: the list may move on between two requests.
   for (let offset = 0; ;) {
-    const page = await fetchAPI<Partial<NoteList>>(notesPath(workspace, "", {
-      view, query, project, offset: String(offset), limit: String(Math.min(NOTES_PAGE, count - offset)),
-    }));
+    const page = await read(offset, Math.min(NOTES_PAGE, count - offset));
     for (const note of page.notes ?? []) notes.set(note.id, note);
     offset += page.notes?.length ?? 0;
     if (!page.notes?.length || offset >= Math.min(count, page.total ?? 0)) {

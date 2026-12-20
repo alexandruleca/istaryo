@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ArrowUp, Check, CircleHelp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import type { QuestionStep } from "../_lib/turns";
+import type { QuestionStep } from "./types";
 
 /** A question the reply asks the user, in the reply stream (ADR 0159): its
  * choices as buttons and, when allowed, a box for an answer in the user's own
@@ -47,7 +47,7 @@ export function QuestionCard({ step, live, onAnswer }: {
   const disabled = !waiting || sending !== null;
   return (
     <section role="group" aria-labelledby={heading} data-testid="chat-question"
-      className="rounded-xl border border-border bg-card p-3 text-sm shadow-xs">
+      className="rounded-2xl border border-border bg-card p-4 text-sm shadow-sm">
       <p id={heading} className="flex items-start gap-2 font-medium">
         <CircleHelp className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <span className="break-words">{step.question}</span>
@@ -56,7 +56,7 @@ export function QuestionCard({ step, live, onAnswer }: {
         <div className="mt-3 flex flex-wrap gap-2">
           {step.options.map((option, index) => (
             <Button key={option} ref={index === 0 ? first : undefined} type="button" variant="outline" size="sm"
-              className="h-auto min-h-8 rounded-full py-1 font-normal whitespace-normal"
+              className="h-auto min-h-8 rounded-full py-1 font-normal whitespace-normal pointer-coarse:min-h-11 pointer-coarse:px-4"
               aria-pressed={answered === option}
               disabled={disabled} onClick={() => void answer(option)}>
               {answered === option && <Check aria-hidden />}
@@ -69,8 +69,8 @@ export function QuestionCard({ step, live, onAnswer }: {
         <form className="mt-3 flex gap-2" onSubmit={(event) => { event.preventDefault(); void answer(other); }}>
           <Input ref={field} value={other} maxLength={2000} onChange={(event) => setOther(event.target.value)}
             placeholder={step.options.length ? "Or answer in your own words" : "Your answer"}
-            aria-label="Your answer" className="h-8" />
-          <Button type="submit" size="icon-sm" aria-label="Send answer" disabled={!other.trim()}>
+            aria-label="Your answer" className="h-8 pointer-coarse:h-11" />
+          <Button type="submit" size="icon-sm" className="rounded-full pointer-coarse:size-11" aria-label="Send answer" disabled={!other.trim()}>
             <ArrowUp />
           </Button>
         </form>

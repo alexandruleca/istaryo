@@ -465,9 +465,14 @@ It carries another device's agents for the Agents page, claims and requests from
   The conversation names the asking device on the prompt and in a notice for the stop.
   A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
-- **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start` needs **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+- **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start`, and the asking device's own, need **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
   The hello's and each pairs frame's `pairs` carries `starts` beside `answers`: the ids of sending pairs that grant starting sessions, missing from a device of an earlier release and then counted as off.
   It refuses any other op as unknown (`unknown op '<op>'`) and the link stays, so a device of an earlier release refuses `prompt` and `cancel` that way, and the dashboard says that device needs an update.
+- **A paired device's own start.** Ops `start_options` (`{}`) and `start` (`{request}`) are the asking device's own, with no controller ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
+  The receiving device checks them against **Let `<device>` start sessions here** as it checks a forwarded start, in every workspace that grant covers, with no controller scope: read at the request and again for the request's workspace right before anything is made.
+  `start_options` answers `{workspaces, projects, clients, ideas, max, running}` as a controller's does, without a nonce; `start` takes the request in the shape `remote_start.check` reads and answers `{session}`, a hosted session with remote control on whose first prompt and conversation name the asking device.
+  Any paired device the grant names is served, and a satellite serves neither.
+  The Android app sends them: the options through its host's `read/start-options`, and the start only after Android's own confirmation, waiting up to 90 seconds.
 - **Controllers' requests.** Op `forward` (`{controller: {id, name}, workspaces, op, body}`) carries a request of a browser controller paired with the asking device, which checked the controller first ([ADR 0535](adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
   `op` is any request a controller may send but `watch`, `push` and `typing`, which its own device answers: `live`, `trail`, `answer`, `message`, `stop`, `prompt`, `cancel`, `start_options` and `start`.
   The receiving device checks it as an action of the asking device's own: it reads its current pair records and takes only sessions in a workspace whose pair is on in both directions, grants **Let `<device>` answer my agents** and brings that workspace into one of `workspaces`, the controller's scope as the asking device names it.
@@ -495,6 +500,7 @@ The Python calls `home_request(op, body, timeout)` and `home_chat(body)` take th
 They send the corresponding home workspace over the link.
 `timeout` is 10 seconds unless the caller gives more, as the phone does for a capture or a Note's Tidy.
 A worker thread, such as the phone's dashboard, calls `home_call(op, body, timeout)` and iterates `home_chat_parts(body)`; closing that iterator stops the reply as closing `home_chat` does.
+Each of them takes a `device` fingerprint to ask only that device, as the phone does to continue a chat on the laptop that keeps it.
 The home device checks that both devices have a pair on that sends this workspace to the satellite, and checks again under the send lock before sealing each reply frame.
 A pause while an answer waits turns it into a refusal.
 The home device records the time, operation, workspace and asking device's name from the authenticated pair in `data/live-requests.jsonl`.
@@ -503,7 +509,9 @@ The request text and reply stay out of this log.
 - `search` takes the [MCP search arguments](mcp.md#search--retrieval) and returns ranked, redacted results.
 - `recall` takes a question and an optional [recall plan](mcp.md#recall-several-reads-in-one-call), including `kg_query` for facts.
   Every step uses the same workspace.
-- `chat` takes a `message` for one turn with the home device's Chat model and fallback settings, and the conversation's earlier turns in `history` (at most 200 `user` and `assistant` messages, redacted on arrival); the phone keeps the conversation.
+- `chat` takes a `message` for one turn with the home device's Chat model and fallback settings, and either the conversation's earlier turns in `history` (at most 200 `user` and `assistant` messages, redacted on arrival), when the phone keeps the conversation, or a `chat`: an empty string starts one of the home device's Chat sessions and an id continues one ([ADR 0541](adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
+  With a `chat`, the home device reads the history and running summary from the session, stores the message redacted and the reply as its own Chat does, registers the reply under the session so it is never written from two places at once, and sends `{type: "chat", id}` as the first part.
+  Its own `/chat` can follow that reply as it is written. A turn that arrives while the session's reply is still ending, as after a Stop, waits up to 5 seconds for it, and `retry: true` asks again a question whose reply failed without storing it twice.
   The model can look up memories and facts in the shared workspace with read tools only.
   `home_chat` yields Chat events: `token` events with the reply text, and a `tool_call` with only the tool's name while the model looks something up.
   Each part has its own frame with `more: true`, followed by a final answer or refusal.
@@ -514,6 +522,8 @@ The request text and reply stay out of this log.
   The home device checks that the same pair is active both ways before ingestion and again before storage.
   It uses its own fetch, extraction, redaction and embedding paths and returns the status, source, project, workspace and count of new chunks.
   A URL, and each redirect it follows, must resolve only to public addresses, so a phone cannot reach the home device's router, local services or cloud metadata.
+- `chats` lists the shared workspace's Chat sessions that have messages, newest first, at most 100: `id`, redacted `title`, `updated_at` and `kind`.
+- `chat_open` takes a session's `chat` id and returns its `user` and `assistant` messages, redacted, as many of the newest as fit in 3 MiB, with `earlier` counting those left out; tool calls and their results stay on the home device.
 - `notes_assist` takes a `note` (text or a Note with a `body`) and an `action` of `title`, `summarize` or `tidy`.
   The [Notes model](notes.md#the-local-model) returns a `suggestion` for the satellite to apply.
   The home device leaves its Notes unchanged.

@@ -402,11 +402,11 @@ class SatelliteExchangeTests(unittest.TestCase):
             done = asyncio.get_running_loop().create_future()
 
             async def serve(reader, writer):
-                end = End(reader, writer)
-                extras = sync_delta.extras_of(await end.recv(timeout=60))
-                await end.send(sync_delta.extras_offered())
-                result = {}
                 try:
+                    end = End(reader, writer)
+                    extras = sync_delta.extras_of(await end.recv(timeout=60))
+                    await end.send(sync_delta.extras_offered())
+                    result = {}
                     async for _ in sync_delta.reconcile(end, 'default', local, provider=True, provider_sends=True,
                                                         consumer_sends=True, cancel=asyncio.Event(), result=result,
                                                         extras=extras, pair='pair-phone'):
@@ -414,6 +414,9 @@ class SatelliteExchangeTests(unittest.TestCase):
                     done.set_result((extras, result))
                 except Exception as error:  # reported with the phone's output below
                     done.set_exception(error)
+                finally:
+                    writer.close()
+                    await writer.wait_closed()
             server = await asyncio.start_server(serve, '127.0.0.1', 0, limit=1 << 26)
             port = server.sockets[0].getsockname()[1]
             env = {**os.environ, 'IMPRINT_DATA_DIR': str(self.phone), 'PYTHONDONTWRITEBYTECODE': '1'}
@@ -436,7 +439,9 @@ class SatelliteExchangeTests(unittest.TestCase):
         self.assertEqual(sorted(phone['skills']), ['reader', 'review'])
         self.assertFalse(phone['applied'])
         laptop_notes = person_notes.list_notes('default')['notes']
-        self.assertIn('Written offline.', [person_notes.get(n['id'], 'default')['body'] for n in laptop_notes])
+        offline = next(n for n in laptop_notes if person_notes.get(n['id'], 'default')['body'] == 'Written offline.')
+        # The project the phone picked stays there: satellites exchange no placements (ADR 0538).
+        self.assertEqual((offline['project'], offline['picked']), ('notes', False))
         phone_task = next(t for t in tasks.listing(workspace='default') if t['title'] == 'Made on the phone')
         self.assertEqual(phone_task['comments'][0]['text'], 'On the train')
         self.assertEqual(phone['reminders'], ['Call Dan'])

@@ -130,7 +130,7 @@ internal data class PushNotice(val kind: String, val title: String, val open: St
         }
 
     val text: String
-        get() = if (kind == "agent") "Open Needs you to answer" else title
+        get() = if (kind == "agent") "Open its session to answer" else title
 }
 
 /** This phone's Web Push key set, one for FCM and UnifiedPush alike. The

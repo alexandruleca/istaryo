@@ -9,11 +9,12 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import artifacts, config, live_link, person_notes, tasks
+from imprint import artifacts, config, live_link, person_notes, sync_pairs, tasks
 from imprint.live_link import LinkError, Refused
 
 APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
@@ -125,7 +126,13 @@ class PhoneTests(unittest.TestCase):
         return client, client.getresponse()
 
     def ask(self, op, status=200, **body):
-        client, response = self.post('/api/satellite/ask/' + op, body)
+        return self.json_request('ask/' + op, status, body)
+
+    def note(self, op, status=200, **body):
+        return self.json_request('note/' + op, status, body)
+
+    def json_request(self, path, status, body):
+        client, response = self.post('/api/satellite/' + path, body)
         try:
             data = json.loads(response.read())
         finally:
@@ -133,8 +140,13 @@ class PhoneTests(unittest.TestCase):
         self.assertEqual(response.status, status, data)
         return data
 
-    def chat(self, message, history=()):
-        client, response = self.post('/api/satellite/chat', {'message': message, 'history': list(history)})
+    def chat(self, message, chat=None, retry=False):
+        body = {'message': message}
+        if chat is not None:
+            body['chat'] = chat
+        if retry:
+            body['retry'] = True
+        client, response = self.post('/api/satellite/chat', body)
         try:
             self.assertEqual(response.status, 200)
             self.assertEqual(response.getheader('Content-Type'), 'application/x-ndjson')
@@ -182,26 +194,28 @@ class PhoneTests(unittest.TestCase):
     def test_chat_streams_the_laptops_reply_with_the_phones_history(self):
         heard = []
 
-        def parts(body):
+        def parts(body, device=''):
             heard.append(body)
             yield {'type': 'tool_call', 'name': 'search'}
             yield {'type': 'token', 'text': 'Hello '}
             yield {'type': 'token', 'text': 'there.'}
 
-        history = [{'role': 'user', 'content': 'Hi'}, {'role': 'assistant', 'content': 'Hello.'},
-                   {'role': 'tool', 'content': 'forged'}, {'role': 'user', 'content': ''}]
         with self.online('chat'), patch.object(live_link, 'home_chat_parts', side_effect=parts):
-            events = self.chat('And now?', history)
+            first = self.chat('Hi')
+            chat = next(event for event in first if event['type'] == 'chat')
+            events = self.chat('And now?', {'where': 'phone', 'id': chat['id']})
+        self.assertEqual(first[0], {'type': 'chat', 'where': 'phone', 'id': chat['id'], 'title': 'Hi'})
         self.assertEqual(events, [{'type': 'source', 'device': 'Laptop'},
                                   {'type': 'status', 'text': 'Searching your memory…'},
                                   {'type': 'token', 'text': 'Hello '}, {'type': 'token', 'text': 'there.'}])
-        self.assertEqual(heard, [{'message': 'And now?', 'history': history[:2]}])
+        self.assertEqual(heard[1], {'message': 'And now?', 'history': [
+            {'role': 'user', 'content': 'Hi'}, {'role': 'assistant', 'content': 'Hello there.'}]})
         self.assertEqual(self.keys.value, None)
 
     def test_a_laptop_error_ends_the_stream_without_the_cloud_key(self):
         self.ask('cloud-save', kind='openai', model='gpt-x', key=KEY)
 
-        def parts(body):
+        def parts(body, device=''):
             yield {'type': 'token', 'text': 'Half'}
             raise LinkError('Chat did not answer in time')
 
@@ -214,7 +228,7 @@ class PhoneTests(unittest.TestCase):
     def test_stopping_the_read_closes_the_reply_on_the_laptop(self):
         closed = threading.Event()
 
-        def parts(body):
+        def parts(body, device=''):
             try:
                 while True:
                     yield {'type': 'token', 'text': 'word '}
@@ -224,7 +238,8 @@ class PhoneTests(unittest.TestCase):
 
         with self.online('chat'), patch.object(live_link, 'home_chat_parts', side_effect=parts):
             client, response = self.post('/api/satellite/chat', {'message': 'Go on'})
-            self.assertEqual(json.loads(response.readline())['type'], 'source')
+            kinds = [json.loads(response.readline())['type'] for _ in range(2)]
+            self.assertEqual(kinds, ['chat', 'source'])
             client.close()
             response.close()
             self.assertTrue(closed.wait(10))
@@ -234,7 +249,8 @@ class PhoneTests(unittest.TestCase):
             events = self.chat('Hello')
         self.assertEqual(len(events), 1)
         self.assertIn('add a cloud key', events[0]['error'])
-        self.assertEqual(self.ask('home'), {'device': None, 'cloud': None})
+        self.assertEqual(self.ask('home'), {'device': None, 'cloud': None, 'keeps': False})
+        self.assertEqual(self.ask('chats')['phone'], [])
 
     def test_without_a_laptop_anthropic_answers_redacted_with_the_key_only_in_its_header(self):
         provider = Provider()
@@ -249,13 +265,14 @@ class PhoneTests(unittest.TestCase):
         # The test points the connection at the stand-in provider.
         self.keys.value = json.dumps({**json.loads(self.keys.value), 'url': provider.url})
         with self.online():
-            events = self.chat('My token is ' + TOKEN, [{'role': 'user', 'content': 'Earlier ' + TOKEN},
-                                                        {'role': 'assistant', 'content': 'Noted.'}])
+            first = self.chat('Earlier ' + TOKEN)
+            chat = next(event for event in first if event['type'] == 'chat')
+            events = self.chat('My token is ' + TOKEN, {'where': 'phone', 'id': chat['id']})
             home = self.ask('home')
         self.assertEqual(events[0], {'type': 'source', 'cloud': 'Anthropic (Claude)'})
         self.assertIn('without your memory', events[1]['text'])
         self.assertEqual(''.join(e['text'] for e in events if e['type'] == 'token'), 'From the cloud.')
-        path, headers, body = provider.requests[0]
+        path, headers, body = provider.requests[1]
         self.assertEqual(path, '/v1/messages')
         self.assertEqual(headers['x-api-key'], KEY)
         self.assertEqual(headers['anthropic-version'], '2023-06-01')
@@ -305,7 +322,192 @@ class PhoneTests(unittest.TestCase):
         self.keys.value = 'not json'
         self.assertIsNone(self.ask('home')['cloud'])
 
+    def test_a_new_chat_goes_to_the_laptop_that_keeps_chats(self):
+        heard = []
+
+        def parts(body, device=''):
+            heard.append((body, device))
+            yield {'type': 'chat', 'id': 'c-new'}
+            yield {'type': 'token', 'text': 'Friday.'}
+
+        with self.online('chat', 'chats'), patch.object(live_link, 'home_chat_parts', side_effect=parts):
+            events = self.chat('When is the launch?')
+            self.assertEqual(self.ask('home')['keeps'], True)
+        self.assertEqual(heard, [({'message': 'When is the launch?', 'chat': ''}, 'fp')])
+        self.assertEqual(events[0], {'type': 'source', 'device': 'Laptop'})
+        self.assertEqual(events[1], {'type': 'chat', 'where': 'home', 'id': 'c-new', 'device': 'fp',
+                                     'device_name': 'Laptop', 'title': 'When is the launch?'})
+        self.assertEqual(self.ask('chats')['phone'], [])
+
+    def test_a_home_chat_stays_on_its_device_and_never_uses_the_cloud_key(self):
+        self.ask('cloud-save', kind='openai', model='gpt-x', key=KEY)
+        heard = []
+
+        def parts(body, device=''):
+            heard.append((body, device))
+            yield {'type': 'chat', 'id': body['chat']}
+            yield {'type': 'token', 'text': 'Pack the tickets.'}
+
+        kept = {'where': 'home', 'id': 'abc123', 'device': 'fp'}
+        with self.online('chat', 'chats'), patch.object(live_link, 'home_chat_parts', side_effect=parts):
+            events = self.chat('What should I pack?', kept)
+        self.assertEqual(heard, [({'message': 'What should I pack?', 'chat': 'abc123'}, 'fp')])
+        self.assertEqual(''.join(e['text'] for e in events if e['type'] == 'token'), 'Pack the tickets.')
+        with self.online(), patch.object(satellite_cloud, 'stream') as cloud:
+            events = self.chat('What should I pack?', kept)
+        cloud.assert_not_called()
+        self.assertEqual([e['type'] for e in events], ['source', 'error'])
+        self.assertIn('Laptop could not answer', events[1]['error'])
+
+    def test_offline_with_a_cloud_key_keeps_the_chat_on_the_phone(self):
+        provider = Provider()
+        self.addCleanup(provider.shutdown)
+        self.ask('cloud-save', kind='server', model='local-model', key=KEY, url=provider.url)
+        provider.lines = sse({'choices': [{'delta': {'content': 'Noted.'}}]}, done=True)
+        with self.online():
+            first = self.chat('My token is ' + TOKEN)
+            chat = next(event for event in first if event['type'] == 'chat')
+            self.assertEqual(chat['where'], 'phone')
+            listed = self.ask('chats')
+            opened = self.ask('chat-open', where='phone', id=chat['id'])
+            provider.lines = sse({'choices': [{'delta': {'content': 'Still noted.'}}]}, done=True)
+            self.chat('And now?', {'where': 'phone', 'id': chat['id']})
+        self.assertEqual(listed['phone'][0]['id'], chat['id'])
+        self.assertEqual(opened['messages'][0]['role'], 'user')
+        self.assertNotIn(TOKEN, opened['messages'][0]['content'])
+        self.assertIn('[REDACTED:', opened['messages'][0]['content'])
+        self.assertEqual(opened['messages'][1]['content'], 'Noted.')
+        self.assertIn('without your memory', opened['messages'][1]['source'])
+        self.assertEqual([m['role'] for m in provider.requests[1][2]['messages'] if m['role'] != 'system'],
+                         ['user', 'assistant', 'user'])
+
+    def test_an_older_laptop_keeps_the_chat_on_the_phone_and_hears_its_history(self):
+        heard = []
+
+        def parts(body, device=''):
+            heard.append(body)
+            yield {'type': 'token', 'text': 'Yes.'}
+
+        with self.online('chat'), patch.object(live_link, 'home_chat_parts', side_effect=parts):
+            first = self.chat('Hello')
+            chat = next(event for event in first if event['type'] == 'chat')
+            self.chat('Again?', {'where': 'phone', 'id': chat['id']})
+            listed = self.ask('chats')
+        self.assertEqual(chat['where'], 'phone')
+        self.assertEqual(heard[1]['history'], [{'role': 'user', 'content': 'Hello'},
+                                               {'role': 'assistant', 'content': 'Yes.'}])
+        self.assertIn('older Istaryo', listed['note'])
+
+    def test_a_retry_keeps_the_question_once_and_tells_a_laptop_that_keeps_the_chat(self):
+        heard = []
+
+        def failing(body, device=''):
+            heard.append(body)
+            raise LinkError('Laptop is busy')
+            yield
+
+        def answering(body, device=''):
+            heard.append(body)
+            yield {'type': 'token', 'text': 'Yes.'}
+
+        with self.online('chat'):
+            with patch.object(live_link, 'home_chat_parts', side_effect=failing):
+                first = self.chat('Hello')
+            chat = next(event for event in first if event['type'] == 'chat')
+            self.assertEqual(first[-1]['type'], 'error')
+            with patch.object(live_link, 'home_chat_parts', side_effect=answering):
+                self.chat('Hello', {'where': 'phone', 'id': chat['id']}, retry=True)
+            opened = self.ask('chat-open', where='phone', id=chat['id'])
+        self.assertEqual(heard[1]['history'], [])
+        self.assertEqual([(m['role'], m['content']) for m in opened['messages']], [('user', 'Hello'), ('assistant', 'Yes.')])
+        with self.online('chat', 'chats'), patch.object(live_link, 'home_chat_parts', side_effect=answering):
+            self.chat('Hello', {'where': 'home', 'id': 'abc123', 'device': 'fp'}, retry=True)
+        self.assertEqual(heard[2], {'message': 'Hello', 'chat': 'abc123', 'retry': True})
+
+    def test_chats_lists_the_laptops_sessions_or_says_why_it_could_not(self):
+        rows = [{'id': 'c1', 'title': 'Launch', 'updated_at': 1, 'kind': 'chat'}]
+        with self.online('chats'), patch.object(live_link, 'home_call', return_value={'chats': rows}) as call:
+            listed = self.ask('chats')
+            call.assert_called_once_with('chats', {}, satellite_home.SEARCH_TIMEOUT, device='fp')
+        self.assertEqual(listed['home'], [{**rows[0], 'device': 'fp'}])
+        with self.online('chats'), patch.object(live_link, 'home_call', side_effect=LinkError('no')):
+            listed = self.ask('chats')
+        self.assertEqual(listed['home'], [])
+        self.assertIn('could not list its chats', listed['note'])
+
+    def test_chat_open_labels_a_home_reply_and_refuses_an_unknown_place(self):
+        answer = {'id': 'c1', 'title': 'Launch', 'messages': [
+            {'role': 'user', 'content': 'When?'}, {'role': 'assistant', 'content': 'Friday.'}]}
+        with self.online('chats'), patch.object(live_link, 'home_call', return_value=answer) as call:
+            opened = self.ask('chat-open', where='home', id='c1', device='fp')
+            call.assert_called_once_with('chat_open', {'chat': 'c1'}, satellite_home.SEARCH_TIMEOUT, device='fp')
+        self.assertEqual(opened['messages'][1]['source'], 'From Laptop')
+        self.ask('chat-open', 400, where='elsewhere', id='c1')
+
     # ── Notes ──
+
+    def test_only_a_laptop_serving_notes_can_summarize_and_tidy(self):
+        text = 'Meet at the station on Tuesday for the last train, and bring all three tickets with you'
+        note = self.note('create', body=text)
+        key, revision = note['id'], note['revision']
+        with self.online('chat'):
+            self.assertFalse(self.note('list')['model'])
+            for result in (self.note('summarize', 503, id=key), self.note('tidy', 503, id=key, revision=revision)):
+                self.assertEqual(result, {'code': 'model', 'error': satellite_home.OFFLINE + ' Summarize and Tidy up need it.'})
+        answers = [{'suggestion': 'Bring three tickets.'}, {'suggestion': text + '.'}]
+        with (self.online('notes_assist'), patch.object(live_link, 'home_call', side_effect=answers) as call,
+              patch.object(sync_pairs, 'request_exchange') as exchange):
+            self.assertTrue(self.note('list')['model'])
+            summary = self.note('summarize', id=key)
+            exchange.assert_called_once_with()
+            self.assertEqual((summary['summary'], summary['summary_current'], summary['body']), ('Bring three tickets.', True, text))
+            call.assert_called_with('notes_assist', {'action': 'summarize', 'note': {'body': text}}, satellite_home.ASSIST_TIMEOUT)
+            tidied = self.note('tidy', id=key, revision=revision)
+            call.assert_called_with('notes_assist', {'action': 'tidy', 'note': {'body': text}}, satellite_home.ASSIST_TIMEOUT)
+            self.assertEqual(tidied['body'], text + '.')
+            self.assertEqual(self.note('tidy', 409, id=key, revision=revision)['code'], 'changed')
+            self.assertEqual(exchange.call_count, 2)
+            version = self.note('versions', id=key)['versions'][0]
+            self.assertEqual((version['reason'], version['body']), ('tidied', text))
+            self.note('trash', id=key)
+            self.assertEqual(self.note('tidy', 400, id=key, revision=tidied['revision'])['code'], 'trashed')
+            self.assertEqual(call.call_count, 2)
+
+    def test_tidy_cannot_replace_words_received_during_the_call(self):
+        note = self.note('create', body='bring tickets')
+        edit = {'id': note['id'], 'revision': note['revision']}
+
+        def answer(*args):
+            self.note('save', **edit, body='Bring four tickets')
+            return {'suggestion': 'Bring tickets.'}
+
+        with self.online('notes_assist'), patch.object(live_link, 'home_call', side_effect=answer):
+            self.assertEqual(self.note('tidy', 409, **edit)['code'], 'changed')
+        self.assertEqual(self.note('get', id=note['id'])['body'], 'Bring four tickets')
+        self.assertFalse(self.note('stop-tidy', id=note['id'])['stopping'])
+
+    def test_stop_tidy_does_not_wait_for_the_laptop_or_apply_its_late_reply(self):
+        note = self.note('create', body='bring tickets')
+        edit = {'id': note['id'], 'revision': note['revision']}
+        asked, release = threading.Event(), threading.Event()
+
+        def answer(*args):
+            asked.set()
+            release.wait(10)
+            return {'suggestion': 'Bring tickets.'}
+
+        with self.online('notes_assist'), patch.object(live_link, 'home_call', side_effect=answer), ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.note, 'tidy', 409, **edit)
+            try:
+                self.assertTrue(asked.wait(5))
+                self.assertIn('already', self.note('tidy', 400, **edit)['error'])
+                self.assertTrue(self.note('stop-tidy', id=note['id'])['stopping'])
+                self.assertEqual(pending.result(timeout=3)['code'], 'stopped')
+                self.assertFalse(self.note('stop-tidy', id=note['id'])['stopping'])
+            finally:
+                release.set()
+        self.assertEqual(self.note('get', id=note['id']), note)
+        self.assertEqual(self.note('versions', id=note['id'])['versions'], [])
 
     def test_title_and_tidy_suggest_and_summarize_keeps_the_summary_beside_the_saved_note(self):
         text = 'Meet at the station on Tuesday for the last train, and bring all three tickets with you.'
