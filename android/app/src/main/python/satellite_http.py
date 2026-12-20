@@ -83,10 +83,6 @@ def read(view, body, pairing):
         task = tasks.get(body['id'])
         comments = [e['data']['text'] for e in tasks.history(task['id']) if e['kind'] == 'comment']
         return {**task, 'comments': comments, 'question': tasks.pending_question(task) or tasks.assumption(task)}
-    if view == 'notes':
-        return person_notes.list_notes(limit=100, offset=body.get('offset', 0), query=body.get('query', ''))
-    if view == 'note':
-        return person_notes.get(body['id'])
     if view == 'artifacts':
         return [{k: a[k] for k in ('id', 'kind', 'title', 'description')} for a in artifacts.listing()]
     if view == 'artifact':
@@ -142,11 +138,6 @@ def change(action, body, pairing):
         tasks.answer(body['id'], body['text'], question=body['question'])
     elif action == 'dismiss':
         needs_you.dismiss(body['id'])
-    elif action == 'save-note':
-        if body.get('id'):
-            person_notes.update(body['id'], revision=body['revision'], title=body['title'], body=body['body'], done=True)
-        else:
-            person_notes.create(body['body'], body['title'])
     elif action == 'artifact-comment':
         from imprint.artifacts import comments
         comments.add(body['id'], body['version'], body['text'])
@@ -182,6 +173,69 @@ def change(action, body, pairing):
     elif action != 'sync':
         raise LookupError('Unknown action')
     sync_pairs.request_exchange()
+
+
+NOTE_FIELDS = {
+    'list': {'view', 'query', 'project', 'limit', 'offset'},
+    'get': {'id'}, 'versions': {'id'},
+    'create': {'id', 'title', 'body', 'project'},
+    'save': {'id', 'revision', 'title', 'body', 'done', 'keep'},
+    'pick': {'id', 'project'}, 'decide': {'id', 'accept', 'project'},
+    'trash': {'id'}, 'restore': {'id'}, 'remove': {'id'},
+    'summarize': {'id'}, 'tidy': {'id', 'revision'}, 'stop-tidy': {'id'},
+    'restore-version': {'id', 'number', 'revision'},
+}
+
+
+def note(op, body):
+    """The desktop Notes operations on the phone's one local workspace."""
+    if op not in NOTE_FIELDS:
+        raise LookupError('Unknown note operation')
+    if unknown := set(body) - NOTE_FIELDS[op]:
+        raise person_notes.NoteError(f'Unknown fields: {", ".join(sorted(unknown))}')
+    if op in ('list', 'get', 'versions'):
+        with page_reading():
+            if op == 'list':
+                return {**person_notes.list_notes(**body), 'model': satellite_home.home('notes_assist') is not None,
+                        'trash_days': person_notes.TRASH_DAYS}
+            if op == 'get':
+                return person_notes.get(body['id'])
+            return {'versions': person_notes.versions(body['id']), 'kept': person_notes.VERSIONS}
+
+    if op == 'stop-tidy':
+        return {'stopping': satellite_home.stop_tidying(body['id'])}
+    if op == 'create':
+        result = person_notes.create(body.get('body', ''), body.get('title', ''), note_id=body.get('id'),
+                                     project=body.get('project') or None)
+    elif op == 'save':
+        done = body.get('done') is True
+        result = person_notes.update(body['id'], revision=body.get('revision'), title=body.get('title'),
+                                     body=body.get('body'), done=done, keep=body.get('keep') is True)
+        if not done:
+            return result  # Typing autosaves travel at the next periodic exchange.
+    elif op == 'pick':
+        result = person_notes.pick_project(body['id'], body['project'])
+    elif op == 'decide':
+        if type(body.get('accept')) is not bool:
+            raise person_notes.NoteError('accept must be true or false')
+        result = person_notes.decide_move(body['id'], body['accept'], project=body.get('project'))
+    elif op == 'trash':
+        result = person_notes.trash(body['id'])
+    elif op == 'restore':
+        result = person_notes.restore(body['id'])
+    elif op == 'remove':
+        person_notes.remove(body['id'])
+        result = {'removed': body['id']}
+    elif op == 'summarize':
+        result = satellite_home.summarize_note(body['id'])
+    elif op == 'tidy':
+        result = satellite_home.tidy_note(body['id'], body.get('revision'))
+    elif op == 'restore-version':
+        result = person_notes.restore_version(body['id'], body['number'], revision=body.get('revision'))
+    else:
+        raise LookupError('Unknown note operation')
+    sync_pairs.request_exchange()
+    return result
 
 
 def ask(op, body, server):
@@ -292,7 +346,7 @@ class Handler(BaseHTTPRequestHandler):
         if (self.headers.get('Host') != server.host or self.headers.get('Origin') != server.origin
                 or not server.token or not secrets.compare_digest(token.encode(), server.token.encode())):
             return self.reply(403)
-        route = re.fullmatch(r'/api/satellite/(read|change|ask)/([a-z-]+)|/api/satellite/(chat)', self.path)
+        route = re.fullmatch(r'/api/satellite/(read|change|ask|note)/([a-z-]+)|/api/satellite/(chat)', self.path)
         if not route:
             return self.reply(404)
         try:
@@ -306,6 +360,20 @@ class Handler(BaseHTTPRequestHandler):
                 events = satellite_home.chat(body.get('message'), body.get('history', []), server.cloud)
             elif route[1] == 'ask':
                 value = ask(route[2], body, server)
+            elif route[1] == 'note':
+                # Match person_notes_api._answer before the generic 400 below.
+                try:
+                    value = note(route[2], body)
+                except person_notes.NotFound:
+                    return self.reply(404, b'{"error":"This note does not exist","code":"missing"}')
+                except person_notes.Changed as error:
+                    return self.reply(409, json.dumps({'error': str(error), 'code': 'changed'}).encode())
+                except person_notes.InTrash as error:
+                    return self.reply(400, json.dumps({'error': str(error), 'code': 'trashed'}).encode())
+                except person_notes.Stopped as error:
+                    return self.reply(409, json.dumps({'error': str(error), 'code': 'stopped'}).encode())
+                except person_notes.ModelUnavailable as error:
+                    return self.reply(503, json.dumps({'error': str(error), 'code': 'model'}).encode())
             elif route[1] == 'read':
                 with page_reading():
                     value = read(route[2], body, server.pairing)

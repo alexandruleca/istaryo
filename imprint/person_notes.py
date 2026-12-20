@@ -41,7 +41,7 @@ from collections import Counter
 from contextlib import contextmanager
 from os.path import commonprefix
 
-from . import config
+from . import config, satellite
 
 log = logging.getLogger(__name__)
 
@@ -362,6 +362,7 @@ def list_notes(workspace: str | None = None, *, view: str = 'active', query: str
     """One page of Notes, the last edited first (the last trashed first in
     the Trash), narrowed to those whose title or text holds ``query``."""
     from .projects import placed
+    from .sqlite_rows import fetch
     if view not in VIEWS:
         raise NoteError(f'view must be one of {", ".join(VIEWS)}')
     ws = _workspace(workspace)
@@ -370,8 +371,10 @@ def list_notes(workspace: str | None = None, *, view: str = 'active', query: str
     if not _exists(ws):
         return empty
     with _db(ws) as conn:
-        rows = conn.execute('SELECT * FROM notes WHERE trashed_at IS NULL ORDER BY edited_at DESC, id' if view == 'active'
-                            else 'SELECT * FROM notes WHERE trashed_at IS NOT NULL ORDER BY trashed_at DESC, id').fetchall()
+        # The desktop's Notes page and the phone's poll this list: one read of the fields its rows and search use (ADR 0445).
+        order = 'IS NULL ORDER BY edited_at DESC, id' if view == 'active' else 'IS NOT NULL ORDER BY trashed_at DESC, id'
+        rows = fetch(conn, 'SELECT id, title, titled_by, body, picked, made_by, created_at, edited_at, '
+                     'trashed_at, trashed_here, revision FROM notes WHERE trashed_at ' + order)
         trashed = conn.execute('SELECT COUNT(*) FROM notes WHERE trashed_at IS NOT NULL').fetchone()[0]
     projects = placed(PROJECT, [source_of(row['id']) for row in rows], ws)
     counts: dict[str, int] = {}
@@ -420,6 +423,8 @@ def create(body: str = '', title: str = '', *, project: str | None = None, made_
         raise NoteError('A note id must be 32 lowercase hexadecimal digits')
     ws, title, body = _workspace(workspace), _clean_title(title), _clean_body(body)
     project = _clean_project(project) if project else None
+    # A satellite's project choice stays on it, so the Note is not marked picked there (see pick_project).
+    picked = bool(project) and not satellite.enabled()
     with _db(ws) as conn:
         conn.execute('BEGIN IMMEDIATE')
         # A retry cannot undo a deletion or repeat a project choice, even
@@ -433,7 +438,7 @@ def create(body: str = '', title: str = '', *, project: str | None = None, made_
             conn.execute('INSERT INTO notes (id, title, titled_by, body, picked, picked_at, made_by, device, edits, created_at, '
                          'edited_at, changed_at, sitting_at, saved_here, index_at, settle_at) '
                          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                         (note_id, title, _TITLERS[made_by] if title else '', body, int(bool(project)), now if project else 0,
+                         (note_id, title, _TITLERS[made_by] if title else '', body, int(picked), now if picked else 0,
                           made_by, device, json.dumps({device: now}), now, now, now, now, now, now + INDEX_SECONDS, now + SETTLE_SECONDS))
     poke()
     return get(note_id, ws)
@@ -616,6 +621,11 @@ def pick_project(note_id: str, project: str, workspace: str | None = None) -> di
     ws, project = _workspace(workspace), _clean_project(project)
     with _db(ws) as conn:
         picked = bool(_row(conn, note_id)['picked'])
+    if satellite.enabled():
+        # A satellite's placements stay on it, and it holds no stored copy to move. Nor is
+        # the Note marked picked: the mark would travel alone and pin it where a laptop has it (ADR 0538).
+        _choose(ws, source_of(note_id), project, stored=False)
+        return get(note_id, ws)
     _set_picked(ws, note_id, True)
     try:
         _choose(ws, source_of(note_id), project)
@@ -667,11 +677,12 @@ def decide_move(note_id: str, accept: bool, workspace: str | None = None, *, pro
     # The decision first: an Organize run under way then leaves the Note alone.
     with organize.settling(ws, PROJECT, source, 'accepted' if accept else 'rejected'):
         if accept and not moved:
-            assign(PROJECT, source, note['move']['project'], workspace=ws)
+            assign(PROJECT, source, note['move']['project'], workspace=ws, stored=not satellite.enabled())
         elif not accept and moved:
             # Back to where Notes are: the project ``notes``, or where the person moved all of it.
-            assign(PROJECT, source, placed(PROJECT, [''], ws)[''], workspace=ws)
-    if accept and not moved:
+            assign(PROJECT, source, placed(PROJECT, [''], ws)[''], workspace=ws, stored=not satellite.enabled())
+    # On a satellite the project stays on the phone, so it marks no pick a laptop would take without it (ADR 0538).
+    if accept and not moved and not satellite.enabled():
         _set_picked(ws, note_id, True)
     return get(note_id, ws)
 
@@ -684,6 +695,8 @@ def _text(row) -> str:
 
 
 def _unindex(workspace: str, note_id: str) -> None:
+    if satellite.enabled():
+        return  # No searchable copies to move or erase on a satellite (ADR 0511).
     from . import vectorstore as vs
     vs.delete_by_source(source_of(note_id), workspace, propagate='all')
 

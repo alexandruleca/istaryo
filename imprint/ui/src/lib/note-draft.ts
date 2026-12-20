@@ -17,9 +17,24 @@
  *   `unsavedDrafts` lists the Notes that wait, so the page can always lead back to them.
  */
 import {
-  ApiError, changedSinceShown, createNote, decideNoteMove, getNote, getNoteVersions, pickNoteProject, removeNote, restoreNote,
+  ApiError, changedSinceShown, createNote, decideNoteMove, getNote, getNotes, getNoteVersions, pickNoteProject, removeNote, restoreNote,
   restoreNoteVersion, saveNote, SENT_ON, stopTidyingNote, summarizeNote, tidyNote, trashNote, type Note,
 } from "./api";
+
+/** Where a Note's words are kept: the desktop's /api/notes or the satellite's local store. */
+export type NoteStore = {
+  list: typeof getNotes; get: typeof getNote; create: typeof createNote; save: typeof saveNote;
+  pick: typeof pickNoteProject; decide: typeof decideNoteMove; trash: typeof trashNote; restore: typeof restoreNote;
+  remove: typeof removeNote; summarize: typeof summarizeNote; tidy: typeof tidyNote; stopTidying: typeof stopTidyingNote;
+  versions: typeof getNoteVersions; restoreVersion: typeof restoreNoteVersion;
+};
+
+export const DESKTOP_NOTES: NoteStore = {
+  list: getNotes, get: getNote, create: createNote, save: saveNote,
+  pick: pickNoteProject, decide: decideNoteMove, trash: trashNote, restore: restoreNote,
+  remove: removeNote, summarize: summarizeNote, tidy: tidyNote, stopTidying: stopTidyingNote,
+  versions: getNoteVersions, restoreVersion: restoreNoteVersion,
+};
 
 export const SAVE_AFTER_MS = 800;
 export const SAVE_WITHIN_MS = 5000;
@@ -105,7 +120,7 @@ export class NoteDraft {
   private listeners = new Set<() => void>();
   private view: DraftView;
 
-  constructor(workspace: string, key: string, id: string | null) {
+  constructor(workspace: string, key: string, id: string | null, readonly store: NoteStore) {
     this.workspace = workspace;
     this.key = key;
     this.id = id;
@@ -178,7 +193,7 @@ export class NoteDraft {
     const seen = this.view;
     let answer: Note;
     try {
-      answer = await getNote(this.workspace, id);
+      answer = await this.store.get(this.workspace, id);
     } catch (cause) {
       if (code(cause) === "missing") { this.gone = true; this.changed(); }
       return; // The next look may reach the server; what is shown stays.
@@ -200,7 +215,7 @@ export class NoteDraft {
     this.error = "";
     this.changed();
     try {
-      this.take(await getNote(this.workspace, id));
+      this.take(await this.store.get(this.workspace, id));
     } catch (cause) {
       if (code(cause) === "missing") this.gone = true;
       else this.error = said(cause);
@@ -257,7 +272,7 @@ export class NoteDraft {
         const { note } = this;
         if (!note) {
           const first = this.first ??= { id: newNoteId(), ...words };
-          const answer = await createNote(this.workspace, { ...first, ...(this.picked && { project: this.picked }) });
+          const answer = await this.store.create(this.workspace, { ...first, ...(this.picked && { project: this.picked }) });
           this.first = null;
           this.saved = { title: first.title, body: first.body };
           // On the first revision the server only trimmed our words. Leave
@@ -268,7 +283,7 @@ export class NoteDraft {
           this.error = "";
           continue;
         }
-        const answer = await saveNote(this.workspace, note.id, {
+        const answer = await this.store.save(this.workspace, note.id, {
           revision: note.revision, ...Object.fromEntries(fields.map((field) => [field, words[field]])),
           ...(tell && { done: true }), ...(this.keep && { keep: true }),
         });
@@ -297,7 +312,7 @@ export class NoteDraft {
     const { note } = this;
     if (note && changedSinceShown(cause)) {
       try {
-        this.meet(await getNote(this.workspace, note.id));
+        this.meet(await this.store.get(this.workspace, note.id));
         return true;
       } catch (again) {
         cause = again;
@@ -341,7 +356,7 @@ export class NoteDraft {
       this.changed();
       return;
     }
-    await this.act((note) => pickNoteProject(this.workspace, note.id, project));
+    await this.act((note) => this.store.pick(this.workspace, note.id, project));
   }
 
   /** Answer the move or the suggestion that is shown. */
@@ -349,25 +364,25 @@ export class NoteDraft {
     const shown = this.note?.move?.project;
     if (!shown) return;
     try {
-      await this.act((note) => decideNoteMove(this.workspace, note.id, accept, shown));
+      await this.act((note) => this.store.decide(this.workspace, note.id, accept, shown));
     } catch (cause) {
       void this.refresh(); // It may be another one by now.
       throw cause;
     }
   }
 
-  trash() { return this.act((note) => trashNote(this.workspace, note.id)); }
+  trash() { return this.act((note) => this.store.trash(this.workspace, note.id)); }
   /** Out of the Trash; then what could not be saved while it was there is. */
   async restore() {
     if (!this.note) return;
-    this.meet(await restoreNote(this.workspace, this.note.id));
+    this.meet(await this.store.restore(this.workspace, this.note.id));
     await this.save();
     this.changed();
   }
   async remove() {
     this.removing = true;
     try {
-      if (this.note) await removeNote(this.workspace, this.note.id);
+      if (this.note) await this.store.remove(this.workspace, this.note.id);
     } catch (cause) {
       if (code(cause) !== "missing") { // Else it is gone already.
         this.removing = false;
@@ -398,7 +413,7 @@ export class NoteDraft {
       if (!(await this.save())) throw new Error(this.error);
       const { note } = this;
       if (!note) return;
-      const { summary, summary_current } = await summarizeNote(this.workspace, note.id);
+      const { summary, summary_current } = await this.store.summarize(this.workspace, note.id);
       // The person may have gone on writing: only the summary is news.
       if (this.note) this.note = { ...this.note, summary, summary_current: summary_current && this.note.revision === note.revision };
     });
@@ -409,7 +424,7 @@ export class NoteDraft {
     let done = false;
     await this.whileBusy("tidy", async () => {
       try {
-        await this.act((note) => tidyNote(this.workspace, note.id, note.revision));
+        await this.act((note) => this.store.tidy(this.workspace, note.id, note.revision));
         done = this.tidied = true;
       } catch (cause) {
         if (!(code(cause) === "stopped")) throw cause;
@@ -423,7 +438,7 @@ export class NoteDraft {
     this.stopping = true;
     this.changed();
     try {
-      await stopTidyingNote(this.workspace, this.id);
+      await this.store.stopTidying(this.workspace, this.id);
     } catch (cause) {
       this.stopping = false;
       this.changed();
@@ -431,9 +446,14 @@ export class NoteDraft {
     }
   }
 
+  async versions() {
+    if (!this.id) throw new Error("Save the note before reading its versions.");
+    return this.store.versions(this.workspace, this.id);
+  }
+
   restoreVersion(number: number) {
     return this.whileBusy("restore", async () => {
-      await this.act((note) => restoreNoteVersion(this.workspace, note.id, number, note.revision));
+      await this.act((note) => this.store.restoreVersion(this.workspace, note.id, number, note.revision));
       this.tidied = false;
     });
   }
@@ -441,7 +461,7 @@ export class NoteDraft {
   /** The text as it was before Tidy up. */
   async bringBack() {
     if (!this.id) return;
-    const { versions } = await getNoteVersions(this.workspace, this.id);
+    const { versions } = await this.versions();
     const before = versions.find((version) => version.reason === "tidied");
     if (!before) throw new Error("The text before Tidy up is no longer kept.");
     await this.restoreVersion(before.number);
@@ -490,21 +510,21 @@ function lookForUnsaved() {
 }
 
 /** A new Note, made on the server by its first word. */
-export function newDraft(workspace: string): NoteDraft {
-  const draft = new NoteDraft(workspace, `new-${++made}`, null);
+export function newDraft(workspace: string, store = DESKTOP_NOTES): NoteDraft {
+  const draft = new NoteDraft(workspace, `new-${++made}`, null, store);
   drafts.set(draft.key, draft);
   return draft;
 }
 
 /** The Note with this id: as it was left when words of it are not saved yet, else read again. */
-export function openDraft(workspace: string, id: string): NoteDraft {
+export function openDraft(workspace: string, id: string, store = DESKTOP_NOTES): NoteDraft {
   const known = [...drafts.values()].find((draft) => draft.workspace === workspace && draft.id === id && !draft.gone);
   if (known) {
     known.open = true;
     void known.refresh();
     return known;
   }
-  const draft = new NoteDraft(workspace, id, id);
+  const draft = new NoteDraft(workspace, id, id, store);
   drafts.set(id, draft);
   void draft.load();
   return draft;

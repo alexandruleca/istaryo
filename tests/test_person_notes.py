@@ -780,6 +780,15 @@ class ProjectTests(Fixture):
         self.assertEqual(self.copies(taken['id'])[1], {'checkout-service'})
         self.assertEqual(notes.decide_move(declined['id'], False)['project'], 'notes')
 
+    def test_a_suggestion_taken_on_a_satellite_moves_it_without_marking_it_picked(self):
+        # The project stays on the phone, so a pick that travels without it would pin the Note on a laptop.
+        note = notes.create(self.WEAK)
+        self.keep()
+        self.assertEqual(notes.get(note['id'])['move']['state'], 'suggested')
+        with patch.object(notes.satellite, 'enabled', return_value=True):
+            after = notes.decide_move(note['id'], True)
+        self.assertEqual((after['project'], after['picked'], after['move']), ('checkout-service', False, None))
+
     def test_editing_a_moved_note_leaves_it_there(self):
         note = notes.create(self.STRONG)
         self.keep()

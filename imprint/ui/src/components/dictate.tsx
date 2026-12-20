@@ -10,7 +10,7 @@ type Field = RefObject<HTMLTextAreaElement | null>;
 
 /** Use the live selection when the words arrive. The normal input event updates
  * both a controlled Chat draft and the Notes autosave without sending either. */
-function insert(field: Field, text: string) {
+export function insertAtCaret(field: Field, text: string) {
   const box = field.current;
   if (!box || box.readOnly || box.disabled) return;
   const at = box.selectionEnd;
@@ -66,7 +66,7 @@ export function Dictate({ field, compact = false, onActive, buttonClassName }: {
       onActive?.(["loading", "listening", "finishing"].includes(next.phase));
       setState(next);
       if (next.phase === "listening") field.current?.focus();
-    }, text => insert(field, text));
+    }, text => insertAtCaret(field, text));
     session.current.start(install);
   }
 

@@ -12,9 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Dictate } from "@/components/dictate";
 import { Hint } from "@/components/hint";
 import { Spinner } from "@/components/loaders";
-import { getNoteVersions } from "@/lib/api";
 import { NOTES_PROJECT, type DraftView, type NoteDraft } from "@/lib/note-draft";
-import { useCached } from "@/lib/use-cached";
 import { useProjectNames } from "@/lib/use-projects";
 import { cn } from "@/lib/utils";
 import { EchoMark } from "./echo-mark";
@@ -33,6 +31,10 @@ const isLocked = (note: DraftView) => note.busy === "tidy" || note.busy === "res
 
 function ProjectPicker({ draft, note }: { draft: NoteDraft; note: DraftView }) {
   const { names } = useProjectNames({ order: "name" });
+  return <ProjectSelect draft={draft} note={note} names={names} />;
+}
+
+function ProjectSelect({ draft, note, names }: { draft: NoteDraft; note: DraftView; names: readonly string[] }) {
   const options = [...new Set([NOTES_PROJECT, note.project, ...names])].sort((a, b) => a.localeCompare(b));
   return (
     <Select value={note.project} onValueChange={(value) => {
@@ -108,6 +110,8 @@ function useCaret(draft: NoteDraft, body: string) {
 
 /** The text. A copy behind it gives the field its height, so the page scrolls and not the field. */
 type NoteField = React.RefObject<HTMLTextAreaElement | null>;
+/** A microphone that writes what it hears at the cursor in `field`, and says while it is busy. */
+export type NoteDictation = React.ComponentType<{ field: NoteField; onActive: (active: boolean) => void }>;
 function NoteText({ draft, note, field, className }: { draft: NoteDraft; note: DraftView; field: NoteField; className?: string }) {
   const shared = "col-start-1 row-start-1 min-w-0 whitespace-pre-wrap break-words";
   return (
@@ -125,7 +129,9 @@ function Notice({ children, role = "status" }: { children: React.ReactNode; role
 }
 
 /** Under the text: what the local model can do with it, and that it is saved. */
-function Bar({ draft, note, field, model, now }: { field: NoteField; draft: NoteDraft; note: DraftView; model: boolean; now: Date }) {
+function Bar({ draft, note, field, model, now, dictation: Dictation = Dictate }: {
+  field: NoteField; draft: NoteDraft; note: DraftView; model: boolean; now: Date; dictation?: NoteDictation;
+}) {
   const size = cn("h-9 px-3", TOUCH);
   const [dictating, setDictating] = useState(false);
   const tidying = note.busy === "tidy";
@@ -139,7 +145,7 @@ function Bar({ draft, note, field, model, now }: { field: NoteField; draft: Note
             {note.busy === "summarize" ? <Spinner /> : <AlignLeft />} Summarize
           </Button>
         )}
-        {!isLocked(note) && <Dictate field={field} onActive={setDictating} />}
+        {!isLocked(note) && <Dictation field={field} onActive={setDictating} />}
         {model && (tidying ? (
           <Button variant="outline" className={size} disabled={note.stopping} onClick={() => void attempt(() => draft.stopTidying(), "Tidy up was not stopped")}><Spinner /> Stop</Button>
         ) : (
@@ -185,16 +191,31 @@ function FirstUse({ model }: { model: boolean }) {
   );
 }
 
-/** A note's versions, read while they are open and again when the note was saved. */
-function useVersions(note: DraftView, workspace: string, open: boolean) {
-  const key = open && note.note ? `note-versions:${note.note.id}:${note.note.revision}` : null;
-  const { data, error, refresh } = useCached(key, () => getNoteVersions(workspace, note.note?.id ?? ""), { persist: false, revalidateOnJobs: false });
-  return { data, error, refresh };
+/** A note's versions, read through the draft's store while they are open, and again when the note was saved. */
+function useVersions(draft: NoteDraft, note: DraftView, open: boolean) {
+  const key = open && note.note ? `${note.note.id}:${note.note.revision}` : null;
+  const [result, setResult] = useState<{ key: string; data?: Awaited<ReturnType<NoteDraft["versions"]>>; error?: Error }>();
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!key) return;
+    let closed = false;
+    draft.versions().then(
+      data => { if (!closed) setResult({ key, data }); },
+      error => { if (!closed) setResult({ key, error: error instanceof Error ? error : new Error(String(error)) }); },
+    );
+    return () => { closed = true; };
+  }, [draft, key, retry]);
+  const current = result?.key === key ? result : undefined;
+  return { data: current?.data, error: current?.error, refresh: () => setRetry(n => n + 1) };
 }
 
-export function NoteEditor({ draft, model, firstUse, now, backToTrash, onBack, onTrash, onRestored, onRemoved }: {
+export function NoteEditor({ draft, model, projects, dictation, firstUse, now, backToTrash, onBack, onTrash, onRestored, onRemoved }: {
   draft: NoteDraft;
-  /** The local model is installed. */
+  /** The projects to offer; the desktop's project names when left out. */
+  projects?: readonly string[];
+  /** What the microphone under the text does; the desktop's dictation when left out. */
+  dictation?: NoteDictation;
+  /** A model for Summarize and Tidy up is there: installed, or on a reachable paired laptop. */
   model: boolean;
   firstUse: boolean;
   now: Date;
@@ -211,7 +232,7 @@ export function NoteEditor({ draft, model, firstUse, now, backToTrash, onBack, o
   const [history, setHistory] = useState(false);
   const [number, setNumber] = useState(0);
   const [deleting, setDeleting] = useState(false);
-  const versions = useVersions(note, draft.workspace, history && !trashed);
+  const versions = useVersions(draft, note, history && !trashed);
   const kept = versions.data?.versions ?? [];
   const chosen = history && !trashed ? kept.find((version) => version.number === number) ?? kept[0] : undefined;
 
@@ -269,7 +290,7 @@ export function NoteEditor({ draft, model, firstUse, now, backToTrash, onBack, o
           </>
         ) : (
           <>
-            <ProjectPicker draft={draft} note={note} />
+            {projects ? <ProjectSelect draft={draft} note={note} names={projects} /> : <ProjectPicker draft={draft} note={note} />}
             <MoveNotice draft={draft} note={note} className="hidden xl:flex" />
             <div className="ml-auto flex shrink-0 items-center sm:gap-0.5">
               <Hint label="Versions">
@@ -347,7 +368,7 @@ export function NoteEditor({ draft, model, firstUse, now, backToTrash, onBack, o
         </div>
         {chosen && <VersionColumn versions={kept} chosen={chosen} kept={versions.data?.kept ?? 10} now={now} onChoose={setNumber} onClose={() => showHistory(false)} />}
       </div>
-      {!trashed && !chosen && <Bar field={field} draft={draft} note={note} model={model} now={now} />}
+      {!trashed && !chosen && <Bar field={field} draft={draft} note={note} model={model} now={now} dictation={dictation} />}
 
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
         <AlertDialogContent>
