@@ -1,5 +1,5 @@
 ---
-title: ADR 0539 — A satellite's chats are its home device's Chat sessions, and on the phone only when no laptop can keep them
+title: ADR 0541 — A satellite's chats are its home device's Chat sessions, and on the phone only when no laptop can keep them
 description: A chat started on the phone or tablet while a home device that keeps chats is reachable becomes one of that laptop's own Chat sessions, listed, opened and continued over two new live-link ops and a chat key on chat; a chat started with no such laptop, answered by an older laptop or by the phone's own cloud key, is kept on the phone and listed apart; each chat continues where it started.
 ---
 

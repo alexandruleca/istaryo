@@ -76,7 +76,7 @@ Each request goes to that one laptop and is never repeated on another.
   With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory with read-only tools.
   A chat started while the home device serves `chats` is one of that laptop's Chat sessions, which keeps its history, and continues only there.
-  A chat started without such a laptop, answered by an older laptop or the cloud key, is kept in `phone-chats.json` in the data folder, which no sync dataset reads, and sends its last 200 messages with each turn ([ADR 0539](../docs/adr/0539-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
+  A chat started without such a laptop, answered by an older laptop or the cloud key, is kept in `phone-chats.json` in the data folder, which no sync dataset reads, and sends its last 200 messages with each turn ([ADR 0541](../docs/adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
   The tablet's sidebar and the phone's Ask page list both by day, the phone's own under **On this phone**.
   **Stop** stops the reply on the laptop.
 - **Talk** is Echo's push-to-talk: tap it, ask, and pause.

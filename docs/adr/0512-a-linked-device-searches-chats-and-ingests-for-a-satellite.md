@@ -5,7 +5,7 @@ description: Over the live link, a paired laptop answers a satellite's search, r
 
 - Status: Amended
 - Date: 2026-12-19
-- Amended by: [ADR 0539](0539-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md) — the ops a home device serves (`chats`, `chat_open`) and who keeps a chat's history (the home device's session instead of the phone, for a `chat` that names one)
+- Amended by: [ADR 0541](0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md) — the ops a home device serves (`chats`, `chat_open`) and who keeps a chat's history (the home device's session instead of the phone, for a `chat` that names one)
 - Related: [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (answering agents by permission), [ADR 0138](0138-memories-that-wait-for-llm-tagging-travel-to-a-paired-device-that-tags.md) (work sent to a paired device), [ADR 0145](0145-a-request-runs-until-it-is-answered-or-explicitly-stopped.md) (a reply runs until answered or stopped), [ADR 0502](0502-the-person-adds-model-connections-with-their-own-address-and-key.md) (model connections), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [ADR 0525](0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md) (the phone's own connection), [sync](../sync.md#live-link-between-paired-devices)
 
 ## Context

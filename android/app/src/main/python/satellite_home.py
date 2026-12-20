@@ -397,7 +397,7 @@ def _from_cloud(message: str, history: list[dict], keys):
 
 def _chat(message: str, kept: dict | None, keys, retry: bool = False):
     """A chat continues where it is kept; a new one goes to a laptop that keeps
-    chats, and is otherwise kept on this phone (ADR 0539)."""
+    chats, and is otherwise kept on this phone (ADR 0541)."""
     if kept and kept['where'] == 'home':
         body = {'message': message, 'chat': kept['id'], **({'retry': True} if retry else {})}
         yield from _from_home(body, kept['device'], _peer_name(kept['device']))

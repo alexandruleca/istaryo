@@ -108,7 +108,7 @@ A request is never sent to two laptops, and the laptop answers only from the wor
   With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory.
   **Stop** stops the reply on the laptop, and after an error **Retry** asks again.
-- **Your chats** are listed by day, in the sidebar on a tablet and on the **Ask** page on a phone: open one to continue it, or start one with **New chat**, or on a phone by asking from the list ([ADR 0539](adr/0539-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
+- **Your chats** are listed by day, in the sidebar on a tablet and on the **Ask** page on a phone: open one to continue it, or start one with **New chat**, or on a phone by asking from the list ([ADR 0541](adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
   A chat you start while a laptop is reachable is kept on that laptop, as one of its own chats, so its **Chat** page lists it too, and the chats you started there open on the phone.
   It continues only on that laptop: while it is away, the chat says so.
   A chat you start without a laptop, or beside a laptop with an older release, is kept on the phone and listed under **On this phone**; a laptop answers its later turns when one is reachable.

@@ -82,7 +82,7 @@ function CloudKey({ cloud, changed }: { cloud: Cloud | null; changed: () => void
   </details>;
 }
 
-/** The chats Ask lists (ADR 0539): the home device's, when it keeps them, and this phone's own. */
+/** The chats Ask lists (ADR 0541): the home device's, when it keeps them, and this phone's own. */
 export function useChats() {
   const [list, setList] = useState<ChatList>();
   const reload = useCallback(() => {
