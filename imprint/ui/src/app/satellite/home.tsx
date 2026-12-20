@@ -1,5 +1,5 @@
 // Home (ADR 0537): layout B's ask box and Needs-you cards, then layout C's
-// device cards, one per paired device, each with New session.
+// device cards, one per paired device, each with New session (ADR 0542).
 import { useId } from "react";
 import { Laptop, Mic, Plus } from "lucide-react";
 import type { AgentPrompt, LiveAgent, NeedsYouRow } from "@/lib/api";
@@ -9,6 +9,7 @@ import { clientName } from "@/components/agents/format";
 import { cn } from "@/lib/utils";
 import { hint, useLocal } from "./local";
 import { agentTitle, confirmed, type Peer, type SessionTarget } from "./agents";
+import { startRefusal } from "./start";
 
 export type { Peer } from "./agents";
 export type Pair = { name: string; workspace: string; last: number | null; error: string; active: boolean };
@@ -65,7 +66,7 @@ export type Activity = ReturnType<typeof useActivity>;
 export type OpenTask = (id: string) => void;
 export type OpenSessionAt = (target: Omit<SessionTarget, "at">) => void;
 
-/** Starts a session on a device: Task T-z9w5j fills it in. */
+/** Opens the start sheet on a device (ADR 0542). */
 export type StartSession = (peer: Peer) => void;
 
 function AgentAsks({ item, openSession, refresh }: { item: Waiting; openSession: OpenSessionAt; refresh: () => void }) {
@@ -115,14 +116,6 @@ export function NeedsCard({ entry, openSession, openTask, refresh, dismiss }: {
   </article>;
 }
 
-/** Why New session cannot start on that device, or nothing when it can. */
-function refusal(name: string, peer: Peer | undefined, start: StartSession | undefined) {
-  if (!peer?.online) return `${name} is not reachable. Open Istaryo there to start sessions from here.`;
-  if (!peer.start_workspaces?.length) return `${name} doesn't let this device start sessions. On ${name}, turn on Let this device start sessions here in Devices and sync.`;
-  if (!start) return "Starting a session from here is coming in a later update.";
-  return "";
-}
-
 /** When a pair last synced, in words: "Synced 4 min ago". */
 export function syncedAt(last: number | null | undefined) {
   if (!last) return "Waiting for first sync";
@@ -139,9 +132,9 @@ function synced(pairs: Pair[]) {
 }
 
 function DeviceCard({ name, pairs, peer, running, start }: {
-  name: string; pairs: Pair[]; peer?: Peer; running: Running[]; start?: StartSession;
+  name: string; pairs: Pair[]; peer?: Peer; running: Running[]; start: StartSession;
 }) {
-  const reason = refusal(name, peer, start);
+  const reason = startRefusal(name, peer);
   const reasonId = useId();
   const waiting = (agent: LiveAgent) => agent.prompts?.some(p => !p.answered);
   return <article className="flex min-w-0 flex-col rounded-3xl bg-muted/70 p-4 text-sm">
@@ -164,7 +157,7 @@ function DeviceCard({ name, pairs, peer, running, start }: {
     </ul>}
     <span className="flex-1" />
     <Button variant="outline" className="mt-3 h-11 w-full rounded-full bg-card" disabled={!!reason}
-      aria-describedby={reason ? reasonId : undefined} onClick={() => peer && start?.(peer)}>
+      aria-describedby={reason ? reasonId : undefined} onClick={() => peer && start(peer)}>
       <Plus />New session
     </Button>
     {reason && <p id={reasonId} className={cn(hint, "mt-2")}>{reason}</p>}
@@ -173,7 +166,7 @@ function DeviceCard({ name, pairs, peer, running, start }: {
 
 export function Home({ pairs, activity, openTask, openSession, ask, pair, start }: {
   pairs: Pair[]; activity: Activity; openTask: OpenTask; openSession: OpenSessionAt; ask: () => void; pair: () => void;
-  start?: StartSession;
+  start: StartSession;
 }) {
   const { peers, running, entries } = activity;
   // One card per paired device, by name: the pairs say what syncs, the live link what runs.

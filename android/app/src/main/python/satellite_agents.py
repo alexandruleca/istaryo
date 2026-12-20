@@ -1,5 +1,6 @@
 """The agent sessions of the phone's paired devices: a conversation read over
-the live link, and the History of sessions the phone saw run (ADRs 0539, 0540).
+the live link, what a new session may start with there, and the History of
+sessions the phone saw run (ADRs 0539, 0540, 0542).
 
 A conversation is read on the agent's own device, redacted there, as that
 device's own panel reads it (``trail``, ADR 0251), and only while it is shown:
@@ -26,6 +27,10 @@ SEEN = 'agents-seen.json'
 KEEP = 50
 DAYS = 7
 REFRESH = 60  # seconds a running session's saved last-seen time may lag, so a restart keeps it close
+# A start may wait for a WSL distribution to start on that device, as a
+# controller's forwarded one does (ADR 0531): given up on sooner, a start that
+# goes through there would read as failed, and be made again.
+START_WAIT = 90.0
 
 _lock = threading.Lock()
 _states: dict[str, dict] = {}  # by data folder: {'running': {key: entry}, 'ended': {key: entry}} once read
@@ -50,6 +55,31 @@ def conversation(body: dict) -> dict:
     try:
         return live_link.call(fingerprint, 'trail', asked)
     except live_link.Refused as error:  # that device answered: its reason, never "offline"
+        raise ValueError(str(error)) from None
+    except live_link.LinkError as error:
+        return {'offline': True, 'error': str(error) or f'{name} is offline'}
+    except TimeoutError:
+        return {'offline': True, 'error': f'{name} did not answer'}
+
+
+def start_options(body: dict) -> dict:
+    """What ``{fingerprint}``'s device lets this phone start there (ADR 0542):
+    the workspaces it grants, their projects, its clients and modes, and how
+    many hosted sessions run of how many it allows. An offline device answers
+    ``{offline: true, error}``; one that refuses raises with its reason. The
+    start itself goes only through the native confirmation."""
+    fingerprint = body.get('fingerprint')
+    if not isinstance(fingerprint, str) or not fingerprint:
+        raise ValueError('Name the device')
+    peer = next((p for p in live_link.peers() if p.get('fingerprint') == fingerprint), None)
+    name = (peer or {}).get('name') or 'That device'
+    if peer is None or not peer.get('online'):
+        return {'offline': True, 'error': f'{name} is offline'}
+    try:
+        return live_link.call(fingerprint, 'start_options', {}, START_WAIT)
+    except live_link.Refused as error:  # that device answered: its reason, never "offline"
+        if str(error).startswith("unknown op 'start_options'"):
+            raise ValueError(f'{name} runs an earlier Istaryo, which starts no session from here: update it') from None
         raise ValueError(str(error)) from None
     except live_link.LinkError as error:
         return {'offline': True, 'error': str(error) or f'{name} is offline'}

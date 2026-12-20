@@ -15,6 +15,7 @@ import { Notes } from "./notes";
 import { Recordings, Reminders } from "./meetings";
 import { change, hint, LastExchange, panel, Save, useLocal } from "./local";
 import { Notifications, Updates, useOpened } from "./device";
+import { StartSheet, type StartTarget } from "./start";
 import { Home, syncedAt, useActivity, type OpenSessionAt, type Pair, type StartSession } from "./home";
 import {
   APP_NAME, BottomBar, CollapsedSidebar, Drawer, IMMERSIVE, MoreList, Rail, Sidebar, TopBar, useKeyboard, useTyping, useWidth, type Page, type SyncState,
@@ -73,10 +74,7 @@ function syncText(pairs: Pair[]) {
 const TARGETS = "[&_button]:min-h-11 [&_button]:min-w-11 [&_select]:min-h-11 [&_summary]:min-h-11 [&_summary]:content-center "
   + "[&_input:not([type=checkbox]):not([type=radio])]:min-h-11";
 
-/** A started session's sheet is T-z9w5j's: until then New session says it is coming. */
-const startSession: StartSession | undefined = undefined;
-
-type Focus = "composer" | "devices";
+type Focus = "composer";
 
 // What a card, a running session or a notification opens, told apart by when.
 const stamped = <T extends object>(target: T) => ({ ...target, at: Date.now() });
@@ -106,11 +104,13 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const collapsed = folded ?? data?.sidebar === "collapsed";
   const [folds, setFolds] = useState(0);
   const [back, setBack] = useState<Page>("Home");
-  // Where to put the focus once the chosen page shows: Ask's message box, Home's devices.
+  // Where to put the focus once the chosen page shows: Ask's message box.
   const focus = useRef<Focus>(undefined);
   const [moves, setMoves] = useState(0);
   const chats = useChats();
   const [asking, setAsking] = useState<{ chat: ChatRef | null; open: boolean }>({ chat: null, open: false });
+  // The start sheet, on the device it was opened for, if any (ADR 0542).
+  const [starting, setStarting] = useState<StartTarget>();
   const pairs = data?.pairs || [];
   const page: Page = opened ? (opened.kind === "agent" ? "Agents" : "Board")
     : selected || (data && !pairs.length ? "Devices" : "Home");
@@ -148,6 +148,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     setDetails(false);
     setOpened(stamped({ kind: "task" as const, id }));
   };
+  const startSession: StartSession = peer => { setMenu(false); setStarting(stamped({ fingerprint: peer.fingerprint })); };
+  const newSession = () => { setMenu(false); setStarting(stamped({})); };
   const openChat = (chat: ChatRef | null) => { go("Ask", chat ? undefined : "composer"); setAsking({ chat, open: true }); };
   const closeMenu = useCallback(() => setMenu(false), []);
   const fold = async (next: boolean) => {
@@ -172,7 +174,6 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     const then = focus.current;
     focus.current = undefined;
     if (then === "composer") document.querySelector<HTMLTextAreaElement>("#satellite-page textarea")?.focus();
-    if (then === "devices") document.getElementById("satellite-devices")?.scrollIntoView({ block: "start" });
   }, [moves]);
   // The focus follows a fold to the control that undoes it.
   useEffect(() => {
@@ -188,11 +189,11 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   }).sort((a, b) => Number(b.waiting) - Number(a.waiting));
   const sidebar = (className: string, onClose?: () => void, onCollapse?: () => void) => <Sidebar page={page} go={go} counts={counts}
     running={running} history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} chatOpen={!!asking.chat}
-    sync={sync} newSession={() => go("Home", "devices")} onClose={onClose} onCollapse={onCollapse} className={className} />;
+    sync={sync} newSession={newSession} onClose={onClose} onCollapse={onCollapse} className={className} />;
 
   return <div style={keyboard.style} className="flex h-full min-w-0 bg-background wrap-anywhere">
     {wide !== false && (collapsed
-      ? <CollapsedSidebar page={page} go={go} counts={counts} newSession={() => go("Home", "devices")} expand={() => fold(false)}
+      ? <CollapsedSidebar page={page} go={go} counts={counts} newSession={newSession} expand={() => fold(false)}
         className="hidden lg:flex" />
       : sidebar("hidden lg:flex", undefined, () => fold(true)))}
     {tablet !== false && wide !== true && <Rail page={page} go={go} counts={counts} openMenu={() => setMenu(true)}
@@ -202,7 +203,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       <TopBar title={page === "Home" ? APP_NAME : open ? agentTitle(open.agent)
         : page === "Ask" && asking.open && asking.chat?.title ? asking.chat.title : page}
         back={immersive ? () => page === "Ask" ? setAsking({ chat: null, open: false }) : go(opened?.kind === "agent" ? "Agents" : back) : undefined}
-        sync={sync} go={go} wideSync={collapsed} actions={open && <SessionActions peer={open.peer} agent={open.agent} openDetails={() => setDetails(true)} />} />
+        sync={sync} go={go} wideSync={collapsed} actions={open && <SessionActions peer={open.peer} agent={open.agent} openDetails={() => setDetails(true)}
+          newSession={() => startSession(open.peer)} />} />
       <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", page === "Notes" ? "overflow-hidden" : "overflow-y-auto")}>
         <div className={cn(TARGETS, page === "Notes" ? "flex h-full flex-col [&_textarea]:min-h-11"
           : cn("mx-auto grid w-full min-w-0 grid-cols-1 gap-3 p-4 md:px-6", open ? "pb-2" : "pb-8", page === "Home" ? "max-w-5xl" : "max-w-3xl"))}>
@@ -223,7 +225,9 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
               focus={target?.prompt} changed={activity.reload} details={details} setDetails={setDetails} openTask={openTask} />
             : <>
               {shown && <p role="status" className="text-sm text-muted-foreground">
-                Looking for the agent that asked. It shows here while your laptop is reachable and its question still waits.
+                {target?.prompt ? "Looking for the agent that asked. It shows here while your laptop is reachable and its question still waits."
+                  : `Looking for the session. It shows here once ${activity.peers.find(p => p.fingerprint === target?.fingerprint)?.name
+                    ?? "its device"} reports it, in a few seconds.`}
               </p>}
               <AgentList activity={activity} open={openSession} />
             </>)}
@@ -245,6 +249,9 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       {tablet !== true && !immersive && !(typing && keyboard.open) && <BottomBar page={page} go={go} counts={counts} className="md:hidden" />}
     </div>
     {menu && wide !== true && <Drawer close={closeMenu} opener={menuButton}>{sidebar("flex w-[300px] shadow-2xl", closeMenu)}</Drawer>}
+    {/* A started session opens in the session view, which looks for it until a Live report names it. */}
+    <StartSheet target={starting} setTarget={setStarting} peers={activity.peers}
+      started={(peer, agent) => openSession({ fingerprint: peer.fingerprint, agent })} />
     {/* A toast's action, such as Notes' Undo, is a touch target too. */}
     <Toaster toastOptions={{ actionButtonStyle: { minHeight: 44, minWidth: 44 } }} />
   </div>;

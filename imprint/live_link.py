@@ -9,8 +9,9 @@ Nothing of a report is stored: links, reports and their state live in this proce
 
 Under the person's grant (ADR 0252) a device also answers ``answer``,
 ``message`` and ``stop`` for its agents, and ``prompt`` and ``cancel`` for
-its hosted sessions (ADR 0530). It refuses an op it does not know, and the
-link stays.
+its hosted sessions (ADR 0530). Under its grant "Let <device> start sessions
+here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542). It
+refuses an op it does not know, and the link stays.
 
 The room and the key come from the pair: the room id is an HMAC of the
 pair's room keyed by its secret, and the sync handshake (``sync_ws._accept``
@@ -585,6 +586,24 @@ def _hosted_trail(agent_id: str, after: int | None, before: int | None, room: in
             'start': after or 0, 'next': version, 'size': version, 'more_before': False,
             'messages': [], 'transcript': True}
     return _fitted(page, polling=True, versions=True, room=room)
+
+
+@handler('start_options')
+async def _start_options(link: 'Link', body: dict):
+    """What the other device may start here (ADR 0542): the workspaces this
+    device lets it start sessions in, their projects, the clients, the modes
+    and the cap, as a controller's ``start_options`` gives them."""
+    from . import remote_forward
+    return await remote_forward.own_start(link, 'start_options', body)
+
+
+@handler('start')
+async def _start_session(link: 'Link', body: dict):
+    """``{request}``: start a hosted session here for the other device,
+    which this device lets start sessions in the request's workspace,
+    checked now and again right before it starts (ADRs 0531, 0542)."""
+    from . import remote_forward
+    return await remote_forward.own_start(link, 'start', body)
 
 
 @handler('forward')

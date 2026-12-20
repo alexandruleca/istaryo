@@ -1208,6 +1208,55 @@ async def main():
         say(event='fixture', agent=session.id)
         await live_link.run()  # the dashboard server's real Live report
         return
+    if mode == 'serve_start':
+        # Starts asked for over the live link run through remote_start, the
+        # grant check and all, down to sessions.start: its stand-in opens the
+        # session at once with serve_turns' agent, whose first turn asks before
+        # it runs a command and runs until it is cancelled (ADR 0542).
+        import concurrent.futures, threading
+        from imprint.hosted import clients, sessions
+
+        class ACP:
+            turns = []
+
+            def call(self, method, params):
+                turn = concurrent.futures.Future()
+                self.turns.append(turn)
+                say(event='acp_call', method=method, text=''.join(b['text'] for b in params['prompt']))
+                if len(self.turns) == 1:
+                    started._permission('permission', {
+                        'toolCall': {'title': 'Run the tests', 'kind': 'execute'},
+                        'options': [{'optionId': 'run-once', 'name': 'Allow once', 'kind': 'allow_once'}],
+                    })
+                return turn
+
+            def notify(self, method, params):
+                say(event='acp_notify', method=method, params=params)
+                for turn in self.turns:
+                    if not turn.done():
+                        threading.Timer(.1, turn.set_result, ({'stopReason': 'cancelled'},)).start()
+
+            def respond(self, request, result):
+                say(event='acp', request=request, result=result)
+
+        def start(project, text, *, model=None, mode=None, client='cursor', workspace=None, remote_control=False,
+                  directory=None, started_by=None, **_):
+            global started
+            hosted = clients.get(client)
+            started = sessions.Session(hosted, project, workspace, model, clients.check_mode(mode, hosted),
+                                       directory=directory)
+            started.conn, started.acp_session, started.state = ACP(), 'acp-1', 'ready'
+            started.start_remote = remote_control
+            with sessions._lock:
+                sessions._sessions[started.id] = started
+            started.record.notice(f'{started_by} started this session')
+            say(event='started', agent=started.id, project=project, workspace=workspace, directory=directory,
+                by=started_by, remote=remote_control, client=client, mode=started.mode)
+            started.send(text, remote_device=started_by)
+            return started.view()
+        sessions.start = start
+        await live_link.run()  # the dashboard server's real Live report
+        return
     if mode == 'serve_control':
         from imprint import agent_activity, config, permission_prompts, processes, tasks
         from imprint.dispatch import store
@@ -1269,6 +1318,11 @@ async def main():
                 try:
                     answer = await asyncio.to_thread(satellite_agents.conversation, {'fingerprint': peer, **body})
                 except ValueError as error:  # the page shows the device's reason
+                    answer = {'refused': str(error)}
+            elif op == 'start_options':  # the start sheet's read (ADR 0542)
+                try:
+                    answer = await asyncio.to_thread(satellite_agents.start_options, {'fingerprint': peer})
+                except ValueError as error:
                     answer = {'refused': str(error)}
             else:
                 payload = json.dumps({'op': op, 'fingerprint': peer, 'body': body})
@@ -1585,6 +1639,85 @@ class TwoDeviceTests(unittest.TestCase):
         self.assertIn('You chose Allow once from device-b', [e['text'] for e in changed if e['kind'] == 'permission'])
         self.assertIn('You stopped the turn from device-b', [e['text'] for e in changed if e['kind'] == 'notice'])
         self.assertEqual(request('conversation', {'agent': 'nobody'}), {'refused': 'That agent is not shared with this device'})
+
+    def test_a_phone_starts_a_session_only_where_the_laptop_lets_it_and_drives_what_it_started(self):
+        """ADR 0542 over a local relay, through the Android app's own entry
+        points: the start sheet's options and the native confirmation's start
+        are refused on the laptop until it lets the phone start sessions there
+        (answering is not enough), and only in the workspace it grants. Then a
+        session starts in a project with remote control on, named by the
+        phone, shows in the phone's Live report, and the phone reads it,
+        answers it, writes to it and stops its turn. Withdrawn, the next
+        start is refused there."""
+        from imprint import workspace_policy
+        project = Path(self.env[A]['IMPRINT_DATA_DIR']).parent / 'greenhouse'
+        project.mkdir()
+        with self._as(A):
+            workspace_policy.map_project('greenhouse', str(project), 'default')
+        server = self._start(A, 'serve_start', B, {})
+        self.env[B]['IMPRINT_SYNC_SATELLITE'] = 'true'
+        phone = self._start(B, 'phone', A, {'agents': []})
+        self._events(phone, 'online')
+
+        def request(op, body=None):
+            phone.stdin.write(json.dumps([op, body or {}]) + '\n')
+            phone.stdin.flush()
+            return self._events(phone, 'reply')[-1]['body']
+
+        def laptop(check):
+            deadline = time.monotonic() + slack(15)
+            while not check(found := request('live')[0]):
+                self.assertLess(time.monotonic(), deadline, found)
+                time.sleep(.05)
+            return found
+
+        start = {'workspace': 'default', 'project': 'greenhouse', 'idea': '', 'client': 'cursor', 'mode': 'plan',
+                 'model': '', 'text': 'Sketch the watering plan'}
+        refused = "doesn't let device-b start sessions here"
+        self.assertEqual(laptop(lambda found: found['online'])['start_workspaces'], [])
+        self.assertIn(refused, request('start_options')['refused'])
+        self.assertIn(refused, request('start', {'request': start})['error'])
+        with self._as(A):  # read again at each request, before the phone hears of it
+            sync_pairs.set_lets_peer_answer(P1, True)
+        self.assertIn(refused, request('start', {'request': start})['error'])
+        with self._as(A):
+            sync_pairs.set_lets_peer_start(P1, True)
+        # The phone hears of the grant, for the start sheet to offer that device.
+        laptop(lambda found: found['start_workspaces'] == ['default'])
+        offered = request('start_options')
+        self.assertEqual(offered['workspaces'], ['default'])
+        self.assertEqual([(p['workspace'], p['project']) for p in offered['projects']], [('default', 'greenhouse')])
+        self.assertIn('cursor', [client['client'] for client in offered['clients']['']])
+        self.assertIn('not open to this start', request('start', {'request': {**start, 'workspace': 'private'}})['error'])
+
+        session = request('start', {'request': start})['session']
+        made = self._events(server, 'started')[-1]
+        self.assertEqual((made['agent'], made['project'], made['workspace'], made['by'], made['remote'], made['client'],
+                          made['mode']), (session['id'], 'greenhouse', 'default', 'device-b', True, 'cursor', 'plan'))
+        self.assertEqual(self._events(server, 'acp_call')[-1]['text'], 'From device-b: Sketch the watering plan')
+
+        # It opens in the phone's session view: its Live card, its conversation, and its actions.
+        card = next(a for a in laptop(lambda found: any(a['id'] == session['id'] and a['prompts']
+                                                        for a in found['report']['agents']))['report']['agents']
+                    if a['id'] == session['id'])
+        self.assertTrue(card['hosted'])
+        page = request('conversation', {'agent': session['id']})
+        self.assertIn('device-b started this session', [e['text'] for e in page['entries'] if e['kind'] == 'notice'])
+        self.assertEqual([e['text'] for e in page['entries'] if e['kind'] == 'prompt'],
+                         ['From device-b: Sketch the watering plan'])
+        [asked] = card['prompts']
+        answered = request('answer', {'agent': session['id'], 'prompt': asked['id'], 'answer': {'decision': 'allow'}})
+        self.assertEqual(answered['state'], 'delivered')
+        self.assertEqual(self._events(server, 'acp')[-1]['result'], {'outcome': {'outcome': 'selected', 'optionId': 'run-once'}})
+        written = request('prompt', {'agent': session['id'], 'text': 'Then the schedule'})['prompt']
+        self.assertEqual((written['state'], written['text']), ('waiting', 'From device-b: Then the schedule'))
+        self.assertEqual(request('cancel', {'agent': session['id']}), {'cancelled': True})
+        self.assertEqual(next(e for e in self._events(server, 'acp_notify') if e['event'] == 'acp_notify')['method'],
+                         'session/cancel')
+
+        with self._as(A):
+            sync_pairs.set_lets_peer_start(P1, False)
+        self.assertIn(refused, request('start', {'request': start})['error'])
 
     def test_remote_actions_require_the_matching_local_pair_grant_and_record_the_asking_device(self):
         from imprint import agent_messages, config, permission_prompts, tasks

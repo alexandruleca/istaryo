@@ -377,19 +377,23 @@ class Pairing:
 
 # What the person confirms on the phone for a paired device's agent (ADR 0252):
 # its answer, a message, a Dispatched run's stop, and for a session that
-# device hosts, a prompt and the running turn's stop (ADRs 0530, 0539).
-AGENT_OPS = ('answer', 'message', 'stop', 'prompt', 'cancel')
+# device hosts, a prompt and the running turn's stop (ADRs 0530, 0539); and a
+# new session on a device that lets this phone start one there (ADR 0542).
+AGENT_OPS = ('answer', 'message', 'stop', 'prompt', 'cancel', 'start')
 
 
 def confirmed_action(payload):
     """Native-only entry point after a fresh authentication for this payload."""
     from imprint import live_link
+    import satellite_agents
     request = json.loads(payload)
     op = request['op']
     if op not in AGENT_OPS:
         raise ValueError('Unknown agent action')
+    # A start may wait for that device to start a WSL distribution first.
+    wait = satellite_agents.START_WAIT if op == 'start' else live_link.REQUEST_TIMEOUT
     try:
-        return json.dumps(live_link.call(request['fingerprint'], op, request['body']))
+        return json.dumps(live_link.call(request['fingerprint'], op, request['body'], wait))
     except (live_link.LinkError, TimeoutError) as error:
         return json.dumps({'error': str(error) or 'The laptop did not respond.'})
 
