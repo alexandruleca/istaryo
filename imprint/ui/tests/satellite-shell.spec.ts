@@ -240,6 +240,16 @@ test.describe('on a phone', () => {
     await expect(card('MacBook')).toContainText('Sync needs a look');
   });
 
+  test('an exchange that found nothing to move counts as synced, in the card and the sync state (T-56tvw)', async ({ page }) => {
+    const t = Math.floor(Date.now() / 1000);
+    await open(page, { status: { pairing: {}, push: null, pairs: [
+      { name: 'Workstation', workspace: 'team', last: t - 17 * 60, checked: t - 10, error: '', active: false }] } });
+    const devices = page.getByRole('region', { name: 'Your devices' });
+    await expect(devices.getByRole('article')).toContainText('Synced just now');
+    await expect(page.getByRole('button', { name: /^Synced just now/ }).first()).toBeVisible();
+    await expect(page.getByText('Synced 17 min ago')).toHaveCount(0);
+  });
+
   test('with no device paired the app opens on Devices', async ({ page }) => {
     await open(page, { status: { pairs: [], pairing: {}, push: null } });
     await expect(page.getByRole('button', { name: 'Scan QR code' })).toBeVisible();

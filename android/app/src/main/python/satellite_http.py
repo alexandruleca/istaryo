@@ -66,8 +66,10 @@ def recording(recording_id):
 
 def read(view, body, pairing):
     if view == 'status':
+        # last: when data last moved; checked: when an exchange last found both sides equal.
         pairs = [{'name': p['peer']['hostname'], 'workspace': p['remote_workspace'],
-                  'last': p['last_sync'], 'error': p['last_error'], 'active': bool(p.get('activity'))}
+                  'last': p['last_sync'], 'checked': p.get('last_checked'), 'error': p['last_error'],
+                  'active': bool(p.get('activity'))}
                  for p in sync_pairs.pairs(public=True) if p['enabled'] and p['state'] == 'active']
         import istaryo_satellite
         from imprint.config_schema import resolve

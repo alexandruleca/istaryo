@@ -408,6 +408,14 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual(self.request('/api/satellite/change/update-channel', {'channel': 'nightly'})[0], 400)
         self.assertEqual(app.update_channel(), 'dev')
 
+    def test_the_status_says_when_an_exchange_last_found_both_sides_in_sync(self):
+        pair = sync_pairs.offer('default', {'fingerprint': 'abc', 'hostname': 'laptop'},
+                                sync_ws.SyncPolicy.parse('both'), 'default', 'wss://example.org')
+        sync_pairs.save({**pair, 'last_sync': 1000.0, 'last_checked': 2000.0})
+        shown = self.api('read/status')['pairs'][0]
+        # Data last moved at 1000; the check at 2000 found nothing to exchange (T-56tvw).
+        self.assertEqual((shown['last'], shown['checked']), (1000.0, 2000.0))
+
     def test_the_sidebars_fold_is_kept_on_the_phone_without_an_exchange(self):
         self.assertEqual(self.api('read/status')['sidebar'], 'expanded')
         with patch.object(sync_pairs, 'request_exchange') as exchange:

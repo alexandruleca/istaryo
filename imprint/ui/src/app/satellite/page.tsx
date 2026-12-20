@@ -16,7 +16,7 @@ import { Recordings, Reminders } from "./meetings";
 import { change, hint, LastExchange, panel, Save, useLocal } from "./local";
 import { Notifications, Updates, useOpened } from "./device";
 import { StartSheet, type StartTarget } from "./start";
-import { Home, syncedAt, useActivity, type OpenSessionAt, type Pair, type StartSession } from "./home";
+import { Home, inSyncAt, syncedAt, useActivity, type OpenSessionAt, type Pair, type StartSession } from "./home";
 import {
   APP_NAME, BottomBar, CollapsedSidebar, Drawer, IMMERSIVE, MoreList, Rail, Sidebar, TopBar, useKeyboard, useTyping, useWidth, type Page, type SyncState,
 } from "./shell";
@@ -25,11 +25,15 @@ type Pairing = { stage?: string; session?: string; name?: string; fingerprint?: 
 // `sidebar`: the phone's ui.satellite_sidebar setting, which the page's own origin could not keep (a new port each unlock).
 type Status = { pairs: Pair[]; pairing: Pairing; push?: string | null; channel?: string; sidebar?: "expanded" | "collapsed" };
 
+function lastSynced(at: number | null) {
+  return at ? "Last synced " + new Date(at * 1000).toLocaleString() : "Waiting for first sync";
+}
+
 function Connect({ pairs, refresh }: { pairs: Pair[]; refresh: () => void }) {
   return <>
     {pairs.map(pair => <article key={pair.name + pair.workspace} className={panel}>
       <strong>{pair.name} · {pair.workspace}</strong>
-      <p>{pair.last ? "Last synced " + new Date(pair.last * 1000).toLocaleString() : "Waiting for first sync"}</p>
+      <p>{lastSynced(inSyncAt(pair))}</p>
       {pair.error && <p role="alert">{pair.error}</p>}
     </article>)}
     <article className={panel}>
@@ -66,7 +70,7 @@ function syncText(pairs: Pair[]) {
   if (!pairs.length) return "Pair a device";
   if (pairs.some(p => p.active)) return "Syncing…";
   if (pairs.some(p => p.error)) return "Check sync";
-  return syncedAt(Math.max(...pairs.map(p => p.last ?? 0)));
+  return syncedAt(Math.max(...pairs.map(p => inSyncAt(p) ?? 0)));
 }
 
 // Every interactive element in a page is at least 44 px tall and wide, whatever
