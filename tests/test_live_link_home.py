@@ -8,7 +8,7 @@ import threading
 import time
 from unittest.mock import patch
 
-from imprint import chat, chat_replies, chat_store, config, extractors, imprint_graph, live_link, person_notes, sync_pairs
+from imprint import chat, chat_replies, chat_store, config, extractors, imprint_graph, live_home, live_link, person_notes, sync_pairs
 from imprint.live_link import LinkError, Refused
 from emulation import slack, until
 from test_chat_stream import call_chunk, remote_provider, text_chunk
@@ -521,7 +521,7 @@ class SatelliteTests(LinkHarness, SourceFixture):
 
         chat_replies.start(sid, produce)
         try:
-            with self.assertRaisesRegex(Refused, 'still being written'):
+            with patch.object(live_home, 'STOPPING', .2), self.assertRaisesRegex(Refused, 'still being written'):
                 async for _ in live_link.home_chat({'message': 'Again', 'chat': sid}):
                     pass
         finally:
@@ -550,6 +550,103 @@ class SatelliteTests(LinkHarness, SourceFixture):
             self.assertEqual([m['role'] for m in stored], ['user', 'assistant'])
             self.assertEqual(stored[1]['content'], 'Half an answer')
         self.assertTrue(await until(lambda: not home._streams and not phone._listening))
+
+    async def test_the_laptops_chat_page_follows_a_reply_the_phone_started(self):
+        from imprint import api
+        await self.satellite()
+        self.chat_store()
+        hold = threading.Event()
+
+        def reply(*args, **kwargs):
+            yield {'type': 'tool_call', 'name': 'search', 'args': {'query': 'launch'}}
+            yield {'type': 'token', 'text': 'Fri'}
+            hold.wait(slack(10))
+            yield {'type': 'token', 'text': 'day.'}
+            yield {'type': 'assistant_message', 'text': 'Friday.'}
+
+        def read(frames):
+            # As the dashboard's readChatEvents does: only `data: ` lines.
+            return [json.loads(line[len('data: '):]) for frame in frames for line in frame.split('\n')
+                    if line.startswith('data: ')]
+
+        with patch.object(chat, 'stream_reply', side_effect=reply):
+            parts = live_link.home_chat({'message': 'When?', 'chat': ''})
+            sid = (await anext(parts))['id']
+            self.assertEqual(await anext(parts), {'type': 'tool_call', 'name': 'search'})
+            self.assertEqual(await anext(parts), {'type': 'token', 'text': 'Fri'})
+            replying = chat_replies.current(sid)
+            self.assertIsNotNone(replying)  # the session list says it is being written
+            desktop = api._watch(replying)
+            frames = [await anext(desktop), await anext(desktop)]
+            self.assertEqual(read(frames), [{'type': 'tool_call', 'name': 'search', 'args': {'query': 'launch'}},
+                                            {'type': 'token', 'text': 'Fri'}])
+            hold.set()
+            frames += [frame async for frame in desktop]
+            rest = [part async for part in parts]
+        events = read(frames)
+        self.assertEqual(''.join(e['text'] for e in events if e['type'] == 'token'), 'Friday.')
+        self.assertEqual(events[-1], {'type': 'assistant_message', 'text': 'Friday.'})
+        self.assertEqual(rest, [{'type': 'token', 'text': 'day.'}])  # the phone never gets the tool's arguments
+
+    async def test_a_retried_question_is_kept_once_and_heard_once(self):
+        await self.satellite()
+        self.chat_store()
+        heard = []
+
+        def reply(prior, message, **kwargs):
+            heard.append((prior, message))
+            if len(heard) == 1:
+                yield {'type': 'error', 'error': 'The model is not loaded'}
+                return
+            yield {'type': 'token', 'text': 'Friday.'}
+            yield {'type': 'assistant_message', 'text': 'Friday.'}
+
+        with patch.object(chat, 'stream_reply', side_effect=reply):
+            parts = live_link.home_chat({'message': 'When?', 'chat': ''})
+            sid = (await anext(parts))['id']
+            with self.assertRaisesRegex(Refused, 'not loaded'):
+                async for _ in parts:
+                    pass
+            self.assertTrue(await until(lambda: chat_replies.current(sid) is None))
+            self.assertEqual([m['role'] for m in chat_store.get_messages(sid, 'team')], ['user'])
+            [_ async for _ in live_link.home_chat({'message': 'When?', 'chat': sid, 'retry': True})]
+            self.assertEqual(heard[1], ([], 'When?'))
+            stored = chat_store.get_messages(sid, 'team')
+            self.assertEqual([(m['role'], m['content']) for m in stored], [('user', 'When?'), ('assistant', 'Friday.')])
+            # After an answer, a retry is a new question again.
+            [_ async for _ in live_link.home_chat({'message': 'When?', 'chat': sid, 'retry': True})]
+            self.assertEqual([m['role'] for m in chat_store.get_messages(sid, 'team')], ['user', 'assistant'] * 2)
+
+    async def test_a_turn_sent_just_after_a_stop_waits_for_the_stopped_reply(self):
+        await self.satellite()
+        self.chat_store()
+        heard, finishing = [], [.5]
+
+        def reply(prior, message, cancel_event, **kwargs):
+            heard.append(prior)
+            yield {'type': 'token', 'text': 'Half an answer'}
+            if cancel_event.wait(slack(10)):
+                time.sleep(finishing[0])  # a stopped model takes a moment to let go
+
+        with patch.object(chat, 'stream_reply', side_effect=reply):
+            parts = live_link.home_chat({'message': 'Hello', 'chat': ''})
+            sid = (await anext(parts))['id']
+            await anext(parts)
+            await parts.aclose()  # Stop on the phone
+            parts = live_link.home_chat({'message': 'Go on', 'chat': sid})
+            self.assertEqual(await anext(parts), {'type': 'chat', 'id': sid})
+            self.assertEqual(await anext(parts), {'type': 'token', 'text': 'Half an answer'})
+            self.assertEqual([(m['role'], m['content']) for m in heard[1]],
+                             [('user', 'Hello'), ('assistant', 'Half an answer')])
+            finishing[0] = slack(2)
+            await parts.aclose()
+            # The stop has reached the laptop, and the reply is still letting go.
+            self.assertTrue(await until(lambda: (r := chat_replies.current(sid)) is not None and r.cancel.is_set()))
+            with patch.object(live_home, 'STOPPING', .2), \
+                    self.assertRaisesRegex(Refused, 'The reply you stopped is still finishing'):
+                async for _ in live_link.home_chat({'message': 'And?', 'chat': sid}):
+                    pass
+            self.assertTrue(await until(lambda: chat_replies.current(sid) is None, 5))
 
     async def test_home_request_and_home_chat_honour_a_device_fingerprint(self):
         await self.satellite()

@@ -42,6 +42,9 @@ What each side supported, read on the Feature branch at 412b6035:
 - `chat` takes an optional `chat`: an empty string starts a session, an id continues one, and then the phone sends no `history`.
   The laptop reads the history and the running summary from the session, stores the person's message redacted, records the reply as the desktop's Chat does (the summary, tool calls and the reply or what was written of it before a stop, through the same `chat_store.recorded`), and names the session in the stream's first part.
   The reply is registered under the session, so the desktop shows it as being written and a chat is never answered from two places at once.
+  It keeps its events as the desktop's Chat writes them, so the laptop's `/chat` can follow it from its first event, and the phone gets only its words, notices and progress.
+  A turn that arrives while the chat's reply is still ending, as one sent just after Stop does, waits up to 5 seconds for it to record what it wrote before it is refused.
+  With `retry`, a question asked again after its reply failed is kept once and heard once: when it is already the session's last message, the laptop neither stores it again nor sends it to the model twice.
 - A request can name the device it goes to, so a turn and an opening go to the laptop that keeps the chat even after another one became the home device.
 
 **The page lists both.**
@@ -60,6 +63,7 @@ Under the composer the page says where answers come from and where the chat is k
 - The tablet, the phone and the laptop that keeps a chat share one history of it; a second laptop keeps its own chats, and the phone lists those of its current home device.
 - The phone's turns appear in the laptop's `/chat` as ordinary chats, with the person's messages as redaction left them.
 - As before, closing the phone's stream stops a reply on the laptop, unlike a reply the desktop starts; the session keeps what was written.
+- A failed turn leaves its question in the chat, as desktop Chat does; Retry asks it again without a second copy, on the laptop and on the phone, and the page lets nothing be sent while a chat it opens is still loading.
 - Beside an older laptop, chats are kept on the phone and the page says to update it; once it is updated, new chats go to it and the phone's earlier ones stay on the phone.
 - The phone cannot yet rename or delete a chat, nor move one of its own to a laptop.
 
@@ -77,6 +81,8 @@ Built by Task T-dqckg; run on Linux (WSL2) on 2026-12-20.
   `chats` and `chat_open` read only the shared workspace's sessions, leave out empty sessions and tool messages, redact what they send, and refuse another workspace's session or a malformed id.
   A new chat creates a session there whose id is the stream's first part, and the session then holds the redacted message, the reply and the running summary; the next turn hands the model the stored history and summary.
   A chat whose reply the desktop is writing refuses the phone's turn, closing the phone's stream stops the reply and keeps what was written, and a request pinned to a device goes only to that device.
+  The desktop's own reply watcher (`api._watch`), attached to a reply the phone started, reads its words, tool call and final message as the dashboard's `readChatEvents` does, while the phone gets neither the tool's arguments nor the final message.
+  A retried question is stored once and the model hears it once; a turn sent just after Stop waits for the stopped reply and hears what it wrote, and one sent while the stopped reply takes longer than the wait is refused as still finishing.
 - `tests/test_android_satellite_home.py` runs the phone's dashboard.
   A new chat goes to the laptop that keeps chats and the page learns where it is kept; a laptop's chat continues only on its device and never on the cloud key, even with a key saved.
   Offline with a cloud key, the chat is kept on the phone, listed and opened with the message redacted, and its next turn carries its history to the provider; beside an older laptop the chat is kept on the phone, that laptop hears its history on the next turn, and the list says to update it.

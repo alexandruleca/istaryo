@@ -196,7 +196,7 @@ test('a phone lists chats by day, opens one, and Back returns to the list', asyn
   await expect(bar).toBeVisible();
 });
 
-test('Stop keeps the turn stopped, and Retry sends the same message again', async ({ page }) => {
+test('Stop keeps the turn stopped, and Retry asks the same question again, kept once in its chat', async ({ page }) => {
   let release: () => void = () => {};
   const held = new Promise<void>(resolve => { release = resolve; });
   const bodies: Record<string, unknown>[] = [];
@@ -210,9 +210,9 @@ test('Stop keeps the turn stopped, and Retry sends the same message again', asyn
       const lines = bodies.length === 1
         ? [event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: 'Too late.' })]
         : bodies.length === 2
-          ? [event({ type: 'source', device: 'Laptop' }), event({ type: 'error', error: 'Laptop could not answer: busy' })]
-          : [event({ type: 'source', device: 'Laptop' }), event({ type: 'chat', where: 'home', id: 'c-new', device: 'fp',
-            device_name: 'Laptop', title: 'Hello' }), event({ type: 'token', text: 'All good.' })];
+          ? [event({ type: 'source', device: 'Laptop' }), event({ type: 'chat', where: 'home', id: 'c-new', device: 'fp',
+            device_name: 'Laptop', title: 'Hello' }), event({ type: 'error', error: 'Laptop could not answer: busy' })]
+          : [event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: 'All good.' })];
       return route.fulfill({ contentType: 'application/x-ndjson', body: lines.map(l => l + '\n').join('') });
     }
     const op = path.split('/').pop()!;
@@ -235,13 +235,17 @@ test('Stop keeps the turn stopped, and Retry sends the same message again', asyn
   await expect(page.getByRole('alert').filter({ hasText: 'The reply failed' })).toContainText('Laptop could not answer: busy');
   await page.getByRole('button', { name: 'Retry' }).click();
   await expect(page.getByText('All good.')).toBeVisible();
-  expect(bodies[2]).toEqual(bodies[1]);
+  // The laptop keeps the question from the failed turn, so the retry says not to keep it again.
+  expect(bodies.slice(1)).toEqual([{ message: 'Hello' },
+    { message: 'Hello', chat: { where: 'home', id: 'c-new', device: 'fp' }, retry: true }]);
 });
 
 test('on a tablet the sidebar lists chats, opening one and New chat start over', async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 900 });
   const today = Math.floor(Date.now() / 1000);
   const asked: [string, Record<string, unknown>][] = [];
+  let opened: () => void = () => {};
+  const opening = new Promise<void>(resolve => { opened = resolve; });
   await page.route('**/api/**', async route => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -257,6 +261,7 @@ test('on a tablet the sidebar lists chats, opening one and New chat start over',
     const op = path.split('/').pop()!;
     if (path.includes('/ask/')) {
       asked.push([op, body]);
+      if (op === 'chat-open') await opening;
       const replies: Record<string, unknown> = {
         home: { device: 'Laptop', cloud: null, keeps: true },
         chats: { device: 'Laptop', home: [{ id: 'c-today', title: 'Launch day', updated_at: today, device: 'fp' }], phone: [] },
@@ -272,6 +277,13 @@ test('on a tablet the sidebar lists chats, opening one and New chat start over',
   await expect(chats.getByRole('heading', { name: 'Today' })).toBeVisible();
   await chats.getByRole('button', { name: 'Launch day' }).click();
   await expect(page.getByRole('heading', { name: 'Launch day', level: 1 })).toBeVisible();
+  // Until the chat's turns arrive, a question can be typed but not sent: they would replace it.
+  await page.getByLabel('Message', { exact: true }).fill('Typed while it opens');
+  await expect(page.getByRole('button', { name: 'Send' })).toBeDisabled();
+  opened();
+  await expect(page.getByText('Friday.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send' })).toBeEnabled();
+  await page.getByLabel('Message', { exact: true }).fill('');
   await expect(chats.getByRole('button', { name: 'Launch day' })).toHaveAttribute('aria-current', 'page');
   await page.getByRole('complementary').getByRole('button', { name: 'New chat' }).click();
   await expect(page.getByText('Friday.')).toHaveCount(0);

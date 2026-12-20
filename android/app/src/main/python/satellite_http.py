@@ -362,7 +362,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict) or not server.token:
                 return self.reply(400)
             if route[3]:
-                events = satellite_home.chat(body.get('message'), server.cloud, body.get('chat'))
+                events = satellite_home.chat(body.get('message'), server.cloud, body.get('chat'), body.get('retry'))
             elif route[1] == 'ask':
                 value = ask(route[2], body, server)
             elif route[1] == 'note':

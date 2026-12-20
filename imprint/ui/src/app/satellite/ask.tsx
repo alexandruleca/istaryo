@@ -185,8 +185,10 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
     }).finally(() => { if (reading.current === mine) setLoading(false); });
   }, [chat, attempt]);
 
-  async function send(message: string, speak = false) {
-    if (busy || !message.trim()) return;
+  // `again` asks once more a question whose reply failed: the chat keeps it once.
+  async function send(message: string, speak = false, again = false) {
+    // While a chat opens, its turns are not here yet: a send now would be overwritten by them.
+    if (busy || loading || !message.trim()) return;
     // Asking from the phone's list starts a chat and opens it.
     if (listing) onOpen(null);
     // What the person asks, typed or spoken, goes to the latest turn.
@@ -206,7 +208,9 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
       const response = await fetch("/api/satellite/chat", {
         method: "POST", signal: controller.signal,
         headers: { ...personHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify(hold ? { message, chat: { where: hold.where, id: hold.id, device: hold.device } } : { message }),
+        body: JSON.stringify(hold
+          ? { message, chat: { where: hold.where, id: hold.id, device: hold.device }, ...(again ? { retry: true } : {}) }
+          : { message }),
       });
       if (response.status === 403) throw Error("Lock and reopen Ranyar to continue.");
       if (!response.ok || !response.body) throw Error((await response.json()).error || "Chat could not start.");
@@ -253,18 +257,18 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
 
   // Retry asks the last question again, as desktop Chat does, or reads again a chat that did not open.
   function retry() {
-    if (busy) return;
+    if (busy || loading) return;
     const lastUser = turns.findLast(turn => turn.role === "user");
     if (!lastUser) {
       shownId.current = undefined;
       return setAttempt(n => n + 1);
     }
     setTurns(all => all.slice(0, -2));
-    void send(lastUser.content);
+    void send(lastUser.content, false, true);
   }
 
   async function talk() {
-    if (busy) return;
+    if (busy || loading) return;
     setStatus("Listening… Ask your question, then pause.");
     // Let the page show it: the prompt holds this page until Echo has heard.
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -289,13 +293,13 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
 
   return <ConversationView ref={view} turns={listing ? [] : shown} scroll="page" loading={!listing && loading}
     scrollKey={chat?.id ?? "new"} onRetry={retry} before={before}
-    composer={<Composer value={draft} onValueChange={setDraft} onSend={text => void send(text)} running={busy}
+    composer={<Composer value={draft} onValueChange={setDraft} onSend={text => void send(text)} running={busy} busy={loading}
       onStop={() => stop.current?.abort()} stopLabel="Stop" placeholder="Ask anything"
       actions={[{ label: "Search your memory", icon: Search, onSelect: () => go("Search") },
         { label: "Shared", icon: Share2, onSelect: () => go("Shared") },
         { label: "Stop reading aloud", icon: VolumeX, onSelect: () => native("hush") }]}
       voice={<Button type="button" variant="ghost" className="size-9 rounded-full pointer-coarse:size-11" aria-label="Talk"
-        title="Talk: ask aloud, and hear the answer" disabled={busy} onClick={() => void talk()}><Mic className="size-5" /></Button>}
+        title="Talk: ask aloud, and hear the answer" disabled={busy || loading} onClick={() => void talk()}><Mic className="size-5" /></Button>}
       footnote={status && !busy ? <p role="status">{status}</p> : <p>{footnote(home, listing ? null : chat)}</p>} />} />;
 }
 

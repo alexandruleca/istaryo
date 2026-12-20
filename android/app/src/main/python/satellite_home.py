@@ -339,11 +339,13 @@ def chat_open(where, chat_id, device=None) -> dict:
     raise ValueError('Unknown chat')
 
 
-def chat(message, keys, chat=None):
+def chat(message, keys, chat=None, retry=False):
     """Check the turn, then return its events: a ``source``, ``status`` and
-    ``notice`` lines, the reply's ``token`` parts, or one ``error``."""
+    ``notice`` lines, the reply's ``token`` parts, or one ``error``.
+    ``retry`` asks again the question whose reply failed, which the chat
+    then keeps once."""
     message = _text(message, 'a message', QUERY_CHARS * 4)
-    return _chat(message, _chat_ref(chat), keys)
+    return _chat(message, _chat_ref(chat), keys, retry is True)
 
 
 _PROGRESS = {'tool_call': 'Searching your memory…', 'analysis': 'Thinking…'}
@@ -393,18 +395,24 @@ def _from_cloud(message: str, history: list[dict], keys):
         yield {'type': 'error', 'error': str(error)}
 
 
-def _chat(message: str, kept: dict | None, keys):
+def _chat(message: str, kept: dict | None, keys, retry: bool = False):
     """A chat continues where it is kept; a new one goes to a laptop that keeps
     chats, and is otherwise kept on this phone (ADR 0539)."""
     if kept and kept['where'] == 'home':
-        yield from _from_home({'message': message, 'chat': kept['id']}, kept['device'], _peer_name(kept['device']))
+        body = {'message': message, 'chat': kept['id'], **({'retry': True} if retry else {})}
+        yield from _from_home(body, kept['device'], _peer_name(kept['device']))
         return
     if kept:
         found = _phone_chat(kept['id'])
         if not found:
             yield {'type': 'error', 'error': 'That chat is no longer on this phone'}
             return
-        yield from _phone_turn(found['id'], message, _history(found.get('messages') or []), keys)
+        messages = found.get('messages') or []
+        # The question whose reply failed is already kept: ask it again without keeping it twice.
+        again = retry and bool(messages) and messages[-1].get('role') == 'user' \
+            and messages[-1].get('content') == redact(message)
+        yield from _phone_turn(found['id'], message, _history(messages[:-1] if again else messages), keys,
+                               keep_question=not again)
         return
     keeper = _home_of('chats')
     if keeper:
@@ -421,11 +429,12 @@ def _chat(message: str, kept: dict | None, keys):
     yield from _phone_turn(created['id'], message, [], keys)
 
 
-def _phone_turn(chat_id: str, message: str, history: list[dict], keys):
+def _phone_turn(chat_id: str, message: str, history: list[dict], keys, keep_question: bool = True):
     """One turn of a chat this phone keeps: a laptop answers when one serves
     Chat, else the cloud key (ADR 0525); the phone records both sides, and
     a stop or an error keeps what was written."""
-    _append_phone(chat_id, 'user', redact(message))
+    if keep_question:
+        _append_phone(chat_id, 'user', redact(message))
     talker = _home_of('chat')
     events = (_from_home({'message': message, 'history': history}, *talker) if talker
               else _from_cloud(message, history, keys))

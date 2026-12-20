@@ -140,10 +140,12 @@ class PhoneTests(unittest.TestCase):
         self.assertEqual(response.status, status, data)
         return data
 
-    def chat(self, message, chat=None):
+    def chat(self, message, chat=None, retry=False):
         body = {'message': message}
         if chat is not None:
             body['chat'] = chat
+        if retry:
+            body['retry'] = True
         client, response = self.post('/api/satellite/chat', body)
         try:
             self.assertEqual(response.status, 200)
@@ -395,6 +397,32 @@ class PhoneTests(unittest.TestCase):
         self.assertEqual(heard[1]['history'], [{'role': 'user', 'content': 'Hello'},
                                                {'role': 'assistant', 'content': 'Yes.'}])
         self.assertIn('older Istaryo', listed['note'])
+
+    def test_a_retry_keeps_the_question_once_and_tells_a_laptop_that_keeps_the_chat(self):
+        heard = []
+
+        def failing(body, device=''):
+            heard.append(body)
+            raise LinkError('Laptop is busy')
+            yield
+
+        def answering(body, device=''):
+            heard.append(body)
+            yield {'type': 'token', 'text': 'Yes.'}
+
+        with self.online('chat'):
+            with patch.object(live_link, 'home_chat_parts', side_effect=failing):
+                first = self.chat('Hello')
+            chat = next(event for event in first if event['type'] == 'chat')
+            self.assertEqual(first[-1]['type'], 'error')
+            with patch.object(live_link, 'home_chat_parts', side_effect=answering):
+                self.chat('Hello', {'where': 'phone', 'id': chat['id']}, retry=True)
+            opened = self.ask('chat-open', where='phone', id=chat['id'])
+        self.assertEqual(heard[1]['history'], [])
+        self.assertEqual([(m['role'], m['content']) for m in opened['messages']], [('user', 'Hello'), ('assistant', 'Yes.')])
+        with self.online('chat', 'chats'), patch.object(live_link, 'home_chat_parts', side_effect=answering):
+            self.chat('Hello', {'where': 'home', 'id': 'abc123', 'device': 'fp'}, retry=True)
+        self.assertEqual(heard[2], {'message': 'Hello', 'chat': 'abc123', 'retry': True})
 
     def test_chats_lists_the_laptops_sessions_or_says_why_it_could_not(self):
         rows = [{'id': 'c1', 'title': 'Launch', 'updated_at': 1, 'kind': 'chat'}]

@@ -134,6 +134,7 @@ HISTORY = 200  # earlier messages a phone may send with one turn
 CHATS = 100  # sessions listed to the phone
 CHAT_ID = re.compile(r'[0-9a-f]{1,64}')
 OPEN_CHAT = 3 << 20  # newest messages in one chat_open; a frame carries at most 4 MiB
+STOPPING = 5.0  # seconds a turn waits for the reply its chat is still ending
 
 
 def _chat_id(value, empty: bool = False) -> str:
@@ -199,37 +200,47 @@ def _history(body: dict) -> list[dict]:
     return messages
 
 
-def _wire(event: dict) -> str | None:
+def _wire(event: dict) -> dict | None:
     """One reply event as the phone reads it, or None to keep it on the laptop."""
-    kind = event['type']
+    kind = event.get('type')
     if kind in ('token', 'notice', 'analysis', 'fallback'):
-        return json.dumps({'type': kind, 'text': event['text']})
+        return {'type': kind, 'text': event['text']}
     if kind == 'tool_call':
         # Progress only: its arguments may quote memory.
-        return json.dumps({'type': kind, 'name': event['name']})
+        return {'type': kind, 'name': event['name']}
     if kind in ('download_start', 'download_progress', 'load_start'):
-        return json.dumps({'type': kind})
+        return {'type': kind}
     if kind == 'error':
-        return json.dumps({'error': redact(event['error'])[:200]})
+        return {'error': redact(str(event.get('error') or ''))[:200]}
     return None
 
 
+def _frame(event: dict) -> str:
+    """A reply event as desktop Chat writes it (``api._chat_events``): the
+    laptop's Chat page follows a reply the phone started like its own (ADR 0145)."""
+    return f'data: {json.dumps(event)}\n\n'
+
+
+def _phone(raw: str) -> dict | None:
+    """A written reply event as the phone reads it, or None to keep it on the laptop."""
+    return _wire(json.loads(raw[len('data: '):])) if raw.startswith('data: ') else None
+
+
 def _producer(reply: Callable[[threading.Event], Iterator[dict]]):
-    """Chat's ``produce`` for one turn: the reply's events as the phone reads them."""
+    """Chat's ``produce`` for one turn: every event as desktop Chat writes it,
+    which ``_watch`` narrows to what the phone may read."""
     def produce(cancel):
         try:
             with contextlib.closing(reply(cancel)) as events:
                 for event in events:
                     if cancel.is_set():
                         return
-                    raw = _wire(event)
-                    if raw is not None:
-                        yield raw
+                    yield _frame(event)
                     if event['type'] == 'error':
                         return
         except Exception:
             # A provider exception may contain a request, a key or a local path.
-            yield json.dumps({'error': 'Chat could not finish this reply'})
+            yield _frame({'type': 'error', 'error': 'Chat could not finish this reply'})
     return produce
 
 
@@ -247,7 +258,9 @@ async def _watch(reply):
             batch, finished = await asyncio.to_thread(reply.wait, seen, 1.0)
             for raw in batch:
                 seen += 1
-                event = json.loads(raw)
+                event = _phone(raw)
+                if event is None:
+                    continue
                 if 'error' in event:
                     raise LinkError(event['error'])
                 yield event
@@ -258,7 +271,30 @@ async def _watch(reply):
             reply.stop()
 
 
-_WAITING = json.dumps({'type': 'analysis', 'text': 'Waiting for another reply to finish…'})
+_WAITING = _frame({'type': 'analysis', 'text': 'Waiting for another reply to finish…'})
+
+
+def _free(sid: str) -> bool:
+    """Whether the chat has no reply being written, waiting up to STOPPING
+    for one to end: the phone's Stop reaches here as its stream closes,
+    which can come just after the next turn, and a stopped reply still
+    records what it wrote."""
+    from . import chat_replies
+    deadline = time.monotonic() + STOPPING
+    while (reply := chat_replies.current(sid)) is not None:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return False
+        reply.wait(len(reply.events), min(left, .25))
+    return True
+
+
+def _busy(sid: str) -> LinkError:
+    from . import chat_replies
+    reply = chat_replies.current(sid)
+    if reply is not None and reply.cancel.is_set():
+        return LinkError('The reply you stopped is still finishing. Send it again in a moment.')
+    return LinkError('A reply is still being written in this chat. Wait for it or stop it on the laptop.')
 
 
 def _begin(body: dict, message: str):
@@ -270,16 +306,24 @@ def _begin(body: dict, message: str):
     workspace, asked = body['workspace'], _chat_id(body.get('chat'), empty=True)
     if asked and not chat_store.get_session(asked, workspace):
         raise LinkError('That chat is not on this device')
+    if asked and not _free(asked):
+        raise _busy(asked)
     sid = asked or chat_store.create_session(workspace)
     prior, summary = chat_store.get_messages(sid, workspace), chat_store.get_summary(sid, workspace)
+    question = redact(message)
+    # Retry asks again a question whose reply failed: it stays recorded once, and the model hears it once.
+    again = body.get('retry') is True and bool(prior) and prior[-1]['role'] == 'user' and prior[-1]['content'] == question
+    if again:
+        prior = prior[:-1]
     try:
         reply = chat_replies.start(
             sid, _producer(lambda cancel: chat_store.recorded(sid, _stream(prior, message, workspace, cancel, summary),
                                                               workspace)),
-            prepare=lambda: chat_store.append_message(sid, role='user', content=redact(message), workspace=workspace),
+            prepare=None if again else lambda: chat_store.append_message(sid, role='user', content=question,
+                                                                         workspace=workspace),
             waiting=_WAITING)
     except chat_replies.Busy:
-        raise LinkError('A reply is still being written in this chat. Wait for it or stop it on the laptop.') from None
+        raise _busy(sid) from None
     return sid, reply
 
 
