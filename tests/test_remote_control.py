@@ -17,7 +17,7 @@ from mcp.types import Implementation
 
 from dashboard_client import dashboard_client
 from imprint import agent_activity as activity
-from imprint import agents_live, client_session, config_schema, notices, remote_control, server, tasks_tool
+from imprint import agents_live, client_session, config_schema, imprint_graph, notices, remote_control, server, tasks_tool
 
 ROUTE = '/api/agents/remote-control'
 
@@ -38,6 +38,7 @@ class RemoteControlTests(unittest.TestCase):
             os.environ.pop(key, None)
         activity.close()
         self.addCleanup(activity.close)
+        self.addCleanup(imprint_graph._close_all)  # Windows cannot delete an open database
         client_session.forget()
         self.addCleanup(client_session.forget)
 
