@@ -43,10 +43,12 @@ normal Pages rebuild so the new ZIP appears automatically. Preview source is
 kept in `extensions/chrome`; runtime ZIP assembly and validation live in
 `scripts/package_chrome_extension.py` and `extensions/chrome/tests`.
 
-The landing page's install section, the download page and the FAQ link the
-Android app's `istaryo-android-arm64.apk` from the latest stable release that
-carries it (`src/lib/android-app.mjs`, `src/components/AndroidApp.astro`), and
-the releases page until one does. The docs page is `../docs/android.md`.
+The landing page's Istaryo Ranyar section (`src/components/Ranyar.astro`), the
+download page and the FAQ link the Android app's `istaryo-ranyar-arm64.apk` from
+the latest stable release that carries it, or `istaryo-android-arm64.apk` from a
+release made before the app was named Ranyar (`src/lib/android-app.mjs`,
+`src/components/AndroidApp.astro`), and the releases page until one does. The
+docs page is `../docs/android.md`.
 
 ## Analytics
 
