@@ -32,7 +32,13 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
       acceptance: [], comments: Array.from({ length: 12 }, (_, i) => `Comment ${i}: ` + 'the plans need another look. '.repeat(6)) },
     notes: { notes: [{ id: 'n1', heading: 'Trip', excerpt: 'Tickets' }], total: 1 },
     artifacts: [], core: [], skills: [], recordings: { recordings: [], devices: [] }, reminders: { alerts: [], upcoming: [] },
-    home: { device: 'Workstation', cloud: null }, shares: [],
+    home: { device: 'Workstation', cloud: null, keeps: true }, shares: [],
+    chats: { device: 'Workstation', home: [
+      { id: 'c1', title: 'Launch day', updated_at: now, kind: 'chat', device: 'ws' },
+      { id: 'c2', title: 'Packing', updated_at: now - 3600, kind: 'chat', device: 'ws' },
+    ], phone: [] },
+    'chat-open': { where: 'home', id: 'c1', title: 'Launch day', device: 'ws', device_name: 'Workstation',
+      messages: [{ role: 'user', content: 'When?' }, { role: 'assistant', content: 'Friday.', source: 'From Workstation' }] },
     ...extra,
   };
   await page.route('**/api/**', async route => {
@@ -160,9 +166,12 @@ test.describe('on a phone', () => {
     await expect(bar).toBeVisible();
     await expect(page.getByLabel('Search Notes')).toBeFocused();
     await bar.getByRole('button', { name: 'Ask', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Ask', level: 1 })).toBeVisible();
+    await expect(bar).toBeVisible();
+    await page.getByRole('button', { name: 'Launch day' }).click();
     await expect(bar).toBeHidden();
     await page.getByRole('button', { name: 'Back' }).click();
-    await expect(page.getByRole('heading', { name: 'Notes', level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Ask', level: 1 })).toBeVisible();
     await expect(bar).toBeVisible();
   });
 

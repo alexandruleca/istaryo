@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type
 import type { LucideIcon } from "lucide-react";
 import {
   AlarmClock, ArrowLeft, Bot, Disc3, Ellipsis, House, Inbox, Library, Menu, MessageCircle, NotebookPen, PanelLeftClose,
-  RefreshCw, Search, Shapes, Sparkles, SquareKanban, SquarePen, SquareTerminal, TabletSmartphone,
+  RefreshCw, Search, Shapes, Share2, Sparkles, SquareKanban, SquarePen, SquareTerminal, TabletSmartphone,
 } from "lucide-react";
 import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ export const APP_NAME = "Ranyar";
 export const ICONS = {
   Home: House, Ask: MessageCircle, Search: Search, Agents: Bot, "Needs you": Inbox, Board: SquareKanban,
   Notes: NotebookPen, Recordings: Disc3, Reminders: AlarmClock, Artifacts: Shapes, "Core memories": Sparkles,
-  "Skills and personas": Library, Devices: TabletSmartphone, More: Ellipsis,
+  "Skills and personas": Library, Devices: TabletSmartphone, More: Ellipsis, Shared: Share2,
 } satisfies Record<string, LucideIcon>;
 export type Page = keyof typeof ICONS;
 
@@ -33,9 +33,9 @@ export const MORE: Page[] = ["Needs you", "Board", "Search", "Recordings", "Remi
   "Skills and personas", "Devices"];
 
 /** A page that holds an open chat or session: the phone's bottom bar gives
- * it the space and a Back button returns. Ask is one chat until it lists
- * chats (T-dqckg), which then marks only an open one. */
-export const IMMERSIVE: Page[] = ["Ask"];
+ * it the space and a Back button returns. Ask marks only an open chat as
+ * immersive, which page.tsx decides; other pages may add themselves here. */
+export const IMMERSIVE: Page[] = [];
 
 export type Counts = { agents: number; needs: number };
 export type Go = (page: Page) => void;

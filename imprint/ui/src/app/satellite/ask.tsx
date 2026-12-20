@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, Search, VolumeX } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Mic, Search, Share2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import { Composer, ConversationView, type ConversationViewHandle, type Turn as Shown } from "@/components/conversation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { personHeaders } from "@/lib/api";
+import { groupByTime } from "@/lib/time-groups";
 import { hint, panel, request, Save } from "./local";
+import { useWidth } from "./shell";
 
 // Search, Chat, Echo and shares go to the home device: the paired laptop
 // that answers for this phone (ADR 0512). Without one, search looks at this
@@ -19,10 +21,15 @@ function ask<T>(op: string, fields: object = {}): Promise<T> {
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error);
 
 type Cloud = { kind: string; title: string; model: string; host: string; key: boolean };
-type Home = { device: string | null; cloud: Cloud | null };
+type Home = { device: string | null; cloud: Cloud | null; keeps?: boolean };
 type Turn = { role: "user" | "assistant"; content: string; source?: string; notes: string[]; error?: string; stopped?: boolean };
 type ChatEvent = { type: "source"; device?: string; cloud?: string } | { type: "status" | "notice" | "token"; text: string }
-  | { type: "error"; error: string };
+  | { type: "error"; error: string }
+  | { type: "chat"; where: "home" | "phone"; id: string; device?: string; device_name?: string; title?: string };
+export type ChatRef = { where: "home" | "phone"; id: string; device?: string; deviceName?: string; title?: string };
+type ChatRow = { id: string; title: string; updated_at: number; kind?: string; device?: string };
+export type ChatList = { device: string | null; home: ChatRow[]; phone: ChatRow[]; note?: string };
+type Opened = { where: string; id: string; title: string; messages: { role: string; content: string; source?: string }[] };
 
 /** What text-to-speech should read: the words, without Markdown marks. */
 export function spoken(text: string) {
@@ -75,35 +82,129 @@ function CloudKey({ cloud, changed }: { cloud: Cloud | null; changed: () => void
   </details>;
 }
 
-function Chat() {
+export function useChats() {
+  const [list, setList] = useState<ChatList>();
+  const reload = useCallback(() => {
+    ask<Partial<ChatList> | null>("chats").then(answer => setList({
+      device: answer?.device ?? null,
+      home: Array.isArray(answer?.home) ? answer.home : [],
+      phone: Array.isArray(answer?.phone) ? answer.phone : [],
+      note: answer?.note,
+    })).catch(() => setList({ device: null, home: [], phone: [] }));
+  }, []);
+  useEffect(() => { reload(); }, [reload]);
+  return { list, reload };
+}
+
+const ROW = "flex h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm hover:bg-black/[0.04] "
+  + "aria-[current=page]:bg-black/[0.06] aria-[current=page]:font-medium dark:hover:bg-white/5 dark:aria-[current=page]:bg-white/10";
+
+export function ChatHistory({ list, current, open }: {
+  list?: ChatList; current: ChatRef | null; open: (chat: ChatRef) => void;
+}) {
+  if (!list) return null;
+  const empty = !list.home.length && !list.phone.length;
+  const row = (item: ChatRow, where: "home" | "phone") => {
+    const on = current?.where === where && current.id === item.id && (where !== "home" || current.device === item.device);
+    return <button key={where + item.id + (item.device || "")} type="button" aria-current={on ? "page" : undefined} className={ROW}
+      onClick={() => open({ where, id: item.id, device: item.device, deviceName: list.device ?? undefined, title: item.title })}>
+      <span className="min-w-0 flex-1 truncate">{item.title}</span>
+    </button>;
+  };
+  return <>
+    {groupByTime(list.home, r => r.updated_at * 1000, { older: "single" }).map(group =>
+      <section key={group.key} aria-label={group.label}>
+        <h3 className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">{group.label}</h3>
+        {group.items.map(item => row(item, "home"))}
+      </section>)}
+    {!!list.phone.length && <section aria-label="On this phone">
+      <h3 className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">On this phone</h3>
+      <p className="px-2.5 pb-1 text-xs text-muted-foreground">Answered without a laptop, kept on this phone</p>
+      {list.phone.map(item => row(item, "phone"))}
+    </section>}
+    {empty && <p className="px-2.5 text-xs text-muted-foreground">No chats yet.</p>}
+    {list.note && <p className="px-2.5 text-xs text-muted-foreground">{list.note}</p>}
+  </>;
+}
+
+function footnote(home: Home | undefined, chat: ChatRef | null) {
+  if (!home) return "Checking for your laptop…";
+  if (chat?.where === "home") return `Answers come from ${chat.deviceName ?? "your laptop"}, which keeps this chat.`;
+  if (chat?.where === "phone") return home.device ? `Answers come from ${home.device}. This chat is kept on this phone.`
+    : home.cloud ? `No laptop is reachable. ${home.cloud.title} answers without your memory. This chat is kept on this phone.`
+      : "No laptop is reachable. Open Istaryo on your laptop to continue this chat.";
+  return home.device ? (home.keeps ? `Answers come from ${home.device}, which keeps your chats.`
+    : `Answers come from ${home.device}. Chats are kept on this phone until it is updated.`)
+    : home.cloud ? `No laptop is reachable. ${home.cloud.title} answers without your memory, and the chat is kept on this phone.`
+      : "No laptop is reachable. Open Istaryo on your laptop, or add a cloud key below.";
+}
+
+export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
+  chat: ChatRef | null; open: boolean; onOpen: (chat: ChatRef | null) => void; onKept: (chat: ChatRef) => void;
+  onChanged: () => void; go: (page: "Search" | "Shared") => void; history?: ReactNode;
+}) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [home, setHome] = useState<Home>();
   const [draft, setDraft] = useState("");
+  const [loading, setLoading] = useState(false);
   const stop = useRef<AbortController | null>(null);
   const view = useRef<ConversationViewHandle>(null);
+  // The chat whose turns show, and where the next turn goes: the parent's
+  // `chat` can lag behind a new chat's first reply, which names it.
+  const shownId = useRef<string | undefined>(undefined);
+  const kept = useRef<ChatRef | null>(chat);
+  const [attempt, setAttempt] = useState(0);
+  const reading = useRef(0);
   const refresh = useCallback(() => { ask<Home>("home").then(setHome).catch(() => setHome(undefined)); }, []);
   useEffect(() => { refresh(); return () => stop.current?.abort(); }, [refresh]);
+  const phone = useWidth(768) !== true;
+  const listing = !open && phone;
 
-  const update = (change: (turn: Turn) => Turn) =>
-    setTurns(all => [...all.slice(0, -1), change(all[all.length - 1])]);
+  // Opening another chat stops a reply being written and reads that chat;
+  // the chat a reply just started is already shown.
+  useEffect(() => {
+    if (chat?.id === shownId.current) { kept.current = chat; return; }
+    stop.current?.abort();
+    stop.current = null;  // the stopped reply no longer writes into these turns
+    shownId.current = chat?.id;
+    kept.current = chat;
+    const mine = ++reading.current;  // only the latest chat opened fills the turns
+    if (!chat) { setTurns([]); setLoading(false); return; }
+    setLoading(true);
+    ask<Opened>("chat-open", { where: chat.where, id: chat.id, device: chat.device }).then(opened => {
+      if (reading.current !== mine) return;
+      setTurns(opened.messages.filter(m => m.role === "user" || m.role === "assistant").map(m => ({
+        role: m.role as "user" | "assistant", content: m.content, source: m.source, notes: [],
+      })));
+    }).catch(error => {
+      if (reading.current === mine) setTurns([{ role: "assistant", content: "", notes: [], error: errorText(error) }]);
+    }).finally(() => { if (reading.current === mine) setLoading(false); });
+  }, [chat, attempt]);
 
   async function send(message: string, speak = false) {
     if (busy || !message.trim()) return;
+    // Asking from the phone's list starts a chat and opens it.
+    if (listing) onOpen(null);
     // What the person asks, typed or spoken, goes to the latest turn.
     view.current?.follow();
-    const history = turns.filter(t => !t.error && t.content).map(t => ({ role: t.role, content: t.content }));
+    const hold = kept.current;
     setTurns(all => [...all, { role: "user", content: message, notes: [] }, { role: "assistant", content: "", notes: [] }]);
     setDraft("");
     setBusy(true);
     setStatus("Asking…");
     const controller = stop.current = new AbortController();
+    // Only while this reply is the chat's own: opening another chat lets it go.
+    const update = (change: (turn: Turn) => Turn) => {
+      if (stop.current === controller) setTurns(all => [...all.slice(0, -1), change(all[all.length - 1])]);
+    };
     let reply = "";
     try {
       const response = await fetch("/api/satellite/chat", {
         method: "POST", signal: controller.signal,
-        headers: { ...personHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ message, history }),
+        headers: { ...personHeaders(), "Content-Type": "application/json" },
+        body: JSON.stringify(hold ? { message, chat: { where: hold.where, id: hold.id, device: hold.device } } : { message }),
       });
       if (response.status === 403) throw Error("Lock and reopen Ranyar to continue.");
       if (!response.ok || !response.body) throw Error((await response.json()).error || "Chat could not start.");
@@ -117,7 +218,12 @@ function Chat() {
         buffer = lines.pop() || "";
         for (const line of lines.filter(Boolean)) {
           const event = JSON.parse(line) as ChatEvent;
-          if (event.type === "source") {
+          if (event.type === "chat" && stop.current === controller) {
+            const next = { where: event.where, id: event.id, device: event.device, deviceName: event.device_name, title: event.title };
+            shownId.current = event.id;
+            kept.current = next;
+            onKept(next);
+          } else if (event.type === "source") {
             const source = event.device ? "From " + event.device : "From " + event.cloud + ", without your memory";
             update(t => ({ ...t, source }));
           } else if (event.type === "status") setStatus(event.text);
@@ -134,11 +240,25 @@ function Chat() {
       if (!controller.signal.aborted) update(t => ({ ...t, error: errorText(error) }));
       else update(t => ({ ...t, stopped: true }));
     } finally {
-      stop.current = null;
+      if (stop.current === controller) stop.current = null;
       setBusy(false);
       setStatus("");
+      refresh();
+      onChanged();
     }
     if (speak && reply.trim()) native("speak", spoken(reply));
+  }
+
+  // Retry asks the last question again, as desktop Chat does, or reads again a chat that did not open.
+  function retry() {
+    if (busy) return;
+    const lastUser = turns.findLast(turn => turn.role === "user");
+    if (!lastUser) {
+      shownId.current = undefined;
+      return setAttempt(n => n + 1);
+    }
+    setTurns(all => all.slice(0, -2));
+    void send(lastUser.content);
   }
 
   async function talk() {
@@ -161,20 +281,20 @@ function Chat() {
     source: turn.source, note: turn.notes.join(" ") || undefined, error: turn.error, stopped: turn.stopped,
     analysis: busy && i === turns.length - 1 && !turn.content ? status || "Writing…" : undefined,
   });
-  const where = !home ? "Checking for your laptop…" : home.device ? `Answers come from ${home.device}.`
-    : home.cloud ? `No laptop is reachable. Chat uses ${home.cloud.title} without your memory.`
-      : "No laptop is reachable. Open Istaryo on your laptop, or add a cloud key below.";
+  const fresh = !chat && !turns.length;
+  const before = listing ? <>{history}<CloudKey cloud={home?.cloud ?? null} changed={refresh} /></>
+    : fresh && home ? <CloudKey cloud={home.cloud} changed={refresh} /> : undefined;
 
-  return <>
-    <ConversationView ref={view} turns={shown} scroll="page"
-      before={home && <CloudKey cloud={home.cloud} changed={refresh} />}
-      composer={<Composer value={draft} onValueChange={setDraft} onSend={text => void send(text)} running={busy}
-        onStop={() => stop.current?.abort()} stopLabel="Stop" placeholder="Ask anything"
-        actions={[{ label: "Stop reading aloud", icon: VolumeX, onSelect: () => native("hush") }]}
-        voice={<Button type="button" variant="ghost" className="size-9 rounded-full pointer-coarse:size-11" aria-label="Talk"
-          title="Talk: ask aloud, and hear the answer" disabled={busy} onClick={() => void talk()}><Mic className="size-5" /></Button>}
-        footnote={status && !busy ? <p role="status">{status}</p> : <p>{where}</p>} />} />
-  </>;
+  return <ConversationView ref={view} turns={listing ? [] : shown} scroll="page" loading={!listing && loading}
+    scrollKey={chat?.id ?? "new"} onRetry={retry} before={before}
+    composer={<Composer value={draft} onValueChange={setDraft} onSend={text => void send(text)} running={busy}
+      onStop={() => stop.current?.abort()} stopLabel="Stop" placeholder="Ask anything"
+      actions={[{ label: "Search your memory", icon: Search, onSelect: () => go("Search") },
+        { label: "Shared", icon: Share2, onSelect: () => go("Shared") },
+        { label: "Stop reading aloud", icon: VolumeX, onSelect: () => native("hush") }]}
+      voice={<Button type="button" variant="ghost" className="size-9 rounded-full pointer-coarse:size-11" aria-label="Talk"
+        title="Talk: ask aloud, and hear the answer" disabled={busy} onClick={() => void talk()}><Mic className="size-5" /></Button>}
+      footnote={status && !busy ? <p role="status">{status}</p> : <p>{footnote(home, listing ? null : chat)}</p>} />} />;
 }
 
 type Result = { kind: string; id: string; title: string; excerpt: string };
@@ -223,7 +343,7 @@ const stateText = (s: Shared) => s.state === "sent" ? "Saved to " + s.device
   : s.state === "waiting" ? "Waiting for your laptop" : s.state === "failed" ? "Not stored: " + s.error
     : `${s.device || "Your laptop"} did not confirm it: ${s.error}. It may be stored already.`;
 
-function Shares() {
+export function Shares() {
   const [items, setItems] = useState<Shared[]>();
   const waiting = items?.some(s => s.state === "waiting");
   const act = useCallback(async (op: string, fields: object = {}) => {
@@ -261,22 +381,5 @@ function Shares() {
         <Button variant="ghost" className="min-h-10" onClick={() => void act("share-remove", { id: s.id })}>Remove</Button>
       </div>
     </article>)}
-  </>;
-}
-
-const modes = ["Chat", "Search", "Shared"] as const;
-
-export function Ask() {
-  const [mode, setMode] = useState<typeof modes[number]>("Chat");
-  return <>
-    <div role="tablist" aria-label="Ask" className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
-      {modes.map(name => <button key={name} role="tab" aria-selected={mode === name} onClick={() => setMode(name)}
-        className="min-h-10 rounded-lg text-sm font-medium text-muted-foreground aria-selected:bg-card aria-selected:text-foreground">
-        {name}
-      </button>)}
-    </div>
-    {mode === "Chat" && <Chat />}
-    {mode === "Search" && <Find />}
-    {mode === "Shared" && <Shares />}
   </>;
 }

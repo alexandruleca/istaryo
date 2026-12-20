@@ -26,7 +26,7 @@ async function phone(page: Page, replies: Record<string, Reply>, chat: string[][
     if (path.includes('/ask/')) {
       asked.push([op, body]);
       const reply = replies[op];
-      return route.fulfill({ json: typeof reply === 'function' ? reply(body) : reply ?? null });
+      return route.fulfill({ json: typeof reply === 'function' ? reply(body) : reply ?? (op === 'chats' ? { home: [], phone: [] } : null) });
     }
     await route.fulfill({ json: data[op] ?? {} });
   });
@@ -37,14 +37,15 @@ async function phone(page: Page, replies: Record<string, Reply>, chat: string[][
 }
 
 const event = (value: object) => JSON.stringify(value);
+const kept = { type: 'chat', where: 'home', id: 'c-new', device: 'fp', device_name: 'Laptop', title: 'When is the launch?' };
 
 test('chat streams the laptop reply and Echo speaks the answer to a spoken question', async ({ page }) => {
-  const asked = await phone(page, { home: { device: 'Laptop', cloud: null } }, [
-    [event({ type: 'source', device: 'Laptop' }), event({ type: 'status', text: 'Searching your memory…' }),
+  const asked = await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } }, [
+    [event({ type: 'source', device: 'Laptop' }), event(kept), event({ type: 'status', text: 'Searching your memory…' }),
       event({ type: 'token', text: 'The launch ' }), event({ type: 'token', text: 'is **Friday**.' })],
     [event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: 'Pack the [tickets](https://x.org).' })],
   ]);
-  await expect(page.getByText('Answers come from Laptop.')).toBeVisible();
+  await expect(page.getByText('Answers come from Laptop, which keeps your chats.')).toBeVisible();
   await page.getByLabel('Message', { exact: true }).fill('When is the launch?');
   await page.getByRole('button', { name: 'Send' }).click();
   // The reply is Markdown, as in desktop Chat (T-hh9tz).
@@ -61,18 +62,20 @@ test('chat streams the laptop reply and Echo speaks the answer to a spoken quest
   await expect(page.getByRole('link', { name: 'tickets' })).toHaveAttribute('href', 'https://x.org');
   await expect.poll(() => prompts.length).toBe(2);
   expect(prompts).toEqual([['listen', ''], ['speak', 'Pack the tickets.']]);
-  expect(asked).toEqual([['home', {}], ['chat', { message: 'When is the launch?', history: [] }],
-    ['chat', { message: 'What should I pack?', history: [
-      { role: 'user', content: 'When is the launch?' }, { role: 'assistant', content: 'The launch is **Friday**.' }] }]]);
+  expect(asked.filter(([op]) => op === 'chat')).toEqual([
+    ['chat', { message: 'When is the launch?' }],
+    ['chat', { message: 'What should I pack?', chat: { where: 'home', id: 'c-new', device: 'fp' } }],
+  ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
 test('without a laptop the phone keeps a cloud key and shows a refusal', async ({ page }) => {
   let cloud: unknown = null;
   const asked = await phone(page, {
-    home: () => ({ device: null, cloud }),
+    home: () => ({ device: null, cloud, keeps: false }),
     'cloud-save': (body: Record<string, unknown>) => (cloud = { kind: body.kind, title: 'OpenAI', model: body.model, host: 'api.openai.com', key: true }),
-  }, [[event({ type: 'source', cloud: 'OpenAI' }), event({ type: 'notice', text: 'No laptop is reachable: OpenAI answers without your memory.' }),
+  }, [[event({ type: 'chat', where: 'phone', id: 'p1', title: 'Hello' }), event({ type: 'source', cloud: 'OpenAI' }),
+    event({ type: 'notice', text: 'No laptop is reachable: OpenAI answers without your memory.' }),
     event({ type: 'error', error: 'The provider refused the key. Check it in Chat without a laptop.' })]]);
   await expect(page.getByText('No laptop is reachable. Open Istaryo on your laptop, or add a cloud key below.')).toBeVisible();
   await page.getByText('Chat without a laptop').click();
@@ -82,7 +85,7 @@ test('without a laptop the phone keeps a cloud key and shows a refusal', async (
   await page.getByLabel('Key').fill('sk-fake');
   await page.getByRole('button', { name: 'Save connection' }).click();
   await expect(page.getByText('OpenAI · gpt-x · key saved')).toBeVisible();
-  await expect(page.getByText('Chat uses OpenAI without your memory.')).toBeVisible();
+  await expect(page.getByText('No laptop is reachable. OpenAI answers without your memory, and the chat is kept on this phone.')).toBeVisible();
   await page.getByLabel('Message', { exact: true }).fill('Hello');
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'The reply failed' }))
@@ -94,12 +97,13 @@ test('without a laptop the phone keeps a cloud key and shows a refusal', async (
 test('search shows the laptop results, or the exact local matches and why', async ({ page }) => {
   let online = true;
   await phone(page, {
-    home: { device: 'Laptop', cloud: null },
+    home: { device: 'Laptop', cloud: null, keeps: true },
     search: (body: Record<string, unknown>) => online ? { source: 'home', device: 'Laptop', text: `[1] ${body.mode}: Heron` }
       : { source: 'local', reason: 'No paired laptop is reachable. Open Istaryo on your laptop and keep it online.',
         results: [{ kind: 'Note', id: 'n1', title: 'Trip', excerpt: 'Heron tickets' }] },
   });
-  await page.getByRole('tab', { name: 'Search' }).click();
+  await page.getByRole('button', { name: 'Add' }).click();
+  await page.getByRole('menuitem', { name: 'Search your memory' }).click();
   await page.getByLabel('Search your memory').fill('heron');
   await page.getByRole('button', { name: 'Recall facts' }).click();
   await expect(page.getByText('[1] recall: Heron')).toBeVisible();
@@ -113,9 +117,10 @@ test('shares list their state and a share can be sent from the page or again', a
   const first = { id: 's1', at: 1797700000, state: 'unconfirmed', error: 'Laptop did not answer in time', device: 'Laptop',
     kind: 'URL', preview: 'https://example.org/a' };
   let shared = [first];
-  const asked = await phone(page, { home: { device: 'Laptop', cloud: null }, shares: () => shared, share: () => shared,
+  const asked = await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true }, shares: () => shared, share: () => shared,
     'share-retry': () => (shared = [{ ...first, state: 'waiting', error: '' }]) });
-  await page.getByRole('tab', { name: 'Shared' }).click();
+  await page.getByRole('button', { name: 'Add' }).click();
+  await page.getByRole('menuitem', { name: 'Shared' }).click();
   await expect(page.getByText('Laptop did not confirm it: Laptop did not answer in time. It may be stored already.')).toBeVisible();
   await page.getByLabel('URL or text').fill('Remember the blue door');
   await page.getByRole('button', { name: 'Send to memory' }).click();
@@ -127,9 +132,8 @@ test('shares list their state and a share can be sent from the page or again', a
 });
 
 test('Title and Tidy fill the editor and Summarize keeps a summary of the saved Note', async ({ page }) => {
-  const asked = await phone(page, { home: { device: 'Laptop', cloud: null }, assist: (body: Record<string, unknown>) =>
+  const asked = await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true }, assist: (body: Record<string, unknown>) =>
     ({ suggestion: { title: 'Tuesday train', tidy: 'Bring the tickets.', summarize: 'Tickets.' }[body.action as string], device: 'Laptop' }) });
-  await page.getByRole('button', { name: 'Back' }).click();  // a phone's bottom bar stays out of an open chat
   await page.getByRole('button', { name: 'Notes' }).click();
   await page.getByText('Trip').click();
   await page.getByRole('button', { name: 'Title', exact: true }).click();
@@ -148,8 +152,9 @@ test('Title and Tidy fill the editor and Summarize keeps a summary of the saved 
 // scrolled up.
 test('the chat follows each question to its answer, and Jump to latest returns a reader who scrolled up', async ({ page }) => {
   const long = 'A long answer line that fills the phone screen. '.repeat(24);
-  await phone(page, { home: { device: 'Laptop', cloud: null } },
-    [1, 2, 3].map(i => [event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: `Answer ${i}. ${long}` })]));
+  await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } },
+    [1, 2, 3].map(i => [event({ type: 'source', device: 'Laptop' }), event({ type: 'chat', where: 'home', id: 'c-new', device: 'fp',
+      device_name: 'Laptop', title: 'Question 1' }), event({ type: 'token', text: `Answer ${i}. ${long}` })]));
   const box = page.getByLabel('Message', { exact: true });
   // The page's scroller: the nearest ancestor of the composer that scrolls.
   const scroller = (top?: number) => box.evaluate((el, to) => {
@@ -171,4 +176,125 @@ test('the chat follows each question to its answer, and Jump to latest returns a
   await jump.click();
   await expect.poll(() => scroller()).toBeLessThan(48);
   await expect(jump).toHaveCount(0);
+});
+
+test('a phone lists chats by day, opens one, and Back returns to the list', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  const today = Math.floor(Date.now() / 1000);
+  const yesterday = Math.floor(new Date(new Date().setHours(12, 0, 0, 0) - 86400000).getTime() / 1000);
+  const asked = await phone(page, {
+    home: { device: 'Laptop', cloud: null, keeps: true },
+    chats: { device: 'Laptop', home: [
+      { id: 'c-today', title: 'Launch day', updated_at: today, kind: 'chat', device: 'fp' },
+      { id: 'c-yday', title: 'Yesterday notes', updated_at: yesterday, kind: 'chat', device: 'fp' },
+    ], phone: [{ id: 'p1', title: 'On the train', updated_at: today }] },
+    'chat-open': { where: 'home', id: 'c-today', title: 'Launch day', messages: [
+      { role: 'user', content: 'When?' }, { role: 'assistant', content: 'Friday.', source: 'From Laptop' }] },
+  }, [[event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: 'Pack light.' })]]);
+  const bar = page.getByRole('navigation', { name: 'Satellite' });
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Yesterday' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'On this phone' })).toBeVisible();
+  await expect(page.getByText('Launch day')).toBeVisible();
+  await expect(page.getByText('On the train')).toBeVisible();
+  await expect(bar).toBeVisible();
+  await page.getByRole('button', { name: 'Launch day' }).click();
+  await expect.poll(() => asked.filter(([op]) => op === 'chat-open')).toEqual([
+    ['chat-open', { where: 'home', id: 'c-today', device: 'fp' }]]);
+  await expect(page.getByRole('heading', { name: 'Launch day', level: 1 })).toBeVisible();
+  await expect(page.getByText('Friday.')).toBeVisible();
+  await expect(bar).toBeHidden();
+  await page.getByLabel('Message', { exact: true }).fill('What should I pack?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Pack light.')).toBeVisible();
+  expect(asked.filter(([op]) => op === 'chat')).toEqual([
+    ['chat', { message: 'What should I pack?', chat: { where: 'home', id: 'c-today', device: 'fp' } }]]);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByRole('heading', { name: 'Ask', level: 1 })).toBeVisible();
+  await expect(bar).toBeVisible();
+});
+
+test('Stop keeps the turn stopped, and Retry sends the same message again', async ({ page }) => {
+  let release: () => void = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const bodies: Record<string, unknown>[] = [];
+  await page.route('**/api/**', async route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    const body = req.postDataJSON() ?? {};
+    if (path === '/api/satellite/chat') {
+      bodies.push(body);
+      if (bodies.length === 1) await held;
+      const lines = bodies.length === 1
+        ? [event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: 'Too late.' })]
+        : bodies.length === 2
+          ? [event({ type: 'source', device: 'Laptop' }), event({ type: 'error', error: 'Laptop could not answer: busy' })]
+          : [event({ type: 'source', device: 'Laptop' }), event({ type: 'chat', where: 'home', id: 'c-new', device: 'fp',
+            device_name: 'Laptop', title: 'Hello' }), event({ type: 'token', text: 'All good.' })];
+      return route.fulfill({ contentType: 'application/x-ndjson', body: lines.map(l => l + '\n').join('') });
+    }
+    const op = path.split('/').pop()!;
+    if (path.includes('/ask/')) {
+      const reply = ({ home: { device: 'Laptop', cloud: null, keeps: true }, chats: { home: [], phone: [] } } as Record<string, unknown>)[op];
+      return route.fulfill({ json: reply ?? {} });
+    }
+    await route.fulfill({ json: path.endsWith('/status') ? { pairs: [{ name: 'Laptop', workspace: 'team' }], pairing: {} } : {} });
+  });
+  await page.goto('/satellite/#dashboard=unlock');
+  await page.getByRole('button', { name: 'Ask', exact: true }).click();
+  await page.getByLabel('Message', { exact: true }).fill('Hello');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByRole('button', { name: 'Stop' })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop' }).click();
+  release();
+  await expect(page.getByText('Stopped')).toBeVisible();
+  await page.getByLabel('Message', { exact: true }).fill('Hello');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'The reply failed' })).toContainText('Laptop could not answer: busy');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('All good.')).toBeVisible();
+  expect(bodies[2]).toEqual(bodies[1]);
+});
+
+test('on a tablet the sidebar lists chats, opening one and New chat start over', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 900 });
+  const today = Math.floor(Date.now() / 1000);
+  const asked: [string, Record<string, unknown>][] = [];
+  await page.route('**/api/**', async route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    const body = req.postDataJSON() ?? {};
+    if (path === '/api/satellite/chat') {
+      asked.push(['chat', body]);
+      return route.fulfill({ contentType: 'application/x-ndjson', body: [
+        event({ type: 'source', device: 'Laptop' }),
+        event({ type: 'chat', where: 'home', id: 'c-new', device: 'fp', device_name: 'Laptop', title: 'A new question' }),
+        event({ type: 'token', text: 'Here.' }),
+      ].map(l => l + '\n').join('') });
+    }
+    const op = path.split('/').pop()!;
+    if (path.includes('/ask/')) {
+      asked.push([op, body]);
+      const replies: Record<string, unknown> = {
+        home: { device: 'Laptop', cloud: null, keeps: true },
+        chats: { device: 'Laptop', home: [{ id: 'c-today', title: 'Launch day', updated_at: today, device: 'fp' }], phone: [] },
+        'chat-open': { where: 'home', id: 'c-today', title: 'Launch day', messages: [
+          { role: 'user', content: 'When?' }, { role: 'assistant', content: 'Friday.', source: 'From Laptop' }] },
+      };
+      return route.fulfill({ json: replies[op] ?? {} });
+    }
+    await route.fulfill({ json: path.endsWith('/status') ? { pairs: [{ name: 'Laptop', workspace: 'team' }], pairing: {} } : {} });
+  });
+  await page.goto('/satellite/#dashboard=unlock');
+  const chats = page.getByRole('complementary').getByRole('region', { name: 'Chats' });
+  await expect(chats.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await chats.getByRole('button', { name: 'Launch day' }).click();
+  await expect(page.getByRole('heading', { name: 'Launch day', level: 1 })).toBeVisible();
+  await expect(chats.getByRole('button', { name: 'Launch day' })).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('complementary').getByRole('button', { name: 'New chat' }).click();
+  await expect(page.getByText('Friday.')).toHaveCount(0);
+  await page.getByLabel('Message', { exact: true }).fill('A new question');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Here.')).toBeVisible();
+  expect(asked.filter(([op]) => op === 'chat')).toEqual([['chat', { message: 'A new question' }]]);
 });

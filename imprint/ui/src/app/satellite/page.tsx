@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { Board, Live, Needs } from "./work";
-import { Ask, Find } from "./ask";
+import { Chat, ChatHistory, Find, Shares, useChats, type ChatRef } from "./ask";
 import { Artifacts, Core, Notes, Skills } from "./library";
 import { Recordings, Reminders } from "./meetings";
 import { change, hint, LastExchange, panel, Save, useLocal } from "./local";
@@ -96,19 +96,23 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const focus = useRef<Focus>(undefined);
   const [moves, setMoves] = useState(0);
   const activity = useActivity();
+  const chats = useChats();
+  const [asking, setAsking] = useState<{ chat: ChatRef | null; open: boolean }>({ chat: null, open: false });
   const { counts } = activity;
   const pairs = data?.pairs || [];
   const page: Page = opened ? (opened.kind === "agent" ? "Needs you" : "Board")
     : selected || (data && !pairs.length ? "Devices" : "Home");
-  const immersive = IMMERSIVE.includes(page);
+  const immersive = IMMERSIVE.includes(page) || (page === "Ask" && asking.open);
   const go = (name: Page, then?: Focus) => {
     if (IMMERSIVE.includes(name) && !immersive) setBack(page);
+    if (name === "Ask") { setAsking({ chat: null, open: false }); chats.reload(); }
     setOpened(undefined);
     setSelected(name);
     setMenu(false);
     focus.current = then;
     setMoves(n => n + 1);
   };
+  const openChat = (chat: ChatRef | null) => { go("Ask", chat ? undefined : "composer"); setAsking({ chat, open: true }); };
   const open: Open = target => { setMenu(false); setOpened(opening(target)); };
   const closeMenu = useCallback(() => setMenu(false), []);
   const sync: SyncState = {
@@ -137,7 +141,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       open: () => prompt ? open({ kind: "agent", id: prompt.id }) : go("Agents") };
   }).sort((a, b) => Number(b.waiting) - Number(a.waiting));
   const sidebar = (className: string, onClose?: () => void) => <Sidebar page={page} go={go} counts={counts}
-    running={running} sync={sync} newSession={() => go("Home", "devices")} onClose={onClose} className={className} />;
+    running={running} history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />}
+    sync={sync} newSession={() => go("Home", "devices")} onClose={onClose} className={className} />;
 
   return <div style={keyboard.style} className="flex h-full min-w-0 bg-background wrap-anywhere">
     {wide !== false && sidebar("hidden lg:flex")}
@@ -145,7 +150,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       menuRef={menuButton} inert={menu} className="hidden md:flex lg:hidden" />}
     {/* While the menu is open only it takes the focus and the taps. */}
     <div ref={main} inert={menu} className="flex min-w-0 flex-1 flex-col">
-      <TopBar title={page === "Home" ? APP_NAME : page} back={immersive ? () => go(back) : undefined} sync={sync} go={go} />
+      <TopBar title={page === "Ask" && asking.open && asking.chat?.title ? asking.chat.title : page === "Home" ? APP_NAME : page}
+        back={immersive ? () => page === "Ask" ? setAsking({ chat: null, open: false }) : go(back) : undefined} sync={sync} go={go} />
       <div id="satellite-page" key={page} className="min-h-0 flex-1 overflow-y-auto">
         <div className={cn("mx-auto grid w-full min-w-0 grid-cols-1 gap-3 p-4 pb-8 md:px-6", page === "Home" ? "max-w-5xl" : "max-w-3xl", TARGETS)}>
           {notice}
@@ -161,8 +167,11 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
           {/* An answer, a stop or a dismissal there brings the shell's counts up to date at once. */}
           {page === "Needs you" && <Needs key={opened?.at} prompt={opened?.kind === "agent" ? opened.id : undefined} changed={activity.reload} />}
           {page === "Agents" && <Live changed={activity.reload} />}
-          {page === "Ask" && <Ask />}
+          {page === "Ask" && <Chat chat={asking.chat} open={asking.open} onOpen={chat => setAsking({ chat, open: true })}
+            onKept={chat => setAsking(a => ({ ...a, chat }))} onChanged={chats.reload} go={go}
+            history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} />}
           {page === "Search" && <Find />}
+          {page === "Shared" && <Shares />}
           {page === "Notes" && <Notes />}
           {page === "More" && <MoreList go={go} counts={counts} />}
           {page === "Recordings" && <Recordings />}
