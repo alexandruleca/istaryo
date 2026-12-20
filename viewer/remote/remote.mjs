@@ -362,8 +362,8 @@ function field(id, label, control, hint) {
     hint ? h('p', {class: 'muted small', id: `${id}-hint`}, hint) : null);
 }
 
-function choice(id, value, options, onchange) {
-  return h('select', {id, class: 'input', onchange},
+function choice(id, value, options, onchange, disabled = false) {
+  return h('select', {id, class: 'input', onchange, disabled},
     options.map(option => h('option', {value: option.value, selected: option.value === value, disabled: option.disabled,
       title: option.title}, option.label)));
 }
@@ -407,7 +407,9 @@ function newSessionView() {
     }},
     field('start-device', 'Device', choice('start-device', form.target, found.map(one => ({value: one.key,
       label: one.via ? `${one.name} · through ${one.via}` : one.name, title: one.reason || undefined})),
-    event => chooseTarget(event.target.value))),
+    // Until the devices say what this controller may do now, openNew picks the
+    // device: a choice made meanwhile would be replaced.
+    event => chooseTarget(event.target.value), form.target === null && form.loading)),
     target && !target.ok ? h('p', {class: 'reason', 'data-testid': 'start-reason'}, target.reason) : null,
     options?.workspaces.length > 1 ? field('start-workspace', 'Workspace',
       choice('start-workspace', form.workspace, options.workspaces.map(name => ({value: name, label: name})),
