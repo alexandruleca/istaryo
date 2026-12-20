@@ -5,7 +5,7 @@
 // the agent's own device over the live link while it shows; every action is
 // confirmed by Android itself and sent there (ADR 0252).
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Info, MessageCircleQuestion } from "lucide-react";
+import { ChevronRight, Info, MessageCircleQuestion, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Composer, ConversationView, agentTurns, diffCounts, type ConversationViewHandle, type TrailRow } from "@/components/conversation";
 import { AsksCard, MessageMeta, TrailNotes, useAgentTrail, type AgentTrail } from "@/components/agents/conversation";
@@ -44,16 +44,20 @@ export const STATES: Record<LiveAgent["state"], { label: string; dot: string; or
   idle: { label: "Idle", dot: "bg-muted-foreground/40", order: 3 },
 };
 
-/** Ask the Android host to confirm `op` for this agent and send it over the
+/** Ask the Android host to confirm `op` and send it to that device over the
  * live link; only the host can, after a fresh biometric or screen-lock
  * confirmation. No HTTP action or reusable approval. */
-export async function confirmed(device: Pick<Peer, "fingerprint">, agent: Pick<LiveAgent, "id">, op: string, body: object) {
-  const payload = JSON.stringify({ op, fingerprint: device.fingerprint, body: { ...body, agent: agent.id } });
-  const reply = window.prompt("agent", payload);
+export async function nativeAction(fingerprint: string, op: string, body: object) {
+  const reply = window.prompt("agent", JSON.stringify({ op, fingerprint, body }));
   if (!reply) throw Error("Confirmation canceled.");
   const result = JSON.parse(reply);
   if (result.error) throw Error(result.error);
   return result;
+}
+
+/** `nativeAction` for one of that device's agents. */
+export function confirmed(device: Pick<Peer, "fingerprint">, agent: Pick<LiveAgent, "id">, op: string, body: object) {
+  return nativeAction(device.fingerprint, op, { ...body, agent: agent.id });
 }
 
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -357,13 +361,17 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
 }
 
 /** The session header's actions in the top bar: on a tablet its state, client,
- * project and device; everywhere the details sheet's button. */
-export function SessionActions({ peer, agent, openDetails }: { peer: Peer; agent: LiveAgent; openDetails: () => void }) {
+ * project and device; everywhere New session on that device (ADR 0542) and
+ * the details sheet's button. */
+export function SessionActions({ peer, agent, openDetails, newSession }: {
+  peer: Peer; agent: LiveAgent; openDetails: () => void; newSession: () => void;
+}) {
   const state = STATES[agent.state];
   return <>
     <span className="hidden min-w-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-xs md:flex">
       <Dot className={state.dot} /><span className="truncate">{clientName(agent.client)}{agent.project ? ` · ${agent.project}` : ""} · {peer.name}</span>
     </span>
+    <Button variant="ghost" className="size-11" aria-label={`New session on ${peer.name}`} onClick={newSession}><Plus className="size-5" /></Button>
     <Button variant="ghost" className="size-11" aria-label="Session details" onClick={openDetails}><Info className="size-5" /></Button>
   </>;
 }

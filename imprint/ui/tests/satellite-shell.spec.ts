@@ -187,7 +187,7 @@ test.describe('on a phone', () => {
     await expect(bar).toBeVisible();
   });
 
-  test('Home asks, shows what needs you and a card per device saying why New session cannot start', async ({ page }) => {
+  test('Home asks, shows what needs you and a card per device whose New session starts or says why not', async ({ page }) => {
     await open(page);
     await expect(page.getByRole('heading', { name: "What's on your mind today?" })).toBeVisible();
     const needs = page.getByRole('region', { name: /Needs you/ });
@@ -197,10 +197,15 @@ test.describe('on a phone', () => {
     await expect(devices.getByRole('article')).toHaveCount(3);
     const card = (name: string) => devices.getByRole('article').filter({ has: page.getByRole('heading', { name }) });
     await expect(card('Workstation').getByText('2 running')).toBeVisible();
-    await expect(card('Workstation').getByRole('button', { name: 'New session' })).toBeDisabled();
-    await expect(card('Workstation').getByText('coming in a later update')).toBeVisible();
     await expect(card('MacBook').getByText("MacBook doesn't let this device start sessions.")).toBeVisible();
+    await expect(card('MacBook').getByRole('button', { name: 'New session' })).toBeDisabled();
     await expect(card('Old box').getByText('Old box is not reachable.')).toBeVisible();
+    // Workstation lets this device start sessions: its card opens the start sheet on it (ADR 0542).
+    await card('Workstation').getByRole('button', { name: 'New session' }).click();
+    const sheet = page.getByRole('dialog', { name: 'New session' });
+    await expect(sheet.getByLabel('Device')).toHaveValue('ws');
+    await sheet.getByRole('button', { name: 'Close' }).click();
+    await expect(sheet).toHaveCount(0);
     await needs.getByRole('button', { name: 'Open T-test' }).click();
     await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
     await page.getByRole('button', { name: /^Home/ }).click();
@@ -355,8 +360,9 @@ for (const viewport of [SIZES.landscape, { width: 1024, height: 1366 }]) {
         await expect(expand).toBeVisible();
       }
       await start.click();
-      await expect(page.getByRole('heading', { name: 'Ranyar', level: 1, exact: true })).toBeVisible();
-      await expect(page.getByRole('region', { name: 'Your devices' })).toBeInViewport();
+      await expect(page.getByRole('dialog', { name: 'New session' })).toBeVisible();  // the start sheet (ADR 0542)
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog', { name: 'New session' })).toHaveCount(0);
       const small = await side.getByRole('button').evaluateAll(buttons => buttons.flatMap(button => {
         const box = button.getBoundingClientRect();
         return box.width < 43.5 || box.height < 43.5 ? [`${button.getAttribute('aria-label')} ${box.width}x${box.height}`] : [];
