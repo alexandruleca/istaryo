@@ -495,6 +495,7 @@ The Python calls `home_request(op, body, timeout)` and `home_chat(body)` take th
 They send the corresponding home workspace over the link.
 `timeout` is 10 seconds unless the caller gives more, as the phone does for a capture or a Note's Tidy.
 A worker thread, such as the phone's dashboard, calls `home_call(op, body, timeout)` and iterates `home_chat_parts(body)`; closing that iterator stops the reply as closing `home_chat` does.
+Each of them takes a `device` fingerprint to ask only that device, as the phone does to continue a chat on the laptop that keeps it.
 The home device checks that both devices have a pair on that sends this workspace to the satellite, and checks again under the send lock before sealing each reply frame.
 A pause while an answer waits turns it into a refusal.
 The home device records the time, operation, workspace and asking device's name from the authenticated pair in `data/live-requests.jsonl`.
@@ -503,7 +504,9 @@ The request text and reply stay out of this log.
 - `search` takes the [MCP search arguments](mcp.md#search--retrieval) and returns ranked, redacted results.
 - `recall` takes a question and an optional [recall plan](mcp.md#recall-several-reads-in-one-call), including `kg_query` for facts.
   Every step uses the same workspace.
-- `chat` takes a `message` for one turn with the home device's Chat model and fallback settings, and the conversation's earlier turns in `history` (at most 200 `user` and `assistant` messages, redacted on arrival); the phone keeps the conversation.
+- `chat` takes a `message` for one turn with the home device's Chat model and fallback settings, and either the conversation's earlier turns in `history` (at most 200 `user` and `assistant` messages, redacted on arrival), when the phone keeps the conversation, or a `chat`: an empty string starts one of the home device's Chat sessions and an id continues one ([ADR 0541](adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
+  With a `chat`, the home device reads the history and running summary from the session, stores the message redacted and the reply as its own Chat does, registers the reply under the session so it is never written from two places at once, and sends `{type: "chat", id}` as the first part.
+  Its own `/chat` can follow that reply as it is written. A turn that arrives while the session's reply is still ending, as after a Stop, waits up to 5 seconds for it, and `retry: true` asks again a question whose reply failed without storing it twice.
   The model can look up memories and facts in the shared workspace with read tools only.
   `home_chat` yields Chat events: `token` events with the reply text, and a `tool_call` with only the tool's name while the model looks something up.
   Each part has its own frame with `more: true`, followed by a final answer or refusal.
@@ -514,6 +517,8 @@ The request text and reply stay out of this log.
   The home device checks that the same pair is active both ways before ingestion and again before storage.
   It uses its own fetch, extraction, redaction and embedding paths and returns the status, source, project, workspace and count of new chunks.
   A URL, and each redirect it follows, must resolve only to public addresses, so a phone cannot reach the home device's router, local services or cloud metadata.
+- `chats` lists the shared workspace's Chat sessions that have messages, newest first, at most 100: `id`, redacted `title`, `updated_at` and `kind`.
+- `chat_open` takes a session's `chat` id and returns its `user` and `assistant` messages, redacted, as many of the newest as fit in 3 MiB, with `earlier` counting those left out; tool calls and their results stay on the home device.
 - `notes_assist` takes a `note` (text or a Note with a `body`) and an `action` of `title`, `summarize` or `tidy`.
   The [Notes model](notes.md#the-local-model) returns a `suggestion` for the satellite to apply.
   The home device leaves its Notes unchanged.

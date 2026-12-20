@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type
 import type { LucideIcon } from "lucide-react";
 import {
   AlarmClock, ArrowLeft, Bot, Disc3, Ellipsis, House, Inbox, Library, Menu, MessageCircle, NotebookPen, PanelLeftClose,
-  PanelLeftOpen, RefreshCw, Search, Shapes, Sparkles, SquareKanban, SquarePen, SquareTerminal, TabletSmartphone,
+  PanelLeftOpen, RefreshCw, Search, Shapes, Share2, Sparkles, SquareKanban, SquarePen, SquareTerminal, TabletSmartphone,
 } from "lucide-react";
 import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ export const APP_NAME = "Ranyar";
 export const ICONS = {
   Home: House, Ask: MessageCircle, Search: Search, Agents: Bot, "Needs you": Inbox, Board: SquareKanban,
   Notes: NotebookPen, Recordings: Disc3, Reminders: AlarmClock, Artifacts: Shapes, "Core memories": Sparkles,
-  "Skills and personas": Library, Devices: TabletSmartphone, More: Ellipsis,
+  "Skills and personas": Library, Devices: TabletSmartphone, More: Ellipsis, Shared: Share2,
 } satisfies Record<string, LucideIcon>;
 export type Page = keyof typeof ICONS;
 
@@ -33,10 +33,10 @@ export const MORE: Page[] = ["Needs you", "Board", "Search", "Recordings", "Remi
   "Skills and personas", "Devices"];
 
 /** A page that holds an open chat or session: the phone's bottom bar gives
- * it the space and a Back button returns. Ask is one chat until it lists
- * chats (T-dqckg), which then marks only an open one. Agents is immersive only
- * while a session is open (ADR 0539), which the page decides. */
-export const IMMERSIVE: Page[] = ["Ask"];
+ * it the space and a Back button returns. Ask is immersive only while a chat
+ * is open, and Agents only while a session is open (ADR 0539): page.tsx
+ * decides both; other pages may add themselves here. */
+export const IMMERSIVE: Page[] = [];
 
 export type Counts = { agents: number; needs: number };
 export type Go = (page: Page) => void;
@@ -76,9 +76,10 @@ function Item({ icon: Icon, children, active, count, warn, onClick }: {
 /** Layout B's sidebar: New chat, New session on a device, Search, the pages
  * with counts, running sessions on every device, chats, the device row.
  * `onCollapse` gives its header the control that folds it to icons
- * (CollapsedSidebar); `onClose` the one that closes it over the page. */
-export function Sidebar({ page, go, counts, running, history, sync, newSession, onClose, onCollapse, className }: {
-  page: Page; go: Go; counts: Counts; running: RunningRow[]; history?: ReactNode; sync: SyncState;
+ * (CollapsedSidebar); `onClose` the one that closes it over the page. New
+ * chat shows as current only while no kept chat is open (`chatOpen`). */
+export function Sidebar({ page, go, counts, running, history, chatOpen, sync, newSession, onClose, onCollapse, className }: {
+  page: Page; go: Go; counts: Counts; running: RunningRow[]; history?: ReactNode; chatOpen?: boolean; sync: SyncState;
   newSession: () => void; onClose?: () => void; onCollapse?: () => void; className?: string;
 }) {
   const count = (name: Page) => name === "Agents" ? counts.agents : name === "Needs you" ? counts.needs : 0;
@@ -97,7 +98,7 @@ export function Sidebar({ page, go, counts, running, history, sync, newSession, 
     </div>
     <nav aria-label="Pages" className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
       <div className="space-y-0.5">
-        <Item icon={SquarePen} onClick={() => go("Ask")} active={page === "Ask"}>New chat</Item>
+        <Item icon={SquarePen} onClick={() => go("Ask")} active={page === "Ask" && !chatOpen}>New chat</Item>
         <Item icon={SquareTerminal} onClick={newSession}>New session on a device</Item>
         <Item icon={Search} onClick={() => go("Search")} active={page === "Search"}>Search</Item>
       </div>

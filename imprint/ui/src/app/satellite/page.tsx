@@ -9,7 +9,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { Board, Needs } from "./work";
 import { AgentList, AgentSession, agentTitle, SessionActions, useOpenSession, type SessionTarget } from "./agents";
-import { Ask, Find } from "./ask";
+import { Chat, ChatHistory, Find, Shares, useChats, type ChatRef } from "./ask";
 import { Artifacts, Core, Skills } from "./library";
 import { Notes } from "./notes";
 import { Recordings, Reminders } from "./meetings";
@@ -109,6 +109,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   // Where to put the focus once the chosen page shows: Ask's message box, Home's devices.
   const focus = useRef<Focus>(undefined);
   const [moves, setMoves] = useState(0);
+  const chats = useChats();
+  const [asking, setAsking] = useState<{ chat: ChatRef | null; open: boolean }>({ chat: null, open: false });
   const pairs = data?.pairs || [];
   const page: Page = opened ? (opened.kind === "agent" ? "Agents" : "Board")
     : selected || (data && !pairs.length ? "Devices" : "Home");
@@ -119,10 +121,11 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const { counts } = activity;
   const shown = useOpenSession(target, activity.peers);
   const open = shown && "peer" in shown ? shown : undefined;
-  // An open session is immersive: on a phone the bottom bar steps aside and Back returns.
-  const immersive = IMMERSIVE.includes(page) || !!target;
+  // An open session or an open chat is immersive: on a phone the bottom bar steps aside and Back returns.
+  const immersive = IMMERSIVE.includes(page) || !!target || (page === "Ask" && asking.open);
   const go = (name: Page, then?: Focus) => {
     if (IMMERSIVE.includes(name) && !immersive) setBack(page);
+    if (name === "Ask") { setAsking({ chat: null, open: false }); chats.reload(); }
     setOpened(undefined);
     setSession(undefined);
     setDetails(false);
@@ -145,6 +148,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     setDetails(false);
     setOpened(stamped({ kind: "task" as const, id }));
   };
+  const openChat = (chat: ChatRef | null) => { go("Ask", chat ? undefined : "composer"); setAsking({ chat, open: true }); };
   const closeMenu = useCallback(() => setMenu(false), []);
   const fold = async (next: boolean) => {
     setFolded(next);
@@ -183,7 +187,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       open: () => openSession({ fingerprint: peer.fingerprint, agent: agent.id, prompt: prompt?.id }) };
   }).sort((a, b) => Number(b.waiting) - Number(a.waiting));
   const sidebar = (className: string, onClose?: () => void, onCollapse?: () => void) => <Sidebar page={page} go={go} counts={counts}
-    running={running} sync={sync} newSession={() => go("Home", "devices")} onClose={onClose} onCollapse={onCollapse} className={className} />;
+    running={running} history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} chatOpen={!!asking.chat}
+    sync={sync} newSession={() => go("Home", "devices")} onClose={onClose} onCollapse={onCollapse} className={className} />;
 
   return <div style={keyboard.style} className="flex h-full min-w-0 bg-background wrap-anywhere">
     {wide !== false && (collapsed
@@ -194,7 +199,9 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       menuRef={menuButton} inert={menu} className="hidden md:flex lg:hidden" />}
     {/* While the menu is open only it takes the focus and the taps. */}
     <div ref={main} inert={menu} className="flex min-w-0 flex-1 flex-col">
-      <TopBar title={page === "Home" ? APP_NAME : open ? agentTitle(open.agent) : page} back={immersive ? () => go(opened?.kind === "agent" ? "Agents" : back) : undefined}
+      <TopBar title={page === "Home" ? APP_NAME : open ? agentTitle(open.agent)
+        : page === "Ask" && asking.open && asking.chat?.title ? asking.chat.title : page}
+        back={immersive ? () => page === "Ask" ? setAsking({ chat: null, open: false }) : go(opened?.kind === "agent" ? "Agents" : back) : undefined}
         sync={sync} go={go} wideSync={collapsed} actions={open && <SessionActions peer={open.peer} agent={open.agent} openDetails={() => setDetails(true)} />} />
       <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", page === "Notes" ? "overflow-hidden" : "overflow-y-auto")}>
         <div className={cn(TARGETS, page === "Notes" ? "flex h-full flex-col [&_textarea]:min-h-11"
@@ -220,8 +227,11 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
               </p>}
               <AgentList activity={activity} open={openSession} />
             </>)}
-          {page === "Ask" && <Ask />}
+          {page === "Ask" && <Chat chat={asking.chat} open={asking.open} onOpen={chat => setAsking({ chat, open: true })}
+            onKept={chat => setAsking(a => ({ ...a, chat }))} onChanged={chats.reload} go={go}
+            history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} />}
           {page === "Search" && <Find />}
+          {page === "Shared" && <Shares />}
           {page === "Notes" && <div className="min-h-0 flex-1"><Notes /></div>}
           {page === "More" && <MoreList go={go} counts={counts} />}
           {page === "Recordings" && <Recordings />}

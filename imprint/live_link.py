@@ -78,7 +78,7 @@ REQUEST_TIMEOUT = 10.0
 HELLO_WAIT = 30.0        # for the other device's live hello, once the key exchange is done
 AT_ONCE = 8              # requests from one device handled at the same time
 STREAMS = 2              # Chat replies have their own slots
-HOME_OPS = ('search', 'recall', 'chat', 'ingest', 'notes_assist')
+HOME_OPS = ('search', 'recall', 'chat', 'ingest', 'notes_assist', 'chats', 'chat_open')
 BACKOFF = (1, 2, 5, 10, 30, 60)
 OUTDATED_WAIT = 600.0    # before trying a device that speaks no common version again
 TICK = 2.0               # how often the pairs are read again
@@ -392,6 +392,18 @@ async def _recall(link: 'Link', body: dict):
 async def _notes_assist(link: 'Link', body: dict):
     from . import live_home
     return await asyncio.to_thread(live_home.notes_assist, body)
+
+
+@handler('chats')
+async def _chats(link: 'Link', body: dict):
+    from . import live_home
+    return await asyncio.to_thread(live_home.chats, body)
+
+
+@handler('chat_open')
+async def _chat_open(link: 'Link', body: dict):
+    from . import live_home
+    return await asyncio.to_thread(live_home.chat_open, body)
 
 
 @handler('ingest')
@@ -1329,8 +1341,9 @@ def takes_claims(fingerprint: str, pair_id: str) -> bool:
             and _claim_pair(link, pair_id) is not None)
 
 
-def _home(op: str, workspace: str) -> tuple[Link, str]:
-    """Choose once, translating the satellite's workspace through the same pair."""
+def _home(op: str, workspace: str, device: str = '') -> tuple[Link, str]:
+    """Choose once, translating the satellite's workspace through the same pair.
+    A fingerprint pins the request to the device that already keeps a chat."""
     from . import config
     from .config_schema import resolve
     preferred = resolve('sync.home_device')[0]
@@ -1338,6 +1351,8 @@ def _home(op: str, workspace: str) -> tuple[Link, str]:
     candidates = []
     for link in list(_links.values()):
         scope, theirs = link.scope, link.theirs
+        if device and link.plan.fingerprint != device:
+            continue
         if not link.online or op not in link.serves or not theirs:
             continue
         local = dict(scope.sends)
@@ -1360,21 +1375,21 @@ def home_device(op: str, workspace: str = '') -> str:
     return _home(op, workspace)[0].plan.fingerprint
 
 
-async def home_request(op: str, body: dict, timeout: float = REQUEST_TIMEOUT):
+async def home_request(op: str, body: dict, timeout: float = REQUEST_TIMEOUT, device: str = ''):
     """Ask one home device. Even on a timeout, never repeat a capture elsewhere.
     A capture or a Note's Tidy may take longer than the usual 10 s ``timeout``."""
     if op not in HOME_OPS or op == 'chat':
-        raise LinkError('Use home_request for search, recall, ingest or notes_assist')
-    link, workspace = _home(op, body.get('workspace', ''))
+        raise LinkError('home_request takes a home op other than chat, which home_chat streams')
+    link, workspace = _home(op, body.get('workspace', ''), device)
     return await request(link.plan.fingerprint, op, {**body, 'workspace': workspace}, timeout)
 
 
-def home_call(op: str, body: dict, timeout: float = REQUEST_TIMEOUT):
+def home_call(op: str, body: dict, timeout: float = REQUEST_TIMEOUT, device: str = ''):
     """``home_request`` for a worker thread, such as a satellite's dashboard."""
     loop = _loop
     if loop is None:
         raise LinkError('No live links run in this process')
-    asked = asyncio.run_coroutine_threadsafe(home_request(op, body, timeout), loop)
+    asked = asyncio.run_coroutine_threadsafe(home_request(op, body, timeout, device), loop)
     try:
         return asked.result(timeout + 5)
     except TimeoutError:
@@ -1385,7 +1400,7 @@ def home_call(op: str, body: dict, timeout: float = REQUEST_TIMEOUT):
         asked.cancel()  # nothing once it has answered
 
 
-def home_chat_parts(body: dict):
+def home_chat_parts(body: dict, device: str = ''):
     """``home_chat`` for a worker thread: yield its events in order. Closing
     the iterator stops the reply on the home device as ``aclose`` does."""
     import queue
@@ -1396,7 +1411,7 @@ def home_chat_parts(body: dict):
 
     async def pump():
         try:
-            async with contextlib.aclosing(home_chat(body)) as chat:
+            async with contextlib.aclosing(home_chat(body, device)) as chat:
                 async for part in chat:
                     parts.put(('part', part))
             parts.put(('end', None))
@@ -1421,9 +1436,9 @@ def home_chat_parts(body: dict):
         pumping.cancel()  # cancels the pump on the loop, which closes home_chat
 
 
-async def home_chat(body: dict):
+async def home_chat(body: dict, device: str = ''):
     """On the live-links loop, yield Chat events. Use aclose() to stop between parts."""
-    link, workspace = _home('chat', body.get('workspace', ''))
+    link, workspace = _home('chat', body.get('workspace', ''), device)
     async with contextlib.aclosing(link.chat({**body, 'workspace': workspace})) as parts:
         async for part in parts:
             yield part

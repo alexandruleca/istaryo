@@ -21,6 +21,7 @@ import time
 from concurrent.futures import Future
 
 from imprint import artifacts, config, live_link, person_notes, tasks
+from imprint.redaction import redact
 
 import satellite_cloud
 
@@ -33,19 +34,33 @@ QUERY_CHARS = 4000
 SHARE_CHARS = 1_000_000  # a capture still fits one live-link frame
 LOCAL_LIMIT = 30         # results of each kind in a local search
 KEEP_SENT = 20           # sent shares the page still lists
+KEEP_CHATS = 50          # phone-kept chats; older ones go
+KEEP_MESSAGES = 400      # messages kept in one phone chat
 OUTBOX = 'share-outbox.json'  # in the data folder, beside the stores; no sync dataset reads it
+CHATS = 'phone-chats.json'    # beside the share outbox; no sync dataset reads it
 URL = re.compile(r'https?://\S+', re.IGNORECASE)
 OFFLINE = 'No paired laptop is reachable. Open Istaryo on your laptop and keep it online.'
 NOTE_ACTIONS = ('title', 'summarize', 'tidy')
 
 
-def home(op: str) -> str | None:
-    """The name of the paired device that would answer ``op`` now, or None."""
+def _home_of(op: str) -> tuple[str, str] | None:
+    """The fingerprint and name of the paired device that would answer ``op`` now."""
     try:
         fingerprint = live_link.home_device(op)
     except live_link.LinkError:
         return None
-    return next((p['name'] for p in live_link.peers() if p['fingerprint'] == fingerprint), None) or 'your laptop'
+    name = next((p['name'] for p in live_link.peers() if p['fingerprint'] == fingerprint), None) or 'your laptop'
+    return fingerprint, name
+
+
+def home(op: str) -> str | None:
+    """The name of the paired device that would answer ``op`` now, or None."""
+    found = _home_of(op)
+    return found[1] if found else None
+
+
+def _peer_name(fingerprint: str) -> str:
+    return next((p['name'] for p in live_link.peers() if p['fingerprint'] == fingerprint), None) or 'Your laptop'
 
 
 def _text(value, what: str, limit: int) -> str:
@@ -197,6 +212,67 @@ def tidy_note(note_id: str, revision: int) -> dict:
 
 # ── Chat ─────────────────────────────────────────────────────
 
+_chats = threading.Lock()
+
+
+def _chats_path():
+    return config.get_data_dir() / CHATS
+
+
+def _title(text: str) -> str:
+    line = text.strip().splitlines()[0] if text.strip() else 'New chat'
+    return line[:60]
+
+
+def _read_chats() -> list[dict]:
+    try:
+        items = json.loads(_chats_path().read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return []
+    except ValueError:
+        logging.warning('The phone chats file was unreadable and is kept aside')
+        os.replace(_chats_path(), _chats_path().with_suffix('.bad'))
+        return []
+    return [item for item in items if isinstance(item, dict) and item.get('id')] if isinstance(items, list) else []
+
+
+def _write_chats(items: list[dict]) -> None:
+    items = sorted(items, key=lambda item: item.get('updated_at') or 0, reverse=True)[:KEEP_CHATS]
+    path = _chats_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(items), encoding='utf-8')
+    os.replace(temporary, path)
+
+
+def _phone_chat(chat_id: str) -> dict | None:
+    with _chats:
+        return next((item for item in _read_chats() if item['id'] == chat_id), None)
+
+
+def _new_phone_chat(message: str) -> dict:
+    now = time.time()
+    chat = {'id': secrets.token_hex(8), 'title': _title(message), 'created_at': now, 'updated_at': now, 'messages': []}
+    with _chats:
+        _write_chats([*_read_chats(), chat])
+    return chat
+
+
+def _append_phone(chat_id: str, role: str, content: str, source: str | None = None) -> None:
+    with _chats:
+        items = _read_chats()
+        for item in items:
+            if item['id'] != chat_id:
+                continue
+            row = {'role': role, 'content': content, 'at': time.time()}
+            if source:
+                row['source'] = source
+            item['messages'] = [*item.get('messages', []), row][-KEEP_MESSAGES:]
+            item['updated_at'] = row['at']
+            _write_chats(items)
+            return
+
+
 def _history(history) -> list[dict]:
     if not isinstance(history, list):
         raise ValueError('Invalid history')
@@ -205,37 +281,106 @@ def _history(history) -> list[dict]:
     return [{'role': m['role'], 'content': m['content']} for m in kept[-HISTORY:]]
 
 
-def chat(message, history, keys):
+def _chat_ref(chat) -> dict | None:
+    """Which kept chat the turn continues: None for a new one."""
+    if chat is None:
+        return None
+    if not isinstance(chat, dict) or chat.get('where') not in ('home', 'phone') \
+            or not isinstance(chat.get('id'), str) or not chat['id']:
+        raise ValueError('Unknown chat')
+    if chat['where'] == 'home' and not (isinstance(chat.get('device'), str) and chat['device']):
+        raise ValueError('Unknown chat')
+    return chat
+
+
+def chats() -> dict:
+    """The laptop's chats, when it keeps them, and those kept on this phone."""
+    keeper = _home_of('chats')
+    listed = {'device': keeper[1] if keeper else None, 'home': [], 'phone': [], 'note': ''}
+    if keeper:
+        try:
+            answer = live_link.home_call('chats', {}, SEARCH_TIMEOUT, device=keeper[0])
+            rows = answer.get('chats') if isinstance(answer, dict) else None
+            listed['home'] = [{**row, 'device': keeper[0]} for row in rows or [] if isinstance(row, dict)]
+        except live_link.LinkError as error:
+            listed['note'] = f'{keeper[1]} could not list its chats: {error}'
+    elif (older := home('chat')):
+        listed['note'] = f'{older} runs an older Istaryo, so chats with it are kept on this phone. Update it to keep them there.'
+    with _chats:
+        listed['phone'] = [{'id': item['id'], 'title': item.get('title') or 'New chat',
+                            'updated_at': item.get('updated_at') or 0}
+                           for item in sorted(_read_chats(), key=lambda item: item.get('updated_at') or 0, reverse=True)]
+    return listed
+
+
+def chat_open(where, chat_id, device=None) -> dict:
+    """A chat's messages, from the laptop that keeps it or from this phone."""
+    if where == 'home':
+        if not isinstance(device, str) or not device:
+            raise ValueError('Unknown chat')
+        name = _peer_name(device)
+        try:
+            answer = live_link.home_call('chat_open', {'chat': chat_id}, SEARCH_TIMEOUT, device=device)
+        except live_link.LinkError as error:
+            raise ValueError(f'{name} is not reachable, and it keeps this chat: {error}') from None
+        answer = answer if isinstance(answer, dict) else {}
+        messages = [{'role': m['role'], 'content': m['content'], **({'source': 'From ' + name} if m['role'] == 'assistant' else {})}
+                    for m in answer.get('messages') or [] if isinstance(m, dict) and m.get('role') in ('user', 'assistant')
+                    and isinstance(m.get('content'), str)]
+        return {'where': 'home', 'id': chat_id, 'title': str(answer.get('title') or ''), 'device': device, 'device_name': name,
+                'messages': messages}
+    if where == 'phone':
+        found = _phone_chat(chat_id) if isinstance(chat_id, str) else None
+        if not found:
+            raise ValueError('That chat is no longer on this phone')
+        messages = [{'role': m['role'], 'content': m['content'], **({'source': m['source']} if m.get('source') else {})}
+                    for m in found.get('messages') or [] if m.get('role') in ('user', 'assistant')]
+        return {'where': 'phone', 'id': found['id'], 'title': found.get('title') or '', 'messages': messages}
+    raise ValueError('Unknown chat')
+
+
+def chat(message, keys, chat=None, retry=False):
     """Check the turn, then return its events: a ``source``, ``status`` and
-    ``notice`` lines, the reply's ``token`` parts, or one ``error``."""
+    ``notice`` lines, the reply's ``token`` parts, or one ``error``.
+    ``retry`` asks again the question whose reply failed, which the chat
+    then keeps once."""
     message = _text(message, 'a message', QUERY_CHARS * 4)
-    history = _history(history)
-    return _chat(message, history, keys)
+    return _chat(message, _chat_ref(chat), keys, retry is True)
 
 
 _PROGRESS = {'tool_call': 'Searching your memory…', 'analysis': 'Thinking…'}
 
 
-def _chat(message: str, history: list[dict], keys):
-    device = home('chat')
-    if device:
-        yield {'type': 'source', 'device': device}
-        try:
-            # Closing this turn closes the parts, which stops the reply on the laptop.
-            with contextlib.closing(live_link.home_chat_parts({'message': message, 'history': history})) as reply:
-                for part in reply:
-                    kind = part.get('type')
-                    if kind == 'token':
-                        yield {'type': 'token', 'text': str(part.get('text') or '')}
-                    elif kind in ('notice', 'fallback'):
-                        yield {'type': 'notice', 'text': str(part.get('text') or '')}
-                    elif kind in _PROGRESS:
-                        yield {'type': 'status', 'text': _PROGRESS[kind]}
-                    elif kind in ('download_start', 'download_progress', 'load_start'):
-                        yield {'type': 'status', 'text': f'{device} is loading its model…'}
-        except live_link.LinkError as error:
-            yield {'type': 'error', 'error': f'{device} could not answer: {error}'}
-        return
+def _map_home(part: dict, name: str):
+    kind = part.get('type')
+    if kind == 'token':
+        yield {'type': 'token', 'text': str(part.get('text') or '')}
+    elif kind in ('notice', 'fallback'):
+        yield {'type': 'notice', 'text': str(part.get('text') or '')}
+    elif kind in _PROGRESS:
+        yield {'type': 'status', 'text': _PROGRESS[kind]}
+    elif kind in ('download_start', 'download_progress', 'load_start'):
+        yield {'type': 'status', 'text': f'{name} is loading its model…'}
+
+
+def _from_home(body: dict, fingerprint: str, name: str, kept=None):
+    """Stream one turn from that laptop. ``kept`` turns its ``chat`` part,
+    which names the session it started, into the page's ``chat`` event."""
+    yield {'type': 'source', 'device': name}
+    try:
+        # Closing this turn closes the parts, which stops the reply on the laptop.
+        with contextlib.closing(live_link.home_chat_parts(body, device=fingerprint)) as reply:
+            for part in reply:
+                if part.get('type') == 'chat':
+                    if kept:
+                        yield kept(part)
+                else:
+                    yield from _map_home(part, name)
+    except live_link.LinkError as error:
+        yield {'type': 'error', 'error': f'{name} could not answer: {error}'}
+
+
+def _from_cloud(message: str, history: list[dict], keys):
     connection = satellite_cloud.public(keys)
     if not connection:
         yield {'type': 'error', 'error': OFFLINE + ' To chat without it, add a cloud key under Chat without a laptop.'}
@@ -248,6 +393,63 @@ def _chat(message: str, history: list[dict], keys):
                 yield {'type': 'token', 'text': text}
     except satellite_cloud.CloudError as error:
         yield {'type': 'error', 'error': str(error)}
+
+
+def _chat(message: str, kept: dict | None, keys, retry: bool = False):
+    """A chat continues where it is kept; a new one goes to a laptop that keeps
+    chats, and is otherwise kept on this phone (ADR 0541)."""
+    if kept and kept['where'] == 'home':
+        body = {'message': message, 'chat': kept['id'], **({'retry': True} if retry else {})}
+        yield from _from_home(body, kept['device'], _peer_name(kept['device']))
+        return
+    if kept:
+        found = _phone_chat(kept['id'])
+        if not found:
+            yield {'type': 'error', 'error': 'That chat is no longer on this phone'}
+            return
+        messages = found.get('messages') or []
+        # The question whose reply failed is already kept: ask it again without keeping it twice.
+        again = retry and bool(messages) and messages[-1].get('role') == 'user' \
+            and messages[-1].get('content') == redact(message)
+        yield from _phone_turn(found['id'], message, _history(messages[:-1] if again else messages), keys,
+                               keep_question=not again)
+        return
+    keeper = _home_of('chats')
+    if keeper:
+        fingerprint, name = keeper
+        yield from _from_home({'message': message, 'chat': ''}, fingerprint, name, lambda part: {
+            'type': 'chat', 'where': 'home', 'id': part.get('id'), 'device': fingerprint, 'device_name': name,
+            'title': _title(message)})
+        return
+    if not home('chat') and not satellite_cloud.public(keys):
+        yield {'type': 'error', 'error': OFFLINE + ' To chat without it, add a cloud key under Chat without a laptop.'}
+        return
+    created = _new_phone_chat(redact(message))
+    yield {'type': 'chat', 'where': 'phone', 'id': created['id'], 'title': created['title']}
+    yield from _phone_turn(created['id'], message, [], keys)
+
+
+def _phone_turn(chat_id: str, message: str, history: list[dict], keys, keep_question: bool = True):
+    """One turn of a chat this phone keeps: a laptop answers when one serves
+    Chat, else the cloud key (ADR 0525); the phone records both sides, and
+    a stop or an error keeps what was written."""
+    if keep_question:
+        _append_phone(chat_id, 'user', redact(message))
+    talker = _home_of('chat')
+    events = (_from_home({'message': message, 'history': history}, *talker) if talker
+              else _from_cloud(message, history, keys))
+    reply, source = [], None
+    try:
+        for event in events:
+            if event['type'] == 'source':
+                source = 'From ' + event['device'] if event.get('device') else f'From {event["cloud"]}, without your memory'
+            elif event['type'] == 'token':
+                reply.append(event['text'])
+            yield event
+    finally:
+        events.close()
+        if reply:
+            _append_phone(chat_id, 'assistant', ''.join(reply), source)
 
 
 # ── Shared URLs and text ─────────────────────────────────────

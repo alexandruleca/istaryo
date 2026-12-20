@@ -7,13 +7,15 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import json
 import mimetypes
+import re
 import secrets
 import threading
 import time
-from typing import Callable
+from typing import Callable, Iterator
 
 from .live_link import LinkError
 from .redaction import redact
@@ -129,6 +131,58 @@ def ingest(body: dict, check: Callable[[], None]) -> dict:
 
 
 HISTORY = 200  # earlier messages a phone may send with one turn
+CHATS = 100  # sessions listed to the phone
+CHAT_ID = re.compile(r'[0-9a-f]{1,64}')
+OPEN_CHAT = 3 << 20  # newest messages in one chat_open; a frame carries at most 4 MiB
+STOPPING = 5.0  # seconds a turn waits for the reply its chat is still ending
+
+
+def _chat_id(value, empty: bool = False) -> str:
+    """A session id the store issues, or ``''`` to start one."""
+    if empty and value == '':
+        return ''
+    if not isinstance(value, str) or not CHAT_ID.fullmatch(value):
+        raise LinkError('Invalid chat')
+    return value
+
+
+def chats(body: dict) -> dict:
+    """The shared workspace's Chat sessions that hold messages, newest first (ADR 0541)."""
+    from . import chat_store
+    listed = []
+    for session in chat_store.list_sessions(body['workspace'], limit=CHATS):
+        if not session.get('message_count'):
+            continue
+        listed.append({'id': session['id'], 'title': redact(session['title']),
+                       'updated_at': session['updated_at'], 'kind': session['kind']})
+    return {'chats': listed}
+
+
+def chat_open(body: dict) -> dict:
+    """One session's words. Tool calls stay here: their results quote memory."""
+    from . import chat_store
+    sid = _chat_id(body.get('chat'))
+    session = chat_store.get_session(sid, body['workspace'])
+    if not session:
+        raise LinkError('That chat is not on this device')
+    messages = []
+    for message in chat_store.get_messages(sid, body['workspace']):
+        if message['role'] not in ('user', 'assistant') or not str(message.get('content') or '').strip():
+            continue
+        row = {'role': message['role'], 'content': redact(message['content'])}
+        if message.get('note'):
+            row['note'] = redact(message['note'])
+        messages.append(row)
+    # The newest messages that fit one frame; `earlier` counts the older ones left out.
+    kept, size = [], 0
+    for message in reversed(messages):
+        size += len(json.dumps(message)) + 1
+        if size > OPEN_CHAT:
+            break
+        kept.append(message)
+    kept.reverse()
+    return {'id': session['id'], 'title': redact(session['title']), 'updated_at': session['updated_at'],
+            'kind': session['kind'], 'messages': kept, 'earlier': len(messages) - len(kept)}
 
 
 def _history(body: dict) -> list[dict]:
@@ -146,43 +200,67 @@ def _history(body: dict) -> list[dict]:
     return messages
 
 
-async def chat(body: dict):
-    """Use Chat's writing slot and stop event. The phone owns the history."""
-    from . import chat_replies
-    message = _text(body, 'message')
-    history = _history(body)
+def _wire(event: dict) -> dict | None:
+    """One reply event as the phone reads it, or None to keep it on the laptop."""
+    kind = event.get('type')
+    if kind in ('token', 'notice', 'analysis', 'fallback'):
+        return {'type': kind, 'text': event['text']}
+    if kind == 'tool_call':
+        # Progress only: its arguments may quote memory.
+        return {'type': kind, 'name': event['name']}
+    if kind in ('download_start', 'download_progress', 'load_start'):
+        return {'type': kind}
+    if kind == 'error':
+        return {'error': redact(str(event.get('error') or ''))[:200]}
+    return None
 
+
+def _frame(event: dict) -> str:
+    """A reply event as desktop Chat writes it (``api._chat_events``): the
+    laptop's Chat page follows a reply the phone started like its own (ADR 0145)."""
+    return f'data: {json.dumps(event)}\n\n'
+
+
+def _phone(raw: str) -> dict | None:
+    """A written reply event as the phone reads it, or None to keep it on the laptop."""
+    return _wire(json.loads(raw[len('data: '):])) if raw.startswith('data: ') else None
+
+
+def _producer(reply: Callable[[threading.Event], Iterator[dict]]):
+    """Chat's ``produce`` for one turn: every event as desktop Chat writes it,
+    which ``_watch`` narrows to what the phone may read."""
     def produce(cancel):
         try:
-            from . import chat as model
-            for event in model.stream_reply(history, redact(message), workspace=body['workspace'], linked=True,
-                                            read_only=True, spoken=False, cancel_event=cancel):
-                if cancel.is_set():
-                    return
-                kind = event['type']
-                if kind in ('token', 'notice', 'analysis', 'fallback'):
-                    yield json.dumps({'type': kind, 'text': event['text']})
-                elif kind == 'tool_call':
-                    # Progress only: its arguments may quote memory.
-                    yield json.dumps({'type': kind, 'name': event['name']})
-                elif kind in ('download_start', 'download_progress', 'load_start'):
-                    yield json.dumps({'type': kind})
-                elif kind == 'error':
-                    yield json.dumps({'error': redact(event['error'])[:200]})
-                    return
+            with contextlib.closing(reply(cancel)) as events:
+                for event in events:
+                    if cancel.is_set():
+                        return
+                    yield _frame(event)
+                    if event['type'] == 'error':
+                        return
         except Exception:
             # A provider exception may contain a request, a key or a local path.
-            yield json.dumps({'error': 'Chat could not finish this reply'})
+            yield _frame({'type': 'error', 'error': 'Chat could not finish this reply'})
+    return produce
 
-    reply = chat_replies.start('live-' + secrets.token_hex(16), produce,
-                               waiting=json.dumps({'type': 'analysis', 'text': 'Waiting for another reply to finish…'}))
+
+def _stream(prior: list[dict], message: str, workspace: str, cancel: threading.Event, summary: dict | None = None):
+    """Chat's reply with only the read tools, for the satellite's turn."""
+    from . import chat as model
+    yield from model.stream_reply(prior, redact(message), workspace=workspace, linked=True, read_only=True, spoken=False,
+                                  summary=summary, cancel_event=cancel)
+
+
+async def _watch(reply):
     seen = 0
     try:
         while True:
             batch, finished = await asyncio.to_thread(reply.wait, seen, 1.0)
             for raw in batch:
                 seen += 1
-                event = json.loads(raw)
+                event = _phone(raw)
+                if event is None:
+                    continue
                 if 'error' in event:
                     raise LinkError(event['error'])
                 yield event
@@ -191,3 +269,78 @@ async def chat(body: dict):
     finally:
         if not reply.finished:
             reply.stop()
+
+
+_WAITING = _frame({'type': 'analysis', 'text': 'Waiting for another reply to finish…'})
+
+
+def _free(sid: str) -> bool:
+    """Whether the chat has no reply being written, waiting up to STOPPING
+    for one to end: the phone's Stop reaches here as its stream closes,
+    which can come just after the next turn, and a stopped reply still
+    records what it wrote."""
+    from . import chat_replies
+    deadline = time.monotonic() + STOPPING
+    while (reply := chat_replies.current(sid)) is not None:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return False
+        reply.wait(len(reply.events), min(left, .25))
+    return True
+
+
+def _busy(sid: str) -> LinkError:
+    from . import chat_replies
+    reply = chat_replies.current(sid)
+    if reply is not None and reply.cancel.is_set():
+        return LinkError('The reply you stopped is still finishing. Send it again in a moment.')
+    return LinkError('A reply is still being written in this chat. Wait for it or stop it on the laptop.')
+
+
+def _begin(body: dict, message: str):
+    """Start a turn in one of this device's Chat sessions (ADR 0541): the
+    session keeps the history, the person's message and the reply, and its
+    id names the reply, so the desktop sees it and a chat is never written
+    from two places at once."""
+    from . import chat_replies, chat_store
+    workspace, asked = body['workspace'], _chat_id(body.get('chat'), empty=True)
+    if asked and not chat_store.get_session(asked, workspace):
+        raise LinkError('That chat is not on this device')
+    if asked and not _free(asked):
+        raise _busy(asked)
+    sid = asked or chat_store.create_session(workspace)
+    prior, summary = chat_store.get_messages(sid, workspace), chat_store.get_summary(sid, workspace)
+    question = redact(message)
+    # Retry asks again a question whose reply failed: it stays recorded once, and the model hears it once.
+    again = body.get('retry') is True and bool(prior) and prior[-1]['role'] == 'user' and prior[-1]['content'] == question
+    if again:
+        prior = prior[:-1]
+    try:
+        reply = chat_replies.start(
+            sid, _producer(lambda cancel: chat_store.recorded(sid, _stream(prior, message, workspace, cancel, summary),
+                                                              workspace)),
+            prepare=None if again else lambda: chat_store.append_message(sid, role='user', content=question,
+                                                                         workspace=workspace),
+            waiting=_WAITING)
+    except chat_replies.Busy:
+        raise _busy(sid) from None
+    return sid, reply
+
+
+async def chat(body: dict):
+    """Use Chat's writing slot and stop event. Without ``chat`` the phone owns
+    the history; with it, one of this device's sessions does."""
+    from . import chat_replies
+    message = _text(body, 'message')
+    if 'chat' in body:
+        if 'history' in body:
+            raise LinkError('Send a chat or a history, not both')
+        sid, reply = await asyncio.to_thread(_begin, body, message)
+        yield {'type': 'chat', 'id': sid}
+    else:
+        history = _history(body)
+        reply = chat_replies.start('live-' + secrets.token_hex(16),
+                                   _producer(lambda cancel: _stream(history, message, body['workspace'], cancel)),
+                                   waiting=_WAITING)
+    async for event in _watch(reply):
+        yield event
