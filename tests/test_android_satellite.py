@@ -15,7 +15,7 @@ import unittest.mock
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import artifacts, config, live_link, person_notes_sync, sync_pairs, sync_ws, tasks
+from imprint import artifacts, config, device, live_link, person_notes_sync, sync_pairs, sync_ws, tasks
 
 APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
 with patch.object(sys, 'path', [str(APP), *sys.path]):
@@ -24,6 +24,17 @@ with patch.object(sys, 'path', [str(APP), *sys.path]):
     import satellite_http
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures'
+
+
+class SetupTests(unittest.TestCase):
+    def test_setup_passes_the_device_name_and_accepts_an_older_call_without_it(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ), \
+                patch.object(sync_pairs, 'set_secret_store'), patch('socket.gethostname', return_value='localhost'):
+            app.setup(folder, None, None, '', 'Kitchen tablet')
+            self.assertEqual(os.environ['IMPRINT_DEVICE_NAME'], 'Kitchen tablet')
+            self.assertEqual(device.device_name(), 'Kitchen tablet')
+            app.setup(folder, None)
+            self.assertEqual(device.device_name(), 'localhost')
 
 
 class Assets:

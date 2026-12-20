@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.content.res.AssetManager
+import android.os.Build
+import android.provider.Settings
 import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -38,6 +40,13 @@ class DashboardAssets(private val assets: AssetManager) {
     }
 }
 
+internal fun deviceName(setting: String?, manufacturer: String, model: String): String {
+    if (!setting.isNullOrBlank()) return setting.trim()
+    val make = manufacturer.trim()
+    val product = model.trim()
+    return if (product.startsWith(make, ignoreCase = true)) product else "$make $product".trim()
+}
+
 internal object Satellite {
     val executor = Executors.newSingleThreadExecutor()
     // The recorder and the alarms, which must not wait behind a dashboard opening.
@@ -50,7 +59,9 @@ internal object Satellite {
         val app = context.applicationContext
         if (!Python.isStarted()) Python.start(AndroidPlatform(app))
         val bridge = Python.getInstance().getModule("istaryo_satellite")
-        bridge.callAttr("setup", context.filesDir.absolutePath, PairKeys(), AlarmHost(app), TimeZone.getDefault().id)
+        val name = deviceName(Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME),
+            Build.MANUFACTURER, Build.MODEL)
+        bridge.callAttr("setup", context.filesDir.absolutePath, PairKeys(), AlarmHost(app), TimeZone.getDefault().id, name)
         bridge.callAttr("set_push", Push.subscription(context))
         module = bridge
         return bridge

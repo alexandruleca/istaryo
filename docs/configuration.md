@@ -381,11 +381,13 @@ Ollama is independently managed. Istaryo's Ollama endpoints default to `http://l
 
 ## Env-only settings
 
-These don't live in `config.json` because they're path-shaped infra knobs the config system is not designed to manage. Set them at process start:
+Set these variables at process start.
+Istaryo does not read them from `config.json`.
 
 | Env var | Default | Purpose |
 |---|---|---|
 | `IMPRINT_DATA_DIR` | `<repo>/data` or `~/.local/share/imprint/data` | Root for workspaces, Qdrant storage, SQLite graphs, config.json. Override for multi-install setups or when running out of a read-only tree. |
+| `IMPRINT_DEVICE_NAME` | System hostname | Name used for pairing, live links and memory provenance, set by [Ranyar](android.md#pair-with-a-laptop) to the phone's device name or its manufacturer and model. |
 | `IMPRINT_QDRANT_BIN` | auto (downloaded into `data/qdrant-bin/`) | Path to a system-installed `qdrant` binary, bypassing the pinned auto-download. |
 | `IMPRINT_MCP_IDLE_S` | Retired | Ignored compatibility setting. HTTP Qdrant clients retain their connection pool until explicit cleanup or process exit; there is no embedded lock to release. See ADR 0022. |
 

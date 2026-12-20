@@ -14,10 +14,10 @@ import threading
 import time
 
 
-def setup(files_dir, keys, host=None, zone=''):
+def setup(files_dir, keys, host=None, zone='', device_name=''):
     # Set these before importing even the config module. The phone cannot
     # transcribe: its recordings travel to a paired device that does (ADR 0514).
-    os.environ.update(IMPRINT_DATA_DIR=os.path.join(files_dir, 'istaryo'),
+    os.environ.update(IMPRINT_DATA_DIR=os.path.join(files_dir, 'istaryo'), IMPRINT_DEVICE_NAME=str(device_name or ''),
                       IMPRINT_SYNC_SATELLITE='1', IMPRINT_SYNC_RECORDINGS='1', USER='android', HOME=files_dir)
     if zone:
         # Reminders are described, and repeat, in the phone's own time zone.

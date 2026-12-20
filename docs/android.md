@@ -54,8 +54,14 @@ With an older one, the phone stops before anything is sent and says which device
    The scanner returns to the lock screen, so unlock again.
 3. Check each device before approving the other one.
    The phone shows the laptop's name and fingerprint and asks before it shares its own data, and the laptop asks you to accept the phone.
+   The laptop shows the phone's device name in the approval prompt and on **Devices and sync**.
+   On most phones, you can find it under **Settings → About → Device name**.
+   If the name is blank, Ranyar uses the manufacturer and model.
 4. Keep both apps open through the first exchange.
    **Devices** shows when each laptop last synced, and **Sync now** asks for another exchange.
+
+If the laptop already lists the phone as `localhost`, update both apps and open them together.
+The laptop replaces `localhost` when the live link connects.
 
 The phone keeps **one** local workspace and shares it with every laptop you pair, including what you made on the phone before pairing.
 Pair only workspaces you mean to combine.
