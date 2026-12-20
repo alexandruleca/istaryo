@@ -114,7 +114,7 @@ def main():
                         client.create_collection(
                             coll, vectors_config={config.QDRANT_VECTOR_NAME: models.VectorParams(
                                 size=config.EMBEDDING_DIM, distance=models.Distance.COSINE)},
-                            metadata={"imprint_embedding_identity": config.embedding_identity(legacy_mlx=True)},
+                            metadata={"imprint_embedding_identity": config.retired_mlx_identity()},
                         )
                         old_payload = {"content": "A stored manual memory with no source file.", "saved_at": 42}
                         client.upsert(coll, [models.PointStruct(
@@ -126,9 +126,12 @@ def main():
                             embedding_migration.run()
                         finally:
                             queue_lock.release(descriptor)
-                        assert client.retrieve(coll, [1])[0].payload == old_payload
+                        # Each retired vector waits for a paired device's copy, or for upkeep.
+                        marks = {"vector_provisional": True, "vector_identity": config.retired_mlx_identity(),
+                                 "vector_from_peer": True}
+                        assert client.retrieve(coll, [1])[0].payload == {**old_payload, **marks}
                         assert client.get_collection(coll).config.metadata["imprint_embedding_identity"] == config.embedding_identity()
-                        print("MLX in-place reindex verified against native Qdrant")
+                        print("Retired MLX vectors converted in place against native Qdrant")
                         del client
                     memory_id = vectorstore.store('Use native CI runners to validate desktop installers.', project='smoke')
                     hits = vectorstore.search('How should desktop installers be validated?', project='smoke')
