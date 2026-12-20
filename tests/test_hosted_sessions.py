@@ -287,6 +287,29 @@ class PermissionTests(PromptCase):
         self.assertIn('Cursor asks: Shell: Not in allowlist: echo', row['reason'])
         self.assertEqual((row['prompt']['hosted'], row['prompt']['allowlist']), (session.id, ['Shell(echo)']))
 
+    def test_a_claude_code_edit_is_held_without_the_always_choice_that_switches_to_accept_edits(self):
+        # The request as claude-agent-acp 0.118.1 sends it for a Write inside the project (T-v6p4n).
+        from imprint.hosted import adapters
+        session = sessions.Session(adapters.CLAUDE, 'shop', 'default', None, 'agent')
+        session.place = {'cwd': str(self.project_dir)}
+        held = []
+        with patch.object(sessions.Session, '_hold', lambda self, prompt: held.append(prompt)):
+            session._permission(7, {'sessionId': 's', 'toolCall': {
+                'toolCallId': 't2', 'kind': 'edit', 'title': 'Write hello.txt',
+                'rawInput': {'file_path': str(self.project_dir / 'hello.txt'), 'content': 'hi'}}, 'options': [
+                    {'optionId': 'allow-once', 'name': 'Yes', 'kind': 'allow_once'},
+                    {'optionId': 'allow-with-updates', 'name': 'Yes, allow all edits during this session', 'kind': 'allow_always'},
+                    {'optionId': 'reject', 'name': 'No', 'kind': 'reject_once'}]})
+        [prompt] = held
+        self.assertEqual([o['optionId'] for o in prompt['options']], ['allow-once', 'reject'])
+        self.assertEqual([(o['name'], o['kind']) for o in prompt['record']['options']],
+                         [('Yes', 'allow_once'), ('No', 'reject_once')])
+        self.assertNotIn('allow all edits', json.dumps(prompt['record']))
+        # An Allow always sent for it anyway, from a paired device or a controller, is refused, not mapped elsewhere.
+        with self.assertRaisesRegex(ValueError, 'Choose one of the answers it offers: Yes, No'):
+            pp._check_hosted(prompt['record'], 'allow_always', None)
+        self.assertEqual(pp._check_hosted(prompt['record'], 'allow', None), {'decision': 'allow'})
+
     def test_allow_once_allow_always_and_reject_answer_with_cursors_own_choice(self):
         session = self.start('run: echo one')
         cases = (('', {'decision': 'allow'}, 'allow-once', 'one', 'You chose Allow once', 'allowed'),
