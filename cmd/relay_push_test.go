@@ -296,7 +296,7 @@ func TestRelayPushConfigurationAndHealth(t *testing.T) {
 	defer func() { relayPush = old }()
 	for _, gateway := range []*pushGateway{nil, s.gateway} {
 		relayPush = gateway
-		h := relayServer("v1", relayPage, nil)
+		h := relayServer("v1", relayPage, nil, nil)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", "/health", nil))
 		var health map[string]any
