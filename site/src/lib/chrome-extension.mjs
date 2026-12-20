@@ -20,18 +20,13 @@ export function amoListing(detail) {
 }
 
 // A desktop release without the extension must not turn the download into a 404.
-// Given several names, the newest stable release that carries any of them wins,
-// and within it the first name it carries.
-export function latestReleaseAsset(manifest, ...names) {
+export function latestReleaseAsset(manifest, name) {
   const releases = [...(manifest.releases || [])]
     .filter((release) => !release.prerelease)
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
   for (const release of releases) {
-    const assets = release.assets || [];
-    for (const name of names) {
-      const asset = assets.find((candidate) => candidate.name === name);
-      if (asset) return {release, asset};
-    }
+    const asset = (release.assets || []).find((candidate) => candidate.name === name);
+    if (asset) return {release, asset};
   }
   return null;
 }

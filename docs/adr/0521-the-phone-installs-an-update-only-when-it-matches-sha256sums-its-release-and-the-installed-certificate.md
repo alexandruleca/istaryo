@@ -6,7 +6,7 @@ description: The Android app checks the GitHub releases of its update channel ev
 - Status: Amended
 - Date: 2026-12-19
 - Scope: The Android satellite app
-- Amended by: [ADR 0536](0536-the-android-app-is-named-ranyar-and-each-1x-release-carries-its-apk-under-both-names.md) — which asset the phone downloads: the new name first, the old one as a fallback, checked against the `SHA256SUMS` line under the name it downloaded
+- Amended by: [ADR 0536](0536-the-android-app-is-named-ranyar-and-each-release-carries-its-apk-as-istaryo-ranyar-arm64-apk.md) — the asset the phone downloads, `istaryo-ranyar-arm64.apk`, after reading its line in `SHA256SUMS`
 - Related: [ADR 0516](0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) (the APK in each release and its version code), [ADR 0517](0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) (the release key), [ADR 0108](0108-installations-opt-in-to-dev-builds-in-settings.md) (the update channel)
 
 ## Context

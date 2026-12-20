@@ -698,15 +698,12 @@ jobs:
         working-directory: dist
         run: |
           set -euo pipefail
-          # An app built before the rename looks only for the APK's old name, so every 1.x
-          # release carries the same signed APK under both names until 2.0 (ADR 0536).
-          cp istaryo-ranyar-arm64.apk istaryo-android-arm64.apk
           for asset in imprint-linux-amd64.tar.gz \
             imprint-darwin-arm64.tar.gz \
             imprint-windows-amd64.zip imprint-windows-amd64-setup.exe \
             imprint-darwin-arm64.pkg \
             imprint-chrome-extension.zip imprint-firefox-extension-unsigned.xpi \
-            istaryo-ranyar-arm64.apk istaryo-android-arm64.apk; do
+            istaryo-ranyar-arm64.apk; do
             test -s "$asset"
           done
           sha256sum *.tar.gz *.zip *.exe *.pkg *.xpi *.apk > SHA256SUMS

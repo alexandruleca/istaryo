@@ -5,7 +5,7 @@ description: Install Istaryo Ranyar, the Android app, pair it with a laptop, and
 
 **Istaryo Ranyar** is the Android app.
 It puts the Board, Notes, Artifacts, core memories, skills and personas, reminders and meeting recordings on your phone, for use offline too.
-Its icon on the phone reads **Ranyar**, and it names itself in full in its own text ([ADR 0536](adr/0536-the-android-app-is-named-ranyar-and-each-1x-release-carries-its-apk-under-both-names.md)).
+Its icon on the phone reads **Ranyar**, and it names itself in full in its own text ([ADR 0536](adr/0536-the-android-app-is-named-ranyar-and-each-release-carries-its-apk-as-istaryo-ranyar-arm64-apk.md)).
 It is a **satellite**: a paired device that keeps only these small datasets and asks a paired laptop for everything that needs memories or models ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
 It pairs as any device does, with a share code, the device approval and the relay, and it runs Istaryo's own Python sync code, so the phone and the laptop speak the same protocol.
 
@@ -23,7 +23,6 @@ Releases carry no build for other processors.
    Android asks once for permission to install apps from the app you opened it with.
 
 Every GitHub release, stable or dev, carries the APK with the desktop's version, and its `SHA256SUMS` lists the APK's checksum ([ADR 0516](adr/0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)).
-Releases made before the app was named Ranyar call it `istaryo-android-arm64.apk`, and every 1.x release carries the same file under that name too ([ADR 0536](adr/0536-the-android-app-is-named-ranyar-and-each-1x-release-carries-its-apk-under-both-names.md)).
 Only a publishing run signs it, with the release key, whose certificate's SHA-256 is in [`android/release-signing-cert.sha256`](../android/release-signing-cert.sha256) ([ADR 0517](adr/0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md)).
 The app is not in the Google Play Store.
 The releases are public, so tools such as Obtainium can follow them too.
@@ -165,9 +164,9 @@ For a host other than `push.quentistaryo.com`, it shows the `istaryo config set 
 **Devices → Updates** shows the installed version and the update channel, **Stable releases** or **Dev builds as well** (`update.channel`), and has a **Check for updates** button.
 The app also checks the channel's GitHub releases every six hours, when a network is there and the battery is not low ([ADR 0521](adr/0521-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
 
-It downloads `istaryo-ranyar-arm64.apk`, or `istaryo-android-arm64.apk` from a release that carries only that name or whose `SHA256SUMS` lists only that one, and offers it only when:
+It downloads `istaryo-ranyar-arm64.apk` and offers it only when:
 
-- the release's `SHA256SUMS` lists one checksum under the name it downloaded, and the file matches;
+- the release's `SHA256SUMS` lists one checksum for it, which the app reads before downloading, and the file matches;
 - its version code is its release's, and higher than the installed one;
 - it is signed with the installed app's certificate.
 

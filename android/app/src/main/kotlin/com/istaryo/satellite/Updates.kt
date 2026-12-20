@@ -40,9 +40,8 @@ import org.json.JSONObject
  * (ADR 0516): the release's own SHA256SUMS line, this app's package, the
  * release's version code and this app's signing certificate. */
 internal object Releases {
-    /** The APK's asset names, the preferred first (ADR 0536): 1.x releases carry the same APK
-     * under both, and releases made before the app was named Ranyar only under the second. */
-    val APKS = listOf("istaryo-ranyar-arm64.apk", "istaryo-android-arm64.apk")
+    /** The APK's asset name in every release (ADR 0536). */
+    const val APK = "istaryo-ranyar-arm64.apk"
     const val SUMS = "SHA256SUMS"
     private val VERSION = Regex("""v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-dev\.([1-9]\d*))?""")
 
@@ -55,11 +54,7 @@ internal object Releases {
         return (((major * 1000 + minor) * 1000 + patch) * 100 + (dev ?: 99)).takeIf { it <= 2_100_000_000 }
     }
 
-    /** A release to offer: [apks] maps each of APKS the release carries to its download URL. */
-    class Candidate(val name: String, val code: Long, val apks: Map<String, String>, val sums: String)
-
-    /** The APK asset to download, and the checksum its release's SHA256SUMS lists for it. */
-    class Download(val asset: String, val url: String, val sha256: String)
+    class Candidate(val name: String, val code: Long, val apk: String, val sums: String)
 
     /** The path under the repository's API URL: the stable channel asks GitHub for its latest
      * release, which is never a prerelease; dev reads the 30 most recent, as the desktop does. */
@@ -79,17 +74,7 @@ internal object Releases {
         val assets = release.optJSONArray("assets") ?: return null
         fun url(name: String) = (0 until assets.length()).map(assets::getJSONObject)
             .singleOrNull { it.optString("name") == name }?.optString("browser_download_url")?.takeIf { it.isNotEmpty() }
-        val apks = APKS.mapNotNull { name -> url(name)?.let { name to it } }.toMap()
-        if (apks.isEmpty()) return null
-        return Candidate(tag.removePrefix("v"), code, apks, url(SUMS) ?: return null)
-    }
-
-    /** The first of APKS that the release carries and its SHA256SUMS lists, so the checksum
-     * is always the one listed under the name of the file downloaded. */
-    fun download(candidate: Candidate, sums: String): Download? = APKS.firstNotNullOfOrNull { asset ->
-        val url = candidate.apks[asset]
-        val sha256 = expectedSha256(sums, asset)
-        if (url != null && sha256 != null) Download(asset, url, sha256) else null
+        return Candidate(tag.removePrefix("v"), code, url(APK) ?: return null, url(SUMS) ?: return null)
     }
 
     /** The checksum SHA256SUMS lists for exactly this file, read as the desktop updater reads it. */
@@ -189,15 +174,16 @@ internal object Updates {
             prefs.edit().putString("status", "$NAME ${candidate.name} is ready to install").commit()
             return
         }
-        val apk = Releases.download(candidate, read(candidate.sums, 256 * 1024).decodeToString())
-        if (apk == null) {
-            refused(context, candidate.name, "SHA256SUMS does not list ${candidate.apks.keys.joinToString(" or ")}")
+        // SHA256SUMS first, so an APK it does not list is never downloaded.
+        val expected = Releases.expectedSha256(read(candidate.sums, 256 * 1024).decodeToString(), Releases.APK)
+        if (expected == null) {
+            refused(context, candidate.name, "SHA256SUMS does not list ${Releases.APK}")
             return
         }
         val folder = File(context.noBackupFilesDir, "updates").apply { deleteRecursively(); mkdirs() }
         val file = File(folder, "istaryo-${candidate.code}.apk")
-        val sha256 = download(apk.url, file)
-        val refusal = Releases.refusal(sha256, apk.sha256, archive(context, file), installed, candidate.code)
+        val sha256 = download(candidate.apk, file)
+        val refusal = Releases.refusal(sha256, expected, archive(context, file), installed, candidate.code)
         if (refusal != null) {
             file.delete()
             refused(context, candidate.name, refusal)

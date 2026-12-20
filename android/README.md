@@ -1,7 +1,7 @@
 # Istaryo Ranyar
 
 Istaryo Ranyar is the Android app, a satellite that keeps the Board, Notes, Artifacts, core memories, skills and personas on the phone for use offline.
-Its launcher label is **Ranyar**, its package stays `com.istaryo.satellite`, and it names itself in full in its own text ([ADR 0536](../docs/adr/0536-the-android-app-is-named-ranyar-and-each-1x-release-carries-its-apk-under-both-names.md)).
+Its launcher label is **Ranyar**, its package stays `com.istaryo.satellite`, and it names itself in full in its own text ([ADR 0536](../docs/adr/0536-the-android-app-is-named-ranyar-and-each-release-carries-its-apk-as-istaryo-ranyar-arm64-apk.md)).
 It began as the spike T-cx0ya, whose measurements and recommendation are in [the spike's report](../docs/evidence/2026-12-19-android-spike.md).
 
 The app is a Kotlin shell around Istaryo's own Python sync core, embedded with [Chaquopy](https://chaquo.com/chaquopy/) 17.2 and Python 3.13.
@@ -29,7 +29,6 @@ Native libraries are stored uncompressed and 16 KB aligned.
 A local build is version `0.0.0-local` with version code 1.
 
 Each release carries `istaryo-ranyar-arm64.apk`, built by the release's `android` job ([building](../docs/building.md#android-app)).
-Every 1.x release also carries the same file as `istaryo-android-arm64.apk`, the only name an app built before the rename looks for ([ADR 0536](../docs/adr/0536-the-android-app-is-named-ranyar-and-each-1x-release-carries-its-apk-under-both-names.md)).
 That job passes `-PistaryoVersionName` and `-PistaryoVersionCode` (both or neither) and `-PistaryoUnsignedRelease=true`, then signs the unsigned APK with `apksigner` outside Gradle, so the release key never reaches the build ([ADR 0517](../docs/adr/0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md)).
 `release-signing-cert.sha256` holds the SHA-256 of the release certificate, which the job checks every signed APK against.
 
@@ -153,7 +152,7 @@ With no push service at all, the phone checks with your laptops every 15 minutes
 
 **Devices** › **Updates** shows the installed version and the update channel, **Stable releases** or **Dev builds as well** (`update.channel`), and has a **Check for updates** button.
 The app also checks the channel's GitHub releases every six hours ([ADR 0521](../docs/adr/0521-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
-It downloads `istaryo-ranyar-arm64.apk`, or `istaryo-android-arm64.apk` from a release that carries only that or whose `SHA256SUMS` lists only that, and offers it only when `SHA256SUMS` lists its checksum under the name it downloaded, its version code is its release's and newer, and it is signed with the installed app's certificate.
+It reads the release's `SHA256SUMS` first and downloads `istaryo-ranyar-arm64.apk` only when it lists the APK's checksum; it offers the APK only when the file matches that checksum, its version code is its release's and newer, and it is signed with the installed app's certificate.
 **Devices** shows why it refused any other APK.
 Installing asks you in the app and then in Android's installer. The first time, Android also asks you to allow installs from Ranyar.
 On a phone with the Play Store, Play Protect may then show "App scan recommended" for the sideloaded update; you choose there whether Google scans it first or it installs without scanning.

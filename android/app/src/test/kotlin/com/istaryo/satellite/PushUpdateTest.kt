@@ -78,11 +78,9 @@ class PushTest {
 }
 
 class UpdateTest {
-    private val ranyarApk = "istaryo-ranyar-arm64.apk"
-    private val oldApk = "istaryo-android-arm64.apk"
+    private val apk = "istaryo-ranyar-arm64.apk"
 
-    // A 1.x release carries the APK under both names (ADR 0536).
-    private fun release(tag: String, prerelease: Boolean = false, apks: List<String> = listOf(ranyarApk, oldApk)) = """
+    private fun release(tag: String, prerelease: Boolean = false, apks: List<String> = listOf(apk)) = """
         {"tag_name":"$tag","prerelease":$prerelease,"draft":false,"assets":[
           ${apks.joinToString("") { """{"name":"$it","browser_download_url":"https://example.test/$tag/$it"},""" }}
           {"name":"SHA256SUMS","browser_download_url":"https://example.test/$tag/sums"}]}"""
@@ -98,13 +96,12 @@ class UpdateTest {
     }
 
     @Test fun eachChannelPicksItsHighestReleaseWithAnApk() {
+        assertEquals(apk, Releases.APK)
         val stable = Releases.pick(release("v0.81.0"), "stable")!!
         assertEquals("0.81.0", stable.name)
-        assertEquals(mapOf(ranyarApk to "https://example.test/v0.81.0/$ranyarApk", oldApk to "https://example.test/v0.81.0/$oldApk"),
-            stable.apks)
+        assertEquals("https://example.test/v0.81.0/$apk", stable.apk)
         assertNull(Releases.pick(release("v0.82.0-dev.1", prerelease = true), "stable"))
         assertNull(Releases.pick(release("v0.81.0", apks = emptyList()), "stable"))
-        assertNull(Releases.pick(release("v0.81.0", apks = listOf("istaryo-ranyar-x86_64.apk")), "stable"))
         val list = "[${release("v0.82.0-dev.2", true)},${release("v0.82.0-dev.3", true, apks = emptyList())},${release("v0.81.0")}]"
         val dev = Releases.pick(list, "dev")!!
         assertEquals("0.82.0-dev.2", dev.name)
@@ -113,53 +110,21 @@ class UpdateTest {
         assertEquals("/releases?per_page=30", Releases.query("dev"))
     }
 
-    @Test fun theRanyarNameComesFirstAndTheOldNameIsTheFallback() {
-        assertEquals(listOf(ranyarApk, oldApk), Releases.APKS)
-        val hash = "a".repeat(64)
-        val both = Releases.pick(release("v1.0.0"), "stable")!!
-        val renamed = Releases.download(both, "$hash  $oldApk\n$hash  $ranyarApk\n")!!
-        assertEquals(ranyarApk, renamed.asset)
-        assertEquals("https://example.test/v1.0.0/$ranyarApk", renamed.url)
-        assertEquals(hash, renamed.sha256)
-        // A release made before the rename carries only the old name.
-        val before = Releases.pick("[${release("v1.0.0-dev.2", prerelease = true, apks = listOf(oldApk))}]", "dev")!!
-        val fallback = Releases.download(before, "$hash  $oldApk\n")!!
-        assertEquals(oldApk, fallback.asset)
-        assertEquals("https://example.test/v1.0.0-dev.2/$oldApk", fallback.url)
-        // One that carries only the new name, as after 2.0.
-        val after = Releases.pick(release("v2.0.0", apks = listOf(ranyarApk)), "stable")!!
-        assertEquals(ranyarApk, Releases.download(after, "$hash  $ranyarApk\n")!!.asset)
-    }
-
-    @Test fun theChecksumIsTheOneListedUnderTheNameDownloaded() {
-        val hash = "a".repeat(64)
-        val other = "b".repeat(64)
-        val both = Releases.pick(release("v1.0.0"), "stable")!!
-        // SHA256SUMS lists only the old name: that asset is downloaded, and checked against its line.
-        val old = Releases.download(both, "$other  $oldApk\n")!!
-        assertEquals(oldApk, old.asset)
-        assertEquals("https://example.test/v1.0.0/$oldApk", old.url)
-        assertEquals(other, old.sha256)
-        // It lists only the new name.
-        val renamed = Releases.download(both, "$hash  $ranyarApk\n")!!
-        assertEquals(ranyarApk, renamed.asset)
-        assertEquals(hash, renamed.sha256)
-        // A name the release does not carry, or no APK at all, gives nothing to download.
-        val oldOnly = Releases.pick(release("v1.0.0", apks = listOf(oldApk)), "stable")!!
-        assertNull(Releases.download(oldOnly, "$hash  $ranyarApk\n"))
-        assertNull(Releases.download(both, "$hash  other.apk\n"))
+    @Test fun onlyTheRanyarAssetIsTheApk() {
+        for (other in listOf("istaryo-android-arm64.apk", "istaryo-ranyar-x86_64.apk", "istaryo-ranyar-arm64-test.apk"))
+            assertNull(other, Releases.pick(release("v1.0.0", apks = listOf(other)), "stable"))
+        val beside = Releases.pick(release("v1.0.0", apks = listOf("istaryo-ranyar-arm64-test.apk", apk)), "stable")!!
+        assertEquals("https://example.test/v1.0.0/$apk", beside.apk)
     }
 
     @Test fun checksumsComeFromExactlyOneLine() {
         val hash = "a".repeat(64)
-        for (apk in Releases.APKS) {
-            assertEquals(hash, Releases.expectedSha256("$hash  $apk\n${"b".repeat(64)}  other", apk))
-            assertEquals(hash, Releases.expectedSha256("${hash.uppercase()} *$apk", apk))
-            assertNull(Releases.expectedSha256("$hash  $apk\n$hash  $apk", apk))
-            assertNull(Releases.expectedSha256("$hash  $apk.old", apk))
-            assertNull(Releases.expectedSha256("abc  $apk", apk))
-        }
-        assertNull(Releases.expectedSha256("$hash  $oldApk", ranyarApk))
+        assertEquals(hash, Releases.expectedSha256("$hash  $apk\n${"b".repeat(64)}  other", Releases.APK))
+        assertEquals(hash, Releases.expectedSha256("${hash.uppercase()} *$apk", Releases.APK))
+        assertNull(Releases.expectedSha256("$hash  $apk\n$hash  $apk", Releases.APK))
+        assertNull(Releases.expectedSha256("$hash  $apk.old", Releases.APK))
+        assertNull(Releases.expectedSha256("abc  $apk", Releases.APK))
+        assertNull(Releases.expectedSha256("$hash  istaryo-android-arm64.apk", Releases.APK))
     }
 
     @Test fun onlyAMatchingNewerApkSignedLikeThisAppIsOffered() {

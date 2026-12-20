@@ -2,7 +2,7 @@
 // Istaryo Ranyar's download, from the release manifest (docs/android.md).
 import Icon from './Icon.astro';
 import releases from '../data/releases.json';
-import {androidDownload} from '../lib/android-app.mjs';
+import {androidApkName, androidDownload} from '../lib/android-app.mjs';
 
 interface Props {
   className?: string;
@@ -29,6 +29,6 @@ const apk = androidDownload(releases);
   <div class="flex flex-wrap gap-3 items-center">
     <a href={apk.url} class="btn btn-primary"><Icon name="download" size={17} /> {apk.tag ? 'Download the APK' : 'Get the APK on GitHub'}</a>
     <a href="/android/" class="btn btn-ghost">How it works <Icon name="arrowRight" size={16} /></a>
-    {apk.tag && <span class="w-full text-xs font-mono text-[color:var(--color-text-dim)]">{apk.name} · {apk.tag}</span>}
+    {apk.tag && <span class="w-full text-xs font-mono text-[color:var(--color-text-dim)]">{androidApkName} · {apk.tag}</span>}
   </div>
 </div>

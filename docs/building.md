@@ -180,8 +180,7 @@ Version injection uses `main.version`; override with `VERSION=vX.Y.Z`. Avoid com
 
 ## Android app
 
-Every release carries `istaryo-ranyar-arm64.apk`, [Istaryo Ranyar](../android/README.md), the Android app, with the release's version ([ADR 0516](adr/0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)).
-`publish` also attaches the same file as `istaryo-android-arm64.apk`, the only name an app built before the rename looks for, and `SHA256SUMS` lists both; every 1.x release keeps doing so ([ADR 0536](adr/0536-the-android-app-is-named-ranyar-and-each-1x-release-carries-its-apk-under-both-names.md)).
+Every release carries `istaryo-ranyar-arm64.apk`, [Istaryo Ranyar](../android/README.md), the Android app, with the release's version ([ADR 0516](adr/0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md), named in [ADR 0536](adr/0536-the-android-app-is-named-ranyar-and-each-release-carries-its-apk-as-istaryo-ranyar-arm64-apk.md)).
 `build-release.yml` builds it in its `android` job, which calls the reusable workflow [`android-apk.yml`](../.github/workflows/android-apk.yml) on the self-hosted Linux runner.
 How the job signs, and why a release waits for the APK, is [ADR 0517](adr/0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md).
 

@@ -18,10 +18,8 @@ release = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(release)
 
 EXPECTED = 'ac7ee730f2ec5bebe7181d6095efcde40850a125e91bd713d601aa87059d1dd1'
-# The release asset's name, and the name an updater built before the rename looks for,
-# which every 1.x release also carries (ADR 0536).
+# The APK's name in every release (ADR 0536).
 APK = 'istaryo-ranyar-arm64.apk'
-OLD_APK = 'istaryo-android-arm64.apk'
 OTHER = '19f4be235745b41c761f20c59e8f2018453d1afebd90a982830f573c974445f9'
 
 
@@ -191,8 +189,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn('android-apk-test', downloads)
         check = self.publish_check()
         assets = check.split('for asset in', 1)[1].split('; do', 1)[0].replace('\\', ' ').split()
-        self.assertIn(APK, assets)
-        self.assertIn(OLD_APK, assets)
+        self.assertEqual([name for name in assets if name.endswith('.apk')], [APK])
         checksummed = re.search(r'^\s*sha256sum (.*) > SHA256SUMS$', check, re.M)[1].split()
         self.assertIn('*.apk', checksummed)
 
@@ -201,19 +198,18 @@ class WorkflowTests(unittest.TestCase):
                     if step.get('name') == 'Check complete asset set and checksum every deliverable')
 
     @unittest.skipIf(sys.platform == 'win32' or not shutil.which('sha256sum'), 'needs bash and sha256sum')
-    def test_publish_carries_the_one_apk_under_both_names_with_both_checksums(self):
+    def test_publish_lists_the_apk_once_in_sha256sums(self):
         check = self.publish_check()
         assets = check.split('for asset in', 1)[1].split('; do', 1)[0].replace('\\', ' ').split()
         with tempfile.TemporaryDirectory() as folder:
             for name in assets:
-                if name != OLD_APK:
-                    (Path(folder) / name).write_bytes(name.encode('utf-8'))
+                (Path(folder) / name).write_bytes(name.encode('utf-8'))
             subprocess.run(['bash', '-c', check], cwd=folder, check=True, capture_output=True)
-            sums = dict(reversed(line.split(maxsplit=1)) for line in
-                        (Path(folder) / 'SHA256SUMS').read_text(encoding='utf-8').splitlines())
-        digest = hashlib.sha256(APK.encode('utf-8')).hexdigest()
-        self.assertEqual((sums[APK], sums[OLD_APK]), (digest, digest))
-        self.assertEqual(set(sums), set(assets))
+            lines = [line.split(maxsplit=1) for line in
+                     (Path(folder) / 'SHA256SUMS').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([(digest, name) for digest, name in lines if name.endswith('.apk')],
+                         [(hashlib.sha256(APK.encode('utf-8')).hexdigest(), APK)])
+        self.assertEqual(sorted(name for _, name in lines), sorted(assets))
 
     @unittest.skipIf(sys.platform == 'win32' or not shutil.which('sha256sum'), 'needs bash and sha256sum')
     def test_publish_fails_without_the_release_apk(self):
@@ -221,7 +217,7 @@ class WorkflowTests(unittest.TestCase):
         assets = check.split('for asset in', 1)[1].split('; do', 1)[0].replace('\\', ' ').split()
         with tempfile.TemporaryDirectory() as folder:
             for name in assets:
-                if name not in (APK, OLD_APK):
+                if name != APK:
                     (Path(folder) / name).write_bytes(b'x')
             result = subprocess.run(['bash', '-c', check], cwd=folder, capture_output=True)
             self.assertNotEqual(result.returncode, 0)
