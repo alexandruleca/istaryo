@@ -225,7 +225,7 @@ internal object Updates {
             Intent(context, MainActivity::class.java).putExtra(MainActivity.UPDATE, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         manager.notify("update", 1, Notification.Builder(context, "updates")
-            .setSmallIcon(R.drawable.istaryo)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("$NAME $name is ready")
             .setContentText("Open ${context.getString(R.string.app_name)} to install the update")
             .setContentIntent(open)
