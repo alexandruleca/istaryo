@@ -885,6 +885,12 @@ SETTINGS: list[Setting] = [
                      Choice("advanced", "Advanced", "Every page and every setting"))),
     Setting("ui.tutorials", "IMPRINT_UI_TUTORIALS", True, bool,
             "Show a page's short tutorial the first time it opens; every tutorial can be skipped and replayed"),
+    # Written by the Android app's sidebar control (ADR 0537): the page's own
+    # storage would not last, as each unlock serves it on a new port.
+    Setting("ui.satellite_sidebar", "IMPRINT_UI_SATELLITE_SIDEBAR", "expanded", str,
+            "The phone and tablet app's sidebar on a screen 1024 px or wider: expanded with names, or collapsed to icons",
+            choices=(Choice("expanded", "Expanded", "New chat, the pages, running sessions, chats and the device row"),
+                     Choice("collapsed", "Collapsed", "Only the icons, giving the page the room"))),
 
     # ── Updates (ADR 0108) ────────────────────────────────────
     # Read by `imprint update` when no --stable/--dev is passed, so the

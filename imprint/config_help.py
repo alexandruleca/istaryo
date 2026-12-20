@@ -689,6 +689,10 @@ HELP: dict[str, dict[str, str]] = {
         "help": "Whether a page's short tutorial starts the first time it opens in a browser or in the desktop app. A tutorial points at a few controls of the page, one step at a time, and can be skipped; \"Skip all tutorials\" turns this off. Off, nothing starts by itself, and the help button in the top bar still replays the tutorial of the page you are on. Which tutorials were already seen is kept per browser, not here. An installation that was already in use when tutorials arrived starts with this off.",
         "example": "false: on a computer whose user knows the dashboard; true again before handing it to someone new.",
     },
+    "ui.satellite_sidebar": {
+        "help": "How the Android app shows its sidebar on a screen 1024 px or wider, such as a tablet. \"expanded\" (the default) shows New chat, the pages with their counts, the sessions running on your devices, the chats and the device row; \"collapsed\" keeps only the icons, so the page gets about 200 px more. The collapse and expand controls in the app write it, and it is kept on that device only. Narrower screens show the rail or the bottom bar either way.",
+        "example": "\"collapsed\": on a tablet used mostly for Notes, where the page wants the width.",
+    },
     "update.channel": {
         "help": "Which releases `istaryo update` and the dashboard's update check offer. \"stable\" (the default) offers releases from main only; \"dev\" also offers prerelease builds from the dev branch, which are less tested, and stable releases once they are newer. --stable or --dev overrides it for one `istaryo update`.",
         "example": "\"dev\": to try fixes before they reach a stable release, on a machine where occasional breakage is acceptable.",

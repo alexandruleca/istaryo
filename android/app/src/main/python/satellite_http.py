@@ -69,8 +69,9 @@ def read(view, body, pairing):
                   'last': p['last_sync'], 'error': p['last_error'], 'active': bool(p.get('activity'))}
                  for p in sync_pairs.pairs(public=True) if p['enabled'] and p['state'] == 'active']
         import istaryo_satellite
+        from imprint.config_schema import resolve
         return {'pairs': pairs, 'pairing': pairing.state, 'push': istaryo_satellite.push_host(),
-                'channel': istaryo_satellite.update_channel()}
+                'channel': istaryo_satellite.update_channel(), 'sidebar': resolve('ui.satellite_sidebar')[0]}
     if view == 'live':
         live_link.want()
         return live_link.peers()
@@ -169,6 +170,13 @@ def change(action, body, pairing):
             raise ValueError('Choose the stable or dev channel')
         from imprint import config_schema
         config_schema.set_value('update.channel', body['channel'])
+        return
+    elif action == 'sidebar':
+        # The sidebar folded to icons or not, kept on this device (ADR 0537).
+        if body.get('sidebar') not in ('expanded', 'collapsed'):
+            raise ValueError('Choose an expanded or collapsed sidebar')
+        from imprint import config_schema
+        config_schema.set_value('ui.satellite_sidebar', body['sidebar'])
         return
     elif action == 'transcriber':
         recordings.leave_waiting(body['id'], body['fingerprint'])

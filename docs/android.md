@@ -68,6 +68,7 @@ While the app is open, it exchanges with your laptops; while it is closed, Andro
 
 The app fits the screen it is on ([ADR 0537](adr/0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md)).
 On a tablet in landscape, a sidebar holds **New chat**, **New session on a device**, **Search**, the pages with their counts, the sessions running on your devices, and the device row with the sync state and **Sync now**.
+On any screen 1024 px or wider, the control at the top of the sidebar collapses it to icons and gives the page the room; the app keeps that choice ([`ui.satellite_sidebar`](configuration.md#all-settings)) until you expand it again.
 In portrait, a rail keeps the main pages and the Needs-you count, and its menu opens the sidebar over the page.
 On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside Ask and while you type, and **Back** at the top returns.
 
