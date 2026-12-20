@@ -5,7 +5,7 @@ description: A chat started on the phone or tablet while a home device that keep
 
 - Status: Accepted
 - Date: 2026-12-20
-- Scope: Checked in Python against a home device and the phone's host through a stand-in relay, and in Playwright at 1500×900, 900×1500 and 412×915, light and dark; not run on a device against a laptop of this release or through the public relay, and the tablet check is Task T-9e9cw.
+- Scope: Checked in Python against a home device and the phone's host through a stand-in relay, and in Playwright at 1500×900, 900×1500 and 412×915, light and dark; not run against a laptop of this release or through the public relay; on the Lenovo tablet Ask's chats passed against a stand-in laptop (Task T-9e9cw).
 - Amends: [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) — the ops a home device serves (`chats`, `chat_open`) and who keeps a chat's history (the home device's session instead of the phone, for a `chat` that names one)
 - Related: [ADR 0525](0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md) (when a turn uses the phone's cloud key, unchanged), [ADR 0537](0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md) (the sidebar's Chats and the phone's immersive chat), [ADR 0141](0141-chat-summarizes-what-no-longer-fits-and-can-look-back.md) (the running summary), [ADR 0145](0145-a-request-runs-until-it-is-answered-or-explicitly-stopped.md) (a reply per chat session), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (what a satellite keeps), [Android](../android.md#ask-a-laptop-search-chat-and-echo), [sync](../sync.md#live-link-between-paired-devices)
 
