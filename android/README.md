@@ -69,13 +69,15 @@ Skills and personas sync as registry entries and are never installed into client
 
 ## Ask: search, Chat and Echo
 
-**Ask** brings search, Chat and Echo from the home device: the paired laptop that answers for the phone, the one named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](../docs/adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+**Ask** brings Chat and Echo, and in its composer's **+** menu search and **Shared**, from the home device: the paired laptop that answers for the phone, the one named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](../docs/adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 Each request goes to that one laptop and is never repeated on another.
 
 - **Search** shows the laptop's ranked results for the paired workspace, and **Recall facts** its facts.
   With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory with read-only tools.
-  The phone keeps the conversation while the page is open and sends its last 200 messages with each turn.
+  A chat started while the home device serves `chats` is one of that laptop's Chat sessions, which keeps its history, and continues only there.
+  A chat started without such a laptop, answered by an older laptop or the cloud key, is kept in `phone-chats.json` in the data folder, which no sync dataset reads, and sends its last 200 messages with each turn ([ADR 0538](../docs/adr/0538-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
+  The tablet's sidebar and the phone's Ask page list both by day, the phone's own under **On this phone**.
   **Stop** stops the reply on the laptop.
 - **Talk** is Echo's push-to-talk: tap it, ask, and pause.
   Android's speech recognizer turns the question into text, preferring on-device recognition, Chat answers, and Android's text-to-speech reads the answer.
@@ -99,7 +101,7 @@ Any app can start a share, so each one needs that confirmation ([ADR 0526](../do
 A single link goes to the home device as a URL, which it fetches from public addresses only, redacts and stores in memory under the `urls` project; other text is stored under `ingested`.
 The share waits up to 20 seconds for a laptop paired both ways and says where it went.
 Without one it waits on the phone and goes at a later sync.
-**Ask → Shared** lists the shares, takes a link or text typed there, and offers **Send again** when a laptop refused one or did not confirm it, in which case it may be stored already.
+**Shared**, in Ask's **+** menu, lists the shares, takes a link or text typed there, and offers **Send again** when a laptop refused one or did not confirm it, in which case it may be stored already.
 
 ## Note help
 

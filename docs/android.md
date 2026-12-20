@@ -67,9 +67,9 @@ While the app is open, it exchanges with your laptops; while it is closed, Andro
 ## What the phone does
 
 The app fits the screen it is on ([ADR 0537](adr/0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md)).
-On a tablet in landscape, a sidebar holds **New chat**, **New session on a device**, **Search**, the pages with their counts, the sessions running on your devices, and the device row with the sync state and **Sync now**.
+On a tablet in landscape, a sidebar holds **New chat**, **New session on a device**, **Search**, the pages with their counts, the sessions running on your devices, your chats by day, and the device row with the sync state and **Sync now**.
 In portrait, a rail keeps the main pages and the Needs-you count, and its menu opens the sidebar over the page.
-On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside Ask and while you type, and **Back** at the top returns.
+On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside an open chat and while you type, and **Back** at the top returns.
 
 Once a laptop is paired, the app opens on **Home**: the ask box, what needs you, with agents' prompts to answer there, and a card for each paired device with what runs on it.
 Each card's **New session** says why it cannot start there: the device is not reachable, or it does not let this device start sessions (its **Let … start sessions here** switch, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
@@ -82,7 +82,7 @@ Starting a session from the app is not available yet.
 - **Agents** and **Needs you** show the agents on your laptops and what waits for you.
   To answer an agent, send it a message or stop a Dispatched run from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each such action needs a fresh biometric or screen-lock confirmation and a live connection.
-- **Ask** brings search, Chat and Echo from a laptop, and **Shared** lists what you shared to Istaryo ([below](#ask-a-laptop-search-chat-and-echo)).
+- **Ask** holds your chats, answered by a laptop, and Echo's **Talk**; its **+** menu opens search and **Shared**, what you shared to Istaryo ([below](#ask-a-laptop-search-chat-and-echo)).
 - On a phone, **More** holds Needs you, the Board, Search, Recordings, Reminders, Artifacts, core memories, skills and personas, and Devices.
 
 ### What it does not do
@@ -99,10 +99,15 @@ Starting a session from the app is not available yet.
 Each request goes to one **home device**: the laptop named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 A request is never sent to two laptops, and the laptop answers only from the workspace paired with the phone.
 
-- **Search** shows the laptop's ranked results, and **Recall facts** its facts.
+- **Search**, in the composer's **+** menu and the sidebar, shows the laptop's ranked results, and **Recall facts** its facts.
   With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory.
-  The phone keeps the conversation while the page is open, and **Stop** stops the reply on the laptop.
+  **Stop** stops the reply on the laptop, and after an error **Retry** asks again.
+- **Your chats** are listed by day, in the sidebar on a tablet and on the **Ask** page on a phone: open one to continue it, or start one with **New chat**, or on a phone by asking from the list ([ADR 0538](adr/0538-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
+  A chat you start while a laptop is reachable is kept on that laptop, as one of its own chats, so its **Chat** page lists it too, and the chats you started there open on the phone.
+  It continues only on that laptop: while it is away, the chat says so.
+  A chat you start without a laptop, or beside a laptop with an older release, is kept on the phone and listed under **On this phone**; a laptop answers its later turns when one is reachable.
+  The page says under the box where answers come from and where the chat is kept.
 - **Talk** is Echo's push-to-talk: tap it, ask and pause.
   Android's speech recognizer turns the question into text, preferring recognition on the phone, Chat answers, and Android's text-to-speech reads the answer.
   Without a speech pack on the phone for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
@@ -113,6 +118,7 @@ A request is never sent to two laptops, and the laptop answers only from the wor
 
 Under **Chat without a laptop**, you can add one model connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network) ([ADR 0525](adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
 When no laptop is reachable as a turn starts, Chat sends that turn to your provider instead, redacted and without your memory, Notes or other data, and labels the answer so.
+Such a chat is kept on the phone.
 A laptop that is reachable but fails gives its error instead.
 The key is sealed by the Android Keystore in the app's private storage: it never syncs, is never sent to a laptop or logged, and the page never shows it.
 Only the unlocked dashboard can use it; background sync and Share cannot.
@@ -124,7 +130,7 @@ Share a link or some text from another app, choose **Save to Istaryo** and confi
 Any app can start a share, so each one needs that confirmation, and the prompt shows the start of what you share.
 A single link goes to the home device, which fetches it from public addresses only, redacts it and stores it in memory; other text is stored as text.
 The share waits up to 20 seconds for a laptop and says where it went; without one, it waits on the phone and goes at a later sync.
-**Ask → Shared** lists your shares, takes a link or text typed there, and offers **Send again** when a laptop refused one or did not confirm it, in which case it may be stored already.
+**Shared**, in Ask's **+** menu, lists your shares, takes a link or text typed there, and offers **Send again** when a laptop refused one or did not confirm it, in which case it may be stored already.
 
 ## Record a meeting
 
