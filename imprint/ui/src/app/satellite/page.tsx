@@ -9,7 +9,8 @@ import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { Board, Live, Needs } from "./work";
 import { Chat, ChatHistory, Find, Shares, useChats, type ChatRef } from "./ask";
-import { Artifacts, Core, Notes, Skills } from "./library";
+import { Artifacts, Core, Skills } from "./library";
+import { Notes } from "./notes";
 import { Recordings, Reminders } from "./meetings";
 import { change, hint, LastExchange, panel, Save, useLocal } from "./local";
 import { Notifications, Updates, useOpened } from "./device";
@@ -152,8 +153,9 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     <div ref={main} inert={menu} className="flex min-w-0 flex-1 flex-col">
       <TopBar title={page === "Ask" && asking.open && asking.chat?.title ? asking.chat.title : page === "Home" ? APP_NAME : page}
         back={immersive ? () => page === "Ask" ? setAsking({ chat: null, open: false }) : go(back) : undefined} sync={sync} go={go} />
-      <div id="satellite-page" key={page} className="min-h-0 flex-1 overflow-y-auto">
-        <div className={cn("mx-auto grid w-full min-w-0 grid-cols-1 gap-3 p-4 pb-8 md:px-6", page === "Home" ? "max-w-5xl" : "max-w-3xl", TARGETS)}>
+      <div id="satellite-page" key={page} className={cn("min-h-0 flex-1", page === "Notes" ? "overflow-hidden" : "overflow-y-auto")}>
+        <div className={cn(TARGETS, page === "Notes" ? "flex h-full flex-col [&_textarea]:min-h-11"
+          : cn("mx-auto grid w-full min-w-0 grid-cols-1 gap-3 p-4 pb-8 md:px-6", page === "Home" ? "max-w-5xl" : "max-w-3xl"))}>
           {notice}
           {data && <PairProgress pairing={data.pairing} refresh={reload} />}
           {page === "Home" && <Home pairs={pairs} activity={activity} open={open} ask={() => go("Ask", "composer")}
@@ -172,7 +174,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
             history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} />}
           {page === "Search" && <Find />}
           {page === "Shared" && <Shares />}
-          {page === "Notes" && <Notes />}
+          {page === "Notes" && <div className="min-h-0 flex-1"><Notes /></div>}
           {page === "More" && <MoreList go={go} counts={counts} />}
           {page === "Recordings" && <Recordings />}
           {page === "Reminders" && <Reminders />}
@@ -185,6 +187,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       {tablet !== true && !immersive && !(typing && keyboard.open) && <BottomBar page={page} go={go} counts={counts} className="md:hidden" />}
     </div>
     {menu && wide !== true && <Drawer close={closeMenu} opener={menuButton}>{sidebar("flex w-[300px] shadow-2xl", closeMenu)}</Drawer>}
-    <Toaster />
+    {/* A toast's action, such as Notes' Undo, is a touch target too. */}
+    <Toaster toastOptions={{ actionButtonStyle: { minHeight: 44, minWidth: 44 } }} />
   </div>;
 }

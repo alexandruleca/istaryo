@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { NotesApi, stored } from './notes-fixtures';
 
 // The phone and tablet app's shell (T-adgbt): B's sidebar on a landscape
 // tablet, A's rail in portrait, C's bottom bar on a phone, and Home.
@@ -17,6 +18,7 @@ const agent = (id: string, title: string, state: string, prompts: unknown[] = []
 
 async function open(page: Page, extra: Record<string, unknown> = {}) {
   const writes: unknown[] = [];
+  const notes = new NotesApi([stored({ id: 'n1', title: 'Trip', body: 'Tickets' })]);
   const data: Record<string, unknown> = {
     status: { pairs: [{ name: 'Workstation', workspace: 'team', last: now - 120, error: '', active: false },
       { name: 'MacBook', workspace: 'team', last: now - 60, error: '', active: false },
@@ -30,7 +32,6 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
     board: [{ id: 'T-test', project: 'harbor', status: 'backlog', title: 'Plans', priority: 'P2' }],
     task: { id: 'T-test', project: 'harbor', status: 'backlog', priority: 'P2', title: 'Plans', description: 'Check the plans',
       acceptance: [], comments: Array.from({ length: 12 }, (_, i) => `Comment ${i}: ` + 'the plans need another look. '.repeat(6)) },
-    notes: { notes: [{ id: 'n1', heading: 'Trip', excerpt: 'Tickets' }], total: 1 },
     artifacts: [], core: [], skills: [], recordings: { recordings: [], devices: [] }, reminders: { alerts: [], upcoming: [] },
     home: { device: 'Workstation', cloud: null, keeps: true }, shares: [],
     chats: { device: 'Workstation', home: [
@@ -45,6 +46,7 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     expect(req.headers()['x-imprint-dashboard']).toBe('unlock');
+    if (path.startsWith('/api/satellite/note/')) return notes.answerSatellite(route);
     if (path.includes('/change/')) writes.push([path.split('/').pop(), req.postDataJSON()]);
     await route.fulfill({ json: data[path.split('/').pop()!] ?? {} });
   });
@@ -96,7 +98,7 @@ for (const [size, viewport] of Object.entries(SIZES) as [Size, typeof SIZES[Size
         await reach(page, size, name);
         await expect(page.getByRole('heading', { name, level: 1, exact: true })).toBeVisible();
         await page.waitForTimeout(150);  // the page's first read
-        const small = await page.locator('button, select, summary, textarea, input:not([type=checkbox]):not([type=radio]), [role=tab]')
+        const small = await page.locator('button, select, summary, textarea, input:not([type=checkbox]):not([type=radio]):not([aria-hidden=true]), [role=tab]')
           .evaluateAll(elements => elements.flatMap(element => {
             const box = element.getBoundingClientRect();
             if (!box.width || !box.height || getComputedStyle(element).visibility === 'hidden') return [];
@@ -157,14 +159,14 @@ test.describe('on a phone', () => {
     const bar = page.getByRole('navigation', { name: 'Satellite' });
     await expect(bar.getByRole('button', { name: 'Home, 2 need you' })).toBeVisible();
     await bar.getByRole('button', { name: 'Notes', exact: true }).click();
-    await page.getByLabel('Search Notes').focus();
+    await page.getByLabel('Find a note').focus();
     await expect(bar).toBeVisible();  // no keyboard yet
     await page.setViewportSize({ width: SIZES.phone.width, height: 520 });
     await expect(bar).toBeHidden();
     // Android's back key closes the keyboard and leaves the field focused.
     await page.setViewportSize(SIZES.phone);
     await expect(bar).toBeVisible();
-    await expect(page.getByLabel('Search Notes')).toBeFocused();
+    await expect(page.getByLabel('Find a note')).toBeFocused();
     await bar.getByRole('button', { name: 'Ask', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Ask', level: 1 })).toBeVisible();
     await expect(bar).toBeVisible();

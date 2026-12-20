@@ -146,7 +146,7 @@ def _chat_id(value, empty: bool = False) -> str:
 
 
 def chats(body: dict) -> dict:
-    """The shared workspace's Chat sessions that hold messages, newest first (ADR 0538)."""
+    """The shared workspace's Chat sessions that hold messages, newest first (ADR 0539)."""
     from . import chat_store
     listed = []
     for session in chat_store.list_sessions(body['workspace'], limit=CHATS):
@@ -262,7 +262,7 @@ _WAITING = json.dumps({'type': 'analysis', 'text': 'Waiting for another reply to
 
 
 def _begin(body: dict, message: str):
-    """Start a turn in one of this device's Chat sessions (ADR 0538): the
+    """Start a turn in one of this device's Chat sessions (ADR 0539): the
     session keeps the history, the person's message and the reply, and its
     id names the reply, so the desktop sees it and a chat is never written
     from two places at once."""

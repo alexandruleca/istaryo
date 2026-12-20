@@ -18,6 +18,7 @@ import re
 import secrets
 import threading
 import time
+from concurrent.futures import Future
 
 from imprint import artifacts, config, live_link, person_notes, tasks
 from imprint.redaction import redact
@@ -133,9 +134,20 @@ def assist(action, text=None, note_id=None) -> dict:
         note = person_notes.get(note_id)
         text = note['body']
     text = _text(text, 'some text in the Note', SHARE_CHARS)
+    try:
+        suggestion, device = suggest(action, text)
+    except person_notes.ModelUnavailable:
+        raise ValueError(OFFLINE + ' Title, Summarize and Tidy need it.') from None
+    if note:
+        person_notes.keep_summary(note['id'], suggestion, note['revision'])
+    return {'suggestion': suggestion, 'device': device}
+
+
+def suggest(action: str, text: str) -> tuple[str, str]:
+    """Only the home device runs the Notes model and redacts its input."""
     device = home('notes_assist')
     if not device:
-        raise ValueError(OFFLINE + ' Title, Summarize and Tidy need it.')
+        raise person_notes.ModelUnavailable(OFFLINE + ' Summarize and Tidy up need it.')
     try:
         answer = live_link.home_call('notes_assist', {'action': action, 'note': {'body': text}}, ASSIST_TIMEOUT)
     except live_link.LinkError as error:
@@ -143,9 +155,59 @@ def assist(action, text=None, note_id=None) -> dict:
     suggestion = answer.get('suggestion') if isinstance(answer, dict) else None
     if not isinstance(suggestion, str) or not suggestion.strip():
         raise ValueError(f'{device} gave no suggestion')
-    if note:
-        person_notes.keep_summary(note['id'], suggestion, note['revision'])
-    return {'suggestion': suggestion, 'device': device}
+    return suggestion, device
+
+
+def summarize_note(note_id: str) -> dict:
+    note = person_notes.get(note_id)
+    summary, _ = suggest('summarize', note['body'])
+    return person_notes.keep_summary(note_id, summary, note['revision'])
+
+
+_tidying: dict[str, threading.Event] = {}
+_tidying_lock = threading.Lock()
+
+
+def stop_tidying(note_id: str) -> bool:
+    with _tidying_lock:
+        stopped = _tidying.get(note_id)
+        if stopped:
+            stopped.set()
+        return stopped is not None
+
+
+def tidy_note(note_id: str, revision: int) -> dict:
+    """Stop waiting immediately on Stop. Only the waiting request can save."""
+    stopped = threading.Event()
+    with _tidying_lock:
+        if note_id in _tidying:
+            raise person_notes.NoteError('This note is being tidied up already')
+        _tidying[note_id] = stopped
+    try:
+        note = person_notes.get(note_id)
+        if note['trashed_at']:
+            raise person_notes.InTrash('This note is in the Trash. Restore it to change it.')
+        if type(revision) is not int or revision != note['revision']:
+            raise person_notes.Changed('This note was changed somewhere else. Read it again first.')
+        reply = Future()
+
+        def ask():
+            try:
+                reply.set_result(suggest('tidy', note['body'])[0])
+            except Exception as error:
+                reply.set_exception(error)
+
+        threading.Thread(target=ask, daemon=True).start()
+        while not reply.done() and not stopped.wait(.05):
+            pass
+        # Stop and the last revision check + update must agree on which won.
+        with _tidying_lock:
+            if stopped.is_set():
+                raise person_notes.Stopped('Tidy up was stopped. Your note is as it was.')
+            return person_notes.update(note_id, revision=revision, body=reply.result(), reason='tidied')
+    finally:
+        with _tidying_lock:
+            del _tidying[note_id]
 
 
 # ── Chat ─────────────────────────────────────────────────────
@@ -333,7 +395,7 @@ def _from_cloud(message: str, history: list[dict], keys):
 
 def _chat(message: str, kept: dict | None, keys):
     """A chat continues where it is kept; a new one goes to a laptop that keeps
-    chats, and is otherwise kept on this phone (ADR 0538)."""
+    chats, and is otherwise kept on this phone (ADR 0539)."""
     if kept and kept['where'] == 'home':
         yield from _from_home({'message': message, 'chat': kept['id']}, kept['device'], _peer_name(kept['device']))
         return
