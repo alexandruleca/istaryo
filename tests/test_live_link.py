@@ -1123,7 +1123,7 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
 
 
 DEVICE = '''
-import asyncio, contextlib, json, subprocess, sys, time
+import asyncio, contextlib, json, os, subprocess, sys, time
 sys.path.insert(0, sys.argv[1])
 from imprint import live_link
 mode, peer, shown = sys.argv[2], sys.argv[3], json.loads(sys.argv[4])
@@ -1256,6 +1256,25 @@ async def main():
 
     await until(lambda: state().get('online'))
     say(event='online', name=state()['name'])
+    if mode == 'phone':
+        # The Android app's own entry points (ADR 0538): its host's reads, and the
+        # action the native confirmation sends once the person confirmed it.
+        sys.path.insert(0, os.path.join(sys.argv[1], 'android', 'app', 'src', 'main', 'python'))
+        import istaryo_satellite, satellite_agents, satellite_http
+        while line := await asyncio.to_thread(sys.stdin.readline):
+            op, body = json.loads(line)
+            if op == 'live':
+                answer = await asyncio.to_thread(satellite_http.read, 'live', {}, None)
+            elif op == 'conversation':
+                try:
+                    answer = await asyncio.to_thread(satellite_agents.conversation, {'fingerprint': peer, **body})
+                except ValueError as error:  # the page shows the device's reason
+                    answer = {'refused': str(error)}
+            else:
+                payload = json.dumps({'op': op, 'fingerprint': peer, 'body': body})
+                answer = json.loads(await asyncio.to_thread(istaryo_satellite.confirmed_action, payload))
+            say(event='reply', body=answer)
+        return
     if mode == 'dashboard':
         from fastapi.testclient import TestClient
         from imprint import dashboard_auth
@@ -1509,6 +1528,63 @@ class TwoDeviceTests(unittest.TestCase):
         with self._as(A):
             sync_pairs.set_lets_peer_answer(P1, False)
         self.assertIn("doesn't let device-b answer", request('prompt', {'text': 'Once more'}, status=409)['error'])
+
+    def test_a_phone_reads_a_hosted_session_answers_it_messages_it_and_stops_its_turn(self):
+        """ADR 0538 over a local relay, through the Android app's own entry
+        points: the phone's host reads the session and its conversation, and
+        the native confirmation's action sends a prompt, the answer to its
+        permission request, a message and the turn's stop, each only once the
+        laptop lets the phone answer its agents."""
+        server = self._start(A, 'serve_turns', B, {})
+        sid = self._events(server, 'fixture')[-1]['agent']
+        self.env[B]['IMPRINT_SYNC_SATELLITE'] = 'true'
+        phone = self._start(B, 'phone', A, {'agents': []})
+        self._events(phone, 'online')
+
+        def request(op, body=None):
+            phone.stdin.write(json.dumps([op, {'agent': sid, **(body or {})}]) + '\n')
+            phone.stdin.flush()
+            return self._events(phone, 'reply')[-1]['body']
+
+        def agent(check=lambda found: True):
+            deadline = time.monotonic() + slack(15)
+            while True:
+                [laptop] = request('live')
+                found = next((a for a in (laptop.get('report') or {}).get('agents') or [] if a['id'] == sid), None)
+                if found and check(found):
+                    return laptop, found
+                self.assertLess(time.monotonic(), deadline, laptop)
+                time.sleep(.05)
+
+        laptop, card = agent()
+        self.assertEqual((laptop['fingerprint'], laptop['answer_workspaces']), (A, []))
+        self.assertTrue(card['hosted'])
+        self.assertIn("doesn't let device-b answer", request('prompt', {'text': 'Run the tests'})['error'])
+        with self._as(A):
+            sync_pairs.set_lets_peer_answer(P1, True)
+
+        sent = request('prompt', {'text': 'Run the tests'})['prompt']
+        self.assertEqual((sent['state'], sent['text']), ('sent', 'From device-b: Run the tests'))
+        self._events(server, 'acp_call')
+        _, card = agent(lambda found: bool(found['prompts']))  # the turn asks before it runs a command
+        [asked] = card['prompts']
+        self.assertEqual(card['state'], 'needs_answer')
+        page = request('conversation')
+        self.assertEqual([e['text'] for e in page['entries'] if e['kind'] == 'prompt'], ['From device-b: Run the tests'])
+
+        self.assertEqual(request('answer', {'prompt': asked['id'], 'answer': {'decision': 'allow'}})['state'], 'delivered')
+        approval = self._events(server, 'acp')[-1]
+        self.assertEqual(approval['result'], {'outcome': {'outcome': 'selected', 'optionId': 'run-once'}})
+        message = request('message', {'text': 'Then run lint'})['message']
+        self.assertEqual((message['state'], message['text']), ('waiting', 'From device-b: Then run lint'))
+        self.assertEqual(request('cancel'), {'cancelled': True})
+        notified = next(e for e in self._events(server, 'acp_notify') if e['event'] == 'acp_notify')
+        self.assertEqual(notified['method'], 'session/cancel')
+
+        changed = request('conversation', {'after': page['next']})['entries']
+        self.assertIn('You chose Allow once from device-b', [e['text'] for e in changed if e['kind'] == 'permission'])
+        self.assertIn('You stopped the turn from device-b', [e['text'] for e in changed if e['kind'] == 'notice'])
+        self.assertEqual(request('conversation', {'agent': 'nobody'}), {'refused': 'That agent is not shared with this device'})
 
     def test_remote_actions_require_the_matching_local_pair_grant_and_record_the_asking_device(self):
         from imprint import agent_messages, config, permission_prompts, tasks

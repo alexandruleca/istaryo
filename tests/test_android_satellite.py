@@ -20,7 +20,10 @@ from imprint import artifacts, config, live_link, sync_pairs, sync_ws, tasks
 APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
 with patch.object(sys, 'path', [str(APP), *sys.path]):
     import istaryo_satellite as app
+    import satellite_agents
     import satellite_http
+
+FIXTURES = Path(__file__).resolve().parent / 'fixtures'
 
 
 class Assets:
@@ -73,9 +76,11 @@ class DashboardTests(unittest.TestCase):
 
     def test_only_the_native_path_sends_confirmed_actions(self):
         with patch.object(live_link, 'call', return_value={'state': 'delivered'}) as send:
-            for op in ('answer', 'message', 'stop'):
+            # A hosted session's prompt and its turn's stop too (ADRs 0530, 0538).
+            for op in ('answer', 'message', 'stop', 'prompt', 'cancel'):
                 payload = {'op': op, 'fingerprint': 'laptop', 'body': {'agent': 'a', 'prompt': 'p'}}
-                self.assertEqual(self.request('/api/satellite/change/' + op, payload)[0], 400)
+                # change/cancel is the pairing's Cancel, which reaches no agent.
+                self.assertEqual(self.request('/api/satellite/change/' + op, payload)[0], 200 if op == 'cancel' else 400)
                 send.assert_not_called()
                 self.assertEqual(json.loads(app.confirmed_action(json.dumps(payload))), {'state': 'delivered'})
                 send.assert_called_once_with('laptop', op, payload['body'])
@@ -83,6 +88,72 @@ class DashboardTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 app.confirmed_action(json.dumps({'op': 'claim'}))
             send.assert_not_called()
+
+    def test_a_conversation_is_read_on_its_device_and_an_offline_one_keeps_what_was_loaded(self):
+        """ADR 0538: the page reads a paired device's agent over the live link,
+        with no confirmation; a device that is down answers offline, one that
+        refuses gives its reason."""
+        laptop = {'fingerprint': 'laptop', 'name': 'Workstation', 'online': True}
+        page = {'entries': [{'kind': 'prompt', 'id': '1:p', 'text': 'Go'}], 'next': 9, 'messages': []}
+        with patch.object(live_link, 'peers', return_value=[{**laptop, 'online': False}]), \
+                patch.object(live_link, 'call') as call:
+            self.assertEqual(self.api('read/conversation', fingerprint='laptop', agent='a1'),
+                             {'offline': True, 'error': 'Workstation is offline'})
+            call.assert_not_called()
+        with patch.object(live_link, 'peers', return_value=[laptop]), \
+                patch.object(live_link, 'call', return_value=page) as call:
+            self.assertEqual(self.api('read/conversation', fingerprint='laptop', agent='a1', after=5, before=True), page)
+            call.assert_called_once_with('laptop', 'trail', {'agent': 'a1', 'after': 5})
+        with patch.object(live_link, 'peers', return_value=[laptop]), \
+                patch.object(live_link, 'call', side_effect=live_link.Refused('That agent is not shared with this device')):
+            status, body = self.request('/api/satellite/read/conversation', {'fingerprint': 'laptop', 'agent': 'a1'})
+            self.assertEqual((status, json.loads(body)), (400, {'error': 'That agent is not shared with this device'}))
+        for error in (live_link.LinkError('The live link closed'), TimeoutError()):
+            with patch.object(live_link, 'peers', return_value=[laptop]), patch.object(live_link, 'call', side_effect=error):
+                self.assertTrue(self.api('read/conversation', fingerprint='laptop', agent='a1')['offline'])
+        self.assertEqual(self.request('/api/satellite/read/conversation', {'agent': 'a1'})[0], 400)
+
+    def test_history_keeps_the_sessions_it_saw_until_their_device_reports_them_again(self):
+        """ADR 0539: what names a session, never its conversation, from the
+        Live reports the page reads; a device without a report yet keeps its
+        sessions running, last seen in the report before."""
+        agent = {'id': 'a1', 'client': 'claude-code', 'name': 'Ada', 'project': 'harbor', 'title': None, 'started_at': 100,
+                 'task': {'id': 'T-rate', 'title': 'Rate limits', 'status': 'in_progress'}, 'question': 'Bash: rm -rf build',
+                 'prompts': [{'id': 'p', 'preview': 'rm -rf build'}]}
+        other = {**agent, 'id': 'a2', 'task': None, 'title': 'Schema move'}
+
+        def peers(*agents, online=True, report=True):
+            return [{'fingerprint': 'laptop', 'name': 'Workstation', 'online': online,
+                     'report': {'agents': list(agents)} if report else None}]
+        with patch.object(live_link, 'want'):
+            for seen, at in ((peers(agent, other), 1000), (peers(other, report=False), 1010), (peers(other), 1020)):
+                with patch.object(live_link, 'peers', return_value=seen), patch.object(satellite_agents.time, 'time', return_value=at):
+                    self.api('read/live')
+            with patch.object(satellite_agents.time, 'time', return_value=1030):
+                [ended] = self.api('read/history')
+            self.assertEqual({k: ended[k] for k in ('id', 'fingerprint', 'device', 'task', 'seen_at')},
+                             {'id': 'a1', 'fingerprint': 'laptop', 'device': 'Workstation',
+                              'task': {'id': 'T-rate', 'title': 'Rate limits'}, 'seen_at': 1000})
+            saved = (self.root / satellite_agents.SEEN).read_text(encoding='utf-8')
+            self.assertNotIn('rm -rf', saved)
+            # Offline, the rest goes there too, last seen first; reported again, they leave.
+            for seen, at, shown in ((peers(other, online=False), 1040, ['a2', 'a1']), (peers(agent, other), 1050, [])):
+                with patch.object(live_link, 'peers', return_value=seen), patch.object(satellite_agents.time, 'time', return_value=at):
+                    self.api('read/live')
+                    self.assertEqual([e['id'] for e in self.api('read/history')], shown)
+            # A week later it is gone.
+            with patch.object(live_link, 'peers', return_value=peers()), patch.object(satellite_agents.time, 'time', return_value=2000):
+                self.api('read/live')
+            with patch.object(satellite_agents.time, 'time', return_value=2000 + 8 * 86400):
+                self.assertEqual(self.api('read/history'), [])
+
+    def test_the_laptop_counts_the_needs_you_entries_the_phone_shows(self):
+        """The scenario satellite-agents.spec.ts gives the phone: the laptop's
+        own list counts it as the phone must (ADRs 0248, 0538)."""
+        from imprint import needs_you
+        scenario = json.loads((FIXTURES / 'satellite-needs-you.json').read_text(encoding='utf-8'))
+        rows = needs_you._answers(scenario['workspace'], {'agents': scenario['agents']}) + scenario['rows']
+        self.assertEqual(needs_you.entries(rows), scenario['entries'])
 
     def test_board_comments_and_questions_work_from_the_local_store(self):
         self.api('change/create', title='Pick a title', project='field')
