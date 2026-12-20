@@ -37,7 +37,6 @@ import platform
 import random
 import re
 import secrets
-import socket
 import tempfile
 import threading
 from dataclasses import dataclass
@@ -408,10 +407,10 @@ async def _await_decision(session_id: str, future: asyncio.Future, cancel: async
 
 
 def get_device_identity() -> dict:
-    from .device import current
+    from .device import current, device_name
     fingerprint = current()['id']
     return {
-        "hostname": socket.gethostname(),
+        "hostname": device_name(),
         "user": os.environ.get("USER") or os.environ.get("USERNAME") or "",
         "os": platform.system().lower(),
         "fingerprint": fingerprint,

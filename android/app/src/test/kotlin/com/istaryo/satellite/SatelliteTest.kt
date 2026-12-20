@@ -7,6 +7,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SatelliteTest {
+    @Test fun deviceNamePrefersTheSettingAndIncludesTheManufacturerOnlyOnce() {
+        assertEquals("Alex's tablet", deviceName(" Alex's tablet ", "Lenovo", "TB-J616F"))
+        assertEquals("Lenovo TB-J616F", deviceName(null, "Lenovo", "TB-J616F"))
+        assertEquals("Lenovo TB-J616F", deviceName("  ", "LENOVO", "Lenovo TB-J616F"))
+    }
+
     @Test fun eachConfirmationAuthorizesOnlyOneAction() {
         val gate = Confirmation()
         val sent = mutableListOf<String>()

@@ -56,17 +56,17 @@ import hmac
 import json
 import random
 import secrets
-import socket
 import sqlite3
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Awaitable, Callable
 
 import websockets
 from websockets.asyncio.client import connect as ws_connect
 
 from . import chat_replies, satellite, sync_ws
+from .device import device_name
 from .sync_crypto import FrameError
 
 VERSION = 1              # the live protocol this release speaks
@@ -273,19 +273,29 @@ async def _claim(link: 'Link', body: dict):
     return await asyncio.to_thread(_take_claim, link, body)
 
 
-def _remember_satellite(fingerprint: str, is_satellite: bool) -> None:
+def _remember_satellite(fingerprint: str, is_satellite: bool, hostname: str = '') -> bool:
     """Write what a live hello said, satellite or not, into this device's
     records of every pair with that device, as a paired handshake would, so
     the Dispatcher in any process leaves a satellite out before its first
-    sync completes (ADR 0511)."""
+    sync completes (ADR 0511). Return whether the authenticated greeting
+    supplied a name for an Android pairing saved as localhost."""
     from . import sync_pairs
+    renamed = False
     try:
         for record in sync_pairs.pairs():
-            if record['peer']['fingerprint'] == fingerprint and record.get('peer_satellite', False) is not is_satellite:
+            peer = record['peer']
+            if peer['fingerprint'] != fingerprint:
+                continue
+            if (is_satellite and peer.get('os') == 'android' and peer.get('hostname') == 'localhost'
+                    and hostname.strip() and hostname != 'localhost'):
+                sync_pairs.update(record['id'], peer_satellite=True, peer={**peer, 'hostname': hostname})
+                renamed = True
+            elif record.get('peer_satellite', False) is not is_satellite:
                 sync_pairs.update(record['id'], peer_satellite=is_satellite)
     except (sqlite3.Error, OSError, ValueError) as error:  # the link still knows; the next hello or sync writes it
-        print(f'[imprint] live link could not record whether {fingerprint[:8]} is a satellite: {error}',
+        print(f'[imprint] live link could not update satellite details for {fingerprint[:8]}: {error}',
               file=sys.stderr, flush=True)
+    return renamed
 
 
 def _take_claim(link: 'Link', body: dict) -> dict:
@@ -443,7 +453,7 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
     scope = current[1]
     workspace = agent['workspace']
     if not any(pair in theirs['receives'] and pair in scope.answers and here == workspace for pair, here in scope.sends):
-        raise LinkError(f"{socket.gethostname()} doesn't let {link.plan.hostname} answer its agents in this workspace")
+        raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} answer its agents in this workspace")
     return act(agent, op, body, link.plan.hostname)
 
 
@@ -844,7 +854,7 @@ class Link:
         async with ws_connect(relay.url(plan.room, role), max_size=SOCKET_LIMIT, max_queue=4, close_timeout=2) as ws:
             self._socket = ws
             told = self.scope.told()
-            hello = {'live': self.speaks[0], 'min': self.speaks[1], 'name': socket.gethostname(), 'pairs': told,
+            hello = {'live': self.speaks[0], 'min': self.speaks[1], 'name': device_name(), 'pairs': told,
                      'claims': not satellite.enabled(), **self._capabilities()}
             if plan.provider:
                 channel, peer = await sync_ws._accept(ws, plan.room, plan.secret)
@@ -856,7 +866,8 @@ class Link:
             else:
                 channel = await sync_ws._join(ws, plan.room, plan.secret, self.identity, wait=None)
                 theirs = await self._hello(channel)
-                self._check_identity(sync_ws._peer_info(theirs.get('device')))
+                peer = sync_ws._peer_info(theirs.get('device'))
+                self._check_identity(peer)
             try:
                 version = self._agree(theirs)
             except Outdated:
@@ -870,7 +881,10 @@ class Link:
             self._channel, self.version, self.theirs, self._told = channel, version, pairs, told
             self.peer_satellite = theirs.get('satellite') is True
             self.claims = theirs.get('claims') is True and not self.peer_satellite
-            await asyncio.to_thread(_remember_satellite, plan.fingerprint, self.peer_satellite)
+            renamed = await asyncio.to_thread(_remember_satellite, plan.fingerprint, self.peer_satellite, peer['hostname'])
+            if renamed and plan.hostname == 'localhost':
+                # Actions use the saved pair name. Keep this link on the updated plan.
+                self.plan = replace(plan, hostname=peer['hostname'])
             serves = theirs.get('serves')
             self.serves = frozenset(op for op in HOME_OPS if isinstance(serves, list) and op in serves)
             self._offered = tuple(hello.get('serves', ()))

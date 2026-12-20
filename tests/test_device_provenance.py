@@ -30,6 +30,15 @@ class DevicePathTests(unittest.TestCase):
         self.checkout.mkdir()
         (self.checkout / 'app.py').write_text('shared implementation')
 
+    def test_device_name_overrides_the_hostname_for_provenance(self):
+        with patch.dict(os.environ, IMPRINT_DEVICE_NAME='  Kitchen tablet  '):
+            self.assertEqual(device.device_name(), 'Kitchen tablet')
+            self.assertEqual(device.current()['name'], 'Kitchen tablet')
+
+    def test_blank_device_name_uses_the_hostname(self):
+        with patch.dict(os.environ, IMPRINT_DEVICE_NAME='  '), patch('socket.gethostname', return_value='laptop'):
+            self.assertEqual(device.device_name(), 'laptop')
+
     def test_identity_is_stable_under_concurrent_initialization_and_reuses_sync_id(self):
         with concurrent.futures.ThreadPoolExecutor(12) as pool:
             identities = list(pool.map(lambda _: device.current()['id'], range(40)))

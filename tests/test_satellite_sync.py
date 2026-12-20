@@ -345,6 +345,14 @@ class DispatcherTests(unittest.TestCase):
         with patch.object(sync_pairs, 'update', side_effect=sqlite3.OperationalError('database is locked')):
             live_link._remember_satellite('device-laptop', True)  # the link carries on; the next hello writes it
 
+    def test_a_hello_keeps_an_approved_name_and_a_non_android_localhost(self):
+        phone = {'fingerprint': 'device-phone', 'hostname': 'Kitchen tablet', 'os': 'android'}
+        laptop = {'fingerprint': 'device-laptop', 'hostname': 'localhost', 'os': 'linux'}
+        for peer in (phone, laptop):
+            self.pair(peer['fingerprint'], peer=peer)
+            live_link._remember_satellite(peer['fingerprint'], True, 'Another name')
+            self.assertEqual(sync_pairs.get(peer['fingerprint'])['peer'], peer)
+
     def test_a_satellite_refuses_a_claim_and_hellos_that_it_takes_none(self):
         link = SimpleNamespace(theirs={'sends': {'laptop'}, 'receives': {'laptop'}})
         with Satellite(), self.assertRaisesRegex(live_link.LinkError, 'satellite takes no claims'):
@@ -476,7 +484,8 @@ class SatellitePairingTests(unittest.TestCase):
             relay = Relay()
             async with serve(relay.handler, '127.0.0.1', 0) as server:
                 address = f'127.0.0.1:{server.sockets[0].getsockname()[1]}'
-                env = {**os.environ, 'IMPRINT_DATA_DIR': str(self.phone), 'PYTHONDONTWRITEBYTECODE': '1'}
+                env = {**os.environ, 'IMPRINT_DATA_DIR': str(self.phone), 'PYTHONDONTWRITEBYTECODE': '1',
+                       'IMPRINT_DEVICE_NAME': 'Kitchen tablet'}
                 events, room, phone = [], None, None
                 try:
                     async with asyncio.timeout(120):
@@ -505,6 +514,9 @@ class SatellitePairingTests(unittest.TestCase):
 
         desktop, phone = asyncio.run(run())
         self.assertEqual([event for event in desktop if event['type'] == 'error'], [])
+        self.assertEqual([event['hostname'] for event in desktop if event['type'] == 'approval_required'],
+                         ['Kitchen tablet'])
+        self.assertEqual(sync_pairs.pairs(public=True)[0]['peer']['hostname'], 'Kitchen tablet')
         self.assertIn('paired', phone['session'])
         self.assertEqual(phone['session'][-1], 'done')
         self.assertFalse({'pulling', 'pushing', 'storing'} & set(phone['session']), phone['session'])

@@ -37,7 +37,6 @@ import asyncio
 import contextlib
 import json
 import logging
-import socket
 import time
 from typing import Callable
 
@@ -45,6 +44,7 @@ import websockets
 from websockets.asyncio.client import connect as ws_connect
 
 from . import live_link, remote_controllers, remote_crypto, remote_forward, remote_push, remote_start, sync_ws
+from .device import device_name
 from .sync_crypto import FrameError
 
 log = logging.getLogger(__name__)
@@ -522,7 +522,7 @@ class Host:
         self.retry = 1.0
 
     def device(self) -> dict:
-        return {'name': socket.gethostname(), 'key_hash': self.device_hash, 'fingerprint': self.fingerprint}
+        return {'name': device_name(), 'key_hash': self.device_hash, 'fingerprint': self.fingerprint}
 
     async def set_keys(self, keys: dict[str, tuple[str, str]]) -> None:
         self.keys = keys
