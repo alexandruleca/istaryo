@@ -914,6 +914,18 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(link.report['agents'], [])
         self.assertEqual(link.report['counts']['waiting'], 0)
 
+    def test_a_link_names_where_the_other_device_lets_this_one_answer_and_start_sessions(self):
+        plan = plans([pair('p1', B)], A)[B][0]
+        link = Link(plan, scope(('p1', 'default', 'theirs1'), ('p2', 'private', 'theirs2')), identity(A))
+        # Granted on p1 for starts and on p2 for answers, but p2 no longer sends from there.
+        link.theirs = live_link._their_pairs({'sends': ['p1'], 'receives': ['p1', 'p2'], 'answers': ['p2'],
+                                              'starts': ['p1', 'p2']})
+        self.assertEqual((link.state()['answer_workspaces'], link.state()['start_workspaces']), ([], []))  # down
+        link.online = True
+        self.assertEqual((link.state()['answer_workspaces'], link.state()['start_workspaces']), ([], ['theirs1']))
+        link.theirs = live_link._their_pairs({'sends': ['p1', 'p2'], 'receives': ['p1', 'p2'], 'answers': ['p2']})
+        self.assertEqual((link.state()['answer_workspaces'], link.state()['start_workspaces']), (['theirs2'], []))
+
     def test_a_report_too_large_for_a_frame_shows_its_first_agents(self):
         many = report(B, [agent(f'a{i}', 'default') for i in range(200)])
         with patch.object(live_link, 'FRAME_LIMIT', 20_000):
