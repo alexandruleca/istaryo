@@ -5,7 +5,7 @@ description: The phone's host notes each paired device's Live report while the a
 
 - Status: Accepted
 - Date: 2026-12-20
-- Scope: Checked in Python against the phone's host and in Playwright on mocked replies; not yet on the Lenovo tablet (T-9e9cw).
+- Scope: Checked in Python against the phone's host and in Playwright on mocked replies at 1500×900, 900×1500 and 412×915; the tablet check is Task T-9e9cw.
 - Related: [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md), [Android](../android.md#what-the-phone-does)
 
 ## Context
@@ -46,3 +46,5 @@ History lists those entries, the last seen first, as "Ended" with the time, or "
 
 - `test_android_satellite` checks that a session stays running while its device has not reported yet, moves to History once its device stops listing it or goes offline, with the time last seen and none of its prompt, leaves it when listed again, and is gone after 7 days; that a restart keeps a running session's last seen time within a minute; and that an unreadable file starts again.
 - `satellite-agents.spec.ts` checks History rendered beside Running at 1500×900.
+- Task T-9e9cw's Playwright run on 2026-12-20, on the Feature branch at 3e481bb4, took every page of the app at 1500×900, 900×1500 and 412×915, light and dark, on invented data (Artifact A-610d6): History under Running passed at each size, with each entry's end time, client, project and device.
+- Not verified on the Lenovo tablet (T-9e9cw).

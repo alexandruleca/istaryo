@@ -5,7 +5,7 @@ description: The satellite's Notes page is the desktop's Notes list, editor and 
 
 - Status: Accepted
 - Date: 2026-12-20
-- Scope: Checked in Playwright and on the phone's Python server with a disposable data folder; the check on the Lenovo tablet itself, with Android's recognizer and keyboard, is left to the Feature's tablet Task (T-9e9cw).
+- Scope: Checked in Playwright at 1500×900, 900×1500 and 412×915, light and dark, and on the phone's Python server with a disposable data folder; the check on the Lenovo tablet itself, with Android's recognizer and keyboard, is Task T-9e9cw.
 - Related: [ADR 0441](0441-notes-are-the-persons-documents-with-a-redacted-searchable-copy.md) (what a Note is), [ADR 0444](0444-notes-sync-by-which-edits-each-device-has-seen.md) (Notes sync), [ADR 0462](0462-dictation-writes-at-the-cursor.md) (dictation at the cursor), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (`notes_assist` on the home device), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the phone's loopback dashboard), [ADR 0537](0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md) (the app's shell), [Android](../android.md#what-the-phone-does), [Notes](../notes.md)
 
 ## Context
@@ -68,5 +68,6 @@ The phone and tablet app shows the desktop's Notes page, with the desktop's comp
 - `tsc`, `eslint` on the changed files and `next build` passed.
   Chromium passed the 60 desktop Notes tests in `notes.spec.ts`, and the satellite specs on one worker: the eight Notes tests (side by side at 1500 px, the list then the note at 900 and 412 px, search, filter, versions, Trash, Summarize and Tidy up shown and hidden, a note written while the host is down, the clash notice, Android's `listen` prompt answered and dismissed), the shell's touch-target and overflow checks, and the Ask and flow specs.
 - Screenshots of the desktop's `/notes` and the satellite's Notes at 1500 × 900 and 1024 × 1366, light and dark, on invented data, are on T-a2901.
+- Task T-9e9cw's Playwright run on 2026-12-20, on the Feature branch at 3e481bb4, took every page of the app at 1500×900, 900×1500 and 412×915, light and dark, on invented data (Artifact A-610d6): Notes' list and an open note, beside each other at 1500 px and one after the other at 900 and 412 px, passed with no sideways scroll, no target under 44 px and no cut text.
 - Android hardware, its keyboard and speech recognizer still need the tablet check in T-9e9cw.
   Windows was untested.

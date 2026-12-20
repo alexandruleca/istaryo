@@ -34,6 +34,8 @@ Home's row, **Jump to**, has the daily pages: Search, Notes, Projects, Chat, Liv
 
 On a phone a button at the start of the second row holds Home and the five places, and the pages scroll sideways beside it: the open one is in view, and an arrow on a fading edge shows that more follow.
 
+[Istaryo Ranyar](android.md#what-the-phone-does), the phone and tablet app, shows a subset of these pages in a shell of its own: a sidebar from 1024 px, a rail from 768 px and a bar at the bottom on a phone ([ADR 0537](adr/0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md)).
+
 ### Controls
 
 On every page, on the right of the top row; below 1400 pixels wide most of them shorten to icons:
@@ -186,6 +188,10 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
 
 ### Chat
 
+- The conversation reads as ChatGPT's does: your messages in bubbles, replies as plain Markdown with a cursor while one is written, and **Jump to latest** once you scroll up.
+  The **+** in the message box holds **New chat**, **Talk with Echo** and **Chat settings**.
+  Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and **Send** sends.
+  Live's conversation panel and the [phone and tablet app](android.md#what-the-phone-does) use the same view.
 - The microphone beside the message box [dictates into the draft](notes.md#dictating).
   Stop dictation, check the text and press **Send** when ready.
 - Chats are listed by date; each can be renamed or deleted (deleting asks first).

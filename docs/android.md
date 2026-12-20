@@ -4,7 +4,7 @@ description: Install Istaryo Ranyar, the Android app, pair it with a laptop, and
 ---
 
 **Istaryo Ranyar** is the Android app.
-It puts the Board, Notes, Artifacts, core memories, skills and personas, reminders and meeting recordings on your phone, for use offline too.
+It puts the Board, Notes, Artifacts, core memories, skills and personas, reminders and meeting recordings on your phone or tablet, for use offline too, and shows your chats and the agent sessions running on your other devices.
 Its icon on the phone reads **Ranyar**, and it names itself in full in its own text ([ADR 0536](adr/0536-the-android-app-is-named-ranyar-and-each-release-carries-its-apk-as-istaryo-ranyar-arm64-apk.md)).
 It is a **satellite**: a paired device that keeps only these small datasets and asks a paired laptop for everything that needs memories or models ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
 It pairs as any device does, with a share code, the device approval and the relay, and it runs Istaryo's own Python sync code, so the phone and the laptop speak the same protocol.
@@ -55,7 +55,7 @@ With an older one, the phone stops before anything is sent and says which device
 3. Check each device before approving the other one.
    The phone shows the laptop's name and fingerprint and asks before it shares its own data, and the laptop asks you to accept the phone.
 4. Keep both apps open through the first exchange.
-   **Devices** shows when each laptop last synced, and the refresh button asks for another exchange.
+   **Devices** shows when each laptop last synced, and **Sync now** asks for another exchange.
 
 The phone keeps **one** local workspace and shares it with every laptop you pair, including what you made on the phone before pairing.
 Pair only workspaces you mean to combine.
@@ -68,8 +68,8 @@ While the app is open, it exchanges with your laptops; while it is closed, Andro
 
 The app fits the screen it is on ([ADR 0537](adr/0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md)).
 On a tablet in landscape, a sidebar holds **New chat**, **New session on a device**, **Search**, the pages with their counts, the sessions running on your devices, your chats by day, and the device row with the sync state and **Sync now**.
-On any screen 1024 px or wider, the control at the top of the sidebar collapses it to icons and gives the page the room; the app keeps that choice ([`ui.satellite_sidebar`](configuration.md#all-settings)) until you expand it again.
-In portrait, a rail keeps the main pages and the Needs-you count, and its menu opens the sidebar over the page.
+On any screen 1024 px or wider, the control at the top of the sidebar collapses it to icons and gives the page the room, and the top bar then shows the sync state and **Sync now**; the app keeps that choice ([`ui.satellite_sidebar`](configuration.md#all-settings)) until you expand it again.
+From 768 px, as on a tablet in portrait, a rail holds **Home**, **Ask**, **Agents**, **Needs you**, **Board** and **Notes** with their counts, and **Devices** at its foot; its **Menu** opens the sidebar over the page, with the other pages, the running sessions and your chats.
 On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside an open chat, inside an open agent session and while you type, and **Back** at the top returns.
 
 Once a laptop is paired, the app opens on **Home**: the ask box, what needs you, with agents' prompts to answer there, and a card for each paired device with what runs on it.
@@ -95,10 +95,10 @@ To write to the new session, answer it or stop it from the phone, the device's *
   Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.
   The project filter and picker use the projects of notes on this phone.
   Tap the microphone under the text to dictate one phrase at the cursor with Android's speech recognizer.
-- **Agents** lists the sessions running on your laptops, those that need an answer first, with their state and device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
+- **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state and device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   Tap one to open it as a chat: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
-  The session's title opens its details: device, project, branch, how it runs, its Task, the files it changed, and **Stop**.
+  **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each action needs a fresh biometric or screen-lock confirmation and a live connection.
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
@@ -111,6 +111,7 @@ To write to the new session, answer it or stop it from the phone, the device's *
 - It keeps no memories, facts or source snapshots, no vectors and no Qdrant, and runs no embedding or local model.
   Search, Chat, transcription and saving to memory happen on a paired laptop.
 - It runs no coding agents and no Dispatcher, so a Task is never meant for it, and Dispatchers neither wait for it nor send it claims.
+  **New session** starts a session on a paired device, never on the phone.
 - It schedules no jobs, since it runs no queue; a job set on a laptop runs only there.
 - It has no wake word: the microphone opens only when you tap.
 - It cannot record calls held in other apps, such as the phone app, Meet, Zoom or Teams, because Android does not let apps record their audio: record those calls on the laptop.
@@ -120,11 +121,11 @@ To write to the new session, answer it or stop it from the phone, the device's *
 Each request goes to one **home device**: the laptop named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 A request is never sent to two laptops, and the laptop answers only from the workspace paired with the phone.
 
-- **Search**, in the composer's **+** menu and the sidebar, shows the laptop's ranked results, and **Recall facts** its facts.
+- **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, shows the laptop's ranked results, and **Recall facts** its facts.
   With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory.
   **Stop** stops the reply on the laptop, and after an error **Retry** asks again.
-- **Your chats** are listed by day, in the sidebar on a tablet and on the **Ask** page on a phone: open one to continue it, or start one with **New chat**, or on a phone by asking from the list ([ADR 0541](adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
+- **Your chats** are listed by day, in the sidebar on a tablet (in portrait, the rail's **Menu** opens it) and on the **Ask** page on a phone: open one to continue it, or start one with **New chat**, or on a phone by asking from the list ([ADR 0541](adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
   A chat you start while a laptop is reachable is kept on that laptop, as one of its own chats, so its **Chat** page lists it too, and the chats you started there open on the phone.
   It continues only on that laptop: while it is away, the chat says so.
   A chat you start without a laptop, or beside a laptop with an older release, is kept on the phone and listed under **On this phone**; a laptop answers its later turns when one is reachable.
@@ -160,7 +161,7 @@ The share waits up to 20 seconds for a laptop and says where it went; without on
 The phone records a meeting in the room, and a paired laptop transcribes it and tells the voices apart ([ADR 0514](adr/0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
 The laptop needs `sync.recordings` on (**Share recordings between my devices** in Settings, or `istaryo config set sync.recordings true`); the phone turns it on for itself.
 
-1. In **More → Recordings**, give the meeting a title and confirm that everyone in the room knows it is being recorded.
+1. In **Recordings** (under **More** on a phone), give the meeting a title and confirm that everyone in the room knows it is being recorded.
 2. Tap **Record** and allow the microphone the first time.
    A notification shows that the microphone is in use, with a **Stop** button, and the recording goes on with the screen off, the phone locked or the app closed ([ADR 0523](adr/0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md)).
 3. Stop it on the page or in the notification.
@@ -176,7 +177,7 @@ The phone holds no memories of the transcript, and a laptop's own meetings are n
 Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md), [ADR 0524](adr/0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
 Each alert is a notification with **Done** and **Snooze** (ten minutes), whose text shows only while the phone is unlocked.
 Done or snoozed on the phone reaches your other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
-**More → Reminders** lists the alerts waiting and the reminders to come.
+**Reminders** (under **More** on a phone) lists the alerts waiting and the reminders to come.
 The app uses exact alarms, which an APK installed directly may use, and sets them again after the phone restarts.
 
 ## Push notifications
