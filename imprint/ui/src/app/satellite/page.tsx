@@ -81,6 +81,9 @@ const opening = (target: Parameters<Open>[0]) => ({ ...target, at: Date.now() })
 
 export default function Satellite() {
   const status = useLocal<Status>("status", {}, 2000);
+  // The shell waits for the phone's first answer, a local read, so a sidebar the
+  // person folded does not open wide first on every unlock (T-6yd9w).
+  if (status.loading) return <div className="h-full bg-background" aria-busy="true" />;
   // A finished exchange refreshes the lists that wait for one, the shell's Needs-you count among them.
   return <LastExchange.Provider value={(status.data?.pairs || []).map(pair => pair.last).join(",")}>
     <App {...status} />
@@ -156,7 +159,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
 
   return <div style={keyboard.style} className="flex h-full min-w-0 bg-background wrap-anywhere">
     {wide !== false && (collapsed
-      ? <CollapsedSidebar page={page} go={go} counts={counts} expand={() => fold(false)} className="hidden lg:flex" />
+      ? <CollapsedSidebar page={page} go={go} counts={counts} newSession={() => go("Home", "devices")} expand={() => fold(false)}
+        className="hidden lg:flex" />
       : sidebar("hidden lg:flex", undefined, () => fold(true)))}
     {tablet !== false && wide !== true && <Rail page={page} go={go} counts={counts} openMenu={() => setMenu(true)}
       menuRef={menuButton} inert={menu} className="hidden md:flex lg:hidden" />}

@@ -159,12 +159,12 @@ function RailCell({ name, label = name, icon, count = 0, active, named = true, o
 }
 
 /** The sidebar folded to icons from 1024 px (T-6yd9w): the rail's cells
- * without their names, for New chat, Search and every page the sidebar
+ * without their names, for New chat, New session, Search and every page the sidebar
  * lists, with Devices at the bottom and Expand at the top. Running sessions
  * and chats wait for the full sidebar; the top bar takes over the sync state
  * and Sync now. */
-export function CollapsedSidebar({ page, go, counts, expand, className }: {
-  page: Page; go: Go; counts: Counts; expand: () => void; className?: string;
+export function CollapsedSidebar({ page, go, counts, newSession, expand, className }: {
+  page: Page; go: Go; counts: Counts; newSession: () => void; expand: () => void; className?: string;
 }) {
   return <aside className={cn("flex w-[72px] shrink-0 flex-col items-center bg-[oklch(0.975_0_0)] dark:bg-[oklch(0.17_0_0)]", className)}>
     <div className="flex h-14 shrink-0 items-center">
@@ -175,6 +175,8 @@ export function CollapsedSidebar({ page, go, counts, expand, className }: {
     <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto pb-3">
       <nav aria-label="Pages" className="flex w-full flex-col items-center gap-1">
         <RailCell name="Ask" label="New chat" icon={SquarePen} named={false} active={page === "Ask"} onClick={() => go("Ask")} />
+        <RailCell name="Home" label="New session on a device" icon={SquareTerminal} named={false} active={false}
+          onClick={newSession} />
         <RailCell name="Search" named={false} active={page === "Search"} onClick={() => go("Search")} />
         <span aria-hidden className="my-1 h-px w-8 shrink-0 bg-border" />
         {LISTED.map(name => <RailCell key={name} name={name} named={false} count={badge(counts, name)} active={page === name}
