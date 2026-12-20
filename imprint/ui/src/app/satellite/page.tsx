@@ -119,6 +119,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     },
   };
   const main = useRef<HTMLDivElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const typing = useTyping(main);
   const keyboard = useKeyboard();
   const tablet = useWidth(768), wide = useWidth(1024);
@@ -140,8 +141,10 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
 
   return <div style={keyboard.style} className="flex h-full min-w-0 bg-background wrap-anywhere">
     {wide !== false && sidebar("hidden lg:flex")}
-    {tablet !== false && wide !== true && <Rail page={page} go={go} counts={counts} openMenu={() => setMenu(true)} className="hidden md:flex lg:hidden" />}
-    <div ref={main} className="flex min-w-0 flex-1 flex-col">
+    {tablet !== false && wide !== true && <Rail page={page} go={go} counts={counts} openMenu={() => setMenu(true)}
+      menuRef={menuButton} inert={menu} className="hidden md:flex lg:hidden" />}
+    {/* While the menu is open only it takes the focus and the taps. */}
+    <div ref={main} inert={menu} className="flex min-w-0 flex-1 flex-col">
       <TopBar title={page === "Home" ? APP_NAME : page} back={immersive ? () => go(back) : undefined} sync={sync} go={go} />
       <div id="satellite-page" key={page} className="min-h-0 flex-1 overflow-y-auto">
         <div className={cn("mx-auto grid w-full min-w-0 grid-cols-1 gap-3 p-4 pb-8 md:px-6", page === "Home" ? "max-w-5xl" : "max-w-3xl", TARGETS)}>
@@ -155,8 +158,9 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
             <Updates channel={data.channel} refresh={reload} />
           </>}
           {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} />}
-          {page === "Needs you" && <Needs key={opened?.at} prompt={opened?.kind === "agent" ? opened.id : undefined} />}
-          {page === "Agents" && <Live />}
+          {/* An answer, a stop or a dismissal there brings the shell's counts up to date at once. */}
+          {page === "Needs you" && <Needs key={opened?.at} prompt={opened?.kind === "agent" ? opened.id : undefined} changed={activity.reload} />}
+          {page === "Agents" && <Live changed={activity.reload} />}
           {page === "Ask" && <Ask />}
           {page === "Search" && <Find />}
           {page === "Notes" && <Notes />}
@@ -171,7 +175,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       {/* Inside an open chat, and while typing with the keyboard open, a phone gives the bar's room to the page. */}
       {tablet !== true && !immersive && !(typing && keyboard.open) && <BottomBar page={page} go={go} counts={counts} className="md:hidden" />}
     </div>
-    {menu && wide !== true && <Drawer close={closeMenu}>{sidebar("flex w-[300px] shadow-2xl", closeMenu)}</Drawer>}
+    {menu && wide !== true && <Drawer close={closeMenu} opener={menuButton}>{sidebar("flex w-[300px] shadow-2xl", closeMenu)}</Drawer>}
     <Toaster />
   </div>;
 }

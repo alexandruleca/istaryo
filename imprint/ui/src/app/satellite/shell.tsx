@@ -2,7 +2,7 @@
 // sidebar from 1024 px, layout A's icon rail from 768 px with B's sidebar over
 // the page from its menu, and layout C's bottom bar below 768 px, hidden
 // inside an open chat. Markup after the T-f64vm prototypes (Artifact A-m44zz).
-import { useEffect, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   AlarmClock, ArrowLeft, Bot, Disc3, Ellipsis, House, Inbox, Library, Menu, MessageCircle, NotebookPen, PanelLeftClose,
@@ -84,7 +84,7 @@ export function Sidebar({ page, go, counts, running, history, sync, newSession, 
       <span className="flex size-10 items-center justify-center"><LogoMark className="size-6" /></span>
       <span className="text-[15px] font-semibold tracking-tight">{APP_NAME}</span>
       <span className="flex-1" />
-      {onClose && <Button variant="ghost" className="size-11" aria-label="Close menu" onClick={onClose}>
+      {onClose && <Button variant="ghost" className="size-11" aria-label="Close menu" data-drawer-focus onClick={onClose}>
         <PanelLeftClose className="size-5" />
       </Button>}
     </div>
@@ -132,9 +132,12 @@ export function Sidebar({ page, go, counts, running, history, sync, newSession, 
 }
 
 /** Layout A's icon rail for tablet portrait, keeping the Needs-you count;
- * Menu opens the sidebar over the page. */
-export function Rail({ page, go, counts, openMenu, className }: {
-  page: Page; go: Go; counts: Counts; openMenu: () => void; className?: string;
+ * Menu opens the sidebar over the page. Below Menu the cells scroll, so a
+ * short screen at least 768 px wide (a phone in landscape, split screen)
+ * still reaches every one. */
+export function Rail({ page, go, counts, openMenu, menuRef, inert, className }: {
+  page: Page; go: Go; counts: Counts; openMenu: () => void; menuRef?: RefObject<HTMLButtonElement | null>;
+  inert?: boolean; className?: string;
 }) {
   const badge = (name: Page) => name === "Needs you" ? counts.needs : name === "Agents" ? counts.agents : 0;
   const cell = (name: Page, label = name) => {
@@ -151,12 +154,16 @@ export function Rail({ page, go, counts, openMenu, className }: {
       <span className="max-w-full truncate px-1">{label}</span>
     </button>;
   };
-  return <aside className={cn("flex w-[84px] shrink-0 flex-col items-center gap-2 border-r border-border bg-card py-3", className)}>
-    <Button variant="ghost" className="size-12 rounded-full" aria-label="Menu" onClick={openMenu}><Menu className="size-5" /></Button>
-    <LogoMark className="mb-2 size-6" />
-    <nav aria-label="Pages" className="flex w-full flex-col items-center gap-2">{RAILED.map(name => cell(name))}</nav>
-    <span className="flex-1" />
-    {cell("Devices")}
+  return <aside inert={inert} className={cn("flex w-[84px] shrink-0 flex-col items-center border-r border-border bg-card", className)}>
+    <div className="flex shrink-0 flex-col items-center gap-2 pt-3 pb-2">
+      <Button ref={menuRef} variant="ghost" className="size-12 rounded-full" aria-label="Menu" onClick={openMenu}><Menu className="size-5" /></Button>
+      <LogoMark className="size-6" />
+    </div>
+    {/* Devices sits at the bottom while there is room, and scrolls with the pages when there is not. */}
+    <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-2 overflow-y-auto pt-2 pb-3">
+      <nav aria-label="Pages" className="flex w-full flex-col items-center gap-2">{RAILED.map(name => cell(name))}</nav>
+      <div className="mt-auto w-full">{cell("Devices")}</div>
+    </div>
   </aside>;
 }
 
@@ -214,16 +221,28 @@ export function MoreList({ go, counts }: { go: Go; counts: Counts }) {
   </nav>;
 }
 
-/** The sidebar over the page, from the rail's menu, until a page is chosen. */
-export function Drawer({ children, close }: { children: ReactNode; close: () => void }) {
+/** The sidebar over the page, from the rail's menu, until a page is chosen.
+ * Opening moves the focus to its `data-drawer-focus` element (the sidebar's
+ * Close menu); closing, by Escape, Close or a choice, gives it back to
+ * `opener`. The page behind is made inert by its owner. */
+export function Drawer({ children, close, opener }: {
+  children: ReactNode; close: () => void; opener: RefObject<HTMLElement | null>;
+}) {
+  const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, [close]);
-  return <div role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-40 flex lg:hidden">
+  useEffect(() => {
+    dialog.current?.querySelector<HTMLElement>("[data-drawer-focus]")?.focus();
+    const back = opener.current;
+    return () => back?.focus();
+  }, [opener]);
+  return <div ref={dialog} role="dialog" aria-modal="true" aria-label="Menu" className="fixed inset-0 z-40 flex lg:hidden">
     {children}
-    <button type="button" aria-label="Close menu" tabIndex={-1} className="flex-1 bg-black/40" onClick={close} />
+    {/* The scrim closes on a tap; keyboards and screen readers use Close menu or Escape. */}
+    <button type="button" aria-hidden tabIndex={-1} className="flex-1 bg-black/40" onClick={close} />
   </div>;
 }
 

@@ -93,13 +93,15 @@ export function syncedAt(last: number | null | undefined) {
     : "Synced " + new Date(last * 1000).toLocaleString([], { dateStyle: "short", timeStyle: "short" });
 }
 
-function synced(pair: Pair | undefined) {
-  if (!pair) return "";
-  return pair.error ? "Sync needs a look" : syncedAt(pair.last);
+/** A device's sync over every workspace it is paired in: any error first, else the newest exchange. */
+function synced(pairs: Pair[]) {
+  if (!pairs.length) return "";
+  if (pairs.some(pair => pair.error)) return "Sync needs a look";
+  return syncedAt(Math.max(...pairs.map(pair => pair.last ?? 0)));
 }
 
-function DeviceCard({ name, pair, peer, running, start }: {
-  name: string; pair?: Pair; peer?: Peer; running: Running[]; start?: StartSession;
+function DeviceCard({ name, pairs, peer, running, start }: {
+  name: string; pairs: Pair[]; peer?: Peer; running: Running[]; start?: StartSession;
 }) {
   const reason = refusal(name, peer, start);
   const reasonId = useId();
@@ -112,7 +114,7 @@ function DeviceCard({ name, pair, peer, running, start }: {
         className={cn("size-2 shrink-0 rounded-full", peer?.online ? "bg-success" : "bg-muted-foreground/40")} />
     </div>
     <p className="mt-1 text-xs text-muted-foreground">
-      {[peer?.online ? (running.length ? `${running.length} running` : "Nothing running") : "Offline", synced(pair)]
+      {[peer?.online ? (running.length ? `${running.length} running` : "Nothing running") : "Offline", synced(pairs)]
         .filter(Boolean).join(" · ")}
     </p>
     {!!running.length && <ul className="mt-3 space-y-1.5">
@@ -169,7 +171,7 @@ export function Home({ pairs, activity, open, ask, pair, start }: {
       <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {names.map(name => {
           const peer = peers.find(p => p.name === name);
-          return <DeviceCard key={name} name={name} pair={pairs.find(p => p.name === name)} peer={peer} start={start}
+          return <DeviceCard key={name} name={name} pairs={pairs.filter(p => p.name === name)} peer={peer} start={start}
             running={peer ? running.filter(r => r.peer === peer) : []} />;
         })}
       </div>

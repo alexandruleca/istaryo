@@ -45,7 +45,7 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
   await page.goto('about:blank');
   await page.goto('/satellite/#dashboard=unlock');
   await expect(page.getByRole('heading', { name: data.status && (data.status as { pairs: [] }).pairs.length ? 'Ranyar' : 'Devices', level: 1 })).toBeVisible();
-  return { writes };
+  return { writes, data };
 }
 
 const PAGES = ['Ranyar', 'Ask', 'Search', 'Agents', 'Needs you', 'Board', 'Notes', 'Recordings', 'Reminders', 'Artifacts',
@@ -200,6 +200,19 @@ test.describe('on a phone', () => {
     await expect.poll(() => writes).toEqual([['sync', {}], ['pair', { code: 'code-123' }]]);
   });
 
+  test('a device paired in two workspaces shows any sync error, else its newest exchange', async ({ page }) => {
+    const t = Math.floor(Date.now() / 1000);
+    const pair = (name: string, workspace: string, minutes: number, error = '') =>
+      ({ name, workspace, last: t - minutes * 60 - 10, error, active: false });
+    await open(page, { status: { pairing: {}, push: null, pairs: [pair('Workstation', 'team', 30), pair('Workstation', 'home', 5),
+      pair('MacBook', 'team', 1), pair('MacBook', 'home', 40, 'The other device refused the key')] } });
+    const devices = page.getByRole('region', { name: 'Your devices' });
+    const card = (name: string) => devices.getByRole('article').filter({ has: page.getByRole('heading', { name }) });
+    await expect(devices.getByRole('article')).toHaveCount(2);
+    await expect(card('Workstation')).toContainText('Synced 5 min ago');
+    await expect(card('MacBook')).toContainText('Sync needs a look');
+  });
+
   test('with no device paired the app opens on Devices', async ({ page }) => {
     await open(page, { status: { pairs: [], pairing: {}, push: null } });
     await expect(page.getByRole('button', { name: 'Scan QR code' })).toBeVisible();
@@ -224,5 +237,71 @@ test.describe('on a portrait tablet', () => {
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
+  });
+
+  test('the menu takes the focus, leaves the page behind it inert, and gives the focus back to Menu', async ({ page }) => {
+    await open(page);
+    const opener = page.getByRole('button', { name: 'Menu', exact: true });
+    const menu = page.getByRole('dialog', { name: 'Menu' });
+    const close = menu.getByRole('button', { name: 'Close menu' });
+    // Whether the top bar's Sync now, behind the menu, can take the focus.
+    const behind = () => page.evaluate(() => {
+      const button = document.querySelector<HTMLElement>('header button[aria-label="Sync now"]')!;
+      button.focus();
+      return document.activeElement === button;
+    });
+    expect(await behind()).toBe(true);
+    await opener.click();
+    await expect(close).toBeFocused();
+    expect(await behind()).toBe(false);
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await close.click();
+    await expect(menu).toBeHidden();
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await menu.getByRole('button', { name: /^Board/ }).click();
+    await expect(page.getByRole('heading', { name: 'Board', level: 1 })).toBeVisible();
+    await expect(opener).toBeFocused();
+    expect(await behind()).toBe(true);
+  });
+
+  test('an answer in Needs you brings the rail\'s count up to date without waiting for its next read', async ({ page }) => {
+    const { data } = await open(page);
+    page.on('dialog', async dialog => {
+      // The laptop takes the answer: its agent no longer asks.
+      data.live = [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: ['team'],
+        report: { agents: [agent('a1', 'Rate limits', 'working'), agent('a2', 'Schema move', 'working')] } }];
+      await dialog.accept('{"state":"delivered"}');
+    });
+    const rail = page.getByRole('navigation', { name: 'Pages' });
+    await rail.getByRole('button', { name: 'Needs you, 2' }).click();
+    await page.getByRole('button', { name: 'Allow', exact: true }).click();
+    // The shell reads its counts every 5 s; the answer asks for them at once.
+    await expect(rail.getByRole('button', { name: 'Needs you, 1' })).toBeVisible({ timeout: 1500 });
+  });
+});
+
+test.describe('on a short wide screen', () => {
+  // A phone in landscape, or split screen: wide enough for the rail, too short for all its cells.
+  test.use({ viewport: { width: 900, height: 400 }, hasTouch: true });
+
+  test('the rail scrolls, so Board, Notes and Devices can be scrolled into view and tapped', async ({ page }) => {
+    await open(page);
+    const rail = page.getByRole('complementary');
+    const devices = rail.getByRole('button', { name: 'Devices', exact: true });
+    expect((await devices.boundingBox())!.y).toBeGreaterThan(400);  // below the screen until the rail scrolls
+    for (const name of ['Board', 'Notes', 'Devices']) {
+      const cell = rail.getByRole('button', { name, exact: true });
+      await cell.scrollIntoViewIfNeeded();
+      const box = (await cell.boundingBox())!;
+      expect(box.y + box.height, name).toBeLessThanOrEqual(400);
+      await cell.click();
+      await expect(page.getByRole('heading', { name, level: 1 })).toBeInViewport();
+      await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeInViewport();  // the rail scrolled, not the page
+    }
   });
 });
