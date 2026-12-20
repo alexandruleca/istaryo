@@ -398,7 +398,7 @@ function NewHostedSession({ open, onOpenChange, onStarted, task = null, asked = 
                     <Switch checked={remote} onCheckedChange={setRemote} aria-describedby={remoteId} />
                     Remote control
                   </label>
-                  <p id={remoteId} className="text-[11px] text-muted-foreground">Lets your paired devices and phone drive this session.</p>
+                  <p id={remoteId} className="text-[11px] text-muted-foreground">Lets your browser controllers drive this session.</p>
                 </div>
               )}
               {notice && <Confinement text={notice} sandbox={!!chosenClient?.sandbox} />}

@@ -3,9 +3,12 @@ title: ADR 0515 — A controller or paired device starts a session on a device t
 description: From a controller or a paired device the person starts a new remote-ready session on any connected device of theirs, in a known project or in a fresh git repository under `remote.ideas_dir`, choosing the client and the first prompt; another device must first grant "Let <device> start sessions here", off by default and set only on that device, and a controller confirms each start with a passkey.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
-- Related: [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (would amend it once accepted: a second switch per paired device, "Let `<device>` start sessions here", off by default and set only on the device that would run the session, beside the switch for answering, as ADR 0252's invalidation conditions foresee splitting it), [ADR 0278](0278-imprint-hosts-cursor-sessions-over-acp-that-only-the-person-starts.md) (hosted sessions and `agents.hosted_max`), [ADR 0229](0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md) (agents start no session), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link), [ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md), [ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md), [ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md), [hosted sessions](../agents/hosted-cursor.md), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Artifact A-h26zc
+- Scope: built for browser controllers, directly and through a linked device; a paired device, the Android app included, starting a session from its own dashboard is not built yet (Task T-z9w5j follows it up)
+- Amends:
+  - [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) — a second switch per paired device, "Let `<device>` start sessions here", off by default and set only on the device that would run the session, beside the switch for answering
+- Related: [ADR 0278](0278-imprint-hosts-cursor-sessions-over-acp-that-only-the-person-starts.md) (hosted sessions and `agents.hosted_max`), [ADR 0229](0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md) (agents start no session), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link), [ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md), [ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md), [ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md), [hosted sessions](../agents/hosted-cursor.md), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Artifact A-h26zc
 
 ## Context
 
@@ -31,13 +34,13 @@ Its invalidation conditions foresee splitting that switch when the person wants 
   - The person sets it only on the device that would run the session, as ADR 0252's switch.
   - It is not synced, and nothing a peer sends can turn it on.
   - It is separate from "Let `<device>` answer my agents": either can be on without the other.
-- A new operation, `start`, carries the request, on the live link and on `/_remote` ([ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)).
+- Two new operations, `start_options` and `start`, carry it on `/_remote` ([ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)); the live link carries them inside ADR 0519's `forward`.
 
 **What the person chooses.**
 1. The device.
 2. Where the agent works: a project that device knows, or a **new idea**.
    A new idea is a new folder under `remote.ideas_dir`, by default `~/istaryo-ideas`, made a fresh git repository and named by the date and a slug of the idea's text.
-3. The client, among those installed there (all five once Remote control 08 lands), its mode and model, and the first prompt.
+3. The client, among those installed there (Cursor, Grok, OpenCode, Claude Code and Codex), its mode and model, and the first prompt.
 4. From a controller, a passkey confirms the start, every time.
 
 **What starts.**
@@ -52,13 +55,13 @@ Its invalidation conditions foresee splitting that switch when the person wants 
   When that folder exists already, the next free of `-2` to `-999` is taken; a new folder is never reused.
   The folder is checked to sit right inside `remote.ideas_dir`, and a start that fails after making it removes it.
 - **Idea folders on Windows** are made inside WSL, where hosted sessions run, since no hosted client runs in a folder of Windows itself.
-  `~` in `remote.ideas_dir` is the home of the default WSL distribution, read from the registry so that listing what a start may choose starts no distribution; a `\\wsl.localhost\<distribution>\…` folder names its own; any other folder is refused, and the controller page says why and still offers projects.
+  `~` in `remote.ideas_dir` is the home of the default WSL distribution, read from the registry so that listing what a start may choose starts no distribution, else the home of the only distribution registered; a `\\wsl.localhost\<distribution>\…` folder names its own; any other folder is refused, and the controller page says why and still offers projects.
   The repository is made by git inside that distribution, as Istaryo runs git on every WSL folder.
 - **The grant is read again** for the request's own workspace right before the device makes anything: withdrawn while the request was checked, nothing starts and no folder is made, even while the grant stays on for another workspace.
-- **How long a start may take.** A start forwarded to another device gets 90 seconds there, and the page waits two minutes for any start, since a WSL distribution may have to start first: a start given up on sooner would go through there, read as failed, and be made again.
+- **How long a start may take.** The controller's device waits up to 90 seconds for a linked device's answer to a forwarded `start_options` or `start`, where a live-link request waits 10, and the page waits two minutes for either, on any device, since a WSL distribution may have to start first: a start given up on sooner would go through there, read as failed, and be made again.
 - **Its workspace and project.** The person chooses the workspace among those of the controller's scope (on another device, those its grant brings into that scope), and the idea's session belongs to it.
   Its project is the folder's name; the folder is not mapped to the project, so it is offered later as the folder of a recent session, as any folder an agent worked in is.
-- **The projects offered** are those the hosted start form offers on that device (`hosted.clients.projects`) in each workspace the request may reach, those that cannot run there now listed with why, with the clients found where each would run.
+- **The projects offered** are those the hosted start form offers on that device (`hosted.clients.projects`) in each workspace the request may reach, those that cannot run there now listed with why, with the clients found where each would run; in a WSL distribution that is not running, the clients Istaryo hosts are listed unchecked rather than started to look, and the start says when one is missing.
 - **Who signs what.** `start_options` gives a nonce good for one start within 5 minutes; the passkey signs it with the device the controller paired with, the device that runs the session and every field of the request.
   For another device, the device the controller paired with checks the controller, the nonce and the passkey, and the other device checks its grant, as ADR 0519 splits the checks for Allow.
 - **The live link** carries the start as a controller's forwarded `start_options` and `start` (ADR 0519's `forward`), checked against the new grant instead of the one to answer.
@@ -85,11 +88,56 @@ Its invalidation conditions foresee splitting that switch when the person wants 
 
 ## Validation
 
-Proposed. Built for controllers by Remote control 11 (Task T-2vxtz): [`remote_start.py`](../../imprint/remote_start.py), the remote host's `start_options` and `start`, and the controller page's **New session**.
-[`tests/test_remote_start.py`](../../tests/test_remote_start.py) makes idea folders from hostile text (`../../etc/passwd`, absolute and Windows paths, `.git`, shell syntax, emoji, 5,000 characters) and finds each a git repository right inside the ideas folder, and refuses a start outside the request's workspaces, for an unknown client, at `agents.hosted_max`, or after the grant was withdrawn, with no folder left; a start that fails takes its idea folder away.
-On a Windows runtime (simulated), it resolves `~` into the default WSL distribution, read from a stand-in registry, offers that distribution's clients for ideas, and refuses a Windows folder before anything is made.
-[`tests/test_remote_forwarding.py`](../../tests/test_remote_forwarding.py) also withdraws the start grant for the request's workspace while the request is checked, with the grant still on for another workspace: nothing starts and no folder is made, and the same request in the other workspace starts.
-[`tests/test_remote_host.py`](../../tests/test_remote_host.py) runs the relay built from the checkout and starts, with the stand-in for Cursor's ACP agent, a session in a new idea and one in a mapped project from a controller with `start` and its passkey; without the permission, without a passkey, with a signature over another request, with a used nonce or outside its workspaces, nothing runs and no folder is made.
-[`tests/test_remote_forwarding.py`](../../tests/test_remote_forwarding.py) runs two devices as processes of their own: with only the grant to answer, a start on the second device is refused there and nothing is made; with **Let device-a start sessions here**, a new idea and a project start there with remote control on, named "Alex phone (remote control) via device-a"; withdrawing it refuses the next start.
-[`viewer/remote/browser.test.mjs`](../../viewer/remote/browser.test.mjs) shows, in Chromium at 390 px with a virtual authenticator, **New session** first while no session has remote control on, the reasons on a device that lacks the permission or the grant, and a start the device's real remote host checks, which then opens, and a start on a linked device that lets this one start but not answer, which the page does not open and explains; [`viewer/remote/channel.test.mjs`](../../viewer/remote/channel.test.mjs) checks the page's challenge against Python's.
-Two real machines and a real phone were not exercised.
+Task T-2vxtz built it for controllers:
+- `imprint/remote_start.py`, and `start_options` and `start` in `imprint/remote_host.py`;
+- the forwarded start in `imprint/remote_forward.py`, and the grant `lets_peer_start` in `imprint/sync_pairs.py` and `imprint/live_link.py`;
+- the grant's switch on the dashboard's Live and Devices pages;
+- **New session** in `viewer/remote/remote.mjs` and `viewer/remote/remote-start.mjs`.
+
+A paired device starting a session from its own dashboard, the Android app included, is not built, so nothing tests it.
+
+**Idea folders and requests, `tests/test_remote_start.py`:**
+- `SlugTests` and `IdeaFolderTests`: hostile text (`../../etc/passwd`, absolute and Windows paths, `.git`, shell syntax, emoji, 5,000 characters) gives a slug of letters, digits and single hyphens, and a git repository right inside the ideas folder.
+  A taken name gets `-2`, and a folder git cannot make a repository of is removed.
+- `RequestTests`: a request names a project or an idea, a client and a first prompt; the passkey's challenge covers every field, the nonce and both devices; a nonce starts one session of its controller, within 5 minutes.
+- `OptionsTests`: known projects are offered, and a stopped WSL distribution's clients are listed unchecked, without starting it.
+- `StartTests`: an idea starts in its new folder with remote control on, and a project in the folder the device knows.
+  A start outside the request's workspaces, for an unknown client or mode, at `agents.hosted_max`, or after the grant was withdrawn runs nothing and makes no folder.
+  A start that fails removes its idea folder.
+- `WindowsIdeasTests`, `DefaultDistributionTests` and `test_on_windows_an_idea_outside_wsl_starts_nothing_and_makes_no_folder`: with `sys.platform` set to `win32` and a stand-in registry, `~` is the home of the registry's default distribution, else of the only one registered, ideas are offered where they are made, and a folder of Windows itself is refused before anything is made.
+
+**The grant read again.** `tests/test_remote_forwarding.py`, `test_a_start_whose_workspace_lost_its_grant_meanwhile_makes_nothing_while_another_keeps_it`, withdraws the grant for the request's workspace while the request is checked, with the grant still on for another workspace.
+Nothing starts and no folder is made; the same request in the other workspace starts.
+
+**How long a forwarded start waits.** `tests/test_remote_host.py`, `test_a_start_forwarded_to_a_linked_device_waits_as_long_as_a_start_may_take`: a forwarded `start_options` and `start` wait `START_WAIT`, longer than a live-link request.
+No test checks the page's two minutes.
+
+**Over the relay built from the checkout:**
+- `tests/test_remote_host.py`, `test_a_controller_with_start_and_its_passkey_starts_a_session_in_a_project_or_a_new_idea`: with the stand-in for Cursor's ACP agent, a controller with `start` and its passkey starts a session in a new idea and one in a known project, and the first prompt reaches the agent.
+  Without the permission, without a passkey, with a signature over another request, with a used nonce or outside its workspaces, nothing runs and no folder is made.
+- `tests/test_remote_forwarding.py`, `test_a_controller_starts_a_session_on_the_second_device_only_while_it_lets_the_first_start_there`: two devices, each a process of its own.
+  With only the grant to answer, a start on the second device is refused there and nothing is made.
+  With **Let device-a start sessions here**, a new idea and a project start there with remote control on, named "Alex phone (remote control) via device-a".
+  Withdrawing it refuses the next start.
+
+**The page and the dashboard:**
+- `viewer/remote/start.test.mjs`: which devices the page offers and why not the others; **New session** first only while no session has remote control on; the request the form sends; a started session opens only where the page may answer it.
+- `viewer/remote/channel.test.mjs`: the page's start challenge matches Python's.
+- `viewer/remote/browser.test.mjs`, "with no session open to remote control it offers New session first, at 390 px, and opens what it starts": in Chromium at 390 px with a virtual authenticator, the page gives the reason on a device that lacks the permission or the grant.
+  The device's real remote host checks the passkey, the nonce and the request; the session's start and the linked devices are stand-ins in `viewer/remote/testdata/device.py`.
+  The started session opens; a start on a linked device that lets this one start but not answer is not opened, and the page says why.
+- `imprint/ui/tests/live.spec.ts`, "Devices and Agents edit the same local grant", turns the start switch on and off from Live and Devices against a mocked API.
+
+**Platforms.**
+- The Python and viewer tests ran on Linux (WSL, Ubuntu 26.04) in the Task session that built them.
+- Branch tests ran the Python suite on Linux. That workflow installs no Go, so the tests that build the relay run there only when the runner has it.
+- CI runs the Python suite on Linux, macOS and Windows, and the controller page's and the dashboard's browser tests on Linux, only once the Feature reaches dev. That run is still to come.
+- The tests that use the stand-in for Cursor's ACP agent run on Linux only.
+- The Windows idea folders are covered only with a faked platform and registry; nothing ran on Windows.
+- The repository records no manual check of starting sessions in `docs/evidence/`.
+
+**Not verified:**
+- A start from the person's tablet through a local relay behind TLS, including an idea session on a second device reached through the first: checked on 2026-12-20 in Task T-3f98w ([the tablet run](../evidence/2026-12-20-remote-control-tablet.md)).
+- The public relay after release: Task T-7te98.
+- An idea folder made in a real WSL distribution from a Windows device.
+- That nothing a peer sends can turn the start grant on: no test sends such a message. Only `sync_pairs.set_lets_peer_start` sets it.

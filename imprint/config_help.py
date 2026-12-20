@@ -473,7 +473,7 @@ HELP: dict[str, dict[str, str]] = {
     },
     # ── The Dispatcher ───────────────────────────────────────────────────
     "agents.hosted_max": {
-        "help": "How many sessions you started from Live (New session) may run at once on this device, in Cursor, Grok and OpenCode together. Istaryo runs each one and you talk to it in its panel, which says what confines it. The Dispatcher's limits do not count them. 4 by default; 0 starts none.",
+        "help": "How many sessions you started from Live (New session) may run at once on this device, in Cursor, Grok, OpenCode, Claude Code and Codex together. Istaryo runs each one and you talk to it in its panel, which says what confines it. The Dispatcher's limits do not count them. 4 by default; 0 starts none.",
         "example": "2: to keep at most two hosted sessions open at a time.",
     },
     "remote.sessions": {
@@ -485,7 +485,7 @@ HELP: dict[str, dict[str, str]] = {
         "example": "Keep off to decide separately for each run.",
     },
     "remote.ideas_dir": {
-        "help": "Where a session you start from a controller or a paired device on a new idea works. Each idea gets a new folder here, named by the date and a few words of the idea, made a fresh git repository. ~/istaryo-ideas by default. On Windows the folder is in WSL, where hosted sessions run: ~ is the default WSL distribution's home, or name a \\\\wsl.localhost folder. Nothing outside it is created.",
+        "help": "Where a session you start from a browser controller on a new idea works. Each idea gets a new folder here, named by the date and a few words of the idea, made a fresh git repository. ~/istaryo-ideas by default. On Windows the folder is in WSL, where hosted sessions run: ~ is the default WSL distribution's home, or name a \\\\wsl.localhost folder. Nothing outside it is created.",
         "example": "~/code/ideas: to keep ideas beside your projects.",
     },
     "dispatch.concurrency": {

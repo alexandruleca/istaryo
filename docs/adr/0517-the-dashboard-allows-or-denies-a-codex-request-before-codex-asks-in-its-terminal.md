@@ -3,9 +3,11 @@ title: ADR 0517 — The dashboard allows or denies a Codex request before Codex 
 description: Codex runs its PermissionRequest hook before its own approval prompt and waits for it, and the hook can allow or deny; for a request in a Codex terminal session that the person reviews, Imprint's hook offers it to the dashboard and paired devices for 15 s, where Allow or Deny settles it, and then steps aside so Codex asks in its terminal as before.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
-- Related: [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md) (would amend it once accepted: Codex's approval requests in its terminal use the prompt store, its answer files and the dashboard's controls, Allow and Deny only, held before Codex's own prompt), [ADR 0277](0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md) (Cursor CLI's calls, held the same way before Cursor asks), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (a paired device answers under the person's grant), [ADR 0275](0275-codex-delivers-conversation-notices-after-tool-calls.md) and [ADR 0475](0475-the-hook-after-a-tool-call-tells-what-waits-and-replies-stay-clean.md) (Imprint's other Codex hooks and how Codex runs them), [ADR 0222](0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md) (Dispatched runs and their automatic review); Task T-f4tyn of Feature T-cm4yh (remote control)
+- Amends:
+  - [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md) — Codex's approval requests in its terminal use this store, its answer files and these controls, Allow and Deny only, held for 15 s before Codex's own prompt
+- Related: [ADR 0277](0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md) (Cursor CLI's calls, held the same way before Cursor asks), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (a paired device answers under the person's grant), [ADR 0275](0275-codex-delivers-conversation-notices-after-tool-calls.md) and [ADR 0475](0475-the-hook-after-a-tool-call-tells-what-waits-and-replies-stay-clean.md) (Imprint's other Codex hooks and how Codex runs them), [ADR 0222](0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md) (Dispatched runs and their automatic review); Task T-f4tyn of Feature T-cm4yh (remote control)
 
 ## Context
 
@@ -51,6 +53,7 @@ It uses ADR 0249's store and answer files ([`permission_prompts.py`](../../impri
    So the first answer counts: the dashboard's within the wait, else the terminal's.
 5. **Where the person answers.** Live puts the request on its session's card (matched by the Codex session id or the rollout), with "Allow or deny it here; its terminal asks once this closes", Allow and Deny; the conversation panel shows the same controls, and Needs you carries them, with a row "Codex in `<folder>`" for a session Live does not show.
    A paired device answers through the live link under [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md), as it answers Claude Code's prompts.
+   A controller with the `approve` permission answers it from the controller page, for a session whose switch is on, Allow with a passkey ([ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 
 ## Rejected alternatives
 
@@ -59,7 +62,7 @@ It uses ADR 0249's store and answer files ([`permission_prompts.py`](../../impri
 - **Offering Allow always or an "Ask in the terminal now".** Codex fails closed on `updatedPermissions`, so Allow always cannot be given through the hook; the Task keeps the controls to Allow and Deny, and Allow always stays in the terminal's prompt.
 - **Telling `codex exec` or the reviewer apart by the payload or the environment.** The payload names neither: `permission_mode` was `default` in both the terminal and `codex exec --approve-for-me`; only the rollout's `session_meta` and `turn_context` differ.
   `IMPRINT_DISPATCH_RUN` alone would leave a person's own `codex exec` and the editor's sessions held.
-- **Holding the editor extension's and app servers' requests too.** Their prompts show in their own interface, which this hook would hold back as it does the terminal's; the Task is the terminal session, and a session Imprint hosts through Codex's app server (Task T-7w7p7) answers its own requests.
+- **Holding the editor extension's and app servers' requests too.** Their prompts show in their own interface, which this hook would hold back as it does the terminal's; the Task is the terminal session, and a session Imprint hosts through Codex's ACP adapter ([ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)) answers its own requests in the prompt store.
 
 ## Consequences
 
@@ -75,19 +78,45 @@ It uses ADR 0249's store and answer files ([`permission_prompts.py`](../../impri
 - If Codex runs its `PermissionRequest` hook beside its prompt, as Claude Code does, then the hook should wait as long as ADR 0249's and watch the rollout for the terminal's answer.
 - If Codex accepts `updatedPermissions` or `updatedInput` from the hook, then Allow always and Codex's questions should be offered as Claude Code's are.
 - If Codex names its session's kind or its reviewer in the payload, then the hook should read those instead of the rollout.
-- If 15 s proves too long at the terminal or too short to answer from a phone, then the wait should become a setting or follow the session's remote-control switch (Task T-cz49p), waiting longer only while the person has said they are away.
-- If sessions Imprint hosts through Codex's app server (Task T-7w7p7) replace terminal sessions in practice, then this hook can go.
+- If 15 s proves too long at the terminal or too short to answer from a phone, then the wait should become a setting or follow the session's remote-control switch ([ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md)), waiting longer only while the person has said they are away.
+- If hosted Codex sessions ([ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)) replace terminal sessions in practice, then this hook can go.
 
 ## Validation
 
-- Codex CLI 0.179.0-alpha.5.1 (`codex --version`), interactive in a pty in WSL, throwaway `CODEX_HOME` with only the sign-in file copied, `-s read-only -a on-request`, this branch's hook, and a script answering through `permission_prompts.answer` in the dashboard's place:
+Recorded runs:
+- Task T-f4tyn's session ran Codex CLI 0.179.0-alpha.5.1 (`codex --version`) on 2026-12-19, interactive in a pty on Linux (WSL2, Ubuntu 26.04), with a throwaway `CODEX_HOME` holding only a copy of the sign-in file, `-s read-only -a on-request`, the hook as that Task built it, and a script answering through `permission_prompts.answer` in the dashboard's place:
   - **Allow:** the record appeared with `client: "codex"`, `tool: "Bash"`, Codex's reason and the preview `touch allowed.txt`; the answer, sent about 2 s later, was `delivered`, and a second answer was refused as answered already; Codex showed "Ran touch allowed.txt" without a terminal prompt, and the file was there.
-  - **Deny with the reason "not today":** `delivered`, a second answer refused; Codex showed "Blocked by hook" with "The person declined this from Istaryo's dashboard. They said: not today", and the model replied that `touch denied.txt` was not run; no file.
+  - **Deny with the reason "not today":** `delivered`, and a second answer refused; Codex showed "Blocked by hook" with "The person declined this from Istaryo's dashboard. They said: not today", and the model replied that `touch denied.txt` was not run; no file.
   - **No answer:** the record went 15.0 s after it was made, and then Codex's own prompt appeared; an answer sent then was refused as answered in the terminal or ended, and Esc cancelled the prompt; no file.
   - **Esc while the hook waited:** the hook's process was gone 1.7 s after its record appeared, the record file still there; a listing with Live's process check dropped it, an answer after that listing was refused, and the prompts folder was empty afterwards.
   - **`codex exec --approve-for-me`** with a logging hook beside this one: `PermissionRequest` fired, this hook printed nothing and exited in 0.11 s with no record, and the automatic reviewer let the command run.
-- `tests/test_permission_prompts.py` (Linux, Python 3.12), 16 new tests: which requests take part (the terminal, a turn without a reviewer, a turn context not yet written) and which are left alone (Dispatched, `codex exec`, the editor, a subagent, automatic review, no rollout, other clients' payloads); the redacted record for a command, a patch and an MCP tool; Allow and Deny accepted and everything else refused; the outputs, without the fields Codex fails closed on; the dashboard's Allow and Deny reaching the waiting hook, a second answer refused; no answer ending the wait and a later answer refused; a killed hook's record dropped by Live and its answer refused; the hook as a process (a Dispatched run and `codex exec` leave at once, an Allow printed); Live's card, Needs you's row, and the API refusing Allow always.
-- `cmd/setup_hooks_test.go` and `cmd/wsl_test.go`: the hook, its command and timeout in Codex's hooks file and in a WSL profile, once after two setups, the person's own hooks kept; `internal/hooks/commands_test.go`: the command run in Codex's shell from a path with spaces and an apostrophe leaves `codex exec`'s request at once.
-  `go test -p 1 ./cmd ./internal/hooks` passed with the Go SDK in `~/.cache/go-sdk` on Linux.
-- Dashboard: `tsc --noEmit` and ESLint pass for the changed files; `imprint/ui/tests/live.spec.ts` (Chromium, a fresh build): a Codex request's card offers Allow and Deny only, no Allow always or Ask in the terminal now, says when the terminal asks, and sends each answer; the prompt specs of `live.spec.ts` and `needs-you-prompts.spec.ts` pass with it.
-- Not checked: the hook through the installed Windows runtime and the WSL launcher, native Windows (PowerShell) and macOS, the editor extension, an MCP tool's or `apply_patch`'s request in a real run, a paired device answering a real Codex request, and a Codex older than 0.179.
+- Since that run the Codex path has changed only in comments; the start and stop hooks now also read `IMPRINT_HOSTED_SESSION` ([ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+
+Automated tests on this branch:
+- `tests/test_permission_prompts.py`, 15 tests in `CodexTakesPartTests`, `CodexRecordTests`, `CodexHookProcessTests`, `CodexLiveTests` and `CodexLiveReportTests`:
+  - which requests take part (the terminal, a turn without a reviewer, a turn context not yet written) and which are left alone (Dispatched, `codex exec`, the editor, a subagent, automatic review, no rollout, other clients' payloads);
+  - the redacted record for a command, a patch and an MCP tool;
+  - Allow and Deny accepted and everything else refused, and the outputs, without the fields Codex fails closed on;
+  - the dashboard's Allow and Deny reaching the waiting hook, and a second answer refused;
+  - no answer ending the wait, and a later answer refused;
+  - a killed hook's record dropped by Live, and its answer refused;
+  - the hook as a process: a Dispatched run and `codex exec` leave at once, and an Allow is printed;
+  - Live's card, Needs you's row, and the API refusing Allow always.
+- `cmd/setup_hooks_test.go` (`TestCodexHooksOfferApprovalRequestsToTheDashboard`) and `cmd/wsl_test.go` (`TestWSLProfilesPreserveSettingsAndRemainIdempotent`): the hook, its command and its 20 s timeout in Codex's hooks file and in a WSL profile, once after two setups, with the person's own hooks kept.
+- `internal/hooks/commands_test.go` (`TestCodexPermissionRequestCommandLeavesExecModeToCodex`): the command, run in Codex's shell from a path with spaces and an apostrophe, leaves `codex exec`'s request at once.
+- `imprint/ui/tests/live.spec.ts` (`a Codex request on the card is allowed or denied here before its terminal asks`, mocked API): Allow and Deny only, no Allow always or Ask in the terminal now, when the terminal asks, and each answer sent.
+- `viewer/remote/browser.test.mjs` (`controls a client cannot take are off and say why, per client`), with a stand-in device: the controller page offers Allow and Deny on a Codex terminal request, and says why Allow always and Stop are off.
+
+Platforms:
+- Task T-f4tyn's session recorded these on Linux (WSL2): `tests/test_permission_prompts.py` with Python 3.12; `go test -p 1 ./cmd ./internal/hooks` passed with the Go SDK in `~/.cache/go-sdk`; `tsc --noEmit` and ESLint passed for the changed files; and the Codex test and the prompt specs of `live.spec.ts` and `needs-you-prompts.spec.ts` passed in Chromium on a fresh build.
+- Branch tests run the Python suite on Linux for each push ([ADR 0273](0273-branches-run-a-quick-python-test-and-the-full-ci-runs-on-dev-main-and-pull-requests.md)); they do not run the Go or dashboard tests.
+- Windows and macOS: the CI matrix runs only once the Feature reaches dev, and it has not run yet.
+
+Not verified:
+- The hook through the installed Windows runtime and the WSL launcher, native Windows (PowerShell), and macOS.
+- The editor extension and a real app server's rollout, such as hosted Codex writes through `codex-acp`: the hook leaves them alone only because their source is not `cli`.
+- An MCP tool's or `apply_patch`'s request in a real run.
+- A paired device answering a Codex request: the tests answer as the dashboard, and none sends a Codex answer over the live link.
+- A Codex older than 0.179.
+- Allow or Deny on a real Codex request from the person's tablet or phone: not part of Task T-3f98w's run; the run over the public relay checks it (Task T-7te98).
+- The same over the public relay after release: Task T-7te98.

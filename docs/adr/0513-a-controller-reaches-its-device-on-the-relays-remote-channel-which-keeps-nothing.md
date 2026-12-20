@@ -3,7 +3,7 @@ title: ADR 0513 — A controller reaches its device on the relay's /_remote chan
 description: A device keeps a WebSocket to the relay's /_remote path and announces a hash of each controller's key, as it announces link proofs on /_share; a controller connects by an id derived from that hash, the relay forwards frames sealed end to end that it cannot read, within limits of its own and ADR 0383's, routed between instances as ADR 0415 routes links, offered by default unless the operator passes --no-remote, and it keeps nothing.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 - Related: [ADR 0412](0412-public-links-pass-through-a-relay-that-keeps-nothing.md) (`/_share` and its proofs), [ADR 0413](0413-only-devices-holding-the-relay-operators-share-token-may-share-through-it.md) (who may connect to `/_share`), [ADR 0383](0383-relay-work-is-bounded-by-connection-and-message-limits.md) and [ADR 0388](0388-the-relay-streams-paired-messages-and-counts-clients-behind-a-trusted-proxy.md) (the relay's limits), [ADR 0415](0415-relay-instances-find-each-other-and-forward-connections.md) and [ADR 0416](0416-relay-instances-drain-on-shutdown-and-free-dead-roles.md) (several instances), [ADR 0418](0418-presentations-let-a-public-links-visitors-follow-the-person-live.md) (Presentation visitors, whose limits these follow), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link's frames), [ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md), [sync](../sync.md#end-to-end-encryption), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Artifact A-h26zc
 
@@ -24,7 +24,8 @@ A-h26zc's design keeps it on the person's devices, and the relay keeps nothing.
 ## Decision
 
 **The device keeps one more connection.**
-- A device with controllers keeps a WebSocket to `/_remote` on the relay it syncs through, beside its `/_share` connection, while its dashboard server runs.
+- A device with controllers, or with a pairing QR still valid, keeps a WebSocket to `/_remote` on each relay they use, while its dashboard server runs.
+  A pairing goes through the relay the person names, by default the first the device syncs through, else the default relay, and its controller keeps that relay.
 - On it the device announces a hash of each of its controllers' keys, as it announces link proofs on `/_share`.
   It withdraws a controller's hash when the controller is revoked or expires ([ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 - The relay keeps only in-memory maps: from each id to the connections that announced it, and from each id to the controller joined by it.
@@ -44,7 +45,7 @@ A-h26zc's design keeps it on the person's devices, and the relay keeps nothing.
   It withdraws it when the pairing is used or after 10 minutes ([ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 - The relay does not tell pairing hashes from controller hashes: there is no other path.
 - Withdrawing a hash stops new connections by it, and a connection already joined goes on until the device closes it, so the browser finishing its pairing keeps its connection.
-- How the hash comes from the QR's secret is for the device's and the browser's sides to settle (Remote control 06, Task T-d286x).
+- The pairing hash is SHA-256 of `imprint-remote-pair-v1`, a zero byte and the QR's 32-byte token, so only a holder of the QR can compute it.
 
 **A controller connects by its id.**
 - The controller opens `/_remote/<id>`, and the relay joins it to the device connection that announced that id last.
@@ -67,7 +68,8 @@ A-h26zc's design keeps it on the person's devices, and the relay keeps nothing.
 **Frames are sealed end to end.**
 - Over WSS, every frame between a controller and its device is sealed with AES-256-GCM, under keys derived with HKDF from a P-256 ECDH between the controller's key and the device's.
   The relay forwards frames it cannot read.
-- Inside the seal, frames are versioned and bounded as on the live link: a hello that names the version, requests that get an answer or a refusal, and a limit on a frame's size ([ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
+- Each side first sends one clear hello with the version, its public key and a nonce; every later frame is sealed, with the frame's number as its nonce. While pairing, HKDF also takes the QR's token and gives the 6-character code both screens show.
+- Inside the seal, frames are versioned and bounded as on the live link: a welcome that names the version, requests that get an answer or a refusal, and a limit on a frame's size ([ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
   The operations a device serves are those of [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md).
 
 **Limits.**
@@ -133,21 +135,43 @@ The relay logs no payload and no id.
 
 ## Validation
 
-Proposed: the relay's side is built and tested; devices and browsers do not use it yet.
-Remote control 05 (Task T-c12ep) built `/_remote` in `cmd/relay_remote.go`, the remote-id registrations and routing in `cmd/relay_cluster.go`, and `--no-remote` and `/health`'s `remote` in `cmd/relay.go`.
+Each side is built:
+- the relay's in `cmd/relay_remote.go`, `cmd/relay_cluster.go` and `cmd/relay.go` (Task T-c12ep);
+- the device's in `imprint/remote_host.py` and `imprint/remote_crypto.py`;
+- the controller page's in `viewer/remote/remote-channel.mjs`.
 
-Its Go tests in `cmd/relay_remote_test.go` ran on Linux (WSL2) with Go 1.27, and those of `-run 'Remote|Relay|Cluster|Health'` again in a `golang:1.25` container. They cover:
-- the id's derivation, against a vector computed apart from the code;
-- refusal with 404 before the upgrade of an id never announced, a withdrawn id, the ids of a device that left and malformed ids;
-- frames passing both ways byte for byte, empty frames and bytes that are not UTF-8 included, with `open` and `closed` and the right connection numbers;
-- each malformed message and bad key hash, and the 65th key hash, closing the device with 1008;
-- the 17th controller refused with 503, a controller on the same id replacing the older, and frames over 1 MiB closing their sender with 1009;
-- the token buckets, as a unit and on live sockets, and a controller's text frame closing it;
-- a device that leaves closing its controllers, and a join cut, not the device, when either side falls a queue behind (the test lowers it from 4 MiB), with the instance's pool empty afterwards;
-- a controller that falls behind and reads again hearing 1013, and the socket of one that never reads again closed within the cut grace (lowered to 200 ms) plus the library's 10-second close handshake, which the relay may already have begun, not after the write timeout. The paused readers receive into 256 KiB: below loopback's 64 KiB segment, a reader that starts again is fed by zero-window probes, which under load in a `golang:1.25` container ran past the write timeout;
-- connections counted against the per-address limit and refused with 429 at it, and a device from a web page refused with 403;
-- `--no-remote` answering 404 on both paths, none of them a room, and `/health`'s `remote`;
-- three instances on loopback over mutual TLS: ids homed on the device's instance and on another, reached through the home, from the home itself and from a third instance, a replacement across instances, refusal once the device left, and a home keeping remote ids apart from links and forgetting them with their holder.
+**The relay.** Task T-c12ep ran the Go tests in `cmd/relay_remote_test.go` on Linux (WSL2) with Go 1.27, and those of `-run 'Remote|Relay|Cluster|Health'` again in a `golang:1.25` container:
+- `TestRemoteIDFollowsItsVector`: the id's derivation, against a vector computed apart from the code.
+- `TestRemoteControllersReachOnlyAnnouncedIDs`: 404 before the upgrade for an id never announced, a withdrawn id, the ids of a device that left and malformed ids.
+- `TestRemotePassesFramesBothWaysUnchanged`: frames pass both ways byte for byte, empty frames and bytes that are not UTF-8 included, with `open`, `closed` and the right connection numbers.
+- `TestRemoteClosesDevicesThatBreakTheProtocol`: each malformed message, each bad key hash and the 65th key hash close the device with 1008.
+- `TestRemoteTakesSixteenControllersPerDevice`, `TestRemoteReplacesTheOlderControllerOnAnID` and `TestRemoteClosesASenderOfAFrameOverTheLimit`: the 17th controller gets 503, a newer controller on an id replaces the older, and a frame over 1 MiB closes its sender with 1009.
+- `TestRemoteBucketTakesItsBurstThenItsRate` and `TestRemoteClosesASenderPastItsFrameRate`: the token buckets, as a unit and on live sockets; a controller's text frame closes it.
+- `TestRemoteDeviceThatLeavesClosesItsControllers` and `TestRemoteEndsAJoinThatFallsBehind`: a device that leaves closes its controllers; a side that falls a queue behind ends its join, not the device, and the instance's pool is empty afterwards. The test lowers the queue from 4 MiB.
+- `TestRemoteCutsAControllerThatNeverReadsAgain`: a controller that falls behind and reads again hears 1013; the socket of one that never reads again closes within the cut grace (lowered to 200 ms) plus the library's 10-second close handshake, which the relay may already have begun, not after the write timeout.
+  Its paused readers receive into 256 KiB: below loopback's 64 KiB segment, a reader that starts again is fed by zero-window probes, which under load in a `golang:1.25` container ran past the write timeout.
+- `TestRemoteConnectionsCountAgainstTheConnectionLimits`: connections count against the per-address limit and get 429 at it.
+- `TestRemoteRefusesDevicesFromWebPagesAndOtherInstances`: a device from a web page gets 403, and a device forwarded by another instance 404.
+- `TestRemoteChannelCanBeTurnedOff`: `--no-remote` answers 404 on both paths, none of them a room, and `/health` reports `remote`.
+- `TestRemoteControllersReachDevicesOnOtherInstances` and `TestRelayHomeKeepsRemoteIDsApartFromLinks`: three instances on loopback over mutual TLS. An id homed on the device's instance or on another is reached through the home, from the home itself and from a third instance; a controller replaces another across instances; a device that left is refused; a home keeps remote ids apart from links and forgets them with their holder.
 
-Not verified: macOS and Windows; a deployed relay behind Traefik or Cloudflare; the 1012 a drain gives a device's controllers.
-The device's side comes with Task T-cz49p and the browser's with Task T-d286x.
+**The device and the page**, against each other and against the relay built from the checkout:
+- `tests/test_remote_host.py`, `CryptoTests`: both sides derive the same keys and code; a relay without the QR's token derives nothing the device opens; hellos are read strictly.
+- `tests/test_remote_host.py`, `StoreTests`: a revoked or quiet controller drops out of what the device announces; a pairing ends after ten minutes or when another starts.
+- `tests/test_remote_host.py`, `RemoteHostTests`, over the relay: a browser pairs with the code, and the QR's token opens the pairing once; a hello without the token does not take the pairing; an expired or cancelled pairing opens nothing; the paired controller comes back by its own key.
+- `viewer/remote/channel.test.mjs`: the page's key hash, relay id and passkey challenges match `remote_crypto`'s, and a join derives the device's code and opens and seals its frames.
+- `viewer/remote/browser.test.mjs`, "it pairs over the relay, keeps non-extractable keys, registers a passkey and installs": Chromium pairs with the device's real remote host through the relay behind a loopback TLS proxy, and the proxy sees nothing but `/_remote/` joins.
+- `tests/test_remote_forwarding.py` and the rest of `browser.test.mjs` carry everything else a controller does over the same channel.
+
+**Platforms.**
+- The Python and viewer tests ran on Linux (WSL, Ubuntu 26.04) in the Task sessions that built them.
+- Branch tests ran the Python suite on Linux. That workflow installs no Go, so the tests that build the relay run there only when the runner has it.
+- CI runs `go test ./...` and the Python suite on Linux, macOS and Windows, and the controller page's tests on Linux, only once the Feature reaches dev. That run is still to come.
+- The repository records no manual check of this channel in `docs/evidence/`.
+
+**Not verified:**
+- macOS and Windows.
+- A deployed relay behind Traefik or Cloudflare.
+- A real tablet reaching its device through a local relay behind TLS: checked on 2026-12-20 in Task T-3f98w ([the tablet run](../evidence/2026-12-20-remote-control-tablet.md)).
+- The public relay after release: Task T-7te98.
+- The 1012 a drain gives a device's controllers.

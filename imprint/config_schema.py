@@ -806,7 +806,7 @@ SETTINGS: list[Setting] = [
     # Sessions the person starts and talks to on the Agents page; the
     # Dispatcher's limits do not count them.
     Setting("agents.hosted_max",            "IMPRINT_AGENTS_HOSTED_MAX",            4,  hosted_max,
-            "Hosted sessions (Cursor, Grok, OpenCode) that may run at once on this device (0 to 16; 0 starts none)"),
+            "Hosted sessions (Cursor, Grok, OpenCode, Claude Code, Codex) that may run at once on this device (0 to 16; 0 starts none)"),
     Setting("remote.sessions", "IMPRINT_REMOTE_SESSIONS", "off", remote_sessions,
             "Start new interactive sessions with remote control on",
             choices=(Choice("off", "None"), Choice("hosted", "Hosted sessions"), Choice("all", "All interactive sessions"))),
@@ -814,7 +814,7 @@ SETTINGS: list[Setting] = [
             "Start new Dispatched runs with remote control on, independently of remote.sessions",
             choices=(Choice("off", "Off"), Choice("on", "On"))),
     Setting("remote.ideas_dir", "IMPRINT_REMOTE_IDEAS_DIR", "~/istaryo-ideas", ideas_dir,
-            "Folder where a session started from a phone on a new idea gets its own git repository (ADR 0515)"),
+            "Folder where a session started from a controller on a new idea gets its own git repository (ADR 0515)"),
 
     # ── Client rules (ADR 0214) ───────────────────────────────
     # Setup gives clients that load skills a short rules block pointing to
