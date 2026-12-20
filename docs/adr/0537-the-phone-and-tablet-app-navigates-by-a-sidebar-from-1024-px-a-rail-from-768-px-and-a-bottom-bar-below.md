@@ -5,7 +5,7 @@ description: The satellite dashboard shows layout B's ChatGPT sidebar on a lands
 
 - Status: Amended
 - Date: 2026-12-20
-- Scope: Checked in Playwright at the Lenovo Tab P11 Plus's CSS sizes, 1500×900 and 900×1500, and a phone's, 412×915, light and dark; the check on the tablet itself, in both orientations and with its keyboard, is Task T-9e9cw.
+- Scope: Checked in Playwright at the Lenovo Tab P11 Plus's CSS sizes, 1500×900 and 900×1500, and a phone's, 412×915, light and dark; on the tablet itself in both orientations on 2026-12-20 against a stand-in laptop (Task T-9e9cw, Artifact A-610d6), without its keyboard.
 - Amended by: [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md) — a tapped agent notification opens its session instead of Needs you, and Home counts Needs you as the laptop does
 - Related: [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md), [ADR 0519](0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md), [ADR 0531](0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md), [Android](../android.md#what-the-phone-does)
 
@@ -77,7 +77,7 @@ Navigation stays inside the one page: no links, and a tapped notification still 
 
 ## Invalidation conditions
 
-- If the tablet check finds the sidebar or the rail crowding the page at 1024 or 768 px, then move the breakpoints or narrow them.
+- If a tablet shows the sidebar or the rail crowding the page at 1024 or 768 px, then move the breakpoints or narrow them.
 - If one sidebar can no longer list the chats and the running sessions in a usable way once chats are kept, then reconsider a list column for them as in layout A.
 - If an Android WebView stops shrinking the page or the visual viewport for the keyboard, so that a focused field can be covered, then reopen how the shell finds the visible area.
 - If the Android host gains back navigation, then the shell's pages should become history entries the back gesture walks.
