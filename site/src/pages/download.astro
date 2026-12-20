@@ -7,9 +7,9 @@ import InstallTabs from '../components/InstallTabs.astro';
 import AndroidApp from '../components/AndroidApp.astro';
 import releases from '../data/releases.json';
 
-const title = 'Download Istaryo — desktop app, installers, archives and the Android app';
+const title = 'Download Istaryo — desktop app, installers, archives and Istaryo Ranyar for Android';
 const description =
-  'Installers for macOS (Apple silicon) and Windows and archives for Linux, each with the Istaryo desktop app and CLI, a one-line install, every previous release, and the Android app for your phone.';
+  'Installers for macOS (Apple silicon) and Windows and archives for Linux, each with the Istaryo desktop app and CLI, a one-line install, every previous release, and Istaryo Ranyar, the Android app for your phone.';
 
 const all = releases.releases ?? [];
 const stableOnly = all.filter((r) => !r.prerelease);

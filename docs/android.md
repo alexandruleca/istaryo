@@ -1,9 +1,11 @@
 ---
-title: Istaryo for Android
-description: Install the Android app, pair it with a laptop, and what the phone keeps, asks a laptop for, notifies you about and updates.
+title: Istaryo Ranyar
+description: Install Istaryo Ranyar, the Android app, pair it with a laptop, and what the phone keeps, asks a laptop for, notifies you about and updates.
 ---
 
-**Istaryo for Android** puts the Board, Notes, Artifacts, core memories, skills and personas, reminders and meeting recordings on your phone, for use offline too.
+**Istaryo Ranyar** is the Android app.
+It puts the Board, Notes, Artifacts, core memories, skills and personas, reminders and meeting recordings on your phone, for use offline too.
+Its icon on the phone reads **Ranyar**, and it names itself in full in its own text ([ADR 0536](adr/0536-the-android-app-is-named-ranyar-and-each-release-carries-its-apk-as-istaryo-ranyar-arm64-apk.md)).
 It is a **satellite**: a paired device that keeps only these small datasets and asks a paired laptop for everything that needs memories or models ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
 It pairs as any device does, with a share code, the device approval and the relay, and it runs Istaryo's own Python sync code, so the phone and the laptop speak the same protocol.
 
@@ -15,7 +17,7 @@ You need an **arm64** (arm64-v8a) Android device with **Android 11 or newer** an
 Android 11 is the first version that lets the app's lock accept a strong biometric and the screen lock together ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
 Releases carry no build for other processors.
 
-1. On the phone, download [`istaryo-android-arm64.apk`](https://github.com/alexandruleca/istaryo/releases/latest/download/istaryo-android-arm64.apk) from the latest release.
+1. On the phone, download [`istaryo-ranyar-arm64.apk`](https://github.com/alexandruleca/istaryo/releases/latest/download/istaryo-ranyar-arm64.apk) from the latest release.
    Dev builds carry it too, on the [releases page](https://github.com/alexandruleca/istaryo/releases).
 2. Open the file and install it.
    Android asks once for permission to install apps from the app you opened it with.
@@ -29,7 +31,7 @@ The app updates only to an APK signed with the same certificate as the installed
 
 ## Unlock
 
-Istaryo opens only after a strong biometric or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
+Ranyar opens only after a strong biometric or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
 When the app leaves the screen it closes the dashboard, and the next opening asks again.
 Its window is secure, so screenshots show it blank.
 
@@ -46,7 +48,7 @@ With an older one, the phone stops before anything is sent and says which device
    Choose **Two-way**, tick **Enable automatic sync with this device** and start serving.
    The dashboard shows the share code and the same code as a QR, including the address of a custom relay.
    Keep the code private.
-2. Unlock Istaryo on the phone.
+2. Unlock Ranyar on the phone.
    With no laptop paired, it opens on **Devices**.
    Tap **Scan QR code** and allow the camera, or choose **Enter a code instead**.
    The scanner returns to the lock screen, so unlock again.
@@ -158,7 +160,7 @@ It holds only its kind, a redacted title and the item to open; an agent's names 
 
 - **With Google Play services**, the app registers through FCM and the push gateway on the relay, `push.quentistaryo.com` by default.
   The gateway keeps no list of phones and forwards only ciphertext it cannot read, logging neither tokens nor messages.
-- **Without them**, install a [UnifiedPush](https://unifiedpush.org/) distributor such as ntfy before you open Istaryo, and the laptops send the same encrypted message to it.
+- **Without them**, install a [UnifiedPush](https://unifiedpush.org/) distributor such as ntfy before you open Ranyar, and the laptops send the same encrypted message to it.
 - **With neither**, the phone checks with your laptops every 15 minutes or more.
 
 After the first unlock, the app asks for permission to show notifications.
@@ -171,12 +173,12 @@ For a host other than `push.quentistaryo.com`, it shows the `istaryo config set 
 **Devices → Updates** shows the installed version and the update channel, **Stable releases** or **Dev builds as well** (`update.channel`), and has a **Check for updates** button.
 The app also checks the channel's GitHub releases every six hours, when a network is there and the battery is not low ([ADR 0521](adr/0521-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
 
-It downloads `istaryo-android-arm64.apk` and offers it only when:
+It downloads `istaryo-ranyar-arm64.apk` and offers it only when:
 
-- the release's `SHA256SUMS` lists one checksum for it, and the file matches;
+- the release's `SHA256SUMS` lists one checksum for it, which the app reads before downloading, and the file matches;
 - its version code is its release's, and higher than the installed one;
 - it is signed with the installed app's certificate.
 
 Otherwise it deletes the file, and **Devices** shows "Refused *version*: *reason*".
-Installing asks you in the app and then in Android's installer; the first time, Android also asks you to allow installs from Istaryo.
+Installing asks you in the app ("Update Istaryo Ranyar to *version*?") and then in Android's installer; the first time, Android also asks you to allow installs from Ranyar.
 On a phone with the Play Store, Play Protect may show "App scan recommended" for an APK it has not seen; you choose there whether Google scans it first or it installs without scanning.

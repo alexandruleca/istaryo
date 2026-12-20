@@ -7,7 +7,7 @@ export async function request(path: string, body: string) {
   const response = await fetch("/api/satellite/" + path, {
     method: "POST", headers: { ...personHeaders(), "Content-Type": "application/json" }, body,
   });
-  if (response.status === 403) throw Error("Lock and reopen Istaryo to continue.");
+  if (response.status === 403) throw Error("Lock and reopen Ranyar to continue.");
   const data = await response.json();
   if (!response.ok) throw Error(data.error || "Could not read this device.");
   return data;

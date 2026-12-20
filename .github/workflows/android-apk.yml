@@ -1,6 +1,7 @@
 name: Build the Android app
 
-# The Android app's APK for a release (ADRs 0516, 0517, docs/building.md#android-app).
+# The APK of Istaryo Ranyar, the Android app, for a release (ADRs 0516, 0517, 0536,
+# docs/building.md#android-app).
 # build-release.yml calls it as its `android` job, with release-signing on only
 # in a publishing run; publish then requires the release-signed APK.
 # Any other run is a test build: it signs with a throwaway key, touches no
@@ -159,9 +160,9 @@ jobs:
         run: |
           set -euo pipefail
           if [ "$RELEASE" = true ]; then
-            APK=istaryo-android-arm64.apk CERT=android/release-signing-cert.sha256
+            APK=istaryo-ranyar-arm64.apk CERT=android/release-signing-cert.sha256
           else
-            APK=istaryo-android-arm64-test.apk CERT=build/android/test-signing-cert.sha256
+            APK=istaryo-ranyar-arm64-test.apk CERT=build/android/test-signing-cert.sha256
           fi
           python scripts/android_release.py check "build/android/$APK" --version "$VERSION" \
             --verify build/android/apksigner-verify.txt --badging build/android/badging.txt --certificate-sha256 "$CERT"
@@ -170,14 +171,14 @@ jobs:
         if: steps.release-key.outputs.ready == 'true'
         with:
           name: android-apk
-          path: build/android/istaryo-android-arm64.apk
+          path: build/android/istaryo-ranyar-arm64.apk
           if-no-files-found: error
       # Under another name than the release's, which publish never downloads.
       - uses: actions/upload-artifact@v4
         if: ${{ !inputs.release-signing }}
         with:
           name: android-apk-test
-          path: build/android/istaryo-android-arm64-test.apk
+          path: build/android/istaryo-ranyar-arm64-test.apk
           if-no-files-found: error
 
       - name: Remove the decoded release key

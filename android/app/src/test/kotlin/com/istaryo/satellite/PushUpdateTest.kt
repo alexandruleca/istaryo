@@ -78,9 +78,11 @@ class PushTest {
 }
 
 class UpdateTest {
-    private fun release(tag: String, prerelease: Boolean = false, apk: Boolean = true) = """
+    private val apk = "istaryo-ranyar-arm64.apk"
+
+    private fun release(tag: String, prerelease: Boolean = false, apks: List<String> = listOf(apk)) = """
         {"tag_name":"$tag","prerelease":$prerelease,"draft":false,"assets":[
-          ${if (apk) """{"name":"istaryo-android-arm64.apk","browser_download_url":"https://example.test/$tag/apk"},""" else ""}
+          ${apks.joinToString("") { """{"name":"$it","browser_download_url":"https://example.test/$tag/$it"},""" }}
           {"name":"SHA256SUMS","browser_download_url":"https://example.test/$tag/sums"}]}"""
 
     @Test fun versionCodesMatchTheReleaseScript() {
@@ -94,12 +96,13 @@ class UpdateTest {
     }
 
     @Test fun eachChannelPicksItsHighestReleaseWithAnApk() {
+        assertEquals(apk, Releases.APK)
         val stable = Releases.pick(release("v0.81.0"), "stable")!!
         assertEquals("0.81.0", stable.name)
-        assertEquals("https://example.test/v0.81.0/apk", stable.apk)
+        assertEquals("https://example.test/v0.81.0/$apk", stable.apk)
         assertNull(Releases.pick(release("v0.82.0-dev.1", prerelease = true), "stable"))
-        assertNull(Releases.pick(release("v0.81.0", apk = false), "stable"))
-        val list = "[${release("v0.82.0-dev.2", true)},${release("v0.82.0-dev.3", true, apk = false)},${release("v0.81.0")}]"
+        assertNull(Releases.pick(release("v0.81.0", apks = emptyList()), "stable"))
+        val list = "[${release("v0.82.0-dev.2", true)},${release("v0.82.0-dev.3", true, apks = emptyList())},${release("v0.81.0")}]"
         val dev = Releases.pick(list, "dev")!!
         assertEquals("0.82.0-dev.2", dev.name)
         assertEquals(8_200_002L, dev.code)
@@ -107,25 +110,32 @@ class UpdateTest {
         assertEquals("/releases?per_page=30", Releases.query("dev"))
     }
 
+    @Test fun onlyTheRanyarAssetIsTheApk() {
+        for (other in listOf("istaryo-android-arm64.apk", "istaryo-ranyar-x86_64.apk", "istaryo-ranyar-arm64-test.apk"))
+            assertNull(other, Releases.pick(release("v1.0.0", apks = listOf(other)), "stable"))
+        val beside = Releases.pick(release("v1.0.0", apks = listOf("istaryo-ranyar-arm64-test.apk", apk)), "stable")!!
+        assertEquals("https://example.test/v1.0.0/$apk", beside.apk)
+    }
+
     @Test fun checksumsComeFromExactlyOneLine() {
         val hash = "a".repeat(64)
-        assertEquals(hash, Releases.expectedSha256("$hash  istaryo-android-arm64.apk\n${"b".repeat(64)}  other", Releases.APK))
-        assertEquals(hash, Releases.expectedSha256("${hash.uppercase()} *istaryo-android-arm64.apk", Releases.APK))
-        assertNull(Releases.expectedSha256("$hash  istaryo-android-arm64.apk\n$hash  istaryo-android-arm64.apk", Releases.APK))
-        assertNull(Releases.expectedSha256("$hash  istaryo-android-arm64.apk.old", Releases.APK))
-        assertNull(Releases.expectedSha256("abc  istaryo-android-arm64.apk", Releases.APK))
+        assertEquals(hash, Releases.expectedSha256("$hash  $apk\n${"b".repeat(64)}  other", Releases.APK))
+        assertEquals(hash, Releases.expectedSha256("${hash.uppercase()} *$apk", Releases.APK))
+        assertNull(Releases.expectedSha256("$hash  $apk\n$hash  $apk", Releases.APK))
+        assertNull(Releases.expectedSha256("$hash  $apk.old", Releases.APK))
+        assertNull(Releases.expectedSha256("abc  $apk", Releases.APK))
+        assertNull(Releases.expectedSha256("$hash  istaryo-android-arm64.apk", Releases.APK))
     }
 
     @Test fun onlyAMatchingNewerApkSignedLikeThisAppIsOffered() {
         val ours = listOf("release certificate".toByteArray())
         val installed = Releases.Apk("com.istaryo.satellite", 8_100_099, ours)
         val sha = "c".repeat(64)
-        fun refusal(candidate: Releases.Apk?, actual: String = sha, listed: String? = sha) =
+        fun refusal(candidate: Releases.Apk?, actual: String = sha, listed: String = sha) =
             Releases.refusal(actual, listed, candidate, installed, 8_200_002)
         val good = Releases.Apk("com.istaryo.satellite", 8_200_002, listOf("release certificate".toByteArray()))
         assertNull(refusal(good))
         assertEquals("its SHA-256 does not match SHA256SUMS", refusal(good, actual = "d".repeat(64)))
-        assertEquals("SHA256SUMS does not list istaryo-android-arm64.apk", refusal(good, listed = null))
         assertEquals("it is signed with another certificate",
             refusal(Releases.Apk("com.istaryo.satellite", 8_200_002, listOf("someone else".toByteArray()))))
         assertEquals("it is signed with another certificate", refusal(Releases.Apk("com.istaryo.satellite", 8_200_002, emptyList())))

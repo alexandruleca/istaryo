@@ -154,7 +154,7 @@ def end_recording(recording_id, seconds):
     meta = recordings.get(str(recording_id))
     if not meta['audio_bytes']:
         _discard(meta['id'])
-        return json.dumps({'error': 'Nothing was recorded. Check that Istaryo may use the microphone.'})
+        return json.dumps({'error': 'Nothing was recorded. Check that Ranyar may use the microphone.'})
     meta = recordings.stop(meta['id'], float(seconds))
     sync_pairs.request_exchange()
     return json.dumps({'id': meta['id'], 'status': meta['status'], 'transcribe_on': meta.get('transcribe_on')})

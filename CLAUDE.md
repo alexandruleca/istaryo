@@ -47,7 +47,7 @@ Read the page for an area before changing it.
 | Skills and personas | `imprint/registry.py` | [skills](docs/skills.md) |
 | Artifacts, Public links, Presentations | `imprint/artifacts/` | [artifacts](docs/artifacts.md) |
 | Sync and the relay | `cmd/relay.go` | [sync](docs/sync.md), [Docker](docs/docker.md#several-relay-instances) |
-| Istaryo for Android, a satellite device | `android/`, `imprint/satellite.py`, `imprint/ui/src/app/satellite/` | [Android](docs/android.md), [building it](android/README.md) |
+| Istaryo Ranyar, the Android app (a satellite device) | `android/`, `imprint/satellite.py`, `imprint/ui/src/app/satellite/` | [Android](docs/android.md), [building it](android/README.md) |
 | The Board, and how comments reach a working agent | `imprint/tasks/`, `imprint/client_session.py` | [tasks](docs/tasks.md) |
 | The Dispatcher | `imprint/dispatch/` | [roles](docs/dispatcher/roles.md), [sessions](docs/dispatcher/sessions.md), [worktrees](docs/dispatcher/worktrees.md) |
 | Agents page, hosted sessions (Cursor, Grok, OpenCode, Claude Code, Codex) | `imprint/agents_live.py`, `imprint/hosted/` | [live](docs/agents/live.md), [hosted sessions](docs/agents/hosted-cursor.md) |

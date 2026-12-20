@@ -101,7 +101,7 @@ function Chat() {
         method: "POST", signal: controller.signal,
         headers: { ...personHeaders(), "Content-Type": "application/json" }, body: JSON.stringify({ message, history }),
       });
-      if (response.status === 403) throw Error("Lock and reopen Istaryo to continue.");
+      if (response.status === 403) throw Error("Lock and reopen Ranyar to continue.");
       if (!response.ok || !response.body) throw Error((await response.json()).error || "Chat could not start.");
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -144,7 +144,7 @@ function Chat() {
     await new Promise(resolve => setTimeout(resolve, 50));
     const answer = native("listen");
     setStatus("");
-    if (!answer) return toast.error("Echo needs the Istaryo app on Android.");
+    if (!answer) return toast.error("Echo needs Istaryo Ranyar, the Android app.");
     const heard = JSON.parse(answer) as { text?: string; error?: string };
     if (heard.error || !heard.text) return toast.error(heard.error || "Echo heard nothing. Try again.");
     await send(heard.text, true);

@@ -1,0 +1,63 @@
+---
+// Istaryo Ranyar, the Android app (docs/android.md, ADR 0536).
+import Icon from './Icon.astro';
+import AndroidApp from './AndroidApp.astro';
+
+const cards = [
+  {
+    icon: 'layers',
+    title: 'Your Board and Notes, offline',
+    body: 'The Board, Notes, Artifacts, core memories, skills and personas and reminders are kept on the phone and sync with your laptops. A Task, comment or Note saved without a connection goes at the next exchange.',
+  },
+  {
+    icon: 'search',
+    title: 'Search and Chat from a laptop',
+    body: 'Search, Chat and Echo’s push-to-talk ask one paired laptop, which answers only from the workspace paired with the phone. With no laptop reachable, Chat can use a model connection of your own, without your memory.',
+  },
+  {
+    icon: 'bell',
+    title: 'Pushes only the phone can read',
+    body: 'A laptop tells you when an agent waits for your answer, a Task enters Review or a comment is addressed to you. Each message is encrypted for keys only the phone holds, and the lock screen reads only “Something needs you”.',
+  },
+  {
+    icon: 'mic',
+    title: 'Meetings in the room',
+    body: 'Record with the screen off or the phone locked. The phone sends the audio to a paired laptop, which transcribes it and tells the voices apart, and the transcript comes back at the next exchange.',
+  },
+  {
+    icon: 'lock',
+    title: 'Locked until you unlock it',
+    body: 'Ranyar opens only after a strong biometric or your screen lock and closes when it leaves the screen. Answering an agent asks again each time, and pair secrets are sealed with a key in the Android Keystore.',
+  },
+  {
+    icon: 'download',
+    title: 'Updates you confirm',
+    body: 'It follows your update channel and offers a release only when the APK matches its SHA256SUMS line, its version and the installed app’s signing certificate. You confirm in the app, then in Android’s installer.',
+  },
+] as const;
+---
+
+<section id="ranyar" class="section border-t border-[color:var(--color-border)]">
+  <div class="wrap">
+    <div class="max-w-2xl">
+      <div class="eyebrow"><Icon name="smartphone" size={14} /> Istaryo Ranyar · Android</div>
+      <h2 class="h2">Your Board in your pocket.</h2>
+      <p class="lede">
+        Istaryo Ranyar is the Android app. It pairs with your laptop like any other device, keeps the small things on
+        the phone for use offline, and asks a laptop for everything that needs your memories or a model. The phone
+        holds no memories and runs no models of its own.
+      </p>
+    </div>
+
+    <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {cards.map((c) => (
+        <article class="card p-5">
+          <div class="flex items-center gap-2 text-accent"><Icon name={c.icon} size={18} /><h3 class="font-semibold text-[color:var(--color-text)]">{c.title}</h3></div>
+          <p class="mt-2 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">{c.body}</p>
+        </article>
+      ))}
+    </div>
+
+    <AndroidApp className="mt-10" />
+  </div>
+</section>
