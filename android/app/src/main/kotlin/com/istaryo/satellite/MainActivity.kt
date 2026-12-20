@@ -232,6 +232,7 @@ class MainActivity : ComponentActivity() {
             "prompt" -> "Send this prompt?"
             "stop" -> "Stop this run?"
             "cancel" -> "Stop this turn?"
+            "start" -> "Start this session?"
             else -> return result.cancel()
         }
         authenticate(title, {

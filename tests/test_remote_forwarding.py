@@ -171,6 +171,60 @@ class GrantedTests(unittest.TestCase):
         self.assertEqual(remote_start.slug('Plant app'), 'plant-app')
 
 
+    def test_a_paired_devices_own_start_needs_its_grant_here_and_starts_in_that_devices_name(self):
+        """ADR 0542: a paired device's own ``start_options`` and ``start``, as
+        the Android app sends them with no controller. Refused before "Let
+        device-a start sessions here" (answering is not enough), then offered
+        and started only in the workspaces it grants, in that device's name;
+        withdrawn while the request is checked, nothing starts. A satellite
+        starts none."""
+        from imprint import remote_start
+        from imprint.hosted import clients, sessions
+        request = {'workspace': 'private', 'project': 'greenhouse', 'client': 'cursor', 'text': 'Sketch it'}
+
+        def own(op, running=lambda: [], started=None):
+            with patch.object(remote_start, 'options', side_effect=lambda allowed: {'workspaces': sorted(allowed)}), \
+                    patch.object(clients, 'place', return_value={'project': 'greenhouse', 'path': '/srv/greenhouse'}), \
+                    patch.object(sessions, 'running', side_effect=running), \
+                    patch.object(sessions, 'limit', return_value=4), \
+                    patch.object(sessions, 'start', return_value=started) as start:
+                try:
+                    return asyncio.run(remote_forward.own_start(self.link, op, {'request': dict(request)}))
+                finally:
+                    self.started = start
+
+        refused = "doesn't let device-a start sessions here"
+        sync_pairs.set_lets_peer_answer(P1, True)
+        sync_pairs.set_lets_peer_answer(P2, True)
+        for op in ('start_options', 'start'):
+            with self.subTest(op=op), self.assertRaisesRegex(LinkError, refused):
+                own(op)
+            self.started.assert_not_called()
+        sync_pairs.set_lets_peer_start(P2, True)
+        # This device's own names, those of the pairs that grant it alone, with no controller's scope.
+        self.assertEqual(own('start_options'), {'workspaces': ['private']})
+        with self.assertRaisesRegex(LinkError, 'not open to this start'):
+            request['workspace'] = 'work'
+            own('start')
+        self.started.assert_not_called()
+        request['workspace'] = 'private'
+        self.assertEqual(own('start', started={'id': 'h-2'}), {'session': {'id': 'h-2'}})
+        kwargs = self.started.call_args.kwargs
+        self.assertEqual((kwargs['started_by'], kwargs['workspace'], kwargs['remote_control']), ('device-a', 'private', True))
+        self.assertEqual(self.started.call_args.args, ('greenhouse', 'Sketch it'))
+
+        def withdrawn():   # the person turns the grant off while the request is checked
+            sync_pairs.set_lets_peer_start(P2, False)
+            return []
+        with self.assertRaisesRegex(LinkError, refused):
+            own('start', running=withdrawn)
+        self.started.assert_not_called()
+        sync_pairs.set_lets_peer_start(P2, True)
+        with patch.dict(os.environ, {'IMPRINT_SYNC_SATELLITE': 'true'}), \
+                self.assertRaisesRegex(LinkError, 'A satellite starts no sessions'):
+            own('start_options')
+
+
 class LinkedTests(unittest.TestCase):
     """Which linked devices the controller's device lists for it."""
 

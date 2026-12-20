@@ -78,18 +78,54 @@ class DashboardTests(unittest.TestCase):
 
     def test_only_the_native_path_sends_confirmed_actions(self):
         with patch.object(live_link, 'call', return_value={'state': 'delivered'}) as send:
-            # A hosted session's prompt and its turn's stop too (ADRs 0530, 0539).
-            for op in ('answer', 'message', 'stop', 'prompt', 'cancel'):
+            # A hosted session's prompt and its turn's stop too (ADRs 0530, 0539), and a new session (ADR 0542).
+            for op in ('answer', 'message', 'stop', 'prompt', 'cancel', 'start'):
                 payload = {'op': op, 'fingerprint': 'laptop', 'body': {'agent': 'a', 'prompt': 'p'}}
                 # change/cancel is the pairing's Cancel, which reaches no agent.
                 self.assertEqual(self.request('/api/satellite/change/' + op, payload)[0], 200 if op == 'cancel' else 400)
                 send.assert_not_called()
                 self.assertEqual(json.loads(app.confirmed_action(json.dumps(payload))), {'state': 'delivered'})
-                send.assert_called_once_with('laptop', op, payload['body'])
+                # A start may wait for that device to start a WSL distribution first, as a controller's does.
+                wait = satellite_agents.START_WAIT if op == 'start' else live_link.REQUEST_TIMEOUT
+                send.assert_called_once_with('laptop', op, payload['body'], wait)
                 send.reset_mock()
+            self.assertGreater(satellite_agents.START_WAIT, live_link.REQUEST_TIMEOUT)
+            for path in ('ask/start', 'note/start', 'read/start'):
+                self.assertIn(self.request('/api/satellite/' + path, {'request': {}})[0], (400, 404))
+            send.assert_not_called()
             with self.assertRaises(ValueError):
                 app.confirmed_action(json.dumps({'op': 'claim'}))
             send.assert_not_called()
+
+    def test_start_options_are_asked_of_their_device_and_its_refusal_or_an_earlier_release_say_why(self):
+        """ADR 0542: the start sheet's options come from the device that would
+        run the session, over the live link and with no confirmation; an
+        offline device answers offline, one that refuses gives its reason, and
+        one of an earlier release is said to need an update."""
+        laptop = {'fingerprint': 'laptop', 'name': 'Workstation', 'online': True}
+        offered = {'workspaces': ['team'], 'projects': [], 'clients': {'': []}, 'ideas': {'dir': '~/istaryo-ideas', 'place': ''},
+                   'max': 4, 'running': 1}
+        with patch.object(live_link, 'peers', return_value=[{**laptop, 'online': False}]), \
+                patch.object(live_link, 'call') as call:
+            self.assertEqual(self.api('read/start-options', fingerprint='laptop'),
+                             {'offline': True, 'error': 'Workstation is offline'})
+            call.assert_not_called()
+        with patch.object(live_link, 'peers', return_value=[laptop]), \
+                patch.object(live_link, 'call', return_value=offered) as call:
+            self.assertEqual(self.api('read/start-options', fingerprint='laptop', request={'text': 'ignored'}), offered)
+            call.assert_called_once_with('laptop', 'start_options', {}, satellite_agents.START_WAIT)
+        for refusal, said in (("Workstation doesn't let device-b start sessions here",
+                               "Workstation doesn't let device-b start sessions here"),
+                              ("unknown op 'start_options'",
+                               'Workstation runs an earlier Istaryo, which starts no session from here: update it')):
+            with patch.object(live_link, 'peers', return_value=[laptop]), \
+                    patch.object(live_link, 'call', side_effect=live_link.Refused(refusal)):
+                status, body = self.request('/api/satellite/read/start-options', {'fingerprint': 'laptop'})
+                self.assertEqual((status, json.loads(body)), (400, {'error': said}))
+        for error in (live_link.LinkError('The live link closed'), TimeoutError()):
+            with patch.object(live_link, 'peers', return_value=[laptop]), patch.object(live_link, 'call', side_effect=error):
+                self.assertTrue(self.api('read/start-options', fingerprint='laptop')['offline'])
+        self.assertEqual(self.request('/api/satellite/read/start-options', {})[0], 400)
 
     def test_a_conversation_is_read_on_its_device_and_an_offline_one_keeps_what_was_loaded(self):
         """ADR 0539: the page reads a paired device's agent over the live link,
