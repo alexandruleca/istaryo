@@ -44,6 +44,10 @@ const trail = {
 
 type Data = Record<string, unknown | ((body: Record<string, unknown>) => unknown)>;
 
+/** Between the line under the session's message box and the page's bottom edge. */
+const boxGap = (page: Page) => page.getByTestId('message-note').evaluate(el =>
+  document.getElementById('satellite-page')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
+
 async function open(page: Page, viewport: { width: number; height: number }, extra: Data = {}, fragment = '') {
   await page.setViewportSize(viewport);
   const writes: unknown[] = [];
@@ -144,6 +148,8 @@ test.describe('on a landscape tablet', () => {
     expect(payloads).toEqual([{ op: 'answer', fingerprint: 'ws', body: { agent: 'a1', prompt: 'perm', answer: { decision: 'allow' } } }]);
     // The state, client, project and device beside the title.
     await expect(page.locator('header')).toContainText('Claude Code · harbor · Workstation');
+    // The message box sits at the bottom of the page however short the conversation is (T-0kf3p).
+    await expect.poll(() => boxGap(page)).toBeLessThan(48);
   });
 
   test('Stop stops a Dispatched run, or a hosted session\'s turn, and a message to a hosted one goes as a prompt', async ({ page }) => {
@@ -237,6 +243,7 @@ test.describe('on a phone', () => {
     await fromList(page, 'Rate limits for uploads');
     await expect(session(page, 'Rate limits for uploads')).toBeVisible();
     await expect(bar).toBeHidden();
+    await expect.poll(() => boxGap(page)).toBeLessThan(48);
     const asks = page.getByRole('region', { name: 'It asks you' });
     await expect(asks).toBeInViewport();
     await asks.getByRole('button', { name: 'Deny', exact: true }).click();

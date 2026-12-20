@@ -160,6 +160,25 @@ test('the chat follows each question to its answer, and Jump to latest returns a
   await expect(jump).toHaveCount(0);
 });
 
+for (const [width, height] of [[412, 915], [900, 1500], [1500, 900]]) {
+  test(`a short chat keeps its message box at the bottom of the screen, as ChatGPT does, at ${width}×${height}`, async ({ page }) => {
+    // Ask opens from the phone's bar; the sidebar from 1024 px has New chat instead.
+    await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } },
+      [[event({ type: 'source', device: 'Laptop' }), event(kept), event({ type: 'token', text: 'On Friday.' })]]);
+    await page.setViewportSize({ width, height });
+    const note = page.getByText(/^Answers come from Laptop/);
+    // Between the box and the page's bottom edge (the phone's bottom bar, while it shows, is below that):
+    // only the line naming the laptop and the page's padding.
+    const gap = () => note.evaluate(el =>
+      document.getElementById('satellite-page')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
+    await expect.poll(gap, { message: `empty Ask at ${width}×${height}` }).toBeLessThan(48);
+    await page.getByLabel('Message', { exact: true }).fill('When is the launch?');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByText('On Friday.')).toBeVisible();
+    await expect.poll(gap, { message: `one turn at ${width}×${height}` }).toBeLessThan(48);
+  });
+}
+
 test('a phone lists chats by day, opens one, and Back returns to the list', async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 915 });
   const today = Math.floor(Date.now() / 1000);
