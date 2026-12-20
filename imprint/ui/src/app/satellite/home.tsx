@@ -12,7 +12,13 @@ import { agentTitle, confirmed, type Peer, type SessionTarget } from "./agents";
 import { startRefusal } from "./start";
 
 export type { Peer } from "./agents";
-export type Pair = { name: string; workspace: string; last: number | null; error: string; active: boolean };
+/** last: when data last moved; checked: when an exchange last found both sides already equal. */
+export type Pair = { name: string; workspace: string; last: number | null; checked?: number | null; error: string; active: boolean };
+
+/** When a pair was last known in sync: an exchange that moved data, or a later one that found nothing to move (T-56tvw). */
+export function inSyncAt(pair: Pair) {
+  return Math.max(pair.last ?? 0, pair.checked ?? 0) || null;
+}
 export type Running = { peer: Peer; agent: LiveAgent };
 /** An agent that waits for the person's answer, with what its client asks that can be answered here. */
 export type Waiting = Running & { prompts: AgentPrompt[] };
@@ -128,7 +134,7 @@ export function syncedAt(last: number | null | undefined) {
 function synced(pairs: Pair[]) {
   if (!pairs.length) return "";
   if (pairs.some(pair => pair.error)) return "Sync needs a look";
-  return syncedAt(Math.max(...pairs.map(pair => pair.last ?? 0)));
+  return syncedAt(Math.max(...pairs.map(pair => inSyncAt(pair) ?? 0)));
 }
 
 function DeviceCard({ name, pairs, peer, running, start }: {
