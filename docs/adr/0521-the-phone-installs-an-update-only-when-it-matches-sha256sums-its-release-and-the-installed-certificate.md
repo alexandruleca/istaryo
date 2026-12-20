@@ -3,9 +3,10 @@ title: ADR 0521 — The phone installs an update only when it matches SHA256SUMS
 description: The Android app checks the GitHub releases of its update channel every six hours, downloads the APK, refuses it unless SHA256SUMS lists its checksum, its package and version code are its release's and newer, and its signing certificates are the installed app's, and installs it through PackageInstaller after the person confirms in the app and in Android's installer.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-19
 - Scope: The Android satellite app
+- Amended by: [ADR 0536](0536-the-android-app-is-named-ranyar-and-each-release-carries-its-apk-as-istaryo-ranyar-arm64-apk.md) — the asset the phone downloads, `istaryo-ranyar-arm64.apk`, after reading its line in `SHA256SUMS`
 - Related: [ADR 0516](0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md) (the APK in each release and its version code), [ADR 0517](0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) (the release key), [ADR 0108](0108-installations-opt-in-to-dev-builds-in-settings.md) (the update channel)
 
 ## Context

@@ -180,7 +180,7 @@ Version injection uses `main.version`; override with `VERSION=vX.Y.Z`. Avoid com
 
 ## Android app
 
-Every release carries `istaryo-android-arm64.apk`, the [Android app](../android/README.md) with the release's version ([ADR 0516](adr/0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)).
+Every release carries `istaryo-ranyar-arm64.apk`, [Istaryo Ranyar](../android/README.md), the Android app, with the release's version ([ADR 0516](adr/0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md), named in [ADR 0536](adr/0536-the-android-app-is-named-ranyar-and-each-release-carries-its-apk-as-istaryo-ranyar-arm64-apk.md)).
 `build-release.yml` builds it in its `android` job, which calls the reusable workflow [`android-apk.yml`](../.github/workflows/android-apk.yml) on the self-hosted Linux runner.
 How the job signs, and why a release waits for the APK, is [ADR 0517](adr/0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md).
 
@@ -241,7 +241,7 @@ An APK signed by any other key cannot update an installed app: losing every copy
 Changing the key is a key rotation: it needs `apksigner`'s v3 lineage and a new `release-signing-cert.sha256`, and so a new decision.
 
 A publishing run without all four secrets warns, signs nothing and uploads no APK.
-`publish` requires `istaryo-android-arm64.apk`, so it then fails and nothing is released: no release goes out without the release-signed APK.
+`publish` requires `istaryo-ranyar-arm64.apk`, so it then fails and nothing is released: no release goes out without the release-signed APK.
 
 ### Firebase configuration
 
@@ -254,7 +254,7 @@ Without it, the job prints a notice and builds the APK without FCM. Phones then 
 ### Test builds
 
 Any run that does not publish is a test build.
-The signing container makes a throwaway key, the check expects that key's certificate, and the APK is uploaded as `istaryo-android-arm64-test.apk` in the artifact `android-apk-test`, which `publish` never downloads.
+The signing container makes a throwaway key, the check expects that key's certificate, and the APK is uploaded as `istaryo-ranyar-arm64-test.apk` in the artifact `android-apk-test`, which `publish` never downloads.
 A test build reads no signing secret and publishes nothing.
 Its key differs from the release's, so it cannot update a release installation or be updated by one.
 

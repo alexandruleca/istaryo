@@ -63,7 +63,7 @@ class ShareActivity : Activity() {
                 val result = JSONObject(Satellite.python(app).callAttr("share", text).toString())
                 Shared.outcome(result.optString("state"), result.optString("device"), result.optString("error"))
             } catch (_: Exception) {
-                "Could not keep this share. Open Istaryo and try again."
+                "Could not keep this share. Open Ranyar and try again."
             }
             runOnUiThread { done(message) }
         }, "share").start()
@@ -89,7 +89,7 @@ internal object Shared {
     fun outcome(state: String, device: String, error: String) = when (state) {
         "sent" -> "Saved to ${device.ifEmpty { "your laptop" }}."
         "waiting" -> "Kept on this phone. It goes to your laptop when one is online."
-        "unconfirmed" -> "${device.ifEmpty { "Your laptop" }} did not confirm it. Check Ask › Shared in Istaryo."
+        "unconfirmed" -> "${device.ifEmpty { "Your laptop" }} did not confirm it. Check Ask › Shared in Ranyar."
         else -> error.ifEmpty { "Your laptop could not store this." }
     }
 }

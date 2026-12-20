@@ -170,7 +170,8 @@ curl -fsSL https://raw.githubusercontent.com/alexandruleca/istaryo/main/install.
 irm https://raw.githubusercontent.com/alexandruleca/istaryo/main/install.ps1 | iex
 ```
 
-**Android (arm64, Android 11 or newer):** on the phone, download [`istaryo-android-arm64.apk`](https://github.com/alexandruleca/istaryo/releases/latest/download/istaryo-android-arm64.apk) from the latest release, install it and pair it with a laptop.
+**Android (arm64, Android 11 or newer):** Istaryo Ranyar is the Android app.
+On the phone, download [`istaryo-ranyar-arm64.apk`](https://github.com/alexandruleca/istaryo/releases/latest/download/istaryo-ranyar-arm64.apk) from the latest release, install it and pair it with a laptop.
 The phone keeps the Board, Notes, Artifacts and reminders and asks the laptop for search and Chat; see [docs/android.md](docs/android.md).
 
 Pin a specific version, pick the dev channel, or use prebuilt Docker images — see [docs/installation.md](docs/installation.md).

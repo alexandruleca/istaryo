@@ -161,7 +161,7 @@ class RecorderService : Service() {
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Recording a meeting")
-            .setContentText("Istaryo is using the microphone")
+            .setContentText("Ranyar is using the microphone")
             .setUsesChronometer(true)
             .setWhen(System.currentTimeMillis())
             .setOngoing(true)

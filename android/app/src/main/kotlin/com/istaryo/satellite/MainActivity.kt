@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
         }
         unlock = Button(this).apply {
             setText(R.string.unlock)
-            setOnClickListener { authenticate("Unlock Istaryo", ::open) }
+            setOnClickListener { authenticate("Unlock Ranyar", ::open) }
         }
         frame.addView(unlock, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         setContentView(frame)
@@ -93,7 +93,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        authenticate("Unlock Istaryo", ::open)
+        authenticate("Unlock Ranyar", ::open)
     }
 
     override fun onStop() {
@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     if (current == generation) {
                         unlock.isEnabled = true
-                        notice("Could not start Istaryo. Unlock to retry.")
+                        notice("Could not start Ranyar. Unlock to retry.")
                     }
                 }
             }

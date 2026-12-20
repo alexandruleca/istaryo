@@ -64,7 +64,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
   if (!state) return null;
   return <article className={panel}>
     <h2 className="font-semibold">Updates</h2>
-    <p>Istaryo {state.version}</p>
+    <p>Istaryo Ranyar {state.version}</p>
     <label className="grid gap-1">
       <span className={hint}>Update channel</span>
       <select className="h-11 rounded-lg border bg-background px-2" aria-label="Update channel" value={channel ?? "stable"}
