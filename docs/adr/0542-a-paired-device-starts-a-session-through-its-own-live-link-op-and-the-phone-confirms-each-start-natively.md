@@ -57,7 +57,8 @@ The person decided, through the Feature's coordinator on 2026-12-20, that the sa
 - A device that grants starts accepts new agents from that peer through either path, a controller's forwarded start or the peer's own; withdrawing the grant refuses the next one of both.
 - A paired laptop could send the ops from code now, though no dashboard of its own does yet; what confirms a start from a laptop's dashboard is open in Task T-ztesj.
 - A laptop of an earlier release refuses `start_options` as an unknown op, and the sheet says it needs an update.
-- The phone's native bridge carries one more op, and a start may hold the bridge's worker for up to 90 seconds.
+- The phone's native bridge carries one more op. A start waits up to 90 seconds on a thread of its own, off the app's shared executor, so pairing, closing and unlock work never queue behind it.
+- The page waits on `window.prompt` until the start answers, as it does for the other agent actions, and shows no progress meanwhile; answering the page without that wait is Task T-gaqzb.
 
 ## Invalidation conditions
 
@@ -83,5 +84,5 @@ Withdrawn, the next start is refused.
 
 **Platforms and gaps.**
 - The Python and Playwright tests ran on Linux (WSL, Ubuntu 26.04) in the Task session that built them; the relay tests of `tests/test_remote_forwarding.py` were skipped there for want of Go, and none of them changed.
-- `MainActivity.kt` was not compiled: the session had no Gradle.
+- `MainActivity.kt` compiles (`./gradlew compileArm64ReleaseKotlin` on the Feature branch with this Task merged, 2026-12-20).
 - Not verified: the start from the Lenovo tablet through the WebView and the biometric prompt against a real laptop, an idea folder made on a real laptop from the phone, and a start on a laptop that runs an earlier release (Task T-9e9cw checks the tablet).

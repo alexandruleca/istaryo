@@ -236,7 +236,7 @@ class MainActivity : ComponentActivity() {
             else -> return result.cancel()
         }
         authenticate(title, {
-            Satellite.executor.execute {
+            val act = Runnable {
                 val response = try {
                     Satellite.python(this).callAttr("confirmed_action", payload).toString()
                 } catch (_: Exception) {
@@ -244,6 +244,9 @@ class MainActivity : ComponentActivity() {
                 }
                 runOnUiThread { if (web === view) result.confirm(response) }
             }
+            // Off the shared executor: a start may wait up to 90 s for a device to begin the
+            // session, while pairing, closing and unlock work queue there.
+            if (op == "start") Thread(act, "istaryo-start").start() else Satellite.executor.execute(act)
         }, { result.cancel() })
     }
 
