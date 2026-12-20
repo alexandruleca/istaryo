@@ -122,7 +122,7 @@ class UpdateTest {
         assertEquals("https://example.test/v1.0.0/$ranyarApk", renamed.url)
         assertEquals(hash, renamed.sha256)
         // A release made before the rename carries only the old name.
-        val before = Releases.pick(release("v1.0.0-dev.2", prerelease = true, apks = listOf(oldApk)), "dev")!!
+        val before = Releases.pick("[${release("v1.0.0-dev.2", prerelease = true, apks = listOf(oldApk))}]", "dev")!!
         val fallback = Releases.download(before, "$hash  $oldApk\n")!!
         assertEquals(oldApk, fallback.asset)
         assertEquals("https://example.test/v1.0.0-dev.2/$oldApk", fallback.url)

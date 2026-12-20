@@ -72,6 +72,9 @@ Executed on 2026-12-20 in WSL (Linux) on the branch of Task T-236ps:
 - `site/scripts/android-app.test.mjs`: the website's link picks the new name in a release that carries both, the old name in a release made before the rename, and the releases page when no stable release carries either.
 - The site's `npm run build`.
 
-The JVM unit tests in `PushUpdateTest.kt` (the name order, the fallback to the old name, a `SHA256SUMS` that lists only one of the two, a release that carries only the new name) and the app's compilation could not run here, since WSL has no Android SDK: the release workflow's `android` job runs them.
+- `UpdateTest` in `PushUpdateTest.kt` (the name order, the fallback to the old name, a `SHA256SUMS` that lists only one of the two, a release that carries only the new name), compiled with the Gradle cache's Kotlin 2.2.21 compiler and run with JUnit 4.13.2 and org.json 20240303 outside Gradle: its 6 tests passed, and dropping the old name from the list or swapping the order made them fail.
+- `Updates.kt` compiled against Android 36's `android.jar` and WorkManager 2.9.1, with stand-ins for the app's other classes.
+
+The Gradle build, its lint and the app's whole unit test task run only in the release workflow's `android` job.
 GitHub's releases API, read on 2026-12-20, listed no APK asset in v1.0.0-dev.1 or the nine releases before it.
 Not run: a phone with a release-signed app updating to a release that carries both names, since no such app exists yet, and how a launcher shows the label "Ranyar".
