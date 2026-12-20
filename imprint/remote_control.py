@@ -66,6 +66,17 @@ def start(conn: sqlite3.Connection, session_id: str, *, hosted: bool = False, di
                  (switch_id, session_id, conversation, by, time.time() if by else None))
 
 
+def revive(conn: sqlite3.Connection, session_id: str) -> None:
+    """Give a terminal session that runs again after it was ended a switch,
+    off, bound to the conversation it last named, as at upgrade."""
+    conn.execute("""
+        INSERT OR IGNORE INTO agent_remote_control (id, session_id, conversation)
+        SELECT id, id, CASE WHEN board_session LIKE 'conversation:%'
+                            THEN substr(board_session, length('conversation:') + 1) ELSE '' END
+          FROM agent_sessions WHERE id = ? AND hosted_run IS NULL AND ended_at IS NULL
+    """, (session_id,))
+
+
 def identify(conn: sqlite3.Connection, session_id: str, conversation: str) -> None:
     """Bind the session's switch to the conversation it answers.
 

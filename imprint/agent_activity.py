@@ -318,6 +318,7 @@ def summarize_arguments(arguments: dict | None) -> str:
 def record_call(tool: str, started_at: float, duration_ms: float, *, ok: bool,
                 error: str | None = None, arguments: dict | None = None,
                 result_chars: int | None = None, workspace: str | None = None) -> None:
+    from . import remote_control
     if not _session_id:
         return
     try:
@@ -330,8 +331,19 @@ def record_call(tool: str, started_at: float, duration_ms: float, *, ok: bool,
         " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (_session_id, tool, started_at, round(duration_ms, 1), int(ok), error, summary, result_chars),
     )
-    _write("UPDATE agent_sessions SET last_seen = ?, workspace = COALESCE(?, workspace) WHERE id = ? AND ended_at IS NULL",
-           (time.time(), workspace, _session_id))
+    try:
+        with connection() as conn, conn:
+            # A terminal session ended because its process looked gone runs
+            # again when it calls. Its switch ended with it (ADR 0527), so it
+            # gets one back, off. A hosted session's bridge stays ended, so a
+            # late call from it cannot reach the session reopened in its place.
+            if conn.execute("UPDATE agent_sessions SET ended_at = NULL"
+                            " WHERE id = ? AND ended_at IS NOT NULL AND hosted_run IS NULL", (_session_id,)).rowcount:
+                remote_control.revive(conn, _session_id)
+            conn.execute("UPDATE agent_sessions SET last_seen = ?, workspace = COALESCE(?, workspace)"
+                         " WHERE id = ? AND ended_at IS NULL", (time.time(), workspace, _session_id))
+    except (sqlite3.Error, OSError):
+        pass
 
 
 def last_call_at() -> float | None:

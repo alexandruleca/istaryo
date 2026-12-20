@@ -242,6 +242,17 @@ class RemoteControlTests(unittest.TestCase):
                 server.remote_control('on')
             self.assertFalse(self.switches()[sid]['on'])
 
+    def test_a_terminal_session_ended_by_mistake_runs_again_with_its_switch_off(self):
+        mine = self.start()
+        remote_control.set_for_person(self.folder, 'on', mine)
+        self.assertTrue(self.switches()[mine]['on'])
+        with activity.connection() as conn, conn:
+            conn.execute('UPDATE agent_sessions SET ended_at = last_seen WHERE id = ?', (mine,))
+        self.assertNotIn(mine, self.switches())
+        activity.record_call('search', time.time(), 1, ok=True)
+        self.assertEqual([s['id'] for s in activity.connected_sessions()], [mine])
+        self.assertFalse(self.switches()[mine]['on'])
+
     def test_explicit_hosted_start_is_on_from_the_first_record_only(self):
         from imprint.api import app
         from imprint.hosted import sessions
