@@ -94,6 +94,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     **Stop** on a hosted session asks, then stops its running turn and answers the requests it waits on as cancelled; the session stays open, and it is off while no turn runs.
     The **⋯** menu has **Open Task** because the Board syncs.
     History, the floating button and the tray use this device's own agents.
+    The phone and tablet app shows the same sessions as chats, with the same actions ([Android](../android.md#what-the-phone-does)).
   - **Let `<device>` answer my agents** is off by default.
     Change it in Live beside this device's agents or under **Paired devices** on Devices and sync.
     The switch applies to the workspace named beside it.

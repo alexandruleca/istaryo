@@ -33,7 +33,8 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
     task: { id: 'T-test', project: 'harbor', status: 'backlog', priority: 'P2', title: 'Plans', description: 'Check the plans',
       acceptance: [], comments: Array.from({ length: 12 }, (_, i) => `Comment ${i}: ` + 'the plans need another look. '.repeat(6)) },
     artifacts: [], core: [], skills: [], recordings: { recordings: [], devices: [] }, reminders: { alerts: [], upcoming: [] },
-    home: { device: 'Workstation', cloud: null }, shares: [],
+    home: { device: 'Workstation', cloud: null }, shares: [], history: [],
+    conversation: { client: 'claude', entries: [], start: 0, next: 0, size: 0, more_before: false, messages: [], transcript: true },
     ...extra,
   };
   await page.route('**/api/**', async route => {
@@ -243,8 +244,9 @@ test.describe('on a portrait tablet', () => {
     await expect(menu.getByRole('region', { name: 'Running' }).getByText('Rate limits')).toBeVisible();
     await menu.getByRole('region', { name: 'Running' }).getByText('Rate limits').click();
     await expect(menu).toBeHidden();
-    await expect(page.getByRole('heading', { name: 'Needs you', level: 1 })).toBeVisible();
-    await expect(page.locator('article[data-focused]')).toContainText('Field agent');
+    // It opens the agent's session at its prompt (ADR 0539).
+    await expect(page.getByRole('heading', { name: 'Rate limits', level: 1 })).toBeVisible();
+    await expect(page.locator('[data-focused]')).toContainText('npm test');
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();

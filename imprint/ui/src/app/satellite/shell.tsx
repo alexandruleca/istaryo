@@ -34,14 +34,15 @@ export const MORE: Page[] = ["Needs you", "Board", "Search", "Recordings", "Remi
 
 /** A page that holds an open chat or session: the phone's bottom bar gives
  * it the space and a Back button returns. Ask is one chat until it lists
- * chats (T-dqckg), which then marks only an open one. */
+ * chats (T-dqckg), which then marks only an open one. Agents is immersive only
+ * while a session is open (ADR 0539), which the page decides. */
 export const IMMERSIVE: Page[] = ["Ask"];
 
 export type Counts = { agents: number; needs: number };
 export type Go = (page: Page) => void;
 
-/** A running session in the sidebar. */
-export type RunningRow = { key: string; title: string; device: string; waiting: boolean; open: () => void };
+/** A running session in the sidebar; `active` while it is open. */
+export type RunningRow = { key: string; title: string; device: string; waiting: boolean; active?: boolean; open: () => void };
 
 /** Sync's state in a few words: the top bar's chip and the device row. */
 export type SyncState = { text: string; spinning: boolean; sync: () => void };
@@ -107,8 +108,8 @@ export function Sidebar({ page, go, counts, running, history, sync, newSession, 
       <section className="mt-4" aria-label="Running">
         <h3 className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">Running</h3>
         {!running.length && <p className="px-2.5 text-xs text-muted-foreground">No sessions on your devices.</p>}
-        {running.map(row => <button key={row.key} type="button" onClick={row.open}
-          className="flex h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm hover:bg-black/[0.04] dark:hover:bg-white/5">
+        {running.map(row => <button key={row.key} type="button" onClick={row.open} aria-current={current(!!row.active)}
+          className="flex h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm hover:bg-black/[0.04] aria-[current=page]:bg-black/[0.06] aria-[current=page]:font-medium dark:hover:bg-white/5 dark:aria-[current=page]:bg-white/10">
           <span aria-hidden className={cn("size-2 shrink-0 rounded-full", row.waiting ? "bg-warning" : "bg-success")} />
           <span className="min-w-0 flex-1 truncate">{row.title}</span>
           <span className="max-w-24 shrink-0 truncate text-xs text-muted-foreground">{row.device}</span>
@@ -234,19 +235,22 @@ export function BottomBar({ page, go, counts, className }: { page: Page; go: Go;
   </nav>;
 }
 
-/** The page's own bar: Back inside an open chat on a phone, the title, and
- * the sync chip and Sync now wherever no full sidebar holds them: below its
- * width, and beside it collapsed (`wideSync`). */
-export function TopBar({ title, back, sync, go, wideSync }: {
-  title: string; back?: () => void; sync: SyncState; go: Go; wideSync?: boolean;
+/** The page's own bar: Back inside an open chat on a phone, the title, the
+ * page's `actions` (an open session's details), and the sync chip and Sync
+ * now wherever no full sidebar holds them: below its width, and beside it
+ * collapsed (`wideSync`). On a phone the actions take the chip's room, and
+ * Sync now stays. */
+export function TopBar({ title, back, sync, go, wideSync, actions }: {
+  title: string; back?: () => void; sync: SyncState; go: Go; wideSync?: boolean; actions?: ReactNode;
 }) {
   return <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border/70 px-2 md:px-4 lg:border-transparent">
     {back ? <Button variant="ghost" className="size-11 md:hidden" aria-label="Back" onClick={back}><ArrowLeft className="size-5" /></Button>
       : <span className="flex size-11 shrink-0 items-center justify-center md:hidden"><LogoMark className="size-6" /></span>}
     <h1 className="min-w-0 flex-1 truncate px-1 text-lg font-semibold tracking-tight">{title}</h1>
+    {actions && <div className="flex min-w-0 shrink items-center gap-1">{actions}</div>}
     <div className={cn("flex min-w-0 items-center gap-1", !wideSync && "lg:hidden")}>
       <button type="button" onClick={() => go("Devices")}
-        className="flex h-11 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:bg-muted">
+        className={cn("h-11 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:bg-muted", actions ? "hidden md:flex" : "flex")}>
         <TabletSmartphone className="size-4 shrink-0" aria-hidden /><span className="max-w-36 truncate">{sync.text}</span>
       </button>
       <SyncButton sync={sync} />

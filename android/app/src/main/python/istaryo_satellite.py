@@ -375,12 +375,18 @@ class Pairing:
         raise ValueError('The laptop did not confirm pairing.')
 
 
+# What the person confirms on the phone for a paired device's agent (ADR 0252):
+# its answer, a message, a Dispatched run's stop, and for a session that
+# device hosts, a prompt and the running turn's stop (ADRs 0530, 0539).
+AGENT_OPS = ('answer', 'message', 'stop', 'prompt', 'cancel')
+
+
 def confirmed_action(payload):
     """Native-only entry point after a fresh authentication for this payload."""
     from imprint import live_link
     request = json.loads(payload)
     op = request['op']
-    if op not in ('answer', 'message', 'stop'):
+    if op not in AGENT_OPS:
         raise ValueError('Unknown agent action')
     try:
         return json.dumps(live_link.call(request['fingerprint'], op, request['body']))

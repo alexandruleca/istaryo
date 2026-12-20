@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
   ApiError, getConversation, getRemoteConversation,
-  type AgentMessage, type AgentPrompt, type ConversationEntry, type LiveAgent,
+  type AgentMessage, type AgentPrompt, type ConversationEntry, type ConversationPart, type LiveAgent,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { clientName, isHosted, messageState } from "./format";
@@ -68,16 +68,31 @@ export function merged(current: ConversationEntry[], found: ConversationEntry[])
   return shown.every((e) => typeof e.n === "number") ? shown.sort((a, b) => a.n! - b.n!) : shown;
 }
 
-/** One agent's whole conversation, read from its transcript while this panel
- * is open, with the person's messages and how far each got (ADR 0244). A remote
- * agent's trail is read on its own device over the live link (ADR 0251). */
-export function ConversationPanel({ agent, now, remote, remoteControl, onChanged }: {
-  agent: LiveAgent; now: Date; remote?: RemoteDevice; remoteControl?: ReactNode; onChanged?: () => void;
-}) {
+/** Reads one page of an agent's conversation: its end (`{}`), what was written
+ * `after` a page, or the part `before` one. It throws an error with
+ * `offline: true` (or an ApiError whose body says so) while the agent's
+ * device is offline. */
+export type TrailReader = (at: { after?: number; before?: number }) => Promise<ConversationPart>;
+
+/** Whether a failed read means the agent's device is offline, so what was already loaded stays. */
+function offlineError(e: unknown): boolean {
+  if (e instanceof ApiError) return !!e.body.offline;
+  return !!e && typeof e === "object" && (e as { offline?: unknown }).offline === true;
+}
+
+/** An agent's conversation while it is shown: the entries polled every few
+ * seconds through `read`, the person's messages and how far each got, the
+ * answers its requests got from other devices, and Load earlier. `source`
+ * names where `read` reads (a device's fingerprint): a new agent or source
+ * starts over. Desktop Live's panel reads over the dashboard's API, the phone
+ * and tablet app over its local host (ADR 0539); both keep the same trail.
+ * `paused` stops reading, for a session that ended: what was loaded stays,
+ * without the failed reads' notes or Load earlier, since its device no
+ * longer serves it. */
+export function useAgentTrail(agent: LiveAgent, read: TrailReader, source = "", { paused = false }: { paused?: boolean } = {}) {
   const [entries, setEntries] = useState<ConversationEntry[]>([]);
   const [messages, setMessages] = useState<AgentMessage[]>(agent.messages ?? []);
   const [answers, setAnswers] = useState<ConversationEntry[]>([]);
-  const [stopping, setStopping] = useState(false);
   const [messagesLeftOut, setMessagesLeftOut] = useState(0);
   const [loaded, setLoaded] = useState(false);
   const [transcript, setTranscript] = useState(true);
@@ -87,32 +102,26 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const next = useRef<number | null>(null);
   const conversation = useRef<string | undefined>(undefined);
-  const fingerprint = remote?.fingerprint;
-  const refusal = remote && (offline ? `${remote.name} is offline` : remote.refusal);
-  // A message goes to a session's Imprint server, which here serves other open conversations as well.
-  const notAddressed = agent.served_by
-    ? `${clientName(agent.client)} has one connection to Istaryo for every conversation in this folder, and more than one is open, so a message could reach another one.`
-    : undefined;
-  const name = agent.name || clientName(agent.client);
-  // Another device's Dispatched run, or its hosted session's running turn (ADR 0530).
-  const stop = remote ? stops(agent, true) : null;
-  const stopOff = refusal ?? (stop === "turn" ? noTurn(agent) : undefined);
+  // The page passes a new function each render; the poll reads the latest.
+  const reader = useRef(read);
+  useEffect(() => { reader.current = read; });
 
   useEffect(() => {
+    if (paused) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    next.current = null;
+    conversation.current = undefined;
     const add = (found: ConversationEntry[]) => setEntries((current) => merged(current, found));
-    const read = (at: { after?: number }) => fingerprint
-      ? getRemoteConversation(fingerprint, agent.id, at) : getConversation(agent.id, at);
     async function poll() {
       try {
-        let part = await read(next.current === null ? {} : { after: next.current });
+        let part = await reader.current(next.current === null ? {} : { after: next.current });
         if (!alive) return;
         if (next.current !== null && part.conversation !== conversation.current) {
           // The session went on with another conversation (Grok's /new): the panel starts over with it.
           next.current = null;
           setEntries([]);
-          part = await read({});
+          part = await reader.current({});
           if (!alive) return;
         }
         conversation.current = part.conversation;
@@ -128,7 +137,7 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
         setError(null);
       } catch (e) {
         if (!alive) return;
-        if (e instanceof ApiError && e.body.offline) {
+        if (offlineError(e)) {
           setOffline(true);
           setError(null);
         } else {
@@ -139,14 +148,12 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
     }
     void poll();
     return () => { alive = false; if (timer) clearTimeout(timer); };
-  }, [agent.id, fingerprint]);
+  }, [agent.id, source, paused]);
 
   async function loadEarlier() {
     setLoadingEarlier(true);
     try {
-      const part = remote
-        ? await getRemoteConversation(remote.fingerprint, agent.id, { before: earlier.start })
-        : await getConversation(agent.id, { before: earlier.start });
+      const part = await reader.current({ before: earlier.start });
       if (part.conversation !== conversation.current) return; // the next poll starts over
       setEntries((current) => {
         const known = new Set(current.map((e) => e.id));
@@ -155,7 +162,7 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
       setEarlier({ start: part.start, more: part.more_before });
       setOffline(false);
     } catch (e) {
-      if (e instanceof ApiError && e.body.offline) {
+      if (offlineError(e)) {
         setOffline(true);
       } else {
         toast.error("Could not load earlier", { description: e instanceof Error ? e.message : String(e) });
@@ -164,6 +171,67 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
       setLoadingEarlier(false);
     }
   }
+
+  return {
+    /** The trail in time order, as agentTurns takes it. */
+    rows: rows(entries, messages, answers),
+    loaded: loaded || paused, transcript, error: paused ? null : error, offline: !paused && offline, messagesLeftOut,
+    more: !paused && earlier.more, loadingEarlier, loadEarlier,
+    /** Show a message just sent until the next poll brings it with its state. */
+    sent: (message: AgentMessage) => setMessages((m) => [...m, message]),
+  };
+}
+export type AgentTrail = ReturnType<typeof useAgentTrail>;
+
+/** What heads a trail: its device being offline, a failed read, loading, a
+ * transcript not found yet, Load earlier and the messages a frame left out. */
+export function TrailNotes({ trail, remote }: { trail: AgentTrail; remote?: { name: string } }) {
+  const { offline, error, loaded, transcript, more, loadingEarlier, loadEarlier, messagesLeftOut } = trail;
+  return (
+    <>
+      {offline && remote && (
+        <Alert><AlertDescription>{remote.name} is offline. What was already loaded stays.</AlertDescription></Alert>
+      )}
+      {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+      {!loaded && !error && !offline && <div className="flex justify-center py-8"><Spinner /></div>}
+      {loaded && !transcript && (
+        <p className="text-sm text-muted-foreground">Its transcript is not found yet, so only your messages show.</p>
+      )}
+      {more && (
+        <Button variant="ghost" size="sm" className="self-center text-muted-foreground pointer-coarse:h-11" disabled={loadingEarlier}
+          onClick={() => void loadEarlier()}>
+          Load earlier
+        </Button>
+      )}
+      {remote && messagesLeftOut > 0 && (
+        <p className="self-center text-center text-xs text-muted-foreground">
+          {messagesLeftOut === 1 ? "Your oldest message to it is" : `Your ${messagesLeftOut} oldest messages to it are`} not
+          shown: too much to send over the live link. {remote.name} shows them all.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** One agent's whole conversation, read from its transcript while this panel
+ * is open, with the person's messages and how far each got (ADR 0244). A remote
+ * agent's trail is read on its own device over the live link (ADR 0251). */
+export function ConversationPanel({ agent, now, remote, remoteControl, onChanged }: {
+  agent: LiveAgent; now: Date; remote?: RemoteDevice; remoteControl?: ReactNode; onChanged?: () => void;
+}) {
+  const [stopping, setStopping] = useState(false);
+  const fingerprint = remote?.fingerprint;
+  const trail = useAgentTrail(agent, (at) => fingerprint
+    ? getRemoteConversation(fingerprint, agent.id, at) : getConversation(agent.id, at), fingerprint);
+  const refusal = remote && (trail.offline ? `${remote.name} is offline` : remote.refusal);
+  // A message goes to a session's Imprint server, which here serves other open conversations as well.
+  const notAddressed = agent.served_by
+    ? `${clientName(agent.client)} has one connection to Istaryo for every conversation in this folder, and more than one is open, so a message could reach another one.`
+    : undefined;
+  const name = agent.name || clientName(agent.client);
+  // Another device's Dispatched run, or its hosted session's running turn (ADR 0530).
+  const stop = remote ? stops(agent, true) : null;
+  const stopOff = refusal ?? (stop === "turn" ? noTurn(agent) : undefined);
 
   return (
     <>
@@ -182,31 +250,10 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
         )}
       </SheetHeader>
       <ConversationView
-        turns={agentTurns(rows(entries, messages, answers), { client: clientName(agent.client), message: (m) => <MessageMeta message={m} /> })}
+        turns={agentTurns(trail.rows, { client: clientName(agent.client), message: (m) => <MessageMeta message={m} /> })}
         now={now}
         label={`Conversation with ${name}`}
-        before={<>
-          {offline && remote && (
-            <Alert><AlertDescription>{remote.name} is offline. What was already loaded stays.</AlertDescription></Alert>
-          )}
-          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-          {!loaded && !error && !offline && <div className="flex justify-center py-8"><Spinner /></div>}
-          {loaded && !transcript && (
-            <p className="text-sm text-muted-foreground">Its transcript is not found yet, so only your messages show.</p>
-          )}
-          {earlier.more && (
-            <Button variant="ghost" size="sm" className="self-center text-muted-foreground pointer-coarse:h-11" disabled={loadingEarlier}
-              onClick={() => void loadEarlier()}>
-              Load earlier
-            </Button>
-          )}
-          {remote && messagesLeftOut > 0 && (
-            <p className="self-center text-center text-xs text-muted-foreground">
-              {messagesLeftOut === 1 ? "Your oldest message to it is" : `Your ${messagesLeftOut} oldest messages to it are`} not
-              shown: too much to send over the live link. {remote.name} shows them all.
-            </p>
-          )}
-        </>}
+        before={<TrailNotes trail={trail} remote={remote} />}
         prompt={agent.prompts && agent.prompts.length > 0 && (
           <AsksCard prompts={agent.prompts}>
             {refusal && !agent.prompts.some((p) => p.hosted)
@@ -218,7 +265,7 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
         composer={<MessageComposer agent={agent} name={name} fingerprint={fingerprint} refusal={refusal ?? notAddressed}
           onSent={(message) => {
             // A prompt shows as its turn's first entry once it goes, read from the session's record.
-            if (message) setMessages((m) => [...m, message]);
+            if (message) trail.sent(message);
             onChanged?.();
           }} />}
       />
@@ -251,12 +298,12 @@ export function AsksCard({ prompts, children, className }: { prompts: AgentPromp
   );
 }
 
-/** How far a message from the dashboard got, under its bubble. */
-function MessageMeta({ message }: { message: AgentMessage }) {
+/** How far a message from the dashboard got, under its bubble (ADR 0245). `from` says where it was sent. */
+export function MessageMeta({ message, from = "From the dashboard" }: { message: AgentMessage; from?: string }) {
   const warn = message.state === "held" || message.state === "refused" || message.state === "failed";
   return (
     <>
-      From the dashboard ·{" "}
+      {from} ·{" "}
       <span className={cn(warn && "text-amber-700 dark:text-amber-300")} data-testid="message-state">
         {messageState(message)}{message.seen_at ? " · seen" : ""}{message.task ? ` · also on ${message.task}` : ""}
       </span>
