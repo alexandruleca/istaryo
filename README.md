@@ -170,9 +170,9 @@ curl -fsSL https://raw.githubusercontent.com/alexandruleca/istaryo/main/install.
 irm https://raw.githubusercontent.com/alexandruleca/istaryo/main/install.ps1 | iex
 ```
 
-**Android (arm64, Android 11 or newer):** Istaryo Ranyar is the Android app.
-On the phone, download [`istaryo-ranyar-arm64.apk`](https://github.com/alexandruleca/istaryo/releases/latest/download/istaryo-ranyar-arm64.apk) from the latest release, install it and pair it with a laptop.
-The phone keeps the Board, Notes, Artifacts and reminders and asks the laptop for search and Chat; see [docs/android.md](docs/android.md).
+**Android (arm64, Android 11 or newer):** Istaryo Ranyar is the Android app, for phones and tablets.
+On the phone or tablet, download [`istaryo-ranyar-arm64.apk`](https://github.com/alexandruleca/istaryo/releases/latest/download/istaryo-ranyar-arm64.apk) from the latest release, install it and pair it with a laptop.
+It keeps the Board, Notes, Artifacts and reminders, asks the laptop for search and Chat, and opens your agents' sessions on your other devices as chats; see [docs/android.md](docs/android.md).
 
 Pin a specific version, pick the dev channel, or use prebuilt Docker images — see [docs/installation.md](docs/installation.md).
 
@@ -315,7 +315,7 @@ istaryo version            # print version
 | Topic | File |
 |---|---|
 | Install, versioning, channels, Docker | [docs/installation.md](docs/installation.md) |
-| The Android app: install, pairing, push, updates | [docs/android.md](docs/android.md) |
+| The Android app: install, pairing, layout, push, updates | [docs/android.md](docs/android.md) |
 | Components, data flow, Qdrant daemon, lifecycle | [docs/architecture.md](docs/architecture.md) |
 | Embedding pipeline + GPU acceleration | [docs/embeddings.md](docs/embeddings.md) |
 | Chunking strategy + tunables | [docs/chunking.md](docs/chunking.md) |
