@@ -79,7 +79,7 @@ export function Board({ task }: { task?: string }) {
 }
 
 type Peer = LiveDevice & { report?: { agents: LiveAgent[] } };
-async function confirmed(device: Peer, agent: LiveAgent, op: string, body: object) {
+export async function confirmed(device: Peer, agent: LiveAgent, op: string, body: object) {
   const payload = JSON.stringify({ op, fingerprint: device.fingerprint, body: { ...body, agent: agent.id } });
   // Only the Android host can perform this call. No HTTP action or reusable approval.
   const reply = window.prompt("agent", payload);
@@ -111,13 +111,15 @@ function Agent({ peer, agent, refresh, focused }: { peer: Peer; agent: LiveAgent
   </article>;
 }
 
-/** `prompt`: the one a notification named, shown first when its laptop reports it. */
-export function Live({ waiting = false, prompt }: { waiting?: boolean; prompt?: string }) {
+/** `prompt`: the one a notification named, shown first when its laptop reports it.
+ * `changed`: called after an answer or a stop here, so the shell's counts follow. */
+export function Live({ waiting = false, prompt, changed }: { waiting?: boolean; prompt?: string; changed?: () => void }) {
   const { data, notice, reload } = useLocal<Peer[]>("live", {}, 2500);
+  const refresh = () => { reload(); changed?.(); };
   const asks = (agent: LiveAgent) => !!prompt && !!agent.prompts?.some(p => p.id === prompt && !p.answered);
   const agents = data?.flatMap(peer => peer.online ? (peer.report?.agents || []).filter(agent =>
     !waiting || agent.prompts?.some(p => !p.answered)).map(agent =>
-    <Agent key={peer.fingerprint + agent.id} agent={agent} peer={peer} refresh={reload} focused={asks(agent)} />) : []);
+    <Agent key={peer.fingerprint + agent.id} agent={agent} peer={peer} refresh={refresh} focused={asks(agent)} />) : []);
   const found = data?.some(peer => peer.online && (peer.report?.agents || []).some(asks));
   return <>
     {prompt && !found && <p role="status" className={hint}>
@@ -129,19 +131,21 @@ export function Live({ waiting = false, prompt }: { waiting?: boolean; prompt?: 
   </>;
 }
 
-export function Needs({ prompt }: { prompt?: string }) {
+/** `changed`: called after an answer, a stop or a dismissal here, so the shell's counts follow. */
+export function Needs({ prompt, changed }: { prompt?: string; changed?: () => void }) {
   const [open, setOpen] = useState("");
   const { data, notice, reload } = useLocal<NeedsYouRow[]>("needs", {}, "sync");
-  if (open) return <Detail id={open} close={() => { setOpen(""); reload(); }} />;
+  const refresh = () => { reload(); changed?.(); };
+  if (open) return <Detail id={open} close={() => { setOpen(""); refresh(); }} />;
   return <>
-    <Live waiting prompt={prompt} />
+    <Live waiting prompt={prompt} changed={changed} />
     {notice}
     {data?.length === 0 && <p>No Board requests waiting.</p>}
     {data?.map(row => <article key={row.id} className={panel}>
       <h2 className="font-semibold">{row.title}</h2>
       <p>{row.reason}</p>
       {row.task && <Button className="min-h-10" variant="outline" onClick={() => setOpen(row.task!)}>Open {row.task}</Button>}
-      <Save label="Dismiss" submit={() => change("dismiss", { id: row.id })} done={reload} />
+      <Save label="Dismiss" submit={() => change("dismiss", { id: row.id })} done={refresh} />
     </article>)}
   </>;
 }

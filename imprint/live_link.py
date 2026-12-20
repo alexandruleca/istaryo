@@ -751,14 +751,24 @@ class Link:
         return {'fingerprint': self.plan.fingerprint, 'name': self.name, 'online': self.online,
                 'since': self.since, 'seen_at': self.seen_at, 'report': self.report, 'report_at': self.report_at,
                 'watched': self.watched, 'version': self.version, 'error': self.error,
-                'answer_workspaces': sorted(self.answer_workspaces)}
+                'answer_workspaces': sorted(self.answer_workspaces),
+                'start_workspaces': sorted(self.start_workspaces)}
 
     @property
     def answer_workspaces(self) -> frozenset:
+        return self._granted('answers')
+
+    @property
+    def start_workspaces(self) -> frozenset:
+        """The other device's workspaces where it lets this one start sessions
+        (ADR 0531), named as this device receives them; none while down."""
+        return self._granted('starts')
+
+    def _granted(self, grant: str) -> frozenset:
         theirs = self.theirs
         if not self.online or not theirs:
             return frozenset()
-        allowed = theirs['answers'] & theirs['sends']
+        allowed = theirs.get(grant, frozenset()) & theirs['sends']
         return frozenset(workspace for pair, workspace in self.scope.receives if pair in allowed)
 
     @property

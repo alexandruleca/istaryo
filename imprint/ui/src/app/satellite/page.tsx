@@ -1,19 +1,23 @@
 "use client";
 
-import { useState } from "react";
-import { Ellipsis, Inbox, Layers, ListTodo, MessageCircle, NotebookPen, Radio, RefreshCw, ScanQrCode, Smartphone } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ScanQrCode } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toaster } from "@/components/ui/sonner";
+import { cn } from "@/lib/utils";
 import { Board, Live, Needs } from "./work";
-import { Ask } from "./ask";
+import { Ask, Find } from "./ask";
 import { Artifacts, Core, Notes, Skills } from "./library";
 import { Recordings, Reminders } from "./meetings";
-import { change, hint, LastExchange, panel, Row, Save, useLocal } from "./local";
+import { change, hint, LastExchange, panel, Save, useLocal } from "./local";
 import { Notifications, Updates, useOpened } from "./device";
+import { agentTitle, Home, syncedAt, useActivity, type Open, type Pair, type StartSession } from "./home";
+import {
+  APP_NAME, BottomBar, Drawer, IMMERSIVE, MoreList, Rail, Sidebar, TopBar, useKeyboard, useTyping, useWidth, type Page, type SyncState,
+} from "./shell";
 
-type Pair = { name: string; workspace: string; last: number | null; error: string; active: boolean };
 type Pairing = { stage?: string; session?: string; name?: string; fingerprint?: string; error?: string };
 type Status = { pairs: Pair[]; pairing: Pairing; push?: string | null; channel?: string };
 
@@ -54,66 +58,124 @@ function PairProgress({ pairing, refresh }: { pairing: Pairing; refresh: () => v
   </section>;
 }
 
-const tabs = [
-  ["Board", ListTodo], ["Ask", MessageCircle], ["Needs you", Inbox], ["Live", Radio], ["Notes", NotebookPen], ["More", Ellipsis],
-] as const;
-const library = ["Recordings", "Reminders", "Artifacts", "Core memories", "Skills and personas", "Devices"] as const;
-type Page = typeof tabs[number][0] | typeof library[number];
+function syncText(pairs: Pair[]) {
+  if (!pairs.length) return "Pair a device";
+  if (pairs.some(p => p.active)) return "Syncing…";
+  if (pairs.some(p => p.error)) return "Check sync";
+  return syncedAt(Math.max(...pairs.map(p => p.last ?? 0)));
+}
+
+// Every interactive element in a page is at least 44 px tall and wide, whatever
+// the page's own classes say (checkboxes take their label's size).
+const TARGETS = "[&_button]:min-h-11 [&_button]:min-w-11 [&_select]:min-h-11 [&_summary]:min-h-11 [&_summary]:content-center "
+  + "[&_input:not([type=checkbox]):not([type=radio])]:min-h-11";
+
+/** A started session's sheet is T-z9w5j's: until then New session says it is coming. */
+const startSession: StartSession | undefined = undefined;
+
+type Focus = "composer" | "devices";
+
+// What a card or a running session opens, as a notification would (useOpened).
+const opening = (target: Parameters<Open>[0]) => ({ ...target, at: Date.now() });
 
 export default function Satellite() {
+  const status = useLocal<Status>("status", {}, 2000);
+  // A finished exchange refreshes the lists that wait for one, the shell's Needs-you count among them.
+  return <LastExchange.Provider value={(status.data?.pairs || []).map(pair => pair.last).join(",")}>
+    <App {...status} />
+  </LastExchange.Provider>;
+}
+
+function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const [selected, setSelected] = useState<Page>();
   // A notification opens its page until another page is chosen.
   const [opened, setOpened] = useOpened();
-  const select = (name: Page) => { setOpened(undefined); setSelected(name); };
-  const { data, notice, reload } = useLocal<Status>("status", {}, 2000);
+  const [menu, setMenu] = useState(false);
+  const [back, setBack] = useState<Page>("Home");
+  // Where to put the focus once the chosen page shows: Ask's message box, Home's devices.
+  const focus = useRef<Focus>(undefined);
+  const [moves, setMoves] = useState(0);
+  const activity = useActivity();
+  const { counts } = activity;
   const pairs = data?.pairs || [];
-  const page = opened ? (opened.kind === "agent" ? "Needs you" : "Board") : selected || (pairs.length ? "Board" : "Devices");
-  const spinning = pairs.some(p => p.active);
-  const status = !pairs.length ? "Pair a device" : spinning ? "Syncing" :
-    pairs.some(p => p.error) ? "Check sync" : pairs[0].name;
-  return <div className="mx-auto flex h-full max-w-xl flex-col bg-background wrap-anywhere">
-    <header className="flex items-center justify-between gap-3 border-b bg-card px-4 py-2">
-      <div className="flex items-center gap-2 font-semibold tracking-tight"><Layers className="size-5" />Istaryo</div>
-      <button className="ml-auto flex min-w-0 items-center gap-1 text-xs" onClick={() => select("Devices")}>
-        <Smartphone className="size-4 shrink-0" /><span className="truncate">{status}</span>
-      </button>
-      <Button variant="ghost" aria-label="Sync now" className="size-11" onClick={async () => {
-        try { await change("sync"); reload(); toast.success("Sync requested"); }
-        catch (e) { toast.error(String(e)); }
-      }}><RefreshCw className={spinning ? "animate-spin" : ""} /></Button>
-    </header>
-    <div key={page} className="min-h-0 flex-1 overflow-y-auto">
-      <div className="grid min-w-0 grid-cols-1 gap-3 p-4 pb-8">
-        <h1 className="mb-1 text-2xl font-semibold tracking-tight">{page}</h1>
-        {notice}
-        {data && <PairProgress pairing={data.pairing} refresh={reload} />}
-        {page === "Devices" && data && <>
-          <Connect pairs={pairs} refresh={reload} />
-          <Notifications host={data.push} />
-          <Updates channel={data.channel} refresh={reload} />
-        </>}
-        <LastExchange.Provider value={pairs.map(pair => pair.last).join(",")}>
+  const page: Page = opened ? (opened.kind === "agent" ? "Needs you" : "Board")
+    : selected || (data && !pairs.length ? "Devices" : "Home");
+  const immersive = IMMERSIVE.includes(page);
+  const go = (name: Page, then?: Focus) => {
+    if (IMMERSIVE.includes(name) && !immersive) setBack(page);
+    setOpened(undefined);
+    setSelected(name);
+    setMenu(false);
+    focus.current = then;
+    setMoves(n => n + 1);
+  };
+  const open: Open = target => { setMenu(false); setOpened(opening(target)); };
+  const closeMenu = useCallback(() => setMenu(false), []);
+  const sync: SyncState = {
+    text: syncText(pairs), spinning: pairs.some(p => p.active),
+    sync: async () => {
+      try { await change("sync"); reload(); toast.success("Sync requested"); }
+      catch (e) { toast.error(String(e)); }
+    },
+  };
+  const main = useRef<HTMLDivElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const typing = useTyping(main);
+  const keyboard = useKeyboard();
+  const tablet = useWidth(768), wide = useWidth(1024);
+  useEffect(() => {
+    const then = focus.current;
+    focus.current = undefined;
+    if (then === "composer") document.querySelector<HTMLTextAreaElement>("#satellite-page textarea")?.focus();
+    if (then === "devices") document.getElementById("satellite-devices")?.scrollIntoView({ block: "start" });
+  }, [moves]);
+
+  // Sessions that wait for an answer first; a tap opens the prompt, or Agents.
+  const running = activity.running.map(({ peer, agent }) => {
+    const prompt = agent.prompts?.find(p => !p.answered);
+    return { key: peer.fingerprint + agent.id, title: agentTitle(agent), device: peer.name, waiting: !!prompt,
+      open: () => prompt ? open({ kind: "agent", id: prompt.id }) : go("Agents") };
+  }).sort((a, b) => Number(b.waiting) - Number(a.waiting));
+  const sidebar = (className: string, onClose?: () => void) => <Sidebar page={page} go={go} counts={counts}
+    running={running} sync={sync} newSession={() => go("Home", "devices")} onClose={onClose} className={className} />;
+
+  return <div style={keyboard.style} className="flex h-full min-w-0 bg-background wrap-anywhere">
+    {wide !== false && sidebar("hidden lg:flex")}
+    {tablet !== false && wide !== true && <Rail page={page} go={go} counts={counts} openMenu={() => setMenu(true)}
+      menuRef={menuButton} inert={menu} className="hidden md:flex lg:hidden" />}
+    {/* While the menu is open only it takes the focus and the taps. */}
+    <div ref={main} inert={menu} className="flex min-w-0 flex-1 flex-col">
+      <TopBar title={page === "Home" ? APP_NAME : page} back={immersive ? () => go(back) : undefined} sync={sync} go={go} />
+      <div id="satellite-page" key={page} className="min-h-0 flex-1 overflow-y-auto">
+        <div className={cn("mx-auto grid w-full min-w-0 grid-cols-1 gap-3 p-4 pb-8 md:px-6", page === "Home" ? "max-w-5xl" : "max-w-3xl", TARGETS)}>
+          {notice}
+          {data && <PairProgress pairing={data.pairing} refresh={reload} />}
+          {page === "Home" && <Home pairs={pairs} activity={activity} open={open} ask={() => go("Ask", "composer")}
+            pair={() => go("Devices")} start={startSession} />}
+          {page === "Devices" && data && <>
+            <Connect pairs={pairs} refresh={reload} />
+            <Notifications host={data.push} />
+            <Updates channel={data.channel} refresh={reload} />
+          </>}
           {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} />}
-          {page === "Needs you" && <Needs key={opened?.at} prompt={opened?.kind === "agent" ? opened.id : undefined} />}
-          {page === "Live" && <Live />}
+          {/* An answer, a stop or a dismissal there brings the shell's counts up to date at once. */}
+          {page === "Needs you" && <Needs key={opened?.at} prompt={opened?.kind === "agent" ? opened.id : undefined} changed={activity.reload} />}
+          {page === "Agents" && <Live changed={activity.reload} />}
           {page === "Ask" && <Ask />}
+          {page === "Search" && <Find />}
           {page === "Notes" && <Notes />}
-          {page === "More" && library.map(name => <Row key={name} title={name} open={() => select(name)} />)}
+          {page === "More" && <MoreList go={go} counts={counts} />}
           {page === "Recordings" && <Recordings />}
           {page === "Reminders" && <Reminders />}
           {page === "Artifacts" && <Artifacts />}
           {page === "Core memories" && <Core />}
           {page === "Skills and personas" && <Skills />}
-        </LastExchange.Provider>
+        </div>
       </div>
+      {/* Inside an open chat, and while typing with the keyboard open, a phone gives the bar's room to the page. */}
+      {tablet !== true && !immersive && !(typing && keyboard.open) && <BottomBar page={page} go={go} counts={counts} className="md:hidden" />}
     </div>
-    <nav aria-label="Satellite" className="grid grid-cols-6 border-t bg-card py-1">
-      {tabs.map(([name, Icon]) => <button key={name} onClick={() => select(name)}
-        aria-current={page === name || (name === "More" && library.some(p => p === page)) ? "page" : undefined}
-        className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[11px] font-medium text-muted-foreground aria-current:bg-muted aria-current:text-foreground">
-        <Icon className="size-5" />{name}
-      </button>)}
-    </nav>
+    {menu && wide !== true && <Drawer close={closeMenu} opener={menuButton}>{sidebar("flex w-[300px] shadow-2xl", closeMenu)}</Drawer>}
     <Toaster />
   </div>;
 }

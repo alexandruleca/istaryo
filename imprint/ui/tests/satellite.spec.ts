@@ -28,15 +28,23 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
     await route.fulfill({ json: data[path.split('/').pop()!] ?? {} });
   });
   await page.goto('/satellite/#dashboard=unlock' + opened);
-  await expect(page.getByRole('heading', { name: opened.startsWith('&open=agent:') ? 'Needs you' : 'Board' })).toBeVisible();
+  const heading = opened.startsWith('&open=agent:') ? 'Needs you' : opened.startsWith('&open=task:') ? 'Board' : 'Ranyar';
+  await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
   expect(page.url()).not.toContain('unlock');
   return { calls, writes };
+}
+
+/** The phone's bottom bar has Home, Ask, Agents, Notes and More; More lists the rest. */
+async function more(page: Page, name: string) {
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('navigation', { name: 'More pages' }).getByRole('button', { name: new RegExp('^' + name) }).click();
 }
 
 test('the phone shows portable pages and writes Tasks and Notes to the local backend', async ({ page }) => {
   const { calls, writes } = await phone(page);
   await expect(page.getByRole('navigation')).toHaveCount(1);
   await expect(page.getByRole('link')).toHaveCount(0);
+  await more(page, 'Board');
   await page.getByText('New Task').click();
   await page.getByLabel('Task title').fill('Plans');
   await page.getByLabel('Project').fill('field');
@@ -49,10 +57,10 @@ test('the phone shows portable pages and writes Tasks and Notes to the local bac
   await expect(page.getByText('New Note')).toBeVisible();
   expect(writes).toEqual([['create', { title: 'Plans', project: 'field', description: '' }],
     ['save-note', { title: '', body: 'Local draft' }]]);
-  await page.getByText('More', { exact: true }).click();
-  await expect(page.getByText('Skills and personas')).toBeVisible();
-  await expect(page.getByText('Core memories')).toBeVisible();
-  await page.getByText('Artifacts').click();
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Skills and personas' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Core memories' })).toBeVisible();
+  await page.getByRole('button', { name: 'Artifacts' }).click();
   await page.getByText('Brief').click();
   await expect(page.frameLocator('iframe').getByText('Local preview')).toBeVisible();
   await expect(page.locator('iframe')).toHaveAttribute('sandbox', '');
@@ -70,7 +78,7 @@ test('a canceled answer requires another native confirmation, as do messages and
     if (approvals.length === 1) await dialog.dismiss();
     else await dialog.accept('{"state":"delivered"}');
   });
-  await page.getByText('Needs you').click();
+  await more(page, 'Needs you');
   const allow = page.getByRole('button', { name: 'Allow', exact: true });
   await allow.click();
   await expect(page.getByText('Confirmation canceled.')).toBeVisible();
@@ -87,7 +95,7 @@ test('a canceled answer requires another native confirmation, as do messages and
 
 test('the laptop can withhold the grant while continuing to show its agents', async ({ page }) => {
   await phone(page, false);
-  await page.getByRole('button', { name: 'Live', exact: true }).click();
+  await page.getByRole('button', { name: 'Agents', exact: true }).click();
   await expect(page.getByText('Field agent')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Allow', exact: true })).toBeDisabled();
   await expect(page.getByText('Send message')).toHaveCount(0);
@@ -102,9 +110,9 @@ test('a notification opens the prompt it names, or its Task, after unlock and wh
   await page.evaluate(() => { window.location.hash = 'open=task:T-test'; });
   await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
   await expect(page.getByText('Check the plans')).toBeVisible();
-  await page.getByRole('button', { name: 'Needs you' }).click();
+  await more(page, 'Needs you');
   await expect(page.locator('article[data-focused]')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Board' }).click();
+  await more(page, 'Board');
   await expect(page.getByText('New Task')).toBeVisible();
 });
 
@@ -117,8 +125,7 @@ test('Devices names the push service and offers updates only through the Android
     const ready = asked.includes('check') ? '0.82.0' : null;
     await dialog.accept(JSON.stringify({ version: '0.81.0', status: ready ? 'Istaryo Ranyar 0.82.0 is ready to install' : 'Up to date', checked: 0, ready }));
   });
-  await page.getByText('More', { exact: true }).click();
-  await page.getByText('Devices').click();
+  await more(page, 'Devices');
   await expect(page.getByText('Through ntfy.example.org, end-to-end encrypted.')).toBeVisible();
   await expect(page.getByText('istaryo config set sync.push_hosts push.quentistaryo.com,ntfy.example.org')).toBeVisible();
   await expect(page.getByText('Istaryo Ranyar 0.81.0')).toBeVisible();
@@ -136,8 +143,7 @@ test('Devices names the push service and offers updates only through the Android
 test('without the Android host the Devices page leaves updates out', async ({ page }) => {
   await phone(page);
   page.on('dialog', dialog => dialog.dismiss());
-  await page.getByText('More', { exact: true }).click();
-  await page.getByText('Devices').click();
+  await more(page, 'Devices');
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Updates' })).toHaveCount(0);
 });
@@ -155,8 +161,7 @@ test('a meeting is recorded natively and its transcript shows who spoke', async 
   });
   const asked: [string, string][] = [];
   page.on('dialog', dialog => { asked.push([dialog.message(), dialog.defaultValue()]); void dialog.accept(''); });
-  await page.getByText('More', { exact: true }).click();
-  await page.getByText('Recordings').click();
+  await more(page, 'Recordings');
   await expect(page.getByText('calls held in other apps')).toBeVisible();
   await expect(page.getByText('Old laptop does not sync recordings')).toBeVisible();
   await page.getByLabel('Meeting title').fill('Planning');
@@ -180,12 +185,10 @@ test('a recording in progress stops natively and reminders are marked done local
   });
   const asked: string[] = [];
   page.on('dialog', dialog => { asked.push(dialog.message()); void dialog.accept(''); });
-  await page.getByText('More', { exact: true }).click();
-  await page.getByText('Recordings').click();
+  await more(page, 'Recordings');
   await page.getByRole('button', { name: 'Stop recording' }).click();
   expect(asked).toEqual(['stop-recording']);
-  await page.getByText('More', { exact: true }).click();
-  await page.getByText('Reminders').click();
+  await more(page, 'Reminders');
   await expect(page.getByText('Tea')).toBeVisible();
   await page.getByRole('button', { name: 'Snooze 10 min' }).click();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -201,8 +204,7 @@ test('reminders name the device that runs a synced job or question', async ({ pa
         owned: false, owner_name: 'northrend' }],
     },
   });
-  await page.getByText('More', { exact: true }).click();
-  await page.getByText('Reminders').click();
+  await more(page, 'Reminders');
   await expect(page.getByText('Answered in chat on northrend.')).toBeVisible();
   await expect(page.getByText('runs on northrend')).toBeVisible();
 });

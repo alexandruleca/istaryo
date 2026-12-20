@@ -1,0 +1,307 @@
+import { expect, test, type Page } from '@playwright/test';
+
+// The phone and tablet app's shell (T-adgbt): B's sidebar on a landscape
+// tablet, A's rail in portrait, C's bottom bar on a phone, and Home.
+const SIZES = {
+  landscape: { width: 1500, height: 900 },
+  portrait: { width: 900, height: 1500 },
+  phone: { width: 412, height: 915 },
+} as const;
+type Size = keyof typeof SIZES;
+
+const now = Math.floor(Date.now() / 1000);
+const prompt = { id: 'perm', kind: 'permission', tool: 'Bash', preview: 'npm test', questions: [], suggestions: [],
+  created_at: now, expires_at: null };
+const agent = (id: string, title: string, state: string, prompts: unknown[] = []) =>
+  ({ id, client: 'claude-code', name: 'Field agent', project: 'harbor', workspace: 'team', state, title, task: null, prompts });
+
+async function open(page: Page, extra: Record<string, unknown> = {}) {
+  const writes: unknown[] = [];
+  const data: Record<string, unknown> = {
+    status: { pairs: [{ name: 'Workstation', workspace: 'team', last: now - 120, error: '', active: false },
+      { name: 'MacBook', workspace: 'team', last: now - 60, error: '', active: false },
+      { name: 'Old box', workspace: 'team', last: null, error: '', active: false }], pairing: {}, push: null },
+    live: [
+      { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: ['team'],
+        report: { agents: [agent('a1', 'Rate limits', 'needs_answer', [prompt]), agent('a2', 'Schema move', 'working')] } },
+      { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [], report: { agents: [] } },
+    ],
+    needs: [{ kind: 'question', id: 'q1', task: 'T-test', project: 'harbor', title: 'Which backoff?', reason: 'Ada asks', workspace: 'team' }],
+    board: [{ id: 'T-test', project: 'harbor', status: 'backlog', title: 'Plans', priority: 'P2' }],
+    task: { id: 'T-test', project: 'harbor', status: 'backlog', priority: 'P2', title: 'Plans', description: 'Check the plans',
+      acceptance: [], comments: Array.from({ length: 12 }, (_, i) => `Comment ${i}: ` + 'the plans need another look. '.repeat(6)) },
+    notes: { notes: [{ id: 'n1', heading: 'Trip', excerpt: 'Tickets' }], total: 1 },
+    artifacts: [], core: [], skills: [], recordings: { recordings: [], devices: [] }, reminders: { alerts: [], upcoming: [] },
+    home: { device: 'Workstation', cloud: null }, shares: [],
+    ...extra,
+  };
+  await page.route('**/api/**', async route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    expect(req.headers()['x-imprint-dashboard']).toBe('unlock');
+    if (path.includes('/change/')) writes.push([path.split('/').pop(), req.postDataJSON()]);
+    await route.fulfill({ json: data[path.split('/').pop()!] ?? {} });
+  });
+  await page.goto('about:blank');
+  await page.goto('/satellite/#dashboard=unlock');
+  await expect(page.getByRole('heading', { name: data.status && (data.status as { pairs: [] }).pairs.length ? 'Ranyar' : 'Devices', level: 1 })).toBeVisible();
+  return { writes, data };
+}
+
+const PAGES = ['Ranyar', 'Ask', 'Search', 'Agents', 'Needs you', 'Board', 'Notes', 'Recordings', 'Reminders', 'Artifacts',
+  'Core memories', 'Skills and personas', 'Devices'];
+const exact = (name: string) => new RegExp(`^${name}(,|$)`);
+
+/** One tap on what the size shows, or two through Menu (rail) or More (bottom bar). */
+async function reach(page: Page, size: Size, name: string) {
+  const label = name === 'Ranyar' ? 'Home' : name;
+  if (size === 'landscape') {
+    const row = { Ask: 'New chat', Devices: '^Devices' }[label as 'Ask'] ?? label;
+    return page.getByRole('complementary').getByRole('button', { name: new RegExp(row.startsWith('^') ? row : `^${row}(,|$)`) }).first().click();
+  }
+  const bar = page.getByRole('navigation', { name: size === 'phone' ? 'Satellite' : 'Pages' });
+  const direct = size === 'portrait' && label === 'Devices' ? page.getByRole('button', { name: 'Devices', exact: true })
+    : bar.getByRole('button', { name: exact(label) });
+  if (await direct.count()) return direct.click();
+  if (size === 'portrait') {
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    const menu = page.getByRole('dialog', { name: 'Menu' });
+    const row = { Ask: 'New chat', Devices: '^Devices' }[label as 'Ask'] ?? `^${label}(,|$)`;
+    return menu.getByRole('button', { name: new RegExp(row) }).first().click();
+  }
+  await bar.getByRole('button', { name: 'More', exact: true }).click();
+  return page.getByRole('navigation', { name: 'More pages' }).getByRole('button', { name: exact(label) }).click();
+}
+
+for (const [size, viewport] of Object.entries(SIZES) as [Size, typeof SIZES[Size]][]) {
+  test.describe(`at ${size} size`, () => {
+    test.use({ viewport, hasTouch: true });
+
+    test('the size shows its navigation, every page within two taps, and 44 px targets', async ({ page }) => {
+      await open(page);
+      const sidebar = page.getByRole('button', { name: 'New session on a device' });
+      const rail = page.getByRole('button', { name: 'Menu', exact: true });
+      const bar = page.getByRole('navigation', { name: 'Satellite' });
+      await expect(sidebar).toBeVisible({ visible: size === 'landscape' });
+      await expect(rail).toBeVisible({ visible: size === 'portrait' });
+      await expect(bar).toBeVisible({ visible: size === 'phone' });
+      for (const name of PAGES) {
+        await open(page);
+        await reach(page, size, name);
+        await expect(page.getByRole('heading', { name, level: 1, exact: true })).toBeVisible();
+        await page.waitForTimeout(150);  // the page's first read
+        const small = await page.locator('button, select, summary, textarea, input:not([type=checkbox]):not([type=radio]), [role=tab]')
+          .evaluateAll(elements => elements.flatMap(element => {
+            const box = element.getBoundingClientRect();
+            if (!box.width || !box.height || getComputedStyle(element).visibility === 'hidden') return [];
+            return box.width < 43.5 || box.height < 43.5
+              ? [`${element.tagName} "${(element.getAttribute('aria-label') || element.textContent || '').trim().slice(0, 30)}" ${box.width}x${box.height}`] : [];
+          }));
+        expect(small, `targets on ${name}`).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+      }
+    });
+
+    test('the keyboard never covers the field being typed in, whether the window or only the visual viewport shrinks', async ({ page }) => {
+      // Android pads the WebView by the keyboard's inset (adjustResize); a browser may shrink only the visual viewport.
+      await page.addInitScript(() => {
+        const view = new EventTarget();
+        let shown: number | null = null;
+        const fields: Record<string, () => number> = {
+          height: () => shown ?? window.innerHeight, width: () => window.innerWidth, scale: () => 1,
+          offsetTop: () => 0, offsetLeft: () => 0, pageTop: () => 0, pageLeft: () => 0,
+        };
+        for (const [key, get] of Object.entries(fields)) Object.defineProperty(view, key, { get });
+        Object.defineProperty(window, 'visualViewport', { get: () => view, configurable: true });
+        (window as unknown as { keyboard: (h: number | null) => void }).keyboard = h => { shown = h; view.dispatchEvent(new Event('resize')); };
+      });
+      const keyboard = (h: number | null) => page.evaluate(h => (window as unknown as { keyboard: (h: number | null) => void }).keyboard(h), h);
+      const visible = viewport.height - Math.round(viewport.height * 0.42);
+      const bottom = async (field: ReturnType<Page['getByLabel']>) => { const box = (await field.boundingBox())!; return box.y + box.height; };
+      // Ask's message box, and a comment box at the end of a long Task.
+      await open(page);
+      await reach(page, size, 'Ask');
+      const message = page.getByLabel('Message', { exact: true });
+      await message.focus();
+      await keyboard(visible);
+      await expect.poll(() => bottom(message)).toBeLessThanOrEqual(visible);
+      await keyboard(null);
+      await open(page);
+      await reach(page, size, 'Board');
+      await page.getByText('Plans').click();
+      const comment = page.getByLabel('Comment', { exact: true });
+      await comment.focus();
+      expect(await bottom(comment)).toBeGreaterThan(visible);  // where a keyboard of that height would cover it
+      await keyboard(visible);
+      await expect(page.locator('#satellite-page').locator('..')).toHaveCSS('height', `${visible}px`);
+      await expect.poll(() => bottom(comment)).toBeLessThanOrEqual(visible);
+      await keyboard(null);
+      await page.setViewportSize({ width: viewport.width, height: visible });
+      await expect.poll(() => bottom(comment)).toBeLessThanOrEqual(visible);
+      await expect(comment).toBeFocused();
+    });
+  });
+}
+
+test.describe('on a phone', () => {
+  test.use({ viewport: SIZES.phone, hasTouch: true });
+
+  test('the bottom bar stays out of an open chat and of typing, and Back returns', async ({ page }) => {
+    await open(page);
+    const bar = page.getByRole('navigation', { name: 'Satellite' });
+    await expect(bar.getByRole('button', { name: 'Home, 2 need you' })).toBeVisible();
+    await bar.getByRole('button', { name: 'Notes', exact: true }).click();
+    await page.getByLabel('Search Notes').focus();
+    await expect(bar).toBeVisible();  // no keyboard yet
+    await page.setViewportSize({ width: SIZES.phone.width, height: 520 });
+    await expect(bar).toBeHidden();
+    // Android's back key closes the keyboard and leaves the field focused.
+    await page.setViewportSize(SIZES.phone);
+    await expect(bar).toBeVisible();
+    await expect(page.getByLabel('Search Notes')).toBeFocused();
+    await bar.getByRole('button', { name: 'Ask', exact: true }).click();
+    await expect(bar).toBeHidden();
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(page.getByRole('heading', { name: 'Notes', level: 1 })).toBeVisible();
+    await expect(bar).toBeVisible();
+  });
+
+  test('Home asks, shows what needs you and a card per device saying why New session cannot start', async ({ page }) => {
+    await open(page);
+    await expect(page.getByRole('heading', { name: "What's on your mind today?" })).toBeVisible();
+    const needs = page.getByRole('region', { name: /Needs you/ });
+    await expect(needs.getByText('Rate limits')).toBeVisible();
+    await expect(needs.getByText('Which backoff?')).toBeVisible();
+    const devices = page.getByRole('region', { name: 'Your devices' });
+    await expect(devices.getByRole('article')).toHaveCount(3);
+    const card = (name: string) => devices.getByRole('article').filter({ has: page.getByRole('heading', { name }) });
+    await expect(card('Workstation').getByText('2 running')).toBeVisible();
+    await expect(card('Workstation').getByRole('button', { name: 'New session' })).toBeDisabled();
+    await expect(card('Workstation').getByText('coming in a later update')).toBeVisible();
+    await expect(card('MacBook').getByText("MacBook doesn't let this device start sessions.")).toBeVisible();
+    await expect(card('Old box').getByText('Old box is not reachable.')).toBeVisible();
+    await needs.getByRole('button', { name: 'Open T-test' }).click();
+    await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
+    await page.getByRole('button', { name: /^Home/ }).click();
+    await page.getByRole('button', { name: 'Ask anything' }).click();
+    await expect(page.getByRole('heading', { name: 'Ask', level: 1 })).toBeVisible();
+    await expect(page.getByLabel('Message', { exact: true })).toBeFocused();
+  });
+
+  test('Sync now, the sync status and pairing work from the shell', async ({ page }) => {
+    const { writes } = await open(page);
+    await page.getByRole('button', { name: 'Sync now' }).click();
+    await expect(page.getByText('Sync requested')).toBeVisible();
+    await page.getByRole('button', { name: /^Synced \d+ min ago/ }).click();
+    await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible();
+    await page.getByText('Enter a code instead').click();
+    await page.getByLabel('Share code').fill('code-123');
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await expect.poll(() => writes).toEqual([['sync', {}], ['pair', { code: 'code-123' }]]);
+  });
+
+  test('a device paired in two workspaces shows any sync error, else its newest exchange', async ({ page }) => {
+    const t = Math.floor(Date.now() / 1000);
+    const pair = (name: string, workspace: string, minutes: number, error = '') =>
+      ({ name, workspace, last: t - minutes * 60 - 10, error, active: false });
+    await open(page, { status: { pairing: {}, push: null, pairs: [pair('Workstation', 'team', 30), pair('Workstation', 'home', 5),
+      pair('MacBook', 'team', 1), pair('MacBook', 'home', 40, 'The other device refused the key')] } });
+    const devices = page.getByRole('region', { name: 'Your devices' });
+    const card = (name: string) => devices.getByRole('article').filter({ has: page.getByRole('heading', { name }) });
+    await expect(devices.getByRole('article')).toHaveCount(2);
+    await expect(card('Workstation')).toContainText('Synced 5 min ago');
+    await expect(card('MacBook')).toContainText('Sync needs a look');
+  });
+
+  test('with no device paired the app opens on Devices', async ({ page }) => {
+    await open(page, { status: { pairs: [], pairing: {}, push: null } });
+    await expect(page.getByRole('button', { name: 'Scan QR code' })).toBeVisible();
+    await page.getByRole('button', { name: /^Home/ }).click();
+    await expect(page.getByRole('region', { name: 'Your devices' }).getByRole('button', { name: 'Pair a device' })).toBeVisible();
+  });
+});
+
+test.describe('on a portrait tablet', () => {
+  test.use({ viewport: SIZES.portrait, hasTouch: true });
+
+  test('the rail keeps the Needs-you count and its menu opens the sidebar over the page', async ({ page }) => {
+    await open(page);
+    await expect(page.getByRole('button', { name: 'Needs you, 2' })).toBeVisible();
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    const menu = page.getByRole('dialog', { name: 'Menu' });
+    await expect(menu.getByRole('region', { name: 'Running' }).getByText('Rate limits')).toBeVisible();
+    await menu.getByRole('region', { name: 'Running' }).getByText('Rate limits').click();
+    await expect(menu).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Needs you', level: 1 })).toBeVisible();
+    await expect(page.locator('article[data-focused]')).toContainText('Field agent');
+    await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+  });
+
+  test('the menu takes the focus, leaves the page behind it inert, and gives the focus back to Menu', async ({ page }) => {
+    await open(page);
+    const opener = page.getByRole('button', { name: 'Menu', exact: true });
+    const menu = page.getByRole('dialog', { name: 'Menu' });
+    const close = menu.getByRole('button', { name: 'Close menu' });
+    // Whether the top bar's Sync now, behind the menu, can take the focus.
+    const behind = () => page.evaluate(() => {
+      const button = document.querySelector<HTMLElement>('header button[aria-label="Sync now"]')!;
+      button.focus();
+      return document.activeElement === button;
+    });
+    expect(await behind()).toBe(true);
+    await opener.click();
+    await expect(close).toBeFocused();
+    expect(await behind()).toBe(false);
+    await expect(close).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await close.click();
+    await expect(menu).toBeHidden();
+    await expect(opener).toBeFocused();
+    await opener.click();
+    await menu.getByRole('button', { name: /^Board/ }).click();
+    await expect(page.getByRole('heading', { name: 'Board', level: 1 })).toBeVisible();
+    await expect(opener).toBeFocused();
+    expect(await behind()).toBe(true);
+  });
+
+  test('an answer in Needs you brings the rail\'s count up to date without waiting for its next read', async ({ page }) => {
+    const { data } = await open(page);
+    page.on('dialog', async dialog => {
+      // The laptop takes the answer: its agent no longer asks.
+      data.live = [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: ['team'],
+        report: { agents: [agent('a1', 'Rate limits', 'working'), agent('a2', 'Schema move', 'working')] } }];
+      await dialog.accept('{"state":"delivered"}');
+    });
+    const rail = page.getByRole('navigation', { name: 'Pages' });
+    await rail.getByRole('button', { name: 'Needs you, 2' }).click();
+    await page.getByRole('button', { name: 'Allow', exact: true }).click();
+    // The shell reads its counts every 5 s; the answer asks for them at once.
+    await expect(rail.getByRole('button', { name: 'Needs you, 1' })).toBeVisible({ timeout: 1500 });
+  });
+});
+
+test.describe('on a short wide screen', () => {
+  // A phone in landscape, or split screen: wide enough for the rail, too short for all its cells.
+  test.use({ viewport: { width: 900, height: 400 }, hasTouch: true });
+
+  test('the rail scrolls, so Board, Notes and Devices can be scrolled into view and tapped', async ({ page }) => {
+    await open(page);
+    const rail = page.getByRole('complementary');
+    const devices = rail.getByRole('button', { name: 'Devices', exact: true });
+    expect((await devices.boundingBox())!.y).toBeGreaterThan(400);  // below the screen until the rail scrolls
+    for (const name of ['Board', 'Notes', 'Devices']) {
+      const cell = rail.getByRole('button', { name, exact: true });
+      await cell.scrollIntoViewIfNeeded();
+      const box = (await cell.boundingBox())!;
+      expect(box.y + box.height, name).toBeLessThanOrEqual(400);
+      await cell.click();
+      await expect(page.getByRole('heading', { name, level: 1 })).toBeInViewport();
+      await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeInViewport();  // the rail scrolled, not the page
+    }
+  });
+});

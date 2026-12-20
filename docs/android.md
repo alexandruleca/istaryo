@@ -66,15 +66,24 @@ While the app is open, it exchanges with your laptops; while it is closed, Andro
 
 ## What the phone does
 
+The app fits the screen it is on ([ADR 0537](adr/0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md)).
+On a tablet in landscape, a sidebar holds **New chat**, **New session on a device**, **Search**, the pages with their counts, the sessions running on your devices, and the device row with the sync state and **Sync now**.
+In portrait, a rail keeps the main pages and the Needs-you count, and its menu opens the sidebar over the page.
+On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside Ask and while you type, and **Back** at the top returns.
+
+Once a laptop is paired, the app opens on **Home**: the ask box, what needs you, with agents' prompts to answer there, and a card for each paired device with what runs on it.
+Each card's **New session** says why it cannot start there: the device is not reachable, or it does not let this device start sessions (its **Let … start sessions here** switch, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+Starting a session from the app is not available yet.
+
 - **Board**, **Notes**, **Artifacts**, **core memories**, **skills and personas** and **reminders** are kept on the phone and sync with your laptops.
   You can create Tasks, comment, move and approve them on the Board.
   Artifact previews show static files and take comments on the Version you read; scripts in an HTML preview do not run.
   Skills and personas are kept as registry entries and never installed into a client's folders on the phone.
-- **Live** and **Needs you** show the agents on your laptops and what waits for you.
+- **Agents** and **Needs you** show the agents on your laptops and what waits for you.
   To answer an agent, send it a message or stop a Dispatched run from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each such action needs a fresh biometric or screen-lock confirmation and a live connection.
 - **Ask** brings search, Chat and Echo from a laptop, and **Shared** lists what you shared to Istaryo ([below](#ask-a-laptop-search-chat-and-echo)).
-- **More** holds Recordings, Reminders, Artifacts, core memories, skills and personas, and Devices.
+- On a phone, **More** holds Needs you, the Board, Search, Recordings, Reminders, Artifacts, core memories, skills and personas, and Devices.
 
 ### What it does not do
 
