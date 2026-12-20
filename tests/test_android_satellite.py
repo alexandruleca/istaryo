@@ -76,7 +76,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_only_the_native_path_sends_confirmed_actions(self):
         with patch.object(live_link, 'call', return_value={'state': 'delivered'}) as send:
-            # A hosted session's prompt and its turn's stop too (ADRs 0530, 0538).
+            # A hosted session's prompt and its turn's stop too (ADRs 0530, 0539).
             for op in ('answer', 'message', 'stop', 'prompt', 'cancel'):
                 payload = {'op': op, 'fingerprint': 'laptop', 'body': {'agent': 'a', 'prompt': 'p'}}
                 # change/cancel is the pairing's Cancel, which reaches no agent.
@@ -90,7 +90,7 @@ class DashboardTests(unittest.TestCase):
             send.assert_not_called()
 
     def test_a_conversation_is_read_on_its_device_and_an_offline_one_keeps_what_was_loaded(self):
-        """ADR 0538: the page reads a paired device's agent over the live link,
+        """ADR 0539: the page reads a paired device's agent over the live link,
         with no confirmation; a device that is down answers offline, one that
         refuses gives its reason."""
         laptop = {'fingerprint': 'laptop', 'name': 'Workstation', 'online': True}
@@ -114,7 +114,7 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.request('/api/satellite/read/conversation', {'agent': 'a1'})[0], 400)
 
     def test_history_keeps_the_sessions_it_saw_until_their_device_reports_them_again(self):
-        """ADR 0539: what names a session, never its conversation, from the
+        """ADR 0540: what names a session, never its conversation, from the
         Live reports the page reads; a device without a report yet keeps its
         sessions running, last seen in the report before."""
         agent = {'id': 'a1', 'client': 'claude-code', 'name': 'Ada', 'project': 'harbor', 'title': None, 'started_at': 100,
@@ -181,7 +181,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_the_laptop_counts_the_needs_you_entries_the_phone_shows(self):
         """The scenario satellite-agents.spec.ts gives the phone: the laptop's
-        own list counts it as the phone must (ADRs 0248, 0538)."""
+        own list counts it as the phone must (ADRs 0248, 0539)."""
         from imprint import needs_you
         scenario = json.loads((FIXTURES / 'satellite-needs-you.json').read_text(encoding='utf-8'))
         rows = needs_you._answers(scenario['workspace'], {'agents': scenario['agents']}) + scenario['rows']

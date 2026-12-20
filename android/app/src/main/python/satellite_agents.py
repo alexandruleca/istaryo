@@ -1,5 +1,5 @@
 """The agent sessions of the phone's paired devices: a conversation read over
-the live link, and the History of sessions the phone saw run (ADRs 0538, 0539).
+the live link, and the History of sessions the phone saw run (ADRs 0539, 0540).
 
 A conversation is read on the agent's own device, redacted there, as that
 device's own panel reads it (``trail``, ADR 0251), and only while it is shown:

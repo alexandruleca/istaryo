@@ -90,7 +90,7 @@ export default function Satellite() {
 function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const [selected, setSelected] = useState<Page>();
   // A notification opens its item until another page is chosen: a Task on the
-  // Board, or an agent's prompt in its session (ADR 0538).
+  // Board, or an agent's prompt in its session (ADR 0539).
   const [opened, setOpened] = useOpened();
   // The agent session open in Agents, and its details sheet.
   const [session, setSession] = useState<SessionTarget>();

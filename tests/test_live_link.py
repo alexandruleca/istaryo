@@ -1257,7 +1257,7 @@ async def main():
     await until(lambda: state().get('online'))
     say(event='online', name=state()['name'])
     if mode == 'phone':
-        # The Android app's own entry points (ADR 0538): its host's reads, and the
+        # The Android app's own entry points (ADR 0539): its host's reads, and the
         # action the native confirmation sends once the person confirmed it.
         sys.path.insert(0, os.path.join(sys.argv[1], 'android', 'app', 'src', 'main', 'python'))
         import istaryo_satellite, satellite_agents, satellite_http
@@ -1530,7 +1530,7 @@ class TwoDeviceTests(unittest.TestCase):
         self.assertIn("doesn't let device-b answer", request('prompt', {'text': 'Once more'}, status=409)['error'])
 
     def test_a_phone_reads_a_hosted_session_answers_it_messages_it_and_stops_its_turn(self):
-        """ADR 0538 over a local relay, through the Android app's own entry
+        """ADR 0539 over a local relay, through the Android app's own entry
         points: the phone's host reads the session and its conversation, and
         the native confirmation's action sends a prompt, the answer to its
         permission request, a message and the turn's stop, each only once the

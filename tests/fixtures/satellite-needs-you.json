@@ -1,5 +1,5 @@
 {
-  "about": "One laptop's Live agents and portable Board requests, and how many Needs-you entries the laptop's dashboard counts for them (needs_you.entries over needs_you._answers and the rows, ADR 0248). test_android_satellite checks the laptop's count; imprint/ui/tests/satellite-agents.spec.ts checks that the phone shows the same (ADR 0538).",
+  "about": "One laptop's Live agents and portable Board requests, and how many Needs-you entries the laptop's dashboard counts for them (needs_you.entries over needs_you._answers and the rows, ADR 0248). test_android_satellite checks the laptop's count; imprint/ui/tests/satellite-agents.spec.ts checks that the phone shows the same (ADR 0539).",
   "workspace": "team",
   "agents": [
     {"id": "a1", "client": "claude-code", "name": "Ada", "project": "harbor", "workspace": "team", "state": "needs_answer",

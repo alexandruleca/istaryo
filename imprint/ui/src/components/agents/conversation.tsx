@@ -85,7 +85,7 @@ function offlineError(e: unknown): boolean {
  * answers its requests got from other devices, and Load earlier. `source`
  * names where `read` reads (a device's fingerprint): a new agent or source
  * starts over. Desktop Live's panel reads over the dashboard's API, the phone
- * and tablet app over its local host (ADR 0538); both keep the same trail.
+ * and tablet app over its local host (ADR 0539); both keep the same trail.
  * `paused` stops reading, for a session that ended: what was loaded stays,
  * without the failed reads' notes or Load earlier, since its device no
  * longer serves it. */

@@ -19,7 +19,7 @@ export type Waiting = Running & { prompts: AgentPrompt[] };
 /** One Needs-you entry, as the laptop's list counts them (ADR 0248): the
  * agents waiting for an answer on a Task and that Task's Board requests are
  * one entry, an agent without a Task is one, and a request without a Task is
- * one (ADR 0538). */
+ * one (ADR 0539). */
 export type NeedsEntry = { key: string; agents: Waiting[]; rows: NeedsYouRow[] };
 
 export function needsEntries(waiting: Waiting[], rows: NeedsYouRow[]): NeedsEntry[] {

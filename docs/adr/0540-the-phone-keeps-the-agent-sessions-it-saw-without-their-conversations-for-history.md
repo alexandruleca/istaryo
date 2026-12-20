@@ -1,12 +1,12 @@
 ---
-title: ADR 0539 — The phone keeps the agent sessions it saw, without their conversations, for History
+title: ADR 0540 — The phone keeps the agent sessions it saw, without their conversations, for History
 description: The phone's host notes each paired device's Live report while the app is open and keeps, in its data folder, the names of the newest 50 sessions of the last 7 days that stopped being reported, never a question, a prompt or a conversation.
 ---
 
 - Status: Accepted
 - Date: 2026-12-20
 - Scope: Checked in Python against the phone's host and in Playwright on mocked replies; not yet on the Lenovo tablet (T-9e9cw).
-- Related: [ADR 0538](0538-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md), [Android](../android.md#what-the-phone-does)
+- Related: [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md), [Android](../android.md#what-the-phone-does)
 
 ## Context
 

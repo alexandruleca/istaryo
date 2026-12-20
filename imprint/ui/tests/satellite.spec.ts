@@ -30,7 +30,7 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
     await route.fulfill({ json: data[path.split('/').pop()!] ?? {} });
   });
   await page.goto('/satellite/#dashboard=unlock' + opened);
-  // A notification opens an agent's session at its prompt, or a Task on the Board (ADR 0538).
+  // A notification opens an agent's session at its prompt, or a Task on the Board (ADR 0539).
   const heading = opened.startsWith('&open=agent:') ? 'Field agent' : opened.startsWith('&open=task:') ? 'Board' : 'Ranyar';
   await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
   expect(page.url()).not.toContain('unlock');

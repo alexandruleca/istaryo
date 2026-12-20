@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
-// Agents in the phone and tablet app (T-yqjw8, ADR 0538): the sessions on every
+// Agents in the phone and tablet app (T-yqjw8, ADR 0539): the sessions on every
 // paired device, each opened as a chat with its permission card, Stop,
 // messages with Live's delivery states and a details sheet; Needs you counted
 // as the laptop counts it; a notification opening the session at its prompt.

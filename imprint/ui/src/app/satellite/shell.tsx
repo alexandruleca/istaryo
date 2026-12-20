@@ -35,7 +35,7 @@ export const MORE: Page[] = ["Needs you", "Board", "Search", "Recordings", "Remi
 /** A page that holds an open chat or session: the phone's bottom bar gives
  * it the space and a Back button returns. Ask is one chat until it lists
  * chats (T-dqckg), which then marks only an open one. Agents is immersive only
- * while a session is open (ADR 0538), which the page decides. */
+ * while a session is open (ADR 0539), which the page decides. */
 export const IMMERSIVE: Page[] = ["Ask"];
 
 export type Counts = { agents: number; needs: number };

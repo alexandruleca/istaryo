@@ -377,7 +377,7 @@ class Pairing:
 
 # What the person confirms on the phone for a paired device's agent (ADR 0252):
 # its answer, a message, a Dispatched run's stop, and for a session that
-# device hosts, a prompt and the running turn's stop (ADRs 0530, 0538).
+# device hosts, a prompt and the running turn's stop (ADRs 0530, 0539).
 AGENT_OPS = ('answer', 'message', 'stop', 'prompt', 'cancel')
 
 

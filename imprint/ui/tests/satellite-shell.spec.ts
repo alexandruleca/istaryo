@@ -233,7 +233,7 @@ test.describe('on a portrait tablet', () => {
     await expect(menu.getByRole('region', { name: 'Running' }).getByText('Rate limits')).toBeVisible();
     await menu.getByRole('region', { name: 'Running' }).getByText('Rate limits').click();
     await expect(menu).toBeHidden();
-    // It opens the agent's session at its prompt (ADR 0538).
+    // It opens the agent's session at its prompt (ADR 0539).
     await expect(page.getByRole('heading', { name: 'Rate limits', level: 1 })).toBeVisible();
     await expect(page.locator('[data-focused]')).toContainText('npm test');
     await page.getByRole('button', { name: 'Menu', exact: true }).click();

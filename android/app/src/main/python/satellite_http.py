@@ -312,7 +312,7 @@ class Handler(BaseHTTPRequestHandler):
             elif route[1] == 'ask':
                 value = ask(route[2], body, server)
             elif route[1] == 'read' and route[2] == 'conversation':
-                # Waits on the live link, not on the local stores (ADR 0538).
+                # Waits on the live link, not on the local stores (ADR 0539).
                 value = satellite_agents.conversation(body)
             elif route[1] == 'read':
                 with page_reading():

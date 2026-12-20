@@ -1,4 +1,4 @@
-// Agents in the phone and tablet app (ADR 0538): the sessions running on every
+// Agents in the phone and tablet app (ADR 0539): the sessions running on every
 // paired device and those it saw end, each opened as a chat on the shared
 // conversation component (T-hh9tz) with what it asks pinned above the
 // composer, Stop, messages and a details sheet. The conversation is read on
@@ -25,7 +25,7 @@ import { useWidth } from "./shell";
  * where it lets this device answer its agents (ADR 0252) and start sessions (ADR 0531). */
 export type Peer = LiveDevice & { report?: { agents: LiveAgent[] }; start_workspaces?: string[] };
 
-/** A session the phone saw run that its device no longer reports (ADR 0539). */
+/** A session the phone saw run that its device no longer reports (ADR 0540). */
 export type Seen = {
   id: string; fingerprint: string; device: string; client: string | null; name: string | null; project: string | null;
   title: string | null; hosted: boolean; task: { id: string; title: string | null } | null; started_at: number | null; seen_at: number;
@@ -160,7 +160,7 @@ export function AgentList({ activity, open }: { activity: Activity; open: (targe
   </div>;
 }
 
-/** Read a page of an agent's trail on its device, through the phone's host (ADR 0538). */
+/** Read a page of an agent's trail on its device, through the phone's host (ADR 0539). */
 async function readTrail(fingerprint: string, agent: string, at: { after?: number; before?: number }): Promise<ConversationPart> {
   const part = await request("read/conversation", JSON.stringify({ fingerprint, agent, ...at }));
   if (part.offline) throw Object.assign(new Error(part.error), { offline: true });

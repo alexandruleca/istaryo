@@ -72,7 +72,7 @@ In portrait, a rail keeps the main pages and the Needs-you count, and its menu o
 On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside Ask, inside an open agent session and while you type, and **Back** at the top returns.
 
 Once a laptop is paired, the app opens on **Home**: the ask box, what needs you, with agents' prompts to answer there, and a card for each paired device with what runs on it.
-Home counts what needs you as the laptop's Needs you does: one entry per Task, else one per agent or request ([ADR 0538](adr/0538-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
+Home counts what needs you as the laptop's Needs you does: one entry per Task, else one per agent or request ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
 Each card's **New session** says why it cannot start there: the device is not reachable, or it does not let this device start sessions (its **Let … start sessions here** switch, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
 Starting a session from the app is not available yet.
 
@@ -80,13 +80,13 @@ Starting a session from the app is not available yet.
   You can create Tasks, comment, move and approve them on the Board.
   Artifact previews show static files and take comments on the Version you read; scripts in an HTML preview do not run.
   Skills and personas are kept as registry entries and never installed into a client's folders on the phone.
-- **Agents** lists the sessions running on your laptops, those that need an answer first, with their state and device, and **History**, the sessions the app saw end ([ADR 0538](adr/0538-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
+- **Agents** lists the sessions running on your laptops, those that need an answer first, with their state and device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   Tap one to open it as a chat: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
   The session's title opens its details: device, project, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each action needs a fresh biometric or screen-lock confirmation and a live connection.
-  History keeps only what names each session, never its conversation, for 7 days ([ADR 0539](adr/0539-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
+  History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
 - **Needs you** has the same cards as Home, with **Dismiss** on the Board's requests.
 - **Ask** brings search, Chat and Echo from a laptop, and **Shared** lists what you shared to Istaryo ([below](#ask-a-laptop-search-chat-and-echo)).
 - On a phone, **More** holds Needs you, the Board, Search, Recordings, Reminders, Artifacts, core memories, skills and personas, and Devices.
