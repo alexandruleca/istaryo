@@ -77,17 +77,59 @@ export class NotesApi {
   async answer(route: Route) {
     const request = route.request(), url = new URL(request.url());
     const path = url.pathname.replace(/^\/api\/notes/, ''), method = request.method();
-    const ok = (json: unknown) => route.fulfill({ json });
-    const refuse = (status: number, error: string, code?: string) => route.fulfill({ status, json: { error, code } });
+    const allowed = request.headers()['x-imprint-dashboard'] === 'test-dashboard-secret';
+    return this.send(route, await this.respond(method, path, url.searchParams, request.postDataJSON() ?? {}, allowed));
+  }
+
+  private send(route: Route, reply: Awaited<ReturnType<NotesApi['respond']>>) {
+    if (reply === 'down') return route.abort('connectionrefused');
+    if (reply === 'reset') return route.abort('connectionreset');
+    return route.fulfill(reply);
+  }
+
+  /** After the phone spec checks its unlock header, translate its local operation into the same store call. */
+  async answerSatellite(route: Route) {
+    const request = route.request();
+    const op = new URL(request.url()).pathname.split('/').pop();
+    const body = request.postDataJSON();
+    const { id, number, ...fields } = body;
+    const query = new URLSearchParams();
+    const path = '/' + id;
+    const respond = () => {
+      switch (op) {
+        case 'list': return this.respond('GET', '', new URLSearchParams(body));
+        case 'get': return this.respond('GET', path, query);
+        case 'create': return this.respond('POST', '', query, body);
+        case 'save':
+        case 'pick': return this.respond('PATCH', path, query, fields);
+        case 'decide': return this.respond('POST', path + '/move', query, fields);
+        case 'trash': return this.respond('DELETE', path, query);
+        case 'remove': return this.respond('DELETE', path, new URLSearchParams({ forever: 'true' }));
+        case 'restore':
+        case 'summarize':
+        case 'tidy': return this.respond('POST', path + '/' + op, query, fields);
+        case 'stop-tidy': return this.respond('POST', path + '/tidy/stop', query);
+        case 'versions': return this.respond('GET', path + '/versions', query);
+        case 'restore-version': return this.respond('POST', path + '/versions/' + number + '/restore', query, fields);
+        default: throw Error('Unknown Notes operation ' + op);
+      }
+    };
+    return this.send(route, await respond());
+  }
+
+  async respond(method: string, path: string, query: URLSearchParams, body: {
+    id?: string; title?: string; body?: string; project?: string; revision?: number; done?: boolean; keep?: boolean; accept?: boolean;
+  } = {}, allowed = true) {
+    const ok = (json: unknown) => ({ status: 200, json });
+    const refuse = (status: number, error: string, code?: string) => ({ status, json: { error, code } });
     this.calls.push(`${method} ${path}`);
-    if (request.headers()['x-imprint-dashboard'] !== 'test-dashboard-secret') return refuse(403, "Only the person's dashboard may do this");
+    if (!allowed) return refuse(403, "Only the person's dashboard may do this");
     if (path && this.hold?.path.test(path)) await this.hold.until;
     if (this.fail && this.fail.method === method && this.fail.path.test(path)) {
-      return this.fail.with === 'down' ? route.abort('connectionrefused') : refuse(this.fail.with, this.fail.error ?? 'It broke');
+      return this.fail.with === 'down' ? 'down' as const : refuse(this.fail.with, this.fail.error ?? 'It broke');
     }
-    const body = request.postDataJSON() ?? {};
     if (!path && method === 'GET') {
-      const ask = url.searchParams, wanted = (ask.get('query') ?? '').toLowerCase(), project = ask.get('project') ?? '';
+      const ask = query, wanted = (ask.get('query') ?? '').toLowerCase(), project = ask.get('project') ?? '';
       const rows = this.notes.filter(note => !!note.trashed_at === (ask.get('view') === 'trash')).sort((a, b) => b.edited_at - a.edited_at);
       const found = rows.filter(note => (!project || note.project === project) && `${note.title} ${note.body}`.toLowerCase().includes(wanted));
       const offset = Number(ask.get('offset')), projects: Record<string, number> = {};
@@ -101,9 +143,9 @@ export class NotesApi {
       this.saves.push(body);
       const existing = body.id && this.get(body.id);
       if (existing) return ok(this.whole(existing));
-      const note = stored({ id: body.id, title: body.title.trim(), body: body.body, project: body.project ?? 'notes', picked: !!body.project, edited_at: now() });
+      const note = stored({ id: body.id!, title: body.title!.trim(), body: body.body, project: body.project ?? 'notes', picked: !!body.project, edited_at: now() });
       this.notes.push(note);
-      if (this.loseReply) return route.abort('connectionreset');
+      if (this.loseReply) return 'reset' as const;
       return ok(this.whole(note));
     }
     const [, id, ...rest] = path.split('/'), action = rest.join('/');
@@ -112,7 +154,7 @@ export class NotesApi {
     if (method === 'GET' && !action) return ok(this.whole(note));
     if (action === 'versions') return ok({ versions: note.versions.map(v => ({ ...v, heading: this.heading(v.title, v.body), kept_at: v.edited_at })), kept: 10 });
     if (method === 'DELETE') {
-      if (url.searchParams.get('forever') === 'true') this.notes = this.notes.filter(other => other !== note);
+      if (query.get('forever') === 'true') this.notes = this.notes.filter(other => other !== note);
       else Object.assign(note, { trashed_at: now(), revision: note.revision + 1 });
       return ok(this.whole(note));
     }

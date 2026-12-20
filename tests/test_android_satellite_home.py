@@ -9,11 +9,12 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import artifacts, config, live_link, person_notes, tasks
+from imprint import artifacts, config, live_link, person_notes, sync_pairs, tasks
 from imprint.live_link import LinkError, Refused
 
 APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
@@ -125,7 +126,13 @@ class PhoneTests(unittest.TestCase):
         return client, client.getresponse()
 
     def ask(self, op, status=200, **body):
-        client, response = self.post('/api/satellite/ask/' + op, body)
+        return self.json_request('ask/' + op, status, body)
+
+    def note(self, op, status=200, **body):
+        return self.json_request('note/' + op, status, body)
+
+    def json_request(self, path, status, body):
+        client, response = self.post('/api/satellite/' + path, body)
         try:
             data = json.loads(response.read())
         finally:
@@ -306,6 +313,69 @@ class PhoneTests(unittest.TestCase):
         self.assertIsNone(self.ask('home')['cloud'])
 
     # ── Notes ──
+
+    def test_only_a_laptop_serving_notes_can_summarize_and_tidy(self):
+        text = 'Meet at the station on Tuesday for the last train, and bring all three tickets with you'
+        note = self.note('create', body=text)
+        key, revision = note['id'], note['revision']
+        with self.online('chat'):
+            self.assertFalse(self.note('list')['model'])
+            for result in (self.note('summarize', 503, id=key), self.note('tidy', 503, id=key, revision=revision)):
+                self.assertEqual(result, {'code': 'model', 'error': satellite_home.OFFLINE + ' Summarize and Tidy up need it.'})
+        answers = [{'suggestion': 'Bring three tickets.'}, {'suggestion': text + '.'}]
+        with (self.online('notes_assist'), patch.object(live_link, 'home_call', side_effect=answers) as call,
+              patch.object(sync_pairs, 'request_exchange') as exchange):
+            self.assertTrue(self.note('list')['model'])
+            summary = self.note('summarize', id=key)
+            exchange.assert_called_once_with()
+            self.assertEqual((summary['summary'], summary['summary_current'], summary['body']), ('Bring three tickets.', True, text))
+            call.assert_called_with('notes_assist', {'action': 'summarize', 'note': {'body': text}}, satellite_home.ASSIST_TIMEOUT)
+            tidied = self.note('tidy', id=key, revision=revision)
+            call.assert_called_with('notes_assist', {'action': 'tidy', 'note': {'body': text}}, satellite_home.ASSIST_TIMEOUT)
+            self.assertEqual(tidied['body'], text + '.')
+            self.assertEqual(self.note('tidy', 409, id=key, revision=revision)['code'], 'changed')
+            self.assertEqual(exchange.call_count, 2)
+            version = self.note('versions', id=key)['versions'][0]
+            self.assertEqual((version['reason'], version['body']), ('tidied', text))
+            self.note('trash', id=key)
+            self.assertEqual(self.note('tidy', 400, id=key, revision=tidied['revision'])['code'], 'trashed')
+            self.assertEqual(call.call_count, 2)
+
+    def test_tidy_cannot_replace_words_received_during_the_call(self):
+        note = self.note('create', body='bring tickets')
+        edit = {'id': note['id'], 'revision': note['revision']}
+
+        def answer(*args):
+            self.note('save', **edit, body='Bring four tickets')
+            return {'suggestion': 'Bring tickets.'}
+
+        with self.online('notes_assist'), patch.object(live_link, 'home_call', side_effect=answer):
+            self.assertEqual(self.note('tidy', 409, **edit)['code'], 'changed')
+        self.assertEqual(self.note('get', id=note['id'])['body'], 'Bring four tickets')
+        self.assertFalse(self.note('stop-tidy', id=note['id'])['stopping'])
+
+    def test_stop_tidy_does_not_wait_for_the_laptop_or_apply_its_late_reply(self):
+        note = self.note('create', body='bring tickets')
+        edit = {'id': note['id'], 'revision': note['revision']}
+        asked, release = threading.Event(), threading.Event()
+
+        def answer(*args):
+            asked.set()
+            release.wait(10)
+            return {'suggestion': 'Bring tickets.'}
+
+        with self.online('notes_assist'), patch.object(live_link, 'home_call', side_effect=answer), ThreadPoolExecutor(1) as pool:
+            pending = pool.submit(self.note, 'tidy', 409, **edit)
+            try:
+                self.assertTrue(asked.wait(5))
+                self.assertIn('already', self.note('tidy', 400, **edit)['error'])
+                self.assertTrue(self.note('stop-tidy', id=note['id'])['stopping'])
+                self.assertEqual(pending.result(timeout=3)['code'], 'stopped')
+                self.assertFalse(self.note('stop-tidy', id=note['id'])['stopping'])
+            finally:
+                release.set()
+        self.assertEqual(self.note('get', id=note['id']), note)
+        self.assertEqual(self.note('versions', id=note['id'])['versions'], [])
 
     def test_title_and_tidy_suggest_and_summarize_keeps_the_summary_beside_the_saved_note(self):
         text = 'Meet at the station on Tuesday for the last train, and bring all three tickets with you.'

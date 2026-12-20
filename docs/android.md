@@ -79,6 +79,11 @@ Starting a session from the app is not available yet.
   You can create Tasks, comment, move and approve them on the Board.
   Artifact previews show static files and take comments on the Version you read; scripts in an HTML preview do not run.
   Skills and personas are kept as registry entries and never installed into a client's folders on the phone.
+- **[Notes](notes.md)** has the desktop's search, project filter, editor and Trash.
+  At 1024 px and wider the note opens beside the list, and on narrower screens **Back** returns to the list ([ADR 0538](adr/0538-the-phone-and-tablet-app-shows-the-desktops-notes-page-over-the-phones-own-store.md)).
+  Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.
+  The project filter and picker use the projects of notes on this phone.
+  Tap the microphone under the text to dictate one phrase at the cursor with Android's speech recognizer.
 - **Agents** and **Needs you** show the agents on your laptops and what waits for you.
   To answer an agent, send it a message or stop a Dispatched run from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each such action needs a fresh biometric or screen-lock confirmation and a live connection.
@@ -107,7 +112,9 @@ A request is never sent to two laptops, and the laptop answers only from the wor
   Android's speech recognizer turns the question into text, preferring recognition on the phone, Chat answers, and Android's text-to-speech reads the answer.
   Without a speech pack on the phone for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
   Talk needs a speech recognition service on the phone, such as the one in Google's app.
-- In a Note, **Title**, **Tidy** and **Summarize** ask the laptop's Notes model for a suggestion.
+- In a Note, **Summarize** and **Tidy up** ask the laptop's Notes model, and show only while a laptop that can answer is reachable.
+  The phone keeps the summary beside the note and saves the tidied text, keeping your words as a version for **Bring back my words**.
+  A note you leave untitled is named by a laptop with the local model, a few minutes after it syncs there.
 
 ### Chat without a laptop
 

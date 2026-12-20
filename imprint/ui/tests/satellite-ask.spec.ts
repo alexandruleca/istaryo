@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// The phone's Ask page and Note help, answered by a mocked loopback host (T-w8s8s).
+// The phone's Ask page, answered by a mocked loopback host (T-w8s8s); its Notes are satellite-notes.spec.ts's.
 test.use({ viewport: { width: 360, height: 740 } });
 
 type Reply = unknown | ((body: Record<string, unknown>) => unknown);
@@ -9,8 +9,6 @@ async function phone(page: Page, replies: Record<string, Reply>, chat: string[][
   const asked: [string, Record<string, unknown>][] = [];
   const data: Record<string, unknown> = {
     status: { pairs: [{ name: 'Laptop', workspace: 'team' }], pairing: {} }, board: [], needs: [], live: [],
-    notes: { notes: [{ id: 'n1', heading: 'Trip', excerpt: 'Bring tickets' }], total: 1 },
-    note: { id: 'n1', title: 'Trip', body: 'bring the tickets', revision: 2, summary: '', summary_current: false },
   };
   await page.route('**/api/**', async route => {
     const req = route.request();
@@ -121,21 +119,4 @@ test('shares list their state and a share can be sent from the page or again', a
   expect(asked.find(([op]) => op.startsWith('share'))).toEqual(['shares', {}]);
   expect(asked.filter(([op]) => op === 'share' || op === 'share-retry')).toEqual([
     ['share', { text: 'Remember the blue door' }], ['share-retry', { id: 's1' }]]);
-});
-
-test('Title and Tidy fill the editor and Summarize keeps a summary of the saved Note', async ({ page }) => {
-  const asked = await phone(page, { home: { device: 'Laptop', cloud: null }, assist: (body: Record<string, unknown>) =>
-    ({ suggestion: { title: 'Tuesday train', tidy: 'Bring the tickets.', summarize: 'Tickets.' }[body.action as string], device: 'Laptop' }) });
-  await page.getByRole('button', { name: 'Back' }).click();  // a phone's bottom bar stays out of an open chat
-  await page.getByRole('button', { name: 'Notes' }).click();
-  await page.getByText('Trip').click();
-  await page.getByRole('button', { name: 'Title', exact: true }).click();
-  await expect(page.getByLabel('Note title')).toHaveValue('Tuesday train');
-  await page.getByRole('button', { name: 'Tidy', exact: true }).click();
-  await expect(page.getByLabel('Note text')).toHaveValue('Bring the tickets.');
-  await page.getByRole('button', { name: 'Summarize', exact: true }).click();
-  await expect(page.getByText('Summary by Laptop')).toBeVisible();
-  expect(asked.filter(([op]) => op === 'assist')).toEqual([
-    ['assist', { action: 'title', text: 'bring the tickets' }], ['assist', { action: 'tidy', text: 'bring the tickets' }],
-    ['assist', { action: 'summarize', id: 'n1' }]]);
 });

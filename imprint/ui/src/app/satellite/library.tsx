@@ -1,83 +1,13 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import type { CoreMemory, Note, NoteRow, SkillItem } from "@/lib/api";
-import { Back, change, hint, panel, request, Row, Save, useLocal } from "./local";
+import type { CoreMemory, SkillItem } from "@/lib/api";
+import { Back, change, hint, panel, Row, Save, useLocal } from "./local";
 
 type Editor = { id: string; close: () => void };
-
-function NoteEditor({ id, close }: Editor) {
-  const { data: note, notice, reload } = useLocal<Note>("note", { id });
-  return <>
-    <Back close={close} />
-    {notice}
-    {note && <NoteFields note={note} close={close} summarized={reload} />}
-  </>;
-}
-
-type Assist = "title" | "summarize" | "tidy";
-
-/** Title and Tidy fill the editor; Summarize keeps a summary of the saved
- * Note beside it. Each asks the home device (ADR 0512). */
-function NoteFields({ note, close, summarized }: { note?: Note; close: () => void; summarized?: () => void }) {
-  const title = useRef<HTMLInputElement>(null);
-  const body = useRef<HTMLTextAreaElement>(null);
-  const [busy, setBusy] = useState<Assist>();
-  async function assist(action: Assist) {
-    setBusy(action);
-    try {
-      const fields = action === "summarize" ? { action, id: note?.id } : { action, text: body.current?.value };
-      const answer: { suggestion: string; device: string } = await request("ask/assist", JSON.stringify(fields));
-      const field = action === "title" ? title.current : action === "tidy" ? body.current : null;
-      if (field) field.value = answer.suggestion;
-      if (action === "summarize") summarized?.();
-      toast.success(action === "summarize" ? `Summary by ${answer.device}` : `Suggested by ${answer.device}. Save to keep it.`);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
-    } finally { setBusy(undefined); }
-  }
-  return <div className={panel}>
-    {note?.summary && <section>
-      <h3 className={hint}>Summary by Istaryo{note.summary_current ? "" : ". The Note has changed since."}</h3>
-      <p className="whitespace-pre-wrap">{note.summary}</p>
-    </section>}
-    <Save label="Save Note" done={close}
-      submit={fields => change("save-note", { ...fields, id: note?.id, revision: note?.revision })}>
-      <Input ref={title} name="title" aria-label="Note title" placeholder="Title" defaultValue={note?.title} />
-      <Textarea ref={body} name="body" aria-label="Note text" placeholder="Write a Note" className="min-h-64" defaultValue={note?.body} />
-    </Save>
-    <div className="grid grid-cols-3 gap-2">
-      {([["title", "Title"], ["summarize", "Summarize"], ["tidy", "Tidy"]] as const).map(([action, label]) =>
-        <Button key={action} variant="outline" className="min-h-10" disabled={!!busy || (action === "summarize" && !note)}
-          onClick={() => void assist(action)}>{busy === action ? "Working…" : label}</Button>)}
-    </div>
-    <p className={hint}>Title, Summarize and Tidy ask your laptop. Summarize reads the saved Note.</p>
-  </div>;
-}
-
-export function Notes() {
-  const [id, setId] = useState("");
-  const [query, setQuery] = useState("");
-  const [offset, setOffset] = useState(0);
-  const { data, notice, reload } = useLocal<{ notes: NoteRow[]; total: number }>("notes", { offset, query }, "sync");
-  const close = () => { setId(""); reload(); };
-  if (id === "new") return <><Back close={close} /><NoteFields close={close} /></>;
-  if (id) return <NoteEditor id={id} close={close} />;
-  return <>
-    <Button className="h-11" onClick={() => setId("new")}>New Note</Button>
-    <Input type="search" aria-label="Search Notes" placeholder="Search Notes" value={query}
-      onChange={e => { setOffset(0); setQuery(e.target.value); }} />
-    {notice}
-    {offset > 0 && <Button variant="outline" onClick={() => setOffset(offset - 100)}>Newer Notes</Button>}
-    {!data?.notes.length && data && <p>No Notes found.</p>}
-    {data?.notes.map(note => <Row key={note.id} title={note.heading} detail={note.excerpt} open={() => setId(note.id)} />)}
-    {data && offset + 100 < data.total && <Button variant="outline" onClick={() => setOffset(offset + 100)}>Older Notes</Button>}
-  </>;
-}
 
 type Artifact = { id: string; kind: string; title: string; description: string };
 type FileView = { title: string; version: string; files: string[]; path: string; type: string;

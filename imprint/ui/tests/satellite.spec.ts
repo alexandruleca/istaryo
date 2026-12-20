@@ -1,10 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
+import { NotesApi } from './notes-fixtures';
 
 test.use({ viewport: { width: 360, height: 740 } });
 
 async function phone(page: Page, grant = true, opened = '', extra: Record<string, unknown> = {}) {
   const calls: string[] = [];
   const writes: unknown[] = [];
+  const notes = new NotesApi([]);
   const prompt = { id: 'perm', kind: 'permission', tool: 'Bash', preview: 'printf hello', questions: [], suggestions: [] };
   const agent = { id: 'a', workspace: 'team', state: 'needs_answer', name: 'Field agent', prompts: [prompt], dispatched: { run: 'r' } };
   const data: Record<string, unknown> = {
@@ -12,7 +14,7 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
     board: [{ id: 'T-test', project: 'field', status: 'backlog', title: 'Plans' }],
     task: { id: 'T-test', project: 'field', status: 'review', priority: 'P2', title: 'Plans', description: 'Check the plans',
       acceptance: [], comments: [] },
-    needs: [], notes: { notes: [], total: 0 },
+    needs: [],
     live: [{ name: 'Laptop', fingerprint: 'fp', online: true, answer_workspaces: grant ? ['team'] : [], report: { agents: [agent] } }],
     artifacts: [{ id: 'paper', title: 'Brief', kind: 'page' }],
     artifact: { title: 'Brief', version: 'v', type: 'text/html', path: 'index.html', files: ['index.html'],
@@ -24,6 +26,8 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
     const path = new URL(req.url()).pathname;
     calls.push(path);
     expect(req.headers()['x-imprint-dashboard']).toBe('unlock');
+    if (path === '/api/satellite/note/create') writes.push(['note/create', req.postDataJSON()]);
+    if (path.startsWith('/api/satellite/note/')) return notes.answerSatellite(route);
     if (path.includes('/change/')) writes.push([path.split('/').pop(), req.postDataJSON()]);
     await route.fulfill({ json: data[path.split('/').pop()!] ?? {} });
   });
@@ -51,12 +55,13 @@ test('the phone shows portable pages and writes Tasks and Notes to the local bac
   await page.getByText('Add to Backlog').click();
   await expect(page.getByText('New Task')).toBeVisible();
   await page.getByRole('button', { name: 'Notes' }).click();
-  await page.getByText('New Note').click();
-  await page.getByLabel('Note text').fill('Local draft');
-  await page.getByText('Save Note').click();
-  await expect(page.getByText('New Note')).toBeVisible();
+  await page.getByRole('button', { name: 'New note', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Note', exact: true }).fill('Local draft');
+  await expect(page.getByTestId('note-saved')).toContainText('Saved');
+  await page.getByRole('button', { name: 'Back to the list' }).click();
+  await expect(page.getByRole('button', { name: /Local draft/ })).toBeVisible();
   expect(writes).toEqual([['create', { title: 'Plans', project: 'field', description: '' }],
-    ['save-note', { title: '', body: 'Local draft' }]]);
+    ['note/create', { id: expect.stringMatching(/^[0-9a-f]{32}$/), title: '', body: 'Local draft' }]]);
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Skills and personas' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Core memories' })).toBeVisible();

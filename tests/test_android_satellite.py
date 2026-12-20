@@ -15,7 +15,7 @@ import unittest.mock
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import artifacts, config, live_link, sync_pairs, sync_ws, tasks
+from imprint import artifacts, config, live_link, person_notes_sync, sync_pairs, sync_ws, tasks
 
 APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
 with patch.object(sys, 'path', [str(APP), *sys.path]):
@@ -59,10 +59,12 @@ class DashboardTests(unittest.TestCase):
     def test_only_the_phone_and_its_assets_are_served(self):
         self.assertEqual(self.request('/satellite/'), (200, b'phone'))
         self.assertEqual(self.request('/_next/static/a.js'), (200, b'code'))
-        for path in ('/settings/', '/agents/', '/_next/static/../satellite/index.html', '/api/satellite/read/notes'):
+        for path in ('/settings/', '/agents/', '/_next/static/../satellite/index.html', '/api/satellite/note/list'):
             self.assertEqual(self.request(path)[0], 404)
         for headers in ({'Origin': 'http://example.org'}, {'Host': 'example.org'}, {'X-Imprint-Dashboard': ''}):
             self.assertEqual(self.request('/api/satellite/read/board', {}, **headers)[0], 403)
+            self.assertEqual(self.request('/api/satellite/note/list', {}, **headers)[0], 403)
+            self.assertEqual(self.request('/api/satellite/note/create', {'body': 'x'}, **headers)[0], 403)
             self.assertEqual(self.request('/api/satellite/change/create', {'title': 'x', 'project': 'y'}, **headers)[0], 403)
         self.assertEqual(self.api('read/board'), [])
         other = app.open_dashboard(Assets())
@@ -100,12 +102,12 @@ class DashboardTests(unittest.TestCase):
         self.assertIsNone(self.api('read/task', id=task)['blocked'])
 
     def test_local_editors_and_stale_note_rejection(self):
-        self.api('change/save-note', title='Shopping', body='Oats')
-        note = self.api('read/notes')['notes'][0]
-        self.api('change/save-note', id=note['id'], revision=note['revision'], title='Shopping', body='Milk')
-        status, _ = self.request('/api/satellite/change/save-note', {**note, 'body': 'Stale'})
-        self.assertEqual(status, 400)
-        self.assertEqual(self.api('read/note', id=note['id'])['body'], 'Milk')
+        note = self.api('note/create', title='Shopping', body='Oats')
+        edit = {'id': note['id'], 'revision': note['revision']}
+        self.api('note/save', **edit, body='Milk')
+        status, error = self.request('/api/satellite/note/save', {**edit, 'body': 'Stale'})
+        self.assertEqual((status, json.loads(error)['code']), (409, 'changed'))
+        self.assertEqual(self.api('note/get', id=note['id'])['body'], 'Milk')
         self.api('change/save-core', text='Write short sentences.')
         core = self.api('read/core')[0]
         self.api('change/save-core', id=core['id'], version=core['updated_at'], text='Write short paragraphs.')
@@ -113,6 +115,61 @@ class DashboardTests(unittest.TestCase):
         self.api('change/save-skill', kind='persona', name='reader', description='A reader', text='Read carefully.')
         item = next(i for i in self.api('read/skills') if i['name'] == 'reader')
         self.assertIn('Read carefully.', self.api('read/skill', id=item['id'])['files']['PERSONA.md'])
+
+    def test_offline_note_autosaves_are_offered_for_sync_without_requesting_it_on_every_key(self):
+        key = 'a' * 32
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            note = self.api('note/create', id=key, body='Oats')
+            exchange.assert_called_once_with()
+            saved = self.api('note/save', id=key, revision=note['revision'], body='Milk')
+            self.assertGreater(saved['revision'], note['revision'])
+            exchange.assert_called_once_with()
+            self.assertIn(key, person_notes_sync.manifest('default'))
+            self.api('note/save', id=key, revision=saved['revision'], done=True)
+            self.assertEqual(exchange.call_count, 2)
+        self.assertEqual(self.api('note/create', id=key, body='Oats'), saved)
+        self.assertEqual(self.api('note/get', id=key), saved)
+        listed = self.api('note/list', query='milk', project='notes', offset=0, limit=50)
+        self.assertEqual([row['id'] for row in listed['notes']], [key])
+        self.assertEqual((listed['projects'], listed['trashed'], listed['model'], listed['trash_days']),
+                         ({'notes': 1}, 0, False, 30))
+        self.assertEqual(self.api('note/list', query='Oats')['total'], 0)
+        self.assertEqual(self.api('note/list', project='travel')['total'], 0)
+
+    def test_versions_projects_and_trash_work_on_the_phone_alone(self):
+        note = self.api('note/create', body='From the laptop', project='travel')
+        key = note['id']
+        self.assertEqual((note['project'], note['picked']), ('travel', False))
+        saved = self.api('note/save', id=key, revision=note['revision'], body='From here', keep=True)
+        history = self.api('note/versions', id=key)
+        self.assertEqual(history['kept'], 10)
+        version = history['versions'][0]
+        self.assertEqual((version['reason'], version['body']), ('elsewhere', 'From the laptop'))
+        restored = self.api('note/restore-version', id=key, number=version['number'], revision=saved['revision'])
+        self.assertEqual(restored['body'], 'From the laptop')
+        picked = self.api('note/pick', id=key, project='plans')
+        # The project stays on the phone, so the mark that would pin the Note on a laptop is not set.
+        self.assertEqual((picked['project'], picked['picked']), ('plans', False))
+        self.assertEqual(self.api('note/list', project='plans')['total'], 1)
+        trashed = self.api('note/trash', id=key)
+        status, error = self.request('/api/satellite/note/save', {'id': key, 'revision': trashed['revision'], 'body': 'x'})
+        self.assertEqual((status, json.loads(error)['code']), (400, 'trashed'))
+        self.assertEqual(self.api('note/list')['trashed'], 1)
+        self.assertEqual(self.api('note/list', view='trash')['notes'][0]['id'], key)
+        self.assertIsNone(self.api('note/restore', id=key)['trashed_at'])
+        self.api('note/trash', id=key)
+        self.assertEqual(self.api('note/remove', id=key), {'removed': key})
+        status, error = self.request('/api/satellite/note/get', {'id': key})
+        self.assertEqual((status, json.loads(error)), (404, {'error': 'This note does not exist', 'code': 'missing'}))
+
+    def test_note_fields_are_specific_to_the_operation(self):
+        for op in ('list', 'get', 'create', 'save', 'pick', 'decide', 'trash', 'restore', 'remove', 'summarize',
+                   'tidy', 'stop-tidy', 'versions', 'restore-version'):
+            status, error = self.request('/api/satellite/note/' + op, {'workspace': 'other', 'extra': 1})
+            self.assertEqual((status, json.loads(error)), (400, {'error': 'Unknown fields: extra, workspace'}), op)
+        status, error = self.request('/api/satellite/note/decide', {'id': 'n1', 'accept': 1})
+        self.assertEqual((status, json.loads(error)), (400, {'error': 'accept must be true or false'}))
+        self.assertEqual(self.request('/api/satellite/note/unknown', {})[0], 400)
 
     def test_artifact_comments_name_the_version_being_read(self):
         artifacts.create(title='Report', description='A short report. Read the draft.', files={'index.html': '<p>Draft</p>'},
