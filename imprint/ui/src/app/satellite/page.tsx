@@ -16,11 +16,12 @@ import { change, hint, LastExchange, panel, Save, useLocal } from "./local";
 import { Notifications, Updates, useOpened } from "./device";
 import { agentTitle, Home, syncedAt, useActivity, type Open, type Pair, type StartSession } from "./home";
 import {
-  APP_NAME, BottomBar, Drawer, IMMERSIVE, MoreList, Rail, Sidebar, TopBar, useKeyboard, useTyping, useWidth, type Page, type SyncState,
+  APP_NAME, BottomBar, CollapsedSidebar, Drawer, IMMERSIVE, MoreList, Rail, Sidebar, TopBar, useKeyboard, useTyping, useWidth, type Page, type SyncState,
 } from "./shell";
 
 type Pairing = { stage?: string; session?: string; name?: string; fingerprint?: string; error?: string };
-type Status = { pairs: Pair[]; pairing: Pairing; push?: string | null; channel?: string };
+// `sidebar`: the phone's ui.satellite_sidebar setting, which the page's own origin could not keep (a new port each unlock).
+type Status = { pairs: Pair[]; pairing: Pairing; push?: string | null; channel?: string; sidebar?: "expanded" | "collapsed" };
 
 function Connect({ pairs, refresh }: { pairs: Pair[]; refresh: () => void }) {
   return <>
@@ -81,6 +82,9 @@ const opening = (target: Parameters<Open>[0]) => ({ ...target, at: Date.now() })
 
 export default function Satellite() {
   const status = useLocal<Status>("status", {}, 2000);
+  // The shell waits for the phone's first answer, a local read, so a sidebar the
+  // person folded does not open wide first on every unlock (T-6yd9w).
+  if (status.loading) return <div className="h-full bg-background" aria-busy="true" />;
   // A finished exchange refreshes the lists that wait for one, the shell's Needs-you count among them.
   return <LastExchange.Provider value={(status.data?.pairs || []).map(pair => pair.last).join(",")}>
     <App {...status} />
@@ -92,6 +96,10 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   // A notification opens its page until another page is chosen.
   const [opened, setOpened] = useOpened();
   const [menu, setMenu] = useState(false);
+  // The sidebar folded to icons from 1024 px: this session's choice, else the phone's setting.
+  const [folded, setFolded] = useState<boolean>();
+  const collapsed = folded ?? data?.sidebar === "collapsed";
+  const [folds, setFolds] = useState(0);
   const [back, setBack] = useState<Page>("Home");
   // Where to put the focus once the chosen page shows: Ask's message box, Home's devices.
   const focus = useRef<Focus>(undefined);
@@ -112,6 +120,12 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   };
   const open: Open = target => { setMenu(false); setOpened(opening(target)); };
   const closeMenu = useCallback(() => setMenu(false), []);
+  const fold = async (next: boolean) => {
+    setFolded(next);
+    setFolds(n => n + 1);
+    try { await change("sidebar", { sidebar: next ? "collapsed" : "expanded" }); reload(); }
+    catch (e) { toast.error("This device could not keep the sidebar's choice: " + String(e)); }
+  };
   const sync: SyncState = {
     text: syncText(pairs), spinning: pairs.some(p => p.active),
     sync: async () => {
@@ -130,6 +144,10 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     if (then === "composer") document.querySelector<HTMLTextAreaElement>("#satellite-page textarea")?.focus();
     if (then === "devices") document.getElementById("satellite-devices")?.scrollIntoView({ block: "start" });
   }, [moves]);
+  // The focus follows a fold to the control that undoes it.
+  useEffect(() => {
+    if (folds) document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus();
+  }, [folds]);
 
   // Sessions that wait for an answer first; a tap opens the prompt, or Agents.
   const running = activity.running.map(({ peer, agent }) => {
@@ -137,16 +155,20 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     return { key: peer.fingerprint + agent.id, title: agentTitle(agent), device: peer.name, waiting: !!prompt,
       open: () => prompt ? open({ kind: "agent", id: prompt.id }) : go("Agents") };
   }).sort((a, b) => Number(b.waiting) - Number(a.waiting));
-  const sidebar = (className: string, onClose?: () => void) => <Sidebar page={page} go={go} counts={counts}
-    running={running} sync={sync} newSession={() => go("Home", "devices")} onClose={onClose} className={className} />;
+  const sidebar = (className: string, onClose?: () => void, onCollapse?: () => void) => <Sidebar page={page} go={go} counts={counts}
+    running={running} sync={sync} newSession={() => go("Home", "devices")} onClose={onClose} onCollapse={onCollapse} className={className} />;
 
   return <div style={keyboard.style} className="flex h-full min-w-0 bg-background wrap-anywhere">
-    {wide !== false && sidebar("hidden lg:flex")}
+    {wide !== false && (collapsed
+      ? <CollapsedSidebar page={page} go={go} counts={counts} newSession={() => go("Home", "devices")} expand={() => fold(false)}
+        className="hidden lg:flex" />
+      : sidebar("hidden lg:flex", undefined, () => fold(true)))}
     {tablet !== false && wide !== true && <Rail page={page} go={go} counts={counts} openMenu={() => setMenu(true)}
       menuRef={menuButton} inert={menu} className="hidden md:flex lg:hidden" />}
     {/* While the menu is open only it takes the focus and the taps. */}
     <div ref={main} inert={menu} className="flex min-w-0 flex-1 flex-col">
-      <TopBar title={page === "Home" ? APP_NAME : page} back={immersive ? () => go(back) : undefined} sync={sync} go={go} />
+      <TopBar title={page === "Home" ? APP_NAME : page} back={immersive ? () => go(back) : undefined} sync={sync} go={go}
+        wideSync={collapsed} />
       <div id="satellite-page" key={page} className={cn("min-h-0 flex-1", page === "Notes" ? "overflow-hidden" : "overflow-y-auto")}>
         <div className={cn(TARGETS, page === "Notes" ? "flex h-full flex-col [&_textarea]:min-h-11"
           : cn("mx-auto grid w-full min-w-0 grid-cols-1 gap-3 p-4 pb-8 md:px-6", page === "Home" ? "max-w-5xl" : "max-w-3xl"))}>

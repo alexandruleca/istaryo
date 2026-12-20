@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type
 import type { LucideIcon } from "lucide-react";
 import {
   AlarmClock, ArrowLeft, Bot, Disc3, Ellipsis, House, Inbox, Library, Menu, MessageCircle, NotebookPen, PanelLeftClose,
-  RefreshCw, Search, Shapes, Sparkles, SquareKanban, SquarePen, SquareTerminal, TabletSmartphone,
+  PanelLeftOpen, RefreshCw, Search, Shapes, Sparkles, SquareKanban, SquarePen, SquareTerminal, TabletSmartphone,
 } from "lucide-react";
 import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
@@ -73,10 +73,12 @@ function Item({ icon: Icon, children, active, count, warn, onClick }: {
 }
 
 /** Layout B's sidebar: New chat, New session on a device, Search, the pages
- * with counts, running sessions on every device, chats, the device row. */
-export function Sidebar({ page, go, counts, running, history, sync, newSession, onClose, className }: {
+ * with counts, running sessions on every device, chats, the device row.
+ * `onCollapse` gives its header the control that folds it to icons
+ * (CollapsedSidebar); `onClose` the one that closes it over the page. */
+export function Sidebar({ page, go, counts, running, history, sync, newSession, onClose, onCollapse, className }: {
   page: Page; go: Go; counts: Counts; running: RunningRow[]; history?: ReactNode; sync: SyncState;
-  newSession: () => void; onClose?: () => void; className?: string;
+  newSession: () => void; onClose?: () => void; onCollapse?: () => void; className?: string;
 }) {
   const count = (name: Page) => name === "Agents" ? counts.agents : name === "Needs you" ? counts.needs : 0;
   return <aside className={cn("flex w-[280px] shrink-0 flex-col bg-[oklch(0.975_0_0)] dark:bg-[oklch(0.17_0_0)]", className)}>
@@ -85,6 +87,10 @@ export function Sidebar({ page, go, counts, running, history, sync, newSession, 
       <span className="text-[15px] font-semibold tracking-tight">{APP_NAME}</span>
       <span className="flex-1" />
       {onClose && <Button variant="ghost" className="size-11" aria-label="Close menu" data-drawer-focus onClick={onClose}>
+        <PanelLeftClose className="size-5" />
+      </Button>}
+      {onCollapse && <Button variant="ghost" className="size-11" aria-label="Collapse sidebar" title="Collapse sidebar"
+        data-sidebar-toggle onClick={onCollapse}>
         <PanelLeftClose className="size-5" />
       </Button>}
     </div>
@@ -131,6 +137,58 @@ export function Sidebar({ page, go, counts, running, history, sync, newSession, 
   </aside>;
 }
 
+const badge = (counts: Counts, name: Page) => name === "Needs you" ? counts.needs : name === "Agents" ? counts.agents : 0;
+
+/** A rail cell: the icon in a pill, its count, and its name below unless
+ * `named` is off, as in the collapsed sidebar; the name and count are the
+ * button's label either way. 44 px tall. */
+function RailCell({ name, label = name, icon, count = 0, active, named = true, onClick }: {
+  name: Page; label?: string; icon?: LucideIcon; count?: number; active: boolean; named?: boolean; onClick: () => void;
+}) {
+  const Icon = icon ?? ICONS[name];
+  return <button type="button" onClick={onClick} aria-current={current(active)}
+    aria-label={count ? `${label}, ${count}` : label} title={named ? undefined : label}
+    className="group flex w-full flex-col items-center gap-1 py-1 text-[11px] text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground">
+    <span className="relative flex h-9 w-14 items-center justify-center rounded-full group-aria-[current=page]:bg-accent group-aria-[current=page]:ring-1 group-aria-[current=page]:ring-border">
+      <Icon className="size-5" aria-hidden />
+      {!!count && <span className={cn("absolute -top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold",
+        name === "Needs you" ? "bg-warning text-white dark:text-black" : "bg-foreground/70 text-background")}>{count}</span>}
+    </span>
+    {named && <span className="max-w-full truncate px-1">{label}</span>}
+  </button>;
+}
+
+/** The sidebar folded to icons from 1024 px (T-6yd9w): the rail's cells
+ * without their names, for New chat, New session, Search and every page the sidebar
+ * lists, with Devices at the bottom and Expand at the top. Running sessions
+ * and chats wait for the full sidebar; the top bar takes over the sync state
+ * and Sync now. */
+export function CollapsedSidebar({ page, go, counts, newSession, expand, className }: {
+  page: Page; go: Go; counts: Counts; newSession: () => void; expand: () => void; className?: string;
+}) {
+  return <aside className={cn("flex w-[72px] shrink-0 flex-col items-center bg-[oklch(0.975_0_0)] dark:bg-[oklch(0.17_0_0)]", className)}>
+    <div className="flex h-14 shrink-0 items-center">
+      <Button variant="ghost" className="size-11" aria-label="Expand sidebar" title="Expand sidebar" data-sidebar-toggle onClick={expand}>
+        <PanelLeftOpen className="size-5" />
+      </Button>
+    </div>
+    <div className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto pb-3">
+      <nav aria-label="Pages" className="flex w-full flex-col items-center gap-1">
+        <RailCell name="Ask" label="New chat" icon={SquarePen} named={false} active={page === "Ask"} onClick={() => go("Ask")} />
+        <RailCell name="Home" label="New session on a device" icon={SquareTerminal} named={false} active={false}
+          onClick={newSession} />
+        <RailCell name="Search" named={false} active={page === "Search"} onClick={() => go("Search")} />
+        <span aria-hidden className="my-1 h-px w-8 shrink-0 bg-border" />
+        {LISTED.map(name => <RailCell key={name} name={name} named={false} count={badge(counts, name)} active={page === name}
+          onClick={() => go(name)} />)}
+      </nav>
+      <div className="mt-auto w-full pt-1">
+        <RailCell name="Devices" named={false} active={page === "Devices"} onClick={() => go("Devices")} />
+      </div>
+    </div>
+  </aside>;
+}
+
 /** Layout A's icon rail for tablet portrait, keeping the Needs-you count;
  * Menu opens the sidebar over the page. Below Menu the cells scroll, so a
  * short screen at least 768 px wide (a phone in landscape, split screen)
@@ -139,21 +197,8 @@ export function Rail({ page, go, counts, openMenu, menuRef, inert, className }: 
   page: Page; go: Go; counts: Counts; openMenu: () => void; menuRef?: RefObject<HTMLButtonElement | null>;
   inert?: boolean; className?: string;
 }) {
-  const badge = (name: Page) => name === "Needs you" ? counts.needs : name === "Agents" ? counts.agents : 0;
-  const cell = (name: Page, label = name) => {
-    const Icon = ICONS[name];
-    const n = badge(name);
-    return <button key={name} type="button" onClick={() => go(name)} aria-current={current(page === name)}
-      aria-label={n ? `${label}, ${n}` : label}
-      className="group flex w-full flex-col items-center gap-1 py-1 text-[11px] text-muted-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground">
-      <span className="relative flex h-9 w-14 items-center justify-center rounded-full group-aria-[current=page]:bg-accent group-aria-[current=page]:ring-1 group-aria-[current=page]:ring-border">
-        <Icon className="size-5" aria-hidden />
-        {!!n && <span className={cn("absolute -top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold",
-          name === "Needs you" ? "bg-warning text-white dark:text-black" : "bg-foreground/70 text-background")}>{n}</span>}
-      </span>
-      <span className="max-w-full truncate px-1">{label}</span>
-    </button>;
-  };
+  const cell = (name: Page) => <RailCell key={name} name={name} count={badge(counts, name)} active={page === name}
+    onClick={() => go(name)} />;
   return <aside inert={inert} className={cn("flex w-[84px] shrink-0 flex-col items-center border-r border-border bg-card", className)}>
     <div className="flex shrink-0 flex-col items-center gap-2 pt-3 pb-2">
       <Button ref={menuRef} variant="ghost" className="size-12 rounded-full" aria-label="Menu" onClick={openMenu}><Menu className="size-5" /></Button>
@@ -190,13 +235,16 @@ export function BottomBar({ page, go, counts, className }: { page: Page; go: Go;
 }
 
 /** The page's own bar: Back inside an open chat on a phone, the title, and
- * below the sidebar's width the sync chip and Sync now. */
-export function TopBar({ title, back, sync, go }: { title: string; back?: () => void; sync: SyncState; go: Go }) {
+ * the sync chip and Sync now wherever no full sidebar holds them: below its
+ * width, and beside it collapsed (`wideSync`). */
+export function TopBar({ title, back, sync, go, wideSync }: {
+  title: string; back?: () => void; sync: SyncState; go: Go; wideSync?: boolean;
+}) {
   return <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border/70 px-2 md:px-4 lg:border-transparent">
     {back ? <Button variant="ghost" className="size-11 md:hidden" aria-label="Back" onClick={back}><ArrowLeft className="size-5" /></Button>
       : <span className="flex size-11 shrink-0 items-center justify-center md:hidden"><LogoMark className="size-6" /></span>}
     <h1 className="min-w-0 flex-1 truncate px-1 text-lg font-semibold tracking-tight">{title}</h1>
-    <div className="flex min-w-0 items-center gap-1 lg:hidden">
+    <div className={cn("flex min-w-0 items-center gap-1", !wideSync && "lg:hidden")}>
       <button type="button" onClick={() => go("Devices")}
         className="flex h-11 min-w-0 items-center gap-1.5 rounded-lg px-2 text-xs text-muted-foreground hover:bg-muted">
         <TabletSmartphone className="size-4 shrink-0" aria-hidden /><span className="max-w-36 truncate">{sync.text}</span>

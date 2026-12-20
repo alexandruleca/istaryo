@@ -29,6 +29,9 @@ The page picks one of three layouts by its width in CSS pixels, at the dashboard
 
 - **1024 px and wider: layout B's sidebar,** 280 px, beside one centred column.
   It holds New chat (Ask), New session on a device (Home's device cards), Search, the pages with the Agents and Needs-you counts, the sessions running on every paired device, the chats, and the device row with the sync state and **Sync now**.
+  A control in its header collapses it to a 72 px column of the rail's cells without their names: New chat, Search, every page it lists with its count, and Devices at the bottom, each named with its count for screen readers, so every page stays one tap away.
+  Collapsed, the running sessions and the chats wait for the full sidebar, and the top bar shows the sync state and **Sync now**; an expand control at the top restores it, and the focus follows to the control that undoes the change.
+  The choice is the phone's `ui.satellite_sidebar` setting, which the controls write through the satellite's own change request, so it outlasts a reload and a rotation; the page's browser storage would not, since the WebView keeps none and each unlock serves the page on a new port.
 - **768 to 1023 px: layout A's icon rail,** 84 px, with Home, Ask, Agents, Needs you with its count, Board, Notes and Devices.
   Below Menu its cells scroll, so a screen that is wide enough but short, such as a phone in landscape or split screen, still reaches each one.
   Its Menu opens B's sidebar over the page, so the other pages are two taps away.
@@ -60,6 +63,7 @@ Navigation stays inside the one page: no links, and a tapped notification still 
 - **B's drawer in tablet portrait:** it hides the navigation and the Needs-you count behind a tap, where the rail keeps them in view.
 - **Layout C's rail and supporting pane on a tablet:** the always-open Needs-you pane is too heavy in portrait; Needs-you cards on Home and inline in a session cover it.
 - **A drawer on phones (A and B):** every move costs the menu and then the page; C's bottom bar reaches the four most used pages in one tap.
+- **The collapsed choice in the page's browser storage:** the WebView has no DOM storage turned on, and each unlock's server listens on a new port, which is a new origin, so the choice would end with the session.
 - **The Needs-you count on Agents, as prototype C drew it:** Agents counts only sessions, while Needs you also counts the Board's requests, which Home's cards show.
 
 ## Consequences
@@ -80,7 +84,8 @@ Navigation stays inside the one page: no links, and a tapped notification still 
 ## Validation
 
 - Playwright (`imprint/ui/tests/satellite-shell.spec.ts`) at 1500×900, 900×1500 and 412×915 checks each size's navigation, every page reached in at most two taps with a heading of its name, every target at least 44 px, no sideways scrolling, and the keyboard simulated both by shrinking the window and by a visual viewport that shrinks alone, with a comment box at the end of a long Task.
-  The same file checks the phone's bar inside Ask and while typing, Home's cards and their New session reasons, Sync now, the sync state, pairing, a device paired in two workspaces, the rail's menu with its focus and the inert page behind it, the rail's count right after an answer, and a 900×400 screen whose rail scrolls to Board, Notes and Devices; `satellite.spec.ts` and `satellite-ask.spec.ts` still pass at 360×740 with notifications opening Needs you and the Board.
+  The same file checks the phone's bar inside Ask and while typing, Home's cards and their New session reasons, Sync now, the sync state, pairing, a device paired in two workspaces, the rail's menu with its focus and the inert page behind it, the rail's count right after an answer, a 900×400 screen whose rail scrolls to Board, Notes and Devices, and at 1500×900 and 1024×1366 the sidebar collapsing and expanding, every page one tap away while collapsed, and the choice kept across a reload and, at 1024×1366, a turn to landscape, while below 1024 px a collapsed choice changes nothing; `satellite.spec.ts` and `satellite-ask.spec.ts` still pass at 360×740 with notifications opening Needs you and the Board.
 - `test_live_link` checks `start_workspaces` and `answer_workspaces` from the other device's grants.
-- Screenshots at the three sizes, light and dark, are on Task T-adgbt.
+- `test_android_satellite` checks that the sidebar's choice is read in the status, kept by a change request without an exchange, and refused when it is neither expanded nor collapsed.
+- Screenshots at the three sizes, light and dark, are on Task T-adgbt; the collapsed and expanded sidebar at 1500×900 and 1024×1366 are on Task T-6yd9w.
 - Not verified on the Lenovo tablet itself: the WebView in both orientations and the real keyboard.

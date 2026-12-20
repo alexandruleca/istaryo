@@ -258,6 +258,15 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual(self.request('/api/satellite/change/update-channel', {'channel': 'nightly'})[0], 400)
         self.assertEqual(app.update_channel(), 'dev')
 
+    def test_the_sidebars_fold_is_kept_on_the_phone_without_an_exchange(self):
+        self.assertEqual(self.api('read/status')['sidebar'], 'expanded')
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            self.assertIsNone(self.api('change/sidebar', sidebar='collapsed'))
+            exchange.assert_not_called()
+        self.assertEqual(self.api('read/status')['sidebar'], 'collapsed')
+        self.assertEqual(self.request('/api/satellite/change/sidebar', {'sidebar': 'hidden'})[0], 400)
+        self.assertEqual(self.api('read/status')['sidebar'], 'collapsed')
+
 
 def _call_arguments(source, opening):
     """The argument text of each call that starts with `opening`, across lines."""

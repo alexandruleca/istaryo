@@ -42,12 +42,21 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
     expect(req.headers()['x-imprint-dashboard']).toBe('unlock');
     if (path.startsWith('/api/satellite/note/')) return notes.answerSatellite(route);
     if (path.includes('/change/')) writes.push([path.split('/').pop(), req.postDataJSON()]);
+    // The phone keeps the sidebar's fold in its settings (ui.satellite_sidebar).
+    if (path.endsWith('/change/sidebar')) (data.status as { sidebar?: string }).sidebar = req.postDataJSON().sidebar;
     await route.fulfill({ json: data[path.split('/').pop()!] ?? {} });
   });
   await page.goto('about:blank');
   await page.goto('/satellite/#dashboard=unlock');
   await expect(page.getByRole('heading', { name: data.status && (data.status as { pairs: [] }).pairs.length ? 'Ranyar' : 'Devices', level: 1 })).toBeVisible();
   return { writes, data };
+}
+
+/** The app opened again, as after a reload or a rotation, once its settings have been read. */
+async function reopen(page: Page) {
+  await page.goto('about:blank');
+  await page.goto('/satellite/#dashboard=unlock');
+  await expect(page.getByRole('region', { name: 'Your devices' }).getByRole('article')).toHaveCount(3);
 }
 
 const PAGES = ['Ranyar', 'Ask', 'Search', 'Agents', 'Needs you', 'Board', 'Notes', 'Recordings', 'Reminders', 'Artifacts',
@@ -306,4 +315,89 @@ test.describe('on a short wide screen', () => {
       await expect(page.getByRole('button', { name: 'Menu', exact: true })).toBeInViewport();  // the rail scrolled, not the page
     }
   });
+});
+
+// From 1024 px the sidebar folds to icons and stays as the person left it (T-6yd9w).
+for (const viewport of [SIZES.landscape, { width: 1024, height: 1366 }]) {
+  test.describe(`at ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport, hasTouch: true });
+
+    test('the sidebar collapses to icons, keeps every page one tap away, and stays collapsed or expanded after a reload', async ({ page }) => {
+      const { writes } = await open(page);
+      const side = page.getByRole('complementary');
+      const expand = side.getByRole('button', { name: 'Expand sidebar' });
+      const collapse = side.getByRole('button', { name: 'Collapse sidebar' });
+      await collapse.click();
+      await expect(expand).toBeFocused();
+      expect((await side.boundingBox())!.width).toBeLessThan(100);
+      const start = side.getByRole('button', { name: 'New session on a device' });
+      await expect(start).toBeVisible();  // one tap from the icons too
+      await expect(side.getByRole('region', { name: 'Running' })).toHaveCount(0);
+      await expect(side.getByRole('button', { name: 'Needs you, 2' })).toBeVisible();
+      await expect(side.getByRole('button', { name: 'Agents, 2' })).toBeVisible();
+      await expect(side.getByText('Needs you', { exact: true })).toHaveCount(0);  // icons only: names are labels
+      await expect(page.locator('header').getByRole('button', { name: 'Sync now' })).toBeVisible();  // the device row's job
+      for (const name of PAGES) {
+        const label = ({ Ranyar: 'Home', Ask: 'New chat' } as Record<string, string>)[name] ?? name;
+        await side.getByRole('button', { name: exact(label) }).click();
+        await expect(page.getByRole('heading', { name, level: 1, exact: true })).toBeVisible();
+        await expect(expand).toBeVisible();
+      }
+      await start.click();
+      await expect(page.getByRole('heading', { name: 'Ranyar', level: 1, exact: true })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Your devices' })).toBeInViewport();
+      const small = await side.getByRole('button').evaluateAll(buttons => buttons.flatMap(button => {
+        const box = button.getBoundingClientRect();
+        return box.width < 43.5 || box.height < 43.5 ? [`${button.getAttribute('aria-label')} ${box.width}x${box.height}`] : [];
+      }));
+      expect(small).toEqual([]);
+      expect(writes).toEqual([['sidebar', { sidebar: 'collapsed' }]]);
+      if (viewport.width === 1024) {
+        await page.setViewportSize({ width: 1366, height: 1024 });  // turned to landscape
+        await expect(expand).toBeVisible();
+      }
+      await reopen(page);
+      await expect(expand).toBeVisible();
+      await expand.click();
+      await expect(collapse).toBeFocused();
+      await expect(page.getByRole('button', { name: 'New session on a device' })).toBeVisible();
+      await reopen(page);
+      await expect(collapse).toBeVisible();
+      await expect(expand).toHaveCount(0);
+      expect(writes).toEqual([['sidebar', { sidebar: 'collapsed' }], ['sidebar', { sidebar: 'expanded' }]]);
+    });
+
+    test('a folded sidebar does not open wide while the phone reads its setting', async ({ page }) => {
+      const { data } = await open(page);
+      (data.status as { sidebar?: string }).sidebar = 'collapsed';
+      let release!: () => void;
+      const held = new Promise<void>(resolve => { release = resolve; });
+      await page.route('**/api/**/status', async route => { await held; await route.fallback(); });
+      await page.goto('about:blank');
+      const asked = page.waitForRequest(req => new URL(req.url()).pathname.endsWith('/status'));
+      await page.goto('/satellite/#dashboard=unlock');
+      await asked;
+      await expect(page.locator('[aria-busy="true"]')).toBeVisible();
+      await expect(page.getByRole('complementary')).toHaveCount(0);
+      release();
+      await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toHaveCount(0);
+    });
+  });
+}
+
+test('below 1024 px a collapsed sidebar changes nothing: the rail and its menu, and the bottom bar', async ({ page }) => {
+  await page.setViewportSize(SIZES.portrait);
+  await open(page, { status: { pairs: [{ name: 'Workstation', workspace: 'team', last: now - 120, error: '', active: false }],
+    pairing: {}, push: null, sidebar: 'collapsed' } });
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Pages' }).getByText('Board', { exact: true })).toBeVisible();  // the rail keeps its names
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  const menu = page.getByRole('dialog', { name: 'Menu' });
+  await expect(menu.getByRole('button', { name: 'New session on a device' })).toBeVisible();
+  await expect(menu.getByRole('button', { name: 'Collapse sidebar' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.setViewportSize(SIZES.phone);
+  await expect(page.getByRole('navigation', { name: 'Satellite' })).toBeVisible();
+  await expect(page.getByRole('complementary')).toHaveCount(0);
 });
