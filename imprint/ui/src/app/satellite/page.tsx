@@ -83,6 +83,9 @@ type Focus = "composer";
 // What a card, a running session or a notification opens, told apart by when.
 const stamped = <T extends object>(target: T) => ({ ...target, at: Date.now() });
 
+/** Where a toast's top sits: 8 px under the 56 px header. */
+const TOAST_TOP = 64;
+
 export default function Satellite() {
   const status = useLocal<Status>("status", {}, 2000);
   // The shell waits for the phone's first answer, a local read, so a sidebar the
@@ -260,7 +263,10 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     {/* A started session opens in the session view, which looks for it until a Live report names it. */}
     <StartSheet target={starting} setTarget={setStarting} peers={activity.peers}
       started={(peer, agent) => openSession({ fingerprint: peer.fingerprint, agent })} />
-    {/* A toast's action, such as Notes' Undo, is a touch target too. */}
-    <Toaster toastOptions={{ actionButtonStyle: { minHeight: 44, minWidth: 44 } }} />
+    {/* Toasts show just under the header (h-14, 56 px), over what is only read: the bottom holds the message and
+        comment boxes and a phone's bottom bar, where a toast sat over Send, and the header holds Back and Menu
+        (T-0t41h). A toast's action, such as Notes' Undo, is a touch target too. */}
+    <Toaster position="top-center" offset={{ top: TOAST_TOP }} mobileOffset={{ top: TOAST_TOP }}
+      toastOptions={{ actionButtonStyle: { minHeight: 44, minWidth: 44 } }} />
   </div>;
 }

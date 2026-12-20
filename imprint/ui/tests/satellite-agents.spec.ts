@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 // Agents in the phone and tablet app (T-yqjw8, ADR 0539): the sessions on every
 // paired device, each opened as a chat with its permission card, Stop,
@@ -47,6 +47,27 @@ type Data = Record<string, unknown | ((body: Record<string, unknown>) => unknown
 /** Between the line under the session's message box and the page's bottom edge. */
 const boxGap = (page: Page) => page.getByTestId('message-note').evaluate(el =>
   document.getElementById('satellite-page')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
+
+/** How many of the toasts showing, once they stop moving, overlap any of `controls` (T-0t41h). */
+async function toastsOver(page: Page, ...controls: Locator[]) {
+  const boxes = () => page.locator('[data-sonner-toast]').evaluateAll(toasts =>
+    toasts.map(toast => { const { left, top, right, bottom } = toast.getBoundingClientRect(); return [left, top, right, bottom]; }));
+  let last = '';
+  await expect.poll(async () => {
+    const now = JSON.stringify(await boxes());
+    const settled = now === last && now !== '[]';
+    last = now;
+    return settled;
+  }).toBe(true);
+  const toasts: number[][] = JSON.parse(last);
+  let overlaps = 0;
+  for (const control of controls) {
+    const box = (await control.boundingBox())!;
+    overlaps += toasts.filter(([left, top, right, bottom]) =>
+      left < box.x + box.width && box.x < right && top < box.y + box.height && box.y < bottom).length;
+  }
+  return overlaps;
+}
 
 async function open(page: Page, viewport: { width: number; height: number }, extra: Data = {}, fragment = '') {
   await page.setViewportSize(viewport);
@@ -165,6 +186,8 @@ test.describe('on a landscape tablet', () => {
     await expect(page.getByTestId('message-note')).toHaveText('Goes as a prompt: it starts its next turn now, or when the current one ends.');
     await page.getByRole('button', { name: 'Stop the turn' }).click();
     await expect(page.getByText("Stopping Cursor (hosted)'s turn")).toBeVisible();
+    // Its toasts leave the message box's Send and the header clear (T-0t41h).
+    expect(await toastsOver(page, page.getByRole('button', { name: 'Send', exact: true }), page.locator('header'))).toBe(0);
     await page.getByLabel('Message to Cursor (hosted)').fill('Run it');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByText('Sent to Cursor (hosted) as a prompt')).toBeVisible();
@@ -256,6 +279,17 @@ test.describe('on a phone', () => {
     await expect(session(page, 'Agents')).toBeVisible();
     await expect(bar).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width);
+  });
+
+  test('a toast leaves Back and the message box\'s Send clear (T-0t41h)', async ({ page }) => {
+    await open(page, PHONE);
+    native(page, () => ({ cancelled: true }));
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'Agents', exact: true }).click();
+    await fromList(page, 'Schema move');
+    await page.getByRole('button', { name: 'Stop the turn' }).click();
+    await expect(page.getByText("Stopping Cursor (hosted)'s turn")).toBeVisible();
+    expect(await toastsOver(page, page.getByRole('button', { name: 'Send', exact: true }),
+      page.getByRole('button', { name: 'Back' }), page.locator('header'))).toBe(0);
   });
 
   test('the details sheet shows the device, project, branch, how it runs, its files and Stop', async ({ page }) => {
