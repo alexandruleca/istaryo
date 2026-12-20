@@ -65,7 +65,9 @@ function control(label, can, onClick, {variant = 'outline', testid, reasons} = {
   const reason = can.ok ? null : can.reason;
   let describedBy;
   if (reason && reasons) {
-    if (!reasons.has(reason)) reasons.set(reason, newId('reason'));
+    // Numbered within the view, not by the page's counter: a render that redraws the same controls
+    // keeps each control's aria-describedby pointing at the same reason.
+    if (!reasons.has(reason)) reasons.set(reason, `reason-${reasons.size + 1}`);
     describedBy = reasons.get(reason);
   }
   return h('button', {type: 'button', class: `btn ${variant}`, disabled: !can.ok, 'aria-describedby': describedBy,
