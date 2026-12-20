@@ -681,7 +681,8 @@ def decide_move(note_id: str, accept: bool, workspace: str | None = None, *, pro
         elif not accept and moved:
             # Back to where Notes are: the project ``notes``, or where the person moved all of it.
             assign(PROJECT, source, placed(PROJECT, [''], ws)[''], workspace=ws, stored=not satellite.enabled())
-    if accept and not moved:
+    # On a satellite the project stays on the phone, so it marks no pick a laptop would take without it (ADR 0538).
+    if accept and not moved and not satellite.enabled():
         _set_picked(ws, note_id, True)
     return get(note_id, ws)
 
