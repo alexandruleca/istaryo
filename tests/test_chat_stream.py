@@ -644,7 +644,7 @@ class ApiRecordingTests(ChatCase):
             events = api._chat_events('s1', [], 'hi', 'default')
             next(events), next(events)
             events.close()
-        append.assert_called_once_with('s1', role='assistant', content='Half an answer')
+        append.assert_called_once_with('s1', role='assistant', content='Half an answer', workspace='default')
 
     def test_completed_reply_is_recorded_once(self):
         from imprint import api
@@ -653,7 +653,7 @@ class ApiRecordingTests(ChatCase):
         with patch.object(api.chat_mod, 'stream_reply', return_value=replies), \
              patch.object(api.chat_store, 'append_message') as append:
             list(api._chat_events('s1', [], 'hi', 'default'))
-        append.assert_called_once_with('s1', role='assistant', content='Done')
+        append.assert_called_once_with('s1', role='assistant', content='Done', workspace='default')
 
     def test_research_completion_records_the_answer_and_keeps_the_tool_evidence(self):
         from imprint import api

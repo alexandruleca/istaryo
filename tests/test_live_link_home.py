@@ -8,7 +8,7 @@ import threading
 import time
 from unittest.mock import patch
 
-from imprint import chat, config, extractors, imprint_graph, live_link, person_notes, sync_pairs
+from imprint import chat, chat_replies, chat_store, config, extractors, imprint_graph, live_link, person_notes, sync_pairs
 from imprint.live_link import LinkError, Refused
 from emulation import slack, until
 from test_chat_stream import call_chunk, remote_provider, text_chunk
@@ -440,3 +440,125 @@ class SatelliteTests(LinkHarness, SourceFixture):
                     await anext(parts)
             self.assertTrue(await until(stopped.is_set))
             self.assertTrue(await until(lambda: not home._streams))
+
+    def chat_store(self):
+        """Chat's store pools a connection per workspace: open this test's own."""
+        chat_store._close_all()
+        self.addCleanup(chat_store._close_all)
+
+    def _session(self, workspace, first, reply='Noted.', tool=None):
+        sid = chat_store.create_session(workspace)
+        chat_store.append_message(sid, 'user', first, workspace=workspace)
+        if tool:
+            chat_store.append_message(sid, 'tool', tool, tool_name='search', workspace=workspace)
+        chat_store.append_message(sid, 'assistant', reply, workspace=workspace)
+        return sid
+
+    async def test_chats_and_chat_open_read_only_the_shared_workspace(self):
+        await self.satellite()
+        self.chat_store()
+        older = self._session('team', 'Older launch ' + TOKEN, tool='memory quote ' + TOKEN)
+        newer = self._session('team', 'Newer launch')
+        chat_store.create_session('team')  # empty: not listed
+        foreign = self._session('default', 'Private launch')
+        listed = await live_link.home_request('chats', {})
+        self.assertEqual([row['id'] for row in listed['chats']], [newer, older])
+        self.assertNotIn(TOKEN, listed['chats'][1]['title'])
+        self.assertIn('[REDACTED:', listed['chats'][1]['title'])
+        opened = await live_link.home_request('chat_open', {'chat': older})
+        self.assertEqual([m['role'] for m in opened['messages']], ['user', 'assistant'])
+        self.assertNotIn(TOKEN, opened['messages'][0]['content'])
+        self.assertIn('[REDACTED:', opened['messages'][0]['content'])
+        self.assertNotIn('memory quote', json.dumps(opened))
+        with self.assertRaisesRegex(Refused, 'not on this device'):
+            await live_link.home_request('chat_open', {'chat': foreign})
+        with self.assertRaisesRegex(Refused, 'Invalid chat'):
+            await live_link.home_request('chat_open', {'chat': 'not-a-chat'})
+        self.assertEqual(self.records(), ['chats', 'chat_open', 'chat_open', 'chat_open'])
+
+    async def test_a_kept_chat_is_a_session_of_the_shared_workspace(self):
+        await self.satellite()
+        self.chat_store()
+        heard = []
+
+        def reply(prior, message, summary=None, **kwargs):
+            heard.append((prior, message, summary))
+            yield {'type': 'summary', 'text': 'They asked about the launch.', 'covers': 1, 'retry_after': 0}
+            yield {'type': 'token', 'text': 'Friday.'}
+            yield {'type': 'assistant_message', 'text': 'Friday.'}
+
+        with patch.object(chat, 'stream_reply', side_effect=reply):
+            parts = [part async for part in live_link.home_chat({'message': 'When? ' + TOKEN, 'chat': ''})]
+            self.assertEqual(parts[0]['type'], 'chat')
+            sid = parts[0]['id']
+            self.assertEqual(parts[1:], [{'type': 'token', 'text': 'Friday.'}])
+            stored = chat_store.get_messages(sid, 'team')
+            self.assertEqual([m['role'] for m in stored], ['user', 'assistant'])
+            self.assertNotIn(TOKEN, stored[0]['content'])
+            self.assertIn('[REDACTED:', stored[0]['content'])
+            self.assertEqual(stored[1]['content'], 'Friday.')
+            self.assertEqual(chat_store.get_summary(sid, 'team')['text'], 'They asked about the launch.')
+            self.assertIsNone(chat_store.get_session(sid, 'default'))
+            parts = [part async for part in live_link.home_chat({'message': 'And then?', 'chat': sid})]
+            self.assertEqual(parts[0], {'type': 'chat', 'id': sid})
+            prior, message, summary = heard[1]
+            self.assertEqual([m['role'] for m in prior], ['user', 'assistant'])
+            self.assertEqual(prior[1]['content'], 'Friday.')
+            self.assertEqual(summary['text'], 'They asked about the launch.')
+            self.assertEqual(message, 'And then?')
+            with self.assertRaisesRegex(Refused, 'not both'):
+                await live_link.request(B, 'chat', {'message': 'Hi', 'chat': sid, 'history': []})
+
+    async def test_a_phone_turn_waits_while_the_desktop_writes_that_chat(self):
+        await self.satellite()
+        self.chat_store()
+        sid = self._session('team', 'Hello')
+        hold = threading.Event()
+
+        def produce(cancel):
+            hold.wait(slack(10))
+            return iter(())
+
+        chat_replies.start(sid, produce)
+        try:
+            with self.assertRaisesRegex(Refused, 'still being written'):
+                async for _ in live_link.home_chat({'message': 'Again', 'chat': sid}):
+                    pass
+        finally:
+            hold.set()
+            chat_replies.stop(sid)
+
+    async def test_closing_a_kept_chat_keeps_the_partial_reply(self):
+        phone, home = await self.satellite()
+        self.chat_store()
+        stopped = threading.Event()
+
+        def reply(*args, cancel_event, **kwargs):
+            yield {'type': 'token', 'text': 'Half an answer'}
+            if cancel_event.wait(slack(10)):
+                stopped.set()
+
+        with patch.object(chat, 'stream_reply', side_effect=reply):
+            parts = live_link.home_chat({'message': 'Hello', 'chat': ''})
+            first = await anext(parts)
+            self.assertEqual(first['type'], 'chat')
+            self.assertEqual((await anext(parts))['text'], 'Half an answer')
+            await parts.aclose()
+            self.assertTrue(await until(stopped.is_set))
+            self.assertTrue(await until(lambda: len(chat_store.get_messages(first['id'], 'team')) == 2))
+            stored = chat_store.get_messages(first['id'], 'team')
+            self.assertEqual([m['role'] for m in stored], ['user', 'assistant'])
+            self.assertEqual(stored[1]['content'], 'Half an answer')
+        self.assertTrue(await until(lambda: not home._streams and not phone._listening))
+
+    async def test_home_request_and_home_chat_honour_a_device_fingerprint(self):
+        await self.satellite()
+        await asyncio.to_thread(self.store, 'The launch codename is Heron.', workspace='team')
+        with self.assertRaises(LinkError):
+            await live_link.home_request('search', {'query': 'launch'}, device='0' * 8)
+        self.assertIn('Heron', await live_link.home_request('search', {'query': 'launch'}, device=B))
+        with patch.object(chat, 'stream_reply', return_value=iter([{'type': 'token', 'text': 'Hi'}])):
+            with self.assertRaises(LinkError):
+                await anext(live_link.home_chat({'message': 'Hello'}, device='0' * 8))
+            parts = [part async for part in live_link.home_chat({'message': 'Hello'}, device=B)]
+        self.assertEqual(parts, [{'type': 'token', 'text': 'Hi'}])

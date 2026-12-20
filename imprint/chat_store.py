@@ -14,6 +14,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from . import config
@@ -291,3 +292,46 @@ def append_message(
 
     conn.commit()
     return cur.lastrowid
+
+
+def recorded(session_id: str, events: Iterable[dict], workspace: str | None = None) -> Iterator[dict]:
+    """Pass a reply's events through, recording them in the session as they go (ADRs 0141, 0159):
+    the running summary, tool results, the finished reply, and in `finally` the text already
+    streamed when no assistant_message came (a stop or a closed watcher)."""
+    pending_tool = None
+    # The reply as streamed so far. When the user stops the reply (or this
+    # generator is closed), what was already shown stays in the conversation.
+    partial, answered, note = [], False, None
+    try:
+        for ev in events:
+            etype = ev.get("type")
+            if etype == "summary":
+                set_summary(session_id, ev.get("text", ""), ev.get("covers", 0), ev.get("retry_after", 0),
+                            workspace=workspace)
+            elif etype == "fallback":
+                note = ev.get("text")
+            elif etype == "token":
+                partial.append(ev.get("text", ""))
+            elif etype == "tool_call":
+                partial.append("\n")
+                pending_tool = ev
+            elif etype == "tool_result" and pending_tool:
+                append_message(
+                    session_id, role="tool", content=ev.get("result", ""),
+                    tool_name=pending_tool.get("name"),
+                    tool_args=pending_tool.get("args"),
+                    workspace=workspace,
+                )
+                pending_tool = None
+            elif etype == "assistant_message":
+                answered = True
+                append_message(
+                    session_id, role="assistant", content=ev.get("text", ""), workspace=workspace,
+                    **({"note": note} if note else {}),
+                )
+            yield ev
+    finally:
+        text = "".join(partial).strip()
+        if not answered and text:
+            append_message(session_id, role="assistant", content=text, workspace=workspace,
+                           **({"note": note} if note else {}))
