@@ -38,6 +38,10 @@ CODEX_ADAPTER = '@agentclientprotocol/codex-acp@2.16.1'
 REFUSED_MODES = frozenset({'bypassPermissions', 'auto', 'acceptEdits', 'agent-full-access', 'agent'})
 # Choices of a permission request that would switch to such a mode: Claude Code's way out of plan mode.
 REFUSED_OPTIONS = frozenset({'exit-plan-bypass', 'exit-plan-auto', 'exit-plan-accept-edits'})
+# Claude Code's "always" choice, by the adapter's id for every choice that changes the session's permissions. On an
+# edit it is "Yes, allow all edits during this session", which switches Claude Code to acceptEdits: it is not offered
+# there (T-v6p4n). On other tool calls it adds a session rule, and is offered.
+WITH_UPDATES = 'allow-with-updates'
 NOTICE = ('No sandbox: it runs as in your terminal, with its own checks, and asks you before each edit or command '
           'your {client} settings do not allow')
 CODEX_NOTICE = ("In Codex's own sandbox: it writes only in this project, and asks you before it writes elsewhere or "
@@ -180,7 +184,7 @@ class Adapter(HostedClient):
         reason = None if self.own_sandbox else f'{self.label} runs as in your terminal, with its own checks of each action'
         return Start(argv, self.own_sandbox, self.form_notice(), reason)
 
-    def options(self, offered: list[dict]) -> list[dict]:
+    def options(self, offered: list[dict], call: dict | None = None) -> list[dict]:
         return [o for o in offered if o.get('optionId') not in REFUSED_OPTIONS]
 
     def refused(self, update: dict) -> str | None:
@@ -214,6 +218,12 @@ class ClaudeCode(Adapter):
     def mode_of(self, update):
         now = update.get('currentModeId') if update.get('sessionUpdate') == 'current_mode_update' else None
         return next((mode for mode, name in self.MODE_IDS.items() if name == now), None)
+
+    def options(self, offered: list[dict], call: dict | None = None) -> list[dict]:
+        kept = super().options(offered, call)
+        if isinstance(call, dict) and call.get('kind') == 'edit':
+            return [o for o in kept if o.get('optionId') != WITH_UPDATES]
+        return kept
 
 
 class Codex(Adapter):

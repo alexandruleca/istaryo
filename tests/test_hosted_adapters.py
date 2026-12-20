@@ -111,6 +111,21 @@ class ModeTests(unittest.TestCase):
         kept = [{'optionId': 'exit-plan-default', 'kind': 'allow_once'}, {'optionId': 'reject', 'kind': 'reject_once'}]
         self.assertEqual(adapters.CLAUDE.options(offered + kept), kept)
 
+    def test_claude_codes_always_choice_on_an_edit_is_not_offered_and_elsewhere_it_is(self):
+        # claude-agent-acp 0.118.1's choices: on an edit "always" switches Claude Code to acceptEdits (T-v6p4n).
+        once = {'optionId': 'allow-once', 'name': 'Yes', 'kind': 'allow_once'}
+        always = {'optionId': 'allow-with-updates', 'name': 'Yes, allow all edits during this session', 'kind': 'allow_always'}
+        reject = {'optionId': 'reject', 'name': 'No', 'kind': 'reject_once'}
+        edit = {'toolCallId': 't2', 'kind': 'edit', 'title': 'Write hello.txt'}
+        self.assertEqual(adapters.CLAUDE.options([once, always, reject], edit), [once, reject])
+        # A command's "always" adds a session rule for it, and stays.
+        rule = {**always, 'name': 'Yes, and don\'t ask again for `npm test` this session'}
+        self.assertEqual(adapters.CLAUDE.options([once, rule, reject], {'kind': 'execute'}), [once, rule, reject])
+        self.assertEqual(adapters.CLAUDE.options([once, rule, reject]), [once, rule, reject])
+        # Codex and the ACP clients keep their choices on an edit.
+        self.assertEqual(adapters.CODEX.options([once, always, reject], edit), [once, always, reject])
+        self.assertEqual(clients.CURSOR.options([once, always, reject], edit), [once, always, reject])
+
 
 class FormTests(unittest.TestCase):
     def test_claude_codes_question_is_one_choice_without_its_other_box(self):

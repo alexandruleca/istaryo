@@ -128,8 +128,9 @@ class HostedClient:
         and the MCP servers."""
         return {}
 
-    def options(self, offered: list[dict]) -> list[dict]:
-        """The choices of a permission request that the person is shown."""
+    def options(self, offered: list[dict], call: dict | None = None) -> list[dict]:
+        """The choices of a permission request that the person is shown;
+        ``call`` is the request's tool call."""
         return offered
 
     def refused(self, update: dict) -> str | None:
