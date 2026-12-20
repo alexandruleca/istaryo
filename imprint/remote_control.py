@@ -152,10 +152,17 @@ def for_caller(action: str) -> bool:
         return _state(row)['on'] if action == 'status' else _set(conn, row, action, 'agent')['on']
 
 
+def _same_folder(path: str) -> str:
+    """One spelling of a folder: a session may name it through a link (macOS's
+    /var is /private/var; a project linked into the home folder) while the
+    terminal's working folder is the real one."""
+    return os.path.normcase(os.path.realpath(path))
+
+
 def _folder(path: str) -> str:
     if not isinstance(path, str) or not path.strip() or not os.path.isabs(path):
         raise ValueError('Give an absolute folder path')
-    return os.path.normcase(os.path.normpath(path))
+    return _same_folder(path)
 
 
 def _sessions(conn: sqlite3.Connection, folder: str) -> list[dict]:
@@ -167,7 +174,7 @@ def _sessions(conn: sqlite3.Connection, folder: str) -> list[dict]:
         FROM agent_sessions s JOIN agent_remote_control r ON r.session_id = s.id
         WHERE s.ended_at IS NULL ORDER BY s.last_seen DESC, r.id
     """)
-    matches = [r for r in rows if r['directory'] and os.path.normcase(os.path.normpath(r['directory'])) == here]
+    matches = [r for r in rows if r['directory'] and _same_folder(r['directory']) == here]
     live = agent_activity.alive(r['pid'] for r in matches)
     return [r for r in matches if r['pid'] in live]
 
