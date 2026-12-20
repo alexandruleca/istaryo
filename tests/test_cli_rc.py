@@ -84,6 +84,19 @@ class CliRcTests(unittest.TestCase):
         self.assertEqual(row['by'], 'person')
         self.assertGreater(row['at'], 0)
 
+    def test_a_session_named_through_a_link_is_found_from_the_real_folder(self):
+        # macOS's temporary folders are such a link (/var is /private/var), as is a project linked elsewhere.
+        link = self.root / 'linked'
+        try:
+            link.symlink_to(self.folder, target_is_directory=True)
+        except (OSError, NotImplementedError) as error:
+            self.skipTest(f'no symbolic links here: {error}')
+        sid = self.start_session(folder=str(link))
+        out, _ = self.cli()
+        self.assertIn(sid, out)
+        self.cli('on')
+        self.assertEqual([row['id'] for row in remote_control.sessions(str(link)) if row['on']], [sid])
+
     def test_on_and_off_the_only_session_in_the_folder(self):
         sid = self.start_session()
         out, _ = self.cli('on')
