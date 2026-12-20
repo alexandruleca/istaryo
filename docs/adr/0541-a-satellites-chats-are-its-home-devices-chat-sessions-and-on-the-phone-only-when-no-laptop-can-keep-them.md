@@ -5,6 +5,7 @@ description: A chat started on the phone or tablet while a home device that keep
 
 - Status: Accepted
 - Date: 2026-12-20
+- Scope: Checked in Python against a home device and the phone's host through a stand-in relay, and in Playwright at 1500×900, 900×1500 and 412×915, light and dark; not run on a device against a laptop of this release or through the public relay, and the tablet check is Task T-9e9cw.
 - Amends: [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) — the ops a home device serves (`chats`, `chat_open`) and who keeps a chat's history (the home device's session instead of the phone, for a `chat` that names one)
 - Related: [ADR 0525](0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md) (when a turn uses the phone's cloud key, unchanged), [ADR 0537](0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md) (the sidebar's Chats and the phone's immersive chat), [ADR 0141](0141-chat-summarizes-what-no-longer-fits-and-can-look-back.md) (the running summary), [ADR 0145](0145-a-request-runs-until-it-is-answered-or-explicitly-stopped.md) (a reply per chat session), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (what a satellite keeps), [Android](../android.md#ask-a-laptop-search-chat-and-echo), [sync](../sync.md#live-link-between-paired-devices)
 
@@ -90,5 +91,7 @@ Built by Task T-dqckg; run on Linux (WSL2) on 2026-12-20.
 - The `satellite-ask`, `satellite-shell` and `satellite` Playwright specs (32 tests) run the exported page against mocked loopback answers, and `satellite-notes` (8) passes beside them after the merge with T-a2901's Notes.
   On a phone, Ask lists chats under Today, Yesterday and On this phone with the bottom bar shown, opens one under its title without the bar, continues it, and Back returns to the list; on a 1500×900 tablet the sidebar lists them, marks the open one, and New chat starts afresh.
   Stop leaves the turn stopped, Retry after an error sends the same message again, and the line under the box names the laptop, the cloud provider without memory, or neither.
+- Task T-9e9cw's Playwright run on 2026-12-20, on the Feature branch at 3e481bb4, took every page of the app at 1500×900, 900×1500 and 412×915, light and dark, on invented data (Artifact A-610d6): the chat list by day, in the sidebar at 1500 px, in the rail's menu at 900 px and on Ask at 412 px, and an open chat passed with no sideways scroll and no target under 44 px.
+  On a phone the top bar's sync state cuts a long chat title ("Launch day che…"), filed as T-7jtxn.
 
 Not run: the APK on a device or an emulator against a laptop of this branch, and these ops through the public relay; the check on the tablet itself is Task T-9e9cw.

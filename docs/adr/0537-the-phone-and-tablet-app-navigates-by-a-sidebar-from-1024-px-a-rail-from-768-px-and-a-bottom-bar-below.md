@@ -5,7 +5,7 @@ description: The satellite dashboard shows layout B's ChatGPT sidebar on a lands
 
 - Status: Amended
 - Date: 2026-12-20
-- Scope: Checked in Playwright at the Lenovo Tab P11 Plus's CSS sizes and a phone's; the check on the tablet itself, in both orientations and with its keyboard, is left to the Feature's tablet Task (T-9e9cw).
+- Scope: Checked in Playwright at the Lenovo Tab P11 Plus's CSS sizes, 1500×900 and 900×1500, and a phone's, 412×915, light and dark; the check on the tablet itself, in both orientations and with its keyboard, is Task T-9e9cw.
 - Amended by: [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md) — a tapped agent notification opens its session instead of Needs you, and Home counts Needs you as the laptop does
 - Related: [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md), [ADR 0519](0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md), [ADR 0531](0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md), [Android](../android.md#what-the-phone-does)
 
@@ -89,4 +89,6 @@ Navigation stays inside the one page: no links, and a tapped notification still 
 - `test_live_link` checks `start_workspaces` and `answer_workspaces` from the other device's grants.
 - `test_android_satellite` checks that the sidebar's choice is read in the status, kept by a change request without an exchange, and refused when it is neither expanded nor collapsed.
 - Screenshots at the three sizes, light and dark, are on Task T-adgbt; the collapsed and expanded sidebar at 1500×900 and 1024×1366 are on Task T-6yd9w.
+- Task T-9e9cw's Playwright run on 2026-12-20, on the Feature branch at 3e481bb4, took every page of the app at 1500×900, 900×1500 and 412×915, light and dark, on invented data (Artifact A-610d6): no page scrolls sideways, has a target under 44 px or puts anything past the screen's edge, and the sidebar, the folded sidebar, the rail and its menu, and the bottom bar and More show as decided.
+  Reading the screenshots found one fault of the shell: on a phone the top bar's sync state cuts a long page or chat title ("Skills and perso…"), filed as T-7jtxn.
 - Not verified on the Lenovo tablet itself: the WebView in both orientations and the real keyboard.
