@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -44,6 +45,14 @@ class SlugTests(unittest.TestCase):
                 slug = remote_start.slug(text)
                 self.assertRegex(slug, r'^[a-z0-9]+(-[a-z0-9]+)*$')
                 self.assertLessEqual(len(slug), remote_start.SLUG_CHARS)
+
+
+def on_this_runtime(test: unittest.TestCase, root: Path) -> None:
+    """Idea folders in ``root``, a folder of this runtime. On Windows hosted
+    sessions run inside WSL and such a folder is refused (WindowsIdeasTests
+    covers that), so these checks of what a start does take it as given."""
+    if sys.platform == 'win32':
+        test.enterContext(patch.object(remote_start, 'ideas_place', return_value=('', str(root))))
 
 
 class IdeaFolderTests(unittest.TestCase):
@@ -87,6 +96,10 @@ class IdeaFolderTests(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 config_schema.ideas_dir(bad)
         with patch.dict(os.environ, {'IMPRINT_REMOTE_IDEAS_DIR': str(self.root)}):
+            if sys.platform == 'win32':   # a folder of Windows itself, where no hosted client runs (WindowsIdeasTests)
+                with self.assertRaisesRegex(remote_start.Refused, 'run inside WSL'):
+                    remote_start.ideas_place()
+                return
             self.assertEqual(remote_start.ideas_root(), self.root)
             self.assertEqual(remote_start.ideas_place(), ('', str(self.root)))
 
@@ -254,6 +267,7 @@ class StartTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name).resolve() / 'ideas'
         self.enterContext(patch.dict(os.environ, {'IMPRINT_REMOTE_IDEAS_DIR': str(self.root)}))
+        on_this_runtime(self, self.root)
         self.enterContext(patch.object(sessions, 'running', return_value=[]))
         self.started = []
 
