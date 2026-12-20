@@ -74,8 +74,17 @@ On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** a
 
 Once a laptop is paired, the app opens on **Home**: the ask box, what needs you, with agents' prompts to answer there, and a card for each paired device with what runs on it.
 Home counts what needs you as the laptop's Needs you does: one entry per Task, else one per agent or request ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
-Each card's **New session** says why it cannot start there: the device is not reachable, or it does not let this device start sessions (its **Let … start sessions here** switch, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
-Starting a session from the app is not available yet.
+Each card's **New session** starts a session on that device, or says why it cannot: the device is not reachable, or it does not let this device start sessions (its **Let … start sessions here** switch, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+
+**New session on a device** in the sidebar, a device card's **New session** and the **+** in an open session's header open one sheet ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)):
+1. Choose the device; one that does not let this device start sessions there, or is offline, says why.
+2. The sheet asks that device what it can start: its workspaces, the projects it knows a folder for, the clients installed where the session would run, and how many hosted sessions run of how many it allows.
+3. Choose **A project**, or **A new idea**, which that device makes a new folder and git repository for under its `remote.ideas_dir`.
+4. Choose the client and its mode, write the first prompt (for a new idea, an empty prompt sends the idea), and tap **Start**.
+5. Confirm with your fingerprint or screen lock.
+   The device checks its switch again, starts a hosted session with remote control on, named as started from this phone, and the app opens it as a chat.
+
+To write to the new session, answer it or stop it from the phone, the device's **Let … answer my agents** switch must be on too; the sheet says when it is not.
 
 - **Board**, **Notes**, **Artifacts**, **core memories**, **skills and personas** and **reminders** are kept on the phone and sync with your laptops.
   You can create Tasks, comment, move and approve them on the Board.
