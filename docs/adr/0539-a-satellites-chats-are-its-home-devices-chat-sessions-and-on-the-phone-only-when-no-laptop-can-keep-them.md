@@ -81,7 +81,7 @@ Built by Task T-dqckg; run on Linux (WSL2) on 2026-12-20.
   A new chat goes to the laptop that keeps chats and the page learns where it is kept; a laptop's chat continues only on its device and never on the cloud key, even with a key saved.
   Offline with a cloud key, the chat is kept on the phone, listed and opened with the message redacted, and its next turn carries its history to the provider; beside an older laptop the chat is kept on the phone, that laptop hears its history on the next turn, and the list says to update it.
 - `tests/test_chat_stream.py`, `tests/test_chat_memory.py` and `tests/test_connection_fallback.py` pass with the desktop's Chat recording through `chat_store.recorded`.
-- The `satellite-ask`, `satellite-shell` and `satellite` Playwright specs (33 tests) run the exported page against mocked loopback answers.
+- The `satellite-ask`, `satellite-shell` and `satellite` Playwright specs (32 tests) run the exported page against mocked loopback answers, and `satellite-notes` (8) passes beside them after the merge with T-a2901's Notes.
   On a phone, Ask lists chats under Today, Yesterday and On this phone with the bottom bar shown, opens one under its title without the bar, continues it, and Back returns to the list; on a 1500×900 tablet the sidebar lists them, marks the open one, and New chat starts afresh.
   Stop leaves the turn stopped, Retry after an error sends the same message again, and the line under the box names the laptop, the cloud provider without memory, or neither.
 
