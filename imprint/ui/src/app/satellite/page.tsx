@@ -123,6 +123,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const open = shown && "peer" in shown ? shown : undefined;
   // An open session or an open chat is immersive: on a phone the bottom bar steps aside and Back returns.
   const immersive = IMMERSIVE.includes(page) || !!target || (page === "Ask" && asking.open);
+  // Ask and an open session show a conversation with its message box.
+  const talking = page === "Ask" || (page === "Agents" && !!open);
   const go = (name: Page, then?: Focus) => {
     if (IMMERSIVE.includes(name) && !immersive) setBack(page);
     if (name === "Ask") { setAsking({ chat: null, open: false }); chats.reload(); }
@@ -206,8 +208,10 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
         sync={sync} go={go} wideSync={collapsed} actions={open && <SessionActions peer={open.peer} agent={open.agent} openDetails={() => setDetails(true)}
           newSession={() => startSession(open.peer)} />} />
       <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", page === "Notes" ? "overflow-hidden" : "overflow-y-auto")}>
+        {/* A conversation fills the page as a column, so its message box sits at the bottom however short it is. */}
         <div className={cn(TARGETS, page === "Notes" ? "flex h-full flex-col [&_textarea]:min-h-11"
-          : cn("mx-auto grid w-full min-w-0 grid-cols-1 gap-3 p-4 md:px-6", open ? "pb-2" : "pb-8", page === "Home" ? "max-w-5xl" : "max-w-3xl"))}>
+          : cn("mx-auto w-full min-w-0 gap-3 p-4 md:px-6", talking ? "flex min-h-full flex-col" : "grid grid-cols-1",
+            open ? "pb-2" : "pb-8", page === "Home" ? "max-w-5xl" : "max-w-3xl"))}>
           {notice}
           {data && <PairProgress pairing={data.pairing} refresh={reload} />}
           {page === "Home" && <Home pairs={pairs} activity={activity} openTask={openTask} openSession={openSession}

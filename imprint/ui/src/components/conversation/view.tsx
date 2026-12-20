@@ -54,7 +54,9 @@ export type ConversationViewProps = {
   /** Pinned under the conversation, usually a Composer. */
   composer?: React.ReactNode;
   /** "own": the conversation scrolls inside the view, which fills its parent.
-   * "page": the page around it scrolls, and the composer sticks to its bottom. */
+   * "page": the page around it scrolls, and the composer sticks to its bottom;
+   * in a flex column that fills the page, a short conversation leaves the
+   * composer at the bottom too. */
   scroll?: "own" | "page";
   /** Goes to the latest turn when it changes, such as the open chat. */
   scrollKey?: string | null;
@@ -147,8 +149,8 @@ export function ConversationView({
   if (scroll === "page") {
     return (
       <FollowLatest value={follow}>
-        <div ref={root} className={cn("flex min-w-0 flex-col", className)}>
-          <div role={label ? "log" : undefined} aria-label={label}>{column}</div>
+        <div ref={root} className={cn("flex min-w-0 flex-1 flex-col", className)}>
+          <div className="flex-1" role={label ? "log" : undefined} aria-label={label}>{column}</div>
           {bottom}
         </div>
       </FollowLatest>
