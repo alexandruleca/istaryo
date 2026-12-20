@@ -26,7 +26,7 @@ The package id `com.istaryo.satellite` is what installs, the Firebase registrati
 **The name.**
 The app's launcher label (`app_name`) is **Ranyar**, because "Istaryo Ranyar" is cut short under a launcher icon.
 Where the app names itself in full, as in its update status, update dialog and update notification and the version line on Devices, it says **Istaryo Ranyar**.
-Where it sends the person to find it among Android's apps (the notification's "Open Ranyar", the "Allow Ranyar to install apps" hint), it uses the label.
+Where a short message names it, or sends the person to find it among Android's apps, it uses the label: "Unlock Ranyar", "Open Ranyar to install the update", "Allow Ranyar to install apps".
 The website, the docs and the dashboard's pairing QR call it Istaryo Ranyar, the Android app.
 The package id stays `com.istaryo.satellite`, and so do the signing key and the Firebase registration.
 
