@@ -147,6 +147,7 @@ var (
 // RelayUsage is the relay's part of the usage text: `istaryo --help` lists
 // it among the commands and `istaryo relay --help` prints it alone.
 const RelayUsage = `  istaryo relay [--port N] [--ga4-id G-…] [--privacy-url URL] [--trusted-proxy CIDR,…] [--cloudflare CIDR,…|@FILE]
+                [--no-remote]
                 [--public-links HOST (--public-links-tokens FILE | --public-links-open) [--public-links-block FILE]
                  [--public-links-api-origin HTTPS-ORIGIN] [--public-links-viewer-host HOST]
                  [--public-links-embedded-viewer] [--presentation-visitors N]]
@@ -157,6 +158,7 @@ const RelayUsage = `  istaryo relay [--port N] [--ga4-id G-…] [--privacy-url U
                              banner, to its browser page; --privacy-url is the policy the banner links;
                              --trusted-proxy counts the clients behind those proxies by X-Forwarded-For;
                              --cloudflare counts a client at one of Cloudflare's ranges by CF-Connecting-IP;
+                             --no-remote turns off /_remote, where browsers reach the devices they control;
                              --push-credentials enables Web Push with a Firebase service account and a
                              32-byte hex key in --push-key or IMPRINT_PUSH_KEY (host push.quentistaryo.com);
                              --public-links names the sharing domain. --public-links-api-origin enables the
@@ -211,7 +213,7 @@ func relayArgs(args []string) ([]string, error) {
 		if relayValueFlags[arg] && i == len(args)-1 {
 			return nil, fmt.Errorf("%s takes a value", arg)
 		}
-		if relayShareFlags[name] && hasValue {
+		if (relayShareFlags[name] || name == "--no-remote") && hasValue {
 			return nil, fmt.Errorf("%s takes no value", name)
 		}
 		if strings.HasPrefix(name, "--public-links") && !relayShareFlags[name] {
@@ -264,6 +266,7 @@ func Relay(args []string, version string) {
 	tokensFile := ""
 	openLinks := false
 	blockFile := ""
+	noRemote := false
 	presentationVisitors, presentationVisitorsSet := presentVisitorsDefault, false
 	var files peerFiles
 	peersName, peerPort, peerPortSet := "", relayPeerPortDefault, false
@@ -319,6 +322,9 @@ func Relay(args []string, version string) {
 		}
 		if arg == "--public-links-open" {
 			openLinks = true
+		}
+		if arg == "--no-remote" {
+			noRemote = true
 		}
 		if arg == "--public-links-block" {
 			if i+1 >= len(args) || args[i+1] == "" {
@@ -415,6 +421,11 @@ func Relay(args []string, version string) {
 		}
 		share.blocks = blocks
 	}
+	// The remote-control channel (ADR 0529), on unless --no-remote.
+	var remote *remoteRelay
+	if !noRemote {
+		remote = newRemoteRelay()
+	}
 	var cluster *relayCluster
 	if peersName != "" {
 		auth, err := files.load(peersName)
@@ -424,12 +435,15 @@ func Relay(args []string, version string) {
 		if files.secret != "" {
 			log.Print("relay peers: --peer-secret is deprecated. Retire HMAC after the mutual TLS rollout.")
 		}
-		cluster = newRelayCluster(peersName, peerPort, auth, relayProcess{share: share})
+		cluster = newRelayCluster(peersName, peerPort, auth, relayProcess{share: share, remote: remote})
 		if share != nil {
 			share.cluster = cluster
 		}
+		if remote != nil {
+			remote.cluster = cluster
+		}
 	}
-	handler := relayGate(relayServer(version, relayPageFor(ga4ID, privacyURL), share))
+	handler := relayGate(relayServer(version, relayPageFor(ga4ID, privacyURL), share, remote))
 
 	addr := fmt.Sprintf("0.0.0.0:%d", port)
 	fmt.Println()
@@ -444,6 +458,11 @@ func Relay(args []string, version string) {
 	}
 	if len(relayCloudflare) > 0 {
 		fmt.Printf("  Counts visitors from %d Cloudflare range(s) by CF-Connecting-IP\n", len(relayCloudflare))
+	}
+	if remote != nil {
+		fmt.Printf("  Carries remote control between devices and their controllers on %s (--no-remote turns it off)\n", remotePath)
+	} else {
+		fmt.Printf("  Remote control is off (--no-remote): %s answers 404\n", remotePath)
 	}
 	if share != nil {
 		if share.apiHost != "" {
@@ -519,21 +538,25 @@ func relayUntilStopped(cluster *relayCluster) {
 }
 
 // relayServer is the relay's whole HTTP side. Without share it serves
-// /health, the browser page and the sync rooms; with it, also the share
-// provider path and the share host's names (ADR 0412).
-func relayServer(version string, page []byte, share *shareRelay) http.Handler {
-	mux := relayMux(version, page, share)
+// /health, the browser page, the sync rooms and, with remote, /_remote;
+// with share, also the share provider path and the share host's names
+// (ADR 0412).
+func relayServer(version string, page []byte, share *shareRelay, remote *remoteRelay) http.Handler {
+	mux := relayMux(version, page, share, remote)
 	if share == nil {
 		return mux
 	}
 	return share.handler(mux)
 }
 
-// relayMux serves /health, the browser page and the sync rooms.
-func relayMux(version string, page []byte, share *shareRelay) *http.ServeMux {
+// relayMux serves /health, the browser page, the sync rooms and /_remote
+// (ADR 0529): never a room, and 404 without remote.
+func relayMux(version string, page []byte, share *shareRelay, remote *remoteRelay) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/health", relayHealthFor(version, share))
+	mux.HandleFunc("/health", relayHealthFor(version, share, remote))
 	mux.Handle("/v1/", relayPush)
+	mux.HandleFunc(remotePath, remoteHandler(remote, page))
+	mux.HandleFunc(remotePath+"/", remoteHandler(remote, page))
 	mux.HandleFunc("/", relayHandler(page))
 	return mux
 }
@@ -597,12 +620,14 @@ func serveRelayPage(w http.ResponseWriter, r *http.Request, page []byte) {
 // relayHealth reports liveness, the running release (a deploy waits for it),
 // the number of open rooms and the sessions relayed since the relay started.
 // Any origin may read it: the Imprint website shows it live.
-func relayHealth(version string) http.HandlerFunc { return relayHealthFor(version, nil) }
+func relayHealth(version string) http.HandlerFunc { return relayHealthFor(version, nil, nil) }
 
 // relayHealthFor adds the share host when the relay serves Public links:
 // devices offer links only through a relay that reports one. Beside it,
-// whether sharing takes a token from the operator (ADR 0413).
-func relayHealthFor(version string, share *shareRelay) http.HandlerFunc {
+// whether sharing takes a token from the operator (ADR 0413). remote says
+// whether it carries remote control on /_remote (ADR 0529).
+func relayHealthFor(version string, share *shareRelay, remote *remoteRelay) http.HandlerFunc {
+	remoteOn := remote != nil
 	publicLinks, access, scope := "", "", ""
 	var api int
 	var embedded *bool
@@ -646,6 +671,7 @@ func relayHealthFor(version string, share *shareRelay) http.HandlerFunc {
 			Since       time.Time `json:"since"`
 			Instance    string    `json:"instance,omitempty"`
 			Peers       *int      `json:"peers,omitempty"`
+			Remote      bool      `json:"remote"`
 			PublicLinks string    `json:"public_links,omitempty"`
 			Access      string    `json:"public_links_access,omitempty"`
 			API         int       `json:"public_links_api_version,omitempty"`
@@ -653,7 +679,8 @@ func relayHealthFor(version string, share *shareRelay) http.HandlerFunc {
 			Viewers     []string  `json:"public_links_viewer_hosts,omitempty"`
 			Scope       string    `json:"public_links_scope,omitempty"`
 			Push        bool      `json:"push"`
-		}{status, version, count, relayedSessions.Load(), relayStarted, instance, peers, publicLinks, access, api, embedded, viewers, scope, relayPush != nil})
+		}{status, version, count, relayedSessions.Load(), relayStarted, instance, peers, remoteOn, publicLinks, access, api, embedded,
+			viewers, scope, relayPush != nil})
 	}
 }
 

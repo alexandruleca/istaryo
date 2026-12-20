@@ -14,6 +14,7 @@ There is one implementation, [`imprint/sync_ws.py`](../imprint/sync_ws.py) (asyn
 
 Beside it, [`relay_cluster.go`](../cmd/relay_cluster.go) lets several instances act as one and [`relay_drain.go`](../cmd/relay_drain.go) ends one without losing its devices.
 For [Public links](artifacts.md#public-links), [`relay_share_tokens.go`](../cmd/relay_share_tokens.go) decides which devices may share, [`relay_share_block.go`](../cmd/relay_share_block.go) takes links down and [`relay_present.go`](../cmd/relay_present.go) carries [Presentations](artifacts.md#presentations).
+[`relay_remote.go`](../cmd/relay_remote.go) carries [remote control](#remote-control-channel) between a device and the browsers that control it.
 
 ```mermaid
 sequenceDiagram
@@ -76,7 +77,7 @@ The page has no scripts or third-party requests unless the operator starts the r
 Google Analytics loads only after a visitor accepts and reports page views as `/` or `/not-found`, since a path may carry a share code.
 Use `--privacy-url https://…` to give the banner a policy to link ([ADR 0194](adr/0194-website-and-relay-analytics-load-only-after-consent.md)).
 
-`GET /health` returns the relay's `status`, `version`, number of open `rooms`, paired `sessions`, start time (`since`) and whether [push](#encrypted-board-notifications) is configured (`push`).
+`GET /health` returns the relay's `status`, `version`, number of open `rooms`, paired `sessions`, start time (`since`), whether it carries [remote control](#remote-control-channel) (`remote`) and whether [push](#encrypted-board-notifications) is configured (`push`).
 Each time both peers join a room counts as a session, including automatic reconnects about once a minute.
 Counters live in memory and reset on restart.
 Any origin may read it, so the website can show the public relay's status.
@@ -142,10 +143,10 @@ The private peer port (`--peer-port`, default 8431) requires mutual TLS 1.3 for 
 Each side verifies the other against the private cluster CA, the cluster name and the member's address before trusting routing or a forwarded client address.
 See [peer certificates and migration](relay-peer-tls.md) before upgrading an HMAC-only cluster.
 A standalone relay needs no peer certificates.
-Each sync or live-link room and each Public link has a home instance, chosen from its name by rendezvous hashing over the instances that answer and do not drain.
+Each sync or live-link room, each Public link and each [remote-control](#remote-control-channel) id has a home instance, chosen from its name by rendezvous hashing over the instances that answer and do not drain.
 An instance that misses a call is passed over until it answers again, but its homes keep what it told them until it has been silent for a minute or comes back as a new instance, so a blip does not cut its links off or split its rooms.
 An instance a client reaches asks the home where the room or link lives and forwards the whole request or WebSocket there, byte for byte, over the peer port; a room not live anywhere opens at its home.
-A device's `/_share` connection stays on the instance it reached, which tells each of its links' homes about them; a visitor's requests go to the link's home and on to an instance where a device announced the link.
+A device's `/_share` and `/_remote` connections stay on the instance they reached, which tells the homes of its links and remote-control ids about them; a visitor's requests and a controller go to the home and on to an instance where a device announced the link or id.
 A room or link in use never moves when instances come or go: one that opened elsewhere while the instances were changing reports to its home, and when a room turns out to be open on two instances, the client waiting alone on the instance that reports it gets 1012 and reconnects to the other.
 Only a draining instance hands off what it holds, by closing its clients with 1012.
 Each instance counts its own limits, so with N instances the relay holds N times the rooms and connections above, and one client address can reach N times its per-address limits; a forwarded connection counts on both the instance it reached and the one that serves it.
@@ -457,7 +458,21 @@ It carries another device's agents for the Agents page, claims and requests from
 - **What it carries.** A versioned hello naming each device's active, enabled pairs with the other, a new list when one is paused or resumed, requests that get an answer or a refusal within their timeout, and the device's Live report every 3 seconds while the other device watches. A report holds only the agents in workspaces of pairs both devices have on, in the direction they send; Board holders of other devices, prompts of sessions Live does not show and today's token totals stay on the device. A frame carries at most 4 MiB; a larger one, or one the device cannot read (not JSON, an id that is not a short string, an unknown kind), is refused and the link stays.
 - **Conversations on request.** Op `trail` asks for one agent's conversation page (`{agent, after?, before?}`). The agent's own device reads and redacts it as its own panel does, only for agents the pair shares; an unknown or unshared agent is refused. A hosted session uses that device's hosted record reader. The reply re-checks the agent's workspace under the send lock before it is written, so a pause while the reply waits refuses rather than sending. The dashboard's `GET /api/agents/remote/{fingerprint}/{id}/conversation` forwards it while the panel is open (every 2.5 seconds); an offline device is 503 with `offline: true` so the panel can keep what it already loaded, while the device's own refusal or failure is 404 or 502. A page that would not fit one frame comes in parts cut at a line, which the panel's next poll or "Load earlier" reads; a hosted session's page is cut by version, and the panel replaces an entry its record rewrote in place (a reply being written, a tool call that ends). A single line too large for a frame comes with its longest texts cut and marked, and paging goes on after it. The person's messages to the agent (up to 200 of up to 4,000 characters each on its device) take at most a quarter of a page: the newest that fit come, `messages_left_out` counts the older ones, and the panel says how many its device alone shows.
 - **Claims.** Op `claim` (`{pair, task, records}`) brings the events and leases of one Task a Dispatcher claimed. The other device stores them as a sync would and answers `{records}`, its own of that Task and its Blockers. It takes them only through a pair that is active, enabled and both ways in its own record at that moment, and refuses anything but that Task's events and leases. A device that answers `claim` says `claims: true` in its hello ([ADR 0451](adr/0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md)).
-- **Agent actions by permission.** On the device that runs the agents, turn on **Let `<device>` answer my agents** for a pair to let that peer answer prompts, message the agents it sees through that workspace, and stop their Dispatched runs ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)). The grant defaults off and stays in that device's pair record. The hello and later pair frames advertise the ids of sending pairs that allow actions. Missing grants count as off. The receiving end of an `answer`, `message` or `stop` request checks the live pair and reads its current local grant before it acts. The asking device's name comes from the authenticated pair and is recorded with the action. Hosted Cursor prompts and questions travel with their Live card even with the grant off. The host delivers the first accepted answer to Cursor as its own ACP option ids and names the answering device in Istaryo's session record.
+- **Agent actions by permission.** On the device that runs the agents, turn on **Let `<device>` answer my agents** for a pair to let that peer answer prompts, message the agents it sees through that workspace, prompt its hosted sessions and stop their turns, and stop their Dispatched runs ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)). The grant defaults off and stays in that device's pair record. The hello and later pair frames advertise the ids of sending pairs that allow actions. Missing grants count as off. The receiving end of an `answer`, `message`, `stop`, `prompt` or `cancel` request checks the live pair and reads its current local grant before it acts. The asking device's name comes from the authenticated pair and is recorded with the action. Hosted Cursor prompts and questions travel with their Live card even with the grant off. The host delivers the first accepted answer to Cursor as its own ACP option ids and names the answering device in Istaryo's session record.
+- **Prompts and cancels for hosted sessions.** Op `prompt` (`{agent, text}`) sends a session the device hosts the person's next turn ([ADR 0530](adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+  It starts a turn at once in an idle session and waits for the one that runs, as a message typed in its panel does, and answers `{prompt: {id, text, sent_at, state}}` with `state` `sent` or `waiting`.
+  Op `cancel` (`{agent}`) stops the running turn as **Stop and send now** does, answering the requests it waits on as cancelled, and answers `{cancelled}`, false when no turn ran.
+  The conversation names the asking device on the prompt and in a notice for the stop.
+  A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
+  The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
+- **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start` needs **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+  The hello's and each pairs frame's `pairs` carries `starts` beside `answers`: the ids of sending pairs that grant starting sessions, missing from a device of an earlier release and then counted as off.
+  It refuses any other op as unknown (`unknown op '<op>'`) and the link stays, so a device of an earlier release refuses `prompt` and `cancel` that way, and the dashboard says that device needs an update.
+- **Controllers' requests.** Op `forward` (`{controller: {id, name}, workspaces, op, body}`) carries a request of a browser controller paired with the asking device, which checked the controller first ([ADR 0535](adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
+  `op` is any request a controller may send but `watch`, `push` and `typing`, which its own device answers: `live`, `trail`, `answer`, `message`, `stop`, `prompt`, `cancel`, `start_options` and `start`.
+  The receiving device checks it as an action of the asking device's own: it reads its current pair records and takes only sessions in a workspace whose pair is on in both directions, grants **Let `<device>` answer my agents** and brings that workspace into one of `workspaces`, the controller's scope as the asking device names it.
+  It shows the controller only sessions whose remote-control switch is on, reads a trail page again after the grant, and names an action "`<controller>` (remote control) via `<device>`", with the device's name from the authenticated pair.
+  A forwarded `start_options` or `start` is checked against **Let `<device>` start sessions here** in the same way, read again right before anything is made; the receiving device lists or starts in the workspaces that grant brings into `workspaces`.
 - **Reports and trail pages live in the dashboard server's memory.** Action results are recorded on the agent's device as for local actions. A link that drops reconnects within a second to a minute, and within 0 to 5 seconds when the relay closed it with 1012 for a restart; a device that speaks no common version is tried again after 10 minutes, and an older device without the link stays on the Board-derived line.
 
 Pushes and `live` answers are filtered against the current pair scope under the send lock, immediately before the frame is sealed and written. Pausing a workspace while its report waits behind another frame removes its agents from that queued report too; the peer's pause has the same effect once received.
@@ -502,6 +517,98 @@ The request text and reply stay out of this log.
 - `notes_assist` takes a `note` (text or a Note with a `body`) and an `action` of `title`, `summarize` or `tidy`.
   The [Notes model](notes.md#the-local-model) returns a `suggestion` for the satellite to apply.
   The home device leaves its Notes unchanged.
+
+### Remote control channel
+
+A relay also carries remote control between a device and the browsers that control it, on `/_remote` at the relay's own address ([ADR 0529](adr/0529-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)).
+A device holds one WebSocket to `/_remote` and announces a hash of each controller's key, or of the pairing secret its QR carries ([ADR 0528](adr/0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+The relay answers with the id it derives from each hash, and a controller opens `/_remote/<id>`.
+The relay joins the two and passes every frame on unchanged, sealed end to end, reading none of it; the messages are described in [`relay_remote.go`](../cmd/relay_remote.go).
+
+- **What it keeps.** Which connection announced which id and which controller is joined by it, in memory and nothing else; it logs no id and no frame.
+  It sees addresses, ids, how many controllers a device has, and the sizes and timing of frames.
+- **Who reaches whom.** A controller of an id that no device announces, on this instance or another, gets 404 before any WebSocket opens, and so does one whose device withdrew the id or left.
+  Any origin may open a controller's connection, while a device's carries no `Origin`, so no web page answers for controllers.
+- **Limits.** A frame carries at most 1 MiB, and a larger one closes its sender with 1009.
+  A device announces at most 64 hashes and takes 16 controllers at once; the next gets 503, and a newer controller on an id replaces the older.
+  A controller may send 100 frames at once and 50 a second, a device 400 and 200, and either is closed with 1008 past that.
+  Each direction of a join may fall 4 MiB behind, and all the joins of an instance 128 MiB: past that the join is closed with 1013, never the device or its other controllers.
+  A side that takes nothing for 5 seconds more is cut off without the close frame.
+  A device's and a controller's connections count against the connection limits above, and the relay pings them as it pings room members.
+- **Several instances.** A device's connection stays where it arrived, which registers its ids with their homes; a controller is forwarded to its id's home and on to that instance.
+- **Turning it off.** `istaryo relay --no-remote` turns the channel off: both paths answer 404, as any other path off the root, and `/health` says `"remote": false`.
+
+Unlike `GET /api/sync/peers`, the [controller list](api.md#controllers) needs the dashboard secret: it names who can drive this device's agents, with which permissions and in which workspaces.
+**Devices → Controllers** shows when a controller expires and whether its passkey registration window is still open.
+Reading a pairing and every write need it too, including **Forget**, which removes a revoked or expired controller with its passkey and push subscription.
+
+Inside a join, the device's remote host ([`remote_host.py`](../imprint/remote_host.py)) and the browser speak this protocol ([`remote_crypto.py`](../imprint/remote_crypto.py)):
+
+- **Pairing QR.** `https://remote.<viewer>/remote#v=1&r=<relay>&d=<device key hash>&t=<token>`: the controller page ([ADR 0534](adr/0534-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)), then the relay, the hash of the device's P-256 key and a 32-byte token, in the fragment.
+  The device announces the token's hash (SHA-256 of `imprint-remote-pair-v1\0` and the token) until a browser proves it holds the token, for 10 minutes at most.
+- **Hellos.** The device sends the first frame in clear, `{"remote":1,"key","nonce"}`, and the browser answers with its own; a browser checks that the device's key matches `d`, and a returning controller must speak with the key its id names.
+  A hello alone does not take the pairing. The device answers with a welcome sealed under the token, and the pairing becomes `arrived` only when the browser's next frame opens. A browser without the token cannot open that welcome or seal a frame the device opens, so the QR still works.
+  The browser sends its first sealed request, `whoami`, within 30 seconds of the welcome, or the device closes the join.
+- **Keys.** HKDF-SHA-256 over the ECDH secret, salted with both nonces and bound to both keys, gives one AES-256-GCM key each way and the 6-character code both screens show.
+  While pairing, the token joins the secret, so a relay that saw the announcement but not the QR derives other keys and another code, and its frames do not open.
+- **Requests.** Every later frame is sealed: `{id, op, body}` from the browser, `{id, ok, body}` or `{id, ok:false, error}` from the device, and pushes: `live` while the browser watches, `paired` when the person confirms, `ended` with a reason before the device closes the join.
+  The device answers `whoami`, `passkey` (once, on the join whose code the person confirmed, within 10 minutes of pairing), `watch`, `live`, `trail`, `message`, `prompt`, `answer`, `stop`, `cancel`, `push` and `typing`, never `claim`, and checks the controller again before each.
+  `message` and `prompt` need the controller's `write` permission, `answer` its `approve`, `stop` and `cancel` its `stop`, and `push` and `typing` its `see`; `prompt` and `cancel` reach only a hosted session, as on the live link.
+  `start_options` and `start` need its `start` permission ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+  `start_options` answers what a session can start with there, `{workspaces, projects: [{workspace, project, place, available, reason}], clients: {place: [{client, label, modes, available, reason}]}, ideas: {dir, place}, max, running, nonce}`, where `nonce` is good for one start within 5 minutes.
+  `start` carries `{request: {workspace, project, idea, client, model, mode, text}, nonce, passkey}`: a project or an idea, not both, and the passkey's assertion over SHA-256 of `imprint-remote-start-v1\0` and, joined by NUL, the device's key hash, the nonce, the device that runs it (its fingerprint, or empty for this one) and the request's seven fields in that order.
+  The device takes the nonce once, verifies the signature, and starts a hosted session with remote control on, or forwards the request with `device` to that linked device; it answers `{session}`, the new session as Live lists it.
+  `passkey` carries the registration's `client_data` and `attestation_object`. The device takes the credential and the public key from the authenticator data, and keeps them only when the client data names this controller's challenge and page, the authenticator data names the page's relying party, and its flags say the user was present and verified (UP and UV).
+  Passkeys send `none` attestation, so the device cannot tell a real ceremony from one a script wrote: it trusts the confirmed page for that one registration.
+- **Linked devices.** A `live` answer and push carry `devices`: each device this one keeps a live link with that shares a workspace of the controller's scope, offline ones too, as `{fingerprint, name, online, granted, seen_at, agents, counts, truncated?, error?}` ([ADR 0535](adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
+  `agents` holds that device's switched-on sessions while it is online and grants **Let `<this device>` answer my agents** for one of those workspaces.
+  When that device answers that it no longer lets this one answer for it, `granted` turns false at once, before the next advertisement; any other refusal, or no answer within 2.5 seconds, shows `error`.
+  The whole answer fits one frame.
+  `starts` says whether it advertises **Let `<this device>` start sessions here** for one of them.
+  A request whose body names one of them in `device` is checked here for the controller (its permission, and for Allow the passkey over a prompt that still waits there), then goes to that device as the live link's `forward`, which decides; an offline device refuses it as offline.
+  Each controller join can handle two forwarded requests alongside four local requests, so a stalled link leaves room for this device's own sessions.
+  The welcome's `device` carries the device's `fingerprint`, so a browser paired with both devices shows their sessions once.
+
+The controller page ([`viewer/remote/`](../viewer/remote/)) is that browser.
+The independent viewer's gateway serves it at `https://remote.<viewer>/remote` from its pinned release, and its Content-Security-Policy lets it connect only to `wss://<relay>/_remote/` of the relays its address names ([ADR 0534](adr/0534-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)).
+It reads the QR's fragment, keeps one non-extractable P-256 key per device in IndexedDB, shows the code, registers the passkey on the confirmed join, and drops the token from the address bar.
+It lists the switched-on sessions by device and project, as Needs you, Working or Idle, and for one session shows its conversation, a message box, its prompts and questions, and Stop for a Dispatched run or a hosted session's running turn.
+The message box sends a hosted session a prompt and a session started in a terminal a message, says beforehand how the text will arrive, and says afterwards which it sent.
+After each paired device come the devices linked with it, each under its own name and "through `<device>`": online with its sessions, not reachable with when it was last heard, or not open to this controller with the switch to turn on there.
+Allow and Allow always ask for the passkey each time.
+**New session** starts one on the paired device or on a linked device that lets it start sessions there, in a project or on a new idea, with the client, its mode and model, and the first prompt; the passkey confirms each start, and the session opens once it has started.
+While no listed session has remote control on, **New session** comes first on the page.
+A control the session's client cannot take is disabled with the reason Live gives, per client: Codex's Allow always, Cursor's Allow, Grok's and OpenCode's answers, Stop for a terminal session that is not a Dispatched run, and Stop for a hosted session with no turn running.
+Both the device before it issues a QR and the page that reads it require a `wss://` relay with a public DNS name.
+The page reserves the QR's relay first and sorts the selected relays for the gateway.
+If pairing would require a fifth distinct relay, the pairing explains the four-relay limit.
+[Public link viewer](public-link-viewer.md#the-controller-page) tells how to build and test it.
+
+#### Controller notifications
+
+On the controller page, choose **Needs your answer**, **Finished its turn** or both under **Notify me** for each device ([ADR 0532](adr/0532-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
+Both start off.
+Allow notifications in the browser when asked.
+On iOS, add the page to the home screen and open it there first.
+Tap a notification to open the session's prompt or conversation.
+The page checks the session against its current Live report, so a notification gives no access to a session that was switched off.
+
+The sealed `push` request with an empty body reads the device's VAPID public key and this controller's event choices.
+The browser subscribes with that key using a separate service worker registration for each device.
+It sends `subscription` and `events` (`needs_you` and/or `finished`) back over the same pairing.
+An empty event list removes the subscription, which the page also requests if the browser reports permission denied on reconnection.
+The device keeps it only in the controller's local record and drops it on revocation, expiry or a push service's 404 or 410.
+
+While the dashboard server runs, its remote host checks local Live sessions every five seconds when a controller subscribes, even with the page closed.
+It queues new requests for an answer and completed turns, skipping old waiting sessions.
+The controller must still have `see` and the session must still be switched on in its workspaces when delivery starts.
+Typing a message or answer sends a sealed `typing` request with just the Live card id, at most once every two seconds.
+Each request silences that session for eight seconds on all controllers.
+Delivery is best effort and a prompt answered between checks can pass without a notification.
+
+The device sends directly to the browser's push service using [Web Push](../imprint/web_push.py) with RFC 8291 encryption and a VAPID signature.
+The service sees the endpoint, timing, size and urgency, the sender's address and its VAPID public key.
+It cannot read the session id, event kind or title.
 
 ### The share code
 

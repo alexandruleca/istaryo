@@ -626,6 +626,18 @@ class LinkTests(LinkHarness):
         self.assertTrue(a.online and b.online)
         self.assertEqual((await a.request('live'))['agents'][0]['id'], 'b1')
 
+    async def test_a_device_without_prompt_and_cancel_refuses_them_as_ops_it_does_not_know(self):
+        """An earlier release has neither (ADR 0530): the refusal any unknown op
+        gets, and the link stays."""
+        with patch.dict(live_link.HANDLERS):
+            del live_link.HANDLERS['prompt'], live_link.HANDLERS['cancel']
+            a, b = await self.linked()
+            for op in ('prompt', 'cancel'):
+                with self.assertRaisesRegex(live_link.Refused, f"^unknown op '{op}'$"):
+                    await a.request(op, {'agent': 'b1', 'text': 'Go on'})
+            self.assertTrue(a.online and b.online)
+            self.assertEqual((await a.request('live'))['agents'][0]['id'], 'b1')
+
     async def test_a_request_waits_only_its_timeout(self):
         a, b = await self.linked()
         live_link.HANDLERS['slow'] = lambda link, body: asyncio.sleep(5)
@@ -728,7 +740,7 @@ class LinkTests(LinkHarness):
         a, b = await self.linked()
         await a._send({'pairs': {'sends': 'p1'}})
         self.assertTrue(await until(lambda: a.refusals == 1))
-        self.assertEqual(b.theirs, {'sends': {'p1'}, 'receives': {'p1'}, 'answers': set()})
+        self.assertEqual(b.theirs, {'sends': {'p1'}, 'receives': {'p1'}, 'answers': set(), 'starts': set()})
         self.assertTrue(a.online and b.online)
 
     async def test_frames_it_cannot_read_are_refused_and_the_link_stays(self):
@@ -834,6 +846,32 @@ class CallTests(unittest.TestCase):
             loop.close()
 
 
+class ActionApiTests(unittest.TestCase):
+    def test_a_device_of_an_earlier_release_refusing_prompt_or_cancel_is_said_to_need_an_update(self):
+        """The dashboard's words for the unknown-op refusal (ADR 0530); any
+        other refusal passes as that device gave it."""
+        from fastapi.testclient import TestClient
+        from imprint import dashboard_auth
+        from imprint.api import app
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+
+        async def refuse(fingerprint, op, body):
+            raise live_link.Refused(f'unknown op {op!r}' if body.get('text') != 'known' else 'That agent is not shared')
+
+        with patch.dict(os.environ, {'IMPRINT_DATA_DIR': temp.name}), patch.object(live_link, 'request', new=refuse), \
+                patch.object(live_link, 'peers', return_value=[{'fingerprint': B, 'name': 'bedrock'}]), \
+                contextlib.closing(TestClient(app, base_url='http://127.0.0.1:8420', client=('127.0.0.1', 1234))) as api:
+            api.headers[dashboard_auth.HEADER] = app.state.dashboard_secret
+            for op in ('prompt', 'cancel'):
+                answer = api.post(f'/api/agents/remote/{B}/h1/actions/{op}', json={'text': 'Go on'})
+                self.assertEqual(answer.status_code, 409, answer.text)
+                self.assertEqual(answer.json()['error'], f'bedrock runs an earlier Istaryo, which takes no {op} from here: update it')
+            answer = api.post(f'/api/agents/remote/{B}/h1/actions/prompt', json={'text': 'known'})
+            self.assertEqual((answer.status_code, answer.json()['error']), (409, 'That agent is not shared'))
+            self.assertEqual(api.post(f'/api/agents/remote/{B}/h1/actions/nope', json={}).status_code, 404)
+
+
 class PlanTests(unittest.TestCase):
     def test_a_pair_both_ways_gets_a_link_in_a_room_of_its_own(self):
         found = plans([pair('p1', B)], A)
@@ -856,7 +894,7 @@ class PlanTests(unittest.TestCase):
         found = plans([pair('p2', B, 'receive', workspace='theirs'), pair('p1', B, 'send', workspace='mine')], A)
         self.assertEqual(found[B][0].room, room_for(pair('p1', B)))
         self.assertEqual(found[B][1], Scope((('p1', 'mine'),), (('p2', 'default'),), receive_only=(('p2', 'theirs'),)))
-        self.assertEqual(found[B][1].told(), {'sends': ['p1'], 'receives': ['p2'], 'answers': []})
+        self.assertEqual(found[B][1].told(), {'sends': ['p1'], 'receives': ['p2'], 'answers': [], 'starts': []})
         # A paused pair keeps the room (the other device may not know of the pause) but shares nothing.
         found = plans([pair('p1', B, enabled=False, workspace='one'), pair('p2', B, workspace='two'),
                        pair('p0', B, state='forget_pending')], A)
@@ -1122,6 +1160,42 @@ async def main():
         say(event='fixture', agent=session.id)
         await live_link.run()  # the dashboard server's real Live report
         return
+    if mode == 'serve_turns':
+        # A hosted session that has opened and is idle, its agent a stand-in that
+        # runs a turn until it is cancelled, as cursor-agent acp does (ADR 0530).
+        import concurrent.futures, threading
+        from imprint.hosted import clients, sessions
+
+        class ACP:
+            turns = []
+
+            def call(self, method, params):
+                turn = concurrent.futures.Future()
+                self.turns.append(turn)
+                say(event='acp_call', method=method, text=''.join(b['text'] for b in params['prompt']))
+                if len(self.turns) == 1:  # the first turn asks before it runs a command
+                    session._permission('permission', {
+                        'toolCall': {'title': 'Run the tests', 'kind': 'execute'},
+                        'options': [{'optionId': 'run-once', 'name': 'Allow once', 'kind': 'allow_once'}],
+                    })
+                return turn
+
+            def notify(self, method, params):
+                say(event='acp_notify', method=method, params=params)
+                # The agent stops and answers on its own reader thread, after the cancel.
+                for turn in self.turns:
+                    if not turn.done():
+                        threading.Timer(.1, turn.set_result, ({'stopReason': 'cancelled'},)).start()
+
+            def respond(self, request, result):
+                say(event='acp', request=request, result=result)
+
+        session = sessions.Session(clients.CURSOR, 'fixture', 'default', None, None)
+        session.conn, session.acp_session, session.state = ACP(), 'acp-1', 'ready'
+        sessions._sessions[session.id] = session
+        say(event='fixture', agent=session.id)
+        await live_link.run()  # the dashboard server's real Live report
+        return
     if mode == 'serve_control':
         from imprint import agent_activity, config, permission_prompts, processes, tasks
         from imprint.dispatch import store
@@ -1182,8 +1256,8 @@ async def main():
             while line := await asyncio.to_thread(sys.stdin.readline):
                 op, body = json.loads(line)
                 base = f"/api/agents/remote/{peer}/{body.pop('agent')}"
-                if op == 'answer':
-                    response = await asyncio.to_thread(api.post, f'{base}/actions/answer', json=body)
+                if op in ('answer', 'message', 'stop', 'prompt', 'cancel'):
+                    response = await asyncio.to_thread(api.post, f'{base}/actions/{op}', json=body)
                 else:
                     path = '/api/agents/live' if op == 'live' else f'{base}/conversation'
                     response = await asyncio.to_thread(api.get, path, params=body)
@@ -1359,6 +1433,71 @@ class TwoDeviceTests(unittest.TestCase):
         self.assertEqual([entry['text'] for entry in changed if entry['kind'] == 'permission'],
                          ['You chose Allow once from device-b', 'You answered: Green from device-b'])
 
+    def test_a_granted_device_prompts_a_hosted_session_and_cancels_its_turn(self):
+        """ADR 0530 over a local relay, through the viewer's dashboard API: a
+        prompt is the person's next turn, starting one in an idle session and
+        waiting for the one that runs; cancel stops the turn as Stop and send
+        now does, answering its waiting request cancelled. Both need the
+        host's grant, and the conversation names the device."""
+        server = self._start(A, 'serve_turns', B, {})
+        sid = self._events(server, 'fixture')[-1]['agent']
+        viewer = self._start(B, 'dashboard', A, {})
+        self._events(viewer, 'online')
+
+        def request(op, body=None, *, status=200):
+            viewer.stdin.write(json.dumps([op, {'agent': sid, **(body or {})}]) + '\n')
+            viewer.stdin.flush()
+            reply = self._events(viewer, 'reply')[-1]
+            self.assertEqual(reply['status'], status, reply['body'])
+            return reply['body']
+
+        deadline = time.monotonic() + slack(15)
+        while not (agents := request('live')['devices'][0]['agents']):
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(.05)
+        self.assertTrue(agents[0]['hosted'])
+        for op, body in (('prompt', {'text': 'Run the tests'}), ('cancel', {})):
+            self.assertIn("doesn't let device-b answer", request(op, body, status=409)['error'])
+        with self._as(A):  # read again at each request, before the other device hears of it
+            sync_pairs.set_lets_peer_answer(P1, True)
+
+        # Idle, so the prompt starts a turn at once, as the person's.
+        sent = request('prompt', {'text': 'Run the tests'})['prompt']
+        self.assertEqual((sent['state'], sent['text']), ('sent', 'From device-b: Run the tests'))
+        self.assertEqual(self._events(server, 'acp_call')[-1], {
+            'event': 'acp_call', 'method': 'session/prompt', 'text': 'From device-b: Run the tests'})
+        # While it runs, the next prompt waits for it.
+        self.assertEqual(request('prompt', {'text': 'Then the docs'})['prompt']['state'], 'waiting')
+
+        self.assertEqual(request('cancel'), {'cancelled': True})
+        events = self._events(server, 'acp_call')
+        notified = next(e for e in events if e['event'] == 'acp_notify')
+        self.assertEqual((notified['method'], notified['params']), ('session/cancel', {'sessionId': 'acp-1'}))
+        answered = next(e for e in events if e['event'] == 'acp')
+        self.assertEqual((answered['request'], answered['result']), ('permission', {'outcome': {'outcome': 'cancelled'}}))
+        # The waiting prompt went once the cancelled turn ended.
+        self.assertEqual(events[-1]['text'], 'From device-b: Then the docs')
+        self.assertLess(events.index(notified), events.index(events[-1]))
+        self.assertEqual(request('cancel'), {'cancelled': True})
+        self._events(server, 'acp_notify')
+        deadline = time.monotonic() + slack(8)
+        while (body := request('cancel')) != {'cancelled': False}:  # once the second turn ended, none runs
+            self.assertEqual(body, {'cancelled': True})  # stopping already: neither told again nor noted
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(.05)
+
+        entries = request('trail')['entries']
+        self.assertEqual([e['text'] for e in entries if e['kind'] == 'prompt'],
+                         ['From device-b: Run the tests', 'From device-b: Then the docs'])
+        self.assertEqual([e['text'] for e in entries if e['kind'] == 'notice'],
+                         ['You stopped the turn from device-b'] * 2)
+        self.assertEqual([e['text'] for e in entries if e['kind'] == 'permission'],
+                         ['Not answered: you stopped the turn from device-b'])
+        self.assertEqual([e['status'] for e in entries if e['kind'] == 'turn'], ['cancelled', 'cancelled'])
+        with self._as(A):
+            sync_pairs.set_lets_peer_answer(P1, False)
+        self.assertIn("doesn't let device-b answer", request('prompt', {'text': 'Once more'}, status=409)['error'])
+
     def test_remote_actions_require_the_matching_local_pair_grant_and_record_the_asking_device(self):
         from imprint import agent_messages, config, permission_prompts, tasks
         from imprint.dispatch import store
@@ -1398,6 +1537,9 @@ class TwoDeviceTests(unittest.TestCase):
         self.assertIn('not shared', request('message', {'text': 'hello'}, target='nobody')['error'])
         self.assertIn('no longer pending', request('answer', {'prompt': 'some-other-prompt', 'answer': {}})['error'])
         self.assertIn('does not belong', request('stop', {'run': 'some-other-run'})['error'])
+        # A session started in a terminal takes neither (ADR 0530): the message box writes to it.
+        self.assertIn('send it a message', request('prompt', {'text': 'Go on'})['error'])
+        self.assertIn('stop it there', request('cancel')['error'])
         with self._as(A):
             sync_pairs.set_lets_peer_answer(P2, False)
         self.assertIn("doesn't let", request('message', {'text': 'hello'}, target='b2')['error'])

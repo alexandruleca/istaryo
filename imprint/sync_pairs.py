@@ -89,7 +89,7 @@ def pairs(*, public=False):
     from . import sqlite_rows
     with _database() as conn:
         rows = sqlite_rows.fetch(conn, 'SELECT body FROM pairs ORDER BY id')
-    return [{'lets_peer_answer': False,
+    return [{'lets_peer_answer': False, 'lets_peer_start': False,
              **{k: v for k, v in _loaded(row['body'], public=True).items()
                 if k not in {'room', 'local_digest', 'remote_digest', 'peer_push'}}}
             for row in rows]
@@ -215,8 +215,18 @@ def set_enabled(pair_id, enabled):
 
 def set_lets_peer_answer(pair_id, allowed):
     """Local consent, never part of pair negotiation or workspace sync."""
+    _set_grant(pair_id, 'lets_peer_answer', allowed)
+
+
+def set_lets_peer_start(pair_id, allowed):
+    """"Let <device> start sessions here" (ADR 0531): local consent, as
+    :func:`set_lets_peer_answer`, and separate from it."""
+    _set_grant(pair_id, 'lets_peer_start', allowed)
+
+
+def _set_grant(pair_id, grant, allowed):
     if type(allowed) is not bool:
-        raise ValueError('lets_peer_answer must be a boolean')
+        raise ValueError(f'{grant} must be a boolean')
     with _database() as conn:
         conn.execute('BEGIN IMMEDIATE')
         row = conn.execute('SELECT body FROM pairs WHERE id = ?', (pair_id,)).fetchone()
@@ -225,7 +235,7 @@ def set_lets_peer_answer(pair_id, allowed):
         record = _loaded(row[0])
         if record['state'] != 'active':
             raise ValueError('A forgotten device must be paired again with a new code')
-        record['lets_peer_answer'] = allowed
+        record[grant] = allowed
         _put(conn, record)
     from . import live_link
     live_link.recheck()

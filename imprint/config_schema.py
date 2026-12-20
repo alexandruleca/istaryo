@@ -200,6 +200,17 @@ def dispatch_mend_deploy_conflict_hours(raw: Any) -> float:
     return value
 
 
+def ideas_dir(raw: Any) -> str:
+    """Where new idea folders go (ADR 0531): an absolute folder, ``~`` allowed."""
+    value = str(raw).strip()
+    if not value or '\0' in value:
+        raise ValueError('must be a folder')
+    expanded = os.path.expanduser(value)
+    if not os.path.isabs(expanded):
+        raise ValueError('must be an absolute folder, or start with ~')
+    return value
+
+
 def hosted_max(raw: Any) -> int:
     """Hosted agent sessions at once on this device (ADR 0278): 0 starts none."""
     return _bounded_integer(raw, 0, 16)
@@ -467,6 +478,20 @@ def mcp_tool_profile(raw: Any) -> str:
     value = str(raw).strip().lower()
     if value not in ('core', 'full'):
         raise ValueError('expected one of core, full')
+    return value
+
+
+def remote_sessions(raw: Any) -> str:
+    value = str(raw).strip().lower()
+    if value not in ('off', 'hosted', 'all'):
+        raise ValueError('expected one of off, hosted, all')
+    return value
+
+
+def remote_dispatched(raw: Any) -> str:
+    value = str(raw).strip().lower()
+    if value not in ('off', 'on'):
+        raise ValueError('expected off or on')
     return value
 
 
@@ -785,7 +810,15 @@ SETTINGS: list[Setting] = [
     # Sessions the person starts and talks to on the Agents page; the
     # Dispatcher's limits do not count them.
     Setting("agents.hosted_max",            "IMPRINT_AGENTS_HOSTED_MAX",            4,  hosted_max,
-            "Hosted sessions (Cursor, Grok, OpenCode) that may run at once on this device (0 to 16; 0 starts none)"),
+            "Hosted sessions (Cursor, Grok, OpenCode, Claude Code, Codex) that may run at once on this device (0 to 16; 0 starts none)"),
+    Setting("remote.sessions", "IMPRINT_REMOTE_SESSIONS", "off", remote_sessions,
+            "Start new interactive sessions with remote control on",
+            choices=(Choice("off", "None"), Choice("hosted", "Hosted sessions"), Choice("all", "All interactive sessions"))),
+    Setting("remote.dispatched", "IMPRINT_REMOTE_DISPATCHED", "off", remote_dispatched,
+            "Start new Dispatched runs with remote control on, independently of remote.sessions",
+            choices=(Choice("off", "Off"), Choice("on", "On"))),
+    Setting("remote.ideas_dir", "IMPRINT_REMOTE_IDEAS_DIR", "~/istaryo-ideas", ideas_dir,
+            "Folder where a session started from a controller on a new idea gets its own git repository (ADR 0531)"),
 
     # ── Client rules (ADR 0214) ───────────────────────────────
     # Setup gives clients that load skills a short rules block pointing to

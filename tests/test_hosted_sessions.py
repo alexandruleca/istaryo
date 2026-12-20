@@ -287,6 +287,29 @@ class PermissionTests(PromptCase):
         self.assertIn('Cursor asks: Shell: Not in allowlist: echo', row['reason'])
         self.assertEqual((row['prompt']['hosted'], row['prompt']['allowlist']), (session.id, ['Shell(echo)']))
 
+    def test_a_claude_code_edit_is_held_without_the_always_choice_that_switches_to_accept_edits(self):
+        # The request as claude-agent-acp 0.118.1 sends it for a Write inside the project (T-v6p4n).
+        from imprint.hosted import adapters
+        session = sessions.Session(adapters.CLAUDE, 'shop', 'default', None, 'agent')
+        session.place = {'cwd': str(self.project_dir)}
+        held = []
+        with patch.object(sessions.Session, '_hold', lambda self, prompt: held.append(prompt)):
+            session._permission(7, {'sessionId': 's', 'toolCall': {
+                'toolCallId': 't2', 'kind': 'edit', 'title': 'Write hello.txt',
+                'rawInput': {'file_path': str(self.project_dir / 'hello.txt'), 'content': 'hi'}}, 'options': [
+                    {'optionId': 'allow-once', 'name': 'Yes', 'kind': 'allow_once'},
+                    {'optionId': 'allow-with-updates', 'name': 'Yes, allow all edits during this session', 'kind': 'allow_always'},
+                    {'optionId': 'reject', 'name': 'No', 'kind': 'reject_once'}]})
+        [prompt] = held
+        self.assertEqual([o['optionId'] for o in prompt['options']], ['allow-once', 'reject'])
+        self.assertEqual([(o['name'], o['kind']) for o in prompt['record']['options']],
+                         [('Yes', 'allow_once'), ('No', 'reject_once')])
+        self.assertNotIn('allow all edits', json.dumps(prompt['record']))
+        # An Allow always sent for it anyway, from a paired device or a controller, is refused, not mapped elsewhere.
+        with self.assertRaisesRegex(ValueError, 'Choose one of the answers it offers: Yes, No'):
+            pp._check_hosted(prompt['record'], 'allow_always', None)
+        self.assertEqual(pp._check_hosted(prompt['record'], 'allow', None), {'decision': 'allow'})
+
     def test_allow_once_allow_always_and_reject_answer_with_cursors_own_choice(self):
         session = self.start('run: echo one')
         cases = (('', {'decision': 'allow'}, 'allow-once', 'one', 'You chose Allow once', 'allowed'),
@@ -362,6 +385,37 @@ class PermissionTests(PromptCase):
         with self.assertRaises(LookupError) as raised:
             pp.answer(self.data, prompt['id'], {'decision': 'allow'})
         self.assertEqual(str(raised.exception), pp.CLOSED)
+
+
+    def test_stopping_again_answers_what_the_agent_asked_while_it_was_stopping(self):
+        """An agent that asks once more after session/cancel: the next Stop
+        answers that request too, without telling the agent again."""
+        session = self.start('stubborn')
+        first = self.waiting(session)
+        self.assertTrue(session.cancel(remote_device='bedrock'))
+        wait_until(lambda: [p for p in session.view()['prompts'] if p['id'] != first['id']], what='the second request')
+        self.assertTrue(session.turn)
+        self.assertTrue(session.cancel(remote_device='bedrock'))
+        self.wait_state(session, 'waiting')
+        self.assertEqual(self.answers_sent(), [{'outcome': 'cancelled'}] * 2)
+        self.assertEqual(sum(m.get('method') == 'session/cancel' for m in self.received()), 1)
+        texts = [e['text'] for e in self.entries(session) if 'bedrock' in (e.get('text') or '')]
+        self.assertEqual(texts, ['You stopped the turn from bedrock'] + ['Not answered: you stopped the turn from bedrock'] * 2)
+
+    def test_a_turn_stopped_from_elsewhere_says_from_where_once_and_answers_its_request_cancelled(self):
+        """A paired device's or a controller's cancel (ADR 0530)."""
+        session = self.start('run: echo again')
+        self.waiting(session)
+        self.assertTrue(session.cancel(remote_device='bedrock'))
+        self.assertTrue(session.cancel(remote_device='bedrock'))  # again before the turn ended: asked once
+        self.wait_state(session, 'waiting')
+        self.assertFalse(session.cancel(remote_device='bedrock'))  # no turn runs
+        self.assertEqual(self.answers_sent()[-1], {'outcome': 'cancelled'})
+        self.assertEqual(sum(m.get('method') == 'session/cancel' for m in self.received()), 1)
+        entries = self.entries(session)
+        self.assertEqual([e['text'] for e in entries if 'bedrock' in (e.get('text') or '')],
+                         ['You stopped the turn from bedrock', 'Not answered: you stopped the turn from bedrock'])
+        self.assertEqual([e['status'] for e in entries if e['kind'] == 'turn'], ['cancelled'])
 
 
 class QuestionTests(PromptCase):

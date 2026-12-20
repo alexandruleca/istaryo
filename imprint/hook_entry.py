@@ -14,6 +14,9 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+# Set in a session Istaryo hosts (imprint/hosted/sessions.py MARKER): Istaryo records and learns its conversation
+# itself, so the hooks of the client it runs (Claude Code, Codex) do not record it as a terminal session too.
+HOSTED = 'IMPRINT_HOSTED_SESSION'
 REMINDER = 'Istaryo Imprint memory is available. Search prior context before exploring; verify source files before making changes.'
 
 
@@ -247,8 +250,9 @@ def main():
         key = 'user_message' if cursor else 'systemMessage'
         print(json.dumps({key: 'Save durable decisions and findings with Istaryo Imprint before compaction.'}))
         return 0
+    hosted = bool(os.environ.get(HOSTED))
     if action in {'session-start', 'copilot-session-start'}:
-        if isinstance(payload, dict):
+        if isinstance(payload, dict) and not hosted:
             remember_transcript(payload)
         context = session_context(payload if isinstance(payload, dict) else {})
         # Claude Code and Codex read the context from hookSpecificOutput;
@@ -264,6 +268,8 @@ def main():
         return permission_request(payload, data_dir)
     if action == 'cursor-approval':
         return cursor_approval(payload, data_dir)
+    if action == 'codex-permission-request':
+        return codex_permission_request(payload, data_dir)
     if action == 'opencode-idle':
         # Imprint's OpenCode plugin: {"session_id", "cwd"} when a session goes
         # idle. The learner exports the session from OpenCode's database
@@ -278,6 +284,9 @@ def main():
             learn_later(session_id, '--opencode')
         return 0
     if action == 'stop':
+        if hosted:  # its record is learned when the hosted session ends (ADR 0283)
+            print('{}')
+            return 0
         remember_transcript(payload)  # sessions that started before Imprint recorded transcripts
         if payload.get('stop_hook_active'):
             return 0
@@ -338,6 +347,26 @@ def cursor_approval(payload, data_dir):
         decided = permission_prompts.cursor_wait(payload, data_dir)
     except Exception as error:  # noqa: BLE001 - Cursor's own prompt still asks
         print(f'Istaryo could not offer this call to the dashboard: {error}', file=sys.stderr)
+        return 0
+    if decided is not None:
+        print(json.dumps(decided))
+    return 0
+
+
+def codex_permission_request(payload, data_dir):
+    """Codex's PermissionRequest (ADR 0533): Codex runs it before its own
+    approval prompt and waits for it, so for a request in a terminal session
+    the hook offers it to the dashboard for a short wait. Prints allow or
+    deny only when the person answered there; otherwise nothing, and Codex
+    asks in its terminal. Dispatched runs, exec mode, editor and app-server
+    sessions and automatic review leave at once."""
+    from imprint import permission_prompts
+    try:
+        if not permission_prompts.codex_applies(payload):
+            return 0
+        decided = permission_prompts.codex_wait(payload, data_dir)
+    except Exception as error:  # noqa: BLE001 - Codex's own prompt still asks
+        print(f'Istaryo could not offer this request to the dashboard: {error}', file=sys.stderr)
         return 0
     if decided is not None:
         print(json.dumps(decided))

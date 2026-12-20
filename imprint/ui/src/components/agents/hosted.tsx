@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Plus, Send, ShieldAlert, ShieldCheck, Square, SquareTerminal, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { Spinner } from "@/components/loaders";
@@ -15,13 +15,15 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useNow } from "@/components/timestamp";
 import {
-  getHostedClients, getHostedConversation, getHostedModels, getHostedOptions, getHostedSessions, sendHostedMessage, startHosted,
-  stopHosted,
-  type BoardTask, type HostedClient, type HostedEntry, type HostedList, type HostedOffer, type HostedOptions, type HostedSession,
+  continueHosted, getHostedClients, getHostedConversation, getHostedModels, getHostedOptions, getHostedSessions, sendHostedMessage,
+  startHosted, stopHosted,
+  type BoardTask, type HostedClient, type HostedStartRequest, type HostedEntry, type HostedList, type HostedOffer, type HostedOptions,
+  type HostedSession,
 } from "@/lib/api";
 import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
@@ -115,7 +117,7 @@ export function HostedTaskLauncher() {
 
 /** New session on Live: running hosted sessions are Live cards, ended
  * ones History (ADR 0283). The form starts one; the panel opens for the new id. */
-export function HostedSessions({ now }: { now: Date }) {
+export function HostedSessions({ now, controls }: { now: Date; controls: ReadonlyMap<string, ReactNode> }) {
   const list = useCached<HostedList>("agents-hosted", getHostedSessions, { refreshInterval: LIST_MS, persist: false, global: true });
   const [starting, setStarting] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -141,11 +143,18 @@ export function HostedSessions({ now }: { now: Date }) {
         onStarted={(session) => { setOpenId(session.id); void list.refresh(); }} />
       <Sheet open={!!openId} onOpenChange={(o) => { if (!o) setOpenId(null); }}>
         <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
-          {openId && <HostedPanel key={openId} id={openId} now={now} onChanged={() => void list.refresh()} />}
+          {openId && <HostedPanel key={openId} id={openId} now={now} remoteControl={controls.get(openId)} onChanged={() => void list.refresh()} />}
         </SheetContent>
       </Sheet>
     </section>
   );
+}
+
+/** New session as `istaryo rc start` filled it in (ADR 0530), for components/agents/hosted-start-requests.tsx. */
+export function AskedHostedSession(props: {
+  asked: HostedStartRequest; open: boolean; onOpenChange: (open: boolean) => void; onStarted: (session: HostedSession) => void;
+}) {
+  return <NewHostedSession {...props} />;
 }
 
 /** Ask before stopping: it ends the client and everything it started. */
@@ -182,22 +191,27 @@ export function StopHosted({ session, onOpenChange, onStopped }: {
  * reached. For a Task (ADR 0297) the project is the
  * Task's, the person already chose a client, the Task is the first message and the person
  * may add a note after it. */
-function NewHostedSession({ open, onOpenChange, onStarted, task = null }: {
+function NewHostedSession({ open, onOpenChange, onStarted, task = null, asked = null }: {
   open: boolean; onOpenChange: (open: boolean) => void; onStarted: (session: HostedSession) => void; task?: TaskToWork | null;
+  /** What `istaryo rc start` filled in (ADR 0530): the project, the client and remote control. */
+  asked?: HostedStartRequest | null;
 }) {
   const [options, setOptions] = useState<HostedOptions | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [project, setProject] = useState<string | null>(null);
   const [clients, setClients] = useState<{ project: string; list: HostedClient[]; error: string | null } | null>(null);
-  const [wanted, setWanted] = useState<string | null>(null);
+  const [wanted, setWanted] = useState<string | null>(asked?.client ?? null);
   const [models, setModels] = useState<{ project: string; client: string; offer: HostedOffer | null; error: string | null } | null>(null);
   const [model, setModel] = useState(DEFAULT_MODEL);
   const [mode, setMode] = useState("agent");
   const [text, setText] = useState("");
+  const [remote, setRemote] = useState(asked?.remote_control ?? false);
   const [busy, setBusy] = useState(false);
   const textId = useId();
+  const remoteId = useId();
 
-  const taskProject = task?.project ?? null;
+  // A Task's project, or the one a terminal asked for: shown, with the reason, even where it cannot run.
+  const taskProject = task?.project ?? asked?.project ?? null;
   useEffect(() => {
     if (!open) return;
     let alive = true;
@@ -229,9 +243,16 @@ function NewHostedSession({ open, onOpenChange, onStarted, task = null }: {
 
   const clientsHere = clients && clients.project === project ? clients : null;
   const found = clientsHere?.list.filter((c) => !c.missing) ?? [];
-  const chosenClient = task?.client ?? found.find((c) => c.client === wanted && c.available) ?? found.find((c) => c.available) ?? null;
+  // The client a terminal asked for is never swapped for another: where it cannot run, Start waits for the person to choose.
+  const chosenClient = task?.client ?? found.find((c) => c.client === wanted && c.available)
+    ?? (asked && wanted === asked.client ? null : found.find((c) => c.available)) ?? null;
+  const askedRefused = asked && clientsHere && wanted === asked.client && !chosenClient ? {
+    client: asked.client,
+    reason: clientsHere.list.find((c) => c.client === asked.client)?.reason ?? `${clientName(asked.client)} cannot start for this project`,
+  } : null;
   const client = chosenClient?.client ?? null;
-  const clientLabel = clientName(client ?? "cursor");
+  // The client the terminal asked for names the form while it cannot start here, never a fallback.
+  const clientLabel = clientName(client ?? askedRefused?.client ?? "cursor");
   const heading = task ? `Work on this in ${clientLabel}` : "New session";
   const modes = MODES.filter((m) => chosenClient?.modes.includes(m.value) ?? true);
   const chosenMode = modes.some((m) => m.value === mode) ? mode : "agent";
@@ -260,7 +281,7 @@ function NewHostedSession({ open, onOpenChange, onStarted, task = null }: {
     try {
       const chosenModel = model === DEFAULT_MODEL ? null : model;
       const { session } = await startHosted(task ? { task: task.id, client: task.client.client, text, model: chosenModel, mode: chosenMode }
-        : { project, client: client!, text, model: chosenModel, mode: chosenMode });
+        : { project, client: client!, text, model: chosenModel, mode: chosenMode, ...(remote ? { remote_control: true } : {}) });
       setText("");
       onOpenChange(false);
       onStarted(session);
@@ -287,6 +308,11 @@ function NewHostedSession({ open, onOpenChange, onStarted, task = null }: {
         </DialogHeader>
         <form className="grid gap-3.5" aria-label={heading}
           onSubmit={(e) => { e.preventDefault(); void start(); }}>
+          {asked && (
+            <p className="text-xs text-muted-foreground" data-testid="hosted-asked">
+              Filled in from a terminal with <code>istaryo rc start</code>. Nothing starts until you write the first message and press Start.
+            </p>
+          )}
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
           {!options && !error && <div className="flex justify-center py-4"><Spinner /></div>}
           {options && full && (
@@ -334,12 +360,13 @@ function NewHostedSession({ open, onOpenChange, onStarted, task = null }: {
                 <p className="text-[11px] text-muted-foreground">It is assigned to you: starting takes you off it, so {clientLabel} can claim it.</p>
               )}
               {!task && runnable && (
-                <ClientChoice found={found} chosen={chosenClient} looked={clientsHere} project={project!}
+                <ClientChoice found={found} chosen={chosenClient} looked={clientsHere} project={project!} asked={askedRefused}
                   onChoose={(next) => { setWanted(next); setModel(DEFAULT_MODEL); }} />
               )}
               {offer?.reason && (
                 <Alert variant="destructive" data-testid="hosted-cannot"><AlertDescription className="break-words">{offer.reason}</AlertDescription></Alert>
               )}
+              {!askedRefused && (
               <div className="grid gap-3.5 sm:grid-cols-[minmax(0,1fr)_auto]">
                 <div className="grid min-w-0 gap-1.5">
                   <Label>Model</Label>
@@ -358,12 +385,22 @@ function NewHostedSession({ open, onOpenChange, onStarted, task = null }: {
                   </ToggleGroup>
                 </div>
               </div>
+              )}
               <div className="grid gap-1.5">
                 <Label htmlFor={textId}>{task ? "Anything to add" : "First message"}</Label>
                 <Textarea id={textId} value={text} onChange={(e) => setText(e.target.value)} rows={task ? 2 : 4}
                   maxLength={task ? 4000 : 20000} placeholder={task ? "Optional: sent after the Task" : "What should it do?"}
                   onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void start(); } }} />
               </div>
+              {!task && (
+                <div className="grid gap-1">
+                  <label className="flex w-fit items-center gap-2 text-sm font-medium">
+                    <Switch checked={remote} onCheckedChange={setRemote} aria-describedby={remoteId} />
+                    Remote control
+                  </label>
+                  <p id={remoteId} className="text-[11px] text-muted-foreground">Lets your browser controllers drive this session.</p>
+                </div>
+              )}
               {notice && <Confinement text={notice} sandbox={!!chosenClient?.sandbox} />}
               {busy && chosenClient?.sandbox && (
                 <p className="text-xs text-muted-foreground" role="status">Preparing {clientLabel} for this project takes some seconds…</p>
@@ -382,11 +419,66 @@ function NewHostedSession({ open, onOpenChange, onStarted, task = null }: {
   );
 }
 
+/** History's "Continue in a hosted session": an ended terminal Claude Code conversation opens again in the folder it ran in,
+ * and the person's message goes on from it (ADR 0530). */
+export function ContinueHosted({ session, folder, open, onOpenChange, onStarted }: {
+  session: string; folder: string; open: boolean; onOpenChange: (open: boolean) => void; onStarted: (id: string) => void;
+}) {
+  const textId = useId();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function start() {
+    if (busy || !text.trim()) return;
+    setBusy(true);
+    try {
+      const { session: started } = await continueHosted(session, text);
+      setText("");
+      onOpenChange(false);
+      onStarted(started.id);
+    } catch (e) {
+      toast.error("Not continued", { description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Continue in a hosted session</DialogTitle>
+          <DialogDescription>
+            Istaryo opens this Claude Code conversation again in {folder}, so it knows what was said in the terminal, and sends your
+            message. It keeps running while this page is closed, until you stop it. Resuming it in a terminal meanwhile would split it.
+          </DialogDescription>
+        </DialogHeader>
+        <form className="grid gap-3.5" aria-label="Continue in a hosted session"
+          onSubmit={(e) => { e.preventDefault(); void start(); }}>
+          <div className="grid gap-1.5">
+            <Label htmlFor={textId}>Your next message</Label>
+            <Textarea id={textId} value={text} onChange={(e) => setText(e.target.value)} rows={4} maxLength={20000}
+              placeholder="What should it do next?"
+              onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void start(); } }} />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+            <Button type="submit" disabled={busy || !text.trim()}>
+              {busy ? <Spinner /> : <Send aria-hidden />} Continue
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /** The clients found where the project's session would run: one is named, two or more are a choice. Those that were not
- * found are listed only when none was. */
-function ClientChoice({ found, chosen, looked, project, onChoose }: {
+ * found are listed only when none was. ``asked``: the client `istaryo rc start` named, when it cannot run here; nothing is
+ * chosen for the person then, so the one found is a choice too. */
+function ClientChoice({ found, chosen, looked, project, asked = null, onChoose }: {
   found: HostedClient[]; chosen: HostedClient | null; looked: { list: HostedClient[]; error: string | null } | null; project: string;
-  onChoose: (client: string) => void;
+  asked?: { client: string; reason: string } | null; onChoose: (client: string) => void;
 }) {
   if (!looked) return <p className="text-[11px] text-muted-foreground">Looking for the agents installed there…</p>;
   if (!found.length) {
@@ -399,11 +491,17 @@ function ClientChoice({ found, chosen, looked, project, onChoose }: {
       </Alert>
     );
   }
-  const refused = found.filter((c) => !c.available);
+  const refused = found.filter((c) => !c.available && c.client !== asked?.client);
   return (
     <div className="grid gap-1.5">
       <Label>Agent</Label>
-      {found.length === 1 ? <p className="text-sm" data-testid="hosted-client">{clientName(found[0].client)}</p> : (
+      {asked && (
+        <Alert variant="destructive" data-testid="hosted-asked-client">
+          <AlertTitle>{clientName(asked.client)}, which the terminal asked for, cannot start here</AlertTitle>
+          <AlertDescription className="break-words">{asked.reason}</AlertDescription>
+        </Alert>
+      )}
+      {found.length === 1 && !asked ? <p className="text-sm" data-testid="hosted-client">{clientName(found[0].client)}</p> : (
         <ToggleGroup aria-label="Agent" size="sm" spacing={0} variant="outline" className="max-w-full" value={chosen ? [chosen.client] : []}
           onValueChange={(v: string[]) => v[0] && onChoose(v[0])}>
           {found.map((c) => <ToggleGroupItem key={c.client} value={c.client} disabled={!c.available}>{clientName(c.client)}</ToggleGroupItem>)}
@@ -447,7 +545,9 @@ function Confinement({ text, sandbox }: { text: string; sandbox: boolean }) {
 
 /** A hosted session's conversation from Imprint's own record, its permission
  * requests, the messages waiting for its turn to end, and a message box. */
-export function HostedPanel({ id, now, onChanged }: { id: string; now: Date; onChanged?: () => void }) {
+export function HostedPanel({ id, now, remoteControl, onChanged }: {
+  id: string; now: Date; remoteControl?: ReactNode; onChanged?: () => void;
+}) {
   const [session, setSession] = useState<HostedSession | null>(null);
   const [entries, setEntries] = useState<HostedEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -517,6 +617,7 @@ export function HostedPanel({ id, now, onChanged }: { id: string; now: Date; onC
             )}
           </div>
         )}
+        {session?.state !== "ended" && remoteControl}
       </SheetHeader>
       <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4" role="log"
         aria-label={`Conversation with ${session ? named(session) : "the agent"}`}

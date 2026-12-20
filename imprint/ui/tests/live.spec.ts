@@ -465,13 +465,16 @@ test("Devices and Agents edit the same local grant", async ({ page }) => {
     id: 'pair1', peer: { hostname: 'bedrock', fingerprint: 'bbbbbbbb', os: 'linux', user: 'user' },
     workspace: 'default', remote_workspace: 'default', relay: 'wss://relay.example', direction: 'both',
     enabled: true, state: 'active', created_at: now, last_seen: now, last_sync: null, last_error: '',
-    lets_peer_answer: false,
+    lets_peer_answer: false, lets_peer_start: false,
   };
+  const actions: string[] = [];
   await page.route('**/api/sync/peers', route => route.fulfill({ json: { peers: [peer] } }));
   await page.route('**/api/sync/peers/pair1', route => {
     const body = route.request().postDataJSON();
-    expect(body.action).toBe('lets_peer_answer');
-    peer.lets_peer_answer = body.enabled;
+    actions.push(body.action);
+    expect(['lets_peer_answer', 'lets_peer_start']).toContain(body.action);
+    if (body.action === 'lets_peer_start') peer.lets_peer_start = body.enabled;
+    else peer.lets_peer_answer = body.enabled;
     return route.fulfill({ json: { peers: [peer] } });
   });
   await page.goto('/sync/');
@@ -487,6 +490,19 @@ test("Devices and Agents edit the same local grant", async ({ page }) => {
   await grant.click();
   await expect(grant).not.toBeChecked();
   expect(peer.lets_peer_answer).toBe(false);
+
+  // Starting sessions here is a grant of its own (ADR 0531), on both pages, apart from answering.
+  const start = page.getByRole('switch', { name: 'Let bedrock start sessions here · default', exact: true });
+  await expect(start).not.toBeChecked();
+  await start.click();
+  await expect(start).toBeChecked();
+  await expect(grant).not.toBeChecked();
+  await page.goto('/sync/');
+  await expect(start).toBeChecked();
+  await start.click();
+  await expect(start).not.toBeChecked();
+  expect([peer.lets_peer_answer, peer.lets_peer_start]).toEqual([false, false]);
+  expect(actions).toEqual(['lets_peer_answer', 'lets_peer_answer', 'lets_peer_start', 'lets_peer_start']);
 });
 
 // A remote agent's conversation (ADR 0251, T-z5222): same panel, trail from its device over the link;
@@ -590,7 +606,8 @@ test("a linked device's hosted Cursor Conversation opens the peer trail, not thi
       { kind: 'reply', id: 'r3', n: 3, v: 5, at: now - 5, text: 'Still writing. Done.' },
     ], start: Number(after), next: 5, size: 5, more_before: false, messages: [], transcript: true } });
   });
-  await page.route(/\/api\/agents\/hosted\//, route => {
+  // Any window polls for a start request from `istaryo rc start` (ADR 0530): not this session's panel.
+  await page.route(/\/api\/agents\/hosted\/(?!request\b)/, route => {
     localHosted.push(route.request().url());
     return route.fulfill({ status: 404, json: { error: 'No such hosted session on this device' } });
   });
@@ -668,6 +685,88 @@ test("paired Live shows hosted prompt details before the host grants permission 
     { prompt: approval.id, answer: { decision: 'allow' } },
     { prompt: question.id, answer: { decision: 'answer', answers: [{ options: [0] }] } },
   ]);
+});
+
+test("a linked device's hosted session takes a prompt and Stop cancels its turn; a terminal one takes a message; each says which (ADR 0530)", async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const forge = agent({
+    id: 'h9', name: 'forge', client: 'cursor-hosted', hosted: true, title: 'Land the retry', tokens: null,
+    directory: '/home/hunter/code/shop', project: 'shop', workspace: 'default',
+    activity: { kind: 'thinking', label: 'Working', detail: '', since: now - 20, long: false },
+  });
+  const smith = agent({ ...forge, id: 'h8', name: 'smith', state: 'idle',
+    activity: { kind: 'idle', label: 'Idle', detail: '', since: now - 600, long: false } });
+  const anvil = agent({ id: 'r3', name: 'anvil', client: 'claude-code', directory: '/home/hunter/code/shop', tokens: null });
+  await mockLive(page);
+  await page.unroute('**/api/agents/live');
+  await page.route('**/api/agents/live', route => route.fulfill({ json: linked([device({
+    answer_workspaces: ['default'], agents: [forge, smith, anvil], counts: { needs_answer: 0, waiting: 0, working: 2, idle: 1 },
+  })]) }));
+  await page.route('**/api/agents/remote/bbbbbbbb/*/conversation**', route => route.fulfill({ json: {
+    client: 'cursor', entries: [], start: 0, next: 0, size: 0, more_before: false, messages: [], transcript: true,
+  } }));
+  const actions: { path: string; body: unknown }[] = [];
+  await page.route('**/api/agents/remote/bbbbbbbb/*/actions/*', route => {
+    const path = new URL(route.request().url()).pathname;
+    const body = route.request().postDataJSON();
+    actions.push({ path, body });
+    if (path.endsWith('/cancel')) return route.fulfill({ json: { cancelled: true } });
+    if (path.endsWith('/prompt')) {
+      return route.fulfill({ json: { prompt: { id: 'p1', text: `From device-a: ${body.text}`, sent_at: now, state: 'waiting' } } });
+    }
+    return route.fulfill({ json: { message: { id: 'm1', text: `From device-a: ${body.text}`, sent_at: now, state: 'waiting',
+      via: null, delivered_at: null, note: null, task: null } } });
+  });
+  await page.goto('/agents/#live');
+
+  // The card's message box says how the text will arrive, and the toast which was sent.
+  const hosted = page.locator('li[data-agent="h9"]');
+  await hosted.getByRole('button', { name: 'Message' }).click();
+  await expect(hosted.getByTestId('message-note')).toHaveText('Goes as a prompt: it starts its next turn now, or when the current one ends.');
+  await hosted.getByLabel('Message to forge').fill('Run the hosted tests');
+  await hosted.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Sent to forge as a prompt')).toBeVisible();
+  await expect(page.getByText('It goes when the current turn ends.')).toBeVisible();
+  const terminal = page.locator('li[data-agent="r3"]');
+  await expect(terminal.getByRole('button', { name: 'Stop' })).toHaveCount(0);  // no turn Istaryo can stop
+  await terminal.getByRole('button', { name: 'Message' }).click();
+  await expect(terminal.getByTestId('message-note')).toHaveText('Goes as a message: it hears it after its next tool call.');
+  await terminal.getByLabel('Message to anvil').fill('Check the logs');
+  await terminal.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Sent to anvil as a message')).toBeVisible();
+
+  // Stop cancels a hosted turn, after asking; an idle hosted session has none to stop.
+  const idle = page.locator('li[data-agent="h8"]').getByRole('button', { name: 'Stop' });
+  await expect(idle).toBeDisabled();
+  await expect(idle).toHaveAttribute('title', 'No turn is running now');
+  await hosted.getByRole('button', { name: 'Stop' }).click();
+  const asking = page.getByRole('alertdialog', { name: "Stop forge's turn?" });
+  await expect(asking).toContainText('It stops what forge is doing on bedrock and answers the requests it waits on as cancelled.');
+  await asking.getByRole('button', { name: 'Stop the turn' }).click();
+  await expect(page.getByText("Stopping forge's turn")).toBeVisible();
+
+  // The same from the conversation panel, in the list.
+  await page.getByRole('group', { name: 'Show agents as' }).getByRole('button', { name: 'List' }).click();
+  await hosted.getByRole('button', { name: 'Conversation' }).click();
+  const panel = page.getByRole('dialog', { name: 'forge' });
+  await expect(panel.getByTestId('message-note')).toHaveText('Goes as a prompt: it starts its next turn now, or when the current one ends. Ctrl+Enter sends.');
+  await panel.getByLabel('Message to forge').fill('Then the docs');
+  await panel.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Sent to forge as a prompt').first()).toBeVisible();
+  await panel.getByRole('button', { name: 'Stop' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Stop the turn' }).click();
+  await expect.poll(() => actions.length).toBe(5);
+  expect(actions).toEqual([
+    { path: '/api/agents/remote/bbbbbbbb/h9/actions/prompt', body: { text: 'Run the hosted tests' } },
+    { path: '/api/agents/remote/bbbbbbbb/r3/actions/message', body: { text: 'Check the logs' } },
+    { path: '/api/agents/remote/bbbbbbbb/h9/actions/cancel', body: {} },
+    { path: '/api/agents/remote/bbbbbbbb/h9/actions/prompt', body: { text: 'Then the docs' } },
+    { path: '/api/agents/remote/bbbbbbbb/h9/actions/cancel', body: {} },
+  ]);
+  await page.keyboard.press('Escape');
+  await page.locator('li[data-agent="r3"]').getByRole('button', { name: 'Conversation' }).click();
+  await expect(page.getByRole('dialog', { name: 'anvil' }).getByTestId('message-note'))
+    .toHaveText('Goes as a message: it hears it after its next tool call. Ctrl+Enter sends.');
 });
 
 test("a linked device's agents fit a phone, and one that goes offline leaves for the Board's line", async ({ page }) => {
@@ -985,6 +1084,37 @@ test('a Cursor CLI call on the card is denied here or sent to its terminal, neve
   await other.getByRole('button', { name: 'Ask in the terminal now' }).click();
   await expect(other.getByTestId('prompt-answered')).toBeVisible();
   expect(answered[1]).toEqual({ id: 'dddd000011112222', body: { decision: 'terminal' } });
+});
+
+// A Codex approval request about to be asked in its terminal: Allow or Deny here, nothing else (ADR 0533).
+const codexRequest = { id: 'eeee000011112222', tool: 'Bash', kind: 'permission', description: 'Allow `touch notes.txt` outside the read-only sandbox?',
+  preview: 'touch notes.txt', questions: [], suggestions: [], created_at: now - 2, expires_at: now + 13, client: 'codex' };
+
+test('a Codex request on the card is allowed or denied here before its terminal asks', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const codexAgent = (id: string, request: typeof codexRequest) => agent({
+    id, name: id, client: 'codex', state: 'needs_answer', prompts: [request],
+    activity: { kind: 'running', label: 'Asks your permission', detail: '', since: request.created_at, long: false, rule: 'permission',
+      question: `Bash: ${request.description}`, options: [], hint: 'Allow or deny it here; its terminal asks once this closes', prompt: request } });
+  await mockLive(page, report([codexAgent('x1', codexRequest), codexAgent('x2', { ...codexRequest, id: 'ffff000011112222' })]));
+  const answered = await mockAnswers(page);
+  await page.goto('/agents/#live');
+  const asking = page.locator('li[data-agent="x1"]');
+  await expect(asking).toContainText('outside the read-only sandbox');
+  await expect(asking).toContainText('touch notes.txt');
+  await expect(asking).toContainText('Codex asks in its terminal if nobody answers here within 15 seconds of asking.');
+  await expect(asking.getByRole('button', { name: 'Allow always' })).toHaveCount(0);
+  await expect(asking.getByRole('button', { name: 'Ask in the terminal now' })).toHaveCount(0);
+  await asking.getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(asking.getByTestId('prompt-answered')).toContainText('waiting for Codex');
+  await expect(page.getByText('Codex has it.')).toBeVisible();
+  expect(answered[0]).toEqual({ id: codexRequest.id, body: { decision: 'allow' } });
+  const other = page.locator('li[data-agent="x2"]');
+  await other.getByRole('button', { name: 'Deny' }).click();
+  await other.getByLabel('Why (optional)').fill('not today');
+  await other.getByRole('button', { name: 'Deny' }).click();
+  await expect(other.getByTestId('prompt-answered')).toBeVisible();
+  expect(answered[1]).toEqual({ id: 'ffff000011112222', body: { decision: 'deny', message: 'not today' } });
 });
 
 test('Allow always applies Claude Code\'s suggestion, and a failed answer says why', async ({ page }) => {

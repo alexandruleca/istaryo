@@ -135,6 +135,61 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   The Firebase credential exists only in the relay's deployment. A stranger who learns an endpoint can send ciphertext the phone rejects, within the gateway's rate limits, but cannot read anything.
 - **Updates.** The app installs an update only when its SHA-256 matches the release's `SHA256SUMS` and its signing certificate is the installed app's, and the person confirms each one ([ADR 0516](adr/0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)). Whoever holds the signing key can sign an update the phone accepts, so the key stays in GitHub secrets and one copy outside GitHub.
 
+## Remote control
+
+This section is the threat model of remote control of agent sessions from a browser controller or a paired device ([ADR 0527](adr/0527-remote-control-is-a-switch-on-each-agent-session.md) to [ADR 0535](adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
+It covers the local session switch, the relay's [`/_remote` channel](sync.md#remote-control-channel), pairing, the device's remote host, the controller page on `remote.<viewer suffix>` ([ADR 0534](adr/0534-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)), notifications, forwarding to linked devices ([ADR 0535](adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)) and starting sessions from a controller ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+A controller is a browser the person pairs with one device; it acts for the person only within its permissions, its workspaces and the sessions whose remote-control switch is on ([ADR 0528](adr/0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+
+- **A leaked QR code.** The pairing QR carries the relay's address, the device's id and a one-time token in the URL's fragment, which browsers send to no server.
+  The token is valid for 10 minutes and opens nothing once a pairing is confirmed.
+  Both screens show the same 6-character code, and the device pairs only when the person confirms it there, so a stranger who scans a leaked QR is stopped as long as the person compares the codes.
+  `istaryo rc pair` asks the person to type the code the browser shows; Devices shows it and asks them to compare.
+  The token joins the key exchange, so a relay that saw only the announced hash derives another code and keys that open nothing.
+  A hello without the token does not take the pairing: the QR stays valid until a sealed frame proves the token.
+  What is left: a person who confirms without comparing, within those 10 minutes, pairs the stranger's browser; Devices then lists it, and Revoke ends it.
+- **A stolen phone or browser key.** The controller's P-256 key is non-extractable and stays in the browser's IndexedDB, so a script cannot copy it out, but whoever uses that browser uses the key.
+  Allow, Allow always and starting a session each need the person's passkey with user verification, every time; the device verifies its signature over the prompt's id and the decision, or over a single-use nonce and the whole start request, before it acts ([ADR 0528](adr/0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+  The passkey registered at pairing is the one in that registration's authenticator data, kept only when the flags the page sends say the person was present and verified (UP and UV). A key the page names on its own is not stored.
+  Only the join whose code the person confirmed registers it, so a thief who holds the controller's key alone cannot enrol a passkey of their own before the confirmed page does.
+  Revoking the controller on the device takes effect at once, and a controller unused for 30 days expires.
+  What is left: until it is revoked, the thief sees the switched-on sessions in its scope and, with the `write` and `stop` permissions, sends messages and prompts and stops turns without a passkey.
+  A prompt to a remote-ready session is the person's turn, so the agent may do whatever its client allows without asking ([ADR 0530](adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+  The device trusts the confirmed page for that one registration: passkeys send `none` attestation, so it cannot tell a real ceremony from one a script on that page wrote with a key it holds.
+  Give a controller only the permissions and workspaces it needs.
+- **A compromised relay or viewer origin.** The relay forwards frames sealed with AES-256-GCM under keys only the controller and the device derive, and keeps nothing ([ADR 0529](adr/0529-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)).
+  The controller's page comes from the independent viewer's pinned releases, never from the relay, so a compromised relay cannot serve a script that uses the key.
+  Its Content-Security-Policy lets it connect only to the `/_remote` path of the relays its address names, so a script that got into it cannot send what it reads elsewhere ([ADR 0534](adr/0534-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)).
+  What is left: a relay sees addresses, ids, sizes and timing, and how many controllers a device has, and it can refuse or delay frames.
+  The viewer's operator, its release pipeline and the browser stay trusted.
+  A compromised viewer origin runs inside the controller's origin: it can use the key while the page is open, read what the controller may see, and send what the controller may send.
+  It can also show one decision while asking the passkey to sign another, since the passkey proves the person was present, not what the page showed them.
+- **A prompt-injected agent turning the switch on.** The `remote_control` tool acts only on the session that calls it, returns no link, token or key, pairs nothing and is refused in Dispatched runs ([ADR 0527](adr/0527-remote-control-is-a-switch-on-each-agent-session.md)).
+  Turning the switch on exposes that session only to controllers the person has already paired, and Live says the agent turned it on.
+  Pairing a controller, and granting starts on a device, are the person's acts alone.
+  What is left: an injected agent can show its own conversation to the person's controllers, or turn its switch off; it cannot give anyone else access.
+- **Remote approval of commands.** Allowing a prompt from a controller or a paired device runs a command on the device.
+  The device checks every request itself: the controller is not revoked or expired, it holds `approve`, the session is switched on and in scope, the prompt still waits, and the passkey's signature is valid.
+  A paired device needs ADR 0252's grant instead ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)); a request forwarded to another device needs that device's grant to the forwarding device too, and names both.
+  That device checks the grant, the session's switch and the workspace itself, but takes the controller's name, scope, permissions and passkey on the forwarding device's word ([ADR 0535](adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)): a device it lets answer its agents can approve there on its own already.
+  Every action names its controller or device in the conversation, on the Task and in the history.
+  What is left: Allow always adds a lasting rule on the device, and a small screen shows less of a command than the terminal does.
+- **Starting sessions.** A controller needs its `start` permission and a passkey, and another device must first grant "Let `<device>` start sessions here", off by default and set only there ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+  The passkey signs a nonce the device gave for that one start, the device that runs it and every field of the request, so a signature starts one session, the one the page asked for, at most once.
+  The device that runs it checks the grant again right before it makes anything, and a refused or failed start leaves no folder.
+  A new idea's folder is named only from ASCII letters, digits and hyphens of the idea's text, under `remote.ideas_dir`, and checked to sit right inside it.
+  No agent can start one.
+  What is left: a device that grants starts lets that peer, and the controllers it forwards for, put a new agent to work in any project it knows a folder for in that workspace, under the client's own permission checks; the linked device takes the controller's permission and passkey on the forwarding device's word, as for Allow.
+- **Push.** A notification's content is encrypted with RFC 8291 for the controller's browser ([ADR 0532](adr/0532-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
+  The device rechecks the session switch, workspace, controller's `see` permission and choice of event before sending.
+  The subscription is a bearer capability kept with the local controller, sent only over its sealed join and excluded from replies, exports and logs.
+  Revocation or expiry drops it.
+  A controller can direct a send only to an HTTPS endpoint at FCM, Mozilla, Apple or Windows push services, without redirects.
+  The service sees the endpoint, timing, size and urgency, plus the sending device's address and VAPID public key, which can link messages from that device.
+  It cannot read the content, though traffic patterns may reveal when an agent needs attention.
+  The browser can show the short title on the lock screen, even for a message already in flight at revocation.
+  Only a fixed client label and event wording appear there, keeping prompt text, commands and session names out.
+
 ## What Istaryo does not protect against
 
 - **Programs running as the same user.** They can read the data folder, including `data/qdrant.key`, the Board's database and the snapshots, and can act as the person.

@@ -58,7 +58,7 @@ Five umbrellas group its features; they are not separate products.
 |---|---|
 | **Istaryo Imprint** · memory | Search and recall, your own Notes, ingest and learn, snapshots and restore, tagging, Organize, core memories, facts, URL ingest, and the Istaryo Capture browser extension |
 | **Istaryo Echo** · assistant | Chat, voice, "Hey Echo", reminders, recordings and transcription, and the floating orb |
-| **Istaryo Forge** · your agents working as one | The Board and its Tasks, the Dispatcher and its roles, the Agents page, hosted Cursor, Grok and OpenCode sessions, and skills and personas |
+| **Istaryo Forge** · your agents working as one | The Board and its Tasks, the Dispatcher and its roles, the Agents page, hosted Cursor, Grok, OpenCode, Claude Code and Codex sessions, remote control of sessions from a phone's browser, and skills and personas |
 | **Istaryo Mesh** · sync and share | Pairing and sync, the live link, the relay, Artifacts, Public links, Presentations and Comments |
 | **Istaryo Core** · runtime | Local models and the GPU, the vector store, workspaces, redaction and the privacy filter, connections to Claude Code, Codex, Cursor and other clients, the queue and upkeep, and install, updates and the CLI |
 
@@ -110,7 +110,7 @@ The ingestion flow: scan dir → detect project → chunk files → tag (lang/la
 ```mermaid
 graph TB
     subgraph "Your Machine"
-        CC["Claude Code, Cursor, Codex,<br/>Copilot, Cline, OpenCode, Grok"] -->|MCP tools| MCP["Istaryo MCP Server<br/>12 core / 27 full tools"]
+        CC["Claude Code, Cursor, Codex,<br/>Copilot, Cline, OpenCode, Grok"] -->|MCP tools| MCP["Istaryo MCP Server<br/>13 core / 28 full tools"]
         MCP -->|HTTP localhost:6333| QDB[(Qdrant Server<br/>auto-spawned daemon)]
         MCP -->|facts| KG[(SQLite<br/>Imprint Graph)]
         MCP -->|artifacts / artifact_edit| ART[("Artifacts<br/>every Version's files<br/>by SHA-256")]
@@ -205,7 +205,7 @@ A custom embedding model, a custom or unversioned collection and a separately ma
 |---------------|-----------------------------------------------------|----------------------------------------------------------------------------------------|---------------------|
 | `claude-code` | Claude Code CLI (MCP + hooks + global `CLAUDE.md`) | `~/.claude/settings.json` + MCP registered via `claude mcp add`                        | Instructions + a once-per-session reminder (PreToolUse) + Board notices after each tool call and on each prompt |
 | `cursor`      | Cursor IDE (MCP + always-on rule + hooks)          | `~/.cursor/mcp.json` + `~/.cursor/rules/imprint/imprint.mdc` + `~/.cursor/hooks.json`          | Rule + a once-per-session reminder (postToolUse) |
-| `codex`       | OpenAI Codex CLI                                   | `~/.codex/config.toml` (`[mcp_servers.imprint]`)                                       | Text-only           |
+| `codex`       | OpenAI Codex CLI                                   | `~/.codex/config.toml` (`[mcp_servers.imprint]`) + `AGENTS.md` + `hooks.json` (honors `CODEX_HOME`) | Instructions + SessionStart/Stop, notice and PermissionRequest hooks |
 | `copilot`     | GitHub Copilot — VS Code (1.143+), Copilot CLI, JetBrains | `~/.copilot/mcp-config.json` + `copilot-instructions.md` + `hooks/imprint.json` (honors `COPILOT_HOME`) | Instructions + SessionStart/Stop hooks |
 | `cline`       | Cline 4 — VS Code extension and forks, CLI, JetBrains, desktop | `~/.cline/data/settings/cline_mcp_settings.json` + `~/.cline/rules/imprint.md` (honors `CLINE_DIR`, `CLINE_DATA_DIR`, `CLINE_MCP_SETTINGS_PATH`) | Text-only (rule) |
 | `opencode`    | OpenCode 1.2+ and 2                                | `~/.config/opencode/opencode.json` + `imprint.md` + `plugins/imprint.js` (honors `OPENCODE_CONFIG_DIR`) | Text-only (rule) |
@@ -259,6 +259,18 @@ istaryo artifacts [list|show|open|export|delete] [--workspace <name>]
                            # what agents made for you to look at: list (--project/--kind/--tag), show a Version
                            # and its history, open it in the dashboard, export a Version's files to a folder or
                            # .zip (never overwriting), delete (asks first, or --yes); agents publish through MCP
+istaryo rc                 # sessions in this folder and whether remote control is on
+istaryo rc on|off [session]
+                           # turn remote control on or off: the only session here, or one named by id or unique prefix
+istaryo rc start <client> [folder]
+                           # open New session on your dashboard with the client (cursor, grok, opencode, claude or codex),
+                           # this folder and remote control filled in; you write the first message and press Start
+istaryo rc pair [--relay <url>]
+                           # show a QR code for a phone's browser, then type the code it shows: it becomes
+                           # a controller of this device (the dashboard must be running)
+istaryo rc controllers     # the browsers that control this device, their permissions and whether they are revoked
+istaryo rc revoke <controller>
+                           # end a controller at once
 # Heavy jobs (ingest/refresh/retag/scrub/ingest-url/refresh-urls) serialize via a
 # shared queue lock. If another job is already running, the CLI hands its job to
 # the dashboard's queue (an identical waiting job absorbs it) or waits; with
@@ -289,7 +301,8 @@ istaryo sync peers          # list pairings; enable/disable/forget <pair-id> con
 istaryo sync end <pair-id>  # stop syncing one workspace; its device stays paired for the others
 istaryo sync remove <pair-id>   # drop a pairing on this device only, now (its device is gone)
 istaryo sync export | import <dir>       # snapshot bundle; import re-embeds only memories it scrubs
-istaryo relay              # run the sync relay server
+istaryo relay              # run the relay: sync rooms, Public links and remote control on /_remote
+                           # (--no-remote turns remote control off); istaryo relay --help lists every flag
 istaryo ui [start|stop|status|open|restart|log|runtime] [--port N]
                            # dashboard (FastAPI + Next.js); bare `istaryo ui` runs foreground;
                            # `runtime` prints the paths the desktop app serves, as JSON
@@ -327,7 +340,7 @@ Terms used across the docs.
 | **Collection** | Qdrant's term for a named set of vectors. Each workspace has its own collection (e.g. `memories`, `memories_research`). |
 | **Workspace** | Separate memory environment — dedicated Qdrant collection + SQLite DB + change log. Lets you separate research/staging/prod memories; it is not an access boundary between agents. |
 | **Istaryo Graph** | Temporal fact store (SQLite) for structured `subject → predicate → object` facts with `valid_from` / `ended` timestamps. |
-| **MCP** | Model Context Protocol — the open protocol Claude Code uses to call external tools. Istaryo ships an MCP server with twelve core tools by default (27 with `mcp.tools=full`) — see [docs/mcp.md](docs/mcp.md). |
+| **MCP** | Model Context Protocol — the open protocol Claude Code uses to call external tools. Istaryo ships an MCP server with thirteen core tools by default (28 with `mcp.tools=full`) — see [docs/mcp.md](docs/mcp.md). |
 | **Project** | A codebase identified by a canonical name from its manifest (`package.json`, `go.mod`, etc.). Projects get the same identity across machines even if paths differ. |
 | **Layer** | Path-derived tag: `api`, `ui`, `tests`, `infra`, `config`, `migrations`, `docs`, `scripts`, `cli`. |
 | **Kind** | Filename-derived tag: `source`, `test`, `migration`, `readme`, `types`, `module`, `qa`, `auto-extract`. |
