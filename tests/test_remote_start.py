@@ -47,6 +47,10 @@ class SlugTests(unittest.TestCase):
                 self.assertLessEqual(len(slug), remote_start.SLUG_CHARS)
 
 
+# The real check, for the test that wants Windows to refuse a folder outside WSL.
+REAL_IDEAS_PLACE = remote_start.ideas_place
+
+
 def on_this_runtime(test: unittest.TestCase, root: Path) -> None:
     """Idea folders in ``root``, a folder of this runtime. On Windows hosted
     sessions run inside WSL and such a folder is refused (WindowsIdeasTests
@@ -331,7 +335,9 @@ class StartTests(unittest.TestCase):
         self.assertEqual(asked, ['default'])
 
     def test_on_windows_an_idea_outside_wsl_starts_nothing_and_makes_no_folder(self):
-        with patch.object(remote_start.sys, 'platform', 'win32'), \
+        # The real check, not on_this_runtime's stand-in, which takes the folder on Windows.
+        with patch.object(remote_start, 'ideas_place', REAL_IDEAS_PLACE), \
+                patch.object(remote_start.sys, 'platform', 'win32'), \
                 patch.object(config_schema, 'resolve', return_value=(str(self.root), 'config')), \
                 self.assertRaisesRegex(remote_start.Refused, 'run inside WSL'):
             remote_start.start(self.request(), workspaces=['default'], source='Alex phone')
