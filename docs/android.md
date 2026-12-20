@@ -33,6 +33,7 @@ The app updates only to an APK signed with the same certificate as the installed
 
 Ranyar opens only after a strong biometric or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
 When the app leaves the screen it closes the dashboard, and the next opening asks again.
+Turning the device or attaching a keyboard keeps it open, on the same page.
 Its window is secure, so screenshots show it blank.
 
 The dashboard runs on the phone itself, on a loopback address only that unlocked session can use.
