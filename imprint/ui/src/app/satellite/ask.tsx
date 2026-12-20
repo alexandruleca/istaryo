@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, Search, VolumeX } from "lucide-react";
 import { toast } from "sonner";
-import { Composer, ConversationView, type Turn as Shown } from "@/components/conversation";
+import { Composer, ConversationView, type ConversationViewHandle, type Turn as Shown } from "@/components/conversation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -82,6 +82,7 @@ function Chat() {
   const [home, setHome] = useState<Home>();
   const [draft, setDraft] = useState("");
   const stop = useRef<AbortController | null>(null);
+  const view = useRef<ConversationViewHandle>(null);
   const refresh = useCallback(() => { ask<Home>("home").then(setHome).catch(() => setHome(undefined)); }, []);
   useEffect(() => { refresh(); return () => stop.current?.abort(); }, [refresh]);
 
@@ -90,6 +91,8 @@ function Chat() {
 
   async function send(message: string, speak = false) {
     if (busy || !message.trim()) return;
+    // What the person asks, typed or spoken, goes to the latest turn.
+    view.current?.follow();
     const history = turns.filter(t => !t.error && t.content).map(t => ({ role: t.role, content: t.content }));
     setTurns(all => [...all, { role: "user", content: message, notes: [] }, { role: "assistant", content: "", notes: [] }]);
     setDraft("");
@@ -163,7 +166,7 @@ function Chat() {
       : "No laptop is reachable. Open Istaryo on your laptop, or add a cloud key below.";
 
   return <>
-    <ConversationView turns={shown} scroll="page"
+    <ConversationView ref={view} turns={shown} scroll="page"
       before={home && <CloudKey cloud={home.cloud} changed={refresh} />}
       composer={<Composer value={draft} onValueChange={setDraft} onSend={text => void send(text)} running={busy}
         onStop={() => stop.current?.abort()} stopLabel="Stop" placeholder="Ask anything"

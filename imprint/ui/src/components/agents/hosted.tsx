@@ -27,7 +27,9 @@ import {
 } from "@/lib/api";
 import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
-import { Composer, ConversationView, agentTurns } from "@/components/conversation";
+import {
+  Composer, ConversationView, agentTurns, useCoarsePointer, useFollowLatest, type ConversationViewHandle,
+} from "@/components/conversation";
 import { AsksCard, rows } from "./conversation";
 import { clientName, hostedClient } from "./format";
 import { PromptAnswer } from "./prompt-answer";
@@ -587,6 +589,7 @@ export function HostedPanel({ id, now, remoteControl, onChanged }: {
   }, [id]);
 
   const shown = rows(entries.filter((e) => e.kind !== "reply" || e.text?.trim() || e.open), []);
+  const view = useRef<ConversationViewHandle>(null);
   const changed = () => { poke.current(); onChanged?.(); };
   return (
     <>
@@ -617,8 +620,7 @@ export function HostedPanel({ id, now, remoteControl, onChanged }: {
         turns={agentTurns(shown, { client: session?.label ?? "Agent" })}
         now={now}
         label={`Conversation with ${session ? named(session) : "the agent"}`}
-        // A message put in the queue goes to the latest turn.
-        scrollKey={String(session?.queue.length ?? 0)}
+        ref={view}
         before={<>
           {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
           {!session && !error && <div className="flex justify-center py-8"><Spinner /></div>}
@@ -626,27 +628,25 @@ export function HostedPanel({ id, now, remoteControl, onChanged }: {
             <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Starting {hostedClient(session)} in {session.project}…</p>
           )}
         </>}
-        prompt={session && (session.queue.length > 0 || session.prompts.length > 0) && (
-          <div className="grid gap-4">
-            {session.queue.length > 0 && (
-              <ul className="grid gap-2" aria-label="Waiting to be sent">
-                {session.queue.map((m) => (
-                  <li key={m.id} className="ml-auto grid max-w-[85%] gap-1 rounded-3xl border border-dashed border-primary/40 px-4 py-2.5">
-                    <p className="text-sm break-words whitespace-pre-wrap">{m.text}</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      {session.state === "starting" ? `Sent once ${hostedClient(session)} has started` : "Waits for this turn to end"}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {session.prompts.length > 0 && (
-              // The same prompt Live and Needs you show; the first answer, from any of them, counts (ADR 0281).
-              <AsksCard prompts={session.prompts}>
-                {session.prompts.map((p) => <PromptAnswer key={p.id} prompt={p} onAnswered={changed} quiet />)}
-              </AsksCard>
-            )}
-          </div>
+        after={session && session.queue.length > 0 && (
+          <ul className="grid gap-2" aria-label="Waiting to be sent">
+            {session.queue.map((m) => (
+              <li key={m.id} className="ml-auto grid max-w-[85%] gap-1 rounded-3xl border border-dashed border-primary/40 px-4 py-2.5">
+                <p className="text-sm break-words whitespace-pre-wrap">{m.text}</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {session.state === "starting" ? `Sent once ${hostedClient(session)} has started` : "Waits for this turn to end"}
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+        prompt={session && session.prompts.length > 0 && (
+          // The same prompt Live and Needs you show; the first answer, from any of them, counts (ADR 0281).
+          <AsksCard prompts={session.prompts}>
+            {session.prompts.map((p) => (
+              <PromptAnswer key={p.id} prompt={p} onAnswered={() => { view.current?.follow(); changed(); }} quiet />
+            ))}
+          </AsksCard>
         )}
         composer={session && (session.state === "ended"
           ? <p className="py-2 text-center text-xs text-muted-foreground">This session has ended. Start a new one from Live.</p>
@@ -662,8 +662,13 @@ function HostedComposer({ session, onSent }: { session: HostedSession; onSent: (
   const { text } = draft;
   const [busy, setBusy] = useState(false);
   const working = session.state === "working";
+  const follow = useFollowLatest();
+  // A touch keyboard has no Shift+Enter: Enter adds a line there, and Send sends.
+  const touch = useCoarsePointer();
   async function send(now: boolean) {
     if (!text.trim() || busy) return;
+    // Stop and send now goes past the Composer, so it follows here as Send does.
+    if (now) follow?.();
     setBusy(true);
     try {
       // A waiting message shows in the panel until it goes.
@@ -682,9 +687,11 @@ function HostedComposer({ session, onSent }: { session: HostedSession; onSent: (
       label={`Message to ${hostedClient(session)}`} placeholder={`Message ${hostedClient(session)}`} sendLabel="Send" maxLength={20000}
       footnote={
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
-          <p className="text-[11px]">
-            {working ? "A message waits for this turn to end. Stop and send now cancels the turn." : "Enter sends, Shift+Enter adds a line."}
-          </p>
+          {(working || !touch) && (
+            <p className="text-[11px]">
+              {working ? "A message waits for this turn to end. Stop and send now cancels the turn." : "Enter sends, Shift+Enter adds a line."}
+            </p>
+          )}
           {working && (
             <Button type="button" size="xs" variant="outline" className="pointer-coarse:h-11" disabled={busy || !text.trim()}
               onClick={() => void send(true)}>

@@ -1135,3 +1135,61 @@ test('Allow always applies Claude Code\'s suggestion, and a failed answer says w
   await expect(page.getByText('Claude Code takes it within a moment.')).toBeVisible();
   expect(bodies).toEqual([{ decision: 'allow_always' }, { decision: 'allow' }]);
 });
+
+// The panel stays where the person reads (T-hh9tz review): older history and
+// the agent's next prompt leave them there, the card it waits on stays pinned
+// above the composer, and only their own send goes back to the latest turn.
+test('the conversation panel leaves a reader who scrolled up where they are, with the permission card in view', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const asking = { ...agents()[0], state: 'needs_answer', prompts: [permission] };
+  await mockLive(page, report([asking]));
+  const filler = 'Words that fill the line while the panel is read. '.repeat(4);
+  const turns = (from: string, count: number, at: number) => Array.from({ length: count }, (_, i) => [
+    { kind: 'prompt', id: `${from}${i}:p`, at: at + i * 60, text: `${from === 'o' ? 'Older prompt' : 'Prompt'} ${i}` },
+    { kind: 'reply', id: `${from}${i}:r`, at: at + i * 60 + 5, text: `${from === 'o' ? 'Older reply' : 'Reply'} ${i}. ${filler}` },
+  ]).flat();
+  let typed: 'later' | 'now' | 'shown' = 'later';
+  await page.route(/\/api\/agents\/w1\/conversation/, route => {
+    const url = new URL(route.request().url());
+    const after = url.searchParams.get('after');
+    const part = { client: 'claude', next: 400, size: 400, messages: [], transcript: true };
+    if (url.searchParams.get('before') !== null) {
+      return route.fulfill({ json: { ...part, entries: turns('o', 6, now - 3000), start: 0, more_before: false } });
+    }
+    if (after === null) return route.fulfill({ json: { ...part, entries: turns('r', 12, now - 1200), start: 100, more_before: true } });
+    const fresh = typed === 'now' ? [{ kind: 'prompt', id: '450:p', at: now, text: 'A prompt typed in its terminal' }] : [];
+    if (typed === 'now') typed = 'shown';
+    return route.fulfill({ json: { ...part, entries: fresh, start: Number(after), next: 500, size: 500, more_before: false } });
+  });
+  await page.goto('/agents/#live');
+  await page.locator('li[data-agent="w1"]').getByRole('button', { name: 'Conversation' }).click();
+  const panel = page.getByRole('dialog', { name: 'grimforge' });
+  const trail = panel.getByRole('log', { name: 'Conversation with grimforge' });
+  const fromEnd = () => trail.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight);
+  await expect(trail.getByText('Reply 11.')).toBeVisible();
+  await expect.poll(fromEnd).toBeLessThan(48);
+  // The card it waits on is pinned above the composer, outside what scrolls.
+  const asks = panel.getByRole('region', { name: 'It asks you' });
+  await expect(asks).toContainText('npm test');
+  await expect(trail.getByRole('region', { name: 'It asks you' })).toHaveCount(0);
+
+  await trail.evaluate(el => { el.scrollTop = 0; });
+  await expect(panel.getByRole('button', { name: 'Jump to latest' })).toBeVisible();
+  await expect(asks).toBeInViewport();
+  // Older history comes in above without taking the reader to the end.
+  await trail.getByRole('button', { name: 'Load earlier' }).click();
+  await expect(trail.getByText('Older reply 5.')).toBeAttached();
+  await page.waitForTimeout(300);
+  expect(await fromEnd()).toBeGreaterThan(400);
+  // Nor does a prompt the agent's terminal sends meanwhile.
+  typed = 'now';
+  await expect(trail.getByText('A prompt typed in its terminal')).toBeAttached();
+  await page.waitForTimeout(300);
+  expect(await fromEnd()).toBeGreaterThan(400);
+  await expect(asks).toBeInViewport();
+  // The person's own message goes back to the latest turn.
+  await panel.getByLabel('Message to grimforge').fill('Carry on');
+  await panel.getByRole('button', { name: 'Send' }).click();
+  await expect.poll(fromEnd).toBeLessThan(48);
+  await expect(panel.getByRole('button', { name: 'Jump to latest' })).toHaveCount(0);
+});

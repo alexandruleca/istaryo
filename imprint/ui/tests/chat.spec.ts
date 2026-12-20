@@ -319,6 +319,29 @@ test('Shift+Enter adds a line, and Enter sends the whole message', async ({ page
   expect(state.chatBodies.map(body => body.message)).toEqual(['first line\nsecond line']);
 });
 
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 915 } });
+
+  // A soft keyboard has no Shift+Enter, so Enter adds a line and only Send sends (T-hh9tz review).
+  test('Enter adds a line, and only Send sends', async ({ page }) => {
+    const state = await mockChat(page, {
+      sessions: [{ id: 'chat1', title: 'Lines', created_at: now, updated_at: now }],
+      replies: [sse({ type: 'token', text: 'Noted.' }, { type: 'assistant_message', text: 'Noted.' }, { type: 'done' })],
+    });
+    await page.goto('/chat/');
+    await expect(page.getByRole('heading', { name: 'Lines' })).toBeVisible();
+    const box = page.getByRole('textbox', { name: 'Message' });
+    await box.fill('first line');
+    await box.press('Enter');
+    await box.pressSequentially('second line');
+    await expect(box).toHaveValue('first line\nsecond line');
+    expect(state.chatBodies).toEqual([]);
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await expect(page.getByText('Noted.', { exact: true })).toBeVisible();
+    expect(state.chatBodies.map(body => body.message)).toEqual(['first line\nsecond line']);
+  });
+});
+
 test('a reply goes on while another chat is open, and its chat shows it whole when opened again', async ({ page }) => {
   const messages: Record<string, object[]> = { other: [{ role: 'user', content: 'Hello' }, { role: 'assistant', content: 'Hi.' }] };
   const state = await mockChat(page, {

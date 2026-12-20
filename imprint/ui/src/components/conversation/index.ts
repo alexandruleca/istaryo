@@ -9,10 +9,18 @@
  *     label="Conversation with …"  // a live log (role="log") for agent trails
  *     onRetry onAnswer summary loading
  *     before={<LoadEarlier/>}  // above the turns
- *     prompt={<PromptAnswer/>} // the permission or question card after the last turn
+ *     after={<Queued/>}        // after the last turn, in the log
+ *     prompt={<PromptAnswer/>} // the permission or question card, pinned above the composer
  *     composer={<Composer onSend onStop running … />}
  *     scroll="own" | "page"    // scrolls itself, or sticks the composer to the page's bottom
+ *     scrollKey={chatId}       // a new value goes to the latest turn
+ *     ref={view}               // view.current.follow(): back to the latest turn after an answer
  *   />
+ *
+ * Scrolling: the view stays at the latest turn while the reader is there and
+ * leaves them where they scrolled otherwise. Only the person's own send (any
+ * Composer inside the view calls follow) or a new scrollKey takes them back;
+ * Load earlier and an agent's next prompt do not.
  *
  * Turns (./types): a UserTurn is a bubble on the right, with an optional
  * accessible name and a meta line (how far a message got). An AssistantTurn
@@ -22,15 +30,17 @@
  * shows a cursor after the last words and thinking dots between steps.
  * A MarkTurn is a turn's end, a notice or a quiet event line.
  *
- * Composer: the pill box. Enter sends, Shift+Enter adds a line; while
+ * Composer: the pill box. Enter sends, Shift+Enter adds a line (on a touch
+ * screen, coarsePointer, Enter adds a line and only Send sends); while
  * `running`, Stop takes Send's place, or sits beside it with
  * `sendWhileRunning` or `answering`. `actions` fill the + menu, `voice`
  * replaces Dictate, `footnote` says where answers come from. Every button
  * is 44 px on a touch screen.
  */
-export { ConversationView, type ConversationViewProps } from "./view";
+export { ConversationView, type ConversationViewHandle, type ConversationViewProps } from "./view";
+export { useFollowLatest } from "./follow";
 export { Conversation, replyText, type Answer } from "./conversation";
-export { Composer, type ComposerAction, type ComposerProps } from "./composer";
+export { Composer, coarsePointer, useCoarsePointer, type ComposerAction, type ComposerProps } from "./composer";
 export { ActionRow, ToolRow, ToolStepRow, agentToolIcon } from "./tool-row";
 export { QuestionCard } from "./question-card";
 export { agentTurns, diffCounts, type TrailRow } from "./agent-turns";

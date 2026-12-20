@@ -1,6 +1,6 @@
 "use client";
 
-import { useImperativeHandle, useRef, useState } from "react";
+import { useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowUp, Plus, Square } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Dictate } from "@/components/dictate";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { useFollowLatest } from "./follow";
 
 /** One entry of the composer's + menu. */
 export type ComposerAction = { label: string; icon?: LucideIcon; onSelect: () => void; disabled?: boolean };
@@ -54,10 +55,37 @@ export type ComposerProps = {
 /** The touch-sized round buttons of the composer: 36 px with a mouse, 44 px on a touch screen. */
 const ROUND = "size-9 rounded-full pointer-coarse:size-11";
 
+const COARSE = "(pointer: coarse)";
+
+/** A touch screen: its keyboard has no Shift+Enter, so Enter adds a line
+ * there and only Send sends, as ChatGPT does on phones. */
+export function coarsePointer() {
+  return typeof matchMedia === "function" && matchMedia(COARSE).matches;
+}
+
+/** coarsePointer, kept current for what a page shows (such as how Enter works). */
+export function useCoarsePointer() {
+  return useSyncExternalStore((notify) => {
+    if (typeof matchMedia !== "function") return () => {};
+    const query = matchMedia(COARSE);
+    query.addEventListener("change", notify);
+    return () => query.removeEventListener("change", notify);
+  }, coarsePointer, () => false);
+}
+
+/** Enter that sends: not Shift+Enter, not the Enter that confirms an input
+ * method's word (WebKit reports that one with isComposing false and keyCode
+ * 229), and not on a touch screen. */
+function entersSend(event: React.KeyboardEvent) {
+  return event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229 && !coarsePointer();
+}
+
 /** ChatGPT's composer: a rounded box pinned under the conversation, the +
  * menu and the model on the left, the microphone and a round Send on the
- * right. Enter sends and Shift+Enter adds a line; while a turn runs, Stop
- * takes Send's place (beside it when a message can still go, or an answer). */
+ * right. Enter sends and Shift+Enter adds a line (on a touch screen Enter
+ * adds a line and Send sends); while a turn runs, Stop takes Send's place
+ * (beside it when a message can still go, or an answer). Sending takes the
+ * ConversationView around it back to the latest turn. */
 export function Composer({
   onSend, onStop, running = false, sendWhileRunning = false, answering = false, value, onValueChange,
   label = "Message", placeholder, sendLabel = "Send message", stopLabel = "Stop reply", model, actions = [], voice,
@@ -70,12 +98,14 @@ export function Composer({
   const field = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => field.current!, []);
   const [dictating, setDictating] = useState(false);
+  const follow = useFollowLatest();
   const stops = running && !!onStop;
   const sends = !stops || sendWhileRunning || answering;
   const canSend = !disabled && !busy && !dictating && (!running || sendWhileRunning || answering) && text.trim().length > 0;
 
   function send() {
     if (!canSend) return;
+    follow?.();
     onSend(text.trim());
     if (!controlled) setOwn("");
   }
@@ -92,7 +122,7 @@ export function Composer({
           maxLength={maxLength}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            if (entersSend(event)) {
               event.preventDefault();
               send();
             }

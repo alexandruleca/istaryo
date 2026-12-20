@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MessageCircleQuestion, ShieldQuestion } from "lucide-react";
 import { toast } from "sonner";
-import { Composer, ConversationView, agentTurns, type TrailRow } from "@/components/conversation";
+import { Composer, ConversationView, agentTurns, useCoarsePointer, type TrailRow } from "@/components/conversation";
 import { Spinner } from "@/components/loaders";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -228,8 +228,9 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
   );
 }
 
-/** What an agent asks the person, at the end of its conversation: Live's
- * permission card (PromptAnswer) or its question, in the chat's look. */
+/** What an agent asks the person, pinned above the composer so it stays in
+ * view while they scroll: Live's permission card (PromptAnswer) or its
+ * question, in the chat's look. */
 export function AsksCard({ prompts, children, className }: { prompts: AgentPrompt[]; children: ReactNode; className?: string }) {
   const question = prompts[0]?.kind === "question";
   const Icon = question ? MessageCircleQuestion : ShieldQuestion;
@@ -270,6 +271,8 @@ function MessageComposer({ agent, name, fingerprint, refusal, onSent }: {
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  // A touch keyboard has no Shift+Enter: Enter adds a line there, and Send sends.
+  const keys = useCoarsePointer() ? "" : " Enter sends, Shift+Enter adds a line.";
   async function send(value: string) {
     if (refusal || !value || busy) return;
     setBusy(true);
@@ -290,6 +293,6 @@ function MessageComposer({ agent, name, fingerprint, refusal, onSent }: {
   return (
     <Composer value={text} onValueChange={setText} onSend={(value) => void send(value)} busy={busy} disabled={!!refusal}
       label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" maxLength={4000}
-      footnote={<p data-testid="message-note">{refusal ?? `${arrives(agent, !!fingerprint)} Enter sends, Shift+Enter adds a line.`}</p>} />
+      footnote={<p data-testid="message-note">{refusal ?? `${arrives(agent, !!fingerprint)}${keys}`}</p>} />
   );
 }

@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { ArrowDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ChatSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Conversation, type Answer } from "./conversation";
+import { FollowLatest } from "./follow";
 import type { Turn } from "./types";
 
 /** How near the end still counts as reading the latest. */
@@ -45,7 +46,10 @@ export type ConversationViewProps = {
   loading?: boolean;
   /** Above the turns: Load earlier, offline notices. */
   before?: React.ReactNode;
-  /** After the last turn: Live's permission card (PromptAnswer) or a question that waits for an answer. */
+  /** After the last turn, in the log: messages waiting to be sent. */
+  after?: React.ReactNode;
+  /** Pinned above the composer, outside what scrolls, so it stays in view:
+   * Live's permission or question card (PromptAnswer) that the agent waits on. */
   prompt?: React.ReactNode;
   /** Pinned under the conversation, usually a Composer. */
   composer?: React.ReactNode;
@@ -55,26 +59,42 @@ export type ConversationViewProps = {
   /** Goes to the latest turn when it changes, such as the open chat. */
   scrollKey?: string | null;
   className?: string;
+  ref?: React.Ref<ConversationViewHandle>;
+};
+
+export type ConversationViewHandle = {
+  /** Back to the latest turn, staying there while what follows is written: for
+   * a send that does not go through the view's Composer, such as an answer. */
+  follow: () => void;
 };
 
 /** A conversation in ChatGPT's frame: one centred column that stays at the
- * latest turn while the reader is there, a Jump to latest button when they
- * scrolled up, the prompt that waits on them after the last turn, and the
- * composer pinned at the bottom. */
+ * latest turn while the reader is there and leaves them where they scrolled
+ * otherwise, a Jump to latest button when they scrolled up, and the prompt
+ * that waits on them and the composer pinned at the bottom. Only the person's
+ * own send (a Composer inside the view, or the handle's follow) and a new
+ * scrollKey take them back to the latest turn: older history loading, or an
+ * agent's next prompt, leaves them where they read. */
 export function ConversationView({
-  turns, now, label, summary, onRetry, onAnswer, loading = false, before, prompt, composer, scroll = "own", scrollKey, className,
+  turns, now, label, summary, onRetry, onAnswer, loading = false, before, after, prompt, composer, scroll = "own", scrollKey,
+  className, ref,
 }: ConversationViewProps) {
   const root = useRef<HTMLDivElement>(null);
   const own = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLElement | null>(null);
   const pinned = useRef(true);
   const [atEnd, setAtEnd] = useState(true);
-  const users = turns.filter((turn) => turn.role === "user").length;
 
   const toEnd = useCallback(() => {
     const box = scroller.current;
     if (box) box.scrollTop = box.scrollHeight;
   }, []);
+  const follow = useCallback(() => {
+    pinned.current = true;
+    setAtEnd(true);
+    toEnd();
+  }, [toEnd]);
+  useImperativeHandle(ref, () => ({ follow }), [follow]);
 
   // Follow what the reader scrolls: the view's own box, or the page's.
   useLayoutEffect(() => {
@@ -90,11 +110,11 @@ export function ConversationView({
     return () => box.removeEventListener("scroll", read);
   }, [scroll]);
 
-  // A new chat, or the person's own words, go to the latest turn; scrolling
-  // there tells the button it is no longer needed.
+  // A new chat goes to its latest turn; scrolling there tells the button it
+  // is no longer needed.
   useLayoutEffect(() => {
     pinned.current = true;
-  }, [scrollKey, users]);
+  }, [scrollKey]);
 
   // While the reader is at the end, what is written next stays in view.
   useLayoutEffect(() => {
@@ -104,7 +124,7 @@ export function ConversationView({
   const jump = (
     <Button variant="outline" size="icon-sm" aria-label="Jump to latest"
       className="absolute -top-12 left-1/2 -translate-x-1/2 rounded-full bg-card shadow-sm pointer-coarse:size-11"
-      onClick={() => { pinned.current = true; setAtEnd(true); toEnd(); }}>
+      onClick={follow}>
       <ArrowDown />
     </Button>
   );
@@ -112,31 +132,36 @@ export function ConversationView({
     <div className={cn("mx-auto w-full max-w-3xl", scroll === "own" ? "px-4 py-6" : "py-2")}>
       {before && <div className="mb-6 flex flex-col gap-3 empty:hidden">{before}</div>}
       {loading ? <LoadingTurns /> : <Conversation turns={turns} summary={summary} now={now} onRetry={onRetry} onAnswer={onAnswer} />}
-      {prompt && <div className="mt-6">{prompt}</div>}
+      {after && <div className="mt-6">{after}</div>}
     </div>
   );
   const bottom = (
     <div className={cn("relative mx-auto w-full max-w-3xl", scroll === "own" ? "px-4 pb-4" : "pb-2", composer && "pt-1",
       scroll === "page" && "sticky bottom-0 bg-gradient-to-t from-background from-80% to-transparent pt-4")}>
       {!atEnd && jump}
+      {prompt && <div className={cn("max-h-[50vh] overflow-y-auto", composer && "mb-3", scroll === "own" && "pt-3")}>{prompt}</div>}
       {composer}
     </div>
   );
 
   if (scroll === "page") {
     return (
-      <div ref={root} className={cn("flex min-w-0 flex-col", className)}>
-        <div role={label ? "log" : undefined} aria-label={label}>{column}</div>
-        {bottom}
-      </div>
+      <FollowLatest value={follow}>
+        <div ref={root} className={cn("flex min-w-0 flex-col", className)}>
+          <div role={label ? "log" : undefined} aria-label={label}>{column}</div>
+          {bottom}
+        </div>
+      </FollowLatest>
     );
   }
   return (
-    <div ref={root} className={cn("flex min-h-0 min-w-0 flex-1 flex-col", className)}>
-      <div ref={own} className="min-h-0 flex-1 overflow-y-auto" role={label ? "log" : undefined} aria-label={label}>
-        {column}
+    <FollowLatest value={follow}>
+      <div ref={root} className={cn("flex min-h-0 min-w-0 flex-1 flex-col", className)}>
+        <div ref={own} className="min-h-0 flex-1 overflow-y-auto" role={label ? "log" : undefined} aria-label={label}>
+          {column}
+        </div>
+        {bottom}
       </div>
-      {bottom}
-    </div>
+    </FollowLatest>
   );
 }
