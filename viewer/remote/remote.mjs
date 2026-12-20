@@ -8,7 +8,7 @@
 import {Ended, Join, newKeys, readPairing, registerPasskey, signApproval, signStart} from './remote-channel.mjs';
 import * as store from './remote-store.mjs';
 import {clientName, controls, isHosted, promptChoices, stateOf, stopsTurn} from './remote-limits.mjs';
-import {ago, merged, messageState, rows, when} from './remote-conversation.mjs';
+import {ICONS, ago, diffCounts, merged, messageState, rows, toolIcon, when} from './remote-conversation.mjs';
 import {loadNotifications, notificationControls} from './remote-push.mjs';
 import {linkedDevices, linkedStatus, pageRelays} from './remote-devices.mjs';
 import {afterStart, anySession, clientsAt, startBlocked, startRequest, startTargets} from './remote-start.mjs';
@@ -47,6 +47,20 @@ function h(tag, props = {}, ...children) {
     element.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
   return element;
+}
+
+/** A lucide icon, drawn as the dashboard draws it. */
+function icon(name, cls = 'icon') {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  for (const [key, value] of Object.entries({viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2',
+    'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: cls})) svg.setAttribute(key, value);
+  for (const [tag, attrs] of ICONS[name] ?? []) {
+    const part = document.createElementNS(ns, tag);
+    for (const [key, value] of Object.entries(attrs)) part.setAttribute(key, value);
+    svg.append(part);
+  }
+  return svg;
 }
 
 let ids = 0;
@@ -551,6 +565,20 @@ function sessionView() {
         {variant: 'outline danger', testid: 'stop', reasons}),
       stopCan.ok && stopCan.note ? h('span', {class: 'muted small'}, stopCan.note) : null);
 
+  // The permission card or question, pinned between the conversation and the composer as in the
+  // dashboard's, so it stays in view while the person scrolls.
+  const asking = (title, kind, ...body) => h('section', {class: 'asks', 'aria-label': 'It asks you'},
+    h('div', {class: 'asks-head'}, h('span', {class: 'asks-icon'}, icon(kind === 'question' ? 'question' : 'shield')),
+      h('p', {class: 'asks-title'}, title)),
+    h('div', {class: 'asks-body'}, body));
+  const prompts = agent?.prompts?.length && can
+    ? asking(agent.prompts[0].kind === 'question' ? 'It asks you to choose' : 'It asks your permission', agent.prompts[0].kind,
+      agent.prompts.map(prompt => promptView(entry, agent, prompt, blocked ? blockAll(can, blocked) : can, reasons)))
+    : agent?.state === 'needs_answer' && can
+      ? asking(agent.activity?.question || agent.activity?.label || 'It waits for your answer', 'question',
+        control('Answer', blocked || can.answer, () => {}, {testid: 'answer', reasons}))
+      : null;
+
   const log = h('div', {id: 'log', class: 'log', role: 'log', 'aria-label': `Conversation with ${name}`},
     open.error ? h('p', {class: 'error', role: 'alert'}, open.error) : null,
     !open.loaded && !open.error ? h('p', {class: 'muted'}, 'Loading the conversation…') : null,
@@ -560,33 +588,32 @@ function sessionView() {
     rows(open.entries, open.messages, open.answers).map(row => row.type === 'message'
       ? messageRow(row.message) : entryRow(row.entry, row.result, agent ? clientName(agent.client) : 'It')));
 
-  const prompts = agent?.prompts?.length && can ? h('section', {class: 'asks', 'aria-label': 'It asks you'},
-    h('p', {class: 'asks-title'}, agent.prompts[0].kind === 'question' ? 'It asks you to choose' : 'It asks your permission'),
-    agent.prompts.map(prompt => promptView(entry, agent, prompt, blocked ? blockAll(can, blocked) : can, reasons)))
-    : agent?.state === 'needs_answer' && can ? h('section', {class: 'asks', 'aria-label': 'It asks you'},
-      h('p', {class: 'asks-title'}, agent.activity?.question || agent.activity?.label || 'It waits for your answer'),
-      control('Answer', blocked || can.answer, () => {}, {testid: 'answer', reasons})) : null;
-
   const messageCan = blocked || can?.message || {ok: false, reason: ''};
   const messageId = 'message';
+  // The dashboard's pill composer: Enter sends, Shift+Enter adds a line. A touch keyboard has no
+  // Shift+Enter, so there Enter adds a line and only Send sends; the Enter that confirms an input
+  // method's word (WebKit: isComposing false, keyCode 229) never sends.
   const composer = h('form', {class: 'composer', 'aria-label': `Message ${name}`, onsubmit: event => {
     event.preventDefault();
     sendMessage(entry, agent);
   }},
-  h('label', {for: messageId, class: 'sr-only'}, `Message ${name}`),
-  h('textarea', {id: messageId, rows: 2, maxlength: 8000, placeholder: `Message ${name}`, disabled: !messageCan.ok,
-    'aria-describedby': 'message-note', value: draft, oninput: event => { draft = event.target.value; },
-    onkeydown: event => {
-      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-        event.preventDefault();
-        sendMessage(entry, agent);
-      }
-    }}),
-  h('div', {class: 'row'},
-    h('p', {id: 'message-note', class: messageCan.ok ? 'muted small grow' : 'reason grow', 'data-testid': 'message-note'},
-      messageCan.ok ? messageCan.note : messageCan.reason),
-    h('button', {type: 'submit', class: 'btn primary', disabled: !messageCan.ok || open.sending, 'data-testid': 'send'},
-      'Send')));
+  h('div', {class: 'composer-box'},
+    h('label', {for: messageId, class: 'sr-only'}, `Message ${name}`),
+    h('textarea', {id: messageId, rows: 1, maxlength: 8000, placeholder: `Message ${name}`, disabled: !messageCan.ok,
+      'aria-describedby': 'message-note', value: draft, oninput: event => { draft = event.target.value; },
+      onkeydown: event => {
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229
+          && !matchMedia('(pointer: coarse)').matches) {
+          event.preventDefault();
+          sendMessage(entry, agent);
+        }
+      }}),
+    h('div', {class: 'composer-row'},
+      h('span', {class: 'grow'}),
+      h('button', {type: 'submit', class: 'btn primary round', disabled: !messageCan.ok || open.sending, 'data-testid': 'send',
+        'aria-label': 'Send', title: 'Send'}, icon('up', 'icon big')))),
+  h('p', {id: 'message-note', class: messageCan.ok ? 'muted small note' : 'reason note', 'data-testid': 'message-note'},
+    messageCan.ok ? messageCan.note : messageCan.reason));
 
   return h('div', {class: 'session-view', 'data-agent': open.agent},
     header, stop, log, prompts, composer, reasons.size ? h('div', {class: 'reasons'}, reasonList(reasons)) : null);
@@ -596,35 +623,65 @@ function blockAll(can, blocked) {
   return Object.fromEntries(Object.keys(can).map(key => [key, blocked]));
 }
 
+/** A line under a bubble or a reply: who, how far it got, when. */
+function meta(...parts) {
+  const shown = parts.flat().filter(Boolean);
+  return shown.length ? h('p', {class: 'meta'}, shown.flatMap((part, i) => (i ? [' · ', part] : [part]))) : null;
+}
+
+/** A tool call or added context: one quiet line with its icon, what it did and
+ * to what, the lines it changed; it opens to its input and result. */
+function toolRow(entry, result, client, kind) {
+  const context = kind === 'context';
+  const label = context ? (entry.origin === 'peer' ? 'A message delivered to its inbox' : 'Context its client added')
+    : entry.label || entry.tool || 'Tool';
+  const {added, removed} = context ? {} : diffCounts(entry.tool, entry.input);
+  const state = context || entry.no_result ? null : result ? (result.error ? 'error' : 'done') : 'running';
+  const body = context ? [h('pre', {}, entry.text)] : [
+    entry.input ? h('p', {class: 'tool-head'}, entry.tool) : null,
+    entry.input ? h('pre', {}, entry.input) : null,
+    result?.text ? h('p', {class: 'tool-head'}, 'Result') : null,
+    result?.text ? h('pre', {class: result.error ? 'error' : ''}, result.text) : null,
+    entry.no_result ? h('p', {class: 'muted tiny'}, `${client} records no tool results.`) : null];
+  return h('details', {class: 'tool', 'data-testid': 'row', 'data-kind': kind},
+    h('summary', {},
+      icon(context ? 'context' : toolIcon(entry.tool)),
+      h('span', {class: 'tool-label'}, label),
+      !context && entry.detail ? h('code', {class: 'tool-detail'}, entry.detail) : null,
+      added || removed ? h('span', {class: 'diff'}, added ? h('span', {class: 'added'}, `+${added}`) : null,
+        added && removed ? ' ' : null, removed ? h('span', {class: 'removed'}, `−${removed}`) : null) : null,
+      icon('chevron', 'icon chevron'),
+      state === 'running' ? h('span', {class: 'running'}, 'running') : null,
+      state === 'error' ? h('span', {class: 'error tiny'}, 'failed') : null,
+      entry.at ? h('time', {class: 'tool-time'}, when(entry.at)) : null),
+    h('div', {class: 'tool-body'}, body));
+}
+
 function entryRow(entry, result, client) {
-  const at = entry.at ? h('time', {class: 'muted tiny'}, when(entry.at)) : null;
+  const at = entry.at ? h('time', {}, when(entry.at)) : null;
   if (entry.kind === 'prompt') {
-    return h('div', {class: 'bubble you', 'data-testid': 'row', 'data-kind': 'prompt'},
-      h('p', {class: 'who'}, 'You', at), h('p', {class: 'text'}, entry.text));
+    return h('div', {class: 'turn you', 'data-testid': 'row', 'data-kind': 'prompt'},
+      h('p', {class: 'bubble'}, entry.text), meta(at));
   }
   if (entry.kind === 'reply') {
-    return h('div', {class: 'bubble agent', 'data-testid': 'row', 'data-kind': 'reply'},
-      h('p', {class: 'who'}, client, at), h('p', {class: 'text'}, entry.text));
+    return h('div', {class: `turn agent${entry.open ? ' writing' : ''}`, 'data-testid': 'row', 'data-kind': 'reply'},
+      h('p', {class: 'text'}, entry.text), meta(at));
   }
-  if (entry.kind === 'tool') {
-    return h('details', {class: 'tool', 'data-testid': 'row', 'data-kind': 'tool'},
-      h('summary', {}, h('span', {class: 'tool-label'}, entry.label || entry.tool || 'Tool'),
-        entry.detail ? h('span', {class: 'tool-detail'}, entry.detail) : null),
-      entry.input ? h('pre', {}, entry.input) : null,
-      result?.text ? h('pre', {class: result.error ? 'error' : ''}, result.text) : null);
+  if (entry.kind === 'tool' || entry.kind === 'context') return toolRow(entry, result, client, entry.kind);
+  if (entry.kind === 'turn') {
+    const said = entry.status === 'cancelled' ? 'Turn stopped' : entry.error ? `Turn ended: ${entry.status}` : 'Turn ended';
+    return h('div', {class: `divider${entry.error ? ' error' : ''}`, role: 'separator', 'aria-label': said, 'data-testid': 'row',
+      'data-kind': 'turn'}, h('span', {}, said, at ? ' ' : null, at));
   }
-  if (entry.kind === 'context') {
-    return h('p', {class: 'context', 'data-testid': 'row', 'data-kind': 'context'}, entry.text);
-  }
-  return h('p', {class: `notice${entry.error ? ' error' : ''}`, 'data-testid': 'row', 'data-kind': entry.kind},
-    entry.text, entry.detail ? h('span', {class: 'tool-detail'}, ` ${entry.detail}`) : null, at);
+  return h('p', {class: `notice${entry.error ? ' error' : ''}${entry.decision === 'rejected' ? ' warn' : ''}`, 'data-testid': 'row',
+    'data-kind': entry.kind}, entry.text, entry.detail ? h('span', {class: 'tool-detail'}, ` ${entry.detail}`) : null,
+  at ? h('span', {class: 'tool-time'}, at) : null);
 }
 
 function messageRow(message) {
-  return h('div', {class: 'bubble you message', 'data-testid': 'row', 'data-kind': 'message'},
-    h('p', {class: 'who'}, 'You, from here or the dashboard', h('time', {class: 'muted tiny'}, when(message.sent_at))),
-    h('p', {class: 'text'}, message.text),
-    h('p', {class: 'muted tiny'}, messageState(message)));
+  return h('div', {class: 'turn you message', 'data-testid': 'row', 'data-kind': 'message'},
+    h('p', {class: 'bubble'}, message.text),
+    meta('From here or the dashboard', messageState(message), h('time', {}, when(message.sent_at))));
 }
 
 function formOf(prompt) {

@@ -121,6 +121,32 @@
   40% { opacity: 1; transform: scale(1); }
 }
 
+/* The cursor after the last words of a reply while it is written
+   (components/conversation): a dot, as in ChatGPT. */
+[data-cursor] > div > :is(p, h1, h2, h3, blockquote):last-child::after,
+[data-cursor] > div > :is(ul, ol):last-child > li:last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.6em;
+  height: 0.6em;
+  margin-left: 0.3em;
+  border-radius: 9999px;
+  background: currentColor;
+  vertical-align: -0.02em;
+  animation: reply-cursor 1.2s ease-in-out infinite;
+}
+
+@keyframes reply-cursor {
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-cursor] > div > *::after,
+  [data-cursor] > div > * > li::after {
+    animation: none;
+  }
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

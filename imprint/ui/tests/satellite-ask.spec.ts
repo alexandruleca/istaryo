@@ -47,7 +47,9 @@ test('chat streams the laptop reply and Echo speaks the answer to a spoken quest
   await expect(page.getByText('Answers come from Laptop.')).toBeVisible();
   await page.getByLabel('Message', { exact: true }).fill('When is the launch?');
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByText('The launch is **Friday**.')).toBeVisible();
+  // The reply is Markdown, as in desktop Chat (T-hh9tz).
+  await expect(page.getByText('The launch is Friday.')).toBeVisible();
+  await expect(page.getByRole('article', { name: "Istaryo's reply" }).getByText('Friday', { exact: true })).toHaveJSProperty('tagName', 'STRONG');
   await expect(page.getByText('From Laptop', { exact: true })).toBeVisible();
 
   const prompts: [string, string][] = [];
@@ -56,7 +58,7 @@ test('chat streams the laptop reply and Echo speaks the answer to a spoken quest
     await dialog.accept(dialog.message() === 'listen' ? '{"text":"What should I pack?"}' : '');
   });
   await page.getByRole('button', { name: 'Talk' }).click();
-  await expect(page.getByText('Pack the [tickets](https://x.org).')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'tickets' })).toHaveAttribute('href', 'https://x.org');
   await expect.poll(() => prompts.length).toBe(2);
   expect(prompts).toEqual([['listen', ''], ['speak', 'Pack the tickets.']]);
   expect(asked).toEqual([['home', {}], ['chat', { message: 'When is the launch?', history: [] }],
@@ -83,7 +85,8 @@ test('without a laptop the phone keeps a cloud key and shows a refusal', async (
   await expect(page.getByText('Chat uses OpenAI without your memory.')).toBeVisible();
   await page.getByLabel('Message', { exact: true }).fill('Hello');
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.locator('p[role=alert]')).toHaveText('The provider refused the key. Check it in Chat without a laptop.');
+  await expect(page.getByRole('alert').filter({ hasText: 'The reply failed' }))
+    .toContainText('The provider refused the key. Check it in Chat without a laptop.');
   await expect(page.getByText('From OpenAI, without your memory')).toBeVisible();
   expect(asked.filter(([op]) => op === 'cloud-save')).toEqual([['cloud-save', { model: 'gpt-x', key: 'sk-fake', kind: 'openai' }]]);
 });
@@ -138,4 +141,34 @@ test('Title and Tidy fill the editor and Summarize keeps a summary of the saved 
   expect(asked.filter(([op]) => op === 'assist')).toEqual([
     ['assist', { action: 'title', text: 'bring the tickets' }], ['assist', { action: 'tidy', text: 'bring the tickets' }],
     ['assist', { action: 'summarize', id: 'n1' }]]);
+});
+
+// scroll="page" (T-hh9tz review): the page around the chat scrolls, each
+// question follows to its answer, and Jump to latest brings back a reader who
+// scrolled up.
+test('the chat follows each question to its answer, and Jump to latest returns a reader who scrolled up', async ({ page }) => {
+  const long = 'A long answer line that fills the phone screen. '.repeat(24);
+  await phone(page, { home: { device: 'Laptop', cloud: null } },
+    [1, 2, 3].map(i => [event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: `Answer ${i}. ${long}` })]));
+  const box = page.getByLabel('Message', { exact: true });
+  // The page's scroller: the nearest ancestor of the composer that scrolls.
+  const scroller = (top?: number) => box.evaluate((el, to) => {
+    let s = el.parentElement;
+    while (s && !['auto', 'scroll'].includes(getComputedStyle(s).overflowY)) s = s.parentElement;
+    if (!s) return -1;
+    if (to !== undefined) s.scrollTop = to;
+    return s.scrollHeight - s.scrollTop - s.clientHeight;
+  }, top);
+  for (const i of [1, 2, 3]) {
+    await box.fill(`Question ${i}`);
+    await page.getByRole('button', { name: 'Send' }).click();
+    await expect(page.getByText(`Answer ${i}.`)).toBeVisible();
+    await expect.poll(() => scroller()).toBeLessThan(48);
+  }
+  expect(await scroller(0)).toBeGreaterThan(400);
+  const jump = page.getByRole('button', { name: 'Jump to latest' });
+  await expect(jump).toBeVisible();
+  await jump.click();
+  await expect.poll(() => scroller()).toBeLessThan(48);
+  await expect(jump).toHaveCount(0);
 });
