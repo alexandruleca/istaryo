@@ -147,6 +147,38 @@ class DashboardTests(unittest.TestCase):
             with patch.object(satellite_agents.time, 'time', return_value=2000 + 8 * 86400):
                 self.assertEqual(self.api('read/history'), [])
 
+    def test_history_keeps_a_running_sessions_last_seen_time_across_a_restart(self):
+        """The saved last-seen time of a running session lags at most REFRESH
+        seconds, so after the host restarts History does not show its first
+        sighting as when it was last seen."""
+        agent = {'id': 'a1', 'client': 'codex', 'name': 'Bo', 'project': 'harbor', 'title': 'Upload test', 'started_at': 100}
+
+        def live(at, *agents):
+            seen = [{'fingerprint': 'laptop', 'name': 'Workstation', 'online': True, 'report': {'agents': list(agents)}}]
+            with patch.object(live_link, 'peers', return_value=seen), patch.object(satellite_agents.time, 'time', return_value=at):
+                self.api('read/live')
+        with patch.object(live_link, 'want'):
+            live(1000, agent)
+            with patch.object(satellite_agents, '_save', wraps=satellite_agents._save) as save:
+                live(1030, agent)  # nothing changed and the saved time is recent
+                save.assert_not_called()
+                live(1000 + satellite_agents.REFRESH, agent)
+                save.assert_called_once()
+            satellite_agents._states.pop(str(self.root))  # the host restarts
+            live(1100)
+            with patch.object(satellite_agents.time, 'time', return_value=1100):
+                [ended] = self.api('read/history')
+        self.assertEqual(ended['seen_at'], 1000 + satellite_agents.REFRESH)
+
+    def test_an_unreadable_history_file_starts_again_like_a_corrupt_one(self):
+        (self.root / satellite_agents.SEEN).mkdir()  # reading it raises an OSError other than FileNotFoundError
+        seen = [{'fingerprint': 'laptop', 'name': 'Workstation', 'online': True, 'report': {'agents': [{'id': 'a1'}]}}]
+        with patch.object(live_link, 'want'), patch.object(live_link, 'peers', return_value=seen), \
+                self.assertLogs(level='WARNING') as logs:
+            self.api('read/live')
+            self.assertEqual(self.api('read/history'), [])
+        self.assertTrue(any('unreadable' in line for line in logs.output), logs.output)
+
     def test_the_laptop_counts_the_needs_you_entries_the_phone_shows(self):
         """The scenario satellite-agents.spec.ts gives the phone: the laptop's
         own list counts it as the phone must (ADRs 0248, 0538)."""

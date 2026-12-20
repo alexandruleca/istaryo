@@ -25,6 +25,7 @@ from imprint import config, live_link
 SEEN = 'agents-seen.json'
 KEEP = 50
 DAYS = 7
+REFRESH = 60  # seconds a running session's saved last-seen time may lag, so a restart keeps it close
 
 _lock = threading.Lock()
 _states: dict[str, dict] = {}  # by data folder: {'running': {key: entry}, 'ended': {key: entry}} once read
@@ -78,8 +79,8 @@ def _load() -> dict:
         saved = json.loads(_path().read_text(encoding='utf-8'))
     except FileNotFoundError:
         saved = {}
-    except ValueError:
-        logging.warning('The agents History was unreadable and starts again')
+    except (OSError, ValueError) as error:
+        logging.warning('The agents History was unreadable and starts again (%s)', type(error).__name__)
         saved = {}
     if not isinstance(saved, dict):
         saved = {}
@@ -98,6 +99,7 @@ def _save(state: dict, now: float) -> None:
     temporary.write_text(json.dumps({part: list(state[part].values()) for part in ('running', 'ended')}),
                          encoding='utf-8')
     os.replace(temporary, path)
+    state['saved_at'] = now
 
 
 def _current() -> dict:
@@ -111,7 +113,8 @@ def _current() -> dict:
 def note(peers: list[dict], now: float | None = None) -> None:
     """Remember the sessions running in ``peers`` (``live_link.peers()``).
     One no longer reported goes to History, last seen at the read before;
-    one reported again leaves it. The file is written only when that changes."""
+    one reported again leaves it. The file is written when that changes, and
+    at least every REFRESH seconds while sessions run, for their last-seen time."""
     now = time.time() if now is None else now
     with _lock:
         state = _current()
@@ -130,7 +133,10 @@ def note(peers: list[dict], now: float | None = None) -> None:
                     running[_key(peer['fingerprint'], agent['id'])] = _entry(peer, agent, now)
         gone = before.keys() - running.keys()
         back = running.keys() & state['ended'].keys()
-        changed = bool(gone or back or running.keys() - before.keys())
+        # Running sessions' last-seen times are saved at least every REFRESH
+        # seconds too: else a restart would read them as last seen when saved.
+        stale = bool(running) and now - state.get('saved_at', 0) >= REFRESH
+        changed = bool(gone or back or running.keys() - before.keys() or stale)
         for key in gone:
             state['ended'][key] = before[key]
         for key in back:
@@ -140,6 +146,7 @@ def note(peers: list[dict], now: float | None = None) -> None:
             try:
                 _save(state, now)
             except OSError as error:
+                state['saved_at'] = now  # tried: the next refresh waits as long as after a save
                 logging.warning('The agents History could not be saved (%s)', type(error).__name__)
 
 

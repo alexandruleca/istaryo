@@ -20,7 +20,8 @@ The phone's host notes each Live report it reads, which happens only while the a
 
 - A session moves to History once its device stops listing it, because it ended or the device went offline, and back to Running if listed again; an online device that has not reported yet keeps its sessions where they were.
 - An entry holds only the agent's id, its device and fingerprint, client, name, project, title, whether Istaryo hosts it, its Task's id and title, when it started and when it was last seen; never a question, a prompt, a message or the conversation.
-- The newest 50 entries of the last 7 days are kept in `agents-seen.json` in the app's data folder, written whole when they change; no sync dataset reads it.
+- The newest 50 entries of the last 7 days are kept in `agents-seen.json` in the app's data folder, written whole when they change and at least once a minute while sessions run, so a restart keeps their last seen time; no sync dataset reads it.
+  A file that cannot be read or parsed starts History again.
 
 History lists those entries, the last seen first, as "Ended" with the time, or "Last seen" while the device is offline.
 
@@ -43,5 +44,5 @@ History lists those entries, the last seen first, as "Ended" with the time, or "
 
 ## Validation
 
-- `test_android_satellite` checks that a session stays running while its device has not reported yet, moves to History once its device stops listing it or goes offline, with the time last seen and none of its prompt, leaves it when listed again, and is gone after 7 days.
+- `test_android_satellite` checks that a session stays running while its device has not reported yet, moves to History once its device stops listing it or goes offline, with the time last seen and none of its prompt, leaves it when listed again, and is gone after 7 days; that a restart keeps a running session's last seen time within a minute; and that an unreadable file starts again.
 - `satellite-agents.spec.ts` checks History rendered beside Running at 1500×900.
