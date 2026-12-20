@@ -292,11 +292,31 @@ test('stop ends a reply that is still running, and asks the API to stop it', asy
   await page.getByRole('textbox', { name: 'Message' }).fill('take your time');
   await page.getByRole('textbox', { name: 'Message' }).press('Enter');
   await expect(page.getByRole('status', { name: 'Thinking' })).toBeVisible();
+  // Stop takes Send's place while the reply runs.
+  await expect(page.getByRole('button', { name: 'Send message' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Stop reply' }).click();
   await expect(page.getByText('Stopped')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Send message' })).toBeVisible();
   // Closing the stream alone would only stop watching; the reply is stopped in the API (ADR 0145).
   expect(stops).toEqual(['/api/chat/sessions/chat1/stop']);
+});
+
+test('Shift+Enter adds a line, and Enter sends the whole message', async ({ page }) => {
+  const state = await mockChat(page, {
+    sessions: [{ id: 'chat1', title: 'Lines', created_at: now, updated_at: now }],
+    replies: [sse({ type: 'token', text: 'Noted.' }, { type: 'assistant_message', text: 'Noted.' }, { type: 'done' })],
+  });
+  await page.goto('/chat/');
+  await expect(page.getByRole('heading', { name: 'Lines' })).toBeVisible();
+  const box = page.getByRole('textbox', { name: 'Message' });
+  await box.fill('first line');
+  await box.press('Shift+Enter');
+  await box.pressSequentially('second line');
+  await expect(box).toHaveValue('first line\nsecond line');
+  expect(state.chatBodies).toEqual([]);
+  await box.press('Enter');
+  await expect(page.getByText('Noted.', { exact: true })).toBeVisible();
+  expect(state.chatBodies.map(body => body.message)).toEqual(['first line\nsecond line']);
 });
 
 test('a reply goes on while another chat is open, and its chat shows it whole when opened again', async ({ page }) => {
