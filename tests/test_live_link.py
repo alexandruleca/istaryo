@@ -8,7 +8,6 @@ import contextlib
 import importlib
 import json
 import os
-import socket
 import sqlite3
 import subprocess
 import sys
@@ -253,6 +252,30 @@ class LinkHarness(unittest.IsolatedAsyncioTestCase):
 
 
 class LinkTests(LinkHarness):
+    async def test_a_paired_android_phone_replaces_localhost_for_actions_on_reconnect(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data, IMPRINT_DEVICE_NAME='Kitchen tablet'))
+        peer = {**identity(B), 'os': 'android', 'hostname': 'localhost'}
+        sync_pairs.save({**pair('p1', B), 'peer': peer, 'peer_satellite': True, 'relay': self.endpoint,
+                         'room': 'paired_r', 'secret': SECRET, 'lets_peer_answer': True, 'lets_peer_start': True})
+        laptop = Link(*plans(sync_pairs.pairs(), A)[B], identity(A), report=lambda: REPORT_A)
+        self.tasks.append(asyncio.create_task(laptop.run()))
+        phone = self.link(B, A)
+        phone.identity = {**live_link.sync_ws.get_device_identity(), 'fingerprint': B, 'os': 'android'}
+        phone._capabilities = lambda: {'satellite': True}
+        self.assertTrue(await until(lambda: laptop.online and phone.online), (laptop.error, phone.error))
+
+        self.assertEqual(sync_pairs.get('p1')['peer'], {**peer, 'hostname': 'Kitchen tablet'})
+        self.assertEqual(laptop.plan.hostname, 'Kitchen tablet')
+        self.assertEqual(laptop.plan, plans(sync_pairs.pairs(), A)[B][0])
+        with patch.object(live_link, 'act', return_value={}) as act:
+            await phone.request('answer', {'agent': 'a1'})
+            self.assertEqual(act.call_args.args[-1], 'Kitchen tablet')
+        with patch('imprint.remote_start.start', return_value={'id': 'h-1'}) as start:
+            await phone.request('forward', {'controller': {'id': 'c-1', 'name': 'Browser'}, 'op': 'start',
+                                            'workspaces': ['default'], 'body': {'request': {'workspace': 'default'}}})
+            self.assertEqual(start.call_args.kwargs['source'], 'Browser (remote control) via Kitchen tablet')
+
     async def test_a_watching_device_gets_reports_and_a_request_gets_an_answer(self):
         a, b = await self.linked()
         self.assertEqual((a.version, b.version), (1, 1))
@@ -991,7 +1014,7 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
         task = {'id': 'T-b1', 'title': 'Shown', 'status': 'in_progress', 'role': 'working', 'stalling': False, 'next': None,
                 'checkpoint_at': None}
         theirs = report(B, [{**agent('b1', 'default'), 'task': task, 'started_at': 1.0}, agent('b2', 'private', 'waiting')])
-        for item in (patch.dict(os.environ, {'IMPRINT_DATA_DIR': temp.name}),
+        for item in (patch.dict(os.environ, {'IMPRINT_DATA_DIR': temp.name, 'IMPRINT_DEVICE_NAME': 'Kitchen tablet'}),
                      patch.object(sync_pairs, 'pairs', return_value=[{**pair('p1', B), 'relay': endpoint}]),
                      patch.object(live_link.sync_ws, 'get_device_identity', return_value=identity(A)),
                      patch.object(live_link, 'PUSH_EVERY', 0.2), patch.object(live_link, 'BACKOFF', (0.1,)),
@@ -1018,7 +1041,7 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
         first = await poll()
         # Named as the other device names itself in its live hello.
         self.assertEqual([(d['fingerprint'], d['name'], d['online']) for d in first['devices']],
-                         [(B, socket.gethostname(), True)])
+                         [(B, 'Kitchen tablet', True)])
         seen = first
         deadline = time.monotonic() + slack(10)
         while not seen['devices'][0]['agents'] and time.monotonic() < deadline:

@@ -25,9 +25,9 @@ revoked controller or a withdrawn grant stops the next one.
 from __future__ import annotations
 
 import asyncio
-import socket
 
 from . import live_link, remote_controllers, sync_ws
+from .device import device_name
 from .live_link import LinkError
 
 # Ops the controller's own device answers itself, never forwarded.
@@ -142,7 +142,7 @@ UNGRANTED = "answer its agents in this controller's workspaces"
 
 
 def _refused(link: 'live_link.Link') -> LinkError:
-    return LinkError(f"{socket.gethostname()} doesn't let {link.plan.hostname} {UNGRANTED}")
+    return LinkError(f"{device_name()} doesn't let {link.plan.hostname} {UNGRANTED}")
 
 
 def _request(body: dict) -> tuple[str, frozenset, str, dict]:
@@ -208,7 +208,7 @@ def _act(link, channel, agent: dict, op: str, body: dict, workspaces: frozenset,
 
 
 def _not_starting(link: 'live_link.Link') -> LinkError:
-    return LinkError(f"{socket.gethostname()} doesn't let {link.plan.hostname} start sessions "
+    return LinkError(f"{device_name()} doesn't let {link.plan.hostname} start sessions "
                      "in this controller's workspaces")
 
 

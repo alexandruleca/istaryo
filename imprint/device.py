@@ -20,6 +20,11 @@ TRANSFER_FIELDS = FIELDS + ['source_path', 'source_hash', 'source_size', 'source
 UNKNOWN = {'id': '', 'name': 'Unknown origin (legacy)', 'os': ''}
 
 
+def device_name() -> str:
+    """Android supplies its device name because its hostname is usually localhost."""
+    return os.environ.get('IMPRINT_DEVICE_NAME', '').strip() or socket.gethostname()
+
+
 def current():
     return dict(page_reading.once('device', _current))
 
@@ -36,7 +41,7 @@ def _current():
         if len(identity) >= 8:
             if not re.fullmatch(r'[A-Za-z0-9_-]{8,128}', identity):
                 raise ValueError('Invalid device_id.txt; restore the correct local device identity')
-            return {'id': identity, 'name': socket.gethostname(), 'os': platform.system().lower()}
+            return {'id': identity, 'name': device_name(), 'os': platform.system().lower()}
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         except FileExistsError:
