@@ -47,7 +47,9 @@ test('chat streams the laptop reply and Echo speaks the answer to a spoken quest
   await expect(page.getByText('Answers come from Laptop.')).toBeVisible();
   await page.getByLabel('Message', { exact: true }).fill('When is the launch?');
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByText('The launch is **Friday**.')).toBeVisible();
+  // The reply is Markdown, as in desktop Chat (T-hh9tz).
+  await expect(page.getByText('The launch is Friday.')).toBeVisible();
+  await expect(page.getByRole('article', { name: "Istaryo's reply" }).getByText('Friday', { exact: true })).toHaveJSProperty('tagName', 'STRONG');
   await expect(page.getByText('From Laptop', { exact: true })).toBeVisible();
 
   const prompts: [string, string][] = [];
@@ -56,7 +58,7 @@ test('chat streams the laptop reply and Echo speaks the answer to a spoken quest
     await dialog.accept(dialog.message() === 'listen' ? '{"text":"What should I pack?"}' : '');
   });
   await page.getByRole('button', { name: 'Talk' }).click();
-  await expect(page.getByText('Pack the [tickets](https://x.org).')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'tickets' })).toHaveAttribute('href', 'https://x.org');
   await expect.poll(() => prompts.length).toBe(2);
   expect(prompts).toEqual([['listen', ''], ['speak', 'Pack the tickets.']]);
   expect(asked).toEqual([['home', {}], ['chat', { message: 'When is the launch?', history: [] }],
@@ -83,7 +85,8 @@ test('without a laptop the phone keeps a cloud key and shows a refusal', async (
   await expect(page.getByText('Chat uses OpenAI without your memory.')).toBeVisible();
   await page.getByLabel('Message', { exact: true }).fill('Hello');
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.locator('p[role=alert]')).toHaveText('The provider refused the key. Check it in Chat without a laptop.');
+  await expect(page.getByRole('alert').filter({ hasText: 'The reply failed' }))
+    .toContainText('The provider refused the key. Check it in Chat without a laptop.');
   await expect(page.getByText('From OpenAI, without your memory')).toBeVisible();
   expect(asked.filter(([op]) => op === 'cloud-save')).toEqual([['cloud-save', { model: 'gpt-x', key: 'sk-fake', kind: 'openai' }]]);
 });

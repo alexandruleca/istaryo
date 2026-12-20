@@ -1,18 +1,16 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Bot, ChevronRight, CircleAlert, Send, User } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { MessageCircleQuestion, ShieldQuestion } from "lucide-react";
 import { toast } from "sonner";
-import { Markdown } from "@/components/markdown";
+import { Composer, ConversationView, agentTurns, type TrailRow } from "@/components/conversation";
 import { Spinner } from "@/components/loaders";
-import { Timestamp } from "@/components/timestamp";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Textarea } from "@/components/ui/textarea";
 import {
   ApiError, getConversation, getRemoteConversation,
-  type AgentMessage, type ConversationEntry, type LiveAgent,
+  type AgentMessage, type AgentPrompt, type ConversationEntry, type LiveAgent,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { clientName, isHosted, messageState } from "./format";
@@ -26,9 +24,7 @@ const POLL_MS = 2500;
 /** A linked device whose agent's trail this panel reads over the live link (ADR 0251). */
 export type RemoteDevice = { fingerprint: string; name: string; refusal?: string };
 
-export type Row =
-  | { type: "entry"; at: number; entry: ConversationEntry; result?: ConversationEntry }
-  | { type: "message"; at: number; message: AgentMessage };
+export type Row = TrailRow;
 
 /** The conversation's entries and the person's messages, in time order; each
  * tool call carries its result, and results are not shown on their own. An
@@ -91,8 +87,6 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const next = useRef<number | null>(null);
   const conversation = useRef<string | undefined>(undefined);
-  const scroller = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true);
   const fingerprint = remote?.fingerprint;
   const refusal = remote && (offline ? `${remote.name} is offline` : remote.refusal);
   // A message goes to a session's Imprint server, which here serves other open conversations as well.
@@ -147,12 +141,6 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
     return () => { alive = false; if (timer) clearTimeout(timer); };
   }, [agent.id, fingerprint]);
 
-  // Stay at the bottom while the reader is there; leave them where they scrolled to otherwise.
-  useEffect(() => {
-    const box = scroller.current;
-    if (box && pinned.current) box.scrollTop = box.scrollHeight;
-  }, [entries, messages]);
-
   async function loadEarlier() {
     setLoadingEarlier(true);
     try {
@@ -193,187 +181,100 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
             focusableWhenDisabled title={stopOff ?? (stop === "turn" ? "Stop the turn" : undefined)} onClick={() => setStopping(true)}>Stop</Button>
         )}
       </SheetHeader>
-      <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4" aria-label={`Conversation with ${name}`}
-        role="log" onScroll={(e) => {
-          const box = e.currentTarget;
-          pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-        }}>
-        {offline && remote && (
-          <Alert><AlertDescription>{remote.name} is offline. What was already loaded stays.</AlertDescription></Alert>
+      <ConversationView
+        turns={agentTurns(rows(entries, messages, answers), { client: clientName(agent.client), message: (m) => <MessageMeta message={m} /> })}
+        now={now}
+        label={`Conversation with ${name}`}
+        before={<>
+          {offline && remote && (
+            <Alert><AlertDescription>{remote.name} is offline. What was already loaded stays.</AlertDescription></Alert>
+          )}
+          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+          {!loaded && !error && !offline && <div className="flex justify-center py-8"><Spinner /></div>}
+          {loaded && !transcript && (
+            <p className="text-sm text-muted-foreground">Its transcript is not found yet, so only your messages show.</p>
+          )}
+          {earlier.more && (
+            <Button variant="ghost" size="sm" className="self-center text-muted-foreground pointer-coarse:h-11" disabled={loadingEarlier}
+              onClick={() => void loadEarlier()}>
+              Load earlier
+            </Button>
+          )}
+          {remote && messagesLeftOut > 0 && (
+            <p className="self-center text-center text-xs text-muted-foreground">
+              {messagesLeftOut === 1 ? "Your oldest message to it is" : `Your ${messagesLeftOut} oldest messages to it are`} not
+              shown: too much to send over the live link. {remote.name} shows them all.
+            </p>
+          )}
+        </>}
+        prompt={agent.prompts && agent.prompts.length > 0 && (
+          <AsksCard prompts={agent.prompts}>
+            {refusal && !agent.prompts.some((p) => p.hosted)
+              ? <Button size="xs" variant="outline" className="justify-self-start" disabled focusableWhenDisabled title={refusal}>Answer</Button>
+              : agent.prompts.map((p) => <PromptAnswer key={p.id} prompt={p} onAnswered={onChanged} refusal={refusal}
+                remote={fingerprint ? { fingerprint, agent: agent.id } : undefined} />)}
+          </AsksCard>
         )}
-        {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-        {!loaded && !error && !offline && <div className="flex justify-center py-8"><Spinner /></div>}
-        {loaded && !transcript && (
-          <p className="text-sm text-muted-foreground">Its transcript is not found yet, so only your messages show.</p>
-        )}
-        {earlier.more && (
-          <Button variant="ghost" size="sm" className="self-center text-muted-foreground" disabled={loadingEarlier} onClick={() => void loadEarlier()}>
-            Load earlier
-          </Button>
-        )}
-        {remote && messagesLeftOut > 0 && (
-          <p className="self-center text-center text-xs text-muted-foreground">
-            {messagesLeftOut === 1 ? "Your oldest message to it is" : `Your ${messagesLeftOut} oldest messages to it are`} not
-            shown: too much to send over the live link. {remote.name} shows them all.
-          </p>
-        )}
-        {rows(entries, messages, answers).map((row) => row.type === "message"
-          ? <MessageRow key={`m-${row.message.id}`} message={row.message} now={now} />
-          : <EntryRow key={row.entry.id} entry={row.entry} result={row.result} client={clientName(agent.client)} now={now} />)}
-      </div>
-      {agent.prompts && agent.prompts.length > 0 && (
-        <section className="grid gap-2 border-t border-rose-500/40 bg-rose-500/5 p-3" aria-label="It asks you">
-          <p className="text-xs font-medium text-rose-800 dark:text-rose-200">
-            {agent.prompts[0].kind === "question" ? "It asks you to choose" : "It asks your permission"}
-          </p>
-          {refusal && !agent.prompts.some((p) => p.hosted)
-            ? <Button size="xs" variant="outline" disabled focusableWhenDisabled title={refusal}>Answer</Button>
-            : agent.prompts.map((p) => <PromptAnswer key={p.id} prompt={p} onAnswered={onChanged} refusal={refusal}
-              remote={fingerprint ? { fingerprint, agent: agent.id } : undefined} />)}
-        </section>
-      )}
-      <Composer agent={agent} name={name} fingerprint={fingerprint} refusal={refusal ?? notAddressed}
-        onSent={(message) => {
-          pinned.current = true;
-          // A prompt shows as its turn's first entry once it goes, read from the session's record.
-          if (message) setMessages((m) => [...m, message]);
-          onChanged?.();
-        }} />
+        composer={<MessageComposer agent={agent} name={name} fingerprint={fingerprint} refusal={refusal ?? notAddressed}
+          onSent={(message) => {
+            // A prompt shows as its turn's first entry once it goes, read from the session's record.
+            if (message) setMessages((m) => [...m, message]);
+            onChanged?.();
+          }} />}
+      />
       {remote && stop && !stopOff && <StopDialog agent={agent} remote={remote} name={name}
         open={stopping} onOpenChange={setStopping} onChanged={() => onChanged?.()} />}
     </>
   );
 }
 
-function When({ at, now }: { at: number | null; now: Date }) {
-  return at ? <Timestamp seconds={at} now={now} className="text-[11px] text-muted-foreground" /> : null;
-}
-
-export function EntryRow({ entry, result, client, now }: { entry: ConversationEntry; result?: ConversationEntry; client: string; now: Date }) {
-  if (entry.kind === "permission") {
-    // The person's answer to a hosted session's permission request (ADR 0278).
-    return (
-      <p className={cn("flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground",
-        entry.decision === "rejected" && "text-amber-700 dark:text-amber-300")}>
-        <span className="shrink-0">{entry.text}</span>
-        {entry.detail && <span className="min-w-0 truncate font-mono">{entry.detail}</span>}
-        <span className="ml-auto shrink-0"><When at={entry.at} now={now} /></span>
-      </p>
-    );
-  }
-  if (entry.kind === "notice") {
-    return (
-      <p role={entry.error ? "alert" : undefined} className={cn("flex items-start gap-1.5 rounded-lg bg-muted/60 px-2.5 py-1.5 text-xs",
-        entry.error && "bg-destructive/10 text-destructive")}>
-        {entry.error && <CircleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />}
-        <span className="min-w-0 break-words whitespace-pre-wrap">{entry.text}</span>
-      </p>
-    );
-  }
-  if (entry.kind === "turn") {
-    // The end of a turn, between one prompt's work and the next (ADRs 0276, 0278).
-    const said = entry.status === "cancelled" ? "Turn stopped" : entry.error ? `Turn ended: ${entry.status}` : "Turn ended";
-    return (
-      <div role="separator" aria-label={said}
-        className={cn("flex items-center gap-2 text-[11px] text-muted-foreground", entry.error && "text-destructive")}>
-        <span className="h-px flex-1 bg-border" aria-hidden />
-        <span className="flex shrink-0 items-center gap-1">
-          {entry.error && <CircleAlert className="size-3" aria-hidden />}{said} <When at={entry.at} now={now} />
+/** What an agent asks the person, at the end of its conversation: Live's
+ * permission card (PromptAnswer) or its question, in the chat's look. */
+export function AsksCard({ prompts, children, className }: { prompts: AgentPrompt[]; children: ReactNode; className?: string }) {
+  const question = prompts[0]?.kind === "question";
+  const Icon = question ? MessageCircleQuestion : ShieldQuestion;
+  return (
+    <section aria-label="It asks you" className={cn("rounded-2xl border border-warning/40 bg-warning/5 p-4 shadow-sm",
+      // Touch-sized answers on a phone or tablet.
+      "pointer-coarse:[&_[data-slot=button]]:min-h-11 pointer-coarse:[&_[data-slot=input]]:h-11", className)}>
+      <div className="flex items-start gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-warning/15 text-amber-700 dark:text-warning" aria-hidden>
+          <Icon className="size-5" />
         </span>
-        <span className="h-px flex-1 bg-border" aria-hidden />
+        <div className="grid min-w-0 flex-1 gap-3">
+          <p className="pt-1.5 text-sm font-medium">{question ? "It asks you to choose" : "It asks your permission"}</p>
+          {children}
+        </div>
       </div>
-    );
-  }
-  if (entry.kind === "prompt") {
-    return (
-      <article className="ml-6 grid gap-1 self-end rounded-xl bg-primary/10 px-3 py-2 sm:ml-16" aria-label="Prompt">
-        <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground"><User className="size-3" aria-hidden /> Prompt <When at={entry.at} now={now} /></p>
-        <p className="text-sm break-words whitespace-pre-wrap">{entry.text}</p>
-      </article>
-    );
-  }
-  if (entry.kind === "reply") {
-    return (
-      <article className="mr-6 grid gap-1 sm:mr-16" aria-label="Reply">
-        <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-          <Bot className="size-3" aria-hidden /> Reply <When at={entry.at} now={now} />
-          {entry.open && <span className="animate-pulse text-emerald-700 dark:text-emerald-300">writing</span>}
-        </p>
-        <Markdown text={entry.text ?? ""} className="text-sm break-words" />
-      </article>
-    );
-  }
-  if (entry.kind === "context") {
-    return (
-      <Folded label={entry.origin === "peer" ? "A message delivered to its inbox" : "Context its client added"} now={now} at={entry.at}>
-        <pre className="text-xs break-words whitespace-pre-wrap">{entry.text}</pre>
-      </Folded>
-    );
-  }
-  return (
-    <Folded label={entry.label ?? entry.tool ?? "Tool"} detail={entry.detail} now={now} at={entry.at}
-      state={entry.no_result ? undefined : result ? (result.error ? "error" : "done") : "running"}>
-      {entry.input && <><p className="text-[11px] font-medium text-muted-foreground">{entry.tool}</p>
-        <pre className="text-xs break-words whitespace-pre-wrap">{entry.input}</pre></>}
-      {result?.text && <><p className="mt-2 text-[11px] font-medium text-muted-foreground">Result</p>
-        <pre className="text-xs break-words whitespace-pre-wrap">{result.text}</pre></>}
-      {entry.no_result && <p className="mt-2 text-[11px] text-muted-foreground">{client} records no tool results.</p>}
-    </Folded>
+    </section>
   );
 }
 
-/** A tool call or added context, one line until opened. */
-function Folded({ label, detail, state, now, at, children }: {
-  label: string; detail?: string; state?: "running" | "done" | "error"; now: Date; at: number | null; children: React.ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  return (
-    <div className="rounded-lg border border-border bg-muted/40 text-xs">
-      <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
-        className="flex w-full min-w-0 items-center gap-1.5 px-2.5 py-1.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-        <ChevronRight className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} aria-hidden />
-        <span className="shrink-0 font-medium">{label}</span>
-        {detail && <span className="min-w-0 truncate font-mono text-muted-foreground">{detail}</span>}
-        <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
-          {state === "error" && <CircleAlert className="size-3 text-destructive" aria-label="Failed" />}
-          {state === "running" && <span className="text-amber-700 dark:text-amber-300">running</span>}
-          <When at={at} now={now} />
-        </span>
-      </button>
-      {open && <div id={id} className="max-h-80 overflow-y-auto border-t border-border px-2.5 py-2">{children}</div>}
-    </div>
-  );
-}
-
-function MessageRow({ message, now }: { message: AgentMessage; now: Date }) {
+/** How far a message from the dashboard got, under its bubble. */
+function MessageMeta({ message }: { message: AgentMessage }) {
   const warn = message.state === "held" || message.state === "refused" || message.state === "failed";
   return (
-    <article className="ml-6 grid gap-1 self-end rounded-xl border border-primary/30 bg-card px-3 py-2 sm:ml-16" aria-label="Your message">
-      <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-        <Send className="size-3" aria-hidden /> You, from the dashboard <When at={message.sent_at} now={now} />
-      </p>
-      <p className="text-sm break-words whitespace-pre-wrap">{message.text}</p>
-      <p className={cn("text-[11px] text-muted-foreground", warn && "text-amber-700 dark:text-amber-300")} data-testid="message-state">
+    <>
+      From the dashboard ·{" "}
+      <span className={cn(warn && "text-amber-700 dark:text-amber-300")} data-testid="message-state">
         {messageState(message)}{message.seen_at ? " · seen" : ""}{message.task ? ` · also on ${message.task}` : ""}
-      </p>
-    </article>
+      </span>
+    </>
   );
 }
 
 /** The panel's message box. On another device's agent it sends what the session takes (ADR 0530): a prompt to a
- * hosted one, a message to the rest, and says which it sent. */
-function Composer({ agent, name, fingerprint, refusal, onSent }: {
+ * hosted one, a message to the rest, and says which it sent. Enter sends; a message to a working agent goes as it works. */
+function MessageComposer({ agent, name, fingerprint, refusal, onSent }: {
   agent: LiveAgent; name: string; fingerprint?: string; refusal?: string; onSent: (message?: AgentMessage) => void;
 }) {
-  const id = useId();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  async function send() {
-    if (refusal || !text.trim() || busy) return;
+  async function send(value: string) {
+    if (refusal || !value || busy) return;
     setBusy(true);
     try {
-      const written = await write(agent, text, fingerprint);
+      const written = await write(agent, value, fingerprint);
       if (fingerprint) {
         const { title, description } = sent(written, name);
         toast.success(title, { description });
@@ -387,19 +288,8 @@ function Composer({ agent, name, fingerprint, refusal, onSent }: {
     }
   }
   return (
-    <form className="grid gap-2 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); void send(); }}>
-      <label htmlFor={id} className="sr-only">Message to {name}</label>
-      <Textarea id={id} value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={4000}
-        placeholder={`Message ${name}`} disabled={!!refusal}
-        onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } }} />
-      <div className="flex items-center gap-2">
-        <p className="text-[11px] text-muted-foreground" data-testid="message-note">
-          {refusal ?? `${arrives(agent, !!fingerprint)} Ctrl+Enter sends.`}
-        </p>
-        <Button type="submit" size="sm" className="ml-auto" disabled={!!refusal || busy || !text.trim()}>
-          <Send aria-hidden /> Send
-        </Button>
-      </div>
-    </form>
+    <Composer value={text} onValueChange={setText} onSend={(value) => void send(value)} busy={busy} disabled={!!refusal}
+      label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" maxLength={4000}
+      footnote={<p data-testid="message-note">{refusal ?? `${arrives(agent, !!fingerprint)} Enter sends, Shift+Enter adds a line.`}</p>} />
   );
 }

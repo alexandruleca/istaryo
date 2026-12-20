@@ -27,7 +27,8 @@ import {
 } from "@/lib/api";
 import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
-import { EntryRow, rows } from "./conversation";
+import { Composer, ConversationView, agentTurns } from "@/components/conversation";
+import { AsksCard, rows } from "./conversation";
 import { clientName, hostedClient } from "./format";
 import { PromptAnswer } from "./prompt-answer";
 
@@ -553,8 +554,6 @@ export function HostedPanel({ id, now, remoteControl, onChanged }: {
   const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState<HostedSession | null>(null);
   const version = useRef(0);
-  const scroller = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true);
   const poke = useRef<() => void>(() => {});
 
   useEffect(() => {
@@ -587,13 +586,8 @@ export function HostedPanel({ id, now, remoteControl, onChanged }: {
     return () => { alive = false; clearTimeout(timer); };
   }, [id]);
 
-  useEffect(() => {
-    const box = scroller.current;
-    if (box && pinned.current) box.scrollTop = box.scrollHeight;
-  }, [entries, session?.queue.length, session?.prompts.length]);
-
   const shown = rows(entries.filter((e) => e.kind !== "reply" || e.text?.trim() || e.open), []);
-  const changed = () => { pinned.current = true; poke.current(); onChanged?.(); };
+  const changed = () => { poke.current(); onChanged?.(); };
   return (
     <>
       <SheetHeader className="gap-1 border-b border-border pr-12">
@@ -619,52 +613,51 @@ export function HostedPanel({ id, now, remoteControl, onChanged }: {
         )}
         {session?.state !== "ended" && remoteControl}
       </SheetHeader>
-      <div ref={scroller} className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4" role="log"
-        aria-label={`Conversation with ${session ? named(session) : "the agent"}`}
-        onScroll={(e) => {
-          const box = e.currentTarget;
-          pinned.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
-        }}>
-        {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-        {!session && !error && <div className="flex justify-center py-8"><Spinner /></div>}
-        {session?.state === "starting" && (
-          <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Starting {hostedClient(session)} in {session.project}…</p>
+      <ConversationView
+        turns={agentTurns(shown, { client: session?.label ?? "Agent" })}
+        now={now}
+        label={`Conversation with ${session ? named(session) : "the agent"}`}
+        // A message put in the queue goes to the latest turn.
+        scrollKey={String(session?.queue.length ?? 0)}
+        before={<>
+          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+          {!session && !error && <div className="flex justify-center py-8"><Spinner /></div>}
+          {session?.state === "starting" && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Starting {hostedClient(session)} in {session.project}…</p>
+          )}
+        </>}
+        prompt={session && (session.queue.length > 0 || session.prompts.length > 0) && (
+          <div className="grid gap-4">
+            {session.queue.length > 0 && (
+              <ul className="grid gap-2" aria-label="Waiting to be sent">
+                {session.queue.map((m) => (
+                  <li key={m.id} className="ml-auto grid max-w-[85%] gap-1 rounded-3xl border border-dashed border-primary/40 px-4 py-2.5">
+                    <p className="text-sm break-words whitespace-pre-wrap">{m.text}</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {session.state === "starting" ? `Sent once ${hostedClient(session)} has started` : "Waits for this turn to end"}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {session.prompts.length > 0 && (
+              // The same prompt Live and Needs you show; the first answer, from any of them, counts (ADR 0281).
+              <AsksCard prompts={session.prompts}>
+                {session.prompts.map((p) => <PromptAnswer key={p.id} prompt={p} onAnswered={changed} quiet />)}
+              </AsksCard>
+            )}
+          </div>
         )}
-        {shown.map((row) => row.type === "entry"
-          ? <EntryRow key={row.entry.id} entry={row.entry} result={row.result} client={session?.label ?? "Agent"} now={now} />
-          : null)}
-        {session && session.queue.length > 0 && (
-          <ul className="grid gap-2" aria-label="Waiting to be sent">
-            {session.queue.map((m) => (
-              <li key={m.id} className="ml-6 grid gap-1 self-end rounded-xl border border-dashed border-primary/40 px-3 py-2 sm:ml-16">
-                <p className="text-sm break-words whitespace-pre-wrap">{m.text}</p>
-                <p className="text-[11px] text-muted-foreground">
-                  {session.state === "starting" ? `Sent once ${hostedClient(session)} has started` : "Waits for this turn to end"}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      {session && session.prompts.length > 0 && (
-        // The same prompt Live and Needs you show; the first answer, from any of them, counts (ADR 0281).
-        <section className="grid gap-3 border-t border-rose-500/40 bg-rose-500/5 p-3" aria-label="It asks you">
-          <p className="text-xs font-medium text-rose-800 dark:text-rose-200">
-            {session.prompts[0].kind === "question" ? "It asks you to choose" : "It asks your permission"}
-          </p>
-          {session.prompts.map((p) => <PromptAnswer key={p.id} prompt={p} onAnswered={changed} quiet />)}
-        </section>
-      )}
-      {session && (session.state === "ended"
-        ? <p className="border-t border-border p-3 text-xs text-muted-foreground">This session has ended. Start a new one from Live.</p>
-        : <HostedComposer session={session} onSent={changed} />)}
+        composer={session && (session.state === "ended"
+          ? <p className="py-2 text-center text-xs text-muted-foreground">This session has ended. Start a new one from Live.</p>
+          : <HostedComposer session={session} onSent={changed} />)}
+      />
       <StopHosted session={stopping} onOpenChange={(o) => { if (!o) setStopping(null); }} onStopped={changed} />
     </>
   );
 }
 
 function HostedComposer({ session, onSent }: { session: HostedSession; onSent: () => void }) {
-  const id = useId();
   const [draft, setDraft] = useState({ text: "" });
   const { text } = draft;
   const [busy, setBusy] = useState(false);
@@ -685,23 +678,20 @@ function HostedComposer({ session, onSent }: { session: HostedSession; onSent: (
     }
   }
   return (
-    <form className="grid gap-2 border-t border-border p-3" onSubmit={(e) => { e.preventDefault(); void send(false); }}>
-      <label htmlFor={id} className="sr-only">Message to {hostedClient(session)}</label>
-      <Textarea id={id} value={text} onChange={(e) => setDraft({ text: e.target.value })} rows={2} maxLength={20000} placeholder={`Message ${hostedClient(session)}`}
-        onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(false); } }} />
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-[11px] text-muted-foreground">
-          {working ? "A message waits for this turn to end. Stop and send now cancels the turn." : "Ctrl+Enter sends."}
-        </p>
-        <div className="ml-auto flex flex-wrap gap-1.5">
+    <Composer value={text} onValueChange={(value) => setDraft({ text: value })} onSend={() => void send(false)} busy={busy}
+      label={`Message to ${hostedClient(session)}`} placeholder={`Message ${hostedClient(session)}`} sendLabel="Send" maxLength={20000}
+      footnote={
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <p className="text-[11px]">
+            {working ? "A message waits for this turn to end. Stop and send now cancels the turn." : "Enter sends, Shift+Enter adds a line."}
+          </p>
           {working && (
-            <Button type="button" size="sm" variant="outline" disabled={busy || !text.trim()} onClick={() => void send(true)}>
+            <Button type="button" size="xs" variant="outline" className="pointer-coarse:h-11" disabled={busy || !text.trim()}
+              onClick={() => void send(true)}>
               <Zap aria-hidden /> Stop and send now
             </Button>
           )}
-          <Button type="submit" size="sm" disabled={busy || !text.trim()}><Send aria-hidden /> Send</Button>
         </div>
-      </div>
-    </form>
+      } />
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, Search, Send, Square } from "lucide-react";
+import { Mic, Search, VolumeX } from "lucide-react";
 import { toast } from "sonner";
+import { Composer, ConversationView, type Turn as Shown } from "@/components/conversation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,7 +20,7 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : S
 
 type Cloud = { kind: string; title: string; model: string; host: string; key: boolean };
 type Home = { device: string | null; cloud: Cloud | null };
-type Turn = { role: "user" | "assistant"; content: string; source?: string; notes: string[]; error?: string };
+type Turn = { role: "user" | "assistant"; content: string; source?: string; notes: string[]; error?: string; stopped?: boolean };
 type ChatEvent = { type: "source"; device?: string; cloud?: string } | { type: "status" | "notice" | "token"; text: string }
   | { type: "error"; error: string };
 
@@ -128,7 +129,7 @@ function Chat() {
       }
     } catch (error) {
       if (!controller.signal.aborted) update(t => ({ ...t, error: errorText(error) }));
-      else update(t => ({ ...t, notes: [...t.notes, "Stopped."] }));
+      else update(t => ({ ...t, stopped: true }));
     } finally {
       stop.current = null;
       setBusy(false);
@@ -150,34 +151,26 @@ function Chat() {
     await send(heard.text, true);
   }
 
+  // The chat as the shared conversation view shows it: replies as Markdown,
+  // where each came from, and a cursor while one is written.
+  const shown: Shown[] = turns.map((turn, i) => turn.role === "user" ? { role: "user", text: turn.content } : {
+    role: "assistant", steps: turn.content ? [{ kind: "text", text: turn.content }] : [], streaming: busy && i === turns.length - 1,
+    source: turn.source, note: turn.notes.join(" ") || undefined, error: turn.error, stopped: turn.stopped,
+    analysis: busy && i === turns.length - 1 && !turn.content ? status || "Writing…" : undefined,
+  });
+  const where = !home ? "Checking for your laptop…" : home.device ? `Answers come from ${home.device}.`
+    : home.cloud ? `No laptop is reachable. Chat uses ${home.cloud.title} without your memory.`
+      : "No laptop is reachable. Open Istaryo on your laptop, or add a cloud key below.";
+
   return <>
-    <p className={hint}>
-      {!home ? "Checking for your laptop…" : home.device ? `Answers come from ${home.device}.`
-        : home.cloud ? `No laptop is reachable. Chat uses ${home.cloud.title} without your memory.`
-          : "No laptop is reachable. Open Istaryo on your laptop, or add a cloud key below."}
-    </p>
-    {turns.map((turn, i) => <article key={i} className={panel + (turn.role === "user" ? " bg-muted" : "")}>
-      {turn.source && <p className={hint}>{turn.source}</p>}
-      {turn.notes.map((note, j) => <p key={j} className={hint}>{note}</p>)}
-      {turn.content && <p className="whitespace-pre-wrap">{turn.content}</p>}
-      {turn.error && <p role="alert" className="text-destructive">{turn.error}</p>}
-      {turn.role === "assistant" && !turn.content && !turn.error && busy && i === turns.length - 1
-        && <p role="status">{status || "Writing…"}</p>}
-    </article>)}
-    {status && !busy && <p role="status">{status}</p>}
-    <form className="grid gap-2" onSubmit={e => { e.preventDefault(); void send(draft); }}>
-      <Textarea aria-label="Message" placeholder="Ask anything" value={draft} onChange={e => setDraft(e.target.value)} />
-      <div className="grid grid-cols-3 gap-2">
-        <Button type="button" variant="outline" className="min-h-11" disabled={busy} onClick={() => void talk()}>
-          <Mic />Talk
-        </Button>
-        {busy ? <Button type="button" variant="outline" className="col-span-2 min-h-11" onClick={() => stop.current?.abort()}>
-          <Square />Stop
-        </Button> : <Button type="submit" className="col-span-2 min-h-11" disabled={!draft.trim()}><Send />Send</Button>}
-      </div>
-    </form>
-    <Button variant="ghost" className="min-h-10 justify-self-start" onClick={() => native("hush")}>Stop reading aloud</Button>
-    {home && <CloudKey cloud={home.cloud} changed={refresh} />}
+    <ConversationView turns={shown} scroll="page"
+      before={home && <CloudKey cloud={home.cloud} changed={refresh} />}
+      composer={<Composer value={draft} onValueChange={setDraft} onSend={text => void send(text)} running={busy}
+        onStop={() => stop.current?.abort()} stopLabel="Stop" placeholder="Ask anything"
+        actions={[{ label: "Stop reading aloud", icon: VolumeX, onSelect: () => native("hush") }]}
+        voice={<Button type="button" variant="ghost" className="size-9 rounded-full pointer-coarse:size-11" aria-label="Talk"
+          title="Talk: ask aloud, and hear the answer" disabled={busy} onClick={() => void talk()}><Mic className="size-5" /></Button>}
+        footnote={status && !busy ? <p role="status">{status}</p> : <p>{where}</p>} />} />
   </>;
 }
 

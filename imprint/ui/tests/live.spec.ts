@@ -749,7 +749,7 @@ test("a linked device's hosted session takes a prompt and Stop cancels its turn;
   await page.getByRole('group', { name: 'Show agents as' }).getByRole('button', { name: 'List' }).click();
   await hosted.getByRole('button', { name: 'Conversation' }).click();
   const panel = page.getByRole('dialog', { name: 'forge' });
-  await expect(panel.getByTestId('message-note')).toHaveText('Goes as a prompt: it starts its next turn now, or when the current one ends. Ctrl+Enter sends.');
+  await expect(panel.getByTestId('message-note')).toHaveText('Goes as a prompt: it starts its next turn now, or when the current one ends. Enter sends, Shift+Enter adds a line.');
   await panel.getByLabel('Message to forge').fill('Then the docs');
   await panel.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText('Sent to forge as a prompt').first()).toBeVisible();
@@ -766,7 +766,7 @@ test("a linked device's hosted session takes a prompt and Stop cancels its turn;
   await page.keyboard.press('Escape');
   await page.locator('li[data-agent="r3"]').getByRole('button', { name: 'Conversation' }).click();
   await expect(page.getByRole('dialog', { name: 'anvil' }).getByTestId('message-note'))
-    .toHaveText('Goes as a message: it hears it after its next tool call. Ctrl+Enter sends.');
+    .toHaveText('Goes as a message: it hears it after its next tool call. Enter sends, Shift+Enter adds a line.');
 });
 
 test("a linked device's agents fit a phone, and one that goes offline leaves for the Board's line", async ({ page }) => {
