@@ -149,7 +149,8 @@ for (const [size, viewport] of Object.entries(SIZES) as [Size, typeof SIZES[Size
       await page.getByText('Plans').click();
       const comment = page.getByLabel('Comment', { exact: true });
       await comment.focus();
-      expect(await bottom(comment)).toBeGreaterThan(visible);  // where a keyboard of that height would cover it
+      // Where a keyboard of that height would cover it, once the long Task's comments are drawn.
+      await expect.poll(() => bottom(comment)).toBeGreaterThan(visible);
       await keyboard(visible);
       await expect(page.locator('#satellite-page').locator('..')).toHaveCSS('height', `${visible}px`);
       await expect.poll(() => bottom(comment)).toBeLessThanOrEqual(visible);
