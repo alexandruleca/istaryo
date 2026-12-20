@@ -6,8 +6,8 @@ description: Answering an agent's permission prompt or question, messaging it an
 - Status: Amended
 - Date: 2026-11-29
 - Amended by:
-  - [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) — who may act on this device's agents from elsewhere: also a browser controller paired with this device, under permissions of its own and with a passkey for each approval; a controller's request that a paired device forwards runs under this record's grant to that device and names both
-  - [ADR 0515](0515-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md) — a second switch per paired device, "Let `<device>` start sessions here", off by default and set only on the device that would run the session, beside the switch for answering
+  - [ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) — who may act on this device's agents from elsewhere: also a browser controller paired with this device, under permissions of its own and with a passkey for each approval; a controller's request that a paired device forwards runs under this record's grant to that device and names both
+  - [ADR 0531](0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md) — a second switch per paired device, "Let `<device>` start sessions here", off by default and set only on the device that would run the session, beside the switch for answering
 - Related: [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link), [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md) (answering a prompt from this device's dashboard), [ADR 0245](0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md) (messages to an agent), [ADR 0225](0225-a-running-dispatched-session-stops-when-it-no-longer-holds-its-claim.md) (Dispatched runs and their stop)
 
 ## Context

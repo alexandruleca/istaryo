@@ -58,7 +58,7 @@ A release needs none of this: the controller page and the relay are served with 
   With Do Not Disturb off, it showed.
   The page's notifications use the installed app's default channel: they sound and wait in the drawer, without popping up over the screen, and the lock screen shows them as "Contents hidden".
 - **A hosted session uses the person's own setup.**
-  Claude Code ran with the person's home folder, so its MCP tools were the person's own Istaryo, not the scratch device's, as [ADR 0514](../adr/0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md) says it does.
+  Claude Code ran with the person's home folder, so its MCP tools were the person's own Istaryo, not the scratch device's, as [ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md) says it does.
 
 ## Not checked here
 

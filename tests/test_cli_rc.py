@@ -1,4 +1,4 @@
-"""``istaryo rc``: list and set remote-control switches, and start a hosted session (ADR 0511)."""
+"""``istaryo rc``: list and set remote-control switches, and start a hosted session (ADR 0527)."""
 import contextlib
 import io
 import json
@@ -196,7 +196,7 @@ class CliRcStartTests(unittest.TestCase):
 
     def test_start_on_a_usual_install_leaves_new_session_for_the_person(self):
         # A usual install: the terminal does not hold the per-launch secret (ADR 0320),
-        # so the dashboard shows New session filled in and the person starts it (ADR 0514).
+        # so the dashboard shows New session filled in and the person starts it (ADR 0530).
         os.environ.pop('IMPRINT_DASHBOARD_SECRET')
         self.addCleanup(setattr, hosted_api, '_request', None)
         with patch.dict(sessions._sessions, clear=True), patch.object(sessions, '_ensure_idle_watcher'), \
@@ -271,7 +271,7 @@ class CliRcStartTests(unittest.TestCase):
 
 
 class CliRcControllersTests(unittest.TestCase):
-    """``istaryo rc pair``, ``controllers`` and ``revoke`` (ADR 0512)."""
+    """``istaryo rc pair``, ``controllers`` and ``revoke`` (ADR 0528)."""
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

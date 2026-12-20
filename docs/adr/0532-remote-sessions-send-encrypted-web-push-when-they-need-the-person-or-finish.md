@@ -1,15 +1,15 @@
 ---
-title: ADR 0516 — Remote sessions send encrypted Web Push when they need the person or finish
+title: ADR 0532 — Remote sessions send encrypted Web Push when they need the person or finish
 description: For sessions with remote control on, the device sends "needs you" and "finished" events to its controllers' browser push endpoints as Web Push encrypted with RFC 8291 and signed with VAPID keys of the device's own, through the sender shared with Task T-qb5tt; push services see the endpoint, timing, size and urgency of each message, never its content.
 ---
 
 - Status: Accepted
 - Date: 2026-12-19
-- Related: [ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md) (the switch), [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) (controllers and their records), [ADR 0246](0246-live-tells-which-agents-need-the-persons-answer-by-three-rules.md) (when a session needs the person), [ADR 0241](0241-a-needs-you-list-shows-what-waits-for-the-person.md) (Needs you), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Feature T-qyb18, Task T-qb5tt, Artifact A-h26zc
+- Related: [ADR 0527](0527-remote-control-is-a-switch-on-each-agent-session.md) (the switch), [ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md) (controllers and their records), [ADR 0246](0246-live-tells-which-agents-need-the-persons-answer-by-three-rules.md) (when a session needs the person), [ADR 0241](0241-a-needs-you-list-shows-what-waits-for-the-person.md) (Needs you), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Feature T-qyb18, Task T-qb5tt, Artifact A-h26zc
 
 ## Context
 
-A controller is a web page ([ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+A controller is a web page ([ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 While it is closed it learns nothing, so an agent waiting for an Allow waits until the person happens to look.
 A-h26zc lists push when the agent needs the person or finishes among what Istaryo copies from Claude Code's remote control.
 
@@ -26,7 +26,7 @@ The person decided on 2026-12-19 (decision 6) that push sends both "needs you" a
 ## Decision
 
 **Two events, for remote sessions only.**
-- **Needs you:** a session with remote control on ([ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md)) waits for the person, with a permission prompt or a question.
+- **Needs you:** a session with remote control on ([ADR 0527](0527-remote-control-is-a-switch-on-each-agent-session.md)) waits for the person, with a permission prompt or a question.
 - **Finished:** such a session's agent finishes its turn and Live shows it waiting for the person.
   A turn ending in a question counts as Needs you.
 - Each controller opts in to the two events independently.
@@ -34,7 +34,7 @@ The person decided on 2026-12-19 (decision 6) that push sends both "needs you" a
 - A session with remote control off sends neither.
 
 **Who receives.**
-A controller receives an event when it allowed notifications, holds `see`, and the session is in its scope ([ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+A controller receives an event when it allowed notifications, holds `see`, and the session is in its scope ([ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 Its device keeps the push subscription only in the controller's local record. It drops it on revocation, on expiry, when the controller turns both events off, when the browser pairs again, and when the push service answers 404 or 410.
 
 **The device sends directly.**
@@ -43,7 +43,7 @@ Its device keeps the push subscription only in the controller's local record. It
 - No gateway carries it: the browser's own push service delivers it.
 - The content holds the stable remote session id, event kind and a short title built from a fixed client label and event wording.
   No name, command, transcript or prompt text goes into the title.
-- A device sends only for its own sessions, to the controllers paired with it. A `push` or `typing` request that names a linked device is handled by the controller's own device and never forwarded, so a session reached through forwarding ([ADR 0519](0519-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)) sends no notification.
+- A device sends only for its own sessions, to the controllers paired with it. A `push` or `typing` request that names a linked device is handled by the controller's own device and never forwarded, so a session reached through forwarding ([ADR 0535](0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)) sends no notification.
 - It takes a browser subscription only for an HTTPS endpoint of FCM (`fcm.googleapis.com`), Mozilla (`updates.push.services.mozilla.com`), Apple (`*.push.apple.com`) or Windows (`*.notify.windows.com`), and follows no redirect, so a controller cannot point the device's requests anywhere else.
 - Each request has urgency `high` and a TTL of 300 seconds.
 

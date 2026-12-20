@@ -150,7 +150,7 @@ export function HostedSessions({ now, controls }: { now: Date; controls: Readonl
   );
 }
 
-/** New session as `istaryo rc start` filled it in (ADR 0514), for components/agents/hosted-start-requests.tsx. */
+/** New session as `istaryo rc start` filled it in (ADR 0530), for components/agents/hosted-start-requests.tsx. */
 export function AskedHostedSession(props: {
   asked: HostedStartRequest; open: boolean; onOpenChange: (open: boolean) => void; onStarted: (session: HostedSession) => void;
 }) {
@@ -193,7 +193,7 @@ export function StopHosted({ session, onOpenChange, onStopped }: {
  * may add a note after it. */
 function NewHostedSession({ open, onOpenChange, onStarted, task = null, asked = null }: {
   open: boolean; onOpenChange: (open: boolean) => void; onStarted: (session: HostedSession) => void; task?: TaskToWork | null;
-  /** What `istaryo rc start` filled in (ADR 0514): the project, the client and remote control. */
+  /** What `istaryo rc start` filled in (ADR 0530): the project, the client and remote control. */
   asked?: HostedStartRequest | null;
 }) {
   const [options, setOptions] = useState<HostedOptions | null>(null);
@@ -420,7 +420,7 @@ function NewHostedSession({ open, onOpenChange, onStarted, task = null, asked = 
 }
 
 /** History's "Continue in a hosted session": an ended terminal Claude Code conversation opens again in the folder it ran in,
- * and the person's message goes on from it (ADR 0514). */
+ * and the person's message goes on from it (ADR 0530). */
 export function ContinueHosted({ session, folder, open, onOpenChange, onStarted }: {
   session: string; folder: string; open: boolean; onOpenChange: (open: boolean) => void; onStarted: (id: string) => void;
 }) {

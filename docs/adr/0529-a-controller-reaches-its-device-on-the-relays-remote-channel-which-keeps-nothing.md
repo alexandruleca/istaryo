@@ -1,15 +1,15 @@
 ---
-title: ADR 0513 — A controller reaches its device on the relay's /_remote channel, which keeps nothing
+title: ADR 0529 — A controller reaches its device on the relay's /_remote channel, which keeps nothing
 description: A device keeps a WebSocket to the relay's /_remote path and announces a hash of each controller's key, as it announces link proofs on /_share; a controller connects by an id derived from that hash, the relay forwards frames sealed end to end that it cannot read, within limits of its own and ADR 0383's, routed between instances as ADR 0415 routes links, offered by default unless the operator passes --no-remote, and it keeps nothing.
 ---
 
 - Status: Accepted
 - Date: 2026-12-19
-- Related: [ADR 0412](0412-public-links-pass-through-a-relay-that-keeps-nothing.md) (`/_share` and its proofs), [ADR 0413](0413-only-devices-holding-the-relay-operators-share-token-may-share-through-it.md) (who may connect to `/_share`), [ADR 0383](0383-relay-work-is-bounded-by-connection-and-message-limits.md) and [ADR 0388](0388-the-relay-streams-paired-messages-and-counts-clients-behind-a-trusted-proxy.md) (the relay's limits), [ADR 0415](0415-relay-instances-find-each-other-and-forward-connections.md) and [ADR 0416](0416-relay-instances-drain-on-shutdown-and-free-dead-roles.md) (several instances), [ADR 0418](0418-presentations-let-a-public-links-visitors-follow-the-person-live.md) (Presentation visitors, whose limits these follow), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link's frames), [ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md), [sync](../sync.md#end-to-end-encryption), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Artifact A-h26zc
+- Related: [ADR 0412](0412-public-links-pass-through-a-relay-that-keeps-nothing.md) (`/_share` and its proofs), [ADR 0413](0413-only-devices-holding-the-relay-operators-share-token-may-share-through-it.md) (who may connect to `/_share`), [ADR 0383](0383-relay-work-is-bounded-by-connection-and-message-limits.md) and [ADR 0388](0388-the-relay-streams-paired-messages-and-counts-clients-behind-a-trusted-proxy.md) (the relay's limits), [ADR 0415](0415-relay-instances-find-each-other-and-forward-connections.md) and [ADR 0416](0416-relay-instances-drain-on-shutdown-and-free-dead-roles.md) (several instances), [ADR 0418](0418-presentations-let-a-public-links-visitors-follow-the-person-live.md) (Presentation visitors, whose limits these follow), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link's frames), [ADR 0527](0527-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md), [sync](../sync.md#end-to-end-encryption), [threat model](../threat-model.md#remote-control), Feature T-cm4yh, Artifact A-h26zc
 
 ## Context
 
-A controller is a browser page ([ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+A controller is a browser page ([ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 The device it controls is a laptop or a server behind a router, and the dashboard answers only loopback.
 Neither can reach the other directly, so both must connect out to a meeting point.
 
@@ -27,7 +27,7 @@ A-h26zc's design keeps it on the person's devices, and the relay keeps nothing.
 - A device with controllers, or with a pairing QR still valid, keeps a WebSocket to `/_remote` on each relay they use, while its dashboard server runs.
   A pairing goes through the relay the person names, by default the first the device syncs through, else the default relay, and its controller keeps that relay.
 - On it the device announces a hash of each of its controllers' keys, as it announces link proofs on `/_share`.
-  It withdraws a controller's hash when the controller is revoked or expires ([ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+  It withdraws a controller's hash when the controller is revoked or expires ([ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 - The relay keeps only in-memory maps: from each id to the connections that announced it, and from each id to the controller joined by it.
 - `/_remote` answers on the relay's own names, as the sync rooms do, never on a Public link's names.
   A device's connection carries no `Origin`, as a `/_share` provider's may not, so no web page answers for controllers; no instance forwards one.
@@ -42,7 +42,7 @@ A-h26zc's design keeps it on the person's devices, and the relay keeps nothing.
 
 **A browser that has just scanned the QR reaches the device the same way.**
 - While a pairing token is valid, the device announces a one-time *pairing* key hash derived from the QR's secret.
-  It withdraws it when the pairing is used or after 10 minutes ([ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+  It withdraws it when the pairing is used or after 10 minutes ([ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 - The relay does not tell pairing hashes from controller hashes: there is no other path.
 - Withdrawing a hash stops new connections by it, and a connection already joined goes on until the device closes it, so the browser finishing its pairing keeps its connection.
 - The pairing hash is SHA-256 of `imprint-remote-pair-v1`, a zero byte and the QR's 32-byte token, so only a holder of the QR can compute it.
@@ -70,7 +70,7 @@ A-h26zc's design keeps it on the person's devices, and the relay keeps nothing.
   The relay forwards frames it cannot read.
 - Each side first sends one clear hello with the version, its public key and a nonce; every later frame is sealed, with the frame's number as its nonce. While pairing, HKDF also takes the QR's token and gives the 6-character code both screens show.
 - Inside the seal, frames are versioned and bounded as on the live link: a welcome that names the version, requests that get an answer or a refusal, and a limit on a frame's size ([ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
-  The operations a device serves are those of [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md).
+  The operations a device serves are those of [ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md).
 
 **Limits.**
 - A payload is at most 1 MiB, either way; a larger frame closes its sender with 1009.

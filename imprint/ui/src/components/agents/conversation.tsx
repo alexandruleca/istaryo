@@ -100,7 +100,7 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
     ? `${clientName(agent.client)} has one connection to Istaryo for every conversation in this folder, and more than one is open, so a message could reach another one.`
     : undefined;
   const name = agent.name || clientName(agent.client);
-  // Another device's Dispatched run, or its hosted session's running turn (ADR 0514).
+  // Another device's Dispatched run, or its hosted session's running turn (ADR 0530).
   const stop = remote ? stops(agent, true) : null;
   const stopOff = refusal ?? (stop === "turn" ? noTurn(agent) : undefined);
 
@@ -361,7 +361,7 @@ function MessageRow({ message, now }: { message: AgentMessage; now: Date }) {
   );
 }
 
-/** The panel's message box. On another device's agent it sends what the session takes (ADR 0514): a prompt to a
+/** The panel's message box. On another device's agent it sends what the session takes (ADR 0530): a prompt to a
  * hosted one, a message to the rest, and says which it sent. */
 function Composer({ agent, name, fingerprint, refusal, onSent }: {
   agent: LiveAgent; name: string; fingerprint?: string; refusal?: string; onSent: (message?: AgentMessage) => void;

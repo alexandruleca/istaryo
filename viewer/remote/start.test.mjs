@@ -1,4 +1,4 @@
-// Starting a session from the controller page (ADR 0515): which devices it
+// Starting a session from the controller page (ADR 0531): which devices it
 // offers, why not the others, and the request the form sends.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';

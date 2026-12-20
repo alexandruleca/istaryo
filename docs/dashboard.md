@@ -94,7 +94,7 @@ Nothing is turned off in either, and every address works in both.
   each ended day's **Mend digest** of what Mend did on this device, read in the entry and gone once dismissed ([ADR 0315](adr/0315-the-person-reads-what-mend-did-in-the-mend-log-and-one-digest-a-day.md)),
   agents' requests to use a workspace for a project folder this device has not approved for it, which you **Approve** or **Decline** in the entry ([ADR 0386](adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)), and agents waiting for your answer,
   whose Claude Code prompts and hosted sessions' requests and questions you answer in the entry ([ADR 0281](adr/0281-a-hosted-sessions-requests-and-questions-wait-in-the-prompt-store-with-cursors-own-choices.md)), whose Cursor CLI calls you can deny there before Cursor asks in its terminal ([ADR 0277](adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md), [ADR 0249](adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md), [ADR 0241](adr/0241-a-needs-you-list-shows-what-waits-for-the-person.md)),
-  and whose Codex requests you can allow or deny there before Codex asks in its terminal ([ADR 0517](adr/0517-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
+  and whose Codex requests you can allow or deny there before Codex asks in its terminal ([ADR 0533](adr/0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
   A Task's reasons are one entry: its newest reason shows, the others under **N more**, and agents waiting for an answer come first ([ADR 0248](adr/0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md)).
   Home shows the first five, one line each, with a count per reason that opens the Agents page's **Needs you** tab filtered to it, and **See all**.
   With **Decides for you** on, an entry says why it needs you, and Home says how many more Mend looks at before they reach you ([ADR 0497](adr/0497-needs-you-says-why-an-entry-needs-the-person-and-lists-what-mend-settled.md)).
@@ -398,7 +398,7 @@ Leaving the page does not cancel the job.
 - **Paired devices** lists devices paired for automatic sync, with their state and when each was last seen, and counts pairings, devices and those that need attention (removal pending, not seen for a week, or a failed connection).
   More than eight pairings are searched (device, workspace, relay), filtered by state and paged.
   Automatic sync can be paused and resumed; a device can be forgotten on both devices or removed from this one, each confirmed first ([ADR 0020](adr/0020-explicit-pairing-and-automatic-workspace-sync.md), [ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)).
-- **Controllers**, below them, are the browsers that drive this device's agents from a phone or another computer ([ADR 0512](adr/0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+- **Controllers**, below them, are the browsers that drive this device's agents from a phone or another computer ([ADR 0528](adr/0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
   **Add a controller** shows a QR code valid for 10 minutes; once a browser proves it holds the token, the dialog shows a 6-character code, and the person ticks that the phone shows the same one, names the controller and chooses its permissions and workspaces.
   If the relay uses `ws://`, an IP address or a local name, the dialog explains how to switch to a public `wss://` relay before pairing.
   The QR opens the controller page on `remote.<viewer suffix>` ([sync](sync.md#remote-control-channel)), which sets up the passkey right after the person confirms, on that same page.
@@ -408,7 +408,7 @@ Leaving the page does not cancel the job.
   **Edit permissions** and **Revoke** act at once.
   Only revoked and expired controllers offer **Forget**, which removes the local record, saved passkey and push subscription after confirmation.
   In a terminal, `istaryo rc pair`, `controllers` and `revoke` pair, list and revoke controllers.
-  A controller also reaches the switched-on sessions of the devices linked with this one, each of which lets this device answer its agents ([ADR 0519](adr/0519-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
+  A controller also reaches the switched-on sessions of the devices linked with this one, each of which lets this device answer its agents ([ADR 0535](adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
 - **Snapshots** downloads a workspace snapshot or imports one.
   **Desktop App Exports** scans Downloads for Claude Desktop and ChatGPT Desktop exports and lists those indexed, ten a page.
 
@@ -562,7 +562,7 @@ The floating button also acts as a drag handle.
   Closing it closes only it: the dashboard, the floating button and Istaryo stay.
   A Task alert (a comment for you, a Task reaching Review) opens the Task there, and the Agents window raises no alerts of its own, so nothing is told twice.
   Recordings, updates and Echo stay with the main window.
-- **A session to start.** When `istaryo rc start` leaves a request, the dashboard window comes forward with **New session** filled in; nothing starts until you press Start ([ADR 0514](adr/0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+- **A session to start.** When `istaryo rc start` leaves a request, the dashboard window comes forward with **New session** filled in; nothing starts until you press Start ([ADR 0530](adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
 - **The floating button's ring** fans out **Dashboard**, **Echo**, **Record** and **Agents** toward free space, with Record in the third place, where its capsule shows while recording.
 - **Agents waiting for you.** The floating button (an amber count at its upper-left), its Agents action, the tray's tooltip and its **Open Agents** entry show how many agents wait for you, by the Agents page's Live rules, read every 30 seconds, and with them the rows of **Needs you** beyond those agents ("3 things need you"), counted one per Task as the list shows them;
   while the Needs-you tab lists anything, an agent's question included, **Open Agents** opens it, otherwise Live ([ADR 0241](adr/0241-a-needs-you-list-shows-what-waits-for-the-person.md), [ADR 0248](adr/0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md)).

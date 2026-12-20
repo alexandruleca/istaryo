@@ -1,4 +1,4 @@
-"""imprint.qr draws the QR code that pairs a controller with this device (ADR 0512).
+"""imprint.qr draws the QR code that pairs a controller with this device (ADR 0528).
 
 The golden symbols come from an independent encoder, Nayuki's qrcodegen 1.8.0:
 ``QrCode.encode_segments([QrSegment.make_bytes(data)], QrCode.Ecc.MEDIUM, 1,

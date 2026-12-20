@@ -1,4 +1,4 @@
-"""One device-local switch per agent session (ADR 0511)."""
+"""One device-local switch per agent session (ADR 0527)."""
 
 import asyncio
 import contextlib

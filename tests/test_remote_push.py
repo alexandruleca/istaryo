@@ -1,4 +1,4 @@
-"""A controller opts into encrypted notifications for remote sessions (ADR 0516)."""
+"""A controller opts into encrypted notifications for remote sessions (ADR 0532)."""
 import asyncio
 import contextlib
 import json

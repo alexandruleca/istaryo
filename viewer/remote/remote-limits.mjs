@@ -1,6 +1,6 @@
 // What a controller can do for one session, and why a control is off:
 // A-h26zc's matrix ("What the phone can do, per client"), the controller's
-// own permissions (ADR 0512) and the passkey every Allow needs. The device
+// own permissions (ADR 0528) and the passkey every Allow needs. The device
 // checks every request again; this decides only what the page offers.
 
 // As Live names clients (imprint/ui/src/components/agents/format.ts).
@@ -19,10 +19,10 @@ export const baseClient = client => (client || '').replace(/-hosted$/, '');
 export const isHosted = agent => !!agent.hosted || !!agent.client?.endsWith('-hosted');
 
 /** Whether Stop stops this session's running turn (``cancel``) rather than a
- * Dispatched run (``stop``): a hosted session that is not one (ADR 0514). */
+ * Dispatched run (``stop``): a hosted session that is not one (ADR 0530). */
 export const stopsTurn = agent => isHosted(agent) && !agent.dispatched?.run;
 
-// How the message box's text reaches a hosted session, and why its Stop is off (ADR 0514).
+// How the message box's text reaches a hosted session, and why its Stop is off (ADR 0530).
 const PROMPTS = 'It goes as a prompt: it starts its next turn now, or when the current one ends.';
 const NO_TURN = 'No turn is running now, so there is none to stop.';
 
@@ -43,7 +43,7 @@ const TERMINAL = {
   },
   codex: {
     message: 'Codex reads it after its next tool call; an idle Codex does not wake for it.',
-    always: "Allow always stays in Codex's terminal: Codex takes only Allow or Deny from here (ADR 0517).",
+    always: "Allow always stays in Codex's terminal: Codex takes only Allow or Deny from here (ADR 0533).",
     question: 'Codex asks its questions in its terminal: answer it there.',
     stop: 'Codex in a terminal cannot stop a turn from elsewhere: stop it in its terminal.',
   },

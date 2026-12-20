@@ -1,5 +1,5 @@
 ---
-title: ADR 0514 — Istaryo hosts Claude Code and Codex, so every client can run remote-ready
+title: ADR 0530 — Istaryo hosts Claude Code and Codex, so every client can run remote-ready
 description: A session started in a terminal is attached with what its client allows, while a remote-ready session that Istaryo hosts gets full control; Claude Code and Codex join Cursor, Grok and OpenCode as hosted clients through their ACP adapters (`claude-agent-acp`, `codex-acp`), `istaryo rc start <client>` fills in New session on the person's dashboard for every hosted client, and new `prompt` and `cancel` operations reach hosted sessions over the live link and `/_remote`.
 ---
 
@@ -7,7 +7,7 @@ description: A session started in a terminal is attached with what its client al
 - Date: 2026-12-19
 - Amends:
   - [ADR 0278](0278-imprint-hosts-cursor-sessions-over-acp-that-only-the-person-starts.md) — its clients and who drives a session: Claude Code and Codex are hosted too; the person's Start on a New session that `istaryo rc start <client>` filled in counts as starting it; a paired device or a controller may prompt or cancel a hosted session over the live link and `/_remote`
-- Related: [ADR 0477](0477-hosted-grok-and-opencode-run-in-istaryos-sandbox-and-keep-only-the-conversation.md) (hosted Grok and OpenCode), [ADR 0283](0283-hosted-cursor-sessions-show-on-live-and-history-close-when-idle-and-reopen.md) and [ADR 0281](0281-a-hosted-sessions-requests-and-questions-wait-in-the-prompt-store-with-cursors-own-choices.md) (hosted sessions on Live and in the prompt store), [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md), [ADR 0245](0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md), [ADR 0275](0275-codex-delivers-conversation-notices-after-tool-calls.md), [ADR 0277](0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md) and [ADR 0225](0225-a-running-dispatched-session-stops-when-it-no-longer-holds-its-claim.md) (what terminal and Dispatched sessions allow), [ADR 0229](0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md) (Dispatched sessions start none), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) and [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (the live link and its grant), [ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md), [ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md), [ADR 0515](0515-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md), [hosted sessions](../agents/hosted-cursor.md), Feature T-cm4yh, Artifact A-h26zc
+- Related: [ADR 0477](0477-hosted-grok-and-opencode-run-in-istaryos-sandbox-and-keep-only-the-conversation.md) (hosted Grok and OpenCode), [ADR 0283](0283-hosted-cursor-sessions-show-on-live-and-history-close-when-idle-and-reopen.md) and [ADR 0281](0281-a-hosted-sessions-requests-and-questions-wait-in-the-prompt-store-with-cursors-own-choices.md) (hosted sessions on Live and in the prompt store), [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md), [ADR 0245](0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md), [ADR 0275](0275-codex-delivers-conversation-notices-after-tool-calls.md), [ADR 0277](0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md) and [ADR 0225](0225-a-running-dispatched-session-stops-when-it-no-longer-holds-its-claim.md) (what terminal and Dispatched sessions allow), [ADR 0229](0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md) (Dispatched sessions start none), [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) and [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (the live link and its grant), [ADR 0527](0527-remote-control-is-a-switch-on-each-agent-session.md), [ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md), [ADR 0529](0529-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md), [ADR 0531](0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md), [hosted sessions](../agents/hosted-cursor.md), Feature T-cm4yh, Artifact A-h26zc
 
 ## Context
 
@@ -61,7 +61,7 @@ The person decided on 2026-12-19 (decision 5) to have both modes: terminal sessi
   Istaryo sets Claude Code's `default` (or `plan`) and Codex's `workspace-write` with its `default` or `plan` collaboration mode, asks Claude's adapter to leave `bypassPermissions` out of its modes, leaves out the plan-exit choices that switch to `bypassPermissions`, `auto` or `acceptEdits` and Claude Code's "allow all edits during this session" on a file write (Write, Edit or NotebookEdit), which switches to `acceptEdits` (T-v6p4n), and ends a session whose client reports a switch to one of those or to Codex's `agent` or `agent-full-access`.
 - Questions come as ACP `elicitation/create` forms, which Istaryo offers in `initialize`; without that offer Claude Code turns its question tool off.
   A form with choices waits in the prompt store like Cursor's questions ([ADR 0281](0281-a-hosted-sessions-requests-and-questions-wait-in-the-prompt-store-with-cursors-own-choices.md)); one that needs a typed answer is refused with an error.
-- Istaryo's own Claude Code and Codex hooks step aside in a hosted session: the start and stop hooks see `IMPRINT_HOSTED_SESSION` and record no transcript, Claude Code's permission hook leaves an `sdk` entrypoint alone, and Codex's acts only on a rollout its terminal began ([ADR 0517](0517-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)); so a request waits once, in the prompt store, and the transcript is not learned twice.
+- Istaryo's own Claude Code and Codex hooks step aside in a hosted session: the start and stop hooks see `IMPRINT_HOSTED_SESSION` and record no transcript, Claude Code's permission hook leaves an `sdk` entrypoint alone, and Codex's acts only on a rollout its terminal began ([ADR 0533](0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)); so a request waits once, in the prompt store, and the transcript is not learned twice.
 
 **A terminal Claude Code conversation can continue as a hosted session.**
 - History offers **Continue in a hosted session** on an ended terminal Claude Code session whose transcript Istaryo found, outside the worktrees agents keep.
@@ -71,7 +71,7 @@ The person decided on 2026-12-19 (decision 5) to have both modes: terminal sessi
 - A Codex conversation does not continue this way: thread resume of a terminal conversation is unchecked.
 
 **`istaryo rc start <client>` opens a remote-ready session for the person to start.**
-- It opens **New session** on the person's dashboard with that client, the current folder's project and remote control ([ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md)) filled in, and the person writes the first message and presses Start there (the person's answer on Task T-abxrk).
+- It opens **New session** on the person's dashboard with that client, the current folder's project and remote control ([ADR 0527](0527-remote-control-is-a-switch-on-each-agent-session.md)) filled in, and the person writes the first message and presses Start there (the person's answer on Task T-abxrk).
   Start is a person action, so [ADR 0320](0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md) stays as it is: only the person's dashboard starts the session.
 - The command leaves a start request with the dashboard's server, which starts nothing and carries no message.
   One request waits at a time, in the server's memory, for ten minutes, and a newer one replaces it.
@@ -79,7 +79,7 @@ The person decided on 2026-12-19 (decision 5) to have both modes: terminal sessi
   Starting or closing the form ends the request.
 - Where the terminal holds the dashboard's secret, as a container pins it, the command starts the session itself, with the first message from its input.
 - It works for every hosted client: for Cursor, Grok and OpenCode from Remote control 03 (Tasks T-cz49p and T-abxrk), and for Claude Code and Codex from Remote control 08 (Task T-7w7p7).
-- Pairing stays separate: `istaryo rc pair` or the dashboard's Devices page shows the QR code ([ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+- Pairing stays separate: `istaryo rc pair` or the dashboard's Devices page shows the QR code ([ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 - Ctrl+C in the terminal does not stop the session: it belongs to the dashboard's server, as every hosted session does, and is stopped on Live.
 - It is the person's command: it is refused inside a Dispatched session ([ADR 0229](0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md)), and still no MCP tool starts a hosted session.
 - It counts against `agents.hosted_max` like any hosted session.
@@ -89,7 +89,7 @@ The person decided on 2026-12-19 (decision 5) to have both modes: terminal sessi
   A prompt sent while a turn runs waits and goes as the next one, as a message typed in the panel does ([ADR 0278](0278-imprint-hosts-cursor-sessions-over-acp-that-only-the-person-starts.md)).
 - `cancel` stops the running turn, through ACP's `session/cancel`, which every hosted client speaks.
 - Both go on the live link, so the Android app and any paired laptop get them, under ADR 0252's grant as messages and stops are.
-- Both go on `/_remote` for controllers, under their `write` and `stop` permissions ([ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md), [ADR 0513](0513-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)).
+- Both go on `/_remote` for controllers, under their `write` and `stop` permissions ([ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md), [ADR 0529](0529-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)).
 - The conversation names who sent each one.
 
 **How `prompt` and `cancel` work (Remote control 09, Task T-4e2et).**
@@ -177,7 +177,7 @@ Platforms:
 
 Not verified:
 - Hosted Claude Code and Codex on macOS, and in a Windows host's WSL through the installed Windows runtime.
-- That Istaryo's Codex permission hook stays out of a real hosted Codex session: the hook acts only on a rollout whose source is `cli` ([ADR 0517](0517-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)), and no test uses a rollout written through `codex-acp`.
+- That Istaryo's Codex permission hook stays out of a real hosted Codex session: the hook acts only on a rollout whose source is `cli` ([ADR 0533](0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)), and no test uses a rollout written through `codex-acp`.
 - Whether Codex's Allow always, an execpolicy amendment, outlives the session: the request says it lasts this session only (`always_ends` in `imprint/hosted/adapters.py`), and the spike left it unchecked.
 - `istaryo rc start` refusing a Dispatched run: no test covers it.
 - A prompt and a cancel sent to a real hosted Claude Code session from the person's tablet, through a local relay behind TLS: checked on 2026-12-20 in Task T-3f98w ([the tablet run](../evidence/2026-12-20-remote-control-tablet.md)).

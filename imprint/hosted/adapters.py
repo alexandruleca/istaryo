@@ -1,4 +1,4 @@
-"""Claude Code and Codex as hosted sessions, through their ACP adapters (ADR 0514).
+"""Claude Code and Codex as hosted sessions, through their ACP adapters (ADR 0530).
 
 Neither client speaks ACP itself. Each is driven through the adapter the
 protocol's own organisation maintains, pinned to the version Remote control

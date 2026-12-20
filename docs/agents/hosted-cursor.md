@@ -4,7 +4,7 @@ title: Hosted sessions
 
 A hosted session is an agent that Istaryo runs and you talk to on the dashboard, without a terminal.
 **New session**, above the cards on **Live**, starts one in Cursor, Grok, OpenCode, Claude Code or Codex.
-`istaryo rc start <client> [folder]` opens **New session** on your dashboard with that client, the folder's project (the current folder or the one you name) and **Remote control** filled in: write the first message and press Start ([ADR 0514](../adr/0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+`istaryo rc start <client> [folder]` opens **New session** on your dashboard with that client, the folder's project (the current folder or the one you name) and **Remote control** filled in: write the first message and press Start ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
 The form opens on whatever page your dashboard shows, and the desktop app comes forward for it; with no dashboard open, run `istaryo ui open` within ten minutes.
 Only your dashboard holds the secret that starts one ([ADR 0320](../adr/0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md)), so nothing starts until you press Start, and Ctrl+C in the terminal stops nothing.
 Where the dashboard's secret is set in the terminal's environment, as in a container, the command starts the session itself with the first message from its input.
@@ -20,7 +20,7 @@ Only you start one: no agent tool can.
    It is on when `istaryo rc start` filled the form in; left off, `remote.sessions` decides. **Work on this** has no such switch.
 5. Type the first message and choose **Start**. The panel opens at once.
 
-A browser controller with the **start** permission starts one too, from **New session** on its page ([Live](live.md), [ADR 0515](../adr/0515-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+A browser controller with the **start** permission starts one too, from **New session** on its page ([Live](live.md), [ADR 0531](../adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
 It starts on the device it paired with, or on a linked device that grants **Let `<device>` start sessions here**, in a project or on a new idea, which gets a fresh git repository under `remote.ideas_dir`.
 Remote control is on for it, and a passkey confirms each start.
 
@@ -82,7 +82,7 @@ Both have Istaryo's tools where Istaryo is connected to them (in WSL, `istaryo w
 
 ### Claude Code and Codex
 
-Istaryo runs each through its adapter for the Agent Client Protocol, `claude-agent-acp` and `codex-acp` from npm at pinned versions, on your own `claude` or `codex` and its sign-in, a subscription included ([ADR 0514](../adr/0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+Istaryo runs each through its adapter for the Agent Client Protocol, `claude-agent-acp` and `codex-acp` from npm at pinned versions, on your own `claude` or `codex` and its sign-in, a subscription included ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
 They need Node.js 22 or later where the project lives; the form says when it is missing.
 The first start fetches the adapter through `npx`, which takes some seconds.
 
@@ -140,7 +140,7 @@ A reopened session asks again for what you had always allowed in it.
 
 ### Continue a terminal conversation
 
-**Continue in a hosted session**, on the History row of a Claude Code conversation you had in a terminal, opens it again as a hosted Claude Code session in the folder it ran in, so it knows what was said there, and sends the message you write ([ADR 0514](../adr/0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+**Continue in a hosted session**, on the History row of a Claude Code conversation you had in a terminal, opens it again as a hosted Claude Code session in the folder it ran in, so it knows what was said there, and sends the message you write ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
 - The terminal session must have ended, and Istaryo must have found its transcript.
 - It is not offered for a session that ran in a worktree Istaryo keeps for its agents, which may be gone or in use.
 - The panel starts from there: the earlier turns stay in History under the terminal session.
@@ -156,7 +156,7 @@ With the switch off, the peer can still read the requests and choices.
 The first accepted answer counts, whether it comes from the host or a paired device, and a remote answer names the device in the conversation ([ADR 0252](../adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
 With the switch on, the peer's message box also sends the session a prompt, which is your next turn: it starts one at once when the session is idle and waits for the turn that runs, as a message typed here does.
 Its **Stop** stops the running turn as **Stop and send now** does, answering the requests it waits on as cancelled, and leaves the session open.
-The conversation names the device on its prompts and on a turn it stopped ([ADR 0514](../adr/0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+The conversation names the device on its prompts and on a turn it stopped ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
 A controller does the same from the controller page with its `write` and `stop` permissions, for a session whose **Remote control** switch is on ([sync](../sync.md#remote-control-channel)).
 
 ## How it works

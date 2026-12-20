@@ -1,4 +1,4 @@
-"""Observe local Live transitions even while the controller page is closed (ADR 0516).
+"""Observe local Live transitions even while the controller page is closed (ADR 0532).
 
 The remote host owns the one monitor for this data directory. Only event
 identities and controller ids cross the queue. The shared Web Push sender

@@ -403,7 +403,7 @@ class PermissionTests(PromptCase):
         self.assertEqual(texts, ['You stopped the turn from bedrock'] + ['Not answered: you stopped the turn from bedrock'] * 2)
 
     def test_a_turn_stopped_from_elsewhere_says_from_where_once_and_answers_its_request_cancelled(self):
-        """A paired device's or a controller's cancel (ADR 0514)."""
+        """A paired device's or a controller's cancel (ADR 0530)."""
         session = self.start('run: echo again')
         self.waiting(session)
         self.assertTrue(session.cancel(remote_device='bedrock'))

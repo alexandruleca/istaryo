@@ -1,4 +1,4 @@
-// The controller page end to end (ADR 0512): the relay built from this
+// The controller page end to end (ADR 0528): the relay built from this
 // checkout, the device's remote host (viewer/remote/testdata/device.py) and
 // the page from the viewer release, in Chromium at phone size with a
 // virtual WebAuthn authenticator. Run from the repository root after
@@ -379,7 +379,7 @@ test('controls a client cannot take are off and say why, per client', async () =
   if (await page.locator('.session-view').count()) await back();
   const cases = [
     {card: '[data-agent=codex-1]', on: ['answer-allow', 'answer-deny', 'send'], off: ['answer-allow_always', 'stop'],
-      reasons: ["Allow always stays in Codex's terminal: Codex takes only Allow or Deny from here (ADR 0517).",
+      reasons: ["Allow always stays in Codex's terminal: Codex takes only Allow or Deny from here (ADR 0533).",
         'Codex in a terminal cannot stop a turn from elsewhere: stop it in its terminal.'],
       note: 'Codex reads it after its next tool call; an idle Codex does not wake for it.'},
     {card: '[data-agent=cursor-1]', on: ['answer-deny', 'answer-terminal', 'send'], off: ['answer-allow', 'stop'],

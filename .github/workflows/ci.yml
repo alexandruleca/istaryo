@@ -159,7 +159,7 @@ jobs:
         timeout-minutes: 60
         working-directory: imprint/ui
       - run: node extensions/chrome/tests/browser-smoke.mjs
-      # The controller page (ADR 0512) end to end: the relay built from this
+      # The controller page (ADR 0528) end to end: the relay built from this
       # checkout, the device's remote host in Python and the page from the
       # viewer release, in Chromium with a virtual passkey.
       - uses: actions/setup-go@v5

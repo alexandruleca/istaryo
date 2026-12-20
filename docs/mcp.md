@@ -40,7 +40,7 @@ Every action is refused in a Dispatched run, even when the person has enabled it
 The switch stays on this device until the session ends.
 The person lists and sets switches with `istaryo rc`, and opens **New session** with remote control on using `istaryo rc start`, for the person to start.
 The [settings](configuration.md#all-settings) apply to new sessions, and [the built-in skill](skills.md#built-in-skills-and-forks) handles requests in plain language.
-[ADR 0511](adr/0511-remote-control-is-a-switch-on-each-agent-session.md) records the switch, and [remote control](sync.md#remote-control-channel) describes the controllers that use it.
+[ADR 0527](adr/0527-remote-control-is-a-switch-on-each-agent-session.md) records the switch, and [remote control](sync.md#remote-control-channel) describes the controllers that use it.
 
 ### Search & retrieval
 
@@ -139,7 +139,7 @@ Istaryo Imprint stays current through three mechanisms:
 
 - **beforeShellExecution / beforeMCPExecution hooks** (sync, Cursor) — offer a shell or MCP call Cursor will ask about to the dashboard for 10 s, where it can only be denied, before Cursor's own prompt shows; calls Cursor runs by itself, print mode and Dispatched runs go on at once ([ADR 0277](adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md)).
 
-- **PermissionRequest hook** (sync, Codex) — offers a request Codex will ask about in its terminal to the dashboard for 15 s, where it can be allowed or denied, before Codex's own prompt shows; `codex exec`, Dispatched runs, the editor extension, subagents and automatic review decide at once ([ADR 0517](adr/0517-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
+- **PermissionRequest hook** (sync, Codex) — offers a request Codex will ask about in its terminal to the dashboard for 15 s, where it can be allowed or denied, before Codex's own prompt shows; `codex exec`, Dispatched runs, the editor extension, subagents and automatic review decide at once ([ADR 0533](adr/0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
 
 The hooks are installed by `istaryo setup` into `~/.claude/settings.json` (Cursor's into `~/.cursor/hooks.json`, Codex's into `hooks.json` in `CODEX_HOME`) and removed by `istaryo disable`.
 

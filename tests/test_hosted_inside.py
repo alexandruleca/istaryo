@@ -557,7 +557,7 @@ class WholeSessionTests(InsideCase):
         found = {client['client']: client for client in clients.found_at(None)}
         self.assertEqual({name: (client['available'], client['sandbox'], client['modes']) for name, client in found.items()}, {
             'cursor': (True, False, ['agent', 'plan', 'ask']), 'grok': (True, True, ['agent', 'plan', 'ask']), 'opencode': (True, True, ['agent', 'plan']),
-            # Not installed in this test's home (ADR 0514).
+            # Not installed in this test's home (ADR 0530).
             'claude-code': (False, False, ['agent', 'plan']), 'codex': (False, False, ['agent', 'plan'])})
         self.assertEqual(GROK.offer(None), {'models': [{'id': 'one', 'name': 'one', 'current': True}, {'id': 'two', 'name': 'two', 'current': False}],
                                             'choice': False, 'reason': None})

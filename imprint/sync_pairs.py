@@ -181,7 +181,7 @@ def set_lets_peer_answer(pair_id, allowed):
 
 
 def set_lets_peer_start(pair_id, allowed):
-    """"Let <device> start sessions here" (ADR 0515): local consent, as
+    """"Let <device> start sessions here" (ADR 0531): local consent, as
     :func:`set_lets_peer_answer`, and separate from it."""
     _set_grant(pair_id, 'lets_peer_start', allowed)
 

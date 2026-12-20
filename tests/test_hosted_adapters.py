@@ -1,5 +1,5 @@
 """Claude Code and Codex as hosted sessions through their ACP adapters (ADR
-0514): how each starts, the modes it is set to and those it is never run in,
+0530): how each starts, the modes it is set to and those it is never run in,
 the questions it asks as ACP elicitation forms, and a terminal Claude Code
 conversation continued as a hosted one. Sessions are driven
 against the fake ACP agent of ``test_hosted_sessions``."""

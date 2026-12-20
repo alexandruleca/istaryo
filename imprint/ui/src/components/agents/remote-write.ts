@@ -1,7 +1,7 @@
 import { promptRemoteAgent, sendAgentMessage, type AgentMessage, type HostedPrompt, type LiveAgent } from "@/lib/api";
 import { isHosted, messageState } from "./format";
 
-/** What the message box sent: a prompt to a session a linked device hosts, a message to any other (ADR 0514). */
+/** What the message box sent: a prompt to a session a linked device hosts, a message to any other (ADR 0530). */
 export type Written = { kind: "prompt"; prompt: HostedPrompt } | { kind: "message"; message: AgentMessage };
 
 /** Whether the message box writes to this agent as a prompt: a linked device's hosted session takes the text as the
@@ -32,7 +32,7 @@ export function sent(written: Written, name: string): { title: string; descripti
 }
 
 /** What Stop does for an agent: stops a Dispatched run, or the running turn of a linked device's hosted session
- * (ADR 0514); nothing for the rest, whose Stop is not shown. */
+ * (ADR 0530); nothing for the rest, whose Stop is not shown. */
 export function stops(agent: LiveAgent, remote: boolean): "run" | "turn" | null {
   if (agent.dispatched) return "run";
   return promptsTo(agent, remote) ? "turn" : null;

@@ -121,7 +121,7 @@ An Artifact still has its documented script, CDN and local file capabilities.
 
 ### The controller page
 
-The same release carries the remote-control controller page ([sync](sync.md#remote-control-channel), [ADR 0518](adr/0518-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)).
+The same release carries the remote-control controller page ([sync](sync.md#remote-control-channel), [ADR 0534](adr/0534-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)).
 The gateway serves it on `remote.<suffix>` only: `/remote`, its service worker `/remote-sw.js`, and its files under `/.imprint/viewer/<release>/`.
 Its Content-Security-Policy connects only to `wss://<relay>/_remote/` for each relay in its `?r=` query, at most four, and the page asks for that address itself.
 A wildcard certificate and route for the suffix cover it.

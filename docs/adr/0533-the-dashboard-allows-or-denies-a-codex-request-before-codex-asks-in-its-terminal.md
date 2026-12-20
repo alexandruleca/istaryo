@@ -1,5 +1,5 @@
 ---
-title: ADR 0517 — The dashboard allows or denies a Codex request before Codex asks in its terminal
+title: ADR 0533 — The dashboard allows or denies a Codex request before Codex asks in its terminal
 description: Codex runs its PermissionRequest hook before its own approval prompt and waits for it, and the hook can allow or deny; for a request in a Codex terminal session that the person reviews, Imprint's hook offers it to the dashboard and paired devices for 15 s, where Allow or Deny settles it, and then steps aside so Codex asks in its terminal as before.
 ---
 
@@ -53,7 +53,7 @@ It uses ADR 0249's store and answer files ([`permission_prompts.py`](../../impri
    So the first answer counts: the dashboard's within the wait, else the terminal's.
 5. **Where the person answers.** Live puts the request on its session's card (matched by the Codex session id or the rollout), with "Allow or deny it here; its terminal asks once this closes", Allow and Deny; the conversation panel shows the same controls, and Needs you carries them, with a row "Codex in `<folder>`" for a session Live does not show.
    A paired device answers through the live link under [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md), as it answers Claude Code's prompts.
-   A controller with the `approve` permission answers it from the controller page, for a session whose switch is on, Allow with a passkey ([ADR 0512](0512-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+   A controller with the `approve` permission answers it from the controller page, for a session whose switch is on, Allow with a passkey ([ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
 
 ## Rejected alternatives
 
@@ -62,7 +62,7 @@ It uses ADR 0249's store and answer files ([`permission_prompts.py`](../../impri
 - **Offering Allow always or an "Ask in the terminal now".** Codex fails closed on `updatedPermissions`, so Allow always cannot be given through the hook; the Task keeps the controls to Allow and Deny, and Allow always stays in the terminal's prompt.
 - **Telling `codex exec` or the reviewer apart by the payload or the environment.** The payload names neither: `permission_mode` was `default` in both the terminal and `codex exec --approve-for-me`; only the rollout's `session_meta` and `turn_context` differ.
   `IMPRINT_DISPATCH_RUN` alone would leave a person's own `codex exec` and the editor's sessions held.
-- **Holding the editor extension's and app servers' requests too.** Their prompts show in their own interface, which this hook would hold back as it does the terminal's; the Task is the terminal session, and a session Imprint hosts through Codex's ACP adapter ([ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)) answers its own requests in the prompt store.
+- **Holding the editor extension's and app servers' requests too.** Their prompts show in their own interface, which this hook would hold back as it does the terminal's; the Task is the terminal session, and a session Imprint hosts through Codex's ACP adapter ([ADR 0530](0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)) answers its own requests in the prompt store.
 
 ## Consequences
 
@@ -78,8 +78,8 @@ It uses ADR 0249's store and answer files ([`permission_prompts.py`](../../impri
 - If Codex runs its `PermissionRequest` hook beside its prompt, as Claude Code does, then the hook should wait as long as ADR 0249's and watch the rollout for the terminal's answer.
 - If Codex accepts `updatedPermissions` or `updatedInput` from the hook, then Allow always and Codex's questions should be offered as Claude Code's are.
 - If Codex names its session's kind or its reviewer in the payload, then the hook should read those instead of the rollout.
-- If 15 s proves too long at the terminal or too short to answer from a phone, then the wait should become a setting or follow the session's remote-control switch ([ADR 0511](0511-remote-control-is-a-switch-on-each-agent-session.md)), waiting longer only while the person has said they are away.
-- If hosted Codex sessions ([ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)) replace terminal sessions in practice, then this hook can go.
+- If 15 s proves too long at the terminal or too short to answer from a phone, then the wait should become a setting or follow the session's remote-control switch ([ADR 0527](0527-remote-control-is-a-switch-on-each-agent-session.md)), waiting longer only while the person has said they are away.
+- If hosted Codex sessions ([ADR 0530](0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)) replace terminal sessions in practice, then this hook can go.
 
 ## Validation
 
@@ -90,7 +90,7 @@ Recorded runs:
   - **No answer:** the record went 15.0 s after it was made, and then Codex's own prompt appeared; an answer sent then was refused as answered in the terminal or ended, and Esc cancelled the prompt; no file.
   - **Esc while the hook waited:** the hook's process was gone 1.7 s after its record appeared, the record file still there; a listing with Live's process check dropped it, an answer after that listing was refused, and the prompts folder was empty afterwards.
   - **`codex exec --approve-for-me`** with a logging hook beside this one: `PermissionRequest` fired, this hook printed nothing and exited in 0.11 s with no record, and the automatic reviewer let the command run.
-- Since that run the Codex path has changed only in comments; the start and stop hooks now also read `IMPRINT_HOSTED_SESSION` ([ADR 0514](0514-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+- Since that run the Codex path has changed only in comments; the start and stop hooks now also read `IMPRINT_HOSTED_SESSION` ([ADR 0530](0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
 
 Automated tests on this branch:
 - `tests/test_permission_prompts.py`, 15 tests in `CodexTakesPartTests`, `CodexRecordTests`, `CodexHookProcessTests`, `CodexLiveTests` and `CodexLiveReportTests`:

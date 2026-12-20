@@ -1,4 +1,4 @@
-"""Remote control 10 (ADR 0519): a controller reaches the switched-on
+"""Remote control 10 (ADR 0535): a controller reaches the switched-on
 sessions of the person's other devices through the device it paired with.
 
 Two devices, each a process with its own data folder and pairs
@@ -135,7 +135,7 @@ class GrantedTests(unittest.TestCase):
     def test_a_start_whose_workspace_lost_its_grant_meanwhile_makes_nothing_while_another_keeps_it(self):
         """The grant is read again for the request's own workspace right
         before anything is made: another workspace still granted does not
-        keep a withdrawn one open (ADR 0515)."""
+        keep a withdrawn one open (ADR 0531)."""
         from imprint import remote_start
         from imprint.hosted import sessions
         folder = tempfile.TemporaryDirectory()
@@ -419,7 +419,7 @@ class TwoDeviceForwardingTests(unittest.TestCase):
         self.assertEqual((await self.acall(self.second, 'state'))['messages'], [f'From {SOURCE}: Check the fixture'])
 
     def test_prompt_and_cancel_reach_a_hosted_session_on_the_second_device(self):
-        """ADR 0514's ops ride the same path: a prompt is the hosted session's
+        """ADR 0530's ops ride the same path: a prompt is the hosted session's
         next turn and cancel stops it, both named via the first device."""
         async def scenario():
             controller, _ = await self.pair(SoftwarePasskey())
@@ -455,7 +455,7 @@ class TwoDeviceForwardingTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform.startswith('linux'), 'the stand-in for Cursor runs as tests/test_hosted_sessions.py runs it')
     def test_a_controller_starts_a_session_on_the_second_device_only_while_it_lets_the_first_start_there(self):
-        """ADR 0515: the first device checks the controller's start permission,
+        """ADR 0531: the first device checks the controller's start permission,
         nonce and passkey; the second its own grant "Let device-a start
         sessions here", apart from the grant to answer. Without it nothing
         runs there and no folder is made."""

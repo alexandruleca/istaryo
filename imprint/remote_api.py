@@ -1,5 +1,5 @@
 """The dashboard's /api/remote: the controllers paired with this device and
-the pairing of a new one, on the Devices page (ADR 0512). Every route acts
+the pairing of a new one, on the Devices page (ADR 0528). Every route acts
 for the person and needs the dashboard's secret (ADR 0320); reading a
 pairing too, since it shows the code to compare."""
 from __future__ import annotations

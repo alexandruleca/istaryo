@@ -1,7 +1,7 @@
-"""A controller's requests for sessions on the person's other devices (ADR 0519).
+"""A controller's requests for sessions on the person's other devices (ADR 0535).
 
-A controller pairs with one device (ADR 0512). Through it, it reaches the
-switched-on sessions (ADR 0511) of each device that device keeps a live link
+A controller pairs with one device (ADR 0528). Through it, it reaches the
+switched-on sessions (ADR 0527) of each device that device keeps a live link
 with (ADR 0251), when that device lets it answer its agents (ADR 0252) in
 the workspace. The controller names the other device in its request's
 ``device``; its own device checks the controller as for its own sessions
@@ -13,7 +13,7 @@ request over the live link as op ``forward``::
 
 Every op a controller may send (``remote_host.OPS``) rides this one path
 but ``LOCAL_OPS``: ``watch``, ``push`` and ``typing`` concern the controller's
-own device, its frames and its notifications (ADR 0516). The other device checks each request as it checks its paired
+own device, its frames and its notifications (ADR 0532). The other device checks each request as it checks its paired
 device's own: the pair is live on both devices, its grant is on, and the
 session is in a workspace that pair shares. It adds what a controller needs:
 the session's switch is on, and the pair brings that workspace into the
@@ -215,7 +215,7 @@ def _not_starting(link: 'live_link.Link') -> LinkError:
 async def _start(link: 'live_link.Link', channel, name: str, workspaces: frozenset, op: str, asked: dict):
     """A controller's start that ``link``'s device checked (its permission,
     nonce and passkey) and forwards: this device checks its own grant "Let
-    <that device> start sessions here" (ADR 0515), read now, and starts the
+    <that device> start sessions here" (ADR 0531), read now, and starts the
     session in its own name via that device."""
     from . import remote_start
     allowed = await asyncio.to_thread(granted, link, channel, workspaces, grant='starts')

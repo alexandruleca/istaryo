@@ -8,7 +8,7 @@ Task and a running process; its permission prompts and questions go
 through the real hook (``permission_prompts.wait``), its messages through
 ``agent_messages`` and Stop through the Dispatcher. A hosted Cursor session
 (``hosted-1``) takes prompts and cancels as Istaryo's hosted layer does,
-its agent a stand-in that runs a turn until it is cancelled (ADR 0514).
+its agent a stand-in that runs a turn until it is cancelled (ADR 0530).
 Sessions of the other clients are cards of the Live report only, for the
 page's limits. Live's report is the one thing stood in for, as
 test_remote_host does.
@@ -181,7 +181,7 @@ def main() -> None:
 
     def startable() -> dict:
         """Stand-ins for what this device can start and the start itself
-        (ADR 0515), which tests/test_remote_host.py and
+        (ADR 0531), which tests/test_remote_host.py and
         tests/test_remote_forwarding.py run for real. The remote host's own
         checks stay: the start permission, the nonce and the passkey over
         the request this page signed."""
@@ -279,7 +279,7 @@ def main() -> None:
     forwarded: list[dict] = []
 
     def link_devices() -> dict:
-        """Devices linked with this one (ADR 0519): bedrock online and letting
+        """Devices linked with this one (ADR 0535): bedrock online and letting
         this device answer, den online but not letting it, the Mac offline,
         and hearth letting this device start sessions there but not answer.
         Stand-ins for what this device lists and forwards over its live links,

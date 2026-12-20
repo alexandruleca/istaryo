@@ -1,4 +1,4 @@
-"""Remote control 11 (ADR 0515): what a start from a controller or a paired
+"""Remote control 11 (ADR 0531): what a start from a controller or a paired
 device checks, and the idea folders it makes under ``remote.ideas_dir``.
 
 The start over the relay is in tests/test_remote_host.py (on the device the

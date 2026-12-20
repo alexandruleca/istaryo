@@ -274,7 +274,7 @@ legend { padding: 0; margin-bottom: 0.25rem; }
 }
 #toast[data-kind="error"] { background: var(--destructive); color: #fff; }
 
-/* A new session (ADR 0515) */
+/* A new session (ADR 0531) */
 .start-form { display: grid; gap: 0.9rem; }
 .start-form .field { display: grid; gap: 0.3rem; }
 .start-form .field > label, .start-form legend { font-weight: 600; font-size: 0.9rem; }

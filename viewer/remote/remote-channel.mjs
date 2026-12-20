@@ -1,4 +1,4 @@
-// The controller's side of remote control (ADRs 0512, 0513) in WebCrypto:
+// The controller's side of remote control (ADRs 0528, 0529) in WebCrypto:
 // what imprint/remote_crypto.py derives and tests/remote_client.py does,
 // for a browser. Every constant here is that module's.
 //
@@ -25,7 +25,7 @@ const PUBLIC_BYTES = 65;
 const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567';
 export const ES256 = -7;
-const FRAME_LIMIT = 1 << 20;   // what the relay passes in one frame (ADR 0513)
+const FRAME_LIMIT = 1 << 20;   // what the relay passes in one frame (ADR 0529)
 const WAIT_MS = 10000;          // for the device's hello and welcome, as tests/remote_client.py waits
 
 export class Ended extends Error {
@@ -236,7 +236,7 @@ export function approvalChallenge(deviceHash, prompt, decision) {
   return sha256(APPROVE_LABEL, text.encode(deviceHash), zero, text.encode(prompt), zero, text.encode(decision));
 }
 
-/** What the passkey signs to start one session (ADR 0515): the paired
+/** What the passkey signs to start one session (ADR 0531): the paired
  * device, the nonce it gave for this start, the device that runs it ('' for
  * the paired one) and every field of the request, joined by NUL. */
 export function startChallenge(deviceHash, nonce, target, request) {

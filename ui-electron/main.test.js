@@ -1578,7 +1578,7 @@ test('the orb, its Agents action and the tray count the agents waiting for you; 
   assert.equal(h.calls.tooltip, 'Istaryo');
 });
 
-test('a start request from istaryo rc start brings the dashboard forward once and starts nothing (ADR 0514)', async () => {
+test('a start request from istaryo rc start brings the dashboard forward once and starts nothing (ADR 0530)', async () => {
   let request = null;
   let cutOff = false;
   const h = harness({ alreadyUp: true, startRequest: () => (cutOff ? { request, cutOff } : { request }) }); await settle();

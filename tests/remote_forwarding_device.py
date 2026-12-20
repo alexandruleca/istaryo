@@ -1,5 +1,5 @@
 """One device of tests/test_remote_forwarding.py, in a process of its own
-(ADR 0519): its live links as the dashboard server runs them and, on the
+(ADR 0535): its live links as the dashboard server runs them and, on the
 first device, the remote host its controller joins.
 
 Arguments: the repository, ``first`` or ``second``, the relay, the other
@@ -12,7 +12,7 @@ Dispatched run with its Task and a running process, whose permission prompts
 go through the real hook (``permission_prompts.wait``), its messages through
 ``agent_messages`` and Stop through the Dispatcher. Beside it, a hosted
 Cursor session whose agent stands in for Cursor's ACP connection, as
-tests/test_remote_host.py has it, for prompts and cancels (ADR 0514), a
+tests/test_remote_host.py has it, for prompts and cancels (ADR 0530), a
 session with the switch off and one in the private workspace. Live's report is the one
 thing stood in for, as tests/test_remote_host.py does.
 """
@@ -45,7 +45,7 @@ def main() -> None:
     os.environ['HOME'] = home  # nothing here reads the person's client profiles
     for key in ('IMPRINT_DISPATCH_RUN', 'IMPRINT_HOSTED_SESSION'):
         os.environ.pop(key, None)
-    # A session a controller starts here runs the stand-in for Cursor's ACP agent (ADR 0515).
+    # A session a controller starts here runs the stand-in for Cursor's ACP agent (ADR 0531).
     launcher = Path(home) / 'cursor-agent'
     launcher.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{Path(repo) / "tests" / "fake_acp_agent.py"}" "$@"\n',
                         encoding='utf-8')
