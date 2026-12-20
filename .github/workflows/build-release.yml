@@ -703,7 +703,7 @@ jobs:
             imprint-windows-amd64.zip imprint-windows-amd64-setup.exe \
             imprint-darwin-arm64.pkg \
             imprint-chrome-extension.zip imprint-firefox-extension-unsigned.xpi \
-            istaryo-android-arm64.apk; do
+            istaryo-ranyar-arm64.apk; do
             test -s "$asset"
           done
           sha256sum *.tar.gz *.zip *.exe *.pkg *.xpi *.apk > SHA256SUMS

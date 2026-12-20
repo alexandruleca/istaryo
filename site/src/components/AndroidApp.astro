@@ -1,5 +1,5 @@
 ---
-// The Android app's download, from the release manifest (docs/android.md).
+// Istaryo Ranyar's download, from the release manifest (docs/android.md).
 import Icon from './Icon.astro';
 import releases from '../data/releases.json';
 import {androidApkName, androidDownload} from '../lib/android-app.mjs';
@@ -18,10 +18,11 @@ const apk = androidDownload(releases);
   <div class="flex gap-4 max-w-2xl">
     <span class="icon-tile"><Icon name="smartphone" size={19} /></span>
     <div>
-      <Heading class="font-semibold">Istaryo for Android</Heading>
+      <Heading class="font-semibold">Istaryo Ranyar</Heading>
       <p class="text-sm mt-1 text-[color:var(--color-text-muted)]">
-        Your Board, Notes, Artifacts and reminders on your phone, offline too. It pairs with your laptop like any other
-        device and asks it for search, Chat and meeting transcripts. For arm64 phones with Android 11 or newer.
+        The Android app: your Board, Notes, Artifacts and reminders on your phone, offline too. It pairs with your
+        laptop like any other device and asks it for search, Chat and meeting transcripts. For arm64 phones with
+        Android 11 or newer.
       </p>
     </div>
   </div>

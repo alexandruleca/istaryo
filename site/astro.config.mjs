@@ -94,7 +94,6 @@ export default defineConfig({
           items: [
             { label: 'Installation', slug: 'installation' },
             { label: 'Dashboard', slug: 'dashboard' },
-            { label: 'Istaryo for Android', slug: 'android' },
           ],
         },
         {
@@ -155,6 +154,12 @@ export default defineConfig({
             { label: 'Sync', slug: 'sync' },
             { label: 'Public link channels', slug: 'public-link-channels' },
             { label: 'Devices', slug: 'devices' },
+          ],
+        },
+        {
+          label: 'Istaryo Ranyar',
+          items: [
+            { label: 'Android app', slug: 'android' },
           ],
         },
         {

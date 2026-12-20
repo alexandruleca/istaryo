@@ -1,4 +1,4 @@
-// Istaryo for Android (Feature T-qyb18). Started as the Chaquopy spike, T-cx0ya.
+// Istaryo Ranyar, the Android app (Feature T-qyb18, named in T-236ps). Started as the Chaquopy spike, T-cx0ya.
 pluginManagement {
     repositories {
         google()

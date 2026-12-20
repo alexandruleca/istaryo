@@ -9,8 +9,8 @@
 # With KIND=test this script makes a throwaway key, which goes with the container.
 # Passwords reach keytool and apksigner as files, never on a command line.
 #
-# Writes to the folder's out/: the signed APK (istaryo-android-arm64.apk, or
-# istaryo-android-arm64-test.apk for a test build), apksigner-verify.txt,
+# Writes to the folder's out/: the signed APK (istaryo-ranyar-arm64.apk, or
+# istaryo-ranyar-arm64-test.apk for a test build), apksigner-verify.txt,
 # badging.txt and, for a test build, test-signing-cert.sha256.
 set -euo pipefail
 cd "${1:-/sign}"
@@ -21,13 +21,13 @@ mkdir -p out
 
 case "${KIND:-}" in
   release)
-    APK=istaryo-android-arm64.apk
+    APK=istaryo-ranyar-arm64.apk
     for file in keystore.p12 store-pass key-pass alias; do
       test -s "$file" || { echo "::error::the release key's $file is missing"; exit 1; }
     done
     ;;
   test)
-    APK=istaryo-android-arm64-test.apk
+    APK=istaryo-ranyar-arm64-test.apk
     (umask 077 && head -c 32 /dev/urandom | base64 > store-pass)
     cp store-pass key-pass  # one password, as PKCS12 keeps it
     printf istaryo-test > "./alias"

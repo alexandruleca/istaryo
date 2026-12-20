@@ -1,7 +1,11 @@
 """The Android app's release version, the checks on its signed APK, and how
-build-release.yml and android-apk.yml wire them (ADRs 0516, 0517)."""
+build-release.yml and android-apk.yml wire them (ADRs 0516, 0517, 0536)."""
+import hashlib
 import importlib.util
 import re
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -14,6 +18,8 @@ release = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(release)
 
 EXPECTED = 'ac7ee730f2ec5bebe7181d6095efcde40850a125e91bd713d601aa87059d1dd1'
+# The APK's name in every release (ADR 0536).
+APK = 'istaryo-ranyar-arm64.apk'
 OTHER = '19f4be235745b41c761f20c59e8f2018453d1afebd90a982830f573c974445f9'
 
 
@@ -86,7 +92,7 @@ class CheckTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.apk = Path(folder.name) / 'istaryo-android-arm64.apk'
+        self.apk = Path(folder.name) / APK
         self.apk.write_bytes(b'\0' * 1024)
 
     def problems(self, verify=None, badging=None, version='v0.81.0-dev.3', max_bytes=release.MAX_BYTES):
@@ -181,12 +187,41 @@ class WorkflowTests(unittest.TestCase):
                      if step.get('uses', '').startswith('actions/download-artifact@')]
         self.assertIn('android-apk', downloads)
         self.assertNotIn('android-apk-test', downloads)
-        check = next(step['run'] for step in publish['steps']
-                     if step.get('name') == 'Check complete asset set and checksum every deliverable')
+        check = self.publish_check()
         assets = check.split('for asset in', 1)[1].split('; do', 1)[0].replace('\\', ' ').split()
-        self.assertIn('istaryo-android-arm64.apk', assets)
+        self.assertEqual([name for name in assets if name.endswith('.apk')], [APK])
         checksummed = re.search(r'^\s*sha256sum (.*) > SHA256SUMS$', check, re.M)[1].split()
         self.assertIn('*.apk', checksummed)
+
+    def publish_check(self) -> str:
+        return next(step['run'] for step in self.build['publish']['steps']
+                    if step.get('name') == 'Check complete asset set and checksum every deliverable')
+
+    @unittest.skipIf(sys.platform == 'win32' or not shutil.which('sha256sum'), 'needs bash and sha256sum')
+    def test_publish_lists_the_apk_once_in_sha256sums(self):
+        check = self.publish_check()
+        assets = check.split('for asset in', 1)[1].split('; do', 1)[0].replace('\\', ' ').split()
+        with tempfile.TemporaryDirectory() as folder:
+            for name in assets:
+                (Path(folder) / name).write_bytes(name.encode('utf-8'))
+            subprocess.run(['bash', '-c', check], cwd=folder, check=True, capture_output=True)
+            lines = [line.split(maxsplit=1) for line in
+                     (Path(folder) / 'SHA256SUMS').read_text(encoding='utf-8').splitlines()]
+        self.assertEqual([(digest, name) for digest, name in lines if name.endswith('.apk')],
+                         [(hashlib.sha256(APK.encode('utf-8')).hexdigest(), APK)])
+        self.assertEqual(sorted(name for _, name in lines), sorted(assets))
+
+    @unittest.skipIf(sys.platform == 'win32' or not shutil.which('sha256sum'), 'needs bash and sha256sum')
+    def test_publish_fails_without_the_release_apk(self):
+        check = self.publish_check()
+        assets = check.split('for asset in', 1)[1].split('; do', 1)[0].replace('\\', ' ').split()
+        with tempfile.TemporaryDirectory() as folder:
+            for name in assets:
+                if name != APK:
+                    (Path(folder) / name).write_bytes(b'x')
+            result = subprocess.run(['bash', '-c', check], cwd=folder, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse((Path(folder) / 'SHA256SUMS').exists())
 
     def test_a_manual_test_build_runs_no_step_that_reads_a_signing_secret(self):
         triggers = _triggers(self.android)
@@ -207,8 +242,8 @@ class WorkflowTests(unittest.TestCase):
         steps = self.android['jobs']['apk']['steps']
         uploads = {step['with']['name']: step for step in steps if step.get('uses', '').startswith('actions/upload-artifact@')}
         self.assertEqual(set(uploads), {'android-apk', 'android-apk-test'})
-        self.assertEqual(uploads['android-apk']['with']['path'], 'build/android/istaryo-android-arm64.apk')
-        self.assertEqual(uploads['android-apk-test']['with']['path'], 'build/android/istaryo-android-arm64-test.apk')
+        self.assertEqual(uploads['android-apk']['with']['path'], f'build/android/{APK}')
+        self.assertEqual(uploads['android-apk-test']['with']['path'], 'build/android/istaryo-ranyar-arm64-test.apk')
 
         def uploaded(inputs, ready):
             context = {'inputs': inputs, 'steps': {'release-key': {'outputs': {'ready': ready}}}}

@@ -79,9 +79,9 @@ const faqs: { q: string; a: string; link?: Link | Link[] }[] = [
   },
   {
     q: 'Is there a phone app?',
-    a: 'Yes: Istaryo for Android, for arm64 phones with Android 11 or newer. It pairs with your laptop like any other device and keeps your Board, Notes, Artifacts, core memories, skills, personas and reminders on the phone, offline too. It keeps no memories or models of its own: search, Chat, Echo and what you share to it go to a paired laptop, which also transcribes the meetings the phone records. It runs no coding agents, but you can answer yours from it once you allow that on the laptop. Notifications are encrypted on the laptop and decrypted on the phone, and the lock screen shows only "Something needs you". Every release carries the signed APK; the app is not in Google Play, and it offers an update only when the checksum and the signing certificate match.',
+    a: 'Yes: Istaryo Ranyar, the Android app, for arm64 phones with Android 11 or newer. Its icon reads Ranyar. It pairs with your laptop like any other device and keeps your Board, Notes, Artifacts, core memories, skills, personas and reminders on the phone, offline too. It keeps no memories or models of its own: search, Chat, Echo and what you share to it go to a paired laptop, which also transcribes the meetings the phone records. It runs no coding agents, but you can answer yours from it once you allow that on the laptop. Notifications are encrypted on the laptop and decrypted on the phone, and the lock screen shows only "Something needs you". Every release carries the signed APK, istaryo-ranyar-arm64.apk; the app is not in Google Play, and it offers an update only when the checksum and the signing certificate match.',
     link: [
-      { href: apk.url, text: apk.tag ? `Download the Android app (${apk.tag})` : 'Get the Android app from the releases on GitHub' },
+      { href: apk.url, text: apk.tag ? `Download Istaryo Ranyar (${apk.tag})` : 'Get Istaryo Ranyar from the releases on GitHub' },
       { href: '/android/', text: 'Install and pair it' },
     ],
   },
@@ -111,7 +111,7 @@ const faqs: { q: string; a: string; link?: Link | Link[] }[] = [
   },
   {
     q: 'Which platforms does it run on?',
-    a: 'macOS on Apple silicon (M1 or later, macOS 14+), Windows x64, and Linux x64 and ARM64. Intel Macs are no longer supported: releases ship no Intel macOS build, and the installer and `istaryo update` stop with a message on one. The Android app runs on arm64 phones with Android 11 or newer and pairs with one of these computers.',
+    a: 'macOS on Apple silicon (M1 or later, macOS 14+), Windows x64, and Linux x64 and ARM64. Intel Macs are no longer supported: releases ship no Intel macOS build, and the installer and `istaryo update` stop with a message on one. Istaryo Ranyar, the Android app, runs on arm64 phones with Android 11 or newer and pairs with one of these computers.',
   },
   {
     q: 'Can Imprint bring back files I lost?',

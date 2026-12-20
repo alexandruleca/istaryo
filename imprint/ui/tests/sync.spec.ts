@@ -295,7 +295,7 @@ test('a two-way automatic offer renders a QR for the exact custom relay target',
   await panel.getByRole('button', { name: 'Start Serving' }).click();
   const qr = panel.locator('svg:has(title)');
   await expect(qr).toBeVisible();
-  await expect(qr.locator('title')).toHaveText('Pair with Istaryo for Android');
+  await expect(qr.locator('title')).toHaveText('Pair with Istaryo Ranyar');
   await expect(panel.getByText(target, { exact: true })).toBeVisible();
 });
 

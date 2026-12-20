@@ -115,13 +115,13 @@ test('Devices names the push service and offers updates only through the Android
     expect(dialog.message()).toBe('update');
     asked.push(dialog.defaultValue());
     const ready = asked.includes('check') ? '0.82.0' : null;
-    await dialog.accept(JSON.stringify({ version: '0.81.0', status: ready ? 'Istaryo 0.82.0 is ready to install' : 'Up to date', checked: 0, ready }));
+    await dialog.accept(JSON.stringify({ version: '0.81.0', status: ready ? 'Istaryo Ranyar 0.82.0 is ready to install' : 'Up to date', checked: 0, ready }));
   });
   await page.getByText('More', { exact: true }).click();
   await page.getByText('Devices').click();
   await expect(page.getByText('Through ntfy.example.org, end-to-end encrypted.')).toBeVisible();
   await expect(page.getByText('istaryo config set sync.push_hosts push.quentistaryo.com,ntfy.example.org')).toBeVisible();
-  await expect(page.getByText('Istaryo 0.81.0')).toBeVisible();
+  await expect(page.getByText('Istaryo Ranyar 0.81.0')).toBeVisible();
   await page.getByLabel('Update channel').selectOption('dev');
   await page.getByText('Check for updates').click();
   await page.getByText('Install 0.82.0').click();
