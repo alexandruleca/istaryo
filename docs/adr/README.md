@@ -533,6 +533,7 @@ The records in force, by area. An amended record is listed with the records that
 - [ADR 0524](0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md) **The Android app rings synced reminders with one exact alarm.** The schedule's own firing runs in Python at one exact alarm set at its next wake; each new alert is a notification with Done and Snooze, every change sets the alarm again, and done or snoozed there travels at the next exchange.
 - [ADR 0525](0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md) **A phone keeps its own cloud key in the Android Keystore for Chat while no laptop is reachable.** One connection sealed by a Keystore key outside the synced data, read only by the unlocked dashboard; a turn uses it only when no paired laptop serves Chat, redacted, without tools or memory; the key never syncs, is never logged and never reaches the laptop.
 - [ADR 0526](0526-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md) **Android asks the person to confirm each share before it goes to their memory.** Any app can start the Share target, so each URL or text needs a biometric or screen-lock confirmation; it then goes once to the home device's ingest or waits in an outbox, and a lost answer waits for the person to send it again.
+- [ADR 0537](0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md) **The phone and tablet app navigates by a sidebar from 1024 px, a rail from 768 px and a bottom bar below.** Layout B's ChatGPT sidebar on a landscape tablet, layout A's icon rail in portrait with B's sidebar from its menu, layout C's bottom bar on phones, hidden inside an open chat; Home has the ask box, Needs-you cards and a card per paired device whose New session says why it cannot start; every page within two taps, every target at least 44 px, and the field being typed in kept above the keyboard.
 
 ### Runtime, installers and release
 
@@ -1149,6 +1150,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0533](0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md) | 2026-12-19 | Accepted | The dashboard allows or denies a Codex request before Codex asks in its terminal |
 | [0534](0534-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md) | 2026-12-19 | Accepted | The controller page is served on the viewer's remote host and reaches only its relays |
 | [0535](0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md) | 2026-12-19 | Accepted | A controller's device forwards its requests to a linked device that lets it answer there |
+| [0537](0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md) | 2026-12-20 | Accepted | The phone and tablet app navigates by a sidebar from 1024 px, a rail from 768 px and a bottom bar below |
 
 ## How to write and maintain ADRs
 

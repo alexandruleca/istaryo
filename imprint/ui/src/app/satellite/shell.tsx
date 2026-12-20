@@ -1,8 +1,8 @@
-// The phone and tablet app's navigation (ADR 0536): layout B's ChatGPT
+// The phone and tablet app's navigation (ADR 0537): layout B's ChatGPT
 // sidebar from 1024 px, layout A's icon rail from 768 px with B's sidebar over
 // the page from its menu, and layout C's bottom bar below 768 px, hidden
 // inside an open chat. Markup after the T-f64vm prototypes (Artifact A-m44zz).
-import { useEffect, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   AlarmClock, ArrowLeft, Bot, Disc3, Ellipsis, House, Inbox, Library, Menu, MessageCircle, NotebookPen, PanelLeftClose,
@@ -62,9 +62,9 @@ function SyncButton({ sync }: { sync: SyncState }) {
 }
 
 function Item({ icon: Icon, children, active, count, warn, onClick }: {
-  icon: LucideIcon; children: ReactNode; active?: boolean; count?: number; warn?: boolean; onClick: () => void;
+  icon: LucideIcon; children: string; active?: boolean; count?: number; warn?: boolean; onClick: () => void;
 }) {
-  return <button type="button" onClick={onClick} aria-current={current(!!active)}
+  return <button type="button" onClick={onClick} aria-current={current(!!active)} aria-label={count ? `${children}, ${count}` : undefined}
     className="flex h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm hover:bg-black/[0.04] aria-[current=page]:bg-black/[0.06] aria-[current=page]:font-medium dark:hover:bg-white/5 dark:aria-[current=page]:bg-white/10">
     <Icon className="size-4.5 shrink-0" aria-hidden />
     <span className="min-w-0 flex-1 truncate">{children}</span>
@@ -205,7 +205,7 @@ export function MoreList({ go, counts }: { go: Go; counts: Counts }) {
     {MORE.map(name => {
       const Icon = ICONS[name];
       const n = name === "Needs you" ? counts.needs : 0;
-      return <button key={name} type="button" onClick={() => go(name)}
+      return <button key={name} type="button" onClick={() => go(name)} aria-label={n ? `${name}, ${n}` : undefined}
         className="flex h-12 items-center gap-3 rounded-xl px-3 text-left text-sm font-medium active:bg-muted">
         <Icon className="size-5 text-muted-foreground" aria-hidden /><span className="flex-1">{name}</span>
         {!!n && <Count n={n} warn />}
@@ -227,10 +227,22 @@ export function Drawer({ children, close }: { children: ReactNode; close: () => 
   </div>;
 }
 
+/** Whether the page is at least `width` CSS px wide, or null while it is
+ * exported: the HTML has every layout, each shown by its CSS breakpoint, and
+ * once running the page keeps only the one that fits, so a phone holds no
+ * hidden sidebar. */
+export function useWidth(width: number): boolean | null {
+  const query = `(min-width: ${width}px)`;
+  return useSyncExternalStore(changed => {
+    const media = window.matchMedia(query);
+    media.addEventListener("change", changed);
+    return () => media.removeEventListener("change", changed);
+  }, () => window.matchMedia(query).matches, () => null);
+}
+
 const EDITABLE = "textarea, [contenteditable=true], input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=file])";
 
-/** Whether the person is typing inside `ref`: a phone hides its bottom bar
- * then, so the keyboard leaves room for the field. */
+/** Whether a text field inside `ref` has the focus. */
 export function useTyping(ref: RefObject<HTMLElement | null>) {
   const [typing, setTyping] = useState(false);
   useEffect(() => {
@@ -246,18 +258,27 @@ export function useTyping(ref: RefObject<HTMLElement | null>) {
   return typing;
 }
 
-/** Keeps the shell inside what the person sees while the keyboard is open.
- * Android's host pads the WebView by the keyboard's inset, so the window
- * shrinks with it; where only the visual viewport shrinks, the shell takes
- * its height and offset. Either way the focused field scrolls back into view. */
-export function useKeyboardFit() {
-  const [fit, setFit] = useState<{ height: number; top: number }>();
+/** Keeps the shell inside what the person sees while the keyboard is open,
+ * and says whether it is. Android's host pads the WebView by the keyboard's
+ * inset, so the window shrinks with it; where only the visual viewport
+ * shrinks, the shell takes its height and offset. Either way the focused
+ * field scrolls back into view. The keyboard counts as open while the
+ * visible height is under 80% of the tallest seen at this width: Android's
+ * back key closes it and leaves the field focused. */
+export function useKeyboard() {
+  const [state, setState] = useState<{ open: boolean; height?: number; top?: number }>({ open: false });
   useEffect(() => {
     const view = window.visualViewport;
+    const tallest = new Map([[window.innerWidth, window.innerHeight]]);
     let frame = 0;
     function update() {
-      const covered = !!view && Math.abs(view.scale - 1) < 0.01 && window.innerHeight - view.height > 1;
-      setFit(covered && view ? { height: Math.round(view.height), top: Math.round(view.offsetTop) } : undefined);
+      const zoomed = !!view && Math.abs(view.scale - 1) >= 0.01;
+      const tall = Math.max(tallest.get(window.innerWidth) ?? 0, window.innerHeight);
+      tallest.set(window.innerWidth, tall);
+      const shown = view && !zoomed ? view.height : window.innerHeight;
+      const covered = !!view && !zoomed && window.innerHeight - view.height > 1;
+      setState(covered && view ? { open: shown < tall * 0.8, height: Math.round(view.height), top: Math.round(view.offsetTop) }
+        : { open: shown < tall * 0.8 });
       const active = document.activeElement;
       if (active instanceof HTMLElement && active.matches(EDITABLE)) {
         cancelAnimationFrame(frame);
@@ -274,5 +295,6 @@ export function useKeyboardFit() {
       window.removeEventListener("resize", update);
     };
   }, []);
-  return fit ? { height: fit.height, transform: `translateY(${fit.top}px)` } : undefined;
+  const style = state.height === undefined ? undefined : { height: state.height, transform: `translateY(${state.top}px)` };
+  return { open: state.open, style };
 }

@@ -126,6 +126,7 @@ test('shares list their state and a share can be sent from the page or again', a
 test('Title and Tidy fill the editor and Summarize keeps a summary of the saved Note', async ({ page }) => {
   const asked = await phone(page, { home: { device: 'Laptop', cloud: null }, assist: (body: Record<string, unknown>) =>
     ({ suggestion: { title: 'Tuesday train', tidy: 'Bring the tickets.', summarize: 'Tickets.' }[body.action as string], device: 'Laptop' }) });
+  await page.getByRole('button', { name: 'Back' }).click();  // a phone's bottom bar stays out of an open chat
   await page.getByRole('button', { name: 'Notes' }).click();
   await page.getByText('Trip').click();
   await page.getByRole('button', { name: 'Title', exact: true }).click();

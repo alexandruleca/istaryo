@@ -15,7 +15,7 @@ import { change, hint, LastExchange, panel, Save, useLocal } from "./local";
 import { Notifications, Updates, useOpened } from "./device";
 import { agentTitle, Home, syncedAt, useActivity, type Open, type Pair, type StartSession } from "./home";
 import {
-  APP_NAME, BottomBar, Drawer, IMMERSIVE, MoreList, Rail, Sidebar, TopBar, useKeyboardFit, useTyping, type Page, type SyncState,
+  APP_NAME, BottomBar, Drawer, IMMERSIVE, MoreList, Rail, Sidebar, TopBar, useKeyboard, useTyping, useWidth, type Page, type SyncState,
 } from "./shell";
 
 type Pairing = { stage?: string; session?: string; name?: string; fingerprint?: string; error?: string };
@@ -120,7 +120,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   };
   const main = useRef<HTMLDivElement>(null);
   const typing = useTyping(main);
-  const fit = useKeyboardFit();
+  const keyboard = useKeyboard();
+  const tablet = useWidth(768), wide = useWidth(1024);
   useEffect(() => {
     const then = focus.current;
     focus.current = undefined;
@@ -137,9 +138,9 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const sidebar = (className: string, onClose?: () => void) => <Sidebar page={page} go={go} counts={counts}
     running={running} sync={sync} newSession={() => go("Home", "devices")} onClose={onClose} className={className} />;
 
-  return <div style={fit} className="flex h-full min-w-0 bg-background wrap-anywhere">
-    {sidebar("hidden lg:flex")}
-    <Rail page={page} go={go} counts={counts} openMenu={() => setMenu(true)} className="hidden md:flex lg:hidden" />
+  return <div style={keyboard.style} className="flex h-full min-w-0 bg-background wrap-anywhere">
+    {wide !== false && sidebar("hidden lg:flex")}
+    {tablet !== false && wide !== true && <Rail page={page} go={go} counts={counts} openMenu={() => setMenu(true)} className="hidden md:flex lg:hidden" />}
     <div ref={main} className="flex min-w-0 flex-1 flex-col">
       <TopBar title={page === "Home" ? APP_NAME : page} back={immersive ? () => go(back) : undefined} sync={sync} go={go} />
       <div id="satellite-page" key={page} className="min-h-0 flex-1 overflow-y-auto">
@@ -167,10 +168,10 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
           {page === "Skills and personas" && <Skills />}
         </div>
       </div>
-      {/* Inside an open chat, and while typing, a phone gives the bar's room to the page and the keyboard. */}
-      {!immersive && !typing && <BottomBar page={page} go={go} counts={counts} className="md:hidden" />}
+      {/* Inside an open chat, and while typing with the keyboard open, a phone gives the bar's room to the page. */}
+      {tablet !== true && !immersive && !(typing && keyboard.open) && <BottomBar page={page} go={go} counts={counts} className="md:hidden" />}
     </div>
-    {menu && <Drawer close={closeMenu}>{sidebar("flex w-[300px] shadow-2xl", closeMenu)}</Drawer>}
+    {menu && wide !== true && <Drawer close={closeMenu}>{sidebar("flex w-[300px] shadow-2xl", closeMenu)}</Drawer>}
     <Toaster />
   </div>;
 }

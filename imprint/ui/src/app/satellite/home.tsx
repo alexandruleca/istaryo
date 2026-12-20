@@ -1,4 +1,4 @@
-// Home (ADR 0536): layout B's ask box and Needs-you cards, then layout C's
+// Home (ADR 0537): layout B's ask box and Needs-you cards, then layout C's
 // device cards, one per paired device, each with New session.
 import { useId } from "react";
 import { Laptop, Mic, Plus } from "lucide-react";
