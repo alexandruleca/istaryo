@@ -26,6 +26,7 @@ import contextlib
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -223,6 +224,9 @@ def main() -> None:
         return 201
 
     web_push.send = send
+    # The device names itself by its hostname, and the fixture's linked devices include a bedrock:
+    # on a runner named bedrock the page would show two, and a wait for the linked one would pass at once.
+    socket.gethostname = lambda: 'fixture-device'
     live_link.PUSH_EVERY = 0.5  # the page sees a new prompt within a moment
     remote_host.remote_url = lambda relay: f'ws://127.0.0.1:{relay_port}/_remote'
 
