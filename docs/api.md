@@ -287,18 +287,18 @@ The active workspace's [Tasks](tasks.md) ([ADRs 0208-0212](adr/0208-agents-track
 
 ### Reminders, timers and scheduled jobs
 
-Device-local entries the dashboard API's scheduler fires ([ADR 0158](adr/0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md)). Refused requests answer 400 (409 for done or snooze with nothing waiting) with `{error}` saying why.
+Entries the dashboard API's scheduler fires ([ADR 0158](adr/0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md)); they sync to paired devices, and a job or question runs only on the device that created it ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)). Refused requests answer 400 (409 for done or snooze with nothing waiting) with `{error}` saying why.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/schedule` | One page of entries: `view=upcoming` (scheduled, soonest first) or `past` (fired, done, cancelled, missed; latest first), `limit` (at most 100), `before` (the previous page's `next`). Returns `{entries, next, total}`. Each entry has `id`, `kind` (`reminder`, `timer`, `job`, `prompt`), `title`, `message`, `due_at` (epoch seconds), `timezone`, `recurrence`, `repeat` and `when` (readable), `workspace`, `payload`, `status`, `created_by` (`chat`, `voice`, `dashboard`), `last_fired_at`, `snoozed_until`, `ended_at` and `alert` (its waiting firing, or null). |
+| GET | `/api/schedule` | One page of entries: `view=upcoming` (scheduled, soonest first) or `past` (fired, done, cancelled, missed; latest first), `limit` (at most 100), `before` (the previous page's `next`). Returns `{entries, next, total}`. Each entry has `id`, `kind` (`reminder`, `timer`, `job`, `prompt`), `title`, `message`, `due_at` (epoch seconds), `timezone`, `recurrence`, `repeat` and `when` (readable), `workspace`, `payload`, `status`, `created_by` (`chat`, `voice`, `dashboard`), `last_fired_at`, `snoozed_until`, `ended_at`, `alert` (its waiting firing, or null), `owned` (whether this device runs it) and `owner_name` (the paired device that created a job or question this device does not run: its pairing's hostname, else its device id; empty for this device's own). |
 | POST | `/api/schedule` | Create: `{kind, title?, message?, at? \| in?, recurrence?, payload?, timezone?}`. `at` is a local ISO-8601 date-time or a time of day, `in` a duration (`10m`, `1h30m`); a time already past is refused. `recurrence`: `none`, `daily`, `weekdays`, `weekly:mon,thu` or `every 30m` (at least 5 minutes). A job's `payload` is `{command, ...}` with `command` one of `ingest`, `refresh` (both with an absolute `dir` inside the workspace's approved roots, optional `force`), `learn` (`desktop`), `organize` (`no_model`), `refresh-urls`, `retag` (`pending`, `project`); a question's is `{question}`. Returns the entry with `note` when its time was adjusted (a time the clocks skip). |
 | GET | `/api/schedule/{id}` | One entry. |
 | PATCH | `/api/schedule/{id}` | Change an upcoming entry's `title`, `message`, `at`/`in`, `recurrence`, `payload` or `timezone`. |
 | POST | `/api/schedule/{id}/snooze` | `{minutes}` (1–1440): its waiting reminder or timer alert rings again then. |
 | POST | `/api/schedule/{id}/done` | Put its waiting alert away; a one-time entry becomes `done`. |
 | POST | `/api/schedule/{id}/cancel` | It no longer fires, and its waiting alert is put away. |
-| GET | `/api/schedule/alerts` | Firings waiting for the user, latest first: `{alerts: [{id, entry_id, kind, title, message, occurrence_at, fired_at, alerted_at, late, missed, ring, repeats, when, outcome}]}`. `ring` grows each time a snoozed alert rings again; `outcome` holds a job's `job_id`, a question's `chat`, or `error`. |
+| GET | `/api/schedule/alerts` | Firings waiting for the user, latest first: `{alerts: [{id, entry_id, kind, title, message, occurrence_at, fired_at, alerted_at, late, missed, ring, repeats, when, outcome, owned, owner_name}]}`. `ring` grows each time a snoozed alert rings again; `outcome` holds a job's `job_id`, a question's `chat`, or `error`. `owned` and `owner_name` are as on an entry. |
 | GET | `/api/schedule/options` | The kinds, the job allow-list with each job's fields, this device's time zone and the snooze choices. |
 
 ### Knowledge graph

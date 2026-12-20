@@ -18,13 +18,13 @@ import { openChat } from "@/components/reminder-alerts";
 import { groupByTime } from "@/lib/time-groups";
 import { useCached } from "@/lib/use-cached";
 import {
-  alertDescription, cancelEntry, countdown, createEntry, doneEntry, getSchedule, JOB_COMMANDS, onScheduleChange,
+  alertDescription, cancelEntry, countdown, createEntry, doneEntry, getSchedule, JOB_COMMANDS, onScheduleChange, ownerLabel,
   snoozeEntry, SNOOZE_MINUTES, updateEntry, useAlerts, viewerZone,
   type Alert, type NewEntry, type ScheduleEntry, type ScheduleKind, type SchedulePage,
 } from "@/lib/schedule";
 
-const DESCRIPTION = "Reminders, timers, scheduled jobs and questions for Istaryo. Set them here, or ask in Chat or Echo: “remind me at 10 to call Dan”, “every weekday at 9 re-index my code folder”. They stay on this device.";
-const SIMPLE_DESCRIPTION = "Reminders, timers and questions for Istaryo to answer later. Set them here, or ask in Chat or Echo: “remind me at 10 to call Dan”, “tomorrow at 8 summarize what I worked on”. They stay on this device.";
+const DESCRIPTION = "Reminders, timers, scheduled jobs and questions for Istaryo. Set them here, or ask in Chat or Echo: “remind me at 10 to call Dan”, “every weekday at 9 re-index my code folder”. They sync to your paired devices; a job runs only on the device that made it.";
+const SIMPLE_DESCRIPTION = "Reminders, timers and questions for Istaryo to answer later. Set them here, or ask in Chat or Echo: “remind me at 10 to call Dan”, “tomorrow at 8 summarize what I worked on”. They sync to your paired devices.";
 const KIND_LABEL: Record<ScheduleKind, string> = { reminder: "Reminder", timer: "Timer", job: "Job", prompt: "Question" };
 const KIND_ICON: Record<ScheduleKind, typeof Bell> = { reminder: Bell, timer: Clock, job: Terminal, prompt: MessageSquare };
 const STATUS_LABEL: Record<ScheduleEntry["status"], string> = { scheduled: "Scheduled", fired: "Rang", done: "Done", cancelled: "Cancelled", missed: "Missed" };
@@ -244,7 +244,7 @@ function AlertRow({ alert }: { alert: Alert }) {
       <span className="font-medium">{alert.title}</span>
       <span className="text-xs text-muted-foreground">{alertDescription(alert) || `Due ${alert.when}`}</span>
       <div className="ml-auto flex flex-wrap items-center gap-1">
-        {alert.outcome.chat && <Button size="sm" variant="ghost" onClick={() => { void doneEntry(alert.entry_id).catch(() => {}); openChat(alert.outcome.chat!, router.push); }}>Open chat</Button>}
+        {alert.outcome.chat && alert.owned !== false && <Button size="sm" variant="ghost" onClick={() => { void doneEntry(alert.entry_id).catch(() => {}); openChat(alert.outcome.chat!, router.push); }}>Open chat</Button>}
         {snoozable && SNOOZE_MINUTES.map((minutes) => (
           <Button key={minutes} size="sm" variant="outline" aria-label={`Snooze ${alert.title} ${minutes} minutes`}
             onClick={() => void attempt(() => snoozeEntry(alert.entry_id, minutes), "Could not snooze")}>{minutes} min</Button>
@@ -271,6 +271,7 @@ function EntryRow({ entry, now, highlighted, onEdit }: { entry: ScheduleEntry; n
           ? <>{localTime(entry.due_at)}{entry.repeat && ` · ${entry.repeat}`}</>
           : <>{entry.last_fired_at ? `Rang ${localTime(entry.last_fired_at)}` : `Was due ${localTime(entry.due_at)}`}</>}
         {` · from ${entry.created_by}`}
+        {ownerLabel(entry) ? ` · ${entry.kind === "prompt" ? "answered" : "runs"} on ${ownerLabel(entry)}` : ""}
         {detail && entry.kind !== "reminder" ? ` · ${detail}` : ""}
       </span>
       {entry.status === "scheduled" && entry.kind === "timer" && (

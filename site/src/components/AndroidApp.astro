@@ -1,0 +1,33 @@
+---
+// The Android app's download, from the release manifest (docs/android.md).
+import Icon from './Icon.astro';
+import releases from '../data/releases.json';
+import {androidApkName, androidDownload} from '../lib/android-app.mjs';
+
+interface Props {
+  className?: string;
+  level?: 2 | 3;
+}
+
+const {className = '', level = 3} = Astro.props;
+const Heading = level === 2 ? 'h2' : 'h3';
+const apk = androidDownload(releases);
+---
+
+<div id="android" class={`card p-6 flex flex-wrap gap-5 items-center justify-between ${className}`}>
+  <div class="flex gap-4 max-w-2xl">
+    <span class="icon-tile"><Icon name="smartphone" size={19} /></span>
+    <div>
+      <Heading class="font-semibold">Istaryo for Android</Heading>
+      <p class="text-sm mt-1 text-[color:var(--color-text-muted)]">
+        Your Board, Notes, Artifacts and reminders on your phone, offline too. It pairs with your laptop like any other
+        device and asks it for search, Chat and meeting transcripts. For arm64 phones with Android 11 or newer.
+      </p>
+    </div>
+  </div>
+  <div class="flex flex-wrap gap-3 items-center">
+    <a href={apk.url} class="btn btn-primary"><Icon name="download" size={17} /> {apk.tag ? 'Download the APK' : 'Get the APK on GitHub'}</a>
+    <a href="/android/" class="btn btn-ghost">How it works <Icon name="arrowRight" size={16} /></a>
+    {apk.tag && <span class="w-full text-xs font-mono text-[color:var(--color-text-dim)]">{androidApkName} · {apk.tag}</span>}
+  </div>
+</div>

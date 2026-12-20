@@ -9,6 +9,7 @@ description: Reminders, timers, scheduled queue jobs and scheduled questions liv
 - Amended by:
   - [ADR 0161](0161-chat-keeps-its-instructions-a-reusable-prompt-prefix.md) — the current time follows the user's question in a chat request instead of sitting in the instructions
   - [ADR 0443](0443-echo-may-take-a-new-note-by-voice-and-nothing-more.md) — voice may also write a new Note, not only this device's schedule
+  - [ADR 0515](0515-reminders-sync-between-paired-devices.md) — reminders, timers, jobs and questions sync between paired devices, and a job or question fires only on the device that made it
 - Related: [ADR 0064](0064-single-slot-command-queue-and-shared-lock.md), [ADR 0068](0068-merge-identical-waiting-jobs.md), [ADR 0145](0145-a-request-runs-until-it-is-answered-or-explicitly-stopped.md), [ADR 0015](0015-workspace-roots-and-source-purge.md), [ADR 0152](0152-dashboard-summaries-are-served-stale-while-they-refresh.md), [dashboard](../dashboard.md), [API](../api.md), [queue](../queue.md)
 
 ## Context

@@ -1,0 +1,173 @@
+---
+title: Istaryo for Android
+description: Install the Android app, pair it with a laptop, and what the phone keeps, asks a laptop for, notifies you about and updates.
+---
+
+**Istaryo for Android** puts the Board, Notes, Artifacts, core memories, skills and personas, reminders and meeting recordings on your phone, for use offline too.
+It is a **satellite**: a paired device that keeps only these small datasets and asks a paired laptop for everything that needs memories or models ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
+It pairs as any device does, with a share code, the device approval and the relay, and it runs Istaryo's own Python sync code, so the phone and the laptop speak the same protocol.
+
+[Building and checking the app](../android/README.md) is described beside its source, and the [Android spike](evidence/2026-12-19-android-spike.md) records its measurements.
+
+## Install
+
+You need an **arm64** (arm64-v8a) Android device with **Android 11 or newer** and a screen lock.
+Android 11 is the first version that lets the app's lock accept a strong biometric and the screen lock together ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
+Releases carry no build for other processors.
+
+1. On the phone, download [`istaryo-android-arm64.apk`](https://github.com/alexandruleca/istaryo/releases/latest/download/istaryo-android-arm64.apk) from the latest release.
+   Dev builds carry it too, on the [releases page](https://github.com/alexandruleca/istaryo/releases).
+2. Open the file and install it.
+   Android asks once for permission to install apps from the app you opened it with.
+
+Every GitHub release, stable or dev, carries the APK with the desktop's version, and its `SHA256SUMS` lists the APK's checksum ([ADR 0516](adr/0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)).
+Only a publishing run signs it, with the release key, whose certificate's SHA-256 is in [`android/release-signing-cert.sha256`](../android/release-signing-cert.sha256) ([ADR 0517](adr/0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md)).
+The app is not in the Google Play Store.
+The releases are public, so tools such as Obtainium can follow them too.
+
+The app updates only to an APK signed with the same certificate as the installed copy, so a build of your own never updates to a release: use a fresh install of the release.
+
+## Unlock
+
+Istaryo opens only after a strong biometric or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
+When the app leaves the screen it closes the dashboard, and the next opening asks again.
+Its window is secure, so screenshots show it blank.
+
+The dashboard runs on the phone itself, on a loopback address only that unlocked session can use.
+Pair secrets are sealed with a key in the Android Keystore that opens once the phone has been unlocked after starting, so sync can run in the background from then on.
+Android backups and transfers to a new phone leave out the app's data.
+
+## Pair with a laptop
+
+The laptop needs a release that serves satellites.
+With an older one, the phone stops before anything is sent and says which device needs an update.
+
+1. On the laptop, open **Devices and sync** and choose the workspace to serve.
+   Choose **Two-way**, tick **Enable automatic sync with this device** and start serving.
+   The dashboard shows the share code and the same code as a QR, including the address of a custom relay.
+   Keep the code private.
+2. Unlock Istaryo on the phone.
+   With no laptop paired, it opens on **Devices**.
+   Tap **Scan QR code** and allow the camera, or choose **Enter a code instead**.
+   The scanner returns to the lock screen, so unlock again.
+3. Check each device before approving the other one.
+   The phone shows the laptop's name and fingerprint and asks before it shares its own data, and the laptop asks you to accept the phone.
+4. Keep both apps open through the first exchange.
+   **Devices** shows when each laptop last synced, and the refresh button asks for another exchange.
+
+The phone keeps **one** local workspace and shares it with every laptop you pair, including what you made on the phone before pairing.
+Pair only workspaces you mean to combine.
+The pairing sends no whole workspace: the paired exchange brings the small datasets, and a laptop sends the phone no memories, facts or source snapshots ([sync](sync.md#automatic-sync-between-paired-devices)).
+
+A Task, comment or Note you save without a connection stays on the phone and syncs when both devices reconnect.
+While the app is open, it exchanges with your laptops; while it is closed, Android runs a periodic sync no more often than every 15 minutes, when a network is there.
+
+## What the phone does
+
+- **Board**, **Notes**, **Artifacts**, **core memories**, **skills and personas** and **reminders** are kept on the phone and sync with your laptops.
+  You can create Tasks, comment, move and approve them on the Board.
+  Artifact previews show static files and take comments on the Version you read; scripts in an HTML preview do not run.
+  Skills and personas are kept as registry entries and never installed into a client's folders on the phone.
+- **Live** and **Needs you** show the agents on your laptops and what waits for you.
+  To answer an agent, send it a message or stop a Dispatched run from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
+  Each such action needs a fresh biometric or screen-lock confirmation and a live connection.
+- **Ask** brings search, Chat and Echo from a laptop, and **Shared** lists what you shared to Istaryo ([below](#ask-a-laptop-search-chat-and-echo)).
+- **More** holds Recordings, Reminders, Artifacts, core memories, skills and personas, and Devices.
+
+### What it does not do
+
+- It keeps no memories, facts or source snapshots, no vectors and no Qdrant, and runs no embedding or local model.
+  Search, Chat, transcription and saving to memory happen on a paired laptop.
+- It runs no coding agents and no Dispatcher, so a Task is never meant for it, and Dispatchers neither wait for it nor send it claims.
+- It schedules no jobs, since it runs no queue; a job set on a laptop runs only there.
+- It has no wake word: the microphone opens only when you tap.
+- It cannot record calls held in other apps, such as the phone app, Meet, Zoom or Teams, because Android does not let apps record their audio: record those calls on the laptop.
+
+## Ask a laptop: search, Chat and Echo
+
+Each request goes to one **home device**: the laptop named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+A request is never sent to two laptops, and the laptop answers only from the workspace paired with the phone.
+
+- **Search** shows the laptop's ranked results, and **Recall facts** its facts.
+  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts.
+- **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory.
+  The phone keeps the conversation while the page is open, and **Stop** stops the reply on the laptop.
+- **Talk** is Echo's push-to-talk: tap it, ask and pause.
+  Android's speech recognizer turns the question into text, preferring recognition on the phone, Chat answers, and Android's text-to-speech reads the answer.
+  Without a speech pack on the phone for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
+  Talk needs a speech recognition service on the phone, such as the one in Google's app.
+- In a Note, **Title**, **Tidy** and **Summarize** ask the laptop's Notes model for a suggestion.
+
+### Chat without a laptop
+
+Under **Chat without a laptop**, you can add one model connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network) ([ADR 0525](adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
+When no laptop is reachable as a turn starts, Chat sends that turn to your provider instead, redacted and without your memory, Notes or other data, and labels the answer so.
+A laptop that is reachable but fails gives its error instead.
+The key is sealed by the Android Keystore in the app's private storage: it never syncs, is never sent to a laptop or logged, and the page never shows it.
+Only the unlocked dashboard can use it; background sync and Share cannot.
+Enter it again on a new phone, or when the app no longer shows it after a screen-lock change.
+
+## Share to Istaryo
+
+Share a link or some text from another app, choose **Save to Istaryo** and confirm with a biometric or the screen lock ([ADR 0526](adr/0526-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md)).
+Any app can start a share, so each one needs that confirmation, and the prompt shows the start of what you share.
+A single link goes to the home device, which fetches it from public addresses only, redacts it and stores it in memory; other text is stored as text.
+The share waits up to 20 seconds for a laptop and says where it went; without one, it waits on the phone and goes at a later sync.
+**Ask → Shared** lists your shares, takes a link or text typed there, and offers **Send again** when a laptop refused one or did not confirm it, in which case it may be stored already.
+
+## Record a meeting
+
+The phone records a meeting in the room, and a paired laptop transcribes it and tells the voices apart ([ADR 0514](adr/0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
+The laptop needs `sync.recordings` on (**Share recordings between my devices** in Settings, or `istaryo config set sync.recordings true`); the phone turns it on for itself.
+
+1. In **More → Recordings**, give the meeting a title and confirm that everyone in the room knows it is being recorded.
+2. Tap **Record** and allow the microphone the first time.
+   A notification shows that the microphone is in use, with a **Stop** button, and the recording goes on with the screen off, the phone locked or the app closed ([ADR 0523](adr/0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md)).
+3. Stop it on the page or in the notification.
+   The phone sends the audio to the laptop that transcribes it as soon as a network is there, and resumes after a dropped connection.
+4. The transcript, by speaker, appears on the phone after the next exchange.
+
+The recording's page names the laptop that transcribes it, warns when that laptop does not take recordings, and lets you choose another while it waits.
+The audio is mono WebM/Opus, about 14 MB an hour, and stays on the phone.
+The phone holds no memories of the transcript, and a laptop's own meetings are not sent to it ([ADR 0522](adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).
+
+## Reminders
+
+Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md), [ADR 0524](adr/0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
+Each alert is a notification with **Done** and **Snooze** (ten minutes), whose text shows only while the phone is unlocked.
+Done or snoozed on the phone reaches your other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
+**More → Reminders** lists the alerts waiting and the reminders to come.
+The app uses exact alarms, which an APK installed directly may use, and sets them again after the phone restarts.
+
+## Push notifications
+
+A laptop tells the phone when an agent has waited 15 seconds for your answer, when a Task enters Review or a Question is asked for you, and when a comment is addressed to you.
+The laptop where it happens sends it, so several laptops do not notify for the same event.
+
+The message is encrypted on the laptop for keys only the phone holds, and the phone decrypts it itself ([ADR 0513](adr/0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md), [ADR 0519](adr/0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
+It holds only its kind, a redacted title and the item to open; an agent's names only the client and the kind of answer, never what it asks.
+
+- **With Google Play services**, the app registers through FCM and the push gateway on the relay, `push.quentistaryo.com` by default.
+  The gateway keeps no list of phones and forwards only ciphertext it cannot read, logging neither tokens nor messages.
+- **Without them**, install a [UnifiedPush](https://unifiedpush.org/) distributor such as ntfy before you open Istaryo, and the laptops send the same encrypted message to it.
+- **With neither**, the phone checks with your laptops every 15 minutes or more.
+
+After the first unlock, the app asks for permission to show notifications.
+On the lock screen a notification reads only "Something needs you"; tapping it opens Needs you or the Board at that item once the app is unlocked.
+**Devices → Notifications** names the push host.
+For a host other than `push.quentistaryo.com`, it shows the `istaryo config set sync.push_hosts …` command to run on each laptop ([sync](sync.md#encrypted-board-notifications)).
+
+## Updates
+
+**Devices → Updates** shows the installed version and the update channel, **Stable releases** or **Dev builds as well** (`update.channel`), and has a **Check for updates** button.
+The app also checks the channel's GitHub releases every six hours, when a network is there and the battery is not low ([ADR 0521](adr/0521-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
+
+It downloads `istaryo-android-arm64.apk` and offers it only when:
+
+- the release's `SHA256SUMS` lists one checksum for it, and the file matches;
+- its version code is its release's, and higher than the installed one;
+- it is signed with the installed app's certificate.
+
+Otherwise it deletes the file, and **Devices** shows "Refused *version*: *reason*".
+Installing asks you in the app and then in Android's installer; the first time, Android also asks you to allow installs from Istaryo.
+On a phone with the Play Store, Play Protect may show "App scan recommended" for an APK it has not seen; you choose there whether Google scans it first or it installs without scanning.

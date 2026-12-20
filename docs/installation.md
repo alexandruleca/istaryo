@@ -53,6 +53,8 @@ irm https://raw.githubusercontent.com/alexandruleca/istaryo/main/install.ps1 | i
 
 This downloads the pre-built Istaryo binary + bundled `uv`, picks the install profile (`install.sh` asks on a terminal, defaulting to GPU, and installs `cpu` under `curl | bash`; `install.ps1` uses `auto`), provisions a Python venv via `uv`, installs the selected dependencies, registers the MCP server, configures Claude Code hooks, and sets up shell aliases. One command, everything ready.
 
+**Android:** [Istaryo for Android](android.md#install) is an APK, `istaryo-android-arm64.apk`, in every release; install it on an arm64 phone with Android 11 or newer and pair it with a laptop.
+
 ### The istaryo command
 
 The command is `istaryo`.

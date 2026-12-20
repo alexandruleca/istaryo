@@ -94,6 +94,7 @@ export default defineConfig({
           items: [
             { label: 'Installation', slug: 'installation' },
             { label: 'Dashboard', slug: 'dashboard' },
+            { label: 'Istaryo for Android', slug: 'android' },
           ],
         },
         {

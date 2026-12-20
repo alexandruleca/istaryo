@@ -394,6 +394,7 @@ Leaving the page does not cancel the job.
 
 - **Live sync** serves a workspace (two-way, send only or receive only, optionally through a relay) and shows a code to enter on the other device, or receives with such a code.
   The serving device accepts or rejects each request; a push asks before it sends ([sync](sync.md)).
+  Serving two-way with automatic sync also shows the code as a QR for [Istaryo for Android](android.md#pair-with-a-laptop) to scan, with a link to where to get the app.
 - **Paired devices** lists devices paired for automatic sync, with their state and when each was last seen, and counts pairings, devices and those that need attention (removal pending, not seen for a week, or a failed connection).
   More than eight pairings are searched (device, workspace, relay), filtered by state and paged.
   Automatic sync can be paused and resumed; a device can be forgotten on both devices or removed from this one, each confirmed first ([ADR 0020](adr/0020-explicit-pairing-and-automatic-workspace-sync.md), [ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)).
@@ -463,7 +464,7 @@ The `personal` tools are available to Chat and Echo and, with `take_note` for a 
 `take_note` saves one Note per reply ([ADR 0480](adr/0480-a-reply-saves-one-note.md)).
 The current local time follows the question in each chat request, keeping the instructions as a reusable prefix that the local model can restore from its in-memory checkpoint.
 
-Reminders, timers, scheduled jobs and questions for Istaryo ([ADR 0158](adr/0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md)).
+Reminders, timers, scheduled jobs and questions for Istaryo ([ADR 0158](adr/0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md), [ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)).
 They can also be set in Chat or by voice with Echo: "remind me at 10 to call Dan", "set a timer for 10 minutes", "every weekday at 9 re-index my code folder", "tomorrow at 8 summarize what I worked on yesterday".
 
 - **New** sets a reminder (a message), a timer (a duration), a scheduled job (re-index or index a folder, learn conversations, organize, refresh URLs, retag) or a question for Istaryo, at a date and time or in a duration, once or repeating every day, every weekday, weekly on chosen days, or every so many minutes or hours.
@@ -474,8 +475,12 @@ They can also be set in Chat or by voice with Echo: "remind me at 10 to call Dan
   **Past** lists what rang, was done, cancelled or missed, by period.
 - Whichever page is open, a reminder or timer that rings shows a toast with the snooze choices and **Done** until you choose; a job reports it was queued and a question links to the new chat with its answer.
   In the desktop app, a reminder also shows a system notification while the dashboard is hidden or in the background; clicking it opens the reminder here.
-- Entries stay on this device (`data/schedule.sqlite3`) and do not sync.
-  They ring only while Istaryo's service runs; one missed while it was stopped rings once, marked late, on the next start, and a job or question missed by more than 12 hours is not run late.
+- Entries live in `data/schedule.sqlite3` and sync to paired devices as the extra dataset `reminders` ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)).
+  A reminder or timer that comes due alerts on every device that holds it.
+  Marking it done on one device clears it on the others at their next exchange; a later snooze from a device that had not heard yet does not reopen it.
+  A job or question runs only on the device that created it; the other devices name that device.
+  A satellite cannot schedule a job, because it runs no queue.
+  They ring only while Istaryo's service runs; one missed while it was stopped rings once, marked late, on the next start unless another device already marked it done, and a job or question missed by more than 12 hours is not run late.
 
 ### Artifacts
 

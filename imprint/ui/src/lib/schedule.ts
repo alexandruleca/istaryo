@@ -2,8 +2,8 @@ import { useSyncExternalStore } from "react";
 import { API_BASE } from "./api-base";
 import { ApiError } from "./api";
 
-// Reminders, timers and scheduled jobs (ADR 0158). The entries live on this
-// device; the API's scheduler fires them and each firing is an alert the
+// Reminders, timers and scheduled jobs (ADR 0158). The entries sync to paired
+// devices (ADR 0515); each device's API scheduler fires them and each firing is an alert the
 // dashboard shows until the user marks it done or snoozes it.
 
 export type ScheduleKind = "reminder" | "timer" | "job" | "prompt";
@@ -28,6 +28,9 @@ export type Alert = {
   repeats: boolean;
   when: string;
   outcome: { job_id?: string; merged?: boolean; chat?: string; error?: string; skipped?: string };
+  owned?: boolean;
+  owner_name?: string;
+  created_on?: string;
 };
 
 export type ScheduleEntry = {
@@ -53,6 +56,9 @@ export type ScheduleEntry = {
   ended_at: number | null;
   alert: (Omit<Alert, "kind" | "title" | "message" | "repeats" | "when"> & { state: "pending" | "snoozed"; snoozed_until: number | null }) | null;
   note?: string;
+  owned?: boolean;
+  owner_name?: string;
+  created_on?: string;
 };
 
 export type SchedulePage = { entries: ScheduleEntry[]; next: string | null; total: number };
@@ -171,14 +177,23 @@ export function useAlerts(): Alert[] | null {
   return useSyncExternalStore(subscribe, () => snapshot, () => null)?.alerts ?? null;
 }
 
+/** Where a job or question that another device runs belongs. */
+export function ownerLabel(entry: { kind: ScheduleKind; owned?: boolean; owner_name?: string }): string {
+  if ((entry.kind !== "job" && entry.kind !== "prompt") || entry.owned !== false) return "";
+  return entry.owner_name || "another device";
+}
+
 /** The text an alert shows under its title. */
-export function alertDescription(alert: Pick<Alert, "kind" | "message" | "late" | "missed" | "when" | "outcome">): string {
+export function alertDescription(alert: Pick<Alert, "kind" | "message" | "late" | "missed" | "when" | "outcome" | "owned" | "owner_name">): string {
   const parts: string[] = [];
+  const owner = ownerLabel(alert);
   if (alert.message && alert.kind === "reminder") parts.push(alert.message);
   if (alert.outcome.error) parts.push(`Failed: ${alert.outcome.error}`);
   else if (alert.missed) parts.push(`Missed (was due ${alert.when}) while Istaryo was not running; not run late.`);
-  else if (alert.kind === "job") parts.push(alert.outcome.merged ? "Joined the same job already waiting." : "Queued.");
-  else if (alert.kind === "prompt") parts.push("The answer is in a new chat.");
+  if (owner && alert.kind === "job") parts.push(`Runs on ${owner}.`);
+  else if (owner && alert.kind === "prompt") parts.push(`Answered in chat on ${owner}.`);
+  else if (!alert.outcome.error && !alert.missed && alert.kind === "job") parts.push(alert.outcome.merged ? "Joined the same job already waiting." : "Queued.");
+  else if (!alert.outcome.error && !alert.missed && alert.kind === "prompt") parts.push("The answer is in a new chat.");
   if (alert.late && !alert.missed) parts.push(`Late: was due ${alert.when}.`);
   return parts.join(" ");
 }
