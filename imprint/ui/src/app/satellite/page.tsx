@@ -125,7 +125,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const immersive = IMMERSIVE.includes(page) || !!target || (page === "Ask" && asking.open);
   // Ask and an open session show a conversation with its message box.
   const talking = page === "Ask" || (page === "Agents" && !!open);
-  const go =(name: Page, then?: Focus) => {
+  const go = (name: Page, then?: Focus) => {
     if (IMMERSIVE.includes(name) && !immersive) setBack(page);
     if (name === "Ask") { setAsking({ chat: null, open: false }); chats.reload(); }
     setOpened(undefined);
