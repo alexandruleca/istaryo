@@ -187,9 +187,14 @@ def change(action, body, pairing):
 def ask(op, body, server):
     """What needs the home device, the phone's cloud key or its share outbox (ADRs 0512, 0525)."""
     if op == 'home':
-        return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud)}
+        return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud),
+                'keeps': bool(satellite_home.home('chats'))}
     if op == 'search':
         return satellite_home.search(body.get('query'), body.get('mode', 'search'))
+    if op == 'chats':
+        return satellite_home.chats()
+    if op == 'chat-open':
+        return satellite_home.chat_open(body.get('where'), body.get('id'), body.get('device'))
     if op == 'assist':
         return satellite_home.assist(body.get('action'), body.get('text'), body.get('id'))
     if op in ('cloud-save', 'cloud-clear'):
@@ -303,7 +308,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict) or not server.token:
                 return self.reply(400)
             if route[3]:
-                events = satellite_home.chat(body.get('message'), body.get('history', []), server.cloud)
+                events = satellite_home.chat(body.get('message'), server.cloud, body.get('chat'))
             elif route[1] == 'ask':
                 value = ask(route[2], body, server)
             elif route[1] == 'read':
