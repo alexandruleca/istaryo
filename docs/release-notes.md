@@ -3,6 +3,17 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.0.1
+
+### Istaryo Ranyar opens again
+
+Ranyar 1.0.0 closed as soon as it opened, on every device: the release build removed two pieces WorkManager creates when the app starts.
+Install `istaryo-ranyar-arm64.apk` from this release over it ([how](android.md#install)): 1.0.0 cannot update itself, because it closes before it looks, and installing over it keeps what the app holds.
+
+### Fixes
+
+- **Pairing a remote controller** no longer drops the browser now and then just after it scans the QR code, when the device looked at the pairing while recording that the browser had arrived.
+
 ## v1.0.0
 
 ### Istaryo Ranyar, on your phone and tablet

@@ -5,3 +5,11 @@
 -keep class com.istaryo.satellite.DashboardAssets { public *; }
 -keep class com.istaryo.satellite.AlarmHost { public *; }
 -keep class com.istaryo.satellite.CloudKeys { public *; }
+
+# WorkManager creates its Room database (WorkDatabase_Impl) and its input mergers
+# by reflection, through their no-argument constructors. The libraries' own rules
+# keep those classes but not the constructors, which R8's full mode removes: the
+# release app crashed as it started and its work could not run (v1.0.0).
+# gradle.properties turns full mode off; these keep the constructors either way.
+-keep class * extends androidx.room.RoomDatabase { <init>(); }
+-keep class * extends androidx.work.InputMerger { public <init>(); }

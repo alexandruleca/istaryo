@@ -626,6 +626,27 @@ class RemoteHostTests(DataCase):
                 await Controller().pair(pairing['url'])
         self.run_host(scenario)
 
+    def test_a_look_at_the_store_while_the_pairing_is_taken_keeps_the_join(self):
+        """The host looks at the store every tick while a join takes its
+        pairing in a thread: a look that sees it arrived before the join
+        heard so must not end that join (CI on 2026-12-20)."""
+        arrive = remote_controllers.arrive
+
+        def slow(*args, **kwargs):
+            taken = arrive(*args, **kwargs)
+            time.sleep(1.0)  # several ticks of 0.2 s see the pairing arrived meanwhile
+            return taken
+
+        async def scenario():
+            pairing = await asyncio.to_thread(remote_controllers.start_pairing, 'dashboard', relay=self.relay)
+            browser, _ = await self.scan(pairing['url'])
+            self.refused(await browser.request('live'), 'Confirm the code on the device first')
+            self.assertEqual(remote_controllers.pairing_state(pairing['id'])['state'], 'arrived')
+            await asyncio.to_thread(remote_controllers.confirm, pairing['id'], browser.code, 'Alex phone')
+            await browser.push('paired')
+        with patch.object(remote_controllers, 'arrive', side_effect=slow):
+            self.run_host(scenario)
+
     def test_only_the_join_whose_code_was_confirmed_registers_the_passkey(self):
         """The person compared the code on the join that paired: that join alone
         enrols the passkey. Whoever holds the controller key and opens a later
