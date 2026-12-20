@@ -563,7 +563,8 @@ function sessionView() {
         {variant: 'outline danger', testid: 'stop', reasons}),
       stopCan.ok && stopCan.note ? h('span', {class: 'muted small'}, stopCan.note) : null);
 
-  // The permission card or question, at the end of the conversation as in the dashboard's.
+  // The permission card or question, pinned between the conversation and the composer as in the
+  // dashboard's, so it stays in view while the person scrolls.
   const asking = (title, kind, ...body) => h('section', {class: 'asks', 'aria-label': 'It asks you'},
     h('div', {class: 'asks-head'}, h('span', {class: 'asks-icon'}, icon(kind === 'question' ? 'question' : 'shield')),
       h('p', {class: 'asks-title'}, title)),
@@ -583,12 +584,13 @@ function sessionView() {
     open.earlier?.more ? h('button', {type: 'button', class: 'btn ghost small center', onclick: () => loadEarlier(entry)},
       'Load earlier') : null,
     rows(open.entries, open.messages, open.answers).map(row => row.type === 'message'
-      ? messageRow(row.message) : entryRow(row.entry, row.result, agent ? clientName(agent.client) : 'It')),
-    prompts);
+      ? messageRow(row.message) : entryRow(row.entry, row.result, agent ? clientName(agent.client) : 'It')));
 
   const messageCan = blocked || can?.message || {ok: false, reason: ''};
   const messageId = 'message';
-  // The dashboard's pill composer: Enter sends, Shift+Enter adds a line.
+  // The dashboard's pill composer: Enter sends, Shift+Enter adds a line. A touch keyboard has no
+  // Shift+Enter, so there Enter adds a line and only Send sends; the Enter that confirms an input
+  // method's word (WebKit: isComposing false, keyCode 229) never sends.
   const composer = h('form', {class: 'composer', 'aria-label': `Message ${name}`, onsubmit: event => {
     event.preventDefault();
     sendMessage(entry, agent);
@@ -598,7 +600,8 @@ function sessionView() {
     h('textarea', {id: messageId, rows: 1, maxlength: 8000, placeholder: `Message ${name}`, disabled: !messageCan.ok,
       'aria-describedby': 'message-note', value: draft, oninput: event => { draft = event.target.value; },
       onkeydown: event => {
-        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229
+          && !matchMedia('(pointer: coarse)').matches) {
           event.preventDefault();
           sendMessage(entry, agent);
         }
@@ -611,7 +614,7 @@ function sessionView() {
     messageCan.ok ? messageCan.note : messageCan.reason));
 
   return h('div', {class: 'session-view', 'data-agent': open.agent},
-    header, stop, log, composer, reasons.size ? h('div', {class: 'reasons'}, reasonList(reasons)) : null);
+    header, stop, log, prompts, composer, reasons.size ? h('div', {class: 'reasons'}, reasonList(reasons)) : null);
 }
 
 function blockAll(can, blocked) {

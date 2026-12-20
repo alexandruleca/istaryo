@@ -341,8 +341,11 @@ time { white-space: nowrap; }
 .notice.warn { color: var(--warning-text); }
 .notice[data-kind="permission"] { background: none; padding: 0 0.25rem; }
 
-/* Live's permission card (PromptAnswer) at the end of the conversation. */
+/* Live's permission card (PromptAnswer), pinned above the composer. */
 .asks {
+  flex: none;
+  max-height: 50dvh;
+  overflow-y: auto;
   display: grid;
   gap: 0.6rem;
   padding: 1rem;
