@@ -41,13 +41,13 @@ const MEMORY_TOOLS: Record<string, { icon: LucideIcon; describe: Describe }> = {
 
 /** An agent client's tools, by the name its transcript gives them, to an icon. */
 const AGENT_ICONS: [RegExp, LucideIcon][] = [
+  [/todo/i, ListTodo],
   [/^(read|view|cat|read_file|readfile)$/i, FileText],
   [/edit|write|patch|str_replace|create_file|delete_file/i, FilePen],
   [/^(bash|shell|exec|exec_command|run_terminal_cmd|terminal|local_shell|powershell)$/i, SquareTerminal],
-  [/grep|glob|search|find|ls|list/i, Search],
+  [/grep|glob|search|^find|^ls$|^list/i, Search],
   [/fetch|web|url|browse/i, Globe],
   [/^(task|agent|subagent)$/i, Bot],
-  [/todo/i, ListTodo],
 ];
 
 export function agentToolIcon(tool?: string): LucideIcon {
