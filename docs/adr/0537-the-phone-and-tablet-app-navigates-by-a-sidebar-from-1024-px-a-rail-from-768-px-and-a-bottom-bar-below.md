@@ -3,9 +3,10 @@ title: ADR 0537 — The phone and tablet app navigates by a sidebar from 1024 px
 description: The satellite dashboard shows layout B's ChatGPT sidebar on a landscape tablet, layout A's icon rail in tablet portrait and layout C's bottom bar on phones, opens on a Home of the ask box, Needs-you cards and device cards, and keeps every page within two taps.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-20
 - Scope: Checked in Playwright at the Lenovo Tab P11 Plus's CSS sizes and a phone's; the check on the tablet itself, in both orientations and with its keyboard, is left to the Feature's tablet Task (T-9e9cw).
+- Amended by: [ADR 0538](0538-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md) — a tapped agent notification opens its session instead of Needs you, and Home counts Needs you as the laptop does
 - Related: [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md), [ADR 0519](0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md), [ADR 0531](0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md), [Android](../android.md#what-the-phone-does)
 
 ## Context
