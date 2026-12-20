@@ -184,7 +184,7 @@ function Chat() {
 type Result = { kind: string; id: string; title: string; excerpt: string };
 type Found = { source: "home"; device: string; text: string } | { source: "local"; reason: string; results: Result[] };
 
-function Find() {
+export function Find() {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Found>();
   const [busy, setBusy] = useState(false);

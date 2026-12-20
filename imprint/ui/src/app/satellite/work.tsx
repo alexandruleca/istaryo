@@ -79,7 +79,7 @@ export function Board({ task }: { task?: string }) {
 }
 
 type Peer = LiveDevice & { report?: { agents: LiveAgent[] } };
-async function confirmed(device: Peer, agent: LiveAgent, op: string, body: object) {
+export async function confirmed(device: Peer, agent: LiveAgent, op: string, body: object) {
   const payload = JSON.stringify({ op, fingerprint: device.fingerprint, body: { ...body, agent: agent.id } });
   // Only the Android host can perform this call. No HTTP action or reusable approval.
   const reply = window.prompt("agent", payload);
