@@ -305,6 +305,10 @@ class PermissionTests(PromptCase):
         self.assertEqual([(o['name'], o['kind']) for o in prompt['record']['options']],
                          [('Yes', 'allow_once'), ('No', 'reject_once')])
         self.assertNotIn('allow all edits', json.dumps(prompt['record']))
+        # An Allow always sent for it anyway, from a paired device or a controller, is refused, not mapped elsewhere.
+        with self.assertRaisesRegex(ValueError, 'Choose one of the answers it offers: Yes, No'):
+            pp._check_hosted(prompt['record'], 'allow_always', None)
+        self.assertEqual(pp._check_hosted(prompt['record'], 'allow', None), {'decision': 'allow'})
 
     def test_allow_once_allow_always_and_reject_answer_with_cursors_own_choice(self):
         session = self.start('run: echo one')

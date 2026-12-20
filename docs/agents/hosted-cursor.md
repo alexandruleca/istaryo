@@ -86,7 +86,7 @@ The first start fetches the adapter through `npx`, which takes some seconds.
   **Plan** is its plan collaboration mode.
 - Neither runs in a mode that acts without asking you: Claude Code's `bypassPermissions`, `acceptEdits` and `auto`, and Codex's Auto review and full access.
   Istaryo never sets one, leaves out the choices that leave a plan for one, and ends a session that switches to one by itself.
-  For the same reason Claude Code's **Yes, allow all edits during this session** is not offered on an edit: it switches Claude Code to `acceptEdits`.
+  For the same reason Claude Code's **Yes, allow all edits during this session** is not offered when it writes a file (Write, Edit or NotebookEdit): it switches Claude Code to `acceptEdits`.
   Allow once still answers the edit, and the "always" of a command or another tool stays.
 - Istaryo's own hooks step aside in both, so a request waits only once, here.
 
