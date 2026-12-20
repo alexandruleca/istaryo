@@ -3,7 +3,7 @@ title: ADR 0513 — A phone is woken by encrypted Web Push through a stateless g
 description: When something waits for the person, the device where it happened sends an end-to-end encrypted Web Push message to an endpoint the phone handed over the pair; the default endpoint is a gateway on the relay that opens a sealed Firebase token and forwards the ciphertext, storing nothing, and UnifiedPush and polling remain as alternatives.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 - Related: [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (answering agents from another device), [ADR 0415](0415-relay-instances-find-each-other-and-forward-connections.md) (several relay instances), [threat model](../threat-model.md#a-satellite-device)
 
@@ -42,7 +42,7 @@ It is encrypted with RFC 8291 for the phone's keys and posted as a Web Push requ
 
 **The gateway only forwards.**
 The gateway opens the sealed token and forwards the ciphertext to FCM as a data message. It cannot read the content.
-It asks for high priority only for a message the phone will show as a notification.
+It asks for high priority only for a message the phone will show as a notification: it cannot read the content, so it gives FCM high priority when the sender's `Urgency` header says `high` (`cmd/relay_push.go`), and the sender says so only for the notices the phone shows (`imprint/tasks/push.py`).
 It limits the rate per token and per sending address, and it logs neither tokens nor payloads.
 The Firebase service account exists only in the relay's deployment, never in the repository or on a person's device.
 
@@ -52,7 +52,10 @@ It then runs a short sync or opens the live link to bring the details.
 
 **Alternatives keep working.**
 A phone without Google services hands over an endpoint from a UnifiedPush distributor instead, and the laptops send the same encrypted request to it.
+A laptop keeps a paired phone's endpoint only when its host is listed in `sync.push_hosts`, which holds `push.quentistaryo.com` alone by default (`web_push.subscription`), so a peer cannot make a laptop post anywhere it likes.
+For a distributor such as ntfy, or a gateway of their own, the person adds its host on each laptop, and the phone's Devices page shows the command.
 Whoever runs their own relay can run the gateway with their own Firebase project, use the public gateway, which sees only ciphertext, or use UnifiedPush.
+The app's gateway and its Firebase configuration are set when the APK is built (`-PistaryoPushGateway`, [ADR 0520](0520-the-fcm-client-configuration-enters-the-build-from-a-git-ignored-file-or-a-ci-secret.md)), so a gateway with another Firebase project also needs an APK built for it.
 WorkManager polling stays as the safety net when no push arrives.
 Reminders need no push: the phone schedules them itself ([ADR 0515](0515-reminders-sync-between-paired-devices.md)).
 
@@ -82,6 +85,9 @@ Reminders need no push: the phone schedules them itself ([ADR 0515](0515-reminde
 ## Validation
 
 The constraints come from the Android and FCM documentation cited in Artifact A-xsvhq, read on 2026-12-19.
-Task T-qb5tt covers the relay and sender with local substitutes for OAuth and FCM and the RFC 8291 example.
-Delivery on Istaryo's Firebase project and on a sleeping phone remains unverified.
-Task T-sc9dn builds the phone's side.
+Task T-qb5tt built the gateway and the sender (`cmd/relay_push.go`, `imprint/web_push.py`, `imprint/tasks/push.py`), commit 5e4af664 added the notice for a waiting agent, and Task T-sc9dn built the phone's side ([ADR 0519](0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md)).
+- `cmd/relay_push_test.go` runs the gateway against local stand-ins for OAuth and FCM: `TestRelayPushSealedAcrossInstances` (FCM receives only `ciphertext`), `TestRelayPushBodyAndTTLLimits`, `TestRelayPushRejectsTamperAndBadRequests`, `TestRelayPushLimits` and `TestRelayPushConfigurationAndHealth`.
+- `tests/test_web_push.py` checks RFC 8291's Appendix A example both ways; that only valid keys and hosts in `sync.push_hosts` are kept; that subscriptions follow the pair's direction and stay out of pair APIs and exports; that only local, visible Board events notify, once, and a synced change sends nothing; that a waiting agent notifies each phone once without what it asks, and a prompt answered or ended within the grace sends nothing; and that a failure never blocks a write or an agent.
+- On Android 16 emulators on 2026-12-19, through this branch's relay with real FCM credentials, a notice reached a phone in forced deep Doze about 0.4 seconds after the laptop posted it; through ntfy.sh it arrived on images with and without Google services (ADR 0519's Validation).
+
+Not yet run: the deployed gateway at `push.quentistaryo.com`, and a physical phone in Doze (Task T-679g4).

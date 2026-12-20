@@ -15,7 +15,8 @@ The phone imports none of Qdrant, numpy, llama.cpp, Hugging Face Hub or pydantic
 **Recommendation: embed Python with Chaquopy, as planned.**
 The unchanged sync core needed two lazy imports and a satellite switch of a few dozen lines, while plan B would port more than 5,000 lines of protocol code that changes every week.
 The cost is an APK of about 25 MiB per ABI and about 68 MB of PSS, with a cold start of about 2 seconds to a completed exchange on the emulator.
-A battery figure from a physical phone is still missing.
+On a physical arm64 tablet the app's first frame came after 0.55 to 0.60 s, and an hour of paired sync took about 6% of one core ([below](#on-a-physical-arm64-device)).
+Android 09 to 12 were walked there end to end on 2026-12-20 ([the walk](#the-walk-on-the-tablet)).
 
 ## What was built
 
@@ -207,12 +208,109 @@ The arm64-v8a release APK also installs and pairs on the x86_64 emulator, which 
 That proves only that the arm64 build works: `Python.start()` took 5.2 s and importing the sync core 1.87 s under translation, which says nothing about a real arm64 phone.
 That run came before release builds stopped taking the `adb` extras (f4e52480); to repeat it, build `assembleArm64Debug`.
 
+## On a physical arm64 device
+
+Android 13 (Task T-6w904) repeats these measurements on a physical arm64 device.
+The device is a Lenovo Tab P11 Plus (TB-J616F): Android 12, MediaTek MT8789V/T, 5.9 GB of RAM, `primaryCpuAbi=arm64-v8a`.
+It ran a debug build (`0.0.0-local`) of the Feature branch's app, which hosts the satellite dashboard in a WebView (ADR 0518) rather than the spike's bare screen.
+
+### Memory
+
+Read on 2026-12-19 at 21:35 with `dumpsys meminfo`, about eight minutes after the app was unlocked, with the dashboard on screen and the sync service in the foreground.
+A 30-second recording had been made and stopped in that time.
+
+| Measure | kB |
+| --- | --- |
+| Total PSS, app process | 184,862 to 191,146 |
+| Native heap (PSS), mostly Python | 27,304 |
+| Unknown (PSS), mostly Python's own allocations | 26,921 |
+| Java heap (PSS) | 12,320 |
+| Graphics (PSS, EGL and GL) | 25,295 |
+| Code (PSS, including the mapped APK) | 46,552 |
+| Total RSS, app process (peak 326,416) | 322,164 to 341,655 |
+| Total PSS, the WebView's sandboxed renderer | 109,298 |
+
+The Python side (native heap and unknown, about 54 MB) is in line with the emulator's figure.
+The process is larger than the spike's 68 MB because it now holds a WebView, its graphics buffers and the dashboard.
+The renderer adds about 109 MB in its own process.
+
+### Cold start to a paired exchange
+
+Measured on 2026-12-19 with the person at the tablet, against a scratch laptop run from the same commit (`3f4ba114`) through a local relay over `adb reverse`.
+Method: Home, then `am kill com.istaryo.satellite` until the process was gone, then `am start -W`, then the person unlocked the BiometricPrompt.
+
+| Run | First frame (`am start -W` TotalTime) | Unlock to the dashboard naming the laptop |
+| --- | --- | --- |
+| 1 | 554 ms | 54.7 s |
+| 2 | 600 ms | 7.9 s |
+| 3 | 555 ms | 38.5 s |
+
+The phone joined the relay within 0.5 s of the unlock, because its sync service starts then.
+The spread in the last column is on the laptop's side: `sync_pairs` makes its next attempt 60 s (`INTERVAL`) after its last one ended, and both devices must meet in the relay's room.
+A phone that asks its laptop to exchange at once would bring it near the emulator's 2 s; T-c7df2 follows that up.
+
+### One hour of sync on the tablet
+
+Run on 2026-12-19 from 20:28:50 to 21:30 UTC with the app unlocked and in front, the screen on (`screen_off_timeout` raised to two hours for the run) and the paired laptop online.
+Method as on the emulator: `dumpsys battery unplug` and `dumpsys batterystats --reset`, then `dumpsys batterystats --charged com.istaryo.satellite` after 1 h 1 m 13 s on battery; afterwards `dumpsys battery reset` and the timeout back to 120,000 ms.
+
+| Measure | One hour |
+| --- | --- |
+| The app's CPU time (one uid) | 2 m 56.4 s user and 52.2 s system: 3 m 48.5 s, about 6% of one core |
+| Of that, the app process and the WebView renderer | 2 m 53.6 s and 50.7 s |
+| WorkManager jobs | 2 runs, 46.5 s in all |
+| Wake locks the app held | none |
+| The system's estimated drain | 132 mAh, all of it the screen; computed drain 0 |
+
+**The drain is the system's estimate, not a measured fall in charge**: the tablet stayed on USB power, and its power profile gives no CPU or radio estimate, so only the screen is counted.
+Sync went over USB (`adb reverse`), so no Wi-Fi cost is attributed.
+The live link stayed online the whole hour.
+
+The CPU time is about three and a half times the emulator's 65 s.
+Most of it is the app process, which now keeps the live link open and serves the dashboard to its WebView, which the spike's bare worker did not do; placing it needs `simpleperf`.
+As on the emulator, a phone in a pocket does not run this way: in Doze it exchanges when opened or woken by push.
+
+### Force stop
+
+After `am force-stop`, or the person's Force stop in Settings, the next start's WebView renderer (`SandboxedProcessService1:0`) stayed pending with no process, and the page was white until the tablet was rebooted.
+It happened twice.
+A cold start through `am kill` was fine.
+It was not checked against another WebView app on the tablet or on a second device; T-a4r8b follows it up.
+
+## The walk on the tablet
+
+On 2026-12-20 the person walked the acceptance criteria of Android 09 to 12 on the tablet.
+The app was a fresh install of a debug build (`assembleArm64Debug`) of the Feature branch at `59fdb485`, paired by QR with a scratch laptop on the same commit.
+The laptop ran the real sync, live link, recordings and reminders code, with an in-memory vector store, stand-in models for Chat and Notes, and faster-whisper `small` for transcription.
+It reached the tablet through a local relay over `adb reverse`, not over Wi-Fi and not through the public relay.
+The released APK, the public relay, push in Doze and an update between two prereleases are checked in T-679g4.
+
+| Task | Check | Result |
+| --- | --- | --- |
+| Android 09 | Pair by QR | **Pass.** The QR came from the Devices page's own component (`qrcode.react` with the pairing target), shown outside the page because the scratch laptop has no dashboard. The laptop approved, and the phone showed the Board, a Note, an Artifact, a core memory and a skill. The phone's data holds no vector store and no sources folder, and the laptop's seeded memory is in none of its files. |
+| Android 09 | Edits while offline | **Pass.** With the link cut, a comment and a Note made on the phone reached the laptop once it came back; the laptop's Note and comment then reached the phone. |
+| Android 09 | Agents and answers | **Pass.** A Claude Code session on the laptop, through the real permission hook and the pair's answer grant (ADR 0252), showed on the phone. "Allow always for this session" asked to confirm and for the PIN, and the laptop recorded that answer from the phone; a second prompt answered Deny after the PIN, recorded as a denial. |
+| Android 09 | Locked open, hidden pages | **Pass.** A cold start asked for the PIN before showing anything. The tabs are Board, Ask, Needs you, Live, Notes and More; Ingest, Queue, Dispatcher, Workspaces and model settings do not appear. |
+| Android 10 | Search and Chat online | **Pass.** A search found the laptop's memory, and Chat's reply streamed word by word. |
+| Android 10 | Search offline | **Pass.** The phone's own Note came back with "laptop unreachable"; a word only the laptop holds gave "no exact matches on this phone". |
+| Android 10 | Echo | **Pass.** Android's on-device recognition transcribed the question, the laptop answered, and the system's text-to-speech read the answer aloud. |
+| Android 10 | Share sheet | **Pass.** A web page from Chrome and text from another app: the phone said it sent them to the laptop, which stored the fetched page and the text. |
+| Android 10 | Notes through the laptop | **Pass** for Title, Summarize and Tidy, each shown on the phone as suggested by the laptop. Summarize first refused a short note with "There is too little text to summarize": the laptop needs 80 characters or more. |
+| Android 11 | No push service | **Pass.** More, then Devices says "No push service on this phone, so Istaryo checks with your laptops every 15 minutes or more." The debug build has no Firebase configuration. |
+| Android 12 | Reminders | **Pass.** A reminder made on the laptop showed on the phone with the laptop named as its owner (Android 14), rang on time, and Done on the phone marked the laptop's job done. |
+| Android 12 | A recording transcribed on the laptop | **Pass.** A 40 s recording made on the phone, with the screen turned off and the link cut during it, reached the laptop byte for byte (975,660 bytes, the same SHA-256), was transcribed with three speakers in 29.1 s, and the transcript came back to the phone unchanged. |
+
+The recording first stalled for nine minutes because the run's stand-in relay kept the websockets library's 1 MiB message limit; the real relay allows 80 MiB (`relayMaxMessage` in `cmd/relay.go`) and sync frames reach 64 MiB.
+With the limit raised it went through.
+That was the test rig, not the app, but the phone said only "Connection closed unexpectedly", and with the relay unreachable Check sync showed Python's raw "connect call failed" text; T-k6g9x follows both up.
+The laptop also still names the phone `localhost`, so an answer from the phone is logged as "Answered from localhost"; T-tn2m4 follows it up.
+
 ## Problems met
 
 - Android Gradle Plugin 9.3.1 needs Gradle 9.5.0; the project uses AGP 9.2.1 with the Gradle 9.4.1 wrapper, both within Chaquopy 17.2's range.
 - Chaquopy needs a build Python of the app's minor version to install requirements and compile bytecode; `uv python install 3.13` provided `~/.local/bin/python3.13`.
 - The root `.gitignore` ignores every `python/` folder; `android/.gitignore` tracks the app's Python sources again.
-- Android's `socket.gethostname()` is `localhost`, so the laptop's approval prompt names the phone `localhost` (os `android`, user `android` from the bridge); Android 03 should send the device's name.
+- Android's `socket.gethostname()` is `localhost`, so the laptop's approval prompt names the phone `localhost` (os `android`, user `android` from the bridge); the 2026-12-20 walk still saw it, and T-tn2m4 follows it up.
 
 ## Reproduce
 
@@ -248,8 +346,8 @@ Plan B would make sense if a physical phone shows the battery or start-up cost t
 
 ## Left open
 
-- A battery figure from a physical arm64 phone, cold start times on one, and the 55 s of CPU an hour that the emulator run could not place.
-- Running the app against the Feature branch's real satellite handshake (ADR 0511): the bridge already sets `IMPRINT_SYNC_SATELLITE`, but the spike measured only its own switch.
-- The device's name in the handshake instead of Android's `localhost`.
+- The CPU time an hour of sync takes, on the emulator (55 s it could not place) and on the tablet (mostly the app process); `simpleperf` on a physical phone would place it.
+- A battery figure measured as a fall in charge, on a phone away from USB power and over Wi-Fi.
+- The device's name in the handshake instead of Android's `localhost` (T-tn2m4).
 - Trimming the bundled `imprint` modules to those the phone imports, if size matters.
-- Search and chat through a linked device (ADR 0512), and release signing with the GitHub release workflow (ADR 0516), in Android 09 and later.
+- The released APK through the public relay, push in Doze and an update between two prereleases (T-679g4). The satellite handshake (ADR 0511) and search and chat through a linked device (ADR 0512) were checked in [the walk](#the-walk-on-the-tablet).

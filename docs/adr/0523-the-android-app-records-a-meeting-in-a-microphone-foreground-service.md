@@ -3,9 +3,9 @@ title: ADR 0523 — The Android app records a meeting in a microphone foreground
 description: The phone records the room as mono WebM/Opus with MediaRecorder in a foreground service of type microphone, straight into the recording's folder, also with the screen off; stopping hands the upload to a one-time job that needs the network and retries until the exchange completes.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
-- Scope: The Android app on the Android Feature branch
+- Scope: The Android app
 - Related: [ADR 0514](0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md) (a paired device transcribes), [ADR 0177](0177-recordings-travel-between-devices-that-both-turned-it-on.md) (resumable audio transfer), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked Activity), [ADR 0522](0522-a-satellite-is-sent-only-the-recordings-it-holds.md) (what comes back)
 
 ## Context
@@ -84,4 +84,5 @@ The queue transcribed the recording with large-v3-turbo and told the voices apar
 Every sentence was transcribed, and the two voices were kept apart: each turn of one voice became "You" and each turn of the other "In the room 2", but the first and the last short sentence of the meeting went to a third speaker, "In the room 1".
 27 seconds after the laptop finished, the phone held the transcript, and its Recordings page showed it by speaker with those names.
 The app's window is secure, so adb screenshots are blank; the page was captured through the WebView's developer tools.
-A real arm64 phone and a real microphone in a room remain untested (Task T-6w904).
+On a physical arm64 tablet (Android 12) on 2026-12-19, with the microphone permission revoked, Record opened Android's permission screen; after the grant the service recorded 30 seconds in the foreground, and stopping it left the recording waiting for a paired laptop that syncs recordings, because the scratch laptop did not sync them (Task T-w8s8s).
+A meeting in a room recorded on a physical device and transcribed by a laptop remains untested.

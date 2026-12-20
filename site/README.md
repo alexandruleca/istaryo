@@ -43,6 +43,11 @@ normal Pages rebuild so the new ZIP appears automatically. Preview source is
 kept in `extensions/chrome`; runtime ZIP assembly and validation live in
 `scripts/package_chrome_extension.py` and `extensions/chrome/tests`.
 
+The landing page's install section, the download page and the FAQ link the
+Android app's `istaryo-android-arm64.apk` from the latest stable release that
+carries it (`src/lib/android-app.mjs`, `src/components/AndroidApp.astro`), and
+the releases page until one does. The docs page is `../docs/android.md`.
+
 ## Analytics
 
 Builds with `PUBLIC_GA4_ID` set (the Pages workflow sets it) ask for consent with Volenti on every page ([ADR 0231](../docs/adr/0231-the-website-asks-for-consent-with-volenti.md)). `src/components/Analytics.astro` (landing pages) and the Starlight `head` in `astro.config.mjs` (docs) both render the tags in `src/lib/volenti.mjs`, first in `<head>`. The install snippet sets Google's consent signals to denied and loads the site's Volenti loader. Google Analytics, `gtag.js` and then `public/scripts/analytics.js` with the measurement ID, is tagged `type="text/plain" data-volenti-category="statistics"`, so Volenti runs it only once the visitor allows Statistics. No answer, rejecting or Global Privacy Control loads nothing. **Cookie settings** (any `[data-volenti-open]` control: the landing footer, the docs footer in `src/components/DocsFooter.astro`, the privacy policy's button) reopens Volenti's panel; withdrawing Statistics deletes the `_ga` cookies and sets `ga-disable-<id>` on the open page. The banner's texts, colours and categories are set in Volenti for the site `istaryo.com`, not here. The relay page keeps its own banner, `cmd/relay-consent.js` ([ADR 0194](../docs/adr/0194-website-and-relay-analytics-load-only-after-consent.md)). Both pages also load `public/scripts/events.js`, one capturing listener that turns visitor actions into GA4 events while the visitor allows Statistics:

@@ -3,9 +3,9 @@ title: ADR 0512 — A linked device searches, chats and ingests for a satellite
 description: Over the live link, a paired laptop answers a satellite's search, recall, chat, ingest and note-assist requests from the workspaces their pair covers; chat streams under its own timeout, one home device answers each request, and a phone may also chat through its own model connection.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
-- Related: [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (answering agents by permission), [ADR 0138](0138-memories-that-wait-for-llm-tagging-travel-to-a-paired-device-that-tags.md) (work sent to a paired device), [ADR 0145](0145-a-request-runs-until-it-is-answered-or-explicitly-stopped.md) (a reply runs until answered or stopped), [ADR 0502](0502-the-person-adds-model-connections-with-their-own-address-and-key.md) (model connections), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [sync](../sync.md#live-link-between-paired-devices)
+- Related: [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (answering agents by permission), [ADR 0138](0138-memories-that-wait-for-llm-tagging-travel-to-a-paired-device-that-tags.md) (work sent to a paired device), [ADR 0145](0145-a-request-runs-until-it-is-answered-or-explicitly-stopped.md) (a reply runs until answered or stopped), [ADR 0502](0502-the-person-adds-model-connections-with-their-own-address-and-key.md) (model connections), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [ADR 0525](0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md) (the phone's own connection), [sync](../sync.md#live-link-between-paired-devices)
 
 ## Context
 
@@ -29,7 +29,7 @@ A device that serves satellites answers five new live-link ops from a satellite 
 - **`ingest`** takes a URL, a text or a shared file that fits a frame. The device fetches, redacts, embeds and stores it as its own ingestion would, and answers with what it stored.
 - **`notes_assist`** takes one Note and an action (Title, Summarize or Tidy) and returns the suggestion. The phone applies it, and the Note syncs as usual.
 
-These ops are served only to a peer whose pair says it is a satellite, because a desktop has its own memory.
+These ops are served only to a peer whose live hello says it is a satellite, because a desktop has its own memory (`live_link.py`, the `HOME_OPS` check in the request loop).
 
 **Scope.**
 Answers read only the workspaces of pairs both devices have on, in the direction that sends to the satellite.
@@ -50,9 +50,9 @@ Streams have their own small limit per link, apart from the 8 requests, so a lon
 The home device answers with its own model connection or local model, and with its own fallback rules ([ADR 0503](0503-the-model-on-this-computer-stands-in-for-a-connection-that-is-away.md)).
 
 **A phone may chat through its own connection.**
-The person may add model connections on the phone ([ADR 0502](0502-the-person-adds-model-connections-with-their-own-address-and-key.md)).
-Their keys stay in the Android Keystore and never sync.
-Such a chat still searches memory through the home device's `search`; with no home device online, it answers without memory and says so.
+As built, the phone keeps at most one connection of its own, apart from the laptop's model connections of [ADR 0502](0502-the-person-adds-model-connections-with-their-own-address-and-key.md), and its key stays sealed by the Android Keystore and never syncs ([ADR 0525](0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
+A turn uses it only when no linked device serves `chat` as the turn starts; a laptop that is reachable but fails ends the turn with its error.
+Such a turn carries no tools and searches no memory, and the page says it answers without the person's memory (`satellite_home._chat`, `satellite_cloud.stream`).
 
 ## Rejected alternatives
 
@@ -66,7 +66,7 @@ Such a chat still searches memory through the home device's `search`; with no ho
 
 - Search, recall, chat, captures and note help on the phone work whenever one paired laptop is online, from anywhere the relay reaches.
 - The relay sees the size and timing of these frames, never their content.
-- A device that does not serve an op refuses it politely, and the phone names the device that needs an update.
+- A device that does not serve an op refuses it politely, and a satellite never asks it: the home choice takes only a device whose hello names the op, so beside an older laptop alone the phone says no paired laptop is reachable and falls back as when offline.
 - A home device spends its own model connection's budget on the phone's chats, as it does for its own.
 - Graph, Organize and Topics are read-only ops for later; they are not part of this record.
 
@@ -78,6 +78,14 @@ Such a chat still searches memory through the home device's `search`; with no ho
 
 ## Validation
 
-Proposed: nothing is built yet.
 The live-link limits, handler registry and refusal were read in `live_link.py` on `dev` at 31ebc441 on 2026-12-19.
-Task T-wpq54 builds and tests the ops; Task T-w8s8s builds the phone's search, chat, Echo and Share on them.
+Task T-wpq54 built the ops (`imprint/live_link.py`, `imprint/live_home.py`); Task T-w8s8s built the phone's search, chat, Echo and Share on them (`android/app/src/main/python/satellite_home.py`).
+On Linux (WSL2):
+- `tests/test_live_link_home.py` runs linked devices through a stand-in relay on loopback. Only a satellite may ask; an older device refuses each unknown op and stays linked; search and recall read only the shared workspace, and recall redacts; a capture stores text, a file and a fetched URL only in the paired workspace, never fetches a URL on the home device's networks, and checks the two-way pair again after fetching; note suggestions use the existing redacted prompts; chat streams beyond ten seconds while Live still answers, carries the phone's conversation redacted, uses the home model with only the read tools, and stops on close or cancel; the home choice follows capability, seen time and `sync.home_device` without retry; a queued result and the next chat part are refused after a pause; two streams leave the regular request slots free.
+- `tests/test_android_satellite_home.py` runs the phone's side: search and recall ask the home device or fall back to an exact local search and say why, chat streams the laptop's reply with the phone's history, stopping the read closes the reply on the laptop, and a share waits offline and then goes once.
+
+On devices, on 2026-12-19:
+- On an Android 16 x86_64 emulator running the arm64 APK, paired with a scratch laptop through a local relay, search returned the laptop's ranked result online and the phone's exact matches offline, Chat carried the earlier turns, a shared text reached the laptop's `ingest` once, and Title, Tidy and Summarize went to its `notes_assist` (Task T-w8s8s).
+- On a physical arm64 tablet (Android 12), push-to-talk Echo recognised a spoken question on the device, the scratch laptop's `chat` op answered it in streamed parts, and Android's text-to-speech read the answer aloud (Task T-w8s8s).
+
+Not yet run: these ops through the public relay with a released build (Task T-679g4), and Share from another app's share sheet rather than an `am start` intent.

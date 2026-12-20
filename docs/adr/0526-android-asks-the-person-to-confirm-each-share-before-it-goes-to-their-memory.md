@@ -3,7 +3,7 @@ title: ADR 0526 — Android asks the person to confirm each share before it goes
 description: The Android Share target accepts text and URLs from any app but keeps one only after the person confirms it with a biometric or their screen lock, then sends it once to the home device's ingest or keeps it in an outbox on the phone.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 - Related: [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (the home device's `ingest`), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked dashboard), [Android app](../../android/README.md#share-to-istaryo)
 
