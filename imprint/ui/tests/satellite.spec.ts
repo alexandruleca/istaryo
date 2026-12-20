@@ -17,6 +17,8 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
     artifacts: [{ id: 'paper', title: 'Brief', kind: 'page' }],
     artifact: { title: 'Brief', version: 'v', type: 'text/html', path: 'index.html', files: ['index.html'],
       text: '<p>Local preview</p><script>parent.document.title="ran"</script>', comments: [] },
+    conversation: { client: 'claude', entries: [], start: 0, next: 0, size: 0, more_before: false, messages: [], transcript: true },
+    history: [],
     ...extra,
   };
   await page.route('**/api/**', async route => {
@@ -28,10 +30,18 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
     await route.fulfill({ json: data[path.split('/').pop()!] ?? {} });
   });
   await page.goto('/satellite/#dashboard=unlock' + opened);
-  const heading = opened.startsWith('&open=agent:') ? 'Needs you' : opened.startsWith('&open=task:') ? 'Board' : 'Ranyar';
+  // A notification opens an agent's session at its prompt, or a Task on the Board (ADR 0538).
+  const heading = opened.startsWith('&open=agent:') ? 'Field agent' : opened.startsWith('&open=task:') ? 'Board' : 'Ranyar';
   await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
   expect(page.url()).not.toContain('unlock');
   return { calls, writes };
+}
+
+/** Open the agent's session from Agents, in the phone's bottom bar. */
+async function session(page: Page) {
+  await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'Agents', exact: true }).click();
+  await page.getByRole('button', { name: /Field agent/ }).click();
+  await expect(page.getByRole('heading', { name: 'Field agent', level: 1 })).toBeVisible();
 }
 
 /** The phone's bottom bar has Home, Ask, Agents, Notes and More; More lists the rest. */
@@ -78,15 +88,17 @@ test('a canceled answer requires another native confirmation, as do messages and
     if (approvals.length === 1) await dialog.dismiss();
     else await dialog.accept('{"state":"delivered"}');
   });
-  await more(page, 'Needs you');
+  await session(page);
   const allow = page.getByRole('button', { name: 'Allow', exact: true });
   await allow.click();
   await expect(page.getByText('Confirmation canceled.')).toBeVisible();
   await allow.click();
   await expect(page.getByTestId('prompt-answered')).toBeVisible();
-  await page.getByLabel('Message', { exact: true }).fill('Go ahead');
-  await page.getByText('Send message').click();
-  await page.getByText('Stop run').click();
+  await page.getByLabel('Message to Field agent').fill('Go ahead');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByLabel('Message to Field agent')).toHaveValue('');
+  await page.getByRole('button', { name: 'Stop run' }).click();
+  await expect.poll(() => approvals.length).toBe(4);
   const answer = { fingerprint: 'fp', op: 'answer', body: { agent: 'a', prompt: 'perm', answer: { decision: 'allow' } } };
   expect(approvals).toEqual([answer, answer, { fingerprint: 'fp', op: 'message', body: { agent: 'a', text: 'Go ahead' } },
     { fingerprint: 'fp', op: 'stop', body: { agent: 'a', run: 'r' } }]);
@@ -95,23 +107,22 @@ test('a canceled answer requires another native confirmation, as do messages and
 
 test('the laptop can withhold the grant while continuing to show its agents', async ({ page }) => {
   await phone(page, false);
-  await page.getByRole('button', { name: 'Agents', exact: true }).click();
-  await expect(page.getByText('Field agent')).toBeVisible();
+  await session(page);
   await expect(page.getByRole('button', { name: 'Allow', exact: true })).toBeDisabled();
-  await expect(page.getByText('Send message')).toHaveCount(0);
-  await expect(page.getByText('Stop run')).toHaveCount(0);
+  await expect(page.getByLabel('Message to Field agent')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Stop run' })).toHaveCount(0);
 });
 
-test('a notification opens the prompt it names, or its Task, after unlock and while open', async ({ page }) => {
+test('a notification opens the prompt it names in its session, or its Task, after unlock and while open', async ({ page }) => {
   await phone(page, true, '&open=agent:perm');
-  await expect(page.locator('article[data-focused]')).toContainText('Field agent');
+  await expect(page.locator('[data-focused]')).toContainText('printf hello');
   expect(page.url()).not.toContain('open=');
   // The Android host sets the fragment again when another notification is tapped.
   await page.evaluate(() => { window.location.hash = 'open=task:T-test'; });
   await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
   await expect(page.getByText('Check the plans')).toBeVisible();
   await more(page, 'Needs you');
-  await expect(page.locator('article[data-focused]')).toHaveCount(0);
+  await expect(page.locator('[data-focused]')).toHaveCount(0);
   await more(page, 'Board');
   await expect(page.getByText('New Task')).toBeVisible();
 });

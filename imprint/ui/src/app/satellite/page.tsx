@@ -7,13 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
-import { Board, Live, Needs } from "./work";
+import { Board, Needs } from "./work";
+import { AgentList, AgentSession, agentTitle, SessionActions, useOpenSession, type SessionTarget } from "./agents";
 import { Ask, Find } from "./ask";
 import { Artifacts, Core, Notes, Skills } from "./library";
 import { Recordings, Reminders } from "./meetings";
 import { change, hint, LastExchange, panel, Save, useLocal } from "./local";
 import { Notifications, Updates, useOpened } from "./device";
-import { agentTitle, Home, syncedAt, useActivity, type Open, type Pair, type StartSession } from "./home";
+import { Home, syncedAt, useActivity, type OpenSessionAt, type Pair, type StartSession } from "./home";
 import {
   APP_NAME, BottomBar, Drawer, IMMERSIVE, MoreList, Rail, Sidebar, TopBar, useKeyboard, useTyping, useWidth, type Page, type SyncState,
 } from "./shell";
@@ -75,8 +76,8 @@ const startSession: StartSession | undefined = undefined;
 
 type Focus = "composer" | "devices";
 
-// What a card or a running session opens, as a notification would (useOpened).
-const opening = (target: Parameters<Open>[0]) => ({ ...target, at: Date.now() });
+// What a card, a running session or a notification opens, told apart by when.
+const stamped = <T extends object>(target: T) => ({ ...target, at: Date.now() });
 
 export default function Satellite() {
   const status = useLocal<Status>("status", {}, 2000);
@@ -88,28 +89,53 @@ export default function Satellite() {
 
 function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const [selected, setSelected] = useState<Page>();
-  // A notification opens its page until another page is chosen.
+  // A notification opens its item until another page is chosen: a Task on the
+  // Board, or an agent's prompt in its session (ADR 0538).
   const [opened, setOpened] = useOpened();
+  // The agent session open in Agents, and its details sheet.
+  const [session, setSession] = useState<SessionTarget>();
+  const [details, setDetails] = useState(false);
   const [menu, setMenu] = useState(false);
   const [back, setBack] = useState<Page>("Home");
   // Where to put the focus once the chosen page shows: Ask's message box, Home's devices.
   const focus = useRef<Focus>(undefined);
   const [moves, setMoves] = useState(0);
-  const activity = useActivity();
-  const { counts } = activity;
   const pairs = data?.pairs || [];
-  const page: Page = opened ? (opened.kind === "agent" ? "Needs you" : "Board")
+  const page: Page = opened ? (opened.kind === "agent" ? "Agents" : "Board")
     : selected || (data && !pairs.length ? "Devices" : "Home");
-  const immersive = IMMERSIVE.includes(page);
+  const target: SessionTarget | undefined = page !== "Agents" ? undefined
+    : opened?.kind === "agent" ? { prompt: opened.id, at: opened.at } : session;
+  // Agents reads the live reports more often, as Live's page did.
+  const activity = useActivity(page === "Agents" ? 2500 : 5000);
+  const { counts } = activity;
+  const shown = useOpenSession(target, activity.peers);
+  const open = shown && "peer" in shown ? shown : undefined;
+  // An open session is immersive: on a phone the bottom bar steps aside and Back returns.
+  const immersive = IMMERSIVE.includes(page) || !!target;
   const go = (name: Page, then?: Focus) => {
     if (IMMERSIVE.includes(name) && !immersive) setBack(page);
     setOpened(undefined);
+    setSession(undefined);
+    setDetails(false);
     setSelected(name);
     setMenu(false);
     focus.current = then;
     setMoves(n => n + 1);
   };
-  const open: Open = target => { setMenu(false); setOpened(opening(target)); };
+  const openSession: OpenSessionAt = at => {
+    if (!immersive) setBack(page);
+    setOpened(undefined);
+    setDetails(false);
+    setSession(stamped(at));
+    setSelected("Agents");
+    setMenu(false);
+  };
+  const openTask = (id: string) => {
+    setMenu(false);
+    setSession(undefined);
+    setDetails(false);
+    setOpened(stamped({ kind: "task" as const, id }));
+  };
   const closeMenu = useCallback(() => setMenu(false), []);
   const sync: SyncState = {
     text: syncText(pairs), spinning: pairs.some(p => p.active),
@@ -130,11 +156,12 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     if (then === "devices") document.getElementById("satellite-devices")?.scrollIntoView({ block: "start" });
   }, [moves]);
 
-  // Sessions that wait for an answer first; a tap opens the prompt, or Agents.
+  // Sessions that wait for an answer first; a tap opens the session, at its prompt.
   const running = activity.running.map(({ peer, agent }) => {
     const prompt = agent.prompts?.find(p => !p.answered);
-    return { key: peer.fingerprint + agent.id, title: agentTitle(agent), device: peer.name, waiting: !!prompt,
-      open: () => prompt ? open({ kind: "agent", id: prompt.id }) : go("Agents") };
+    return { key: peer.fingerprint + agent.id, title: agentTitle(agent), device: peer.name,
+      waiting: agent.state === "needs_answer", active: open?.peer === peer && open.agent === agent,
+      open: () => openSession({ fingerprint: peer.fingerprint, agent: agent.id, prompt: prompt?.id }) };
   }).sort((a, b) => Number(b.waiting) - Number(a.waiting));
   const sidebar = (className: string, onClose?: () => void) => <Sidebar page={page} go={go} counts={counts}
     running={running} sync={sync} newSession={() => go("Home", "devices")} onClose={onClose} className={className} />;
@@ -145,22 +172,32 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       menuRef={menuButton} inert={menu} className="hidden md:flex lg:hidden" />}
     {/* While the menu is open only it takes the focus and the taps. */}
     <div ref={main} inert={menu} className="flex min-w-0 flex-1 flex-col">
-      <TopBar title={page === "Home" ? APP_NAME : page} back={immersive ? () => go(back) : undefined} sync={sync} go={go} />
-      <div id="satellite-page" key={page} className="min-h-0 flex-1 overflow-y-auto">
-        <div className={cn("mx-auto grid w-full min-w-0 grid-cols-1 gap-3 p-4 pb-8 md:px-6", page === "Home" ? "max-w-5xl" : "max-w-3xl", TARGETS)}>
+      <TopBar title={page === "Home" ? APP_NAME : open ? agentTitle(open.agent) : page} back={immersive ? () => go(opened?.kind === "agent" ? "Agents" : back) : undefined}
+        sync={sync} go={go} actions={open && <SessionActions peer={open.peer} agent={open.agent} openDetails={() => setDetails(true)} />} />
+      <div id="satellite-page" key={target ? "session" : page} className="min-h-0 flex-1 overflow-y-auto">
+        <div className={cn("mx-auto grid w-full min-w-0 grid-cols-1 gap-3 p-4 md:px-6", open ? "pb-2" : "pb-8",
+          page === "Home" ? "max-w-5xl" : "max-w-3xl", TARGETS)}>
           {notice}
           {data && <PairProgress pairing={data.pairing} refresh={reload} />}
-          {page === "Home" && <Home pairs={pairs} activity={activity} open={open} ask={() => go("Ask", "composer")}
-            pair={() => go("Devices")} start={startSession} />}
+          {page === "Home" && <Home pairs={pairs} activity={activity} openTask={openTask} openSession={openSession}
+            ask={() => go("Ask", "composer")} pair={() => go("Devices")} start={startSession} />}
           {page === "Devices" && data && <>
             <Connect pairs={pairs} refresh={reload} />
             <Notifications host={data.push} />
             <Updates channel={data.channel} refresh={reload} />
           </>}
           {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} />}
-          {/* An answer, a stop or a dismissal there brings the shell's counts up to date at once. */}
-          {page === "Needs you" && <Needs key={opened?.at} prompt={opened?.kind === "agent" ? opened.id : undefined} changed={activity.reload} />}
-          {page === "Agents" && <Live changed={activity.reload} />}
+          {/* An answer, a stop, a message or a dismissal there brings the shell's counts up to date at once. */}
+          {page === "Needs you" && <Needs activity={activity} openSession={openSession} />}
+          {page === "Agents" && (open
+            ? <AgentSession key={open.peer.fingerprint + open.agent.id} peer={open.peer} agent={open.agent} ended={open.ended}
+              focus={target?.prompt} changed={activity.reload} details={details} setDetails={setDetails} openTask={openTask} />
+            : <>
+              {shown && <p role="status" className="text-sm text-muted-foreground">
+                Looking for the agent that asked. It shows here while your laptop is reachable and its question still waits.
+              </p>}
+              <AgentList activity={activity} open={openSession} />
+            </>)}
           {page === "Ask" && <Ask />}
           {page === "Search" && <Find />}
           {page === "Notes" && <Notes />}

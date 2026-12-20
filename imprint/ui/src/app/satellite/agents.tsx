@@ -1,0 +1,368 @@
+// Agents in the phone and tablet app (ADR 0538): the sessions running on every
+// paired device and those it saw end, each opened as a chat on the shared
+// conversation component (T-hh9tz) with what it asks pinned above the
+// composer, Stop, messages and a details sheet. The conversation is read on
+// the agent's own device over the live link while it shows; every action is
+// confirmed by Android itself and sent there (ADR 0252).
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight, Info, MessageCircleQuestion } from "lucide-react";
+import { toast } from "sonner";
+import { Composer, ConversationView, agentTurns, diffCounts, type ConversationViewHandle, type TrailRow } from "@/components/conversation";
+import { AsksCard, MessageMeta, TrailNotes, useAgentTrail, type AgentTrail } from "@/components/agents/conversation";
+import { PromptAnswer } from "@/components/agents/prompt-answer";
+import { arrives, noTurn, promptsTo, sent, stops } from "@/components/agents/remote-write";
+import { clientName } from "@/components/agents/format";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { absoluteTime, clockTime, useNow } from "@/components/timestamp";
+import type { BoardTask, ConversationPart, LiveAgent, LiveDevice } from "@/lib/api";
+import { cn } from "@/lib/utils";
+import { hint, request, useLocal } from "./local";
+import type { Activity } from "./home";
+import { useWidth } from "./shell";
+
+/** A linked device as the phone's live link reports it, with the workspaces
+ * where it lets this device answer its agents (ADR 0252) and start sessions (ADR 0531). */
+export type Peer = LiveDevice & { report?: { agents: LiveAgent[] }; start_workspaces?: string[] };
+
+/** A session the phone saw run that its device no longer reports (ADR 0539). */
+export type Seen = {
+  id: string; fingerprint: string; device: string; client: string | null; name: string | null; project: string | null;
+  title: string | null; hosted: boolean; task: { id: string; title: string | null } | null; started_at: number | null; seen_at: number;
+};
+
+/** A session's name in a list: its Task, its title, what it asks, its name, else its client. */
+export const agentTitle = (agent: {
+  task?: { title?: string | null } | null; title?: string | null; question?: string | null; name?: string | null; client: string | null;
+}) => agent.task?.title || agent.title || agent.question || agent.name || clientName(agent.client);
+
+/** Each state in words and as a dot, in the order Agents lists them (ADR 0246). */
+export const STATES: Record<LiveAgent["state"], { label: string; dot: string; order: number }> = {
+  needs_answer: { label: "Needs your answer", dot: "bg-warning", order: 0 },
+  waiting: { label: "Waiting for you", dot: "bg-sky-500", order: 1 },
+  working: { label: "Working", dot: "bg-success", order: 2 },
+  idle: { label: "Idle", dot: "bg-muted-foreground/40", order: 3 },
+};
+
+/** Ask the Android host to confirm `op` for this agent and send it over the
+ * live link; only the host can, after a fresh biometric or screen-lock
+ * confirmation. No HTTP action or reusable approval. */
+export async function confirmed(device: Pick<Peer, "fingerprint">, agent: Pick<LiveAgent, "id">, op: string, body: object) {
+  const payload = JSON.stringify({ op, fingerprint: device.fingerprint, body: { ...body, agent: agent.id } });
+  const reply = window.prompt("agent", payload);
+  if (!reply) throw Error("Confirmation canceled.");
+  const result = JSON.parse(reply);
+  if (result.error) throw Error(result.error);
+  return result;
+}
+
+const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
+
+/** What a session view shows: an agent on a device, or the agent that asked a
+ * notification's prompt until a report names it. `at` tells openings apart. */
+export type SessionTarget = { fingerprint?: string; agent?: string; prompt?: string; at: number };
+
+function findSession(peers: Peer[], target: SessionTarget) {
+  for (const peer of peers) {
+    if (!peer.online || (target.fingerprint && peer.fingerprint !== target.fingerprint)) continue;
+    const agent = (peer.report?.agents ?? []).find(a => target.agent ? a.id === target.agent
+      : !!target.prompt && !!a.prompts?.some(p => p.id === target.prompt));
+    if (agent) return { peer, agent };
+  }
+  return undefined;
+}
+
+export type OpenSession = { peer: Peer; agent: LiveAgent; ended: boolean } | { searching: true };
+
+/** The open session as the latest reports show it. Once found, it stays that
+ * agent (a notification's prompt may be answered meanwhile); when its device
+ * stops reporting it, the last report of it stays, marked ended. */
+export function useOpenSession(target: SessionTarget | undefined, peers: Peer[]): OpenSession | undefined {
+  const [kept, setKept] = useState<{ at: number; peer: Peer; agent: LiveAgent }>();
+  const pinned = target && kept?.at === target.at ? { fingerprint: kept.peer.fingerprint, agent: kept.agent.id } : undefined;
+  const live = target ? findSession(peers, pinned ? { ...target, ...pinned } : target) : undefined;
+  if (target && live && (kept?.at !== target.at || kept.agent !== live.agent || kept.peer !== live.peer)) {
+    setKept({ at: target.at, ...live });
+  }
+  if (!target) return undefined;
+  if (live) return { ...live, ended: false };
+  if (pinned) return { peer: kept!.peer, agent: kept!.agent, ended: true };
+  return { searching: true };
+}
+
+function Dot({ className }: { className: string }) {
+  return <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", className)} />;
+}
+
+function seenWhen(seconds: number, now: Date) {
+  const day = new Date(seconds * 1000);
+  return day.toDateString() === now.toDateString() ? clockTime(seconds)
+    : day.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) + " " + clockTime(seconds);
+}
+
+/** The Agents page: what runs on every paired device, the agents that need
+ * an answer first, and History, the sessions this app saw end. */
+export function AgentList({ activity, open }: { activity: Activity; open: (target: Omit<SessionTarget, "at">) => void }) {
+  const now = useNow(30_000);
+  const history = useLocal<Seen[]>("history", {}, 10_000);
+  const { peers, running } = activity;
+  const sorted = [...running].sort((a, b) => STATES[a.agent.state].order - STATES[b.agent.state].order
+    || (b.agent.last_seen ?? 0) - (a.agent.last_seen ?? 0));
+  const offline = peers.filter(peer => !peer.online);
+  const ran = new Set(running.map(({ peer, agent }) => peer.fingerprint + agent.id));
+  const ended = (Array.isArray(history.data) ? history.data : []).filter(seen => !ran.has(seen.fingerprint + seen.id));
+  return <div className="grid min-w-0 gap-6 pt-1">
+    <section aria-labelledby="agents-running" className="grid min-w-0 gap-2">
+      <h2 id="agents-running" className="text-sm font-medium text-muted-foreground">Running{running.length ? ` · ${running.length}` : ""}</h2>
+      {!running.length && <p className={hint}>
+        {peers.some(peer => peer.online) ? "No agents run on your devices now." : "Open Istaryo on a paired laptop to see its agents."}
+      </p>}
+      {!!sorted.length && <ul className="grid min-w-0 overflow-hidden rounded-2xl border bg-card">
+        {sorted.map(({ peer, agent }) => {
+          const state = STATES[agent.state];
+          return <li key={peer.fingerprint + agent.id} className="border-b last:border-b-0">
+            <button type="button" onClick={() => open({ fingerprint: peer.fingerprint, agent: agent.id })}
+              className="flex min-h-16 w-full min-w-0 items-center gap-3 px-4 py-3 text-left active:bg-muted">
+              <Dot className={state.dot} />
+              <span className="grid min-w-0 flex-1 gap-0.5">
+                <span className="truncate text-[15px] font-medium">{agentTitle(agent)}</span>
+                <span className="truncate text-xs text-muted-foreground">
+                  <span className={cn(agent.state === "needs_answer" && "font-medium text-amber-700 dark:text-warning")}>{state.label}</span>
+                  {" · "}{clientName(agent.client)}{agent.project ? ` · ${agent.project}` : ""} · {peer.name}
+                </span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            </button>
+          </li>;
+        })}
+      </ul>}
+      {offline.map(peer => <p key={peer.fingerprint} className={hint}>{peer.name} is offline: its agents show once it is reachable.</p>)}
+    </section>
+    <section aria-labelledby="agents-history" className="grid min-w-0 gap-2">
+      <h2 id="agents-history" className="text-sm font-medium text-muted-foreground">History</h2>
+      {!ended.length && <p className={hint}>Sessions this app saw run show here once they end.</p>}
+      {!!ended.length && <ul className="grid min-w-0 overflow-hidden rounded-2xl border bg-card">
+        {ended.map(seen => {
+          const online = peers.some(peer => peer.fingerprint === seen.fingerprint && peer.online);
+          return <li key={seen.fingerprint + seen.id} className="flex min-h-14 min-w-0 items-center gap-3 border-b px-4 py-3 last:border-b-0">
+            <Dot className="bg-transparent ring-1 ring-muted-foreground/50" />
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="truncate text-sm">{agentTitle(seen)}</span>
+              <span className="truncate text-xs text-muted-foreground">
+                {online ? "Ended" : "Last seen"} {seenWhen(seen.seen_at, now)} · {clientName(seen.client)}
+                {seen.project ? ` · ${seen.project}` : ""} · {seen.device}{online ? "" : " is offline"}
+              </span>
+            </span>
+          </li>;
+        })}
+      </ul>}
+    </section>
+  </div>;
+}
+
+/** Read a page of an agent's trail on its device, through the phone's host (ADR 0538). */
+async function readTrail(fingerprint: string, agent: string, at: { after?: number; before?: number }): Promise<ConversationPart> {
+  const part = await request("read/conversation", JSON.stringify({ fingerprint, agent, ...at }));
+  if (part.offline) throw Object.assign(new Error(part.error), { offline: true });
+  return part;
+}
+
+/** The files a trail's calls changed, with the lines each added and removed. */
+export function changedFiles(rows: TrailRow[]) {
+  const files = new Map<string, { added: number; removed: number }>();
+  for (const row of rows) {
+    if (row.type !== "entry" || row.entry.kind !== "tool") continue;
+    const { added, removed } = diffCounts(row.entry.tool, row.entry.input);
+    if (added === undefined && removed === undefined) continue;
+    const path = row.entry.detail || row.entry.label || row.entry.tool || "A file";
+    const sum = files.get(path) ?? { added: 0, removed: 0 };
+    files.set(path, { added: sum.added + (added ?? 0), removed: sum.removed + (removed ?? 0) });
+  }
+  return [...files].map(([path, counts]) => ({ path, ...counts }));
+}
+
+/** How the session runs: where it was started and by whom. */
+function runsAs(agent: LiveAgent) {
+  if (agent.dispatched) return `Dispatched${agent.dispatched.role ? ` · ${agent.dispatched.role}` : ""}`;
+  return promptsTo(agent, true) ? "Hosted by Istaryo" : "In a terminal";
+}
+
+/** The details sheet's Task, from the Board on this phone: its branch and the
+ * files its last checkpoint named. Nothing while the Task has not synced here. */
+function useTask(id: string | undefined) {
+  const [task, setTask] = useState<BoardTask>();
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    request("read/task", JSON.stringify({ id })).then(found => { if (alive) setTask(found); }, () => {});
+    return () => { alive = false; };
+  }, [id]);
+  return id && task?.id === id ? task : undefined;
+}
+
+function Fact({ term, children }: { term: string; children: React.ReactNode }) {
+  return <><dt className="text-muted-foreground">{term}</dt><dd className="min-w-0 break-words">{children}</dd></>;
+}
+
+function SessionSheet({ open, onOpenChange, peer, agent, trail, stop, stopOff, onStop, openTask }: {
+  open: boolean; onOpenChange: (open: boolean) => void; peer: Peer; agent: LiveAgent; trail: AgentTrail;
+  stop: "run" | "turn" | null; stopOff?: string; onStop: () => void; openTask: (id: string) => void;
+}) {
+  const tablet = useWidth(768);
+  const task = useTask(open ? agent.task?.id : undefined);
+  const branch = task?.last_checkpoint?.branch;
+  const changed = changedFiles(trail.rows);
+  const named = (task?.last_checkpoint?.files ?? []).filter(path => !changed.some(file => file.path.endsWith(path)));
+  const state = STATES[agent.state];
+  return <Sheet open={open} onOpenChange={onOpenChange}>
+    <SheetContent side={tablet ? "right" : "bottom"} showCloseButton={false}
+      className={cn("gap-0 p-0", tablet ? "w-[380px] sm:max-w-[380px]" : "max-h-[85vh] rounded-t-3xl")}>
+      <SheetHeader className="flex-row items-start gap-2 border-b border-border px-4 py-3">
+        <div className="grid min-w-0 flex-1 gap-1">
+          <SheetTitle className="truncate">{agentTitle(agent)}</SheetTitle>
+          <SheetDescription className="flex items-center gap-2 text-xs"><Dot className={state.dot} />{state.label} · {clientName(agent.client)}</SheetDescription>
+        </div>
+        <Button variant="ghost" className="min-h-11 min-w-11" onClick={() => onOpenChange(false)}>Close</Button>
+      </SheetHeader>
+      <div className="grid min-h-0 gap-5 overflow-y-auto px-4 py-4 text-sm">
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
+          <Fact term="Device">{peer.name} · {peer.online ? "online" : "offline"}</Fact>
+          <Fact term="Project">{agent.project || "—"}</Fact>
+          {agent.directory && <Fact term="Folder"><span className="font-mono text-xs break-all">{agent.directory}</span></Fact>}
+          {branch && <Fact term="Branch"><span className="font-mono text-xs break-all">{branch}</span></Fact>}
+          <Fact term="Runs">{runsAs(agent)}{agent.model ? ` · ${agent.model}` : ""}</Fact>
+          {agent.started_at > 0 && <Fact term="Started">{absoluteTime(agent.started_at)}</Fact>}
+          {agent.tokens?.window ? <Fact term="Context">{Math.round(agent.tokens.context / agent.tokens.window * 100)}% of its window</Fact> : null}
+          {agent.task && <Fact term="Task">{agent.task.id} · {agent.task.title}</Fact>}
+        </dl>
+        {agent.task && <Button variant="outline" className="min-h-11 justify-self-start rounded-full px-4"
+          onClick={() => { onOpenChange(false); openTask(agent.task!.id); }}>Open {agent.task.id}</Button>}
+        <section aria-labelledby="session-files" className="grid gap-2">
+          <h3 id="session-files" className="text-xs font-medium text-muted-foreground">Files</h3>
+          {!changed.length && !named.length && <p className={hint}>No changed files in what is loaded of its conversation.</p>}
+          <ul className="grid gap-1.5">
+            {changed.map(file => <li key={file.path} className="flex min-w-0 items-baseline gap-2">
+              <span className="min-w-0 flex-1 truncate font-mono text-xs" title={file.path}>{file.path}</span>
+              <span className="shrink-0 text-xs tabular-nums">
+                <span className="text-emerald-700 dark:text-emerald-400">+{file.added}</span>{" "}
+                <span className="text-rose-700 dark:text-rose-400">−{file.removed}</span>
+              </span>
+            </li>)}
+            {named.map(path => <li key={path} className="truncate font-mono text-xs text-muted-foreground" title={path}>{path}</li>)}
+          </ul>
+        </section>
+        <div className="grid gap-2 border-t pt-4">
+          {stop ? <>
+            <Button variant="destructive" className="min-h-11 rounded-full" disabled={!!stopOff}
+              onClick={() => { onOpenChange(false); onStop(); }}>{stop === "turn" ? "Stop the turn" : "Stop run"}</Button>
+            {stopOff && <p className={hint}>{stopOff}</p>}
+          </> : <p className={hint}>Started in a terminal on {peer.name}: stop it there.</p>}
+        </div>
+      </div>
+    </SheetContent>
+  </Sheet>;
+}
+
+/** An open session: its conversation, what it asks pinned above the message
+ * box, Stop, and the details sheet. `focus`: the prompt a notification named. */
+export function AgentSession({ peer, agent, ended, focus, changed, details, setDetails, openTask }: {
+  peer: Peer; agent: LiveAgent; ended: boolean; focus?: string; changed: () => void;
+  details: boolean; setDetails: (open: boolean) => void; openTask: (id: string) => void;
+}) {
+  const now = useNow(30_000);
+  const view = useRef<ConversationViewHandle>(null);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const name = agent.name || clientName(agent.client);
+  const trail = useAgentTrail(agent, at => readTrail(peer.fingerprint, agent.id, at), peer.fingerprint);
+  const allowed = !!agent.workspace && !!peer.answer_workspaces?.includes(agent.workspace);
+  const refusal = ended ? `${peer.name} no longer reports this session: it ended, or ${peer.name} is offline.`
+    : !peer.online || trail.offline ? `${peer.name} is offline.`
+      : !allowed ? `On ${peer.name}, allow this device to answer agents in Devices and sync.` : undefined;
+  // A Dispatched run, or a hosted session's running turn (ADR 0530).
+  const stop = stops(agent, true);
+  const stopOff = refusal ?? (stop === "turn" ? noTurn(agent) : undefined);
+  const prompts = agent.prompts ?? [];
+  const question = agent.state === "needs_answer" && !prompts.length
+    ? agent.question || agent.activity?.question || "It is waiting for your answer." : null;
+
+  async function send(text: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (promptsTo(agent, true)) {
+        const { title, description } = sent({ kind: "prompt", prompt: (await confirmed(peer, agent, "prompt", { text })).prompt }, name);
+        toast.success(title, { description });
+      } else {
+        const { message } = await confirmed(peer, agent, "message", { text });
+        if (message) trail.sent(message);
+      }
+      setDraft("");
+      changed();
+    } catch (e) {
+      toast.error("Not sent", { description: errorText(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function stopIt() {
+    try {
+      if (stop === "turn") {
+        const { cancelled } = await confirmed(peer, agent, "cancel", {});
+        if (cancelled) toast.success(`Stopping ${name}'s turn`);
+        else toast.info(`${name} was not running a turn`);
+      } else {
+        await confirmed(peer, agent, "stop", { run: agent.dispatched?.run });
+        toast.success(`Stopping ${name}`);
+      }
+      changed();
+    } catch (e) {
+      toast.error("Not stopped", { description: errorText(e) });
+    }
+  }
+
+  const asks = prompts.length ? <div data-focused={prompts.some(p => p.id === focus) || undefined}>
+    <AsksCard prompts={prompts} className={cn(prompts.some(p => p.id === focus && !p.answered) && "ring-2 ring-primary")}>
+      {prompts.map(p => <PromptAnswer key={p.id} prompt={p} quiet refusal={refusal ? "No permission" : undefined}
+        onAnswered={() => { changed(); view.current?.follow(); }}
+        confirmAnswer={answer => confirmed(peer, agent, "answer", { prompt: p.id, answer })} />)}
+    </AsksCard>
+  </div> : question ? <section aria-label="It asks you" className="rounded-2xl border border-warning/40 bg-warning/5 p-4 text-sm shadow-sm">
+    <div className="flex items-start gap-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-warning/15 text-amber-700 dark:text-warning" aria-hidden>
+        <MessageCircleQuestion className="size-5" />
+      </span>
+      <div className="grid min-w-0 flex-1 gap-1 pt-1.5">
+        <p className="font-medium">{question}</p>
+        <p className={hint}>Answer it on {peer.name}, or send {name} a message.</p>
+      </div>
+    </div>
+  </section> : undefined;
+
+  return <>
+    <ConversationView ref={view} scroll="page" scrollKey={peer.fingerprint + agent.id}
+      turns={agentTurns(trail.rows, { client: clientName(agent.client), message: m => <MessageMeta message={m} from="From this device" /> })}
+      now={now} label={`Conversation with ${name}`}
+      before={<TrailNotes trail={trail} remote={peer} />}
+      prompt={asks}
+      composer={<Composer value={draft} onValueChange={setDraft} onSend={text => void send(text)} busy={busy} disabled={!!refusal}
+        running={!!stop && !stopOff} onStop={stop && !stopOff ? () => void stopIt() : undefined} sendWhileRunning
+        label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" stopLabel={stop === "turn" ? "Stop the turn" : "Stop run"}
+        voice={false} maxLength={4000} footnote={<p data-testid="message-note">{refusal ?? arrives(agent, true)}</p>} />} />
+    <SessionSheet open={details} onOpenChange={setDetails} peer={peer} agent={agent} trail={trail} stop={stop} stopOff={stopOff}
+      onStop={() => void stopIt()} openTask={openTask} />
+  </>;
+}
+
+/** The session header's actions in the top bar: on a tablet its state, client,
+ * project and device; everywhere the details sheet's button. */
+export function SessionActions({ peer, agent, openDetails }: { peer: Peer; agent: LiveAgent; openDetails: () => void }) {
+  const state = STATES[agent.state];
+  return <>
+    <span className="hidden min-w-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-xs md:flex">
+      <Dot className={state.dot} /><span className="truncate">{clientName(agent.client)}{agent.project ? ` · ${agent.project}` : ""} · {peer.name}</span>
+    </span>
+    <Button variant="ghost" className="size-11" aria-label="Session details" onClick={openDetails}><Info className="size-5" /></Button>
+  </>;
+}

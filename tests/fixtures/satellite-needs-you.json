@@ -1,0 +1,32 @@
+{
+  "about": "One laptop's Live agents and portable Board requests, and how many Needs-you entries the laptop's dashboard counts for them (needs_you.entries over needs_you._answers and the rows, ADR 0248). test_android_satellite checks the laptop's count; imprint/ui/tests/satellite-agents.spec.ts checks that the phone shows the same (ADR 0538).",
+  "workspace": "team",
+  "agents": [
+    {"id": "a1", "client": "claude-code", "name": "Ada", "project": "harbor", "workspace": "team", "state": "needs_answer",
+     "task": {"id": "T-rate", "title": "Rate limits for uploads"}, "question": "Bash: npm test", "since": 1900000300,
+     "activity": {"kind": "asking", "label": "Needs your answer", "detail": "", "since": 1900000300, "long": false},
+     "prompts": [
+       {"id": "p1", "kind": "permission", "tool": "Bash", "description": null, "preview": "npm test", "questions": [], "suggestions": [], "created_at": 1900000300, "expires_at": null},
+       {"id": "p2", "kind": "permission", "tool": "Edit", "description": null, "preview": "src/upload.ts", "questions": [], "suggestions": [], "created_at": 1900000310, "expires_at": null}
+     ]},
+    {"id": "a2", "client": "codex", "name": "Bo", "project": "harbor", "workspace": "team", "state": "needs_answer",
+     "task": null, "question": "Which colour should the badge be?", "since": 1900000200,
+     "activity": {"kind": "asking", "label": "Needs your answer", "detail": "", "since": 1900000200, "long": false}, "prompts": []},
+    {"id": "a3", "client": "claude-code", "name": "Cy", "project": "harbor", "workspace": "team", "state": "working",
+     "task": {"id": "T-docs", "title": "Docs pass"}, "question": null, "since": null,
+     "activity": {"kind": "editing", "label": "Editing", "detail": "docs/api.md", "since": 1900000100, "long": false}, "prompts": []},
+    {"id": "a4", "client": "claude-code", "name": "Di", "project": "atlas", "workspace": "team", "state": "needs_answer",
+     "task": {"id": "T-plan", "title": "Plan the migration"}, "question": "Read: plan.md", "since": 1900000250,
+     "activity": {"kind": "asking", "label": "Needs your answer", "detail": "", "since": 1900000250, "long": false},
+     "prompts": [
+       {"id": "p3", "kind": "permission", "tool": "Read", "description": null, "preview": "plan.md", "questions": [], "suggestions": [], "created_at": 1900000250, "expires_at": null}
+     ]}
+  ],
+  "rows": [
+    {"kind": "question", "id": "question:T-rate:q1", "task": "T-rate", "title": "Rate limits for uploads", "reason": "Ada asks: which backoff?", "since": 1900000150, "workspace": "team", "project": "harbor"},
+    {"kind": "comment", "id": "c1", "task": "T-docs", "title": "Docs pass", "reason": "Cy: the API page needs your look", "since": 1900000120, "workspace": "team", "project": "harbor"},
+    {"kind": "assigned", "id": "assigned:T-docs:1900000110.000", "task": "T-docs", "title": "Docs pass", "reason": "Assigned to you.", "since": 1900000110, "workspace": "team", "project": "harbor"},
+    {"kind": "comment", "id": "c2", "task": null, "title": "A comment for you", "reason": "Eve: thanks for the review", "since": 1900000050, "workspace": "team", "project": null}
+  ],
+  "entries": 5
+}

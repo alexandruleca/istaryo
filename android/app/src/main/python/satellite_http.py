@@ -20,6 +20,7 @@ from imprint import (artifacts, core_memories, live_link, needs_you, person_note
                      sync_pairs, tasks)
 from imprint.page_reading import page_reading
 
+import satellite_agents
 import satellite_cloud
 import satellite_home
 
@@ -73,7 +74,11 @@ def read(view, body, pairing):
                 'channel': istaryo_satellite.update_channel()}
     if view == 'live':
         live_link.want()
-        return live_link.peers()
+        peers = live_link.peers()
+        satellite_agents.note(peers)
+        return peers
+    if view == 'history':
+        return satellite_agents.history()
     if view == 'board':
         return [{k: t[k] for k in ('id', 'project', 'title', 'status', 'priority')}
                 for t in tasks.listing(workspace='default')]
@@ -306,6 +311,9 @@ class Handler(BaseHTTPRequestHandler):
                 events = satellite_home.chat(body.get('message'), body.get('history', []), server.cloud)
             elif route[1] == 'ask':
                 value = ask(route[2], body, server)
+            elif route[1] == 'read' and route[2] == 'conversation':
+                # Waits on the live link, not on the local stores (ADR 0538).
+                value = satellite_agents.conversation(body)
             elif route[1] == 'read':
                 with page_reading():
                     value = read(route[2], body, server.pairing)

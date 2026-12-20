@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { TASK_STATUSES, type BoardTask, type LiveAgent, type LiveDevice, type NeedsYouRow, type TaskQuestion } from "@/lib/api";
+import { useState } from "react";
+import { toast } from "sonner";
+import { TASK_STATUSES, type BoardTask, type TaskQuestion } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { PromptAnswer } from "@/components/agents/prompt-answer";
+import { NeedsCard, type Activity, type OpenSessionAt } from "./home";
 import { Back, change, hint, panel, Row, Save, useLocal } from "./local";
 
 type Task = Omit<BoardTask, "comments"> & { comments: string[]; question?: TaskQuestion };
@@ -78,74 +79,18 @@ export function Board({ task }: { task?: string }) {
   </>;
 }
 
-type Peer = LiveDevice & { report?: { agents: LiveAgent[] } };
-export async function confirmed(device: Peer, agent: LiveAgent, op: string, body: object) {
-  const payload = JSON.stringify({ op, fingerprint: device.fingerprint, body: { ...body, agent: agent.id } });
-  // Only the Android host can perform this call. No HTTP action or reusable approval.
-  const reply = window.prompt("agent", payload);
-  if (!reply) throw Error("Confirmation canceled.");
-  const result = JSON.parse(reply);
-  if (result.error) throw Error(result.error);
-  return result;
-}
-
-function Agent({ peer, agent, refresh, focused }: { peer: Peer; agent: LiveAgent; refresh: () => void; focused?: boolean }) {
-  const allowed = peer.answer_workspaces?.includes(agent.workspace ?? "");
-  const card = useRef<HTMLElement>(null);
-  useEffect(() => { if (focused) card.current?.scrollIntoView({ block: "center" }); }, [focused]);
-  return <article ref={card} data-focused={focused || undefined} className={panel + (focused ? " ring-2 ring-primary" : "")}>
-    <p className={hint}>{peer.name} · {agent.project} · {statusLabel(agent.state)}</p>
-    <h2 className="font-semibold">{agent.name || agent.client}</h2>
-    <p>{agent.task?.title || agent.question || agent.activity?.label}</p>
-    {!allowed && <p>On {peer.name}, allow this phone to answer agents in Devices and sync.</p>}
-    {agent.prompts?.map(prompt => <PromptAnswer key={prompt.id} prompt={prompt} onAnswered={refresh}
-      refusal={allowed ? undefined : "No permission"}
-      confirmAnswer={answer => confirmed(peer, agent, "answer", { prompt: prompt.id, answer })} />)}
-    {allowed && <>
-      <Save label="Send message" success="Message sent" submit={fields => confirmed(peer, agent, "message", fields)}>
-        <Textarea name="text" required aria-label="Message" placeholder="Message this agent" />
-      </Save>
-      {agent.dispatched && <Save label="Stop run" success="Stop requested" done={refresh}
-        submit={() => confirmed(peer, agent, "stop", { run: agent.dispatched?.run })} />}
-    </>}
-  </article>;
-}
-
-/** `prompt`: the one a notification named, shown first when its laptop reports it.
- * `changed`: called after an answer or a stop here, so the shell's counts follow. */
-export function Live({ waiting = false, prompt, changed }: { waiting?: boolean; prompt?: string; changed?: () => void }) {
-  const { data, notice, reload } = useLocal<Peer[]>("live", {}, 2500);
-  const refresh = () => { reload(); changed?.(); };
-  const asks = (agent: LiveAgent) => !!prompt && !!agent.prompts?.some(p => p.id === prompt && !p.answered);
-  const agents = data?.flatMap(peer => peer.online ? (peer.report?.agents || []).filter(agent =>
-    !waiting || agent.prompts?.some(p => !p.answered)).map(agent =>
-    <Agent key={peer.fingerprint + agent.id} agent={agent} peer={peer} refresh={refresh} focused={asks(agent)} />) : []);
-  const found = data?.some(peer => peer.online && (peer.report?.agents || []).some(asks));
-  return <>
-    {prompt && !found && <p role="status" className={hint}>
-      Looking for the agent that asked. It shows here while your laptop is reachable and its question still waits.
-    </p>}
-    {notice}
-    {!waiting && agents?.length === 0 && <p>{data?.some(p => p.online) ? "No agents reporting yet." : "Open Istaryo on a paired laptop to see its agents."}</p>}
-    {agents}
-  </>;
-}
-
-/** `changed`: called after an answer, a stop or a dismissal here, so the shell's counts follow. */
-export function Needs({ prompt, changed }: { prompt?: string; changed?: () => void }) {
+/** Needs you: the same entries as Home's cards and the shell's count (ADR
+ * 0538), with Dismiss for the Board's requests and each Task's details here. */
+export function Needs({ activity, openSession }: { activity: Activity; openSession: OpenSessionAt }) {
   const [open, setOpen] = useState("");
-  const { data, notice, reload } = useLocal<NeedsYouRow[]>("needs", {}, "sync");
-  const refresh = () => { reload(); changed?.(); };
+  const refresh = activity.reload;
   if (open) return <Detail id={open} close={() => { setOpen(""); refresh(); }} />;
   return <>
-    <Live waiting prompt={prompt} changed={changed} />
-    {notice}
-    {data?.length === 0 && <p>No Board requests waiting.</p>}
-    {data?.map(row => <article key={row.id} className={panel}>
-      <h2 className="font-semibold">{row.title}</h2>
-      <p>{row.reason}</p>
-      {row.task && <Button className="min-h-10" variant="outline" onClick={() => setOpen(row.task!)}>Open {row.task}</Button>}
-      <Save label="Dismiss" submit={() => change("dismiss", { id: row.id })} done={refresh} />
-    </article>)}
+    {!activity.entries.length && <p>Nothing waits for you.</p>}
+    {activity.entries.map(entry => <NeedsCard key={entry.key} entry={entry} openSession={openSession} openTask={setOpen}
+      refresh={refresh} dismiss={async row => {
+        try { await change("dismiss", { id: row.id }); refresh(); }
+        catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
+      }} />)}
   </>;
 }

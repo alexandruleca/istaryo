@@ -1,0 +1,297 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+
+// Agents in the phone and tablet app (T-yqjw8, ADR 0538): the sessions on every
+// paired device, each opened as a chat with its permission card, Stop,
+// messages with Live's delivery states and a details sheet; Needs you counted
+// as the laptop counts it; a notification opening the session at its prompt.
+const TABLET = { width: 1500, height: 900 };
+const PHONE = { width: 412, height: 915 };
+const now = Math.floor(Date.now() / 1000);
+
+const perm = { id: 'perm', kind: 'permission', tool: 'Bash', description: null, preview: 'npm test -- uploads', questions: [],
+  suggestions: [], created_at: now - 30, expires_at: null };
+const ada = {
+  id: 'a1', client: 'claude-code', name: 'Ada', project: 'harbor', workspace: 'team', state: 'needs_answer', title: null,
+  directory: '/home/dev/harbor', model: 'claude-opus-5-5', started_at: now - 1800, last_seen: now - 30, question: 'Bash: npm test',
+  since: now - 30, activity: { kind: 'asking', label: 'Needs your answer', detail: '', since: now - 30, long: false },
+  task: { id: 'T-rate', title: 'Rate limits for uploads', status: 'in_progress', role: 'working' },
+  dispatched: { run: 'r1', role: 'work' }, prompts: [perm], tokens: { context: 52000, window: 200000 },
+};
+const hosted = {
+  id: 'h1', client: 'cursor-hosted', hosted: true, name: null, project: 'harbor', workspace: 'team', state: 'working',
+  title: 'Schema move', directory: '/home/dev/harbor', model: 'auto', started_at: now - 600, last_seen: now - 5, task: null,
+  dispatched: null, prompts: [], activity: { kind: 'thinking', label: 'Working', detail: '', since: now - 5, long: false },
+};
+const docs = {
+  id: 'm1', client: 'codex', name: 'Cy', project: 'atlas', workspace: 'home', state: 'idle', title: 'Docs pass',
+  started_at: now - 7200, last_seen: now - 900, task: null, dispatched: null, prompts: [],
+  activity: { kind: 'idle', label: 'Idle', detail: '', since: now - 900, long: false },
+};
+
+const edit = JSON.stringify({ file_path: 'src/upload.ts', old_string: 'const limit = 0;', new_string: 'const limit = 10;\nconst burst = 20;' });
+const trail = {
+  client: 'claude', start: 0, next: 900, size: 900, more_before: false, transcript: true, messages: [] as unknown[],
+  entries: [
+    { kind: 'prompt', id: '10:p', at: now - 1700, text: 'Add rate limiting to the upload endpoint.' },
+    { kind: 'reply', id: '20:r', at: now - 1650, text: 'I will add a token bucket in front of the upload handler.' },
+    { kind: 'tool', id: '30:e', call: 'e', at: now - 1600, tool: 'Edit', label: 'Editing', detail: 'src/upload.ts', input: edit },
+    { kind: 'result', id: '40:e', call: 'e', at: now - 1599, text: 'Updated src/upload.ts' },
+    { kind: 'reply', id: '50:r', at: now - 60, text: 'Now I need to run the upload tests.' },
+  ],
+};
+
+type Data = Record<string, unknown | ((body: Record<string, unknown>) => unknown)>;
+
+async function open(page: Page, viewport: { width: number; height: number }, extra: Data = {}, fragment = '') {
+  await page.setViewportSize(viewport);
+  const writes: unknown[] = [];
+  const asked: Record<string, unknown>[] = [];
+  const data: Data = {
+    status: { pairs: [{ name: 'Workstation', workspace: 'team', last: now - 60, error: '', active: false },
+      { name: 'MacBook', workspace: 'home', last: now - 120, error: '', active: false }], pairing: {}, push: null },
+    live: [
+      { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: [],
+        report: { agents: [ada, hosted] } },
+      { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [], report: { agents: [docs] } },
+    ],
+    history: [{ id: 'old', fingerprint: 'ws', device: 'Workstation', client: 'codex', name: 'Bo', project: 'harbor',
+      title: 'Fix the flaky upload test', hosted: false, task: null, started_at: now - 9000, seen_at: now - 5400 }],
+    needs: [], board: [], notes: { notes: [], total: 0 },
+    task: { id: 'T-rate', project: 'harbor', status: 'in_progress', priority: 'P1', title: 'Rate limits for uploads',
+      description: 'Limit uploads per client.', acceptance: [], comments: [],
+      last_checkpoint: { text: 'Bucket in', branch: 'task/rate-limits', files: ['src/upload.ts', 'tests/upload.test.ts'] } },
+    conversation: trail,
+    ...extra,
+  };
+  await page.route('**/api/**', async route => {
+    const req = route.request();
+    const name = new URL(req.url()).pathname.split('/').pop()!;
+    expect(req.headers()['x-imprint-dashboard']).toBe('unlock');
+    const body = req.postDataJSON() ?? {};
+    if (name === 'conversation') asked.push(body);
+    if (req.url().includes('/change/')) writes.push([name, body]);
+    const value = data[name];
+    await route.fulfill({ json: (typeof value === 'function' ? value(body) : value) ?? {} });
+  });
+  await page.goto('about:blank');
+  await page.goto('/satellite/#dashboard=unlock' + fragment);
+  return { writes, asked, data };
+}
+
+/** Answers each native confirmation with `reply(payload)` and keeps the payloads. */
+function native(page: Page, reply: (payload: { op: string; body: Record<string, unknown> }) => unknown) {
+  const payloads: { op: string; fingerprint: string; body: Record<string, unknown> }[] = [];
+  page.on('dialog', async dialog => {
+    expect(dialog.message()).toBe('agent');
+    const payload = JSON.parse(dialog.defaultValue());
+    payloads.push(payload);
+    const answer = reply(payload);
+    if (answer === null) await dialog.dismiss();
+    else await dialog.accept(JSON.stringify(answer));
+  });
+  return payloads;
+}
+
+const session = (page: Page, title: string) => page.getByRole('heading', { name: title, level: 1 });
+/** Open a session from the Agents page's own list (a tablet's sidebar lists them too). */
+const fromList = (page: Page, title: string) =>
+  page.getByRole('region', { name: /^Running ·/ }).getByRole('button', { name: new RegExp(title) }).click();
+
+test.describe('on a landscape tablet', () => {
+  test.use({ viewport: TABLET, hasTouch: true });
+
+  test('Agents lists what runs on every device with its state and device, and History', async ({ page }) => {
+    await open(page, TABLET);
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await expect(session(page, 'Agents')).toBeVisible();
+    const running = page.getByRole('region', { name: /^Running ·/ });
+    const rows = running.getByRole('button');
+    await expect(rows).toHaveCount(3);
+    // The agent that needs an answer first, each with its state, client, project and device.
+    await expect(rows.nth(0)).toContainText('Rate limits for uploads');
+    await expect(rows.nth(0)).toContainText('Needs your answer · Claude Code · harbor · Workstation');
+    await expect(rows.nth(1)).toContainText('Working · Cursor (hosted) · harbor · Workstation');
+    await expect(rows.nth(2)).toContainText('Idle · Codex · atlas · MacBook');
+    const history = page.getByRole('region', { name: 'History' });
+    await expect(history).toContainText('Fix the flaky upload test');
+    await expect(history).toContainText(/Ended \d{1,2}:\d{2}/);
+    // The sidebar's running rows open the same sessions.
+    const sidebar = page.getByRole('region', { name: 'Running', exact: true });
+    await sidebar.getByText('Schema move').click();
+    await expect(session(page, 'Schema move')).toBeVisible();
+    await expect(sidebar.getByRole('button', { name: /Schema move/ })).toHaveAttribute('aria-current', 'page');
+  });
+
+  test('a session shows its conversation and the permission request, which Allow answers natively', async ({ page }) => {
+    const { asked } = await open(page, TABLET);
+    const payloads = native(page, () => ({ state: 'delivered' }));
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Rate limits for uploads');
+    await expect(session(page, 'Rate limits for uploads')).toBeVisible();
+    const log = page.getByRole('log', { name: 'Conversation with Ada' });
+    await expect(log.getByText('Add rate limiting to the upload endpoint.')).toBeVisible();
+    await expect(log.getByText('Now I need to run the upload tests.')).toBeVisible();
+    expect(asked[0]).toEqual({ fingerprint: 'ws', agent: 'a1' });
+    // Read again after what it has, while it shows.
+    await expect.poll(() => asked.length, { timeout: 8000 }).toBeGreaterThan(1);
+    expect(asked[1]).toEqual({ fingerprint: 'ws', agent: 'a1', after: 900 });
+    const asks = page.getByRole('region', { name: 'It asks you' });
+    await expect(asks).toContainText('npm test -- uploads');
+    await asks.getByRole('button', { name: 'Allow', exact: true }).click();
+    await expect(asks.getByTestId('prompt-answered')).toBeVisible();
+    expect(payloads).toEqual([{ op: 'answer', fingerprint: 'ws', body: { agent: 'a1', prompt: 'perm', answer: { decision: 'allow' } } }]);
+    // The state, client, project and device beside the title.
+    await expect(page.locator('header')).toContainText('Claude Code · harbor · Workstation');
+  });
+
+  test('Stop stops a Dispatched run, or a hosted session\'s turn, and a message to a hosted one goes as a prompt', async ({ page }) => {
+    await open(page, TABLET);
+    const payloads = native(page, payload => payload.op === 'cancel' ? { cancelled: true }
+      : payload.op === 'prompt' ? { prompt: { id: 'q', text: 'Run it', sent_at: now, state: 'waiting' } } : { stopped: true });
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Rate limits for uploads');
+    await page.getByRole('button', { name: 'Stop run' }).click();
+    await expect(page.getByText('Stopping Ada')).toBeVisible();
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Schema move');
+    await expect(page.getByTestId('message-note')).toHaveText('Goes as a prompt: it starts its next turn now, or when the current one ends.');
+    await page.getByRole('button', { name: 'Stop the turn' }).click();
+    await expect(page.getByText("Stopping Cursor (hosted)'s turn")).toBeVisible();
+    await page.getByLabel('Message to Cursor (hosted)').fill('Run it');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByText('Sent to Cursor (hosted) as a prompt')).toBeVisible();
+    expect(payloads).toEqual([
+      { op: 'stop', fingerprint: 'ws', body: { agent: 'a1', run: 'r1' } },
+      { op: 'cancel', fingerprint: 'ws', body: { agent: 'h1' } },
+      { op: 'prompt', fingerprint: 'ws', body: { agent: 'h1', text: 'Run it' } },
+    ]);
+  });
+
+  test('a message reaches the session and shows how far it got, as Live shows it', async ({ page }) => {
+    const message = { id: 'msg', text: 'Use a burst of 20', sent_at: now, state: 'waiting', via: null, delivered_at: null, note: null, task: null };
+    const { data } = await open(page, TABLET);
+    const payloads = native(page, () => ({ message }));
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Rate limits for uploads');
+    await expect(page.getByTestId('message-note')).toHaveText('Goes as a message: it hears it after its next tool call.');
+    await page.getByLabel('Message to Ada').fill('Use a burst of 20');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    const log = page.getByRole('log', { name: 'Conversation with Ada' });
+    await expect(log.getByText('Use a burst of 20')).toBeVisible();
+    await expect(log.getByTestId('message-state')).toHaveText('Waiting for its next tool call');
+    await expect(log).toContainText('From this device');
+    await expect(page.getByLabel('Message to Ada')).toHaveValue('');
+    // The laptop tells it after its next tool call, and it reads it.
+    data.conversation = { ...trail, entries: [], messages: [{ ...message, state: 'delivered', via: 'tool', delivered_at: now + 1, seen_at: now + 2 }] };
+    await expect(log.getByTestId('message-state')).toHaveText('Told after its next tool call · seen', { timeout: 8000 });
+    expect(payloads).toEqual([{ op: 'message', fingerprint: 'ws', body: { agent: 'a1', text: 'Use a burst of 20' } }]);
+  });
+
+  test('the laptop can withhold the grant while still showing its sessions', async ({ page }) => {
+    await open(page, TABLET, { live: [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: [], report: { agents: [ada] } }] });
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Rate limits for uploads');
+    await expect(page.getByRole('button', { name: 'Allow', exact: true })).toBeDisabled();
+    await expect(page.getByLabel('Message to Ada')).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Stop run' })).toHaveCount(0);
+    await expect(page.getByTestId('message-note')).toHaveText('On Workstation, allow this device to answer agents in Devices and sync.');
+  });
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: PHONE, hasTouch: true });
+
+  test('an open session hides the bottom bar, Back returns, and Deny answers with a reason', async ({ page }) => {
+    await open(page, PHONE);
+    const payloads = native(page, () => ({ state: 'sent' }));
+    const bar = page.getByRole('navigation', { name: 'Satellite' });
+    await bar.getByRole('button', { name: 'Agents', exact: true }).click();
+    await fromList(page, 'Rate limits for uploads');
+    await expect(session(page, 'Rate limits for uploads')).toBeVisible();
+    await expect(bar).toBeHidden();
+    const asks = page.getByRole('region', { name: 'It asks you' });
+    await expect(asks).toBeInViewport();
+    await asks.getByRole('button', { name: 'Deny', exact: true }).click();
+    await asks.getByLabel('Why (optional)').fill('Run only the upload tests');
+    await asks.getByRole('button', { name: 'Deny', exact: true }).click();
+    await expect(asks.getByTestId('prompt-answered')).toBeVisible();
+    expect(payloads).toEqual([{ op: 'answer', fingerprint: 'ws', body: { agent: 'a1', prompt: 'perm',
+      answer: { decision: 'deny', message: 'Run only the upload tests' } } }]);
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(session(page, 'Agents')).toBeVisible();
+    await expect(bar).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width);
+  });
+
+  test('the details sheet shows the device, project, branch, how it runs, its files and Stop', async ({ page }) => {
+    await open(page, PHONE);
+    const payloads = native(page, () => ({ stopped: true }));
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'Agents', exact: true }).click();
+    await fromList(page, 'Rate limits for uploads');
+    await expect(page.getByRole('log', { name: 'Conversation with Ada' }).getByText('Now I need to run the upload tests.')).toBeVisible();
+    await page.getByRole('button', { name: 'Session details' }).click();
+    const sheet = page.getByRole('dialog');
+    await expect(sheet.getByText('Workstation · online')).toBeVisible();
+    await expect(sheet.getByText('harbor', { exact: true })).toBeVisible();
+    await expect(sheet.getByText('task/rate-limits')).toBeVisible();
+    await expect(sheet.getByText('Dispatched · work · claude-opus-5-5')).toBeVisible();
+    await expect(sheet.getByText('26% of its window')).toBeVisible();
+    const files = sheet.getByRole('region', { name: 'Files' });
+    await expect(files.getByRole('listitem').filter({ hasText: 'src/upload.ts' })).toContainText('+2 −1');
+    await expect(files.getByText('tests/upload.test.ts')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Stop run' }).click();
+    await expect(sheet).toBeHidden();
+    expect(payloads).toEqual([{ op: 'stop', fingerprint: 'ws', body: { agent: 'a1', run: 'r1' } }]);
+    await page.getByRole('button', { name: 'Session details' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Open T-rate' }).click();
+    await expect(page.getByRole('heading', { name: 'Rate limits for uploads', level: 2 })).toBeVisible();
+    await expect(session(page, 'Board')).toBeVisible();
+  });
+
+  test('Needs you counts its entries as the laptop\'s dashboard does', async ({ page }) => {
+    // The laptop's count for these is checked by test_android_satellite against needs_you.entries.
+    const scenario = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'tests', 'fixtures', 'satellite-needs-you.json'), 'utf8'));
+    await open(page, PHONE, {
+      live: [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], report: { agents: scenario.agents } }],
+      needs: scenario.rows,
+    });
+    const bar = page.getByRole('navigation', { name: 'Satellite' });
+    await expect(bar.getByRole('button', { name: `Home, ${scenario.entries} need you` })).toBeVisible();
+    const needs = page.getByRole('region', { name: /^Needs you/ });
+    await expect(needs.getByRole('article')).toHaveCount(scenario.entries);
+    // Ada's two prompts and her Task's Question are one entry.
+    const rate = needs.getByRole('article').filter({ hasText: 'Ada asks: which backoff?' });
+    await expect(rate.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(2);
+    await expect(needs.getByRole('article').filter({ hasText: 'Which colour should the badge be?' })).toBeVisible();
+    await bar.getByRole('button', { name: 'More', exact: true }).click();
+    await expect(page.getByRole('button', { name: `Needs you, ${scenario.entries}` })).toBeVisible();
+    await page.getByRole('button', { name: `Needs you, ${scenario.entries}` }).click();
+    await expect(page.getByRole('article')).toHaveCount(scenario.entries);
+    // A card opens the agent's session at its prompt.
+    await page.getByRole('article').filter({ hasText: 'Plan the migration' }).getByRole('button', { name: 'Open session' }).click();
+    await expect(session(page, 'Plan the migration')).toBeVisible();
+    await expect(page.locator('[data-focused]')).toContainText('plan.md');
+  });
+
+  test('a notification opens the session at its prompt, after unlock and while open', async ({ page }) => {
+    const { data } = await open(page, PHONE, { live: [] }, '&open=agent:perm');
+    await expect(page.getByText('Looking for the agent that asked.')).toBeVisible();
+    expect(page.url()).not.toContain('open=');
+    // The laptop's report arrives with the agent that asked.
+    data.live = [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], report: { agents: [ada, hosted] } }];
+    await expect(session(page, 'Rate limits for uploads')).toBeVisible({ timeout: 8000 });
+    await expect(page.locator('[data-focused]')).toContainText('npm test -- uploads');
+    await expect(page.getByRole('navigation', { name: 'Satellite' })).toBeHidden();
+    // Answered elsewhere, the prompt goes; the session stays open.
+    data.live = [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'],
+      report: { agents: [{ ...ada, state: 'working', prompts: [] }, hosted] } }];
+    await expect(page.getByRole('region', { name: 'It asks you' })).toHaveCount(0, { timeout: 8000 });
+    await expect(session(page, 'Rate limits for uploads')).toBeVisible();
+    // The Android host sets the fragment again when another notification is tapped.
+    await page.evaluate(() => { window.location.hash = 'open=task:T-rate'; });
+    await expect(page.getByRole('heading', { name: 'Rate limits for uploads', level: 2 })).toBeVisible();
+    await expect(session(page, 'Board')).toBeVisible();
+  });
+});

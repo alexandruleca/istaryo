@@ -229,7 +229,9 @@ class MainActivity : ComponentActivity() {
         val title = when (op) {
             "answer" -> "Send this answer?"
             "message" -> "Send this message?"
+            "prompt" -> "Send this prompt?"
             "stop" -> "Stop this run?"
+            "cancel" -> "Stop this turn?"
             else -> return result.cancel()
         }
         authenticate(title, {
