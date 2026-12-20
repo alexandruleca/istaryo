@@ -85,8 +85,11 @@ function offlineError(e: unknown): boolean {
  * answers its requests got from other devices, and Load earlier. `source`
  * names where `read` reads (a device's fingerprint): a new agent or source
  * starts over. Desktop Live's panel reads over the dashboard's API, the phone
- * and tablet app over its local host (ADR 0538); both keep the same trail. */
-export function useAgentTrail(agent: LiveAgent, read: TrailReader, source = "") {
+ * and tablet app over its local host (ADR 0538); both keep the same trail.
+ * `paused` stops reading, for a session that ended: what was loaded stays,
+ * without the failed reads' notes or Load earlier, since its device no
+ * longer serves it. */
+export function useAgentTrail(agent: LiveAgent, read: TrailReader, source = "", { paused = false }: { paused?: boolean } = {}) {
   const [entries, setEntries] = useState<ConversationEntry[]>([]);
   const [messages, setMessages] = useState<AgentMessage[]>(agent.messages ?? []);
   const [answers, setAnswers] = useState<ConversationEntry[]>([]);
@@ -104,6 +107,7 @@ export function useAgentTrail(agent: LiveAgent, read: TrailReader, source = "") 
   useEffect(() => { reader.current = read; });
 
   useEffect(() => {
+    if (paused) return;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     next.current = null;
@@ -144,7 +148,7 @@ export function useAgentTrail(agent: LiveAgent, read: TrailReader, source = "") 
     }
     void poll();
     return () => { alive = false; if (timer) clearTimeout(timer); };
-  }, [agent.id, source]);
+  }, [agent.id, source, paused]);
 
   async function loadEarlier() {
     setLoadingEarlier(true);
@@ -171,7 +175,8 @@ export function useAgentTrail(agent: LiveAgent, read: TrailReader, source = "") 
   return {
     /** The trail in time order, as agentTurns takes it. */
     rows: rows(entries, messages, answers),
-    loaded, transcript, error, offline, messagesLeftOut, more: earlier.more, loadingEarlier, loadEarlier,
+    loaded: loaded || paused, transcript, error: paused ? null : error, offline: !paused && offline, messagesLeftOut,
+    more: !paused && earlier.more, loadingEarlier, loadEarlier,
     /** Show a message just sent until the next poll brings it with its state. */
     sent: (message: AgentMessage) => setMessages((m) => [...m, message]),
   };

@@ -274,7 +274,8 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const name = agent.name || clientName(agent.client);
-  const trail = useAgentTrail(agent, at => readTrail(peer.fingerprint, agent.id, at), peer.fingerprint);
+  // An ended session is no longer served by its device: keep what was read, stop reading.
+  const trail = useAgentTrail(agent, at => readTrail(peer.fingerprint, agent.id, at), peer.fingerprint, { paused: ended });
   const allowed = !!agent.workspace && !!peer.answer_workspaces?.includes(agent.workspace);
   const refusal = ended ? `${peer.name} no longer reports this session: it ended, or ${peer.name} is offline.`
     : !peer.online || trail.offline ? `${peer.name} is offline.`

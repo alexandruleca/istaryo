@@ -27,7 +27,7 @@ The tablet's sidebar lists the same sessions and marks the open one.
 **A session opens as one conversation**, on T-hh9tz's component, read on the agent's own device:
 
 - The phone's host answers `read/conversation` by calling the live link's `trail` op, which reads and redacts the page on that device as its own panel does, and the page polls it every 2.5 seconds while the session is open, as Live's panel does.
-  The phone keeps none of it; an offline device leaves what was loaded on screen with a note.
+  The phone keeps none of it; an offline device leaves what was loaded on screen with a note, and a session that ends stops being read and keeps what was loaded, without the failed read's note.
 - The permission request sits at the end of the conversation, with **Allow** and **Deny** and an optional reason, and a question shows its options there; a session waiting for an answer without a prompt says so there.
 - The message box sends a terminal session a message, shown with Live's delivery states, and a session Istaryo hosts a prompt, its next turn ([ADR 0530](0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
   **Stop** stops a hosted session's running turn, or a Dispatched run.
@@ -66,6 +66,6 @@ Board notifications open the Board at their Task as before ([ADR 0519](0519-the-
 
 ## Validation
 
-- Playwright (`imprint/ui/tests/satellite-agents.spec.ts`) at 1500×900 and 412×915 checks the list with Running and History, the conversation read for one agent then after its last entry, Allow through the native confirmation, Deny with a reason, Stop on a Dispatched run and on a hosted turn, a prompt to a hosted session, a message's delivery states, the withheld grant, the bar hidden in a session, the details sheet, Home's five entries from `tests/fixtures/satellite-needs-you.json`, and a notification opening the session at its prompt; `satellite.spec.ts`, `satellite-shell.spec.ts` and `satellite-ask.spec.ts` still pass, and so do Live's and the hosted pages' specs.
+- Playwright (`imprint/ui/tests/satellite-agents.spec.ts`) at 1500×900 and 412×915 checks the list with Running and History, the conversation read for one agent then after its last entry, Allow through the native confirmation, Deny with a reason, Stop on a Dispatched run and on a hosted turn, a prompt to a hosted session, a message's delivery states, the withheld grant, an ended session that stops being read, the bar hidden in a session, the details sheet, Home's five entries from `tests/fixtures/satellite-needs-you.json`, and a notification opening the session at its prompt; `satellite.spec.ts`, `satellite-shell.spec.ts` and `satellite-ask.spec.ts` still pass, and so do Live's and the hosted pages' specs.
 - `test_android_satellite` checks the host's conversation path and its offline answer, the confirmed `prompt` and `cancel`, and the laptop's own count of the same fixture (five entries).
 - `test_live_link` has a phone on one device read a session hosted on another over a relay: refused before the grant, then its prompt, conversation, an answer, a message and a stopped turn, each named in the trail.

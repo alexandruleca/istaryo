@@ -189,6 +189,32 @@ test.describe('on a landscape tablet', () => {
     expect(payloads).toEqual([{ op: 'message', fingerprint: 'ws', body: { agent: 'a1', text: 'Use a burst of 20' } }]);
   });
 
+  test('a session that ends keeps what was read, stops reading it and shows no failed read', async ({ page }) => {
+    const { data } = await open(page, TABLET);
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Rate limits for uploads');
+    const log = page.getByRole('log', { name: 'Conversation with Ada' });
+    await expect(log.getByText('Now I need to run the upload tests.')).toBeVisible();
+    // It ends: the laptop stops reporting it and refuses its trail, as live_link's trail op does.
+    let reads = 0;
+    await page.route('**/api/satellite/read/conversation', route => {
+      reads += 1;
+      return route.fulfill({ status: 400, json: { error: 'That agent is not shared with this device' } });
+    });
+    data.live = [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: [],
+      report: { agents: [hosted] } }];
+    await expect(page.getByTestId('message-note')).toHaveText(
+      'Workstation no longer reports this session: it ended, or Workstation is offline.', { timeout: 8000 });
+    // Neither the refusal nor an offline note heads what was read.
+    const notes = page.getByRole('alert').filter({ hasText: /not shared|is offline/ });
+    await expect(notes).toHaveCount(0);
+    await expect(log.getByText('Add rate limiting to the upload endpoint.')).toBeVisible();
+    const after = reads;
+    await page.waitForTimeout(6000); // over two of the trail's 2.5 s polls
+    expect(reads).toBe(after);
+    await expect(notes).toHaveCount(0);
+  });
+
   test('the laptop can withhold the grant while still showing its sessions', async ({ page }) => {
     await open(page, TABLET, { live: [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: [], report: { agents: [ada] } }] });
     await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
