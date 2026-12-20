@@ -455,21 +455,20 @@ def _settle(state):
             _remove(own / name)
 
 
-PIPE_FLAGS = {'in': os.O_RDONLY, 'out': os.O_WRONLY, 'close': os.O_WRONLY, 'wake': os.O_RDWR | os.O_NONBLOCK}
-
-
 def _pipe(mode, record, *paths):
     """Open the run's pipes for the broker outside, by their path in the
     temp folder, where a session may put anything in their place: never a
     link, nor anything but the pipe this launcher made. ``in`` and ``out``
     become ``cat``'s; ``close`` and ``wake`` let what waits on them go on."""
+    # Built here, not on import: Windows, where tests import this module, has no O_NONBLOCK or O_NOFOLLOW.
+    flags = {'in': os.O_RDONLY, 'out': os.O_WRONLY, 'close': os.O_WRONLY, 'wake': os.O_RDWR | os.O_NONBLOCK}[mode] | os.O_NOFOLLOW
     known = Path(record).read_text(encoding='utf-8').split()
     ours = lambda info: stat.S_ISFIFO(info.st_mode) and f'{info.st_dev}:{info.st_ino}' in known
     opened = []
     for path in paths:
         try:
             if ours(os.lstat(path)):
-                fd = os.open(path, PIPE_FLAGS[mode] | os.O_NOFOLLOW)
+                fd = os.open(path, flags)
                 (opened.append if ours(os.fstat(fd)) else os.close)(fd)
         except OSError:
             pass

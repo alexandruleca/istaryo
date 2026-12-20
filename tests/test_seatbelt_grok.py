@@ -44,6 +44,16 @@ def denied(entries, path) -> bool:
     return any(held(entry, str(path)) for entry in entries)
 
 
+class ImportTests(unittest.TestCase):
+    def test_the_launcher_imports_where_os_lacks_what_only_posix_has(self):
+        # Windows imports this module too (tests, sandbox.unsupported): what only a Mac has is read when the launcher runs.
+        lacking = ('O_NONBLOCK', 'O_NOFOLLOW', 'O_CLOEXEC', 'O_DIRECTORY', 'mkfifo', 'getuid', 'setsid', 'killpg', 'getpgid', 'confstr')
+        code = f'import os\nfor name in {lacking!r}:\n    os.__dict__.pop(name, None)\nimport imprint.sandbox_macos'
+        done = subprocess.run([sys.executable, '-c', code], capture_output=True, text=True,
+                              env={**os.environ, 'PYTHONPATH': str(Path(__file__).resolve().parents[1])})
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+
 @unittest.skipIf(sys.platform == 'win32', 'Grok on a Mac: POSIX paths')
 class GlobTests(unittest.TestCase):
     BASE = Path('/r/.git/refs/heads/task')
