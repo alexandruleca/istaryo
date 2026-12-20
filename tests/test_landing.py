@@ -595,7 +595,9 @@ class LandingRefreshCost(NeedsYouCase):
         waiting = landing._answer(landed=False, reason=landing.WAITING_MERGE, since=time.time() - 50)
 
         def slow(state, workspace, memo=None):
-            time.sleep(0.06)
+            # Well past the budget: Windows' monotonic clock can step 15.6 ms,
+            # so 60 ms could read as 46.9 ms and count as within 50.
+            time.sleep(0.12)
             return waiting
 
         with patch.object(landing, 'READ_BUDGET', 0.05), patch.object(landing, '_compute_one', side_effect=slow):

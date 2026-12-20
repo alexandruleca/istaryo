@@ -1,0 +1,9 @@
+<!-- Notifications' small icon: the glyph alone, as Android draws a small icon from its alpha. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <group android:scaleX="0.302" android:scaleY="0.302" android:translateX="2.34" android:translateY="2.19">
+        <path android:strokeWidth="8.4" android:strokeLineCap="round" android:strokeColor="#FFFFFF"
+            android:pathData="M3.1,56V37.85A28.9,28.9 0,0 1,60.9 37.85V38 M17.55,47V37.85A14.45,14.45 0,0 1,46.45 37.85V56 M32,53.4V56" />
+        <path android:fillColor="#FFFFFF" android:pathData="M26.79,38.85a5.21,5.21 0,1 0,10.42 0a5.21,5.21 0,1 0,-10.42 0" />
+    </group>
+</vector>

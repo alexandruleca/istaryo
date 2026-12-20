@@ -1,0 +1,201 @@
+"""The phone's own model connection, for Chat while no laptop is reachable (ADR 0525).
+
+The person may add one connection on the phone: a company API (Anthropic,
+OpenAI, Google Gemini) or a server of their own. Its settings and key are one
+JSON value that the Android host wraps with a non-exportable Keystore key and
+keeps in the app's private preferences, outside the data folder that syncs.
+Nothing here writes the key to a file, a log or an error, returns it to the
+page, or sends it anywhere but the connection's own address.
+
+The phone has no ``openai`` or ``anthropic`` package (Chaquopy installs only
+what the sync core needs), so a turn is one streamed HTTPS request with the
+standard library: Anthropic's Messages API for Anthropic, the chat
+completions API every other kind speaks.
+"""
+from __future__ import annotations
+
+import json
+import ssl
+import urllib.error
+import urllib.request
+from urllib.parse import urlsplit
+
+from imprint import connections
+from imprint.redaction import redact
+
+KINDS = ('anthropic', 'openai', 'gemini', 'server')
+TIMEOUT = 120  # seconds without a byte: a thinking model may be quiet for a while
+ANTHROPIC_TOKENS = 64000
+OTHER_TOKENS = connections.MAX_TOKENS
+# Anthropic models that accept the server-side refusal fallback.
+FALLBACKS = ('claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5')
+SYSTEM = ('You are Istaryo\'s Chat on the person\'s phone. No paired laptop is reachable, so you cannot search '
+          'their memory, Notes or files. Answer from the conversation alone, and say so when a question needs '
+          'their memory. Keep answers short: they may be read aloud.')
+
+
+class CloudError(Exception):
+    """A turn that failed, in words that hold no key, request or address."""
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is an error, never a reason to send the key elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise CloudError('The provider redirected the request. Check the address.')
+
+
+def _opener():
+    return urllib.request.build_opener(_NoRedirect(), urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+
+
+def _clean(fields: dict, before: dict | None) -> dict:
+    kind = fields.get('kind') or (before or {}).get('kind')
+    if kind not in KINDS:
+        raise ValueError('Choose a provider')
+    model = str(fields.get('model') or '').strip()
+    if not model or len(model) > 300:
+        raise ValueError('Enter the model\'s name, as the provider calls it')
+    if kind == 'server':
+        url = connections._clean_url(fields.get('url'))
+        host = urlsplit(url).hostname or ''
+        if url.startswith('http://') and not connections.private_address(host):
+            raise ValueError('Use https:// for a server outside your own network: the key would cross it readable')
+    else:
+        url = connections.KINDS[kind].url
+    key = connections._clean_key(fields.get('key') or '')
+    if not key and before and before.get('kind') == kind and before.get('url') == url:
+        key = before.get('key', '')  # the same provider keeps the key it has
+    if not key and kind != 'server':
+        raise ValueError('Enter the key')
+    return {'kind': kind, 'model': model, 'url': url, 'key': key}
+
+
+def load(keys) -> dict | None:
+    """The connection the host keeps, or None. Unreadable counts as none."""
+    if keys is None:
+        return None
+    try:
+        raw = keys.load()
+        value = json.loads(str(raw)) if raw is not None else None
+    except Exception:  # a Keystore key lost with a new screen lock, or bad JSON
+        return None
+    return value if isinstance(value, dict) and value.get('kind') in KINDS else None
+
+
+def public(keys) -> dict | None:
+    """What the page shows: never the key, only whether there is one."""
+    found = load(keys)
+    if not found:
+        return None
+    return {'kind': found['kind'], 'title': connections.KINDS[found['kind']].title, 'model': found['model'],
+            'host': urlsplit(found['url']).hostname or '', 'key': bool(found.get('key'))}
+
+
+def save(keys, fields: dict) -> dict | None:
+    keys.save(json.dumps(_clean(fields, load(keys))))
+    return public(keys)
+
+
+def clear(keys) -> None:
+    keys.clear()
+
+
+def _request(found: dict, system: str, messages: list[dict]) -> urllib.request.Request:
+    if found['kind'] == 'anthropic':
+        body = {'model': found['model'], 'max_tokens': ANTHROPIC_TOKENS, 'system': system,
+                'messages': messages, 'stream': True}
+        headers = {'x-api-key': found['key'], 'anthropic-version': '2023-06-01'}
+        if found['model'] in FALLBACKS:
+            # A policy decline is answered by another model in the same call.
+            body['fallbacks'] = 'default'
+            headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'
+        url = found['url'] + '/messages'
+    else:
+        body = {'model': found['model'], 'max_tokens': OTHER_TOKENS, 'stream': True,
+                'messages': [{'role': 'system', 'content': system}, *messages]}
+        headers = {'Authorization': 'Bearer ' + found['key']} if found.get('key') else {}
+        url = found['url'] + '/chat/completions'
+    return urllib.request.Request(url, json.dumps(body).encode('utf-8'), method='POST',
+                                  headers={**headers, 'Content-Type': 'application/json',
+                                           'Accept': 'text/event-stream'})
+
+
+def _refusal(error: urllib.error.HTTPError, key: str) -> str:
+    if error.code in (401, 403):
+        return 'The provider refused the key. Check it in Chat without a laptop.'
+    if error.code == 429:
+        return 'The provider says its limit is reached. Try again later.'
+    try:
+        detail = json.loads(error.read(4096).decode('utf-8', 'replace'))
+        detail = detail.get('error') if isinstance(detail, dict) else None
+        detail = detail.get('message') if isinstance(detail, dict) else detail
+    except (ValueError, OSError):
+        detail = None
+    text = f'The provider answered HTTP {error.code}'
+    if isinstance(detail, str) and detail.strip():
+        detail = detail.replace(key, '…') if key else detail
+        text += ': ' + redact(' '.join(detail.split()))[:200]
+    return text
+
+
+def _events(response):
+    """Each JSON ``data:`` line of a server-sent event stream."""
+    for raw in response:
+        line = raw.decode('utf-8', 'replace').strip()
+        if not line.startswith('data:'):
+            continue
+        data = line[5:].strip()
+        if data == '[DONE]':
+            return
+        try:
+            event = json.loads(data)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            yield event
+
+
+def _text_of(kind: str, event: dict):
+    """The reply's text in one event; raise for an error the stream reports."""
+    if event.get('type') == 'error' or (kind != 'anthropic' and isinstance(event.get('error'), dict)):
+        error = event.get('error') if isinstance(event.get('error'), dict) else {}
+        raise CloudError('The provider stopped the reply: ' + redact(str(error.get('message') or 'error'))[:200])
+    if kind == 'anthropic':
+        delta = event.get('delta') if isinstance(event.get('delta'), dict) else {}
+        if event.get('type') == 'content_block_delta' and delta.get('type') == 'text_delta':
+            return delta.get('text') or ''
+        if event.get('type') == 'message_delta' and delta.get('stop_reason') == 'refusal':
+            raise CloudError('The provider declined to answer this.')
+        return ''
+    choices = event.get('choices')
+    if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+        delta = choices[0].get('delta')
+        if isinstance(delta, dict) and isinstance(delta.get('content'), str):
+            return delta['content']
+    return ''
+
+
+def stream(keys, message: str, history: list[dict]):
+    """Yield the reply's text as it comes. Every message is redacted first;
+    the connection never sees a tool, a memory or the phone's local data."""
+    found = load(keys)
+    if not found:
+        raise CloudError('No cloud key is set on this phone')
+    messages = [{'role': m['role'], 'content': redact(m['content'])} for m in history]
+    messages.append({'role': 'user', 'content': redact(message)})
+    request = _request(found, SYSTEM, messages)
+    try:
+        response = _opener().open(request, timeout=TIMEOUT)
+    except urllib.error.HTTPError as error:
+        raise CloudError(_refusal(error, found.get('key', ''))) from None
+    except (urllib.error.URLError, OSError, ValueError):
+        raise CloudError(f'Cannot reach {urlsplit(found["url"]).hostname}. Check the connection.') from None
+    with response:
+        try:
+            for event in _events(response):
+                text = _text_of(found['kind'], event)
+                if text:
+                    yield text
+        except OSError:
+            raise CloudError('The connection to the provider broke during the reply.') from None

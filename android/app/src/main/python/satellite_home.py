@@ -1,0 +1,583 @@
+"""What the phone asks its home device for, and what it does without one (ADRs 0512, 0525).
+
+The home device is the paired laptop ``live_link`` chooses for each op: the
+one the person prefers when it is online, otherwise the one seen last. Search
+and recall fall back to an exact search of the phone's own Notes, Board and
+Artifacts. Chat falls back to the phone's own cloud connection, when the
+person added one. A shared URL or text waits in an outbox on the phone until
+a home device takes it, and is sent to one device only once.
+"""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import logging
+import os
+import re
+import secrets
+import threading
+import time
+from concurrent.futures import Future
+
+from imprint import artifacts, config, live_link, person_notes, tasks
+from imprint.redaction import redact
+
+import satellite_cloud
+
+SEARCH_TIMEOUT = 20
+RECALL_TIMEOUT = 60      # facts may be condensed by the laptop's model
+ASSIST_TIMEOUT = 300     # Tidy works through a long Note piece by piece
+INGEST_TIMEOUT = 120     # a URL is fetched, embedded and stored before the answer
+HISTORY = 200            # earlier messages one Chat turn may carry (live_home.HISTORY)
+QUERY_CHARS = 4000
+SHARE_CHARS = 1_000_000  # a capture still fits one live-link frame
+LOCAL_LIMIT = 30         # results of each kind in a local search
+KEEP_SENT = 20           # sent shares the page still lists
+KEEP_CHATS = 50          # phone-kept chats; older ones go
+KEEP_MESSAGES = 400      # messages kept in one phone chat
+OUTBOX = 'share-outbox.json'  # in the data folder, beside the stores; no sync dataset reads it
+CHATS = 'phone-chats.json'    # beside the share outbox; no sync dataset reads it
+URL = re.compile(r'https?://\S+', re.IGNORECASE)
+OFFLINE = 'No paired laptop is reachable. Open Istaryo on your laptop and keep it online.'
+NOTE_ACTIONS = ('title', 'summarize', 'tidy')
+
+
+def _home_of(op: str) -> tuple[str, str] | None:
+    """The fingerprint and name of the paired device that would answer ``op`` now."""
+    try:
+        fingerprint = live_link.home_device(op)
+    except live_link.LinkError:
+        return None
+    name = next((p['name'] for p in live_link.peers() if p['fingerprint'] == fingerprint), None) or 'your laptop'
+    return fingerprint, name
+
+
+def home(op: str) -> str | None:
+    """The name of the paired device that would answer ``op`` now, or None."""
+    found = _home_of(op)
+    return found[1] if found else None
+
+
+def _peer_name(fingerprint: str) -> str:
+    return next((p['name'] for p in live_link.peers() if p['fingerprint'] == fingerprint), None) or 'Your laptop'
+
+
+def _text(value, what: str, limit: int) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f'Enter {what}')
+    if len(value) > limit:
+        raise ValueError(f'Keep {what} under {limit:,} characters')
+    return value.strip()
+
+
+# ── Search and recall ────────────────────────────────────────
+
+def search(query, mode='search') -> dict:
+    """The home device's results, or this phone's exact-term matches with the reason."""
+    query = _text(query, 'a search', QUERY_CHARS)
+    if mode not in ('search', 'recall'):
+        raise ValueError('Unknown kind of search')
+    device = home(mode)
+    if device:
+        try:
+            if mode == 'recall':
+                text = live_link.home_call('recall', {'question': query}, RECALL_TIMEOUT)
+            else:
+                text = live_link.home_call('search', {'query': query, 'limit': 10}, SEARCH_TIMEOUT)
+            return {'source': 'home', 'device': device, 'text': str(text)}
+        except live_link.LinkError as error:
+            reason = f'{device} could not answer: {error}'
+    else:
+        reason = OFFLINE
+    return {'source': 'local', 'reason': reason, 'results': local_search(query)}
+
+
+def _around(text: str, term: str, size: int = 160) -> str:
+    """The part of ``text`` around the first match, on one line."""
+    flat = ' '.join(text.split())
+    at = flat.casefold().find(term)
+    if at < 0:
+        return flat[:size]
+    start = max(0, at - size // 3)
+    return ('…' if start else '') + flat[start:start + size] + ('…' if start + size < len(flat) else '')
+
+
+def local_search(query: str) -> list[dict]:
+    """Notes, Tasks and Artifacts on this phone that hold the exact term."""
+    term = query.casefold()
+    found = [{'kind': 'Note', 'id': note['id'], 'title': note['heading'], 'excerpt': note['excerpt']}
+             for note in person_notes.list_notes(query=query, limit=LOCAL_LIMIT)['notes']]
+    matched = [task for task in tasks.listing(workspace='default')
+               if term in ' '.join((task['id'], task.get('project') or '', task['title'],
+                                    task.get('description') or '')).casefold()]
+    found += [{'kind': 'Task', 'id': task['id'], 'title': task['title'],
+               'excerpt': _around(task.get('description') or '', term)} for task in matched[:LOCAL_LIMIT]]
+    shown = [item for item in artifacts.listing()
+             if term in ' '.join((item['id'], item['title'], item.get('description') or '')).casefold()]
+    found += [{'kind': 'Artifact', 'id': item['id'], 'title': item['title'],
+               'excerpt': _around(item.get('description') or '', term)} for item in shown[:LOCAL_LIMIT]]
+    return found
+
+
+# ── A Note's Title, Summarize and Tidy ───────────────────────
+
+def assist(action, text=None, note_id=None) -> dict:
+    """Title and Tidy suggest text for the editor. Summarize asks about the
+    saved Note and keeps the summary beside it, as the laptop's Notes do."""
+    if action not in NOTE_ACTIONS:
+        raise ValueError('Unknown Note action')
+    note = None
+    if action == 'summarize':
+        if not note_id:
+            raise ValueError('Save the Note before summarizing it')
+        note = person_notes.get(note_id)
+        text = note['body']
+    text = _text(text, 'some text in the Note', SHARE_CHARS)
+    try:
+        suggestion, device = suggest(action, text)
+    except person_notes.ModelUnavailable:
+        raise ValueError(OFFLINE + ' Title, Summarize and Tidy need it.') from None
+    if note:
+        person_notes.keep_summary(note['id'], suggestion, note['revision'])
+    return {'suggestion': suggestion, 'device': device}
+
+
+def suggest(action: str, text: str) -> tuple[str, str]:
+    """Only the home device runs the Notes model and redacts its input."""
+    device = home('notes_assist')
+    if not device:
+        raise person_notes.ModelUnavailable(OFFLINE + ' Summarize and Tidy up need it.')
+    try:
+        answer = live_link.home_call('notes_assist', {'action': action, 'note': {'body': text}}, ASSIST_TIMEOUT)
+    except live_link.LinkError as error:
+        raise ValueError(f'{device} could not answer: {error}') from None
+    suggestion = answer.get('suggestion') if isinstance(answer, dict) else None
+    if not isinstance(suggestion, str) or not suggestion.strip():
+        raise ValueError(f'{device} gave no suggestion')
+    return suggestion, device
+
+
+def summarize_note(note_id: str) -> dict:
+    note = person_notes.get(note_id)
+    summary, _ = suggest('summarize', note['body'])
+    return person_notes.keep_summary(note_id, summary, note['revision'])
+
+
+_tidying: dict[str, threading.Event] = {}
+_tidying_lock = threading.Lock()
+
+
+def stop_tidying(note_id: str) -> bool:
+    with _tidying_lock:
+        stopped = _tidying.get(note_id)
+        if stopped:
+            stopped.set()
+        return stopped is not None
+
+
+def tidy_note(note_id: str, revision: int) -> dict:
+    """Stop waiting immediately on Stop. Only the waiting request can save."""
+    stopped = threading.Event()
+    with _tidying_lock:
+        if note_id in _tidying:
+            raise person_notes.NoteError('This note is being tidied up already')
+        _tidying[note_id] = stopped
+    try:
+        note = person_notes.get(note_id)
+        if note['trashed_at']:
+            raise person_notes.InTrash('This note is in the Trash. Restore it to change it.')
+        if type(revision) is not int or revision != note['revision']:
+            raise person_notes.Changed('This note was changed somewhere else. Read it again first.')
+        reply = Future()
+
+        def ask():
+            try:
+                reply.set_result(suggest('tidy', note['body'])[0])
+            except Exception as error:
+                reply.set_exception(error)
+
+        threading.Thread(target=ask, daemon=True).start()
+        while not reply.done() and not stopped.wait(.05):
+            pass
+        # Stop and the last revision check + update must agree on which won.
+        with _tidying_lock:
+            if stopped.is_set():
+                raise person_notes.Stopped('Tidy up was stopped. Your note is as it was.')
+            return person_notes.update(note_id, revision=revision, body=reply.result(), reason='tidied')
+    finally:
+        with _tidying_lock:
+            del _tidying[note_id]
+
+
+# ── Chat ─────────────────────────────────────────────────────
+
+_chats = threading.Lock()
+
+
+def _chats_path():
+    return config.get_data_dir() / CHATS
+
+
+def _title(text: str) -> str:
+    line = text.strip().splitlines()[0] if text.strip() else 'New chat'
+    return line[:60]
+
+
+def _read_chats() -> list[dict]:
+    try:
+        items = json.loads(_chats_path().read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return []
+    except ValueError:
+        logging.warning('The phone chats file was unreadable and is kept aside')
+        os.replace(_chats_path(), _chats_path().with_suffix('.bad'))
+        return []
+    return [item for item in items if isinstance(item, dict) and item.get('id')] if isinstance(items, list) else []
+
+
+def _write_chats(items: list[dict]) -> None:
+    items = sorted(items, key=lambda item: item.get('updated_at') or 0, reverse=True)[:KEEP_CHATS]
+    path = _chats_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(items), encoding='utf-8')
+    os.replace(temporary, path)
+
+
+def _phone_chat(chat_id: str) -> dict | None:
+    with _chats:
+        return next((item for item in _read_chats() if item['id'] == chat_id), None)
+
+
+def _new_phone_chat(message: str) -> dict:
+    now = time.time()
+    chat = {'id': secrets.token_hex(8), 'title': _title(message), 'created_at': now, 'updated_at': now, 'messages': []}
+    with _chats:
+        _write_chats([*_read_chats(), chat])
+    return chat
+
+
+def _append_phone(chat_id: str, role: str, content: str, source: str | None = None) -> None:
+    with _chats:
+        items = _read_chats()
+        for item in items:
+            if item['id'] != chat_id:
+                continue
+            row = {'role': role, 'content': content, 'at': time.time()}
+            if source:
+                row['source'] = source
+            item['messages'] = [*item.get('messages', []), row][-KEEP_MESSAGES:]
+            item['updated_at'] = row['at']
+            _write_chats(items)
+            return
+
+
+def _history(history) -> list[dict]:
+    if not isinstance(history, list):
+        raise ValueError('Invalid history')
+    kept = [m for m in history if isinstance(m, dict) and m.get('role') in ('user', 'assistant')
+            and isinstance(m.get('content'), str) and m['content'].strip()]
+    return [{'role': m['role'], 'content': m['content']} for m in kept[-HISTORY:]]
+
+
+def _chat_ref(chat) -> dict | None:
+    """Which kept chat the turn continues: None for a new one."""
+    if chat is None:
+        return None
+    if not isinstance(chat, dict) or chat.get('where') not in ('home', 'phone') \
+            or not isinstance(chat.get('id'), str) or not chat['id']:
+        raise ValueError('Unknown chat')
+    if chat['where'] == 'home' and not (isinstance(chat.get('device'), str) and chat['device']):
+        raise ValueError('Unknown chat')
+    return chat
+
+
+def chats() -> dict:
+    """The laptop's chats, when it keeps them, and those kept on this phone."""
+    keeper = _home_of('chats')
+    listed = {'device': keeper[1] if keeper else None, 'home': [], 'phone': [], 'note': ''}
+    if keeper:
+        try:
+            answer = live_link.home_call('chats', {}, SEARCH_TIMEOUT, device=keeper[0])
+            rows = answer.get('chats') if isinstance(answer, dict) else None
+            listed['home'] = [{**row, 'device': keeper[0]} for row in rows or [] if isinstance(row, dict)]
+        except live_link.LinkError as error:
+            listed['note'] = f'{keeper[1]} could not list its chats: {error}'
+    elif (older := home('chat')):
+        listed['note'] = f'{older} runs an older Istaryo, so chats with it are kept on this phone. Update it to keep them there.'
+    with _chats:
+        listed['phone'] = [{'id': item['id'], 'title': item.get('title') or 'New chat',
+                            'updated_at': item.get('updated_at') or 0}
+                           for item in sorted(_read_chats(), key=lambda item: item.get('updated_at') or 0, reverse=True)]
+    return listed
+
+
+def chat_open(where, chat_id, device=None) -> dict:
+    """A chat's messages, from the laptop that keeps it or from this phone."""
+    if where == 'home':
+        if not isinstance(device, str) or not device:
+            raise ValueError('Unknown chat')
+        name = _peer_name(device)
+        try:
+            answer = live_link.home_call('chat_open', {'chat': chat_id}, SEARCH_TIMEOUT, device=device)
+        except live_link.LinkError as error:
+            raise ValueError(f'{name} is not reachable, and it keeps this chat: {error}') from None
+        answer = answer if isinstance(answer, dict) else {}
+        messages = [{'role': m['role'], 'content': m['content'], **({'source': 'From ' + name} if m['role'] == 'assistant' else {})}
+                    for m in answer.get('messages') or [] if isinstance(m, dict) and m.get('role') in ('user', 'assistant')
+                    and isinstance(m.get('content'), str)]
+        return {'where': 'home', 'id': chat_id, 'title': str(answer.get('title') or ''), 'device': device, 'device_name': name,
+                'messages': messages}
+    if where == 'phone':
+        found = _phone_chat(chat_id) if isinstance(chat_id, str) else None
+        if not found:
+            raise ValueError('That chat is no longer on this phone')
+        messages = [{'role': m['role'], 'content': m['content'], **({'source': m['source']} if m.get('source') else {})}
+                    for m in found.get('messages') or [] if m.get('role') in ('user', 'assistant')]
+        return {'where': 'phone', 'id': found['id'], 'title': found.get('title') or '', 'messages': messages}
+    raise ValueError('Unknown chat')
+
+
+def chat(message, keys, chat=None, retry=False):
+    """Check the turn, then return its events: a ``source``, ``status`` and
+    ``notice`` lines, the reply's ``token`` parts, or one ``error``.
+    ``retry`` asks again the question whose reply failed, which the chat
+    then keeps once."""
+    message = _text(message, 'a message', QUERY_CHARS * 4)
+    return _chat(message, _chat_ref(chat), keys, retry is True)
+
+
+_PROGRESS = {'tool_call': 'Searching your memory…', 'analysis': 'Thinking…'}
+
+
+def _map_home(part: dict, name: str):
+    kind = part.get('type')
+    if kind == 'token':
+        yield {'type': 'token', 'text': str(part.get('text') or '')}
+    elif kind in ('notice', 'fallback'):
+        yield {'type': 'notice', 'text': str(part.get('text') or '')}
+    elif kind in _PROGRESS:
+        yield {'type': 'status', 'text': _PROGRESS[kind]}
+    elif kind in ('download_start', 'download_progress', 'load_start'):
+        yield {'type': 'status', 'text': f'{name} is loading its model…'}
+
+
+def _from_home(body: dict, fingerprint: str, name: str, kept=None):
+    """Stream one turn from that laptop. ``kept`` turns its ``chat`` part,
+    which names the session it started, into the page's ``chat`` event."""
+    yield {'type': 'source', 'device': name}
+    try:
+        # Closing this turn closes the parts, which stops the reply on the laptop.
+        with contextlib.closing(live_link.home_chat_parts(body, device=fingerprint)) as reply:
+            for part in reply:
+                if part.get('type') == 'chat':
+                    if kept:
+                        yield kept(part)
+                else:
+                    yield from _map_home(part, name)
+    except live_link.LinkError as error:
+        yield {'type': 'error', 'error': f'{name} could not answer: {error}'}
+
+
+def _from_cloud(message: str, history: list[dict], keys):
+    connection = satellite_cloud.public(keys)
+    if not connection:
+        yield {'type': 'error', 'error': OFFLINE + ' To chat without it, add a cloud key under Chat without a laptop.'}
+        return
+    yield {'type': 'source', 'cloud': connection['title']}
+    yield {'type': 'notice', 'text': f'No laptop is reachable: {connection["title"]} answers without your memory.'}
+    try:
+        with contextlib.closing(satellite_cloud.stream(keys, message, history)) as reply:
+            for text in reply:
+                yield {'type': 'token', 'text': text}
+    except satellite_cloud.CloudError as error:
+        yield {'type': 'error', 'error': str(error)}
+
+
+def _chat(message: str, kept: dict | None, keys, retry: bool = False):
+    """A chat continues where it is kept; a new one goes to a laptop that keeps
+    chats, and is otherwise kept on this phone (ADR 0541)."""
+    if kept and kept['where'] == 'home':
+        body = {'message': message, 'chat': kept['id'], **({'retry': True} if retry else {})}
+        yield from _from_home(body, kept['device'], _peer_name(kept['device']))
+        return
+    if kept:
+        found = _phone_chat(kept['id'])
+        if not found:
+            yield {'type': 'error', 'error': 'That chat is no longer on this phone'}
+            return
+        messages = found.get('messages') or []
+        # The question whose reply failed is already kept: ask it again without keeping it twice.
+        again = retry and bool(messages) and messages[-1].get('role') == 'user' \
+            and messages[-1].get('content') == redact(message)
+        yield from _phone_turn(found['id'], message, _history(messages[:-1] if again else messages), keys,
+                               keep_question=not again)
+        return
+    keeper = _home_of('chats')
+    if keeper:
+        fingerprint, name = keeper
+        yield from _from_home({'message': message, 'chat': ''}, fingerprint, name, lambda part: {
+            'type': 'chat', 'where': 'home', 'id': part.get('id'), 'device': fingerprint, 'device_name': name,
+            'title': _title(message)})
+        return
+    if not home('chat') and not satellite_cloud.public(keys):
+        yield {'type': 'error', 'error': OFFLINE + ' To chat without it, add a cloud key under Chat without a laptop.'}
+        return
+    created = _new_phone_chat(redact(message))
+    yield {'type': 'chat', 'where': 'phone', 'id': created['id'], 'title': created['title']}
+    yield from _phone_turn(created['id'], message, [], keys)
+
+
+def _phone_turn(chat_id: str, message: str, history: list[dict], keys, keep_question: bool = True):
+    """One turn of a chat this phone keeps: a laptop answers when one serves
+    Chat, else the cloud key (ADR 0525); the phone records both sides, and
+    a stop or an error keeps what was written."""
+    if keep_question:
+        _append_phone(chat_id, 'user', redact(message))
+    talker = _home_of('chat')
+    events = (_from_home({'message': message, 'history': history}, *talker) if talker
+              else _from_cloud(message, history, keys))
+    reply, source = [], None
+    try:
+        for event in events:
+            if event['type'] == 'source':
+                source = 'From ' + event['device'] if event.get('device') else f'From {event["cloud"]}, without your memory'
+            elif event['type'] == 'token':
+                reply.append(event['text'])
+            yield event
+    finally:
+        events.close()
+        if reply:
+            _append_phone(chat_id, 'assistant', ''.join(reply), source)
+
+
+# ── Shared URLs and text ─────────────────────────────────────
+
+_outbox = threading.Lock()
+
+
+def _path():
+    return config.get_data_dir() / OUTBOX
+
+
+def _read() -> list[dict]:
+    try:
+        items = json.loads(_path().read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return []
+    except ValueError:
+        logging.warning('The share outbox was unreadable and is kept aside')
+        os.replace(_path(), _path().with_suffix('.bad'))
+        return []
+    return [item for item in items if isinstance(item, dict) and item.get('id')] if isinstance(items, list) else []
+
+
+def _write(items: list[dict]) -> None:
+    sent = [item for item in items if item['state'] == 'sent']
+    drop = {item['id'] for item in sent[:-KEEP_SENT]}
+    path = _path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps([item for item in items if item['id'] not in drop]), encoding='utf-8')
+    os.replace(temporary, path)
+
+
+def _update(item_id: str, **changes) -> dict | None:
+    with _outbox:
+        items = _read()
+        for item in items:
+            if item['id'] == item_id:
+                item.update(changes)
+                _write(items)
+                return item
+    return None
+
+
+def public(item: dict | None) -> dict | None:
+    """A share as the page and the Share target show it."""
+    if item is None:
+        return None
+    text = item.get('url') or item.get('text') or ''
+    return {'id': item['id'], 'at': item['at'], 'state': item['state'], 'error': item.get('error', ''),
+            'device': item.get('device', ''), 'kind': 'URL' if 'url' in item else 'Text', 'preview': text[:200]}
+
+
+def share(text) -> dict:
+    """Keep a URL or text for the home device's ingest; sync sends it."""
+    text = _text(text, 'a URL or text', SHARE_CHARS)
+    item = {'id': secrets.token_hex(8), 'at': time.time(), 'state': 'waiting', 'error': '', 'device': '',
+            'url' if URL.fullmatch(text) else 'text': text}
+    with _outbox:
+        _write([*_read(), item])
+    return item
+
+
+def shares() -> list[dict]:
+    with _outbox:
+        return [public(item) for item in reversed(_read())]
+
+
+def retry(item_id) -> None:
+    """Send again one that failed or was not confirmed: the person decides,
+    since the laptop may already hold it."""
+    with _outbox:
+        items = _read()
+        for item in items:
+            if item['id'] == item_id and item['state'] in ('failed', 'unconfirmed'):
+                item.update(state='waiting', error='')
+                _write(items)
+                return
+    raise ValueError('That share is no longer waiting for an answer')
+
+
+def remove(item_id) -> None:
+    with _outbox:
+        _write([item for item in _read() if item['id'] != item_id])
+
+
+def find(item_id: str) -> dict | None:
+    with _outbox:
+        return next((item for item in _read() if item['id'] == item_id), None)
+
+
+def wait_sent(item_id: str, seconds: float) -> dict | None:
+    """The share once sync has answered for it, or as it is after ``seconds``."""
+    until = time.monotonic() + seconds
+    while True:
+        item = find(item_id)
+        if item is None or item['state'] != 'waiting' or time.monotonic() >= until:
+            return item
+        time.sleep(.5)
+
+
+async def deliver() -> None:
+    """On the live-links loop, send each waiting share to the home device once."""
+    with _outbox:
+        waiting = [item for item in _read() if item['state'] == 'waiting']
+    for item in waiting:
+        device = home('ingest')
+        if not device:
+            return  # they wait for a two-way paired laptop that takes captures
+        body = {'url': item['url']} if 'url' in item else {'text': item['text']}
+        try:
+            answer = await live_link.home_request('ingest', body, INGEST_TIMEOUT)
+        except live_link.Refused as error:
+            _update(item['id'], state='failed', error=str(error)[:240], device=device)
+        except live_link.LinkError as error:
+            # It may be stored even so: never send it to another device unasked.
+            _update(item['id'], state='unconfirmed', error=str(error)[:240], device=device)
+        else:
+            stored = answer.get('status') if isinstance(answer, dict) else ''
+            _update(item['id'], state='sent', error='', device=device, status=str(stored))
+
+
+async def deliver_forever(every: float = 3.0) -> None:
+    """Beside sync while it runs: the app is open, the Share target waits,
+    or the periodic worker runs."""
+    while True:
+        await asyncio.sleep(every)
+        try:
+            await deliver()
+        except Exception as error:  # a busy store: the next round tries again
+            logging.warning('Shares could not be sent (%s)', type(error).__name__)

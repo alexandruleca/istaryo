@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { onAsked } from "@/lib/ask-echo";
 import { useUiMode } from "@/lib/ui-mode";
 import Link from "next/link";
-import { ArrowDown, AudioLines, CircleAlert, Info, PanelLeft } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { AudioLines, CircleAlert, Info, PanelLeft, Settings2, SquarePen } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { Skeleton } from "@/components/ui/skeleton";
 import { LogoMark } from "@/components/logo-mark";
+import { Composer, ConversationView, type ComposerAction } from "@/components/conversation";
 import { cn } from "@/lib/utils";
 import {
   createChatSession, deleteChatSession, followChat, getChatSession, getChatSessions, getChatStatus,
@@ -17,8 +18,6 @@ import {
 } from "@/lib/api";
 import type { ChatEvent, ChatMessage, ChatSession, ChatStatus, ChatSummary } from "@/lib/types";
 import { answerStep, applyEvent, pendingReply, turnsFromHistory, waitingQuestion, type AssistantTurn, type Turn } from "./_lib/turns";
-import { Composer } from "./_components/composer";
-import { Conversation } from "./_components/conversation";
 import { SessionList } from "./_components/session-list";
 import { useCached } from "@/lib/use-cached";
 
@@ -108,11 +107,10 @@ export default function ChatPage() {
   const [status, setStatus] = useState<ChatStatus | null>(null);
   const [streaming, setStreaming] = useState(false);
   const [listOpen, setListOpen] = useState(false);
-  const [atBottom, setAtBottom] = useState(true);
+  const router = useRouter();
   // Watching the open chat's reply. Aborting it only stops watching; the
   // reply goes on in the API until it is answered or stopped (ADR 0145).
   const abortRef = useRef<AbortController | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   // Bumped whenever another chat is shown, so late responses for the
   // previous one are dropped.
@@ -138,7 +136,6 @@ export default function ChatPage() {
     setListOpen(false);
     setLoadingChat(true);
     setStreaming(false);
-    setAtBottom(true);
     let replying = false;
     try {
       const chat = await getChatSession(id);
@@ -194,11 +191,6 @@ export default function ChatPage() {
     // openChat only touches refs and state setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessions]);
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el && atBottom) el.scrollTop = el.scrollHeight;
-  }, [turns, atBottom]);
 
   function updateReply(change: (turn: AssistantTurn) => AssistantTurn) {
     setTurns((prev) => {
@@ -256,7 +248,6 @@ export default function ChatPage() {
   async function ask(text: string, chatId: string | null) {
     const current = view.current;
     setStreaming(true);
-    setAtBottom(true);
     setTurns((prev) => [...prev, { role: "user", text }, pendingReply()]);
     let id = chatId;
     try {
@@ -327,6 +318,17 @@ export default function ChatPage() {
   const model = modelLabel(status);
   const title = sessions?.find((session) => session.id === activeId)?.title ?? "New chat";
   const draft = !loadingChat && turns.length === 0;
+  const answering = !!waitingQuestion(turns[turns.length - 1])?.allowOther;
+  // The composer's + menu.
+  const actions: ComposerAction[] = [
+    { label: "New chat", icon: SquarePen, onSelect: startNew },
+    { label: "Talk with Echo", icon: AudioLines, onSelect: () => router.push(activeId ? `/voice/?chat=${encodeURIComponent(activeId)}` : "/voice/") },
+    { label: "Chat settings", icon: Settings2, onSelect: () => router.push("/settings/#settings-chat") },
+  ];
+  const composer = (props: { autoFocus?: boolean; className?: string }) => (
+    <Composer {...props} ref={composerRef} resetKey={activeId} model={model} running={streaming} answering={answering}
+      onSend={(text) => void send(text)} onStop={stop} actions={actions} tour="chat-composer" />
+  );
 
   return (
     <div className="flex h-full min-h-0">
@@ -339,15 +341,15 @@ export default function ChatPage() {
       </Sheet>
 
       <section aria-label="Chat" className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3">
-          <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="Show chats" onClick={() => setListOpen(true)}>
+        <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3 pointer-coarse:h-14">
+          <Button variant="ghost" size="icon-sm" className="md:hidden pointer-coarse:size-11" aria-label="Show chats" onClick={() => setListOpen(true)}>
             <PanelLeft />
           </Button>
           <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{title}</h2>
           {activeId && !draft && (
             // Echo carries the chat on, by voice; what it says is added here (ADR 0146).
             <Link href={`/voice/?chat=${encodeURIComponent(activeId)}`} data-tour="chat-echo"
-              className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "shrink-0 text-muted-foreground")}>
+              className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "shrink-0 text-muted-foreground pointer-coarse:h-11")}>
               <AudioLines /> Continue with Echo
             </Link>
           )}
@@ -362,58 +364,27 @@ export default function ChatPage() {
                 {simple ? "Istaryo answers from what you added: your projects, documents and past conversations." : "Istaryo answers from your indexed projects, decisions and past conversations."}
               </p>
             </div>
-            <Composer chat={activeId} ref={composerRef} autoFocus model={model} streaming={streaming} onSend={send}
-              onStop={stop} className="max-w-2xl" />
+            {composer({ autoFocus: true, className: "max-w-3xl" })}
             <div className="flex flex-wrap justify-center gap-2">
               {SUGGESTIONS.map((suggestion) => (
-                <Button key={suggestion} variant="outline" size="sm" className="rounded-full font-normal"
+                <Button key={suggestion} variant="outline" size="sm" className="rounded-full font-normal pointer-coarse:h-11 pointer-coarse:px-4"
                   onClick={() => void send(suggestion)}>
                   {suggestion}
                 </Button>
               ))}
             </div>
-            <div className="w-full max-w-2xl"><SetupNotice status={status} /></div>
+            <div className="w-full max-w-3xl"><SetupNotice status={status} /></div>
           </div>
         ) : (
-          <>
-            <div className="relative min-h-0 flex-1">
-              <div
-                ref={scrollRef}
-                className="h-full overflow-y-auto"
-                onScroll={(event) => {
-                  const el = event.currentTarget;
-                  setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 48);
-                }}
-              >
-                {loadingChat ? (
-                  <div className="mx-auto w-full max-w-3xl space-y-6 px-4 py-6" aria-busy="true" aria-label="Loading chat">
-                    <Skeleton className="ml-auto h-10 w-2/5 rounded-2xl" />
-                    <div className="space-y-2"><Skeleton className="h-4 w-full" /><Skeleton className="h-4 w-4/5" /><Skeleton className="h-4 w-3/5" /></div>
-                    <Skeleton className="ml-auto h-10 w-1/3 rounded-2xl" />
-                    <div className="space-y-2"><Skeleton className="h-4 w-11/12" /><Skeleton className="h-4 w-2/3" /></div>
-                  </div>
-                ) : (
-                  <Conversation turns={turns} summary={summary} onRetry={retry} onAnswer={answer} />
-                )}
-              </div>
-              {!atBottom && (
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  aria-label="Scroll to latest"
-                  className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-sm"
-                  onClick={() => setAtBottom(true)}
-                >
-                  <ArrowDown />
-                </Button>
-              )}
-            </div>
-            <div className="mx-auto w-full max-w-3xl space-y-2 px-4 pb-4">
-              {status?.error && <SetupNotice status={status} />}
-              <Composer chat={activeId} ref={composerRef} model={model} streaming={streaming} onSend={send}
-                answering={!!waitingQuestion(turns[turns.length - 1])?.allowOther} onStop={stop} />
-            </div>
-          </>
+          <ConversationView
+            turns={turns}
+            summary={summary}
+            loading={loadingChat}
+            onRetry={retry}
+            onAnswer={answer}
+            scrollKey={activeId}
+            composer={<div className="space-y-2">{status?.error && <SetupNotice status={status} />}{composer({})}</div>}
+          />
         )}
       </section>
     </div>

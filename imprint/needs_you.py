@@ -38,7 +38,7 @@ REASON_CHARS = 240
 
 
 # The clients whose prompts and hosted sessions name themselves; a prompt without one is Claude Code's.
-CLIENTS = {'cursor': 'Cursor', 'grok': 'Grok', 'opencode': 'OpenCode'}
+CLIENTS = {'claude-code': 'Claude Code', 'codex': 'Codex', 'cursor': 'Cursor', 'grok': 'Grok', 'opencode': 'OpenCode'}
 
 
 def _row(kind: str, key: str, task: str | None, title: str, reason: str, since: float | None,
@@ -152,7 +152,15 @@ def _question_rows(open_states: list[dict], workspace: str) -> list[dict]:
     return found
 
 
-def _task_rows(workspace: str) -> list[dict]:
+def portable_rows(workspace: str) -> list[dict]:
+    """Synced reasons only, without consulting a local Dispatcher or git."""
+    with page_reading():
+        found = _comments([workspace]) + _task_rows(workspace, portable=True)
+        dismissed = set(_dismissed([r for r in found if r['kind'] != 'comment'], workspace))
+        return sorted((r for r in found if r['id'] not in dismissed), key=lambda r: -(r['since'] or 0))
+
+
+def _task_rows(workspace: str, *, portable: bool = False) -> list[dict]:
     from .dispatch import guards, store
     states = tasks.listing(workspace=workspace)
     open_states = [s for s in states if s['status'] not in ('done', 'cancelled')]
@@ -198,6 +206,8 @@ def _task_rows(workspace: str) -> list[dict]:
             found.append(_row('stale', _versioned('stale', state, claimed), state['id'], state['title'],
                               'Stale, and its last commit is on another device: push it, or take it over there.',
                               state['updated_at'], workspace, state.get('project')))
+    if portable:
+        return found
     # One memo for Blockers and Waiting-to-land: each project folder (and its
     # branch listing) is resolved once per Needs-you read, never twice.
     git_memo: dict = {}
@@ -395,7 +405,7 @@ def _answers(workspace: str, report: dict | None = None) -> list[dict]:
             row['prompt'] = agent['prompts'][0]
         found.append(row)
     for prompt in report.get('prompts') or []:
-        # A Claude Code or Cursor session without a running Imprint server of its own: the prompt alone.
+        # A Claude Code, Codex or Cursor session without a running Imprint server of its own: the prompt alone.
         said = (prompt['questions'][0]['question'] if prompt.get('questions')
                 else f"{prompt['tool']}: {prompt.get('description') or prompt.get('preview') or ''}")
         client = CLIENTS.get(prompt.get('client'), 'Claude Code')

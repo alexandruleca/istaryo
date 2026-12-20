@@ -3,6 +3,66 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.0.0
+
+### Istaryo Ranyar, on your phone and tablet
+
+**Istaryo Ranyar** is the Android app ([install it](android.md#install)): download `istaryo-ranyar-arm64.apk` from the release and open it, on an arm64 device with Android 11 or newer.
+It pairs with a laptop as any device does, by the QR or share code on **Devices and sync**, and opens only after your fingerprint or screen lock.
+
+- **Kept on the phone, offline too:** the Board, Notes, Artifacts, core memories, skills and personas, reminders and meeting recordings, synced with your laptops.
+  A Task, comment or Note saved without a connection syncs when the devices meet again.
+- **Asked of a laptop:** search, Chat and Echo, and transcribing what the phone records.
+  Your chats are kept on the laptop that answers them, so its **Chat** page lists them too.
+- **Your agents:** the sessions running on your paired devices open as chats.
+  Answer their permission requests, write to them and stop them, each confirmed with your fingerprint, once the laptop lets the phone answer its agents.
+- **Start a session on a paired device:** **New session on a device** asks the device what it can start, in a project or on a new idea, and starts it there once you confirm.
+  The device must allow it first, with **Let … start sessions here** in **Devices and sync**.
+- **Fits the screen:** a ChatGPT-style sidebar on a tablet in landscape, which folds to icons; a rail in portrait; a bottom bar on a phone ([how](android.md#what-the-phone-does)).
+  Turning the tablet keeps it open on the same page, and leaving the app locks it.
+
+The phone keeps no memories, vectors or models and runs no coding agents.
+It is not in the Play Store; every release carries the APK, signed with the release key.
+
+### Drive your agents from a browser
+
+A session's **Remote control** switch, on Live and in its conversation panel, lets the browsers you pair see and drive it from a phone or another computer ([Live](agents/live.md)).
+
+1. On **Devices**, **Add a controller** shows a QR code.
+2. Scan it with the phone, check that both screens show the same 6-character code, then choose the controller's permissions and workspaces ([how](dashboard.md#devices-and-sync)).
+3. The controller page sets up a passkey that confirms what it does.
+
+From there it answers permission requests, writes to a session, stops a turn and, with the **start** permission, starts a new session.
+It reaches the sessions of devices linked with this one too, when they let this device answer their agents.
+The relay joins the device and the browser on `/_remote` and keeps nothing of what passes ([sync](sync.md#remote-control-channel)).
+Update a relay you host yourself, or turn the channel off with `istaryo relay --no-remote`.
+
+### A Mac and your other devices share their vectors
+
+On Apple Silicon, MLX now reads each vector where llama.cpp does, so a Mac's vectors match a Windows or Linux device's and sync keeps them ([embeddings](embeddings.md#apple-silicon-upgrades)).
+After upgrading a Mac, open the dashboard: it schedules **Reindex workspace embeddings** for each workspace the earlier MLX vectors fill.
+The job takes minutes and embeds nothing itself: the next sync brings a paired device's vector for each memory it holds, and upkeep re-embeds the rest.
+Search uses the earlier vectors until each is replaced.
+The upgrade needs macOS 14 or newer.
+
+### Relay clusters require mutual TLS 1.3
+
+Before upgrading a relay with `--peers`, [issue one certificate per instance and plan a cluster cutover](relay-peer-tls.md).
+The previous HMAC-only peer protocol cannot join a TLS cluster.
+Standalone relays and device encryption are unchanged.
+
+### Dispatched Grok on a Mac runs in its own sandbox
+
+On an Apple Silicon Mac, Grok could not start inside Istaryo's Seatbelt profile, because one Seatbelt profile cannot go inside another.
+A Dispatched Grok session there now runs in [Grok's own sandbox, under a profile Istaryo writes](dispatcher/clients.md) for the session; OpenCode keeps Istaryo's.
+Full sessions of both clients have now committed on their Task branches on a Mac.
+A session's commits there are unsigned when you sign yours, and Deploy signs the merge.
+
+### Fixes
+
+- **A Task started by hand from a terminal** with `istaryo tasks dispatch run` reaches the other device at once, through the dashboard server's live link, where it used to wait for a sync and could time out.
+- **Land** no longer spends minutes re-checking hundreds of Done Tasks it has already settled, so the Dispatcher starts the sessions it is allowed while Ready work waits.
+
 ## v0.80.0
 
 ### Use any model in Chat, Echo and recaps

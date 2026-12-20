@@ -1,40 +1,12 @@
 import type { ChatEvent, ChatMessage } from "@/lib/types";
+import type { AssistantTurn, QuestionStep, Setup, ToolStep, Turn } from "@/components/conversation";
 
-export type TextStep = { kind: "text"; text: string };
-export type ToolStep = { kind: "tool"; name: string; args: Record<string, unknown>; result?: string };
-/** A question the reply asked the user (ADR 0159). `answer` is undefined while
- * it waits, the user's answer once given, and null when none came in time. */
-export type QuestionStep = {
-  kind: "question"; id: string; question: string; options: string[]; allowOther: boolean; answer?: string | null;
-};
-export type Step = TextStep | ToolStep | QuestionStep;
+// Chat's stream and stored messages as the conversation component's turns.
+export type { AssistantTurn, QuestionStep, Setup, Step, TextStep, ToolStep, Turn, UserTurn } from "@/components/conversation";
 
 /** The tool a reply asks the user with; it shows as a question, not a tool row. */
 export const ASK_USER = "ask_user";
 const ANSWERED = "The user answered: ";
-
-/** First-use setup of the local model, shown above the reply it unblocks. */
-export type Setup = {
-  download?: { done: boolean; file: string; downloaded: number; total: number };
-  load?: { done: boolean };
-};
-
-export type UserTurn = { role: "user"; text: string };
-export type AssistantTurn = {
-  role: "assistant";
-  steps: Step[];
-  setup?: Setup;
-  /** Why this reply runs differently, e.g. a local model without tools. */
-  notice?: string;
-  noticeTitle?: string;
-  /** Which model stood in for the chosen one, and why (ADR 0503). */
-  note?: string;
-  analysis?: string;
-  error?: string;
-  stopped?: boolean;
-  streaming: boolean;
-};
-export type Turn = UserTurn | AssistantTurn;
 
 export const pendingReply = (): AssistantTurn => ({ role: "assistant", steps: [], streaming: true });
 
@@ -148,9 +120,4 @@ export function applyEvent(turn: AssistantTurn, ev: ChatEvent): AssistantTurn {
     default:
       return turn;
   }
-}
-
-/** The reply's text, for copying. */
-export function replyText(turn: AssistantTurn): string {
-  return turn.steps.flatMap((step) => (step.kind === "text" ? [step.text.trim()] : [])).join("\n\n");
 }

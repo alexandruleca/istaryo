@@ -95,6 +95,14 @@ HELP: dict[str, dict[str, str]] = {
         "example": "\"/opt/chromium/chrome\": on a server without Chrome or Edge, a Chromium kept outside the PATH.",
     },
     # ── Public links ─────────────────────────────────────────────────────
+    "share.viewer_mode": {
+        "help": "External opens new Public links directly at the independent viewer. A relay without API v2 needs an upgrade. Embedded trusts the relay operator to supply code that can read the key and Artifact. Switching changes new links only.",
+        "example": "external uses the independent viewer with your paired HTTPS relay.",
+    },
+    "share.viewer_host": {
+        "help": "The DNS suffix for external viewing. Its operator can read the key and decrypted Artifact. Change this only to a trusted independent deployment. The relay cannot set this value. Set it on each device that copies these links.",
+        "example": "viewer.example.com for your own separately secured viewer.",
+    },
     "share.token": {
         "help": "The share token the operator of a relay your devices sync through gave you, as <relay host>/<token>: the relay's host as your devices pair with it (with its port, if it has one), a slash, then the token. A relay that serves Public links may let only the people it gave a token to share through it; this device then sends the token when it connects to answer for your links, but only to that relay, only over TLS (or to a relay on this computer, under localhost), and only when the relay asks for a token, so another relay you sync through never sees it. Share in the dashboard says when a token is missing or the relay refused it. Set it on each device that should answer for your links. It stays on this device: it is never synced and is shown only as its last four characters. Leave it empty for a relay open to every device.",
         "example": "\"sync.example.com/q5Yv3Jx2…\": the value your relay's operator sent you, when Share says the relay shares links only for holders of its tokens.",
@@ -265,6 +273,10 @@ HELP: dict[str, dict[str, str]] = {
         "help": "Whether a meeting recording's transcript tells voices apart. On the microphone the main voice is \"You\" and anyone else near it is \"In the room 1\"; in the computer's audio each person on the call is \"Speaker 1\", \"Speaker 2\"..., or \"Others\" when only one spoke. You can rename them on the Recordings page without transcribing again. It runs on this computer with two small models (about 32 MB, downloaded on first use), adding roughly a tenth of the recording's length to transcription. Off, each channel is one speaker, as before.",
         "example": "false: on a slow laptop where every minute of transcription counts and the calls are always one-to-one.",
     },
+    "recordings.transcribe_here": {
+        "help": "Whether this device transcribes the meeting recordings it makes. On by default; a satellite, as the Android app is, treats it as off unless you set it. Off, stopping a recording queues nothing here: the recording stays stopped and names a paired device that will transcribe it, the most recently seen active pair that syncs recordings. Both devices need sync.recordings on, and off takes effect only while it is. The named device transcribes and tells voices apart when the recording arrives, and the transcript, speakers' names and memories come back by sync. You can name another paired device while the recording still waits.",
+        "example": "false on a phone paired with a desktop: the phone records the meeting, the desktop transcribes it.",
+    },
     "audio.model": {
         "help": "The local CPU model for audio files and recordings. Large v3 (default, 2.9 GiB) takes about as long as the audio lasts. Large v3 Turbo (1.5 GiB) is about twice as fast. Small (464 MiB) is the lightest. Eek Whisper Turbo (787 MiB) is a Romanian and English trial requiring access to eek/whisper-turbo-ro-en and a Hugging Face login or token. A change transcribes audio files again on the next index. Recordings keep their transcripts until you choose Transcribe again.",
         "example": "\"large-v3-turbo\": on a laptop where transcribing an hour-long meeting with the default model takes too long.",
@@ -422,7 +434,7 @@ HELP: dict[str, dict[str, str]] = {
     },
     # ── Recall ───────────────────────────────────────────────────────────
     "mcp.tools": {
-        "help": "Which tools every new coding-client Istaryo MCP session on this device lists. \"core\" (the default) lists ten: search, recall, get_memory, read_source, store, tasks, task_edit, device_context, skills and skill_edit, with shorter schemas, so every request carries fewer tokens; the other tools are refused there. \"full\" lists every Istaryo tool. Claude Desktop and OpenClaw registrations pin full so those apps keep ingestion and graph tools; Dispatched sessions always get the full list. Clients read it when they connect, so reconnect after changing it.",
+        "help": "Which tools every new coding-client Istaryo MCP session on this device lists. \"core\" (the default) lists thirteen tools including remote_control, with shorter schemas, so every request carries fewer tokens; the other tools are refused there. \"full\" lists every Istaryo tool. Claude Desktop and OpenClaw registrations pin full so those apps keep ingestion and graph tools; Dispatched sessions always get the full list. Clients read it when they connect, so reconnect after changing it.",
         "example": "full: when agents need file_chunks, neighbors, graph_scope, ingest_content or use_workspace as MCP tools.",
     },
     "recall.llm": {
@@ -465,8 +477,20 @@ HELP: dict[str, dict[str, str]] = {
     },
     # ── The Dispatcher ───────────────────────────────────────────────────
     "agents.hosted_max": {
-        "help": "How many sessions you started from Live (New session) may run at once on this device, in Cursor, Grok and OpenCode together. Istaryo runs each one and you talk to it in its panel, which says what confines it. The Dispatcher's limits do not count them. 4 by default; 0 starts none.",
+        "help": "How many sessions you started from Live (New session) may run at once on this device, in Cursor, Grok, OpenCode, Claude Code and Codex together. Istaryo runs each one and you talk to it in its panel, which says what confines it. The Dispatcher's limits do not count them. 4 by default; 0 starts none.",
         "example": "2: to keep at most two hosted sessions open at a time.",
+    },
+    "remote.sessions": {
+        "help": "Choose which new interactive sessions start with remote control on. Off by default. Hosted covers sessions Istaryo runs for you. All includes terminal sessions too. This pairs no controller.",
+        "example": "Choose hosted to start hosted sessions with remote control on and terminal sessions with it off.",
+    },
+    "remote.dispatched": {
+        "help": "Choose on to start new Dispatched runs with remote control on. They default to off even when remote.sessions is all. A Dispatched agent cannot change its switch.",
+        "example": "Keep off to decide separately for each run.",
+    },
+    "remote.ideas_dir": {
+        "help": "Where a session you start from a browser controller on a new idea works. Each idea gets a new folder here, named by the date and a few words of the idea, made a fresh git repository. ~/istaryo-ideas by default. On Windows the folder is in WSL, where hosted sessions run: ~ is the default WSL distribution's home, or name a \\\\wsl.localhost folder. Nothing outside it is created.",
+        "example": "~/code/ideas: to keep ideas beside your projects.",
     },
     "dispatch.concurrency": {
         "help": "How many Dispatched sessions may run at once on this device, across every workspace whose Dispatcher you switched on, counting ones started with istaryo tasks dispatch run. Each one works in its own worktree and uses your client's usage. 1 by default; 0 starts none.",
@@ -617,6 +641,14 @@ HELP: dict[str, dict[str, str]] = {
         "help": "The workspace (a separate set of memories) used by agent sessions that no project assigns one, such as desktop app chats, or folders without an approved .imprint/workspace.json or workspace root. Empty (the default) uses whichever workspace is active in the CLI and dashboard at the time; set it to keep such sessions in one fixed workspace. It resets to empty if that workspace is removed.",
         "example": "\"personal\": so Claude Desktop chats always use your personal workspace, not whichever work workspace is active.",
     },
+    "sync.push": {
+        "help": "Send an encrypted notification when a Question, a Task waiting for your review or a comment to you originates here. Only paired devices that asked for notifications and receive this workspace can get one. Turning this off also withdraws this device's request for notifications at the next sync.",
+        "example": "false to silence notifications from this device.",
+    },
+    "sync.push_hosts": {
+        "help": "The exact HTTPS host names this device trusts for paired notifications. Include a port for a nonstandard port. Enter only hosts, never subscription URLs. A paired phone can use your own gateway or a UnifiedPush distributor after you add its host and sync again.",
+        "example": "push.quentistaryo.com,push.example.org to allow both gateways.",
+    },
     "sync.recordings": {
         "help": "Whether this device exchanges meeting recordings with paired devices: the audio, the details and the transcript, end-to-end encrypted like the rest of sync. Both devices must turn it on, since recordings hold other people's voices. Once on, finished recordings travel by themselves; the audio goes in 1 MiB pieces, so an interrupted transfer resumes. A recording deleted on one device, or its audio deleted, is deleted on the other too. The transcript's memories sync either way, like any memories. Recordings larger than audio.max_file_size_mb are not received.",
         "example": "true on your laptop and your desktop: record a call on the laptop, listen to it or transcribe it again on the desktop.",
@@ -624,6 +656,14 @@ HELP: dict[str, dict[str, str]] = {
     "sync.notes": {
         "help": "Whether this device exchanges your Notes with paired devices: the exact words, secrets in them included, with their versions and the Trash, end-to-end encrypted like the rest of sync, so the relay cannot read them. On by default; both devices must have it on. A Note edited on two devices before they synced keeps the words edited last, and the others stay as a version. One deleted for good is deleted on the other device too. Off, the device keeps the Notes it has and neither sends nor receives any; what search holds of each Note, with its secrets hidden, syncs either way, like any memories.",
         "example": "false on a shared or work computer that should find what your Notes say but not hold them.",
+    },
+    "sync.satellite": {
+        "help": "Whether this device is a satellite, as the Android app is: it pairs and syncs like any device but keeps only the small datasets (the Board, Notes, Artifacts, core memories, skills and personas, and recordings where both turn them on). Paired devices send it no memories, facts or source snapshots, and their Dispatchers neither wait for it nor send it claims. Search, chat and transcription go to a linked device instead. The Android app sets it; a laptop or desktop leaves it off.",
+        "example": "true only in the Android app's own data folder.",
+    },
+    "sync.home_device": {
+        "help": "The fingerprint of the paired device you prefer for searches, recall, Chat, captures and help with Notes on this satellite. Leave it empty to pick the most recently seen linked device that can answer. The same choice applies when your preferred device is offline or cannot handle that request. Each request goes to one device.",
+        "example": "a3f2c1d4 to ask your laptop first if that is its fingerprint on the Devices page.",
     },
     "sync.reembed_received": {
         "help": "Memories synced between the default MLX and llama.cpp runtimes are searchable as soon as they arrive. During upkeep this device embeds them again with its own runtime. Turn this off to keep using the received vectors. Search rankings may differ until this device replaces them.",
@@ -648,6 +688,10 @@ HELP: dict[str, dict[str, str]] = {
     "ui.tutorials": {
         "help": "Whether a page's short tutorial starts the first time it opens in a browser or in the desktop app. A tutorial points at a few controls of the page, one step at a time, and can be skipped; \"Skip all tutorials\" turns this off. Off, nothing starts by itself, and the help button in the top bar still replays the tutorial of the page you are on. Which tutorials were already seen is kept per browser, not here. An installation that was already in use when tutorials arrived starts with this off.",
         "example": "false: on a computer whose user knows the dashboard; true again before handing it to someone new.",
+    },
+    "ui.satellite_sidebar": {
+        "help": "How the Android app shows its sidebar on a screen 1024 px or wider, such as a tablet. \"expanded\" (the default) shows New chat, the pages with their counts, the sessions running on your devices, the chats and the device row; \"collapsed\" keeps only the icons, so the page gets about 200 px more. The collapse and expand controls in the app write it, and it is kept on that device only. Narrower screens show the rail or the bottom bar either way.",
+        "example": "\"collapsed\": on a tablet used mostly for Notes, where the page wants the width.",
     },
     "update.channel": {
         "help": "Which releases `istaryo update` and the dashboard's update check offer. \"stable\" (the default) offers releases from main only; \"dev\" also offers prerelease builds from the dev branch, which are less tested, and stable releases once they are newer. --stable or --dev overrides it for one `istaryo update`.",

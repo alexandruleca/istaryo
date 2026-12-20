@@ -20,15 +20,21 @@ import { clientName } from "./format";
  * terminal: Deny refuses it here, with the reason the agent sees; Allow is
  * given in the terminal, whose prompt "Ask in the terminal now" brings up at once.
  *
+ * A Codex request (ADR 0533) waits a few seconds before Codex asks in its
+ * terminal, which cannot answer meanwhile: Allow or Deny here, nothing else;
+ * once it closes, the terminal asks and Allow always stays there.
+ *
  * A session Istaryo hosts (ADRs 0281, 0477) has no terminal: its request offers
  * its client's own choices, once, always and not. Cursor's always is labelled
  * with the allowlist entry it adds for every session; Grok's and OpenCode's
  * ends with the session. Its question takes only its options, or Skip.
  */
-export function PromptAnswer({ prompt, onAnswered, className, quiet = false, remote, refusal }: {
+export function PromptAnswer({ prompt, onAnswered, className, quiet = false, remote, refusal, confirmAnswer }: {
   prompt: AgentPrompt; onAnswered?: () => void; className?: string;
   remote?: { fingerprint: string; agent: string };
   refusal?: string;
+  /** Android passes the exact answer to its native confirmation dialog. */
+  confirmAnswer?: (answer: Answer) => Promise<{ state: string }>;
   /** No toast on success: where the answer shows in the conversation, above a message box a toast would cover on a phone. */
   quiet?: boolean;
 }) {
@@ -47,7 +53,7 @@ export function PromptAnswer({ prompt, onAnswered, className, quiet = false, rem
     if (busy) return;
     setSending(true);
     try {
-      const { state } = await answerAgentPrompt(prompt.id, answer, remote);
+      const { state } = await (confirmAnswer ? confirmAnswer(answer) : answerAgentPrompt(prompt.id, answer, remote));
       setDone(true);
       if (!quiet) toast.success(said, { description: state === "delivered" ? `${client} has it.` : `${client} takes it within a moment.` });
       onAnswered?.();
@@ -239,7 +245,14 @@ export function PromptAnswer({ prompt, onAnswered, className, quiet = false, rem
         <p className="text-[11px] text-muted-foreground">Allow always: {prompt.suggestions.join("; ")}.</p>
       )}
       {deny}
-      <p className="text-[11px] text-muted-foreground">Or answer it in its terminal; the first answer counts.</p>
+      {prompt.client === "codex" ? (
+        <p className="text-[11px] text-muted-foreground">
+          Codex asks in its terminal if nobody answers here
+          {prompt.expires_at ? ` within ${Math.max(1, Math.round(prompt.expires_at - prompt.created_at))} seconds of asking` : ""}.
+        </p>
+      ) : (
+        <p className="text-[11px] text-muted-foreground">Or answer it in its terminal; the first answer counts.</p>
+      )}
     </div>
   );
 }

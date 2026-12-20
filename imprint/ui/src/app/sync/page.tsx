@@ -1,6 +1,7 @@
 "use client";
 
 import { useUiMode } from "@/lib/ui-mode";
+import { QRCodeSVG } from "qrcode.react";
 import { useCallback, useId, useRef, useState, useSyncExternalStore } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Hint } from "@/components/hint";
 import { PairedDevices } from "@/components/paired-devices";
+import { RemoteControllers } from "@/components/remote-controllers";
 import { Pager } from "@/components/review/pager";
 import { toast } from "sonner";
 import { Spinner } from "@/components/loaders";
@@ -53,6 +55,9 @@ import {
 import { useEffect } from "react";
 
 // ── Helpers ────────────────────────────────────────────────────
+
+/** Where to get the Android app that scans the pairing QR (docs/android.md). */
+const ANDROID_APP_GUIDE = "https://github.com/alexandruleca/istaryo/blob/main/docs/android.md#install";
 
 function formatStats(s: SyncStats | undefined): string {
   if (!s) return "";
@@ -652,6 +657,17 @@ function ServePanel({ workspaces }: { workspaces: Workspaces }) {
           <StatusPill tone="waiting" busy>Waiting for peer...</StatusPill>
           <div className="rounded-xl border border-dashed border-input bg-muted/40 p-5">
             <p className="text-sm font-medium">Share this code with the other device</p>
+            {remember && direction === "both" && state.code && (
+              <div className="mt-3 flex flex-wrap items-center gap-4">
+                <QRCodeSVG value={state.code} size={180} marginSize={4} title="Pair with Istaryo Ranyar" />
+                <p className="max-w-60 text-sm">
+                  In Istaryo Ranyar, the Android app, open Devices and tap Scan QR code. Check the device on each screen before pairing.{" "}
+                  <a href={ANDROID_APP_GUIDE} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                    Get the app
+                  </a>
+                </p>
+              </div>
+            )}
             <div className="mt-3 flex items-center gap-2">
               <code className="rounded-lg border border-border bg-background px-4 py-2 font-mono text-lg tracking-wide">{state.code}</code>
               <CopyButton text={state.code} />
@@ -1249,8 +1265,9 @@ export default function SyncPage() {
           </TabsTrigger>}
         </TabsList>
 
-        <TabsContent value="paired">
+        <TabsContent value="paired" className="space-y-6">
           <PairedDevices onPair={() => open("live")} />
+          <RemoteControllers />
         </TabsContent>
 
         <TabsContent value="live">

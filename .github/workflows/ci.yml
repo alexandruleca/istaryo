@@ -148,6 +148,7 @@ jobs:
       - run: node --test site/scripts/build-benchmarks.test.mjs
       - run: node --test site/scripts/doc-links.test.mjs
       - run: node --test site/scripts/chrome-extension.test.mjs
+      - run: node --test site/scripts/android-app.test.mjs
       - run: make dashboard-build
       - run: npm run lint
         working-directory: imprint/ui
@@ -159,6 +160,34 @@ jobs:
         timeout-minutes: 60
         working-directory: imprint/ui
       - run: node extensions/chrome/tests/browser-smoke.mjs
+      # The controller page (ADR 0528) end to end: the relay built from this
+      # checkout, the device's remote host in Python and the page from the
+      # viewer release, in Chromium with a virtual passkey.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Dependencies baked into the runner
+        id: baked
+        shell: bash
+        run: |
+          if [ -x /opt/imprint-ci/bin/python ]; then
+            echo /opt/imprint-ci/bin >> "$GITHUB_PATH"
+            echo VIRTUAL_ENV=/opt/imprint-ci >> "$GITHUB_ENV"
+            echo venv=true >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.baked.outputs.venv != 'true'
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --require-hashes -r requirements/base.lock.txt
+      - name: Controller page
+        env:
+          PYTHON: python
+        run: |
+          go build -o build/ .
+          python scripts/viewer-dist.py --release ci-remote
+          node --test viewer/gateway.test.mjs viewer/remote/channel.test.mjs viewer/remote/limits.test.mjs viewer/remote/devices.test.mjs viewer/remote/start.test.mjs
+          node --test viewer/remote/browser.test.mjs
       # The same extension as a Firefox add-on, in a pinned Firefox ESR (ADR 0193).
       - run: npx playwright install-deps firefox
         timeout-minutes: 30

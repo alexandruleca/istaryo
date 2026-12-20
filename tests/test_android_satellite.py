@@ -1,0 +1,817 @@
+"""The Android host's Python boundary with a disposable data folder."""
+
+import asyncio
+import http.client
+import json
+import os
+import re
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+import unittest.mock
+from pathlib import Path
+from unittest.mock import patch
+
+from imprint import artifacts, config, device, live_link, person_notes_sync, sync_pairs, sync_ws, tasks
+
+APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
+with patch.object(sys, 'path', [str(APP), *sys.path]):
+    import istaryo_satellite as app
+    import satellite_agents
+    import satellite_http
+
+FIXTURES = Path(__file__).resolve().parent / 'fixtures'
+
+
+class SetupTests(unittest.TestCase):
+    def test_setup_passes_the_device_name_and_accepts_an_older_call_without_it(self):
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ), \
+                patch.object(sync_pairs, 'set_secret_store'), patch('socket.gethostname', return_value='localhost'):
+            app.setup(folder, None, None, '', 'Kitchen tablet')
+            self.assertEqual(os.environ['IMPRINT_DEVICE_NAME'], 'Kitchen tablet')
+            self.assertEqual(device.device_name(), 'Kitchen tablet')
+            app.setup(folder, None)
+            self.assertEqual(device.device_name(), 'localhost')
+
+
+class Assets:
+    def read(self, path):
+        return {'satellite/index.html': b'phone', '_next/static/a.js': b'code'}.get(path)
+
+
+class DashboardTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        for setting in (patch.object(config, 'get_data_dir', return_value=self.root),
+                        patch.dict(os.environ, IMPRINT_WORKSPACE='default', IMPRINT_SYNC_SATELLITE='true')):
+            setting.start()
+            self.addCleanup(setting.stop)
+        self.server = app.open_dashboard(Assets())
+        self.addCleanup(self.server.close)
+
+    def request(self, path, body=None, **headers):
+        client = http.client.HTTPConnection(self.server.host, timeout=5)
+        try:
+            auth = {'Origin': self.server.origin, 'X-Imprint-Dashboard': self.server.token}
+            client.request('GET' if body is None else 'POST', path, None if body is None else json.dumps(body),
+                           {**auth, **headers})
+            response = client.getresponse()
+            return response.status, response.read()
+        finally:
+            client.close()
+
+    def api(self, path, **body):
+        status, response = self.request('/api/satellite/' + path, body)
+        self.assertEqual(status, 200, response)
+        return json.loads(response)
+
+    def test_only_the_phone_and_its_assets_are_served(self):
+        self.assertEqual(self.request('/satellite/'), (200, b'phone'))
+        self.assertEqual(self.request('/_next/static/a.js'), (200, b'code'))
+        for path in ('/settings/', '/agents/', '/_next/static/../satellite/index.html', '/api/satellite/note/list'):
+            self.assertEqual(self.request(path)[0], 404)
+        for headers in ({'Origin': 'http://example.org'}, {'Host': 'example.org'}, {'X-Imprint-Dashboard': ''}):
+            self.assertEqual(self.request('/api/satellite/read/board', {}, **headers)[0], 403)
+            self.assertEqual(self.request('/api/satellite/note/list', {}, **headers)[0], 403)
+            self.assertEqual(self.request('/api/satellite/note/create', {'body': 'x'}, **headers)[0], 403)
+            self.assertEqual(self.request('/api/satellite/change/create', {'title': 'x', 'project': 'y'}, **headers)[0], 403)
+        self.assertEqual(self.api('read/board'), [])
+        other = app.open_dashboard(Assets())
+        try:
+            self.assertNotEqual(other.token, self.server.token)
+        finally:
+            other.close()
+
+    def test_only_the_native_path_sends_confirmed_actions(self):
+        with patch.object(live_link, 'call', return_value={'state': 'delivered'}) as send:
+            # A hosted session's prompt and its turn's stop too (ADRs 0530, 0539), and a new session (ADR 0542).
+            for op in ('answer', 'message', 'stop', 'prompt', 'cancel', 'start'):
+                payload = {'op': op, 'fingerprint': 'laptop', 'body': {'agent': 'a', 'prompt': 'p'}}
+                # change/cancel is the pairing's Cancel, which reaches no agent.
+                self.assertEqual(self.request('/api/satellite/change/' + op, payload)[0], 200 if op == 'cancel' else 400)
+                send.assert_not_called()
+                self.assertEqual(json.loads(app.confirmed_action(json.dumps(payload))), {'state': 'delivered'})
+                # A start may wait for that device to start a WSL distribution first, as a controller's does.
+                wait = satellite_agents.START_WAIT if op == 'start' else live_link.REQUEST_TIMEOUT
+                send.assert_called_once_with('laptop', op, payload['body'], wait)
+                send.reset_mock()
+            self.assertGreater(satellite_agents.START_WAIT, live_link.REQUEST_TIMEOUT)
+            for path in ('ask/start', 'note/start', 'read/start'):
+                self.assertIn(self.request('/api/satellite/' + path, {'request': {}})[0], (400, 404))
+            send.assert_not_called()
+            with self.assertRaises(ValueError):
+                app.confirmed_action(json.dumps({'op': 'claim'}))
+            send.assert_not_called()
+
+    def test_start_options_are_asked_of_their_device_and_its_refusal_or_an_earlier_release_say_why(self):
+        """ADR 0542: the start sheet's options come from the device that would
+        run the session, over the live link and with no confirmation; an
+        offline device answers offline, one that refuses gives its reason, and
+        one of an earlier release is said to need an update."""
+        laptop = {'fingerprint': 'laptop', 'name': 'Workstation', 'online': True}
+        offered = {'workspaces': ['team'], 'projects': [], 'clients': {'': []}, 'ideas': {'dir': '~/istaryo-ideas', 'place': ''},
+                   'max': 4, 'running': 1}
+        with patch.object(live_link, 'peers', return_value=[{**laptop, 'online': False}]), \
+                patch.object(live_link, 'call') as call:
+            self.assertEqual(self.api('read/start-options', fingerprint='laptop'),
+                             {'offline': True, 'error': 'Workstation is offline'})
+            call.assert_not_called()
+        with patch.object(live_link, 'peers', return_value=[laptop]), \
+                patch.object(live_link, 'call', return_value=offered) as call:
+            self.assertEqual(self.api('read/start-options', fingerprint='laptop', request={'text': 'ignored'}), offered)
+            call.assert_called_once_with('laptop', 'start_options', {}, satellite_agents.START_WAIT)
+        for refusal, said in (("Workstation doesn't let device-b start sessions here",
+                               "Workstation doesn't let device-b start sessions here"),
+                              ("unknown op 'start_options'",
+                               'Workstation runs an earlier Istaryo, which starts no session from here: update it')):
+            with patch.object(live_link, 'peers', return_value=[laptop]), \
+                    patch.object(live_link, 'call', side_effect=live_link.Refused(refusal)):
+                status, body = self.request('/api/satellite/read/start-options', {'fingerprint': 'laptop'})
+                self.assertEqual((status, json.loads(body)), (400, {'error': said}))
+        for error in (live_link.LinkError('The live link closed'), TimeoutError()):
+            with patch.object(live_link, 'peers', return_value=[laptop]), patch.object(live_link, 'call', side_effect=error):
+                self.assertTrue(self.api('read/start-options', fingerprint='laptop')['offline'])
+        self.assertEqual(self.request('/api/satellite/read/start-options', {})[0], 400)
+
+    def test_a_conversation_is_read_on_its_device_and_an_offline_one_keeps_what_was_loaded(self):
+        """ADR 0539: the page reads a paired device's agent over the live link,
+        with no confirmation; a device that is down answers offline, one that
+        refuses gives its reason."""
+        laptop = {'fingerprint': 'laptop', 'name': 'Workstation', 'online': True}
+        page = {'entries': [{'kind': 'prompt', 'id': '1:p', 'text': 'Go'}], 'next': 9, 'messages': []}
+        with patch.object(live_link, 'peers', return_value=[{**laptop, 'online': False}]), \
+                patch.object(live_link, 'call') as call:
+            self.assertEqual(self.api('read/conversation', fingerprint='laptop', agent='a1'),
+                             {'offline': True, 'error': 'Workstation is offline'})
+            call.assert_not_called()
+        with patch.object(live_link, 'peers', return_value=[laptop]), \
+                patch.object(live_link, 'call', return_value=page) as call:
+            self.assertEqual(self.api('read/conversation', fingerprint='laptop', agent='a1', after=5, before=True), page)
+            call.assert_called_once_with('laptop', 'trail', {'agent': 'a1', 'after': 5})
+        with patch.object(live_link, 'peers', return_value=[laptop]), \
+                patch.object(live_link, 'call', side_effect=live_link.Refused('That agent is not shared with this device')):
+            status, body = self.request('/api/satellite/read/conversation', {'fingerprint': 'laptop', 'agent': 'a1'})
+            self.assertEqual((status, json.loads(body)), (400, {'error': 'That agent is not shared with this device'}))
+        for error in (live_link.LinkError('The live link closed'), TimeoutError()):
+            with patch.object(live_link, 'peers', return_value=[laptop]), patch.object(live_link, 'call', side_effect=error):
+                self.assertTrue(self.api('read/conversation', fingerprint='laptop', agent='a1')['offline'])
+        self.assertEqual(self.request('/api/satellite/read/conversation', {'agent': 'a1'})[0], 400)
+
+    def test_history_keeps_the_sessions_it_saw_until_their_device_reports_them_again(self):
+        """ADR 0540: what names a session, never its conversation, from the
+        Live reports the page reads; a device without a report yet keeps its
+        sessions running, last seen in the report before."""
+        agent = {'id': 'a1', 'client': 'claude-code', 'name': 'Ada', 'project': 'harbor', 'title': None, 'started_at': 100,
+                 'task': {'id': 'T-rate', 'title': 'Rate limits', 'status': 'in_progress'}, 'question': 'Bash: rm -rf build',
+                 'prompts': [{'id': 'p', 'preview': 'rm -rf build'}]}
+        other = {**agent, 'id': 'a2', 'task': None, 'title': 'Schema move'}
+
+        def peers(*agents, online=True, report=True):
+            return [{'fingerprint': 'laptop', 'name': 'Workstation', 'online': online,
+                     'report': {'agents': list(agents)} if report else None}]
+        with patch.object(live_link, 'want'):
+            for seen, at in ((peers(agent, other), 1000), (peers(other, report=False), 1010), (peers(other), 1020)):
+                with patch.object(live_link, 'peers', return_value=seen), patch.object(satellite_agents.time, 'time', return_value=at):
+                    self.api('read/live')
+            with patch.object(satellite_agents.time, 'time', return_value=1030):
+                [ended] = self.api('read/history')
+            self.assertEqual({k: ended[k] for k in ('id', 'fingerprint', 'device', 'task', 'seen_at')},
+                             {'id': 'a1', 'fingerprint': 'laptop', 'device': 'Workstation',
+                              'task': {'id': 'T-rate', 'title': 'Rate limits'}, 'seen_at': 1000})
+            saved = (self.root / satellite_agents.SEEN).read_text(encoding='utf-8')
+            self.assertNotIn('rm -rf', saved)
+            # Offline, the rest goes there too, last seen first; reported again, they leave.
+            for seen, at, shown in ((peers(other, online=False), 1040, ['a2', 'a1']), (peers(agent, other), 1050, [])):
+                with patch.object(live_link, 'peers', return_value=seen), patch.object(satellite_agents.time, 'time', return_value=at):
+                    self.api('read/live')
+                    self.assertEqual([e['id'] for e in self.api('read/history')], shown)
+            # A week later it is gone.
+            with patch.object(live_link, 'peers', return_value=peers()), patch.object(satellite_agents.time, 'time', return_value=2000):
+                self.api('read/live')
+            with patch.object(satellite_agents.time, 'time', return_value=2000 + 8 * 86400):
+                self.assertEqual(self.api('read/history'), [])
+
+    def test_history_keeps_a_running_sessions_last_seen_time_across_a_restart(self):
+        """The saved last-seen time of a running session lags at most REFRESH
+        seconds, so after the host restarts History does not show its first
+        sighting as when it was last seen."""
+        agent = {'id': 'a1', 'client': 'codex', 'name': 'Bo', 'project': 'harbor', 'title': 'Upload test', 'started_at': 100}
+
+        def live(at, *agents):
+            seen = [{'fingerprint': 'laptop', 'name': 'Workstation', 'online': True, 'report': {'agents': list(agents)}}]
+            with patch.object(live_link, 'peers', return_value=seen), patch.object(satellite_agents.time, 'time', return_value=at):
+                self.api('read/live')
+        with patch.object(live_link, 'want'):
+            live(1000, agent)
+            with patch.object(satellite_agents, '_save', wraps=satellite_agents._save) as save:
+                live(1030, agent)  # nothing changed and the saved time is recent
+                save.assert_not_called()
+                live(1000 + satellite_agents.REFRESH, agent)
+                save.assert_called_once()
+            satellite_agents._states.pop(str(self.root))  # the host restarts
+            live(1100)
+            with patch.object(satellite_agents.time, 'time', return_value=1100):
+                [ended] = self.api('read/history')
+        self.assertEqual(ended['seen_at'], 1000 + satellite_agents.REFRESH)
+
+    def test_an_unreadable_history_file_starts_again_like_a_corrupt_one(self):
+        (self.root / satellite_agents.SEEN).mkdir()  # reading it raises an OSError other than FileNotFoundError
+        seen = [{'fingerprint': 'laptop', 'name': 'Workstation', 'online': True, 'report': {'agents': [{'id': 'a1'}]}}]
+        with patch.object(live_link, 'want'), patch.object(live_link, 'peers', return_value=seen), \
+                self.assertLogs(level='WARNING') as logs:
+            self.api('read/live')
+            self.assertEqual(self.api('read/history'), [])
+        self.assertTrue(any('unreadable' in line for line in logs.output), logs.output)
+
+    def test_the_laptop_counts_the_needs_you_entries_the_phone_shows(self):
+        """The scenario satellite-agents.spec.ts gives the phone: the laptop's
+        own list counts it as the phone must (ADRs 0248, 0539)."""
+        from imprint import needs_you
+        scenario = json.loads((FIXTURES / 'satellite-needs-you.json').read_text(encoding='utf-8'))
+        rows = needs_you._answers(scenario['workspace'], {'agents': scenario['agents']}) + scenario['rows']
+        self.assertEqual(needs_you.entries(rows), scenario['entries'])
+
+    def test_board_comments_and_questions_work_from_the_local_store(self):
+        self.api('change/create', title='Pick a title', project='field')
+        task = self.api('read/board')[0]['id']
+        agent = tasks.agent('s:test', name='Ada')
+        tasks.comment(task, 'Need help', actor=agent, to=['user'])
+        self.assertEqual(self.api('read/needs')[0]['task'], task)
+        self.api('change/comment', id=task, text='Yes')
+        self.assertEqual(self.api('read/needs'), [])
+        self.assertEqual(self.api('read/task', id=task)['comments'], ['Need help', 'Yes'])
+        tasks.block(task, 'Which title?', actor=agent, options=['Short', 'Long'], recommendation='Short',
+                    category='decision')
+        question = self.api('read/needs')[0]['question']
+        self.api('change/question', id=task, question=question['id'], text='Long')
+        self.assertIsNone(self.api('read/task', id=task)['blocked'])
+
+    def test_local_editors_and_stale_note_rejection(self):
+        note = self.api('note/create', title='Shopping', body='Oats')
+        edit = {'id': note['id'], 'revision': note['revision']}
+        self.api('note/save', **edit, body='Milk')
+        status, error = self.request('/api/satellite/note/save', {**edit, 'body': 'Stale'})
+        self.assertEqual((status, json.loads(error)['code']), (409, 'changed'))
+        self.assertEqual(self.api('note/get', id=note['id'])['body'], 'Milk')
+        self.api('change/save-core', text='Write short sentences.')
+        core = self.api('read/core')[0]
+        self.api('change/save-core', id=core['id'], version=core['updated_at'], text='Write short paragraphs.')
+        self.assertEqual(self.api('read/core')[0]['text'], 'Write short paragraphs.')
+        self.api('change/save-skill', kind='persona', name='reader', description='A reader', text='Read carefully.')
+        item = next(i for i in self.api('read/skills') if i['name'] == 'reader')
+        self.assertIn('Read carefully.', self.api('read/skill', id=item['id'])['files']['PERSONA.md'])
+
+    def test_offline_note_autosaves_are_offered_for_sync_without_requesting_it_on_every_key(self):
+        key = 'a' * 32
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            note = self.api('note/create', id=key, body='Oats')
+            exchange.assert_called_once_with()
+            saved = self.api('note/save', id=key, revision=note['revision'], body='Milk')
+            self.assertGreater(saved['revision'], note['revision'])
+            exchange.assert_called_once_with()
+            self.assertIn(key, person_notes_sync.manifest('default'))
+            self.api('note/save', id=key, revision=saved['revision'], done=True)
+            self.assertEqual(exchange.call_count, 2)
+        self.assertEqual(self.api('note/create', id=key, body='Oats'), saved)
+        self.assertEqual(self.api('note/get', id=key), saved)
+        listed = self.api('note/list', query='milk', project='notes', offset=0, limit=50)
+        self.assertEqual([row['id'] for row in listed['notes']], [key])
+        self.assertEqual((listed['projects'], listed['trashed'], listed['model'], listed['trash_days']),
+                         ({'notes': 1}, 0, False, 30))
+        self.assertEqual(self.api('note/list', query='Oats')['total'], 0)
+        self.assertEqual(self.api('note/list', project='travel')['total'], 0)
+
+    def test_versions_projects_and_trash_work_on_the_phone_alone(self):
+        note = self.api('note/create', body='From the laptop', project='travel')
+        key = note['id']
+        self.assertEqual((note['project'], note['picked']), ('travel', False))
+        saved = self.api('note/save', id=key, revision=note['revision'], body='From here', keep=True)
+        history = self.api('note/versions', id=key)
+        self.assertEqual(history['kept'], 10)
+        version = history['versions'][0]
+        self.assertEqual((version['reason'], version['body']), ('elsewhere', 'From the laptop'))
+        restored = self.api('note/restore-version', id=key, number=version['number'], revision=saved['revision'])
+        self.assertEqual(restored['body'], 'From the laptop')
+        picked = self.api('note/pick', id=key, project='plans')
+        # The project stays on the phone, so the mark that would pin the Note on a laptop is not set.
+        self.assertEqual((picked['project'], picked['picked']), ('plans', False))
+        self.assertEqual(self.api('note/list', project='plans')['total'], 1)
+        trashed = self.api('note/trash', id=key)
+        status, error = self.request('/api/satellite/note/save', {'id': key, 'revision': trashed['revision'], 'body': 'x'})
+        self.assertEqual((status, json.loads(error)['code']), (400, 'trashed'))
+        self.assertEqual(self.api('note/list')['trashed'], 1)
+        self.assertEqual(self.api('note/list', view='trash')['notes'][0]['id'], key)
+        self.assertIsNone(self.api('note/restore', id=key)['trashed_at'])
+        self.api('note/trash', id=key)
+        self.assertEqual(self.api('note/remove', id=key), {'removed': key})
+        status, error = self.request('/api/satellite/note/get', {'id': key})
+        self.assertEqual((status, json.loads(error)), (404, {'error': 'This note does not exist', 'code': 'missing'}))
+
+    def test_note_fields_are_specific_to_the_operation(self):
+        for op in ('list', 'get', 'create', 'save', 'pick', 'decide', 'trash', 'restore', 'remove', 'summarize',
+                   'tidy', 'stop-tidy', 'versions', 'restore-version'):
+            status, error = self.request('/api/satellite/note/' + op, {'workspace': 'other', 'extra': 1})
+            self.assertEqual((status, json.loads(error)), (400, {'error': 'Unknown fields: extra, workspace'}), op)
+        status, error = self.request('/api/satellite/note/decide', {'id': 'n1', 'accept': 1})
+        self.assertEqual((status, json.loads(error)), (400, {'error': 'accept must be true or false'}))
+        self.assertEqual(self.request('/api/satellite/note/unknown', {})[0], 400)
+
+    def test_artifact_comments_name_the_version_being_read(self):
+        artifacts.create(title='Report', description='A short report. Read the draft.', files={'index.html': '<p>Draft</p>'},
+                         entry='index.html')
+        item = self.api('read/artifacts')[0]
+        view = self.api('read/artifact', id=item['id'])
+        self.assertIn('Draft', view['text'])
+        self.api('change/artifact-comment', id=item['id'], version=view['version'], text='One more example')
+        self.assertEqual(self.api('read/artifact', id=item['id'])['comments'], ['One more example'])
+
+    def test_every_pair_write_uses_the_host_key_and_public_data_contains_neither_form(self):
+        class Keys:
+            def wrap(self, pair, secret):
+                return 'wrapped-' + pair
+
+            def unwrap(self, pair, wrapped):
+                if wrapped != 'wrapped-' + pair:
+                    raise ValueError('Wrong pair')
+                return 'canary-secret'
+
+        pair = sync_pairs.offer('default', {'fingerprint': 'abc', 'hostname': 'laptop'},
+                                sync_ws.SyncPolicy.parse('both'), 'default', 'wss://example.org')
+        pair['secret'] = 'canary-secret'
+        with patch.object(sync_pairs, '_secret_store', Keys()):
+            sync_pairs.save(pair)
+            sync_pairs.request_exchange()
+            self.assertEqual(sync_pairs.get(pair['id'])['secret'], 'canary-secret')
+            with sqlite3.connect(self.root / 'sync-pairs.sqlite3') as db:
+                row = db.execute('select body from pairs').fetchone()[0]
+            db.close()
+            self.assertNotIn('canary-secret', row)
+            self.assertIn('wrapped_secret', row)
+            for public in (self.api('read/status'), sync_pairs.pairs(public=True)):
+                self.assertNotIn('secret', json.dumps(public))
+                self.assertNotIn(pair['room'], json.dumps(public))
+        with self.assertRaises(ValueError):
+            sync_pairs.get(pair['id'])
+        # A status poll can still read the public fields without the wrapping key.
+        self.assertEqual(self.api('read/status')['pairs'][0]['name'], 'laptop')
+
+
+# RFC 8291's example receiver keys, as tests/test_web_push.py uses them.
+PUSH_KEYS = {'auth': 'BTBZMqHH6r4Tts7J_aSIgg',
+             'p256dh': 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4'}
+
+
+class PushAndUpdateTests(unittest.TestCase):
+    """The phone's push subscription and update channel (ADRs 0513, 0516)."""
+    setUp = DashboardTests.setUp
+    request = DashboardTests.request
+    api = DashboardTests.api
+
+    def test_a_changed_subscription_asks_the_pairs_for_an_exchange_and_names_its_host(self):
+        ntfy = {'endpoint': 'https://ntfy.example.org/upAbc?up=1', 'keys': PUSH_KEYS}
+        app._push.clear()
+        self.addCleanup(app._push.clear)
+        self.addCleanup(sync_pairs.set_push_subscription, None)
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            # At startup every exchange offers it anyway.
+            app.set_push(json.dumps(ntfy))
+            app.set_push(json.dumps(ntfy))
+            exchange.assert_not_called()
+            self.assertEqual(sync_pairs._local_push[1], ntfy)
+            self.assertEqual(self.api('read/status')['push'], 'ntfy.example.org')
+            app.set_push(None)
+            exchange.assert_called_once_with()
+        self.assertIsNone(sync_pairs._local_push)
+        self.assertIsNone(self.api('read/status')['push'])
+
+    def test_the_phone_subscribes_without_the_senders_http_client(self):
+        """The app bundles no httpx, and only a sender needs it."""
+        code = ('import json, sys; sys.modules["httpx"] = None; from imprint import sync_pairs; '
+                'sync_pairs.set_push_subscription(json.loads(sys.argv[1])); print(sync_pairs._local_push[1]["endpoint"])')
+        subscription = json.dumps({'endpoint': 'https://push.quentistaryo.com/v1/sealed', 'keys': PUSH_KEYS})
+        result = subprocess.run([sys.executable, '-P', '-c', code, subscription], capture_output=True, text=True,
+                                encoding='utf-8', timeout=60, cwd=APP.parents[4],
+                                env={**os.environ, 'PYTHONPATH': str(APP.parents[4]), 'IMPRINT_DATA_DIR': str(self.root)})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'https://push.quentistaryo.com/v1/sealed')
+
+    def test_the_update_channel_is_the_phones_own_setting(self):
+        self.assertEqual(self.api('read/status')['channel'], 'stable')
+        self.assertIsNone(self.api('change/update-channel', channel='dev'))
+        self.assertEqual(app.update_channel(), 'dev')
+        self.assertEqual(self.api('read/status')['channel'], 'dev')
+        self.assertEqual(self.request('/api/satellite/change/update-channel', {'channel': 'nightly'})[0], 400)
+        self.assertEqual(app.update_channel(), 'dev')
+
+    def test_the_status_says_when_an_exchange_last_found_both_sides_in_sync(self):
+        pair = sync_pairs.offer('default', {'fingerprint': 'abc', 'hostname': 'laptop'},
+                                sync_ws.SyncPolicy.parse('both'), 'default', 'wss://example.org')
+        sync_pairs.save({**pair, 'last_sync': 1000.0, 'last_checked': 2000.0})
+        shown = self.api('read/status')['pairs'][0]
+        # Data last moved at 1000; the check at 2000 found nothing to exchange (T-56tvw).
+        self.assertEqual((shown['last'], shown['checked']), (1000.0, 2000.0))
+
+    def test_the_sidebars_fold_is_kept_on_the_phone_without_an_exchange(self):
+        self.assertEqual(self.api('read/status')['sidebar'], 'expanded')
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            self.assertIsNone(self.api('change/sidebar', sidebar='collapsed'))
+            exchange.assert_not_called()
+        self.assertEqual(self.api('read/status')['sidebar'], 'collapsed')
+        self.assertEqual(self.request('/api/satellite/change/sidebar', {'sidebar': 'hidden'})[0], 400)
+        self.assertEqual(self.api('read/status')['sidebar'], 'collapsed')
+
+
+def _call_arguments(source, opening):
+    """The argument text of each call that starts with `opening`, across lines."""
+    calls = []
+    start = source.find(opening)
+    while start != -1:
+        depth, end = 1, start + len(opening)
+        while depth:
+            depth += {'(': 1, ')': -1}.get(source[end], 0)
+            end += 1
+        calls.append(source[start + len(opening):end - 1])
+        start = source.find(opening, end)
+    return calls
+
+
+class ReleaseBuildTests(unittest.TestCase):
+    def test_every_object_handed_to_python_keeps_its_names_in_release_builds(self):
+        """R8 renames what Python calls by name unless proguard-rules.pro keeps
+        it: the release APK lost CloudKeys.load/save/clear that way."""
+        android = APP.parents[2]
+        kotlin = '\n'.join(path.read_text(encoding='utf-8')
+                           for path in (android / 'src/main/kotlin').rglob('*.kt'))
+        # Only the app's own classes: R8 leaves a library's alone, such as the
+        # JSONObject that Alarms.kt turns into a string before handing it over.
+        declared = set(re.findall(r'\bclass\s+(\w+)', kotlin))
+        handed = {name for call in _call_arguments(kotlin, 'callAttr(')
+                  for name in re.findall(r'\b([A-Z]\w*)\(', call)} & declared
+        self.assertTrue({'PairKeys', 'DashboardAssets', 'CloudKeys', 'AlarmHost'} <= handed, handed)
+        rules = (android / 'proguard-rules.pro').read_text(encoding='utf-8')
+        for name in sorted(handed):
+            self.assertIn(f'-keep class com.istaryo.satellite.{name} {{ public *; }}', rules)
+
+
+class RotationTests(unittest.TestCase):
+    def test_turning_the_screen_keeps_the_unlocked_app_instead_of_locking_it(self):
+        """Without configChanges a rotation recreates MainActivity: onStop
+        destroys the WebView and locks the app, so every turn of a tablet
+        asked for the fingerprint again and lost the open page (T-3dqp1)."""
+        import xml.etree.ElementTree as ET
+        android = APP.parents[2]
+        name = '{http://schemas.android.com/apk/res/android}'
+        root = ET.parse(android / 'src/main/AndroidManifest.xml').getroot()
+        main = next(a for a in root.iter('activity') if a.get(name + 'name') == '.MainActivity')
+        kept = set((main.get(name + 'configChanges') or '').split('|'))
+        self.assertLessEqual({'orientation', 'screenSize', 'screenLayout', 'smallestScreenSize',
+                              'keyboard', 'keyboardHidden', 'navigation'}, kept)
+        # Leaving the app still locks it.
+        activity = (android / 'src/main/kotlin/com/istaryo/satellite/MainActivity.kt').read_text(encoding='utf-8')
+        stop = activity[activity.index('override fun onStop()'):]
+        stop = stop[:stop.index('super.onStop()')]
+        self.assertIn('it.destroy()', stop)
+        self.assertIn('unlock.visibility = View.VISIBLE', stop)
+
+
+class WorkerTests(unittest.TestCase):
+    def test_periodic_and_foreground_share_one_watcher_until_both_finish(self):
+        owner = app.Sync()
+        runs = []
+
+        async def watch():
+            runs.append('start')
+            try:
+                await asyncio.Event().wait()
+            finally:
+                runs.append('stop')
+
+        async def links(report):
+            self.assertEqual(report(), {'agents': []})
+            await asyncio.Event().wait()
+
+        with patch.object(app, '_sync', owner), patch.object(sync_pairs, 'request_exchange', return_value=3), \
+                patch.object(sync_pairs, 'run', watch), patch.object(live_link, 'run', links), \
+                patch.object(sync_pairs, 'pairs', return_value=[]):
+            app.foreground(True)
+            try:
+                thread = owner.thread
+                app.periodic()
+                self.assertIs(thread, owner.thread)
+                self.assertTrue(thread.is_alive())
+                self.assertEqual(owner.users, {'service'})
+            finally:
+                app.foreground(False)
+            self.assertEqual(runs, ['start', 'stop'])
+            self.assertFalse(thread.is_alive())
+
+
+class PairTests(unittest.IsolatedAsyncioTestCase):
+    async def test_one_way_offer_stops_before_persistence(self):
+        async def session(*args, **kwargs):
+            yield {'type': 'plan', 'pull': True, 'push': False}
+            self.fail('A one-way offer reached request_pair')
+
+        with patch.object(sync_ws, 'receive_session', session):
+            with self.assertRaisesRegex(ValueError, 'both directions'):
+                await app.Pairing().join(('relay', 'room', 'pin'))
+
+    async def test_explicit_approval_is_bound_to_the_session_before_a_two_way_pair(self):
+        async def session(relay, room, pin, workspace, policy, remember):
+            self.assertTrue(remember and policy.send and policy.receive)
+            yield {'type': 'session', 'session_id': 'session'}
+            yield {'type': 'confirm_push', 'hostname': 'laptop', 'fingerprint': 'peer'}
+            approve.assert_called_once_with('session', 'accept')
+            yield {'type': 'plan', 'pull': True, 'push': True}
+            yield {'type': 'paired', 'pair_id': 'pair'}
+
+        pairing = app.Pairing()
+        with patch.object(sync_ws, 'receive_session', session), patch.object(sync_ws, 'submit_approval') as approve, \
+                patch.object(sync_pairs, 'request_exchange') as exchange:
+            job = asyncio.create_task(pairing.join(('relay', 'room', 'pin')))
+            await asyncio.sleep(0)
+            self.assertEqual(pairing.state['fingerprint'], 'peer')
+            with self.assertRaises(ValueError):
+                pairing.confirm('other')
+            approve.assert_not_called()
+            pairing.confirm('session')
+            await asyncio.wait_for(job, 5)
+            exchange.assert_called_once_with(['pair'])
+
+
+class PhoneRecordingTests(unittest.TestCase):
+    """The recorder's Python side and the upload of its audio to the laptop
+    that transcribes it (ADRs 0514, 0523). ``phone`` and ``laptop`` are two
+    data folders; the native recorder is replaced by writing to its path."""
+
+    LAPTOP = 'laptopfingerprint1'
+
+    def setUp(self):
+        import contextvars
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.side = contextvars.ContextVar('device', default='phone')
+        self.dirs = {side: Path(directory.name) / side for side in ('phone', 'laptop')}
+        for patcher in (patch.object(config, 'get_data_dir', side_effect=lambda: self.dirs[self.side.get()]),
+                        patch.dict(os.environ, IMPRINT_WORKSPACE='default', IMPRINT_SYNC_RECORDINGS='1'),
+                        patch.object(sync_pairs, 'request_exchange', return_value=1.0)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.satellite = patch.dict(os.environ, IMPRINT_SYNC_SATELLITE='true')
+        self.satellite.start()
+        self.addCleanup(self.satellite.stop)
+
+    def on_laptop(self, fn, *args):
+        token = self.side.set('laptop')
+        self.satellite.stop()
+        try:
+            return fn(*args)
+        finally:
+            self.satellite.start()
+            self.side.reset(token)
+
+    def pair(self, takes_recordings=True):
+        sync_pairs.save({'id': 'pair-1', 'peer': {'fingerprint': self.LAPTOP, 'hostname': 'Laptop'},
+                         'workspace': 'default', 'remote_workspace': 'team', 'state': 'active', 'enabled': True,
+                         'last_seen': time.time(), 'peer_recordings': takes_recordings, 'direction': 'both',
+                         'relay': 'wss://example.org', 'room': 'room', 'secret': 'secret', 'created_at': time.time()})
+
+    def record(self, audio, title='Standup'):
+        from imprint import recordings
+        begun = json.loads(app.begin_recording(title, True))
+        Path(begun['path']).write_bytes(audio)  # what MediaRecorder writes
+        recordings.update(begun['id'], started_at=time.time() - 120)  # begun two minutes ago
+        return begun
+
+    def test_a_meeting_waits_for_the_laptop_and_its_audio_arrives_whole_after_the_network_drops(self):
+        import hashlib
+        from imprint import recording_sync, recordings
+        self.pair()
+        audio = os.urandom(5 * 1024 * 1024 + 123)
+        begun = self.record(audio)
+        self.assertEqual(recordings.get(begun['id'])['status'], 'recording')
+        self.assertEqual(begun['limit'], 1024 * 1024 * 1024)
+        # Nothing travels while it records.
+        self.assertEqual(recording_sync.manifest(), {})
+        ended = json.loads(app.end_recording(begun['id'], 61.5))
+        self.assertEqual((ended['status'], ended['transcribe_on']), ('stopped', self.LAPTOP))
+        sync_pairs.request_exchange.assert_called()
+        rid = begun['id']
+
+        def send(remote):
+            planned = recording_sync.plan([rid, rid + '#audio'], remote)
+            return planned, list(recording_sync.export(planned))
+
+        planned, pieces = send({})
+        self.assertEqual((planned, len(pieces)), ([f'{rid}@0'], 6))
+        with patch.object(recordings, 'own_fingerprint', return_value=self.LAPTOP), \
+                patch.object(recordings, '_transcription_queued', return_value=False), \
+                patch('imprint.queue.submit', return_value={'job_id': 'j1', 'merged': False}) as submit:
+            # The connection drops after two pieces: the laptop keeps them.
+            self.assertEqual(self.on_laptop(recording_sync.import_records, pieces[:2]), {'completed': 0, 'skipped': 0})
+            held = self.on_laptop(recording_sync.manifest)
+            self.assertEqual(held, {rid + '#part': float(2 * recording_sync.PIECE)})
+            planned, pieces = send(held)
+            self.assertEqual((planned, len(pieces)), ([f'{rid}@{2 * recording_sync.PIECE}'], 4))
+            self.assertEqual(self.on_laptop(recording_sync.import_records, pieces), {'completed': 1, 'skipped': 0})
+        arrived = self.dirs['laptop'] / 'recordings' / rid / 'audio.webm'
+        self.assertEqual(arrived.stat().st_size, len(audio))
+        self.assertEqual(hashlib.sha256(arrived.read_bytes()).hexdigest(), hashlib.sha256(audio).hexdigest())
+        # Named here, so the laptop transcribes it, in the workspace its pair calls it.
+        submit.assert_called_once_with('transcribe-recording', {'id': rid})
+        meta = self.on_laptop(recordings.get, rid)
+        self.assertEqual((meta['status'], meta['transcribe_on'], meta['duration']), ('stopped', self.LAPTOP, 61.5))
+
+    def test_a_recording_needs_consent_and_one_without_audio_is_removed(self):
+        from imprint import recordings
+        with self.assertRaises(ValueError):
+            app.begin_recording('Standup', False)
+        begun = self.record(b'')
+        self.assertIn('Nothing was recorded', json.loads(app.end_recording(begun['id'], 3))['error'])
+        self.assertEqual(recordings.list_all(), [])
+
+    def test_recordings_left_by_a_stopped_process_keep_their_audio(self):
+        from imprint import recordings
+        self.pair()
+        kept, empty = self.record(b'opus' * 100), self.record(b'')
+        os.utime(kept['path'], (time.time(), recordings.get(kept['id'])['started_at'] + 42))
+        app.finish_orphans()
+        meta = recordings.get(kept['id'])
+        self.assertEqual((meta['status'], meta['duration'], meta['transcribe_on']), ('stopped', 42.0, self.LAPTOP))
+        self.assertEqual([m['id'] for m in recordings.list_all()], [kept['id']])
+
+    def test_the_phone_says_who_transcribes_and_shows_the_transcript_by_speaker(self):
+        from imprint import recordings
+        self.pair(takes_recordings=False)
+        begun = self.record(b'opus')
+        app.end_recording(begun['id'], 3)
+        server = app.open_dashboard(Assets())
+        self.addCleanup(server.close)
+        body = {'recordings': [], 'devices': []}
+        body.update(satellite_http.read('recordings', {}, server.pairing))
+        row = body['recordings'][0]
+        # Named, but the laptop does not take recordings: the page says so.
+        self.assertEqual((row['transcriber'], row['takes_recordings'], body['devices']), ('', False, []))
+        recordings.leave_waiting(begun['id'], self.LAPTOP)
+        self.pair()
+        row = satellite_http.read('recordings', {}, server.pairing)['recordings'][0]
+        self.assertEqual((row['transcriber'], row['takes_recordings']), ('Laptop', True))
+        folder = recordings.root() / begun['id']
+        (folder / 'segments.json').write_text(json.dumps({'entries': [
+            {'speaker': 'mic-1', 'start': 0.5, 'end': 2.0, 'text': 'Morning.'},
+            {'speaker': 'mic-2', 'start': 2.5, 'end': 4.0, 'text': 'Ship it today?'}]}), encoding='utf-8')
+        (folder / 'transcript.md').write_text('# Standup\n', encoding='utf-8')
+        recordings.update(begun['id'], status='ready', speakers={'mic-1': 'You', 'mic-2': 'Speaker 2'})
+        detail = satellite_http.read('recording', {'id': begun['id']}, server.pairing)
+        self.assertEqual(detail['speakers'], ['Speaker 2', 'You'])
+        self.assertEqual([(p['speaker'], p['text']) for p in detail['parts']],
+                         [('You', 'Morning.'), ('Speaker 2', 'Ship it today?')])
+        with self.assertRaises(KeyError):
+            satellite_http.read('recording', {'id': '../x'}, server.pairing)
+
+
+class PhoneAlarmTests(unittest.TestCase):
+    """Reminders from the laptop ring on the phone, and done or snoozed there
+    reaches the other devices (ADRs 0515, 0524)."""
+
+    def setUp(self):
+        from imprint import schedule
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.now = 1_900_000_000.0
+        for setting in (patch.object(config, 'get_data_dir', return_value=self.root),
+                        patch.dict(os.environ, IMPRINT_WORKSPACE='default', IMPRINT_SYNC_SATELLITE='true'),
+                        patch.object(schedule, '_now', lambda: self.now),
+                        patch.object(schedule, '_device', return_value='phonefingerprint'),
+                        patch.object(sync_pairs, 'request_exchange', return_value=1.0)):
+            setting.start()
+            self.addCleanup(setting.stop)
+        self.addCleanup(schedule.attach, None)
+
+    def from_laptop(self, kind='reminder', due=None, **fields):
+        """An entry the laptop created, as its sync sends it."""
+        import uuid
+        from imprint import schedule
+        entry = {'id': uuid.uuid4().hex, 'kind': kind, 'title': 'Call the bank', 'message': '',
+                 'due_at': due or self.now + 600, 'timezone': 'UTC', 'recurrence': None, 'workspace': '',
+                 'payload': {'command': 'refresh-urls'} if kind == 'job' else {}, 'status': 'scheduled',
+                 'created_by': 'dashboard', 'created_at': self.now - 60, 'updated_at': self.now - 60,
+                 'last_fired_at': None, 'snoozed_until': None, 'ended_at': None, 'changed_at': self.now - 60,
+                 'created_on': 'laptopfingerprint', **fields}
+        self.assertEqual(schedule.import_records([entry])['inserted'], 1)
+        return entry
+
+    def test_a_reminder_from_the_laptop_rings_once_and_done_on_the_phone_travels_as_done(self):
+        from imprint import schedule
+        host = unittest.mock.Mock()
+        schedule.attach(app._Alarms(host))
+        entry = self.from_laptop()
+        host.changed.assert_called()  # the synced entry sets the alarm
+        state = json.loads(app.alarms())
+        self.assertEqual((state['next'], state['alerts']), (int((self.now + 600) * 1000), []))
+        self.now += 601
+        state = json.loads(app.alarms(fire=True))
+        self.assertEqual([(a['entry'], a['title'], a['snooze'], a['new']) for a in state['alerts']],
+                         [(entry['id'], 'Call the bank', True, True)])
+        self.assertIsNone(state['next'])
+        self.posted(state)
+        # Read again, say after the next exchange: it is not notified twice.
+        self.assertFalse(json.loads(app.alarms(fire=True))['alerts'][0]['new'])
+        state = json.loads(app.alert_action(entry['id'], 'done'))
+        self.assertEqual(state['alerts'], [])
+        sync_pairs.request_exchange.assert_called()
+        done = [r for r in schedule.export(schedule.manifest()) if r.get('entry_id') == entry['id']]
+        self.assertEqual([r['state'] for r in done], ['done'])
+        self.assertEqual(schedule.get(entry['id'])['status'], 'done')
+        # A second tap, or a laptop that marked it done first, changes nothing.
+        self.assertEqual(json.loads(app.alert_action(entry['id'], 'done'))['alerts'], [])
+
+    def posted(self, state):
+        """What the app reports once Android posted each new alert's notification."""
+        app.alerts_shown(json.dumps({a['id']: a['ring'] for a in state['alerts'] if a['new']}))
+
+    def test_an_alert_counts_as_shown_only_once_the_app_posted_it(self):
+        self.from_laptop(due=self.now - 5)
+        state = json.loads(app.alarms(fire=True))
+        self.assertEqual([a['new'] for a in state['alerts']], [True])
+        # The process ended, or posting failed, before the app reported it: the next read posts it.
+        self.assertEqual([a['new'] for a in json.loads(app.alarms())['alerts']], [True])
+        self.posted(state)
+        self.assertEqual([a['new'] for a in json.loads(app.alarms())['alerts']], [False])
+
+    def test_a_snoozed_alert_sets_the_alarm_and_rings_again(self):
+        entry = self.from_laptop(due=self.now - 5)
+        state = json.loads(app.alarms(fire=True))
+        self.assertTrue(state['alerts'][0]['new'])
+        self.posted(state)
+        state = json.loads(app.alert_action(entry['id'], 'snooze'))
+        self.assertEqual((state['alerts'], state['next']), ([], int((self.now + 600) * 1000)))
+        self.now += 600
+        state = json.loads(app.alarms(fire=True))
+        self.assertEqual([(a['entry'], a['new']) for a in state['alerts']], [(entry['id'], True)])
+
+    def test_a_reminder_that_came_due_while_the_phone_was_off_rings_late(self):
+        self.from_laptop(due=self.now - 3600)
+        state = json.loads(app.alarms())
+        self.assertLessEqual(state['next'], self.now * 1000)  # the alarm fires at once
+        self.assertTrue(json.loads(app.alarms(fire=True))['alerts'][0]['text'].startswith('Was due '))
+
+    def test_a_job_another_device_runs_never_rings_here(self):
+        self.from_laptop(kind='job', due=self.now - 5)
+        self.assertIsNone(json.loads(app.alarms())['next'])
+        self.assertEqual(json.loads(app.alarms(fire=True))['alerts'], [])
+
+    def test_a_question_another_device_answered_names_that_device(self):
+        from imprint import schedule
+        entry = self.from_laptop(kind='prompt', due=self.now - 5, title='What did I do?',
+                                 payload={'question': 'What did I do?'})
+        self.assertEqual(schedule.import_records([{
+            'id': 'a' * 32, 'entry_id': entry['id'], 'occurrence_at': entry['due_at'],
+            'fired_at': self.now - 5, 'late': 0, 'missed': 0, 'state': 'pending',
+            'snoozed_until': None, 'ring': 1, 'alerted_at': self.now - 5, 'changed_at': self.now - 5,
+        }])['inserted'], 1)
+        with patch.object(schedule, 'device_names', return_value={'laptopfingerprint': 'northrend'}):
+            [alert] = json.loads(app.alarms())['alerts']
+        self.assertEqual(alert['text'], 'Answered in chat on northrend')
+        with patch.object(schedule, 'device_names', return_value={}):   # paired without a hostname: its id
+            [alert] = json.loads(app.alarms())['alerts']
+        self.assertEqual(alert['text'], 'Answered in chat on laptopfingerprint')
+
+    def test_the_reminders_page_names_the_device_that_owns_another_devices_job_or_question(self):
+        from imprint import schedule
+        server = app.open_dashboard(Assets())
+        self.addCleanup(server.close)
+        job = self.from_laptop(kind='job', title='Refresh links')
+        prompt = self.from_laptop(kind='prompt', due=self.now - 5, title='What did I do?',
+                                  payload={'question': 'What did I do?'})
+        self.assertEqual(schedule.import_records([{
+            'id': 'b' * 32, 'entry_id': prompt['id'], 'occurrence_at': prompt['due_at'],
+            'fired_at': self.now - 5, 'late': 0, 'missed': 0, 'state': 'pending',
+            'snoozed_until': None, 'ring': 1, 'alerted_at': self.now - 5, 'changed_at': self.now - 5,
+        }])['inserted'], 1)
+        for names, owner in (({'laptopfingerprint': 'northrend'}, 'northrend'), ({}, 'laptopfingerprint')):
+            with self.subTest(owner=owner), patch.object(schedule, 'device_names', return_value=names):
+                listed = satellite_http.read('reminders', {}, server.pairing)
+                [alert] = listed['alerts']
+                self.assertEqual((alert['entry'], alert['owned'], alert['owner_name']), (prompt['id'], False, owner))
+                upcoming = {entry['id']: entry for entry in listed['upcoming']}
+                self.assertEqual((upcoming[job['id']]['owned'], upcoming[job['id']]['owner_name']), (False, owner))
+
+    def test_the_reminders_page_lists_alerts_and_marks_them_done(self):
+        server = app.open_dashboard(Assets())
+        self.addCleanup(server.close)
+        entry = self.from_laptop(due=self.now - 5)
+        app.alarms(fire=True)
+        listed = satellite_http.read('reminders', {}, server.pairing)
+        self.assertEqual([a['entry'] for a in listed['alerts']], [entry['id']])
+        self.assertEqual((listed['alerts'][0]['owned'], listed['alerts'][0]['owner_name']), (True, ''))
+        satellite_http.change('reminder', {'id': entry['id'], 'action': 'done'}, server.pairing)
+        self.assertEqual(satellite_http.read('reminders', {}, server.pairing)['alerts'], [])
+        with self.assertRaises(LookupError):
+            satellite_http.change('reminder', {'id': entry['id'], 'action': 'later'}, server.pairing)

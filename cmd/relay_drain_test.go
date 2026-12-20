@@ -32,7 +32,7 @@ func closeStatus(t *testing.T, conn *websocket.Conn) websocket.StatusCode {
 
 func drainingRelay(t *testing.T) (*httptest.Server, string) {
 	t.Helper()
-	srv := httptest.NewServer(relayGate(relayServer("v1.2.3", relayPage, newShareRelay(shareTestHost))))
+	srv := httptest.NewServer(relayGate(relayServer("v1.2.3", relayPage, newShareRelay(shareTestHost), nil)))
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { relayDraining.Store(false) })
 	return srv, "ws" + strings.TrimPrefix(srv.URL, "http")
@@ -244,7 +244,7 @@ func TestRelayHealthNamesTheInstanceOnlyAmongSeveral(t *testing.T) {
 	if fields := read(); fields["instance"] != nil || fields["peers"] != nil {
 		t.Fatalf("a relay alone reports %s and %s", fields["instance"], fields["peers"])
 	}
-	c := newRelayCluster("unused", relayPeerPortDefault, testPeerSecret, newFakeLocal())
+	c := newRelayCluster("unused", relayPeerPortDefault, testPeerAuth(t, nil), newFakeLocal())
 	relayClusterNow.Store(c)
 	t.Cleanup(func() { relayClusterNow.Store(nil) })
 	fields := read()

@@ -14,6 +14,8 @@ Repository-relative documentation links remain readable on GitHub; the site maps
 
 [Installation](installation.md) and the [dashboard](dashboard.md).
 
+[Istaryo Ranyar](android.md), the Android app, puts the Board, Notes, Artifacts, reminders, your chats and your agents' sessions on a phone or tablet that pairs with your laptop.
+
 ## Istaryo Imprint
 
 **Istaryo Imprint** is the memory engine: search, recall, ingest, learn, snapshots and restore; later mentions on a page may say Imprint for that engine alone.
@@ -27,7 +29,7 @@ The assistant: [Echo voice companion](live-voice.md), a floating hologram with p
 ## Istaryo Forge
 
 The Board, Dispatcher, agents, skills and personas.
-[Agents](agents/live.md) (Live, Needs you, Board, Features, History, Mend, Hosted sessions), [skills and personas](skills.md), [the Board](tasks.md) and the [Dispatcher](dispatcher/roles.md) (roles, projects, clients, worktrees, landing, sessions, refine).
+[Agents](agents/live.md) (Live, Needs you, Board, Features, History, Mend, Hosted sessions, [remote control](sync.md#remote-control-channel)), [skills and personas](skills.md), [the Board](tasks.md) and the [Dispatcher](dispatcher/roles.md) (roles, projects, clients, worktrees, landing, sessions, refine).
 
 ## Istaryo Mesh
 
@@ -65,6 +67,7 @@ The 2026-12 evaluation scores production readiness in a [scorecard](evaluation/s
 
 Explored designs, kept because decisions cite them.
 They describe what was tried, not current behavior: the [voice assistant and floating avatar feasibility](voice-avatar-feasibility.md) study, the PersonaPlex memory prototype (removed, [ADR 0118](adr/0118-personaplex-prototype-removed.md)) and the [LFM2.5-Audio local voice experiment](lfm-audio-prototype.md).
+The [Android spike](evidence/2026-12-19-android-spike.md) measured an Android app that runs the Python sync core with Chaquopy and pairs with a laptop.
 The voice feature that shipped is the [Echo voice companion](live-voice.md).
 
 ## Decisions and upkeep

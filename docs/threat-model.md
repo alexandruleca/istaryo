@@ -42,7 +42,7 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
   It also refuses every request a browser marks as from another site by `Sec-Fetch-Site`, with or without an Origin, but for a link that opens one of its pages, the browser extension on its own capture routes and a development origin the launcher names ([ADR 0367](adr/0367-the-dashboard-api-refuses-other-sites-requests-and-acts-on-no-get.md)).
   No GET route changes state or exports data, which covers browsers that send no `Sec-Fetch-Site`; the export download is a POST that needs the per-launch secret. The Dispatcher strip's status and the hosted session form's model list still run a client's program when their hourly answer has expired, which for a project in WSL can start its distribution at most once an hour.
   Every dashboard response tells browsers that only the dashboard's own origin may show it in a frame, so a page of another origin cannot put the dashboard inside itself ([ADR 0359](adr/0359-no-page-of-another-origin-may-frame-the-dashboard.md)).
-  Writes made as the person need the per-launch secret ([ADRs 0320](adr/0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md), [0344](adr/0344-the-dashboard-secret-also-guards-the-board-core-memories-skills-sync-and-settings.md)).
+  Writes made as the person need the per-launch secret ([ADRs 0320](adr/0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md), [0344](adr/0344-the-dashboard-secret-also-guards-the-board-core-memories-skills-sync-and-settings.md)). `POST /api/live-link/claims` needs none: it makes the server carry one Task's records, which that pair's sync would carry anyway, to a paired device over its live link ([ADR 0508](adr/0508-a-claim-made-in-a-terminal-goes-over-the-dashboard-servers-live-link.md)).
   Qdrant needs the key in `data/qdrant.key` on every request except its health probes ([ADR 0345](adr/0345-imprints-qdrant-requires-a-key-every-imprint-client-sends.md)).
 - **Agents reach Istaryo through its MCP tools**, which write as the session.
   The checks for what only the person does run where the change is written ([`tasks/changes.py`](../imprint/tasks/changes.py), [`skills_tool.py`](../imprint/skills_tool.py)), so every path shares them.
@@ -58,11 +58,20 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
   Under settings that name a hook after a git event, Istaryo's git runs nothing that could start a hook and pushes nothing to such a repository; it pushes to a repository on this machine only by an absolute path ([ADR 0397](adr/0397-imprints-git-runs-no-hook-its-settings-define-the-persons-included.md)).
   Deploy merges onto the base it has just fetched and pushes with a lease on it ([ADR 0239](adr/0239-the-dispatcher-deploys-tasks-a-dispatched-review-passed.md)); a failed fetch starts work only from the tip Istaryo itself last fetched ([ADR 0380](adr/0380-a-failed-fetch-starts-work-from-the-tip-imprint-last-fetched.md)).
   Deploy and Land make that merge in a repository of Istaryo's own, which takes every object through `index-pack`, so what they push holds only content the reviewed ids name, whatever the project's shared object store holds ([ADR 0395](adr/0395-deploy-and-land-merge-in-a-repository-of-imprints-own.md)).
+- **Public link keys are readable by the viewer.**
+  [External viewing](public-link-viewer.md) separates code delivery from relay responses.
+  Embedded links trust the relay to deliver that code.
+  Endpoint, DNS, TLS, browser, release and gateway administrators remain trusted.
+  Relay denial of service, a holder saving or forging content, domain cookies and DNS rebinding are outside the protection of origin validation.
+  Preview titles and descriptions are public unless switched off.
 - **Sync uses established cryptography only.**
   SPAKE2 turns the share code's PIN into a key, HKDF-SHA256 derives a key per direction, and AES-256-GCM seals every frame ([sync](sync.md#end-to-end-encryption)).
   The relay sees sizes and timing, never content.
   The relay also bounds admitted WebSocket connections, waiting data and message I/O time ([ADR 0383](adr/0383-relay-work-is-bounded-by-connection-and-message-limits.md)), streams paired messages so a connection holds one piece of one, and behind a proxy it trusts counts each client on its own ([ADR 0388](adr/0388-the-relay-streams-paired-messages-and-counts-clients-behind-a-trusted-proxy.md)).
-  Several relay instances accept each other on a peer port of their own only after a challenge answered with an HMAC-SHA256 under a shared secret that never crosses the network, and trust a forwarded client address only from a proven instance ([ADR 0415](adr/0415-relay-instances-find-each-other-and-forward-connections.md)).
+  Relay instances use mutual TLS 1.3 with a private CA on their peer port for coordination, routing metadata, client addresses and forwarded streams ([ADR 0507](adr/0507-relay-peers-require-mutual-tls.md)).
+  Both ends check discovery membership and the cluster and member identities before trusting a peer.
+  Authorized relays still see routing data and client addresses, and observers can see network endpoints, timing and traffic sizes.
+  Protect the signing key and discovery DNS and [rotate compromised credentials](relay-peer-tls.md#rotate-credentials).
   The serving device approves every one-time session, whatever device it names; paired devices sync without asking ([ADR 0366](adr/0366-every-one-time-sync-waits-for-the-serving-sides-approval.md)).
 - **Redaction runs on every write** and before every model call, and a write fails rather than store less redaction ([ADR 0060](adr/0060-redact-secrets-before-memories-are-stored.md)).
 
@@ -101,6 +110,86 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
 - A Stale Task taken over while its holder was only slow can be worked twice, the same way.
 - Landing merges a Task's branch into its base. Merging work the base already holds changes nothing.
   A step that acts outside the repository, such as a push, a pull request or a message to the person, can happen twice when the work runs twice.
+
+## A satellite device
+
+The [Android host](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) implements pairing, local data and live agent actions.
+Remote search, push and updates below cover those features as built ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md), [ADR 0513](adr/0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md), [ADR 0521](adr/0521-the-phone-installs-an-update-only-when-it-matches-sha256sums-its-release-and-the-installed-certificate.md)).
+
+- **A lost phone.** A satellite keeps the Board, Notes, Artifacts, core memories, skills and personas in app-private storage.
+  It holds no synchronized memories, facts or source snapshots.
+  The UI requires a strong biometric or screen lock and closes when the Activity stops.
+  The pair secret is wrapped by Android Keystore with a key that background sync can use without another unlock.
+  Someone who controls the app process could therefore read the local data and use a pairing.
+- **An untrusted page or app.** The phone binds its dashboard to a random loopback port while unlocked.
+  Each data request needs the local origin and a fresh per-unlock credential.
+  The WebView blocks external navigation, and HTML Artifact previews run in a sandbox without scripts.
+- **Pairing.** The QR contains the same private share code as the text on screen.
+  Check the other device before approving, since every laptop paired to this phone shares its local workspace.
+  Removing its pairing from a laptop ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)) cuts it off from sync and the live link, but the data already on the phone stays there.
+- **Answering agents from the phone.** An answer can approve a permission prompt on the laptop.
+  It still needs the laptop's per-device grant ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)), and the phone requires a fresh strong biometric or screen-lock confirmation for each answer, message or stop request.
+- **Remote search.** A laptop answers a satellite's search, recall, chat, ingest and note help only from the workspaces their pair covers, checked under the send lock before each frame is sealed, and only for a peer that paired as a satellite ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)). Results are redacted as local results are. A satellite therefore reads, through the laptop, the memories it would have received as a full device.
+- **Push.** A notification's content is encrypted end to end for the phone's key ([ADR 0513](adr/0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md)).
+  Google sees when a message arrives, its size and the app's token. The relay's gateway sees the same plus the sending device's address, keeps no list of tokens and logs neither tokens nor payloads.
+  The Firebase credential exists only in the relay's deployment. A stranger who learns an endpoint can send ciphertext the phone rejects, within the gateway's rate limits, but cannot read anything.
+- **Updates.** The app installs an update only when its SHA-256 matches the release's `SHA256SUMS` and its signing certificate is the installed app's, and the person confirms each one ([ADR 0516](adr/0516-the-android-app-ships-as-a-signed-apk-in-each-github-release.md)). Whoever holds the signing key can sign an update the phone accepts, so the key stays in GitHub secrets and one copy outside GitHub.
+
+## Remote control
+
+This section is the threat model of remote control of agent sessions from a browser controller or a paired device ([ADR 0527](adr/0527-remote-control-is-a-switch-on-each-agent-session.md) to [ADR 0535](adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
+It covers the local session switch, the relay's [`/_remote` channel](sync.md#remote-control-channel), pairing, the device's remote host, the controller page on `remote.<viewer suffix>` ([ADR 0534](adr/0534-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)), notifications, forwarding to linked devices ([ADR 0535](adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)) and starting sessions from a controller ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+A controller is a browser the person pairs with one device; it acts for the person only within its permissions, its workspaces and the sessions whose remote-control switch is on ([ADR 0528](adr/0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+
+- **A leaked QR code.** The pairing QR carries the relay's address, the device's id and a one-time token in the URL's fragment, which browsers send to no server.
+  The token is valid for 10 minutes and opens nothing once a pairing is confirmed.
+  Both screens show the same 6-character code, and the device pairs only when the person confirms it there, so a stranger who scans a leaked QR is stopped as long as the person compares the codes.
+  `istaryo rc pair` asks the person to type the code the browser shows; Devices shows it and asks them to compare.
+  The token joins the key exchange, so a relay that saw only the announced hash derives another code and keys that open nothing.
+  A hello without the token does not take the pairing: the QR stays valid until a sealed frame proves the token.
+  What is left: a person who confirms without comparing, within those 10 minutes, pairs the stranger's browser; Devices then lists it, and Revoke ends it.
+- **A stolen phone or browser key.** The controller's P-256 key is non-extractable and stays in the browser's IndexedDB, so a script cannot copy it out, but whoever uses that browser uses the key.
+  Allow, Allow always and starting a session each need the person's passkey with user verification, every time; the device verifies its signature over the prompt's id and the decision, or over a single-use nonce and the whole start request, before it acts ([ADR 0528](adr/0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+  The passkey registered at pairing is the one in that registration's authenticator data, kept only when the flags the page sends say the person was present and verified (UP and UV). A key the page names on its own is not stored.
+  Only the join whose code the person confirmed registers it, so a thief who holds the controller's key alone cannot enrol a passkey of their own before the confirmed page does.
+  Revoking the controller on the device takes effect at once, and a controller unused for 30 days expires.
+  What is left: until it is revoked, the thief sees the switched-on sessions in its scope and, with the `write` and `stop` permissions, sends messages and prompts and stops turns without a passkey.
+  A prompt to a remote-ready session is the person's turn, so the agent may do whatever its client allows without asking ([ADR 0530](adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+  The device trusts the confirmed page for that one registration: passkeys send `none` attestation, so it cannot tell a real ceremony from one a script on that page wrote with a key it holds.
+  Give a controller only the permissions and workspaces it needs.
+- **A compromised relay or viewer origin.** The relay forwards frames sealed with AES-256-GCM under keys only the controller and the device derive, and keeps nothing ([ADR 0529](adr/0529-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md)).
+  The controller's page comes from the independent viewer's pinned releases, never from the relay, so a compromised relay cannot serve a script that uses the key.
+  Its Content-Security-Policy lets it connect only to the `/_remote` path of the relays its address names, so a script that got into it cannot send what it reads elsewhere ([ADR 0534](adr/0534-the-controller-page-is-served-on-the-viewers-remote-host-and-reaches-only-its-relays.md)).
+  What is left: a relay sees addresses, ids, sizes and timing, and how many controllers a device has, and it can refuse or delay frames.
+  The viewer's operator, its release pipeline and the browser stay trusted.
+  A compromised viewer origin runs inside the controller's origin: it can use the key while the page is open, read what the controller may see, and send what the controller may send.
+  It can also show one decision while asking the passkey to sign another, since the passkey proves the person was present, not what the page showed them.
+- **A prompt-injected agent turning the switch on.** The `remote_control` tool acts only on the session that calls it, returns no link, token or key, pairs nothing and is refused in Dispatched runs ([ADR 0527](adr/0527-remote-control-is-a-switch-on-each-agent-session.md)).
+  Turning the switch on exposes that session only to controllers the person has already paired, and Live says the agent turned it on.
+  Pairing a controller, and granting starts on a device, are the person's acts alone.
+  What is left: an injected agent can show its own conversation to the person's controllers, or turn its switch off; it cannot give anyone else access.
+- **Remote approval of commands.** Allowing a prompt from a controller or a paired device runs a command on the device.
+  The device checks every request itself: the controller is not revoked or expired, it holds `approve`, the session is switched on and in scope, the prompt still waits, and the passkey's signature is valid.
+  A paired device needs ADR 0252's grant instead ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)); a request forwarded to another device needs that device's grant to the forwarding device too, and names both.
+  That device checks the grant, the session's switch and the workspace itself, but takes the controller's name, scope, permissions and passkey on the forwarding device's word ([ADR 0535](adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)): a device it lets answer its agents can approve there on its own already.
+  Every action names its controller or device in the conversation, on the Task and in the history.
+  What is left: Allow always adds a lasting rule on the device, and a small screen shows less of a command than the terminal does.
+- **Starting sessions.** A controller needs its `start` permission and a passkey, and another device must first grant "Let `<device>` start sessions here", off by default and set only there ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+  The passkey signs a nonce the device gave for that one start, the device that runs it and every field of the request, so a signature starts one session, the one the page asked for, at most once.
+  The device that runs it checks the grant again right before it makes anything, and a refused or failed start leaves no folder.
+  A new idea's folder is named only from ASCII letters, digits and hyphens of the idea's text, under `remote.ideas_dir`, and checked to sit right inside it.
+  No agent can start one.
+  A paired device's own start, which the Android app sends, needs the same grant and no passkey: the app sends it only after Android's own biometric or screen-lock confirmation of that start, and the device that runs it checks the grant at the request and again before it makes anything ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
+  What is left: a device that grants starts lets that peer, and the controllers it forwards for, put a new agent to work in any project it knows a folder for in that workspace, under the client's own permission checks; the linked device takes the controller's permission and passkey on the forwarding device's word, as for Allow, and takes the peer's own start on the pairing alone, since what confirmed it on the phone is not visible there.
+- **Push.** A notification's content is encrypted with RFC 8291 for the controller's browser ([ADR 0532](adr/0532-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
+  The device rechecks the session switch, workspace, controller's `see` permission and choice of event before sending.
+  The subscription is a bearer capability kept with the local controller, sent only over its sealed join and excluded from replies, exports and logs.
+  Revocation or expiry drops it.
+  A controller can direct a send only to an HTTPS endpoint at FCM, Mozilla, Apple or Windows push services, without redirects.
+  The service sees the endpoint, timing, size and urgency, plus the sending device's address and VAPID public key, which can link messages from that device.
+  It cannot read the content, though traffic patterns may reveal when an agent needs attention.
+  The browser can show the short title on the lock screen, even for a message already in flight at revocation.
+  Only a fixed client label and event wording appear there, keeping prompt text, commands and session names out.
 
 ## What Istaryo does not protect against
 

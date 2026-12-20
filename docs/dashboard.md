@@ -34,6 +34,8 @@ Home's row, **Jump to**, has the daily pages: Search, Notes, Projects, Chat, Liv
 
 On a phone a button at the start of the second row holds Home and the five places, and the pages scroll sideways beside it: the open one is in view, and an arrow on a fading edge shows that more follow.
 
+[Istaryo Ranyar](android.md#what-the-phone-does), the phone and tablet app, shows a subset of these pages in a shell of its own: a sidebar from 1024 px, a rail from 768 px and a bar at the bottom on a phone ([ADR 0537](adr/0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md)).
+
 ### Controls
 
 On every page, on the right of the top row; below 1400 pixels wide most of them shorten to icons:
@@ -93,7 +95,8 @@ Nothing is turned off in either, and every address works in both.
   including a recorded automatic switch-off until you turn a role on again ([ADR 0309](adr/0309-needs-you-shows-a-dispatcher-switch-off-once.md)),
   each ended day's **Mend digest** of what Mend did on this device, read in the entry and gone once dismissed ([ADR 0315](adr/0315-the-person-reads-what-mend-did-in-the-mend-log-and-one-digest-a-day.md)),
   agents' requests to use a workspace for a project folder this device has not approved for it, which you **Approve** or **Decline** in the entry ([ADR 0386](adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)), and agents waiting for your answer,
-  whose Claude Code prompts and hosted sessions' requests and questions you answer in the entry ([ADR 0281](adr/0281-a-hosted-sessions-requests-and-questions-wait-in-the-prompt-store-with-cursors-own-choices.md)), and whose Cursor CLI calls you can deny there before Cursor asks in its terminal ([ADR 0277](adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md), [ADR 0249](adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md), [ADR 0241](adr/0241-a-needs-you-list-shows-what-waits-for-the-person.md)).
+  whose Claude Code prompts and hosted sessions' requests and questions you answer in the entry ([ADR 0281](adr/0281-a-hosted-sessions-requests-and-questions-wait-in-the-prompt-store-with-cursors-own-choices.md)), whose Cursor CLI calls you can deny there before Cursor asks in its terminal ([ADR 0277](adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md), [ADR 0249](adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md), [ADR 0241](adr/0241-a-needs-you-list-shows-what-waits-for-the-person.md)),
+  and whose Codex requests you can allow or deny there before Codex asks in its terminal ([ADR 0533](adr/0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
   A Task's reasons are one entry: its newest reason shows, the others under **N more**, and agents waiting for an answer come first ([ADR 0248](adr/0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md)).
   Home shows the first five, one line each, with a count per reason that opens the Agents page's **Needs you** tab filtered to it, and **See all**.
   With **Decides for you** on, an entry says why it needs you, and Home says how many more Mend looks at before they reach you ([ADR 0497](adr/0497-needs-you-says-why-an-entry-needs-the-person-and-lists-what-mend-settled.md)).
@@ -185,6 +188,10 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
 
 ### Chat
 
+- The conversation reads as ChatGPT's does: your messages in bubbles, replies as plain Markdown with a cursor while one is written, and **Jump to latest** once you scroll up.
+  The **+** in the message box holds **New chat**, **Talk with Echo** and **Chat settings**.
+  Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and **Send** sends.
+  Live's conversation panel and the [phone and tablet app](android.md#what-the-phone-does) use the same view.
 - The microphone beside the message box [dictates into the draft](notes.md#dictating).
   Stop dictation, check the text and press **Send** when ready.
 - Chats are listed by date; each can be renamed or deleted (deleting asks first).
@@ -394,9 +401,21 @@ Leaving the page does not cancel the job.
 
 - **Live sync** serves a workspace (two-way, send only or receive only, optionally through a relay) and shows a code to enter on the other device, or receives with such a code.
   The serving device accepts or rejects each request; a push asks before it sends ([sync](sync.md)).
+  Serving two-way with automatic sync also shows the code as a QR for [Istaryo Ranyar](android.md#pair-with-a-laptop), the Android app, to scan, with a link to where to get the app.
 - **Paired devices** lists devices paired for automatic sync, with their state and when each was last seen, and counts pairings, devices and those that need attention (removal pending, not seen for a week, or a failed connection).
   More than eight pairings are searched (device, workspace, relay), filtered by state and paged.
   Automatic sync can be paused and resumed; a device can be forgotten on both devices or removed from this one, each confirmed first ([ADR 0020](adr/0020-explicit-pairing-and-automatic-workspace-sync.md), [ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)).
+- **Controllers**, below them, are the browsers that drive this device's agents from a phone or another computer ([ADR 0528](adr/0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+  **Add a controller** shows a QR code valid for 10 minutes; once a browser proves it holds the token, the dialog shows a 6-character code, and the person ticks that the phone shows the same one, names the controller and chooses its permissions and workspaces.
+  If the relay uses `ws://`, an IP address or a local name, the dialog explains how to switch to a public `wss://` relay before pairing.
+  The QR opens the controller page on `remote.<viewer suffix>` ([sync](sync.md#remote-control-channel)), which sets up the passkey right after the person confirms, on that same page.
+  An active controller without a passkey shows **Waiting for its passkey** during the registration window and **Pair again to add a passkey** afterwards.
+  To pair an active controller again, revoke it first.
+  Each row shows when the controller was last seen and when it expires, or when it expired or was revoked.
+  **Edit permissions** and **Revoke** act at once.
+  Only revoked and expired controllers offer **Forget**, which removes the local record, saved passkey and push subscription after confirmation.
+  In a terminal, `istaryo rc pair`, `controllers` and `revoke` pair, list and revoke controllers.
+  A controller also reaches the switched-on sessions of the devices linked with this one, each of which lets this device answer its agents ([ADR 0535](adr/0535-a-controllers-device-forwards-its-requests-to-a-linked-device-that-lets-it-answer-there.md)).
 - **Snapshots** downloads a workspace snapshot or imports one.
   **Desktop App Exports** scans Downloads for Claude Desktop and ChatGPT Desktop exports and lists those indexed, ten a page.
 
@@ -463,7 +482,7 @@ The `personal` tools are available to Chat and Echo and, with `take_note` for a 
 `take_note` saves one Note per reply ([ADR 0480](adr/0480-a-reply-saves-one-note.md)).
 The current local time follows the question in each chat request, keeping the instructions as a reusable prefix that the local model can restore from its in-memory checkpoint.
 
-Reminders, timers, scheduled jobs and questions for Istaryo ([ADR 0158](adr/0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md)).
+Reminders, timers, scheduled jobs and questions for Istaryo ([ADR 0158](adr/0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md), [ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)).
 They can also be set in Chat or by voice with Echo: "remind me at 10 to call Dan", "set a timer for 10 minutes", "every weekday at 9 re-index my code folder", "tomorrow at 8 summarize what I worked on yesterday".
 
 - **New** sets a reminder (a message), a timer (a duration), a scheduled job (re-index or index a folder, learn conversations, organize, refresh URLs, retag) or a question for Istaryo, at a date and time or in a duration, once or repeating every day, every weekday, weekly on chosen days, or every so many minutes or hours.
@@ -474,8 +493,12 @@ They can also be set in Chat or by voice with Echo: "remind me at 10 to call Dan
   **Past** lists what rang, was done, cancelled or missed, by period.
 - Whichever page is open, a reminder or timer that rings shows a toast with the snooze choices and **Done** until you choose; a job reports it was queued and a question links to the new chat with its answer.
   In the desktop app, a reminder also shows a system notification while the dashboard is hidden or in the background; clicking it opens the reminder here.
-- Entries stay on this device (`data/schedule.sqlite3`) and do not sync.
-  They ring only while Istaryo's service runs; one missed while it was stopped rings once, marked late, on the next start, and a job or question missed by more than 12 hours is not run late.
+- Entries live in `data/schedule.sqlite3` and sync to paired devices as the extra dataset `reminders` ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)).
+  A reminder or timer that comes due alerts on every device that holds it.
+  Marking it done on one device clears it on the others at their next exchange; a later snooze from a device that had not heard yet does not reopen it.
+  A job or question runs only on the device that created it; the other devices name that device.
+  A satellite cannot schedule a job, because it runs no queue.
+  They ring only while Istaryo's service runs; one missed while it was stopped rings once, marked late, on the next start unless another device already marked it done, and a job or question missed by more than 12 hours is not run late.
 
 ### Artifacts
 
@@ -550,6 +573,7 @@ The floating button also acts as a drag handle.
   Closing it closes only it: the dashboard, the floating button and Istaryo stay.
   A Task alert (a comment for you, a Task reaching Review) opens the Task there, and the Agents window raises no alerts of its own, so nothing is told twice.
   Recordings, updates and Echo stay with the main window.
+- **A session to start.** When `istaryo rc start` leaves a request, the dashboard window comes forward with **New session** filled in; nothing starts until you press Start ([ADR 0530](adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
 - **The floating button's ring** fans out **Dashboard**, **Echo**, **Record** and **Agents** toward free space, with Record in the third place, where its capsule shows while recording.
 - **Agents waiting for you.** The floating button (an amber count at its upper-left), its Agents action, the tray's tooltip and its **Open Agents** entry show how many agents wait for you, by the Agents page's Live rules, read every 30 seconds, and with them the rows of **Needs you** beyond those agents ("3 things need you"), counted one per Task as the list shows them;
   while the Needs-you tab lists anything, an agent's question included, **Open Agents** opens it, otherwise Live ([ADR 0241](adr/0241-a-needs-you-list-shows-what-waits-for-the-person.md), [ADR 0248](adr/0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md)).

@@ -1,0 +1,134 @@
+---
+// Istaryo Ranyar, the Android app for phones and tablets (docs/android.md,
+// ADRs 0536 and 0537-0542). The screenshots are the app's dashboard page in
+// Playwright on invented data, at the Lenovo Tab P11 Plus's landscape size
+// and a phone's (Task T-9e9cw).
+import { Image } from 'astro:assets';
+import Icon from './Icon.astro';
+import AndroidApp from './AndroidApp.astro';
+import tabletHome from '../assets/ranyar/tablet-home.png';
+import phoneChat from '../assets/ranyar/phone-chat.png';
+import phoneSession from '../assets/ranyar/phone-session.png';
+
+const phones = [
+  {
+    src: phoneChat,
+    alt: 'Ranyar on a phone: a chat named Launch day, with the question in a bubble, the answer from Workstation in plain text, and the message box with its plus menu and microphone',
+  },
+  {
+    src: phoneSession,
+    alt: 'Ranyar on a phone: an agent session titled Rate limits for uploads, with the agent’s conversation, an edit to src/upload.ts, and its permission request to run npm test with Allow and Deny above the message box',
+  },
+] as const;
+
+const cards = [
+  {
+    icon: 'layers',
+    title: 'Your Board, offline',
+    body: 'The Board, Artifacts, core memories, skills and personas and reminders are kept on the phone and sync with your laptops. A Task or comment saved without a connection goes at the next exchange.',
+  },
+  {
+    icon: 'file',
+    title: 'The desktop’s Notes',
+    body: 'The same Notes page as on your laptop, over the phone’s own copy: search, the project filter, Trash and versions, saved as you type, offline too. Dictate with Android’s speech recognizer; Summarize and Tidy up ask a laptop when one is reachable.',
+  },
+  {
+    icon: 'message',
+    title: 'Chats kept on your laptop',
+    body: 'Search, Chat and Echo’s push-to-talk ask one paired laptop. Your chats are listed by day and kept on that laptop, so you can carry one on from either. With no laptop reachable, Chat can use a model connection of your own, without your memory.',
+  },
+  {
+    icon: 'monitor',
+    title: 'Your agents, as chats',
+    body: 'Sessions on every paired device open as conversations, with the permission request waiting at the end. Allow, Deny, send a message or Stop, each confirmed with your fingerprint or screen lock, once the laptop lets the phone answer.',
+  },
+  {
+    icon: 'terminal',
+    title: 'New session on a device',
+    body: 'Choose a device that lets this one start sessions, a project or a new idea, the client and a first prompt. Android asks for your fingerprint, the device starts a hosted session with remote control on, and it opens as a chat.',
+  },
+  {
+    icon: 'bell',
+    title: 'Pushes only the phone can read',
+    body: 'A laptop tells you when an agent waits for your answer, a Task enters Review or a comment is addressed to you. Each message is encrypted for keys only the phone holds, and the lock screen reads only “Something needs you”.',
+  },
+  {
+    icon: 'mic',
+    title: 'Meetings in the room',
+    body: 'Record with the screen off or the phone locked. The phone sends the audio to a paired laptop, which transcribes it and tells the voices apart, and the transcript comes back at the next exchange.',
+  },
+  {
+    icon: 'lock',
+    title: 'Locked until you unlock it',
+    body: 'Ranyar opens only after a strong biometric or your screen lock and closes when it leaves the screen. Answering an agent asks again each time, and pair secrets are sealed with a key in the Android Keystore.',
+  },
+  {
+    icon: 'download',
+    title: 'Updates you confirm',
+    body: 'It follows your update channel and offers a release only when the APK matches its SHA256SUMS line, its version and the installed app’s signing certificate. You confirm in the app, then in Android’s installer.',
+  },
+] as const;
+---
+
+<section id="ranyar" class="section border-t border-[color:var(--color-border)]">
+  <div class="wrap">
+    <div class="max-w-2xl">
+      <div class="eyebrow"><Icon name="smartphone" size={14} /> Istaryo Ranyar · Android</div>
+      <h2 class="h2">Your Board and your agents, in your pocket.</h2>
+      <p class="lede">
+        Istaryo Ranyar is the Android app for phones and tablets. It pairs with your laptop like any other device,
+        keeps the small things on the device for use offline, and asks a laptop for everything that needs your
+        memories or a model. It holds no memories and runs no models of its own.
+      </p>
+    </div>
+
+    <figure class="mt-12">
+      <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+        <div class="rounded-[22px] border border-[color:var(--color-border-strong)] bg-[color:var(--color-bg-elevated)] p-1.5 shadow-[0_30px_60px_-34px_rgba(0,0,0,0.28)]">
+          <Image
+            src={tabletHome}
+            alt="Ranyar on a tablet in landscape: the sidebar with New chat, New session on a device, Search, the pages with their counts and the sessions running on Workstation and MacBook, beside Home with the ask box and the Needs-you cards, one of them a permission request with Allow and Deny"
+            widths={[640, 1000, 1500, 2000]}
+            sizes="(min-width: 1152px) 740px, 100vw"
+            class="block w-full h-auto rounded-2xl border border-[color:var(--color-border)]"
+          />
+        </div>
+        <div class="grid grid-cols-2 gap-4 lg:w-[384px]">
+          {phones.map((p) => (
+            <div class="rounded-[22px] border border-[color:var(--color-border-strong)] bg-[color:var(--color-bg-elevated)] p-1.5 shadow-[0_30px_60px_-34px_rgba(0,0,0,0.28)]">
+              <Image
+                src={p.src}
+                alt={p.alt}
+                widths={[240, 412, 824]}
+                sizes="(min-width: 1024px) 180px, 45vw"
+                class="block w-full h-auto rounded-2xl border border-[color:var(--color-border)]"
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+      <figcaption class="mt-3 text-center text-xs text-[color:var(--color-text-dim)]">
+        The app on a tablet in landscape and on a phone, shown with sample data.
+      </figcaption>
+    </figure>
+
+    <p class="mt-8 max-w-3xl text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">
+      It fits the screen it is on. On a tablet in landscape, a sidebar holds New chat, New session on a device,
+      Search, your pages with their counts, the sessions running on your devices and your chats by day, and folds to
+      icons when you want the room. In portrait, a rail keeps the main pages one tap away and opens the sidebar from its
+      menu. On a phone, a bar at the bottom holds Home, Ask, Agents, Notes and More, and steps aside inside a chat.
+      Home opens on the ask box, what needs you and a card for each paired device.
+    </p>
+
+    <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {cards.map((c) => (
+        <article class="card p-5">
+          <div class="flex items-center gap-2 text-accent"><Icon name={c.icon} size={18} /><h3 class="font-semibold text-[color:var(--color-text)]">{c.title}</h3></div>
+          <p class="mt-2 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">{c.body}</p>
+        </article>
+      ))}
+    </div>
+
+    <AndroidApp className="mt-10" />
+  </div>
+</section>

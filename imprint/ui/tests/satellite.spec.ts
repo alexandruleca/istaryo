@@ -1,0 +1,226 @@
+import { expect, test, type Page } from '@playwright/test';
+import { NotesApi } from './notes-fixtures';
+
+test.use({ viewport: { width: 360, height: 740 } });
+
+async function phone(page: Page, grant = true, opened = '', extra: Record<string, unknown> = {}) {
+  const calls: string[] = [];
+  const writes: unknown[] = [];
+  const notes = new NotesApi([]);
+  const prompt = { id: 'perm', kind: 'permission', tool: 'Bash', preview: 'printf hello', questions: [], suggestions: [] };
+  const agent = { id: 'a', workspace: 'team', state: 'needs_answer', name: 'Field agent', prompts: [prompt], dispatched: { run: 'r' } };
+  const data: Record<string, unknown> = {
+    status: { pairs: [{ name: 'Laptop', workspace: 'team' }], pairing: {}, push: 'ntfy.example.org', channel: 'stable' },
+    board: [{ id: 'T-test', project: 'field', status: 'backlog', title: 'Plans' }],
+    task: { id: 'T-test', project: 'field', status: 'review', priority: 'P2', title: 'Plans', description: 'Check the plans',
+      acceptance: [], comments: [] },
+    needs: [],
+    live: [{ name: 'Laptop', fingerprint: 'fp', online: true, answer_workspaces: grant ? ['team'] : [], report: { agents: [agent] } }],
+    artifacts: [{ id: 'paper', title: 'Brief', kind: 'page' }],
+    artifact: { title: 'Brief', version: 'v', type: 'text/html', path: 'index.html', files: ['index.html'],
+      text: '<p>Local preview</p><script>parent.document.title="ran"</script>', comments: [] },
+    conversation: { client: 'claude', entries: [], start: 0, next: 0, size: 0, more_before: false, messages: [], transcript: true },
+    history: [],
+    ...extra,
+  };
+  await page.route('**/api/**', async route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    calls.push(path);
+    expect(req.headers()['x-imprint-dashboard']).toBe('unlock');
+    if (path === '/api/satellite/note/create') writes.push(['note/create', req.postDataJSON()]);
+    if (path.startsWith('/api/satellite/note/')) return notes.answerSatellite(route);
+    if (path.includes('/change/')) writes.push([path.split('/').pop(), req.postDataJSON()]);
+    await route.fulfill({ json: data[path.split('/').pop()!] ?? {} });
+  });
+  await page.goto('/satellite/#dashboard=unlock' + opened);
+  // A notification opens an agent's session at its prompt, or a Task on the Board (ADR 0539).
+  const heading = opened.startsWith('&open=agent:') ? 'Field agent' : opened.startsWith('&open=task:') ? 'Board' : 'Ranyar';
+  await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+  expect(page.url()).not.toContain('unlock');
+  return { calls, writes };
+}
+
+/** Open the agent's session from Agents, in the phone's bottom bar. */
+async function session(page: Page) {
+  await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'Agents', exact: true }).click();
+  await page.getByRole('button', { name: /Field agent/ }).click();
+  await expect(page.getByRole('heading', { name: 'Field agent', level: 1 })).toBeVisible();
+}
+
+/** The phone's bottom bar has Home, Ask, Agents, Notes and More; More lists the rest. */
+async function more(page: Page, name: string) {
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('navigation', { name: 'More pages' }).getByRole('button', { name: new RegExp('^' + name) }).click();
+}
+
+test('the phone shows portable pages and writes Tasks and Notes to the local backend', async ({ page }) => {
+  const { calls, writes } = await phone(page);
+  await expect(page.getByRole('navigation')).toHaveCount(1);
+  await expect(page.getByRole('link')).toHaveCount(0);
+  await more(page, 'Board');
+  await page.getByText('New Task').click();
+  await page.getByLabel('Task title').fill('Plans');
+  await page.getByLabel('Project').fill('field');
+  await page.getByText('Add to Backlog').click();
+  await expect(page.getByText('New Task')).toBeVisible();
+  await page.getByRole('button', { name: 'Notes' }).click();
+  await page.getByRole('button', { name: 'New note', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Note', exact: true }).fill('Local draft');
+  await expect(page.getByTestId('note-saved')).toContainText('Saved');
+  await page.getByRole('button', { name: 'Back to the list' }).click();
+  await expect(page.getByRole('button', { name: /Local draft/ })).toBeVisible();
+  expect(writes).toEqual([['create', { title: 'Plans', project: 'field', description: '' }],
+    ['note/create', { id: expect.stringMatching(/^[0-9a-f]{32}$/), title: '', body: 'Local draft' }]]);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Skills and personas' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Core memories' })).toBeVisible();
+  await page.getByRole('button', { name: 'Artifacts' }).click();
+  await page.getByText('Brief').click();
+  await expect(page.frameLocator('iframe').getByText('Local preview')).toBeVisible();
+  await expect(page.locator('iframe')).toHaveAttribute('sandbox', '');
+  expect(await page.title()).not.toBe('ran');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+  expect(calls.every(path => path.startsWith('/api/satellite/'))).toBe(true);
+});
+
+test('a canceled answer requires another native confirmation, as do messages and stops', async ({ page }) => {
+  const { writes } = await phone(page);
+  const approvals: unknown[] = [];
+  page.on('dialog', async dialog => {
+    expect(dialog.message()).toBe('agent');
+    approvals.push(JSON.parse(dialog.defaultValue()));
+    if (approvals.length === 1) await dialog.dismiss();
+    else await dialog.accept('{"state":"delivered"}');
+  });
+  await session(page);
+  const allow = page.getByRole('button', { name: 'Allow', exact: true });
+  await allow.click();
+  await expect(page.getByText('Confirmation canceled.')).toBeVisible();
+  await allow.click();
+  await expect(page.getByTestId('prompt-answered')).toBeVisible();
+  await page.getByLabel('Message to Field agent').fill('Go ahead');
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(page.getByLabel('Message to Field agent')).toHaveValue('');
+  await page.getByRole('button', { name: 'Stop run' }).click();
+  await expect.poll(() => approvals.length).toBe(4);
+  const answer = { fingerprint: 'fp', op: 'answer', body: { agent: 'a', prompt: 'perm', answer: { decision: 'allow' } } };
+  expect(approvals).toEqual([answer, answer, { fingerprint: 'fp', op: 'message', body: { agent: 'a', text: 'Go ahead' } },
+    { fingerprint: 'fp', op: 'stop', body: { agent: 'a', run: 'r' } }]);
+  expect(writes).toEqual([]);
+});
+
+test('the laptop can withhold the grant while continuing to show its agents', async ({ page }) => {
+  await phone(page, false);
+  await session(page);
+  await expect(page.getByRole('button', { name: 'Allow', exact: true })).toBeDisabled();
+  await expect(page.getByLabel('Message to Field agent')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Stop run' })).toHaveCount(0);
+});
+
+test('a notification opens the prompt it names in its session, or its Task, after unlock and while open', async ({ page }) => {
+  await phone(page, true, '&open=agent:perm');
+  await expect(page.locator('[data-focused]')).toContainText('printf hello');
+  expect(page.url()).not.toContain('open=');
+  // The Android host sets the fragment again when another notification is tapped.
+  await page.evaluate(() => { window.location.hash = 'open=task:T-test'; });
+  await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
+  await expect(page.getByText('Check the plans')).toBeVisible();
+  await more(page, 'Needs you');
+  await expect(page.locator('[data-focused]')).toHaveCount(0);
+  await more(page, 'Board');
+  await expect(page.getByText('New Task')).toBeVisible();
+});
+
+test('Devices names the push service and offers updates only through the Android host', async ({ page }) => {
+  const { writes } = await phone(page);
+  const asked: string[] = [];
+  page.on('dialog', async dialog => {
+    expect(dialog.message()).toBe('update');
+    asked.push(dialog.defaultValue());
+    const ready = asked.includes('check') ? '0.82.0' : null;
+    await dialog.accept(JSON.stringify({ version: '0.81.0', status: ready ? 'Istaryo Ranyar 0.82.0 is ready to install' : 'Up to date', checked: 0, ready }));
+  });
+  await more(page, 'Devices');
+  await expect(page.getByText('Through ntfy.example.org, end-to-end encrypted.')).toBeVisible();
+  await expect(page.getByText('istaryo config set sync.push_hosts push.quentistaryo.com,ntfy.example.org')).toBeVisible();
+  await expect(page.getByText('Istaryo Ranyar 0.81.0')).toBeVisible();
+  await page.getByLabel('Update channel').selectOption('dev');
+  await page.getByText('Check for updates').click();
+  await page.getByText('Install 0.82.0').click();
+  // A ready update can still be checked again.
+  await expect(page.getByText('Check for updates')).toBeVisible();
+  expect(asked.slice(0, 1)).toEqual(['status']);
+  expect(asked).toContain('check');
+  expect(asked).toContain('install');
+  expect(writes).toEqual([['update-channel', { channel: 'dev' }]]);
+});
+
+test('without the Android host the Devices page leaves updates out', async ({ page }) => {
+  await phone(page);
+  page.on('dialog', dialog => dialog.dismiss());
+  await more(page, 'Devices');
+  await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Updates' })).toHaveCount(0);
+});
+
+const meeting = { id: 'r1', title: 'Standup', status: 'ready', started_at: 1900000000, duration: 754, error: '',
+  audio_bytes: 2900000, transcript: true, speakers: ['Speaker 2', 'You'], transcriber: 'Laptop', takes_recordings: true };
+
+test('a meeting is recorded natively and its transcript shows who spoke', async ({ page }) => {
+  const waiting = { ...meeting, id: 'r2', title: 'Retro', status: 'stopped', transcript: false, speakers: [],
+    transcriber: 'Old laptop', takes_recordings: false };
+  const { writes } = await phone(page, true, '', {
+    recordings: { recordings: [meeting, waiting], devices: [{ fingerprint: 'fp', name: 'Laptop' }] },
+    recording: { ...meeting, text: '', parts: [{ speaker: 'You', start: 1, text: 'Morning.' },
+      { speaker: 'Speaker 2', start: 4, text: 'Ship it today?' }] },
+  });
+  const asked: [string, string][] = [];
+  page.on('dialog', dialog => { asked.push([dialog.message(), dialog.defaultValue()]); void dialog.accept(''); });
+  await more(page, 'Recordings');
+  await expect(page.getByText('calls held in other apps')).toBeVisible();
+  await expect(page.getByText('Old laptop does not sync recordings')).toBeVisible();
+  await page.getByLabel('Meeting title').fill('Planning');
+  await page.getByRole('button', { name: 'Record', exact: true }).click();
+  expect(asked).toEqual([]);  // consent comes first
+  await page.getByLabel('Everyone in the room knows').check();
+  await page.getByRole('button', { name: 'Record', exact: true }).click();
+  expect(asked).toEqual([['record', JSON.stringify({ title: 'Planning', consent: true })]]);
+  await page.getByText('Standup').click();
+  await expect(page.getByText('Ship it today?')).toBeVisible();
+  await expect(page.getByText('Transcribed · Speaker 2, You')).toBeVisible();
+  expect(writes).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
+
+test('a recording in progress stops natively and reminders are marked done locally', async ({ page }) => {
+  const { writes } = await phone(page, true, '', {
+    recordings: { recordings: [{ ...meeting, status: 'recording', transcript: false, speakers: [] }], devices: [] },
+    reminders: { alerts: [{ entry: 'e1', kind: 'reminder', title: 'Call the bank', message: '', when: 'today 10:00',
+      late: false }], upcoming: [{ id: 'e2', kind: 'timer', title: 'Tea', message: '', when: 'today 11:00', repeat: '' }] },
+  });
+  const asked: string[] = [];
+  page.on('dialog', dialog => { asked.push(dialog.message()); void dialog.accept(''); });
+  await more(page, 'Recordings');
+  await page.getByRole('button', { name: 'Stop recording' }).click();
+  expect(asked).toEqual(['stop-recording']);
+  await more(page, 'Reminders');
+  await expect(page.getByText('Tea')).toBeVisible();
+  await page.getByRole('button', { name: 'Snooze 10 min' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect.poll(() => writes).toEqual([['reminder', { id: 'e1', action: 'snooze' }], ['reminder', { id: 'e1', action: 'done' }]]);
+});
+
+test('reminders name the device that runs a synced job or question', async ({ page }) => {
+  await phone(page, true, '', {
+    reminders: {
+      alerts: [{ entry: 'e1', kind: 'prompt', title: 'What did I do?', message: '', when: 'today 10:00',
+        late: false, owned: false, owner_name: 'northrend' }],
+      upcoming: [{ id: 'e2', kind: 'job', title: 'Learn', message: '', when: 'today 11:00', repeat: '',
+        owned: false, owner_name: 'northrend' }],
+    },
+  });
+  await more(page, 'Reminders');
+  await expect(page.getByText('Answered in chat on northrend.')).toBeVisible();
+  await expect(page.getByText('runs on northrend')).toBeVisible();
+});

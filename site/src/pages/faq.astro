@@ -4,17 +4,21 @@ import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 import benchmarks from '../data/benchmarks.json';
 import { signed } from '../lib/format';
+import releases from '../data/releases.json';
+import { androidDownload } from '../lib/android-app.mjs';
 
 // Figures quoted below come from the published benchmark, so they follow BENCHMARK.md.
 const bench = benchmarks.overall;
 const seconds = (ms?: number) => ((ms ?? 0) / 1000).toFixed(1);
 const searchMs = Math.round(benchmarks.retrieval?.groups?.hybrid?.p50Ms ?? 0);
+const apk = androidDownload(releases);
 
 const title = 'FAQ — Istaryo MCP Memory Layer';
 const description =
   'What is an MCP memory layer? How is Istaryo different from built-in IDE memory? Does my code leave my machine? Common questions answered.';
 
-const faqs: { q: string; a: string; link?: { href: string; text: string } }[] = [
+type Link = { href: string; text: string };
+const faqs: { q: string; a: string; link?: Link | Link[] }[] = [
   {
     q: 'What is an MCP memory layer?',
     a: 'MCP (Model Context Protocol) is the open standard Anthropic, OpenAI, and others use to expose tools to coding agents. An MCP memory layer is a server that speaks MCP and stores prior context — code chunks, decisions, bug fixes, architectural notes — so the agent can recall it instead of re-reading the whole repo every session. Istaryo Imprint is a local-first implementation: vectors in Qdrant, facts in SQLite, embeddings via on-device llama.cpp.',
@@ -74,8 +78,20 @@ const faqs: { q: string; a: string; link?: { href: string; text: string } }[] = 
     a: 'Yes. Use a one-time sync to give a teammate a copy of one workspace. Leave automatic sync off. Pair only trusted devices (`--remember` on both sides). Pairing can also send the Notes you wrote in that workspace, word for word, and device-wide core memories (including personal preferences), skills and personas. Recordings sync only if both devices enable recording sync. Both kinds of sync are end-to-end encrypted. The relay sees your content only as ciphertext. Memory deletions follow active pairings only in the approved sending direction. Deleting on a receive-only device leaves the sender’s copy intact. Forget stops future sync and leaves existing copies on both devices.',
   },
   {
+    q: 'Is there a phone app?',
+    a: 'Yes: Istaryo Ranyar, the Android app, for arm64 phones and tablets with Android 11 or newer. Its icon reads Ranyar. It pairs with your laptop like any other device and keeps your Board, Notes, Artifacts, core memories, skills, personas and reminders on the phone, offline too. It fits the screen: a sidebar on a tablet in landscape, which folds to icons, a rail in portrait and a bar at the bottom on a phone. It keeps no memories or models of its own: search, Chat, Echo and what you share to it go to a paired laptop, which also keeps your chats, listed by day, and transcribes the meetings the phone records. It runs no coding agents, but the sessions on your paired devices open in it as chats: answer their permission requests, message or stop them once you allow that on the laptop, and start a new session on a laptop that lets it, each confirmed with your fingerprint or screen lock. Notifications are encrypted on the laptop and decrypted on the phone, and the lock screen shows only "Something needs you". Every release carries the signed APK, istaryo-ranyar-arm64.apk; the app is not in Google Play, and it offers an update only when the checksum and the signing certificate match.',
+    link: [
+      { href: apk.url, text: apk.tag ? `Download Istaryo Ranyar (${apk.tag})` : 'Get Istaryo Ranyar from the releases on GitHub' },
+      { href: '/android/', text: 'Install and pair it' },
+    ],
+  },
+  {
+    q: 'Can I answer my agents from my phone?',
+    a: 'Yes, from its browser, with nothing to install. Switch remote control on for a session, on its card in Live or with `istaryo rc on`; a phone sees only those sessions. On the dashboard\'s Devices page, Add a controller shows a QR code: scan it, check that both screens show the same 6-character code, and choose what the phone may do (see, write, approve, stop, start) and in which workspaces. The phone then answers permission prompts and questions, sends messages and stops turns, and each Allow, Always allow or new session asks for its passkey. Sessions Istaryo hosts (Claude Code, Codex, Cursor CLI, Grok and OpenCode, on your own sign-in) also take prompts from it, and `istaryo rc start <client>` opens one from a terminal. On a device that allows it, the phone can start a session in a known project or a new idea in a fresh git repository of its own. When a session needs you or finishes, your device sends an encrypted push to the phone; the push service never sees what it says. Frames between the phone and your device are sealed end to end and pass through the relay\'s `/_remote` channel, which keeps nothing; a self-hosted relay offers it unless you pass `--no-remote`. Sessions on your other paired devices come along only where those devices let this one answer their agents. Revoke a controller at any time; it expires after 30 days without use. On Android, Istaryo Ranyar opens your paired devices\' sessions as chats instead, with no controller to add: each answer, message, stop or start asks for your fingerprint or screen lock in place of a passkey.',
+  },
+  {
     q: 'Can I run my own relay, on more than one server?',
-    a: 'Yes. The relay is a small Docker image that keeps nothing (`docker run -d -p 8430:8430 ghcr.io/alexandruleca/imprint-relay`); pass `--relay <your host>` when you sync. One instance is all most people need. To run several that act as one, start each with `--peers`, a DNS name that lists them all (`tasks.<service>` on Docker Swarm, a headless Service on Kubernetes), and `--peer-secret`, a file they share. They prove the secret to each other without sending it, on a port of their own that no proxy exposes, and each forwards a connection, byte for byte, to the instance where its sync room or Public link lives, so your proxy can send any device or visitor to any instance, and nothing in use moves when instances come or go. An instance stopped for an update drains: it closes its connections with 1012 "service restart", and devices of this release reconnect within 0 to 5 seconds, a paired sync resuming from what the other device already acknowledged. The relay also pings every device in a room, so a device whose network changed can rejoin its own room within about 40 seconds instead of waiting for its old connection to time out. Limits are counted per instance, so they multiply with the number of instances.',
+    a: 'Yes. The relay is a small Docker image that keeps nothing (`docker run -d -p 8430:8430 ghcr.io/alexandruleca/imprint-relay`); pass `--relay <your host>` when you sync. One instance is all most people need. For several instances, set `--peers` to a DNS name listing them all and supply `--peer-tls-cert`, `--peer-tls-key` and `--peer-tls-ca`. Each relay has its own certificate from a private cluster CA. They use mutual TLS 1.3 on a private port to forward connections to the instance where each sync room or Public link lives. An instance stopped for an update drains: it closes its connections with 1012 "service restart", and devices of this release reconnect within 0 to 5 seconds, a paired sync resuming from what the other device already acknowledged. The relay also pings every device in a room, so a device whose network changed can rejoin its own room within about 40 seconds instead of waiting for its old connection to time out. Limits are counted per instance, so they multiply with the number of instances.',
   },
   {
     q: 'Can I share only part of my memory?',
@@ -95,7 +111,7 @@ const faqs: { q: string; a: string; link?: { href: string; text: string } }[] = 
   },
   {
     q: 'Which platforms does it run on?',
-    a: 'macOS on Apple silicon (M1 or later, macOS 14+), Windows x64, and Linux x64 and ARM64. Intel Macs are no longer supported: releases ship no Intel macOS build, and the installer and `istaryo update` stop with a message on one.',
+    a: 'macOS on Apple silicon (M1 or later, macOS 14+), Windows x64, and Linux x64 and ARM64. Intel Macs are no longer supported: releases ship no Intel macOS build, and the installer and `istaryo update` stop with a message on one. Istaryo Ranyar, the Android app, runs on arm64 phones and tablets with Android 11 or newer and pairs with one of these computers.',
   },
   {
     q: 'Can Imprint bring back files I lost?',
@@ -130,7 +146,7 @@ const faqs: { q: string; a: string; link?: { href: string; text: string } }[] = 
           </summary>
           <div class="faq-answer min-w-0 px-5 pb-5 text-[color:var(--color-text-muted)] leading-relaxed">
             {item.a.split('`').map((part, i) => (i % 2 ? <code class="cmd">{part}</code> : part))}
-            {item.link && <> <a class="underline underline-offset-2 hover:text-ink" href={item.link.href}>{item.link.text}</a>.</>}
+            {[item.link ?? []].flat().map((link) => <> <a class="underline underline-offset-2 hover:text-ink" href={link.href}>{link.text}</a>.</>)}
           </div>
         </details>
       ))}
@@ -146,7 +162,7 @@ const faqs: { q: string; a: string; link?: { href: string; text: string } }[] = 
           name: f.q,
           acceptedAnswer: {
             '@type': 'Answer',
-            text: f.a.replaceAll('`', '') + (f.link ? ` ${f.link.text}.` : ''),
+            text: f.a.replaceAll('`', '') + [f.link ?? []].flat().map((link) => ` ${link.text}.`).join(''),
           },
         })),
       })}

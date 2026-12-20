@@ -157,6 +157,12 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Istaryo Ranyar',
+          items: [
+            { label: 'Android app', slug: 'android' },
+          ],
+        },
+        {
           label: 'Istaryo Core',
           items: [
             { label: 'HTTP API', slug: 'api' },

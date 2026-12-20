@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from . import page_reading
+from . import page_reading, public_link
 from . import tool_formats
 from . import model_profiles
 from .model_profiles import EMBEDDING_DIM, EMBEDDING_REPO, HELPER_REPO, HELPER_FILE
@@ -197,6 +197,17 @@ def dispatch_mend_deploy_conflict_hours(raw: Any) -> float:
     low, high = DISPATCH_LIMITS['dispatch.mend.deploy_conflict_hours']
     if value < low or value > high:
         raise ValueError(f'must be between {low} and {high}')
+    return value
+
+
+def ideas_dir(raw: Any) -> str:
+    """Where new idea folders go (ADR 0531): an absolute folder, ``~`` allowed."""
+    value = str(raw).strip()
+    if not value or '\0' in value:
+        raise ValueError('must be a folder')
+    expanded = os.path.expanduser(value)
+    if not os.path.isabs(expanded):
+        raise ValueError('must be an absolute folder, or start with ~')
     return value
 
 
@@ -470,6 +481,20 @@ def mcp_tool_profile(raw: Any) -> str:
     return value
 
 
+def remote_sessions(raw: Any) -> str:
+    value = str(raw).strip().lower()
+    if value not in ('off', 'hosted', 'all'):
+        raise ValueError('expected one of off, hosted, all')
+    return value
+
+
+def remote_dispatched(raw: Any) -> str:
+    value = str(raw).strip().lower()
+    if value not in ('off', 'on'):
+        raise ValueError('expected off or on')
+    return value
+
+
 SETTINGS: list[Setting] = [
     # ── Embedding model ───────────────────────────────────────
     Setting("model.name",       "IMPRINT_MODEL_NAME",       EMBEDDING_REPO,  str,   "HuggingFace embedding model repo"),
@@ -515,6 +540,11 @@ SETTINGS: list[Setting] = [
                      Choice("off", "Off", "Only the desktop app renders thumbnails, while it runs")), custom=True),
 
     # ── Public links (ADR 0413) ───────────────────────────────
+    Setting("share.viewer_mode", "IMPRINT_SHARE_VIEWER_MODE", "external", str,
+            "Who delivers the viewer that can read Public link keys",
+            choices=(Choice("external", "Independent viewer"), Choice("embedded", "Trust the relay with viewer code"))),
+    Setting("share.viewer_host", "IMPRINT_SHARE_VIEWER_HOST", public_link.OFFICIAL, public_link.authority,
+            "Independent viewer DNS suffix and optional port. Its operator can read link keys."),
     Setting("share.token",      "IMPRINT_SHARE_TOKEN",      "",               share_token,
             "Share token from your relay's operator, as <relay host>/<token>, which lets this device answer for "
             "Public links through that relay",
@@ -588,6 +618,10 @@ SETTINGS: list[Setting] = [
                 until="Recordings and audio files wait for it.")),
     Setting("audio.diarize", "IMPRINT_AUDIO_DIARIZE", True, bool,
             "Tell voices apart in meeting recordings: who said what within the microphone and within the computer's audio (ADR 0180)"),
+    # A satellite leaves transcription to a paired device (ADR 0514); off
+    # takes effect only while sync.recordings is on (recordings.transcribe_here).
+    Setting("recordings.transcribe_here", "IMPRINT_RECORDINGS_TRANSCRIBE_HERE", True, bool,
+            "Transcribe this device's own meeting recordings; off, a paired device that syncs recordings transcribes them (needs sync.recordings on)"),
     Setting("audio.language", "IMPRINT_AUDIO_LANGUAGE", "auto", str, "Transcription language; Auto detects each audio window and preserves the spoken language",
             choices=(Choice("auto", "Auto"), Choice("ro", "Romanian"), Choice("en", "English"))),
     Setting("audio.max_file_size_mb", "IMPRINT_AUDIO_MAX_FILE_MB", 1024, int, "Maximum audio file size in MiB"),
@@ -776,7 +810,15 @@ SETTINGS: list[Setting] = [
     # Sessions the person starts and talks to on the Agents page; the
     # Dispatcher's limits do not count them.
     Setting("agents.hosted_max",            "IMPRINT_AGENTS_HOSTED_MAX",            4,  hosted_max,
-            "Hosted sessions (Cursor, Grok, OpenCode) that may run at once on this device (0 to 16; 0 starts none)"),
+            "Hosted sessions (Cursor, Grok, OpenCode, Claude Code, Codex) that may run at once on this device (0 to 16; 0 starts none)"),
+    Setting("remote.sessions", "IMPRINT_REMOTE_SESSIONS", "off", remote_sessions,
+            "Start new interactive sessions with remote control on",
+            choices=(Choice("off", "None"), Choice("hosted", "Hosted sessions"), Choice("all", "All interactive sessions"))),
+    Setting("remote.dispatched", "IMPRINT_REMOTE_DISPATCHED", "off", remote_dispatched,
+            "Start new Dispatched runs with remote control on, independently of remote.sessions",
+            choices=(Choice("off", "Off"), Choice("on", "On"))),
+    Setting("remote.ideas_dir", "IMPRINT_REMOTE_IDEAS_DIR", "~/istaryo-ideas", ideas_dir,
+            "Folder where a session started from a controller on a new idea gets its own git repository (ADR 0531)"),
 
     # ── Client rules (ADR 0214) ───────────────────────────────
     # Setup gives clients that load skills a short rules block pointing to
@@ -800,6 +842,10 @@ SETTINGS: list[Setting] = [
             choices=_workspaces),
 
     # ── Device sync (ADR 0177) ────────────────────────────────
+    Setting("sync.push", "IMPRINT_SYNC_PUSH", True, bool,
+            "Send and request encrypted Board notifications on paired devices"),
+    Setting("sync.push_hosts", "IMPRINT_SYNC_PUSH_HOSTS", "push.quentistaryo.com", str,
+            "HTTPS hosts allowed to receive a paired device's encrypted notifications, comma-separated"),
     # Recordings hold other people's voices: they travel only between devices
     # where the user turned this on, both of them.
     Setting("sync.recordings", "IMPRINT_SYNC_RECORDINGS", False, bool,
@@ -807,6 +853,12 @@ SETTINGS: list[Setting] = [
     # Notes are the person's own words, between the person's own devices (ADR 0444).
     Setting("sync.notes", "IMPRINT_SYNC_NOTES", True, bool,
             "Send your Notes, their exact words included, to paired devices that also sync them, and receive theirs"),
+    # A satellite (the Android app) keeps only the small datasets and asks a
+    # linked device for search, chat and transcription (ADR 0511).
+    Setting("sync.satellite", "IMPRINT_SYNC_SATELLITE", False, bool,
+            "This device is a satellite: it takes no memories, facts or source snapshots from paired devices and asks a linked one for search and chat"),
+    Setting("sync.home_device", "IMPRINT_SYNC_HOME_DEVICE", "", str,
+            "Fingerprint of the linked device this satellite asks first (empty picks the most recently seen device)"),
     Setting("sync.reembed_received", "IMPRINT_SYNC_REEMBED_RECEIVED", True, bool,
             "Replace vectors received from the other embedding runtime with this device's own during upkeep"),
 
@@ -833,6 +885,12 @@ SETTINGS: list[Setting] = [
                      Choice("advanced", "Advanced", "Every page and every setting"))),
     Setting("ui.tutorials", "IMPRINT_UI_TUTORIALS", True, bool,
             "Show a page's short tutorial the first time it opens; every tutorial can be skipped and replayed"),
+    # Written by the Android app's sidebar control (ADR 0537): the page's own
+    # storage would not last, as each unlock serves it on a new port.
+    Setting("ui.satellite_sidebar", "IMPRINT_UI_SATELLITE_SIDEBAR", "expanded", str,
+            "The phone and tablet app's sidebar on a screen 1024 px or wider: expanded with names, or collapsed to icons",
+            choices=(Choice("expanded", "Expanded", "New chat, the pages, running sessions, chats and the device row"),
+                     Choice("collapsed", "Collapsed", "Only the icons, giving the page the room"))),
 
     # ── Updates (ADR 0108) ────────────────────────────────────
     # Read by `imprint update` when no --stable/--dev is passed, so the

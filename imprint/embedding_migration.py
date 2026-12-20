@@ -1,4 +1,16 @@
-"""Re-embed stored payloads in place under the queue lock."""
+"""Take a collection of the retired Apple Silicon vectors to the shared profile.
+
+Releases before the end-token fix read each MLX vector at ``<|im_end|>``
+instead of the ``<|endoftext|>`` Qwen3-Embedding was trained on
+(``config._MLX``). Read there, MLX gives the GGUF's vectors, so a Mac now has
+the GGUF's identity. A collection the retired MLX vectors fill, or that the
+GGUF to MLX reindex left half done, changes identity in place: each vector not
+already the GGUF's is marked provisional as the retired identity's and as one
+to ask a paired device for (``vector_from_peer``). The next sync brings each
+memory the paired device holds with its vector (``sync_delta.manifest``,
+``vectorstore.store_batch_precomputed``); upkeep re-embeds the others here.
+Search keeps working on the old vectors meanwhile.
+"""
 from __future__ import annotations
 
 import sys
@@ -8,25 +20,24 @@ from . import config, mlx_runtime
 COMMAND = "reindex-embeddings"
 _IDENTITY = "imprint_embedding_identity"
 _CHECKPOINT = "imprint_embedding_migration"
+PAGE = 1000  # points marked per Qdrant write
 
 
 def supported() -> bool:
     return (mlx_runtime.enabled()
-            and (config.MODEL_NAME, config.MODEL_REVISION) == mlx_runtime.EMBEDDING
-            and not config.MODEL_FILE and config.POOLING in ("auto", "last")
+            and (config.MODEL_NAME, config.MODEL_REVISION, config.MODEL_FILE) == (*mlx_runtime.EMBEDDING, "")
+            and config.POOLING in ("auto", "last")
             and not config.QDRANT_NO_SPAWN and config.QDRANT_HOST in ("localhost", "127.0.0.1", "::1"))
 
 
 def pending(info) -> bool:
+    """Whether the collection holds the retired MLX vectors."""
     metadata = info.config.metadata or {}
     vectors = info.config.params.vectors
     dense = vectors.get(config.QDRANT_VECTOR_NAME) if isinstance(vectors, dict) else None
-    checkpoint = metadata.get(_CHECKPOINT)
-    source = config.embedding_identity(legacy_mlx=True)
-    identity = metadata.get(_IDENTITY)
-    interrupted = (isinstance(checkpoint, dict) and checkpoint.get("source") == source
-                   and identity == f"reindexing:{checkpoint.get('target')}")
-    return supported() and dense is not None and dense.size == config.EMBEDDING_DIM and (identity == source or interrupted)
+    retired = config.retired_mlx_identity()
+    return (supported() and dense is not None and dense.size == config.EMBEDDING_DIM
+            and metadata.get(_IDENTITY) in (retired, f"reindexing:{retired}"))
 
 
 def schedule() -> None:
@@ -44,11 +55,19 @@ def schedule() -> None:
             queue.submit(COMMAND, {}, workspace)
 
 
+def _completed(result, what: str) -> None:
+    from qdrant_client import models as qm
+
+    if result.status != qm.UpdateStatus.COMPLETED:
+        raise RuntimeError(f"Qdrant did not finish {what}: {result.status}")
+
+
 def run() -> None:
-    from . import progress, vectorstore
+    from qdrant_client import models as qm
+    from . import progress, upkeep, vectorstore
 
     if not supported():
-        raise ValueError("This job migrates the default Qwen embedding profile to Apple Silicon MLX")
+        raise ValueError("This job converts the retired Apple Silicon MLX vectors of the default Qwen profile")
     client = vectorstore._get_client()
     name = config.collection_name()
     info = client.get_collection(name)
@@ -57,45 +76,36 @@ def run() -> None:
     if metadata.get(_IDENTITY) == target:
         return
     if not pending(info):
-        raise ValueError(f"{name} has a different embedding profile. This job only migrates the matching Qwen GGUF profile.")
-    checkpoint = metadata.get(_CHECKPOINT) or {}
-    if checkpoint and checkpoint["target"] != target:
-        raise ValueError("Restore the embedding settings used when this migration started")
-    offset = checkpoint.get("offset")
-    done = checkpoint.get("done", 0)
+        raise ValueError(f"{name} has a different embedding profile. This job only converts the retired MLX vectors.")
+    # Vectors received from a GGUF device are this device's own kind now.
+    shared = qm.FieldCondition(key="vector_identity", match=qm.MatchValue(value=target))
+    marks = {"vector_provisional": True, "vector_identity": config.retired_mlx_identity(), "vector_from_peer": True}
     total = client.count(name, exact=True).count
-    # Gate old and new consumers before writing any vectors. A retry can
-    # safely overwrite any batch written just before an interruption.
-    source = config.embedding_identity(legacy_mlx=True)
-    metadata[_IDENTITY] = f"reindexing:{target}"
-
-    def save(next_checkpoint):
-        metadata[_CHECKPOINT] = next_checkpoint
-        if not client.update_collection(name, metadata=metadata):
-            raise RuntimeError(f"Qdrant did not save migration progress for {name}")
-
-    if not checkpoint:
-        save({"source": source, "target": target, "offset": None, "done": 0})
-    with progress.Task(COMMAND, phase="embedding", unit="memories", total=total) as task:
-        task.update(done, stored=done)
+    done = 0
+    offset = None
+    with progress.Task(COMMAND, phase="marking", unit="memories", total=total) as task:
+        # Marked points still match, so the cursor moves on; a stop leaves
+        # the identity as it was and the next run marks every page again.
         while True:
-            points, next_offset = client.scroll(name, offset=offset, limit=32, with_vectors=False,
-                                                with_payload=["content", *vectorstore.PROVISIONAL_FIELDS])
+            points, offset = client.scroll(name, scroll_filter=qm.Filter(must_not=[shared]), offset=offset,
+                                           limit=PAGE, with_payload=False, with_vectors=False)
             if points:
-                # This collection changes profiles. Its old vectors were
-                # local, and any saved copies belong to the old profile.
-                vectorstore.reembed_points(client, name, points, keep_received=False)
+                _completed(client.set_payload(name, marks, [point.id for point in points], wait=True,
+                                              ordering=qm.WriteOrdering.STRONG), f"marking vectors in {name}")
                 done += len(points)
                 task.update(done, stored=done)
-            if next_offset is None:
-                if done != total or client.count(name, exact=True).count != total:
-                    raise RuntimeError(f"Point count changed during reindex of {name}. Restore the backup before retrying.")
-                metadata[_IDENTITY] = target
-                save(None)
+            if offset is None:
                 break
-            offset = next_offset if isinstance(next_offset, int) else str(next_offset)
-            save({"source": source, "target": target, "offset": offset, "done": done})
-        task.finish(f"Reindexed {done} memories in {name}")
+        _completed(client.delete_payload(name, vectorstore.PROVISIONAL_MARKERS, qm.Filter(must=[shared]),
+                                         wait=True, ordering=qm.WriteOrdering.STRONG),
+                   f"clearing markers of received vectors in {name}")
+        metadata[_IDENTITY] = target
+        metadata[_CHECKPOINT] = None
+        if not client.update_collection(name, metadata=metadata):
+            raise RuntimeError(f"Qdrant did not save the embedding profile of {name}")
+        upkeep.received_provisional(config.get_active_workspace())
+        task.finish(f"Marked {done} memories in {name} to take their vectors from a paired device, "
+                    "or from upkeep here")
 
 
 if __name__ == "__main__":

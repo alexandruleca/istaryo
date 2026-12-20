@@ -60,12 +60,12 @@ function announce(alert: Alert, id: string, push: (href: string) => void) {
   const finish = () => { void doneEntry(alert.entry_id).catch(() => {}); };
   if (alert.kind === "job" || alert.kind === "prompt") {
     // Reported once: closing it, or letting it close, puts it away.
-    const chat = alert.outcome.chat;
+    const chat = alert.owned === false ? undefined : alert.outcome.chat;
     const show = alert.outcome.error || alert.missed ? toast.error : toast.success;
     show(title, {
       id, description, duration: 15_000, onDismiss: finish, onAutoClose: finish,
       action: chat ? { label: "Open chat", onClick: () => { finish(); openChat(chat, push); } }
-        : alert.outcome.job_id ? { label: "Open queue", onClick: () => { finish(); push("/queue/"); } } : undefined,
+        : alert.owned !== false && alert.outcome.job_id ? { label: "Open queue", onClick: () => { finish(); push("/queue/"); } } : undefined,
     });
     return;
   }

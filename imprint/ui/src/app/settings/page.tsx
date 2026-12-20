@@ -4,7 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import {
   AppWindow, ArrowUpCircle, Bot, LayoutDashboard, Boxes, RefreshCw, Cpu, Database, FileInput, FolderTree, Gpu, KeyRound, Layers, MessageSquare, Mic, ScrollText, Search, Server,
-  ClipboardList, MoonStar, Scissors, Shapes, ShieldCheck, SquareTerminal, Tags, WandSparkles, Workflow, type LucideIcon,
+  ClipboardList, MoonStar, Scissors, Shapes, ShieldCheck, Smartphone, SquareTerminal, Tags, WandSparkles, Workflow, type LucideIcon,
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -42,7 +42,8 @@ const GROUPS: Record<string, { title: string; desc: string; icon: LucideIcon }> 
   organize: { title: "Organize", desc: "Sorting memories into projects: whether it runs by itself when the queue is idle, and whether moves with strong evidence apply without review. Its moves and proposals reach paired devices.", icon: WandSparkles },
   upkeep: { title: "Upkeep", desc: "Bringing what is already stored up to date while the queue is idle, a piece at a time at low priority: synced memories keep the date they were first stored, and large data files are kept whole without a refresh.", icon: MoonStar },
   tasks: { title: "Forge", desc: "The Board of Tasks agents share: how long a claim lasts before a Task turns Stale or Stalling, and what agents take without being asked once they finish what you asked.", icon: ClipboardList },
-  agents: { title: "Hosted sessions", desc: "Cursor, Grok and OpenCode sessions you start from Live, which Istaryo runs and you talk to there: how many may run at once on this device. Each says what confines it; the Dispatcher's limits do not count them.", icon: SquareTerminal },
+  agents: { title: "Hosted sessions", desc: "Cursor, Grok, OpenCode, Claude Code and Codex sessions you start from Live, which Istaryo runs and you talk to there: how many may run at once on this device. Each says what confines it; the Dispatcher's limits do not count them.", icon: SquareTerminal },
+  remote: { title: "Remote control", desc: "Which new sessions start with remote control on, so the browser controllers you paired on Devices can see and drive them, and where a session a controller starts on a new idea gets its own git repository.", icon: Smartphone },
   dispatch: { title: "Dispatcher", desc: "The limits of this device's Dispatcher, which starts agent sessions for Tasks with the Mend, Refine, Work, Review and Land roles you tick on the Board. Set how many sessions run at once, how many start a day, how long each may run, Mend's own daily cap, and after how many failures in a row it switches itself off. Changes apply on its next pass. Which clients it may start is set on the Board too.", icon: Workflow },
   instructions: { title: "Client rules", desc: "The rules block setup gives each connected AI client. Clients that load skills get a short block pointing to Istaryo's skill; the clients listed here get the full block.", icon: ScrollText },
   recall: { title: "Recall", desc: "The recall tool lets agents run several memory lookups in one call; optionally, a model on this computer plans those lookups and answers with citations.", icon: Search },
@@ -52,7 +53,7 @@ const GROUPS: Record<string, { title: string; desc: string; icon: LucideIcon }> 
     desc: "A project's approved .imprint/workspace.json or roots choose an agent session's workspace; this covers the rest.",
     icon: FolderTree,
   },
-  share: { title: "Public links", desc: "The share token the operator of your relay gave you, as <relay host>/<token>, which a relay that lets only token holders share needs before this device answers for your Public links. This device sends it to that relay alone, over TLS, and only when it asks; the token stays on this device.", icon: KeyRound },
+  share: { title: "Public links", desc: "Choose who delivers the viewer for new links. That operator can read the key and Artifact. Only use a viewer you trust. Your relay’s share token stays on this device.", icon: KeyRound },
   artifacts: { title: "Artifacts", desc: "What agents publish for you to look at: the loopback port that shows Artifacts in a sandbox, the browser that draws their thumbnails, and whether they reach your paired devices.", icon: Shapes },
   sync: { title: "Device sync", desc: "What paired devices exchange beyond memories. Recordings travel only between devices that both turned this on.", icon: RefreshCw },
   desktop: { title: "Desktop app", desc: "How the desktop app behaves on this computer while its dashboard is hidden.", icon: AppWindow },

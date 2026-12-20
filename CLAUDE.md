@@ -47,16 +47,19 @@ Read the page for an area before changing it.
 | Skills and personas | `imprint/registry.py` | [skills](docs/skills.md) |
 | Artifacts, Public links, Presentations | `imprint/artifacts/` | [artifacts](docs/artifacts.md) |
 | Sync and the relay | `cmd/relay.go` | [sync](docs/sync.md), [Docker](docs/docker.md#several-relay-instances) |
+| Istaryo Ranyar, the Android app (a satellite device) | `android/`, `imprint/satellite.py`, `imprint/ui/src/app/satellite/` | [Android](docs/android.md), [building it](android/README.md) |
 | The Board, and how comments reach a working agent | `imprint/tasks/`, `imprint/client_session.py` | [tasks](docs/tasks.md) |
 | The Dispatcher | `imprint/dispatch/` | [roles](docs/dispatcher/roles.md), [sessions](docs/dispatcher/sessions.md), [worktrees](docs/dispatcher/worktrees.md) |
-| Agents page, hosted sessions (Cursor, Grok, OpenCode) | `imprint/agents_live.py`, `imprint/hosted/` | [live](docs/agents/live.md), [hosted sessions](docs/agents/hosted-cursor.md) |
+| Agents page, hosted sessions (Cursor, Grok, OpenCode, Claude Code, Codex) | `imprint/agents_live.py`, `imprint/hosted/` | [live](docs/agents/live.md), [hosted sessions](docs/agents/hosted-cursor.md) |
+| Remote control: the session switch, controllers, the relay's `/_remote`, starts on other devices, push | `imprint/remote_control.py`, `imprint/remote_host.py`, `imprint/remote_controllers.py`, `imprint/cli_rc.py`, `cmd/relay_remote.go`, `viewer/remote/` | [remote control](docs/sync.md#remote-control-channel), [live](docs/agents/live.md), [threat model](docs/threat-model.md#remote-control) |
 | Notes (the person's documents, not the *note journal* of stored memories) | `imprint/person_notes.py` | [notes](docs/notes.md) |
 | Echo and Hey Echo | `imprint/voice_api.py`, `imprint/wake_worker.py` | [live voice](docs/live-voice.md) |
 | Desktop app and orb | `ui-electron/main.js`, `ui-electron/companion.js` | [desktop app](docs/dashboard.md#desktop-app) |
 
 ## Tools, settings and commands
 
-- **MCP tools:** coding sessions list twelve core tools; `istaryo config set mcp.tools full` and a reconnect expose all 27, among them `mend_repair` and `mend_decide`.
+- **MCP tools:** coding sessions list thirteen core tools including `remote_control`.
+  `istaryo config set mcp.tools full` and a reconnect expose all 28, among them `mend_repair` and `mend_decide`.
   [MCP](docs/mcp.md) describes each one.
   `search` loads the session context (`wake_up`) on its first call.
 - **Settings:** `istaryo config set <key> <value>` writes `data/config.json`; an environment variable wins over it, and it wins over the default.

@@ -24,7 +24,6 @@ import functools
 import json
 import os
 import platform
-import socket
 import subprocess
 
 from . import config
@@ -105,11 +104,11 @@ def _wsl_distribution(os_name: str) -> str:
 
 
 def _name() -> str:
+    from .device import current, device_name
     try:
-        from .device import current
         return current()['name']
     except (OSError, ValueError, KeyError):
-        return socket.gethostname()
+        return device_name()
 
 
 def _path():

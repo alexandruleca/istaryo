@@ -30,6 +30,7 @@ type fakeLocal struct {
 	mu        sync.Mutex
 	live      map[string]bool // room → paired
 	announced []string
+	remoteIDs []string // remote-control ids announced here
 	unpaired  []string // rooms closed as conflicts
 	from      []string // instances whose clients were closed
 }
@@ -57,6 +58,12 @@ func (f *fakeLocal) links() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return slices.Clone(f.announced)
+}
+
+func (f *fakeLocal) remotes() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.remoteIDs)
 }
 
 func (f *fakeLocal) announces(id string) bool {
@@ -96,9 +103,13 @@ type testInstance struct {
 
 func newTestInstance(t *testing.T, secret []byte, relay http.Handler) *testInstance {
 	t.Helper()
+	return testInstanceWithAuth(t, testPeerAuth(t, secret), relay)
+}
+
+func testInstanceWithAuth(t *testing.T, auth *relayPeerAuth, relay http.Handler) *testInstance {
+	t.Helper()
 	local := newFakeLocal()
-	c := newRelayCluster("unused", 0, secret, local)
-	c.instance = newRelayInstance()
+	c := newRelayCluster(testClusterName, 0, auth, local)
 	listed := new([]string)
 	var mu sync.Mutex
 	c.resolve = func(context.Context) ([]string, error) {
@@ -119,15 +130,22 @@ func newTestInstance(t *testing.T, secret []byte, relay http.Handler) *testInsta
 	return &testInstance{relayCluster: c, local: local, addr: fmt.Sprintf("127.0.0.1:%d", c.port), server: server, listed: listed}
 }
 
-// list makes every instance list all of them and refreshes each.
-func listAll(instances ...*testInstance) {
+// Publish the same discovery snapshot to both ends before probing.
+func discoverAll(instances ...*testInstance) {
 	var addrs []string
 	for _, in := range instances {
 		addrs = append(addrs, in.addr)
 	}
 	for _, in := range instances {
 		*in.listed = addrs
+		in.mu.Lock()
+		in.relayCluster.listed = addrs
+		in.mu.Unlock()
 	}
+}
+
+func listAll(instances ...*testInstance) {
+	discoverAll(instances...)
 	for _, in := range instances {
 		in.refresh()
 	}
@@ -209,6 +227,7 @@ func TestRelayPeerPortServesOnlyInstancesHoldingTheSecret(t *testing.T) {
 		reached <- r.URL.Path
 	}))
 	stranger := newTestInstance(t, []byte("not the secret every instance shares"), nil)
+	discoverAll(home, stranger)
 	var dial *relayDialError
 	if _, err := stranger.hello(home.addr); err == nil {
 		t.Fatal("an instance with another secret was answered")
@@ -233,6 +252,7 @@ func TestRelayPeerPortServesOnlyInstancesHoldingTheSecret(t *testing.T) {
 	}
 	// An instance holding it is served.
 	member := newTestInstance(t, testPeerSecret, nil)
+	discoverAll(home, member)
 	if hello, err := member.hello(home.addr); err != nil || hello.Instance != home.instance {
 		t.Fatalf("hello between members: %v %v", hello, err)
 	}
@@ -244,8 +264,11 @@ func TestRelayPeerPortKeepsRoomForPeersWhileAStrangerWaits(t *testing.T) {
 	if got := membersOf(a); len(got) != 2 {
 		t.Fatalf("members before: %v", got)
 	}
-	// A stranger on another address of the network opens as many
-	// connections as the port takes handshakes at once, and says nothing.
+	// Give the stranger a listed address to exercise the TLS handshake
+	// limits as well as the pre-handshake discovery filter.
+	b.mu.Lock()
+	b.relayCluster.listed = append(slices.Clone(b.relayCluster.listed), "127.0.0.2:8431")
+	b.mu.Unlock()
 	stranger := net.Dialer{LocalAddr: &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}, Timeout: testtime.Slack(5 * time.Second)}
 	began := time.Now()
 	var silent []net.Conn
@@ -325,6 +348,7 @@ func TestRelayHomesFollowRendezvousHashing(t *testing.T) {
 func TestRelayMembersAreTheListedInstancesThatAnswer(t *testing.T) {
 	a, b, c := newTestInstance(t, testPeerSecret, nil), newTestInstance(t, testPeerSecret, nil), newTestInstance(t, testPeerSecret, nil)
 	// a and b list themselves, each other and an address nobody serves.
+	discoverAll(a, b, c)
 	gone := freeAddr(t)
 	*a.listed = []string{a.addr, b.addr, c.addr, gone}
 	c.draining.Store(true)
@@ -529,6 +553,7 @@ func TestRelayForwardsWebSocketsAndRequestsByteForByte(t *testing.T) {
 		}
 	}))
 	entry := newTestInstance(t, testPeerSecret, nil)
+	listAll(entry, holder)
 	public := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		entry.forward(w, r, &relayForwarding{addr: holder.addr, route: relayRouteHolder, client: relayClientAddress(r),
 			fallback: func(w http.ResponseWriter, r *http.Request, _ bool) { http.Error(w, "fallback", 599) }})
@@ -620,7 +645,7 @@ type shareInstance struct {
 func newShareInstance(t *testing.T) *shareInstance {
 	t.Helper()
 	share := newShareRelay(shareTestHost)
-	handler := share.handler(relayMux("v1.2.3", relayPage, share))
+	handler := share.handler(relayMux("v1.2.3", relayPage, share, nil))
 	in := newTestInstance(t, testPeerSecret, handler)
 	in.relayCluster.local = relayProcess{share: share}
 	share.cluster = in.relayCluster

@@ -186,6 +186,8 @@ from .presentations_api import router as presentations_router
 app.include_router(presentations_router)
 from .hosted_api import router as hosted_router
 app.include_router(hosted_router)
+from .remote_api import router as remote_router
+app.include_router(remote_router)
 
 
 @app.middleware("http")
@@ -257,6 +259,9 @@ async def _start_queue_dispatcher():
     # This device answers for the person's Public links through its relay (ADR 0412).
     from .artifacts import share_provider
     app.state.share_provider = asyncio.create_task(share_provider.run())
+    # Browsers paired as controllers reach this device's agents through its relay (ADR 0528).
+    from . import remote_host
+    app.state.remote_host = asyncio.create_task(remote_host.run())
     # Reminders, timers and scheduled jobs fire from this process (ADR 0158).
     from . import schedule
     schedule.start(run_prompt=_scheduled_prompt)
@@ -282,7 +287,7 @@ async def _start_queue_dispatcher():
     app.state.update_pass = asyncio.create_task(updates.auto_loop())
     # Recordings whose audio states no length get it, so players can show it and seek (ADR 0184).
     from . import recordings
-    app.state.recordings_pass = asyncio.create_task(asyncio.to_thread(recordings.index_all))
+    app.state.recordings_pass = asyncio.create_task(asyncio.to_thread(recordings.after_boot))
 
 
 @app.on_event('shutdown')
@@ -858,7 +863,8 @@ async def api_recording_audio(recording_id: str, request: Request):
 
 @app.post('/api/recordings/{recording_id}/stop')
 async def api_stop_recording(recording_id: str, request: Request):
-    """Stop a recording and queue its transcription."""
+    """Stop a recording and queue its transcription, unless this device
+    leaves that to a paired one (ADR 0514)."""
     from . import recordings
     body = {}
     if request.headers.get('content-type', '').startswith('application/json'):
@@ -869,11 +875,31 @@ async def api_stop_recording(recording_id: str, request: Request):
         voice_sessions.recording_pieces.pop(recording_id, None)
         if not meta['audio_bytes']:
             return {**meta, 'job': None}
+        if not recordings.transcribe_here():
+            return {**recordings.waiting_report(meta), 'job': None}
         return {**meta, 'job': _transcribe_recording(recording_id, meta.get('workspace'))}
     except KeyError:
         return JSONResponse({'error': 'recording not found'}, status_code=404)
     except ValueError as error:
         return JSONResponse({'error': str(error)}, status_code=400)
+
+
+@app.patch('/api/recordings/{recording_id}')
+async def api_update_recording(recording_id: str, request: Request):
+    """Name another paired device for a recording that still waits to be
+    transcribed (ADR 0514)."""
+    from . import recordings
+    body = await request.json()
+    named = body.get('transcribe_on') if isinstance(body, dict) else None
+    if not isinstance(named, str) or not named:
+        return JSONResponse({'error': 'transcribe_on must name a paired device'}, status_code=400)
+    try:
+        meta = await asyncio.to_thread(recordings.leave_waiting, recording_id, named)
+    except KeyError:
+        return JSONResponse({'error': 'recording not found'}, status_code=404)
+    except ValueError as error:
+        return JSONResponse({'error': str(error)}, status_code=400)
+    return recordings.waiting_report(meta)
 
 
 @app.post('/api/recordings/{recording_id}/transcribe')
@@ -1378,10 +1404,6 @@ def _chat_events(sid: str, prior: list[dict], user_msg: str, workspace: str, sum
     """Stream one reply as SSE and record it in the session, with the
     running summary it updates (ADR 0141). A question the reply asks and its
     answer are recorded as its ask_user tool exchange (ADR 0159)."""
-    pending_tool = None
-    # The reply as streamed so far. When the user stops the reply (or this
-    # generator is closed), what was already shown stays in the conversation.
-    partial, answered, note = [], False, None
     options = {"cancel_event": cancel} if cancel is not None else {}
     if ask is not None:
         options["ask"] = ask
@@ -1389,36 +1411,12 @@ def _chat_events(sid: str, prior: list[dict], user_msg: str, workspace: str, sum
         # Written in a chat, not spoken, but with voice's tools.
         options.update(read_only=True, spoken=False)
     try:
-        for ev in chat_mod.stream_reply(prior, user_msg, workspace=workspace, summary=summary, **options):
-            etype = ev.get("type")
-            if etype == "summary":
-                chat_store.set_summary(sid, ev.get("text", ""), ev.get("covers", 0), ev.get("retry_after", 0))
-            elif etype == "fallback":
-                note = ev.get("text")
-            elif etype == "token":
-                partial.append(ev.get("text", ""))
-            elif etype == "tool_call":
-                partial.append("\n")
-                pending_tool = ev
-            elif etype == "tool_result" and pending_tool:
-                chat_store.append_message(
-                    sid, role="tool", content=ev.get("result", ""),
-                    tool_name=pending_tool.get("name"),
-                    tool_args=pending_tool.get("args"),
-                )
-                pending_tool = None
-            elif etype == "assistant_message":
-                answered = True
-                chat_store.append_message(
-                    sid, role="assistant", content=ev.get("text", ""), **({"note": note} if note else {}),
-                )
-            yield f"data: {json.dumps(ev)}\n\n"
+        with contextlib.closing(chat_store.recorded(sid, chat_mod.stream_reply(
+                prior, user_msg, workspace=workspace, summary=summary, **options), workspace)) as events:
+            for ev in events:
+                yield f"data: {json.dumps(ev)}\n\n"
     except Exception as e:
         yield f"data: {json.dumps({'type': 'error', 'error': str(e)})}\n\n"
-    finally:
-        text = "".join(partial).strip()
-        if not answered and text:
-            chat_store.append_message(sid, role="assistant", content=text, **({"note": note} if note else {}))
 
 
 # ── SSE live updates ───────────────────────────────────────────
@@ -1670,6 +1668,30 @@ def api_agents_live():
     return agents_live.with_devices(shared_reads.shared("live", agents_live.live))
 
 
+@app.get("/api/agents/remote-control")
+def api_remote_control(folder: str):
+    """Local sessions in the given folder with their remote-control switches (ADR 0527)."""
+    from . import remote_control
+    try:
+        return {"sessions": remote_control.sessions(folder)}
+    except ValueError as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+
+
+@app.post("/api/agents/remote-control")
+def api_set_remote_control(body: dict):
+    """Set one switch as the person, naming a session when the folder has several."""
+    from . import remote_control
+    if body.get("action") not in ("on", "off") or body.keys() - {"action", "folder", "id"}:
+        return JSONResponse({"error": "Give a folder, action on or off, and optionally a session id"}, status_code=400)
+    try:
+        return {"session": remote_control.set_for_person(body.get("folder"), body["action"], body.get("id"))}
+    except remote_control.SelectionError as error:
+        return JSONResponse({"error": str(error), "sessions": error.sessions}, status_code=409)
+    except ValueError as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
+
+
 @app.post("/api/agents/{session_id}/messages")
 async def api_agent_message(session_id: str, request: Request):
     """The person's message to a running agent session on this device
@@ -1748,9 +1770,11 @@ def api_remote_agent_conversation(fingerprint: str, session_id: str,
 
 @app.post("/api/agents/remote/{fingerprint}/{session_id}/actions/{action}")
 async def api_remote_agent_action(fingerprint: str, session_id: str, action: str, request: Request):
-    """Forward an action. Only the agent's device can authorize it (ADR 0252)."""
+    """Forward an action. Only the agent's device can authorize it (ADR 0252).
+    ``prompt`` and ``cancel`` reach its hosted sessions (ADR 0530); a device
+    of an earlier release refuses them as ops it does not know."""
     from . import live_link
-    if action not in {"answer", "message", "stop"}:
+    if action not in {"answer", "message", "stop", "prompt", "cancel"}:
         return JSONResponse({"error": "Unknown agent action"}, status_code=404)
     try:
         body = await request.json()
@@ -1761,7 +1785,11 @@ async def api_remote_agent_action(fingerprint: str, session_id: str, action: str
     try:
         return await live_link.request(fingerprint, action, {**body, "agent": session_id})
     except live_link.Refused as error:
-        return JSONResponse({"error": str(error)}, status_code=409)
+        text = str(error)
+        if text.startswith(f"unknown op '{action}'"):
+            name = next((p.get("name") for p in live_link.peers() if p.get("fingerprint") == fingerprint), None)
+            text = f"{name or 'That device'} runs an earlier Istaryo, which takes no {action} from here: update it"
+        return JSONResponse({"error": text}, status_code=409)
     except live_link.LinkError as error:
         return JSONResponse({"error": str(error)}, status_code=503)
 
@@ -2533,7 +2561,7 @@ async def api_sync_peers():
 
 @app.post('/api/sync/peers/{pair_id}')
 async def api_sync_peer_control(pair_id: str, request: Request):
-    from .sync_pairs import end, forget, remove, set_enabled, set_lets_peer_answer, pairs
+    from .sync_pairs import end, forget, remove, set_enabled, set_lets_peer_answer, set_lets_peer_start, pairs
     try:
         body = await request.json()
         if not isinstance(body, dict):
@@ -2548,8 +2576,10 @@ async def api_sync_peer_control(pair_id: str, request: Request):
             set_enabled(pair_id, body.get('enabled'))
         elif body.get('action') == 'lets_peer_answer':
             set_lets_peer_answer(pair_id, body.get('enabled'))
+        elif body.get('action') == 'lets_peer_start':
+            set_lets_peer_start(pair_id, body.get('enabled'))
         else:
-            raise ValueError('action must be enabled, lets_peer_answer, end, end_here, forget or remove')
+            raise ValueError('action must be enabled, lets_peer_answer, lets_peer_start, end, end_here, forget or remove')
         return {'peers': pairs(public=True)}
     except ValueError as exc:
         return JSONResponse({'error': str(exc)}, status_code=400)
@@ -2566,6 +2596,27 @@ async def api_sync_cancel(request: Request):
     from .sync_ws import cancel_session
     cancel_session(session_id)
     return {"ok": True}
+
+
+@app.post("/api/live-link/claims")
+async def api_live_link_claim(request: Request):
+    """Carry a claim another process of this device made, ``istaryo tasks
+    dispatch run`` in a terminal, to one paired device over this server's live
+    link, and that device's record of the Task back (ADR 0508). It sends only
+    records of one Task that the pair's sync would carry anyway and makes no
+    Board change as the person, so it needs no person-acting secret."""
+    try:
+        body = await request.json()
+    except ValueError:
+        body = None
+    fields = [body.get(name) if isinstance(body, dict) else None for name in ("workspace", "task", "pair")]
+    if not all(isinstance(value, str) and 0 < len(value) <= 200 for value in fields):
+        return JSONResponse({"error": "workspace, task and pair required"}, status_code=400)
+    workspace, task, pair = fields
+    if workspace not in config.get_known_workspaces():
+        return JSONResponse({"error": "Unknown workspace"}, status_code=404)
+    from .dispatch import claimcheck
+    return {"carried": await asyncio.to_thread(claimcheck.carry_here, task, workspace, pair)}
 
 
 @app.get("/api/desktop-learn/history")

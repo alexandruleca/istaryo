@@ -37,6 +37,11 @@ _PERSON_ACTIONS = (
     ("POST", re.compile(r"^/api/agents/hosted/[^/]+/(messages|cancel|stop|reopen)$")),
     # The person's message to a running session on this device (ADR 0245).
     ("POST", re.compile(r"^/api/agents/[^/]+/messages$")),
+    ("POST", re.compile(r"^/api/agents/remote-control$")),
+    # Controllers (ADR 0528): only the person lists, pairs, changes, revokes
+    # and forgets one, and a pairing's state shows the code to compare.
+    (_WRITES, re.compile(r"^/api/remote(/.*)?$")),
+    ("GET", re.compile(r"^/api/remote/(controllers|pairings/[^/]+)$")),
     # ADR 0344 adds what else acts for the person: every Board write, which the
     # API makes as the person (the Dispatcher's switch and Ready for pickup
     # among them); the person's core memories, Organize decisions and skills;

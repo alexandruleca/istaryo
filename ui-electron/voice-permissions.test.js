@@ -43,18 +43,23 @@ test('dictation gets the microphone in Notes and Chat, but not Echo\'s controls'
 // A page that dictates and is missing from the list is refused before the OS is asked (T-57wyt).
 test('every dashboard page with a dictation button may use the microphone', () => {
   const source = path.join(__dirname, '..', 'imprint', 'ui', 'src');
-  const files = fs.readdirSync(source, { recursive: true }).filter(file => file.endsWith('.tsx'))
-    .map(file => ({ name: file.replaceAll('\\', '/').slice(0, -4), text: fs.readFileSync(path.join(source, file), 'utf8') }));
-  // Follow who imports a file that shows the button, up to the pages.
+  // A .ts barrel such as components/conversation/index.ts passes the button on too, and is imported by its folder's name.
+  const files = fs.readdirSync(source, { recursive: true }).filter(file => /\.tsx?$/.test(file))
+    .map(file => file.replaceAll('\\', '/'))
+    .map(file => ({ name: file.replace(/\.tsx?$/, '').replace(/\/index$/, ''), folder: path.posix.dirname(file),
+      text: fs.readFileSync(path.join(source, file), 'utf8') }));
+  // Where a file takes a component from: an import or re-export naming one (a capitalised name, or a whole module),
+  // not a helper such as the home page's openTask, which shows no box.
+  const componentsFrom = file => [...file.text.matchAll(/^(?:import|export)\s+(?!type\s)([\s\S]*?)\s+from\s+"([^"]+)"/gm)]
+    .filter(([, names]) => names.replace(/[{}]/g, ' ').split(',').map(entry => entry.trim())
+      .some(entry => /^(\*|[A-Z])/.test(entry)))
+    .map(([, , from]) => from.startsWith('@/') ? from.slice(2) : path.posix.join(file.folder, from));
+  // Follow who takes a component from a file that shows the button, up to the pages.
   const reached = new Set(['components/dictate']), pages = new Set();
   for (const name of reached) {
     const page = /^app(.*)\/page$/.exec(name);
     if (page) { pages.add(page[1]); continue; }
-    for (const file of files) {
-      const imports = [...file.text.matchAll(/from "([^"]+)"/g)].map(([, from]) => from.startsWith('@/') ? from.slice(2)
-        : path.posix.join(path.posix.dirname(file.name), from));
-      if (imports.includes(name)) reached.add(file.name);
-    }
+    for (const file of files) if (componentsFrom(file).includes(name)) reached.add(file.name);
   }
   assert.ok(pages.has('/notes') && pages.has('/chat'), [...pages].join());
   for (const page of pages) assert.equal(microphonePage(`http://127.0.0.1:8420${page}/`, 'http://127.0.0.1:8420'), true, page);

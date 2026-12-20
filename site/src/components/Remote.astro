@@ -1,0 +1,111 @@
+---
+import Icon from './Icon.astro';
+
+const parts = [
+  {
+    icon: 'power',
+    title: 'One switch per session',
+    body: 'A phone sees only the sessions you switch on, on their card in Live or from the terminal. An agent may switch on its own session, never another, and never in a Dispatched run. The switch ends with its session.',
+    cmd: 'istaryo rc on',
+  },
+  {
+    icon: 'smartphone',
+    title: 'Pair a browser with a QR code',
+    body: 'Add a controller on the Devices page. Scan the QR code, check that both screens show the same 6-character code, then choose what the phone may do (see, write, approve, stop, start) and in which workspaces. Revoke it at any time. It expires after 30 days without use.',
+    cmd: 'istaryo rc pair',
+  },
+  {
+    icon: 'key',
+    title: 'A passkey for every Allow',
+    body: 'Answer permission prompts and questions from Claude Code, Codex and the sessions Istaryo hosts, send messages and stop turns. Allow, Always allow and starting a session each ask for the phone’s passkey.',
+  },
+  {
+    icon: 'terminal',
+    title: 'Prompt, stop and start sessions',
+    body: 'Sessions Istaryo hosts take prompts and stops from the phone: Claude Code, Codex, Cursor CLI, Grok and OpenCode, on your own sign-in. On a device that lets it, start one in a known project, or a new idea in a fresh git repository of its own.',
+    cmd: 'istaryo rc start claude',
+  },
+  {
+    icon: 'bell',
+    title: 'Pushes only you can read',
+    body: 'When a session needs you or finishes, your device sends an encrypted Web Push straight to your phone’s browser. The push service sees when and how large, never what.',
+  },
+  {
+    icon: 'lock',
+    title: 'Through a relay that keeps nothing',
+    body: 'The phone and your device seal every frame end to end. The relay passes them on and keeps no record of them. Sessions on your other paired devices come along, each under that device’s own permission.',
+  },
+] as const;
+
+const asks = [
+  { who: 'Claude Code', where: 'billing-api', what: 'Bash · npm run build', state: 'needs you' },
+  { who: 'Codex', where: 'site', what: 'Edit · src/pages/faq.astro', state: 'working' },
+  { who: 'Grok', where: 'ideas/2026-12-20-tide-clock', what: 'Finished its turn', state: 'finished' },
+];
+---
+
+<section id="remote" class="section border-t border-[color:var(--color-border)]">
+  <div class="wrap">
+    <div class="max-w-2xl">
+      <div class="eyebrow"><Icon name="smartphone" size={14} /> Istaryo Mesh · Remote control</div>
+      <h2 class="h2">Your agents, from your phone.</h2>
+      <p class="lede">
+        Switch remote control on for a session, pair your phone’s browser with a QR code, and answer, message, stop or
+        start your agents from anywhere. Nothing to install on the phone, and nothing readable on the way.
+      </p>
+    </div>
+
+    <div class="mt-14 grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-14 items-start">
+      <ul class="grid gap-3">
+        {parts.map((p) => (
+          <li class="card p-5 flex gap-4">
+            <span class="icon-tile"><Icon name={p.icon} size={19} /></span>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                <h3 class="font-semibold">{p.title}</h3>
+                {'cmd' in p && <code class="cmd !text-[12px]">{p.cmd}</code>}
+              </div>
+              <p class="mt-1.5 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">{p.body}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <figure
+        class="card p-5 sm:p-6 lg:sticky lg:top-24 mx-auto w-full max-w-[360px] rounded-[2rem]"
+        aria-label="Example: the controller page on a phone, with one session waiting for an answer"
+      >
+        <div class="flex items-center justify-between text-xs font-mono text-[color:var(--color-text-dim)]">
+          <span>remote.quentistaryo.com/remote</span>
+          <span class="flex items-center gap-1"><Icon name="lock" size={12} /> sealed</span>
+        </div>
+        <ul class="mt-5 space-y-2.5">
+          {asks.map((a) => (
+            <li class="rounded-xl border border-[color:var(--color-border-strong)] bg-[color:var(--color-bg)] p-3.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-sm">{a.who}</span>
+                <span
+                  class={`text-[11px] uppercase tracking-[0.12em] ${a.state === 'needs you' ? 'text-accent' : a.state === 'finished' ? 'text-success' : 'text-[color:var(--color-text-dim)]'}`}
+                >
+                  {a.state}
+                </span>
+              </div>
+              <div class="mt-0.5 text-[12.5px] font-mono text-[color:var(--color-text-dim)] truncate">{a.where}</div>
+              <div class="mt-1.5 text-[13.5px] text-[color:var(--color-text-muted)]">{a.what}</div>
+              {a.state === 'needs you' && (
+                <div class="mt-3 flex gap-2">
+                  <span class="flex-1 text-center rounded-lg border border-accent-line bg-accent-soft text-accent text-[13px] font-medium py-1.5 flex items-center justify-center gap-1.5">
+                    <Icon name="key" size={13} /> Allow
+                  </span>
+                  <span class="flex-1 text-center rounded-lg border border-[color:var(--color-border-strong)] text-[13px] font-medium py-1.5">
+                    Deny
+                  </span>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      </figure>
+    </div>
+  </div>
+</section>

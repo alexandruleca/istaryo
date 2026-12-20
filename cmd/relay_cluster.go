@@ -3,19 +3,20 @@ package cmd
 // Several relay instances act as one (ADR 0415). With --peers <name>, an
 // instance resolves that DNS name every 10 seconds; the instances it lists
 // and that answer on the peer port are the members. Every sync or live-link
-// room and every Public link has a home among them, picked by rendezvous
-// hashing of its name, and the home knows where each of its keys is live.
+// room, every Public link and every remote-control id has a home among
+// them, picked by rendezvous hashing of its name, and the home knows where
+// each of its keys is live.
 //
 // A client that reaches an instance is forwarded, over the peer port, to the
 // instance that holds its key: a room's client after asking the room's home
-// where it is, a link's visitor to the link's home, which forwards it on to
-// an instance where a device announced the link. A key opens at its home
+// where it is, a link's visitor or a remote controller to its home, which
+// forwards it on to an instance where a device announced the link or id. A key opens at its home
 // when it is live nowhere, and it stays where it opened while it is in use:
 // an instance that holds keys of another home registers them there, again
 // whenever the members change, so a change of members never moves them.
 //
-// The peer port carries HTTP once both sides proved they hold the peer
-// secret (relay_peer_auth.go). A request with an Imprint-Peer-Op header is a
+// The peer port carries HTTP/1.1 over mutually authenticated TLS 1.3
+// (ADR 0507). A request with an Imprint-Peer-Op header is a
 // call between instances; any other is a client's, forwarded with the
 // client's address in X-Forwarded-For and the instances it came through.
 
@@ -64,8 +65,9 @@ const (
 	// forwards waits its turn rather than being refused, which would look
 	// like the peer being down.
 	relayPeerDialsAtOnce = 2
-	// A registration lists at most every link and room one instance may
-	// hold (256 connections of 1,000 links each).
+	// A registration lists at most every link, room and remote-control id
+	// one instance may hold (256 connections of 1,000 links, or of 64 ids,
+	// each).
 	relayPeerBodyLimit   = 32 << 20
 	relayPeerAnswerLimit = 4 << 20
 	// A forwarded request passes through at most the entry and the home.
@@ -84,7 +86,8 @@ const (
 )
 
 var (
-	// relayInstance names this process in /health and to its peers.
+	// Only the random suffix is public on /health. The key binding stays
+	// inside the authenticated peer protocol.
 	relayInstance = newRelayInstance()
 	// The cluster this process belongs to, or nil when it runs alone.
 	relayClusterNow atomic.Pointer[relayCluster]
@@ -109,6 +112,8 @@ type relayLocal interface {
 	room(id string) (live, paired bool)
 	rooms() []string
 	links() []string
+	// remotes is every remote-control id a device announced here.
+	remotes() []string
 	announces(id string) bool
 	// closeUnpaired closes, with 1012, the one client of a room that waits
 	// here while the room is open elsewhere.
@@ -117,9 +122,12 @@ type relayLocal interface {
 	closeFrom(instance string)
 }
 
-// relayProcess is the relay this process runs: its global rooms and, with
-// --public-links, its share relay.
-type relayProcess struct{ share *shareRelay }
+// relayProcess is the relay this process runs: its global rooms, its share
+// relay with --public-links, and its /_remote channel unless --no-remote.
+type relayProcess struct {
+	share  *shareRelay
+	remote *remoteRelay
+}
 
 func (p relayProcess) room(id string) (live, paired bool) {
 	roomsMu.Lock()
@@ -150,6 +158,13 @@ func (p relayProcess) links() []string {
 	return p.share.announcedLinks()
 }
 
+func (p relayProcess) remotes() []string {
+	if p.remote == nil {
+		return nil
+	}
+	return p.remote.announcedIDs()
+}
+
 func (p relayProcess) announces(id string) bool  { return p.share != nil && p.share.announces(id) }
 func (p relayProcess) closeUnpaired(id string)   { relayCloseUnpaired(id) }
 func (p relayProcess) closeFrom(instance string) { relayCloseForwardedFrom(instance) }
@@ -157,14 +172,14 @@ func (p relayProcess) closeFrom(instance string) { relayCloseForwardedFrom(insta
 type relayCluster struct {
 	instance string
 	port     int // the peer port
-	secret   []byte
+	auth     *relayPeerAuth
 	local    relayLocal
 	resolve  func(context.Context) ([]string, error)
 	locals   func() []netip.Addr // this machine's addresses
 
 	resolveEvery, registerEvery time.Duration
 
-	transport *http.Transport
+	transport *relayPeerTransport
 	proxy     *httputil.ReverseProxy
 	dialing   sync.Map // peer address → chan struct{}: its handshakes running
 
@@ -177,9 +192,10 @@ type relayCluster struct {
 	unlisted  bool     // warned that the name does not list this instance
 
 	// As a home: where keys live on other instances, by what they registered.
-	roomsAt map[string]string
-	linksAt map[string]map[string]struct{}
-	held    map[string]*relayHeld // holder address → what it registered
+	roomsAt   map[string]string
+	linksAt   map[string]map[string]struct{}
+	remotesAt map[string]map[string]struct{}
+	held      map[string]*relayHeld // holder address → what it registered
 	// As a holder: the homes holding a non-empty registration from here.
 	told map[string]bool
 
@@ -197,31 +213,31 @@ type relayPeerSeen struct {
 }
 
 type relayHeld struct {
-	rooms, links []string
+	rooms, links, remotes []string
 }
 
-func newRelayCluster(name string, port int, secret []byte, local relayLocal) *relayCluster {
+func newRelayCluster(name string, port int, auth *relayPeerAuth, local relayLocal) *relayCluster {
 	c := &relayCluster{
-		instance: relayInstance, port: port, secret: secret, local: local,
+		instance: peerKeyID(auth.config.Certificates[0].Leaf) + relayInstance, port: port, auth: auth, local: local,
 		resolve: relayDNSPeers(name, port), locals: relayMachineAddresses,
 		resolveEvery: relayResolveEvery, registerEvery: relayRegisterEvery,
 		peers:   make(map[string]*relayPeerSeen),
 		roomsAt: make(map[string]string), linksAt: make(map[string]map[string]struct{}),
-		held: make(map[string]*relayHeld), told: make(map[string]bool),
+		held: make(map[string]*relayHeld), told: make(map[string]bool), remotesAt: make(map[string]map[string]struct{}),
 		dirty: make(chan struct{}, 1), poke: make(chan struct{}, 1),
 	}
 	if list := os.Getenv(relayTestPeersEnv); list != "" {
 		c.resolve = relayStaticPeers(list)
 	}
-	c.transport = &http.Transport{
-		DialContext:            c.dial,
+	c.transport = &relayPeerTransport{cluster: c, Transport: &http.Transport{
+		DialTLSContext:         c.dial,
 		MaxIdleConnsPerHost:    16,
 		IdleConnTimeout:        90 * time.Second,
 		DisableCompression:     true,
 		MaxResponseHeaderBytes: 64 << 10,
 		WriteBufferSize:        64 << 10,
 		ReadBufferSize:         64 << 10,
-	}
+	}}
 	c.proxy = &httputil.ReverseProxy{
 		Rewrite:       c.rewrite,
 		Transport:     c.transport,
@@ -311,8 +327,8 @@ func (c *relayCluster) run(stop <-chan struct{}) {
 	}
 }
 
-// refresh resolves the members and asks each listed peer, and each that
-// registered keys here, whether it is there and draining.
+// refresh publishes the discovery list before probing so that two relays
+// starting together can authenticate each other on the first round.
 func (c *relayCluster) refresh() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	listed, err := c.resolve(ctx)
@@ -336,8 +352,16 @@ func (c *relayCluster) refresh() {
 			probe[addr] = true
 		}
 	}
+	c.listed = listed
 	for addr := range c.held {
-		probe[addr] = true
+		if !probe[addr] {
+			c.purgeLocked(addr)
+		}
+	}
+	for addr := range c.told {
+		if !probe[addr] {
+			delete(c.told, addr)
+		}
 	}
 	c.mu.Unlock()
 
@@ -361,10 +385,10 @@ func (c *relayCluster) refresh() {
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.self, c.listed = self, listed
+	c.self = self
 	if self == "" && len(listed) > 0 && !c.unlisted {
 		log.Printf("relay peers: the instances listed (%s) do not include this one on port %d; "+
-			"it forwards every room and link to them", strings.Join(listed, ", "), c.port)
+			"other instances will refuse this one's calls until it is listed", strings.Join(listed, ", "), c.port)
 	}
 	c.unlisted = self == "" && len(listed) > 0
 	restarted := false
@@ -577,8 +601,32 @@ func (c *relayCluster) linkHome(id string) string {
 func (c *relayCluster) linkHolder(id string) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.holderLocked(c.linksAt[id])
+}
+
+// remoteHome is remote-control id's home, or "" when that is this instance
+// or it runs alone (ADR 0529).
+func (c *relayCluster) remoteHome(id string) string {
+	members, self := c.view()
+	if home := relayHome("remote:"+id, members); home != self {
+		return home
+	}
+	return ""
+}
+
+// remoteHolder is, at remote-control id's home, an instance where a device
+// announced it, at random, or "" when none but this one did.
+func (c *relayCluster) remoteHolder(id string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.holderLocked(c.remotesAt[id])
+}
+
+// holderLocked picks one of the instances in at that answer, other than
+// this one, at random.
+func (c *relayCluster) holderLocked(at map[string]struct{}) string {
 	var found []string
-	for addr := range c.linksAt[id] {
+	for addr := range at {
 		if addr != c.self && !c.deadLocked(addr) {
 			found = append(found, addr)
 		}
@@ -619,7 +667,7 @@ func (c *relayCluster) registerLoop(stop <-chan struct{}) {
 // holds, which opened here while the members changed, is closed here if it
 // waits for its second client: that client reconnects and finds the first.
 func (c *relayCluster) registerAll() bool {
-	rooms, links := c.local.rooms(), c.local.links()
+	rooms, links, remotes := c.local.rooms(), c.local.links(), c.local.remotes()
 	c.mu.Lock()
 	sets := make(map[string]*relayRegistration)
 	add := func(key string) *relayRegistration {
@@ -642,6 +690,11 @@ func (c *relayCluster) registerAll() bool {
 	for _, id := range links {
 		if set := add("link:" + id); set != nil {
 			set.Links = append(set.Links, id)
+		}
+	}
+	for _, id := range remotes {
+		if set := add("remote:" + id); set != nil {
+			set.Remotes = append(set.Remotes, id)
 		}
 	}
 	for home := range c.told {
@@ -671,7 +724,7 @@ func (c *relayCluster) registerAll() bool {
 				return
 			}
 			c.mu.Lock()
-			if len(set.Rooms)+len(set.Links) > 0 {
+			if len(set.Rooms)+len(set.Links)+len(set.Remotes) > 0 {
 				c.told[home] = true
 			} else {
 				delete(c.told, home)
@@ -718,7 +771,14 @@ func (c *relayCluster) register(holder string, set relayRegistration) []string {
 		c.linksAt[id][holder] = struct{}{}
 		kept.links = append(kept.links, id)
 	}
-	if len(kept.rooms)+len(kept.links) > 0 {
+	for _, id := range set.Remotes {
+		if c.remotesAt[id] == nil {
+			c.remotesAt[id] = make(map[string]struct{})
+		}
+		c.remotesAt[id][holder] = struct{}{}
+		kept.remotes = append(kept.remotes, id)
+	}
+	if len(kept.rooms)+len(kept.links)+len(kept.remotes) > 0 {
 		c.held[holder] = kept
 	}
 	if seen := c.peers[holder]; seen == nil || seen.down {
@@ -743,6 +803,14 @@ func (c *relayCluster) purgeLocked(holder string) {
 			delete(set, holder)
 			if len(set) == 0 {
 				delete(c.linksAt, id)
+			}
+		}
+	}
+	for _, id := range held.remotes {
+		if set := c.remotesAt[id]; set != nil {
+			delete(set, holder)
+			if len(set) == 0 {
+				delete(c.remotesAt, id)
 			}
 		}
 	}
@@ -798,6 +866,9 @@ type relayRegistration struct {
 	Port     int      `json:"port"`
 	Rooms    []string `json:"rooms"`
 	Links    []string `json:"links"`
+	// Remote-control ids (ADR 0529); an instance of an earlier release
+	// sends none and ignores them.
+	Remotes []string `json:"remotes,omitempty"`
 }
 
 type relayRegistered struct {
@@ -810,6 +881,39 @@ type relayDialError struct{ err error }
 
 func (e *relayDialError) Error() string { return e.err.Error() }
 func (e *relayDialError) Unwrap() error { return e.err }
+
+// Enforce discovery on each request, including pooled connections, peer
+// redirects and destinations returned by a room's home. No plaintext dial.
+type relayPeerTransport struct {
+	*http.Transport
+	cluster *relayCluster
+}
+
+func (t *relayPeerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Scheme != "https" || !t.cluster.listedPeer(req.URL.Host) {
+		return nil, &relayDialError{errors.New("relay peer requires HTTPS to a discovered address")}
+	}
+	return t.Transport.RoundTrip(req)
+}
+
+func (c *relayCluster) listedPeer(addr string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Contains(c.listed, addr)
+}
+
+// The source port on an incoming connection is ephemeral. Check the IP
+// here and the claimed listening port on every call that supplies one.
+func (c *relayCluster) listedIP(ip netip.Addr) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, addr := range c.listed {
+		if ap, err := netip.ParseAddrPort(addr); err == nil && addr != c.self && ap.Addr().Unmap() == ip {
+			return true
+		}
+	}
+	return false
+}
 
 func (c *relayCluster) dial(ctx context.Context, _, addr string) (net.Conn, error) {
 	slots, _ := c.dialing.LoadOrStore(addr, make(chan struct{}, relayPeerDialsAtOnce))
@@ -824,14 +928,13 @@ func (c *relayCluster) dial(ctx context.Context, _, addr string) (net.Conn, erro
 	if err != nil {
 		return nil, &relayDialError{err}
 	}
-	if err := relayPeerDial(conn, c.secret); err != nil {
+	secure, err := c.auth.handshake(ctx, conn, false)
+	if err != nil {
 		conn.Close()
-		if errors.Is(err, errRelayPeerRefused) {
-			relayLogRefusal("relay peers: %s did not prove it holds the peer secret; is --peer-secret the same file?", addr)
-		}
+		relayLogRefusal("relay peers: cannot authenticate %s: %v", addr, err)
 		return nil, &relayDialError{err}
 	}
-	return conn, nil
+	return secure, nil
 }
 
 func (c *relayCluster) hello(addr string) (*relayHello, error) {
@@ -841,9 +944,6 @@ func (c *relayCluster) hello(addr string) (*relayHello, error) {
 	if err := c.call(ctx, addr, "hello", relayHelloIn{Instance: c.instance, Port: c.port}, &out); err != nil {
 		return nil, err
 	}
-	if out.Instance == "" {
-		return nil, errors.New("answered without its instance")
-	}
 	return &out, nil
 }
 
@@ -852,7 +952,7 @@ func (c *relayCluster) call(ctx context.Context, addr, op string, in, out any) e
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+addr+"/", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+addr+"/", bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
@@ -867,7 +967,13 @@ func (c *relayCluster) call(ctx context.Context, addr, op string, in, out any) e
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, relayPeerAnswerLimit))
 		return fmt.Errorf("%s answered %s with %d", addr, op, resp.StatusCode)
 	}
-	return json.NewDecoder(io.LimitReader(resp.Body, relayPeerAnswerLimit)).Decode(out)
+	if err := json.NewDecoder(io.LimitReader(resp.Body, relayPeerAnswerLimit)).Decode(out); err != nil {
+		return err
+	}
+	if hello, ok := out.(*relayHello); ok && !peerOwnsInstance(resp.TLS, hello.Instance) {
+		return errors.New("peer hello does not match its certificate")
+	}
+	return nil
 }
 
 // serveCall answers another instance's call.
@@ -887,17 +993,17 @@ func (c *relayCluster) serveCall(w http.ResponseWriter, r *http.Request, op stri
 			return
 		}
 		from, ok := relayCaller(r, in.Port)
+		if !ok || !c.listedPeer(from) || !peerOwnsInstance(r.TLS, in.Instance) {
+			http.Error(w, "unverified caller", http.StatusForbidden)
+			return
+		}
 		if op == "draining" {
-			if ok {
-				c.drained(from)
-			}
+			c.drained(from)
 			c.local.closeFrom(in.Instance)
 			answer = struct{}{}
 			break
 		}
-		if ok {
-			c.heard(from, in.Instance)
-		}
+		c.heard(from, in.Instance)
 		answer = relayHello{Instance: c.instance, Draining: draining}
 	case "where":
 		if draining {
@@ -921,8 +1027,8 @@ func (c *relayCluster) serveCall(w http.ResponseWriter, r *http.Request, op stri
 			return
 		}
 		holder, ok := relayCaller(r, in.Port)
-		if !ok {
-			http.Error(w, "malformed call", http.StatusBadRequest)
+		if !ok || !c.listedPeer(holder) || !peerOwnsInstance(r.TLS, in.Instance) {
+			http.Error(w, "unverified caller", http.StatusForbidden)
 			return
 		}
 		answer = relayRegistered{Conflicts: c.register(holder, in)}
@@ -1026,17 +1132,26 @@ func (c *relayCluster) listen(addr string, relay http.Handler) (*http.Server, er
 	if c.port == 0 {
 		c.port = inner.Addr().(*net.TCPAddr).Port // tests listen on any free port
 	}
-	ln := &relayPeerListener{inner: inner, secret: c.secret, conns: make(chan net.Conn),
+	ln := &relayPeerListener{inner: inner, cluster: c, conns: make(chan net.Conn),
 		from: make(map[netip.Addr]int), done: make(chan struct{})}
 	go ln.accept()
 	server := &http.Server{
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.TLS == nil || !c.listedIP(relayAddress(r.RemoteAddr)) {
+				http.Error(w, "unlisted peer", http.StatusForbidden)
+				return
+			}
 			if op := r.Header.Get(relayOpHeader); op != "" {
 				c.serveCall(w, r, op)
 				return
 			}
 			if route := r.Header.Get(relayRouteHeader); route != relayRouteHome && route != relayRouteHolder {
 				http.Error(w, "a forwarded request names its route", http.StatusBadRequest)
+				return
+			}
+			path := relayPathOf(r)
+			if len(path) == 0 || !peerOwnsInstance(r.TLS, path[len(path)-1]) {
+				http.Error(w, "unverified forwarding peer", http.StatusForbidden)
 				return
 			}
 			relay.ServeHTTP(w, r)
@@ -1055,9 +1170,9 @@ func (c *relayCluster) listen(addr string, relay http.Handler) (*http.Server, er
 // relayPeerListener hands the HTTP server only connections that proved
 // themselves.
 type relayPeerListener struct {
-	inner  net.Listener
-	secret []byte
-	conns  chan net.Conn
+	inner   net.Listener
+	cluster *relayCluster
+	conns   chan net.Conn
 
 	mu      sync.Mutex
 	proving int                // handshakes running
@@ -1118,18 +1233,20 @@ func (l *relayPeerListener) accept() {
 		}
 		go func() {
 			defer l.give(addr)
-			if err := relayPeerAccept(conn, l.secret); err != nil {
+			if !l.cluster.listedIP(addr) {
 				conn.Close()
-				if errors.Is(err, errRelayPeerRefused) {
-					relayLogRefusal("relay peers: refused a connection from %s on the peer port: "+
-						"it did not prove it holds the peer secret", conn.RemoteAddr())
-				}
+				return
+			}
+			secure, err := l.cluster.auth.handshake(context.Background(), conn, true)
+			if err != nil {
+				conn.Close()
+				relayLogRefusal("relay peers: refused %s on the peer port: %v", conn.RemoteAddr(), err)
 				return
 			}
 			select {
-			case l.conns <- conn:
+			case l.conns <- secure:
 			case <-l.done:
-				conn.Close()
+				secure.Close()
 			}
 		}()
 	}
@@ -1187,7 +1304,7 @@ func (c *relayCluster) forward(w http.ResponseWriter, r *http.Request, to *relay
 
 func (c *relayCluster) rewrite(pr *httputil.ProxyRequest) {
 	to := pr.In.Context().Value(relayForwardingKey{}).(*relayForwarding)
-	pr.Out.URL.Scheme, pr.Out.URL.Host = "http", to.addr
+	pr.Out.URL.Scheme, pr.Out.URL.Host = "https", to.addr
 	pr.Out.Host = pr.In.Host
 	for name := range pr.Out.Header {
 		if strings.HasPrefix(name, "Imprint-Relay-") || strings.HasPrefix(name, "Imprint-Peer-") {

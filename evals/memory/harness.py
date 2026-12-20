@@ -69,7 +69,9 @@ class Tokens:
         import glob
         import llama_cpp
         from imprint import config
-        path = sorted(glob.glob(str(config.get_data_dir() / 'models' / 'embeddings' / '*' / config.MODEL_FILE)))
+        # MLX has no model file: '*/' would match a downloaded GGUF's folder.
+        path = sorted(glob.glob(str(config.get_data_dir() / 'models' / 'embeddings' / '*' / config.MODEL_FILE))
+                      ) if config.MODEL_FILE else []
         self.model = llama_cpp.Llama(path[0], vocab_only=True, verbose=False) if path else None
 
     def __call__(self, text: str) -> int:

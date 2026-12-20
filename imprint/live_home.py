@@ -1,0 +1,346 @@
+"""Work a linked device does for a satellite (ADR 0512).
+
+Only the serving device imports the stores and the model. A request always
+arrives here with a workspace chosen through the live pair.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import contextlib
+import hashlib
+import json
+import mimetypes
+import re
+import secrets
+import threading
+import time
+from typing import Callable, Iterator
+
+from .live_link import LinkError
+from .redaction import redact
+
+_recording = threading.Lock()
+
+
+def record(op: str, workspace: str, remote_device: str) -> None:
+    """Keep the same attribution as an agent action, without the person's text."""
+    from . import config
+    if workspace not in config.get_known_workspaces():
+        raise LinkError('That workspace no longer exists')
+    path = config.get_data_dir() / 'live-requests.jsonl'
+    entry = {'at': time.time(), 'op': op, 'workspace': workspace, 'remote_device': remote_device}
+    with _recording:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open('a', encoding='utf-8') as log:
+            log.write(json.dumps(entry) + '\n')
+
+
+def _text(body: dict, key: str, limit: int | None = None) -> str:
+    value = body.get(key)
+    if not isinstance(value, str) or not value.strip() or (limit is not None and len(value) > limit):
+        raise LinkError(f'Invalid {key}')
+    return value
+
+
+def search(body: dict) -> str:
+    from . import read_api
+    # Keep search_response's internal reader and session hooks off the wire.
+    options = {key: body[key] for key in ('workspace', 'project', 'type', 'lang', 'layer', 'kind', 'domain',
+                                          'limit', 'offset', 'mode', 'source', 'detail', 'max_chars') if key in body}
+    return redact(read_api.search(_text(body, 'query', 4000), **options))
+
+
+def recall(body: dict) -> str:
+    from .recall import run
+    budget = body.get('max_chars', 4000)
+    if type(budget) is not int or not 1200 <= budget <= 12000:
+        raise LinkError('Invalid max_chars')
+    return redact(run(_text(body, 'question', 4000), body.get('plan'), budget, body.get('condense', True),
+                      body['workspace'], linked=True))
+
+
+def notes_assist(body: dict) -> dict:
+    from . import person_notes as notes
+    action = body.get('action')
+    note = body.get('note')
+    text = _text(note, 'body') if isinstance(note, dict) else _text(body, 'note')
+    suggest = {'title': notes.suggest_title, 'summarize': notes.suggest_summary, 'tidy': notes.suggest_tidy}
+    if not isinstance(action, str) or action not in suggest:
+        raise LinkError('Unknown Note action')
+    try:
+        return {'suggestion': suggest[action](text)}
+    except notes.NoteError as error:
+        raise LinkError(str(error)) from error
+
+
+def _file(file: dict) -> tuple[str, str]:
+    """Extract bytes supplied by the satellite. A name is never a local path."""
+    from . import extractors, source_state
+    name = _text(file, 'name', 255)
+    if any(c in name for c in '/\\:') or not name.isprintable() or source_state.secret_name(name):
+        raise LinkError('Invalid shared file name')
+    try:
+        data = base64.b64decode(_text(file, 'base64'), validate=True)
+        mime = _text(file, 'mime', 255).partition(';')[0].strip().lower() if file.get('mime') else ''
+        if not mime or mime == 'application/octet-stream':
+            mime = mimetypes.guess_type(name)[0] or 'text/plain'
+        if mime in ('text/plain', 'text/markdown', 'application/json') or mime.startswith('text/x-'):
+            text = data.decode('utf-8-sig')
+        else:
+            text = '\n\n'.join(doc.text for doc in extractors.dispatch_by_mime(mime, data))
+    except (ValueError, extractors.ExtractionError, extractors.ExtractorUnavailable) as error:
+        raise LinkError('Cannot read this shared file') from error
+    return redact(name), text
+
+
+def ingest(body: dict, check: Callable[[], None]) -> dict:
+    from . import ingest_core, vectorstore
+    check()
+    workspace = body['workspace']
+    if sum(key in body for key in ('url', 'text', 'file')) != 1:
+        raise LinkError('Send one URL, text or file')
+    project = redact(_text(body, 'project', 128)) if 'project' in body else ('urls' if 'url' in body else 'ingested')
+    if 'url' in body:
+        from .browser_capture import capture_url
+        from .cli_ingest_url import ingest_one
+        from .extractors import url as url_ext
+        try:
+            source = capture_url(body['url'])
+        except ValueError as error:
+            raise LinkError('Share an HTTP(S) URL without embedded credentials') from error
+        if redact(source) != source:
+            raise LinkError('Remove credentials from the URL before sharing it')
+        with url_ext.public_only():  # the phone must not reach this device's networks
+            count, status = ingest_one(source, project, vectorstore.get_url_sources(workspace=workspace),
+                                       workspace=workspace, before_store=check)
+    else:
+        if 'file' in body:
+            if not isinstance(body['file'], dict):
+                raise LinkError('Invalid shared file')
+            name, text = _file(body['file'])
+        else:
+            text = _text(body, 'text')
+            name = (redact(_text(body, 'name', 255)) if 'name' in body
+                    else hashlib.sha256(redact(text).encode('utf-8')).hexdigest())
+        source = 'capture/' + name
+        count, status = ingest_core.store_inline_content(text, source, project, workspace=workspace, before_store=check)
+    if status not in ('stored', 'skipped-unchanged'):
+        raise LinkError('Nothing stored: ' + redact(status)[:180])
+    return {'status': status, 'chunks': count, 'source': source, 'project': project, 'workspace': workspace}
+
+
+HISTORY = 200  # earlier messages a phone may send with one turn
+CHATS = 100  # sessions listed to the phone
+CHAT_ID = re.compile(r'[0-9a-f]{1,64}')
+OPEN_CHAT = 3 << 20  # newest messages in one chat_open; a frame carries at most 4 MiB
+STOPPING = 5.0  # seconds a turn waits for the reply its chat is still ending
+
+
+def _chat_id(value, empty: bool = False) -> str:
+    """A session id the store issues, or ``''`` to start one."""
+    if empty and value == '':
+        return ''
+    if not isinstance(value, str) or not CHAT_ID.fullmatch(value):
+        raise LinkError('Invalid chat')
+    return value
+
+
+def chats(body: dict) -> dict:
+    """The shared workspace's Chat sessions that hold messages, newest first (ADR 0541)."""
+    from . import chat_store
+    listed = []
+    for session in chat_store.list_sessions(body['workspace'], limit=CHATS):
+        if not session.get('message_count'):
+            continue
+        listed.append({'id': session['id'], 'title': redact(session['title']),
+                       'updated_at': session['updated_at'], 'kind': session['kind']})
+    return {'chats': listed}
+
+
+def chat_open(body: dict) -> dict:
+    """One session's words. Tool calls stay here: their results quote memory."""
+    from . import chat_store
+    sid = _chat_id(body.get('chat'))
+    session = chat_store.get_session(sid, body['workspace'])
+    if not session:
+        raise LinkError('That chat is not on this device')
+    messages = []
+    for message in chat_store.get_messages(sid, body['workspace']):
+        if message['role'] not in ('user', 'assistant') or not str(message.get('content') or '').strip():
+            continue
+        row = {'role': message['role'], 'content': redact(message['content'])}
+        if message.get('note'):
+            row['note'] = redact(message['note'])
+        messages.append(row)
+    # The newest messages that fit one frame; `earlier` counts the older ones left out.
+    kept, size = [], 0
+    for message in reversed(messages):
+        size += len(json.dumps(message)) + 1
+        if size > OPEN_CHAT:
+            break
+        kept.append(message)
+    kept.reverse()
+    return {'id': session['id'], 'title': redact(session['title']), 'updated_at': session['updated_at'],
+            'kind': session['kind'], 'messages': kept, 'earlier': len(messages) - len(kept)}
+
+
+def _history(body: dict) -> list[dict]:
+    """The phone keeps the conversation and sends its earlier turns.
+    Tool results are left out: they would come from the phone, not memory."""
+    history = body.get('history', [])
+    if not isinstance(history, list) or len(history) > HISTORY:
+        raise LinkError('Invalid history')
+    messages = []
+    for message in history:
+        if not isinstance(message, dict) or message.get('role') not in ('user', 'assistant') \
+                or not isinstance(message.get('content'), str):
+            raise LinkError('Invalid history')
+        messages.append({'role': message['role'], 'content': redact(message['content'])})
+    return messages
+
+
+def _wire(event: dict) -> dict | None:
+    """One reply event as the phone reads it, or None to keep it on the laptop."""
+    kind = event.get('type')
+    if kind in ('token', 'notice', 'analysis', 'fallback'):
+        return {'type': kind, 'text': event['text']}
+    if kind == 'tool_call':
+        # Progress only: its arguments may quote memory.
+        return {'type': kind, 'name': event['name']}
+    if kind in ('download_start', 'download_progress', 'load_start'):
+        return {'type': kind}
+    if kind == 'error':
+        return {'error': redact(str(event.get('error') or ''))[:200]}
+    return None
+
+
+def _frame(event: dict) -> str:
+    """A reply event as desktop Chat writes it (``api._chat_events``): the
+    laptop's Chat page follows a reply the phone started like its own (ADR 0145)."""
+    return f'data: {json.dumps(event)}\n\n'
+
+
+def _phone(raw: str) -> dict | None:
+    """A written reply event as the phone reads it, or None to keep it on the laptop."""
+    return _wire(json.loads(raw[len('data: '):])) if raw.startswith('data: ') else None
+
+
+def _producer(reply: Callable[[threading.Event], Iterator[dict]]):
+    """Chat's ``produce`` for one turn: every event as desktop Chat writes it,
+    which ``_watch`` narrows to what the phone may read."""
+    def produce(cancel):
+        try:
+            with contextlib.closing(reply(cancel)) as events:
+                for event in events:
+                    if cancel.is_set():
+                        return
+                    yield _frame(event)
+                    if event['type'] == 'error':
+                        return
+        except Exception:
+            # A provider exception may contain a request, a key or a local path.
+            yield _frame({'type': 'error', 'error': 'Chat could not finish this reply'})
+    return produce
+
+
+def _stream(prior: list[dict], message: str, workspace: str, cancel: threading.Event, summary: dict | None = None):
+    """Chat's reply with only the read tools, for the satellite's turn."""
+    from . import chat as model
+    yield from model.stream_reply(prior, redact(message), workspace=workspace, linked=True, read_only=True, spoken=False,
+                                  summary=summary, cancel_event=cancel)
+
+
+async def _watch(reply):
+    seen = 0
+    try:
+        while True:
+            batch, finished = await asyncio.to_thread(reply.wait, seen, 1.0)
+            for raw in batch:
+                seen += 1
+                event = _phone(raw)
+                if event is None:
+                    continue
+                if 'error' in event:
+                    raise LinkError(event['error'])
+                yield event
+            if finished:
+                return
+    finally:
+        if not reply.finished:
+            reply.stop()
+
+
+_WAITING = _frame({'type': 'analysis', 'text': 'Waiting for another reply to finish…'})
+
+
+def _free(sid: str) -> bool:
+    """Whether the chat has no reply being written, waiting up to STOPPING
+    for one to end: the phone's Stop reaches here as its stream closes,
+    which can come just after the next turn, and a stopped reply still
+    records what it wrote."""
+    from . import chat_replies
+    deadline = time.monotonic() + STOPPING
+    while (reply := chat_replies.current(sid)) is not None:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return False
+        reply.wait(len(reply.events), min(left, .25))
+    return True
+
+
+def _busy(sid: str) -> LinkError:
+    from . import chat_replies
+    reply = chat_replies.current(sid)
+    if reply is not None and reply.cancel.is_set():
+        return LinkError('The reply you stopped is still finishing. Send it again in a moment.')
+    return LinkError('A reply is still being written in this chat. Wait for it or stop it on the laptop.')
+
+
+def _begin(body: dict, message: str):
+    """Start a turn in one of this device's Chat sessions (ADR 0541): the
+    session keeps the history, the person's message and the reply, and its
+    id names the reply, so the desktop sees it and a chat is never written
+    from two places at once."""
+    from . import chat_replies, chat_store
+    workspace, asked = body['workspace'], _chat_id(body.get('chat'), empty=True)
+    if asked and not chat_store.get_session(asked, workspace):
+        raise LinkError('That chat is not on this device')
+    if asked and not _free(asked):
+        raise _busy(asked)
+    sid = asked or chat_store.create_session(workspace)
+    prior, summary = chat_store.get_messages(sid, workspace), chat_store.get_summary(sid, workspace)
+    question = redact(message)
+    # Retry asks again a question whose reply failed: it stays recorded once, and the model hears it once.
+    again = body.get('retry') is True and bool(prior) and prior[-1]['role'] == 'user' and prior[-1]['content'] == question
+    if again:
+        prior = prior[:-1]
+    try:
+        reply = chat_replies.start(
+            sid, _producer(lambda cancel: chat_store.recorded(sid, _stream(prior, message, workspace, cancel, summary),
+                                                              workspace)),
+            prepare=None if again else lambda: chat_store.append_message(sid, role='user', content=question,
+                                                                         workspace=workspace),
+            waiting=_WAITING)
+    except chat_replies.Busy:
+        raise _busy(sid) from None
+    return sid, reply
+
+
+async def chat(body: dict):
+    """Use Chat's writing slot and stop event. Without ``chat`` the phone owns
+    the history; with it, one of this device's sessions does."""
+    from . import chat_replies
+    message = _text(body, 'message')
+    if 'chat' in body:
+        if 'history' in body:
+            raise LinkError('Send a chat or a history, not both')
+        sid, reply = await asyncio.to_thread(_begin, body, message)
+        yield {'type': 'chat', 'id': sid}
+    else:
+        history = _history(body)
+        reply = chat_replies.start('live-' + secrets.token_hex(16),
+                                   _producer(lambda cancel: _stream(history, message, body['workspace'], cancel)),
+                                   waiting=_WAITING)
+    async for event in _watch(reply):
+        yield event

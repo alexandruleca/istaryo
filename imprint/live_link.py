@@ -4,9 +4,14 @@ The dashboard server keeps one encrypted relay room open with each paired
 device it both sends to and receives from. Over it a device pushes its Live
 report every 3 seconds while the other one watches, and answers requests
 (``live``, ``watch``, ``trail`` for an agent's conversation, ``claim`` for a
-Dispatched session's claim). Nothing of a report is stored: links, reports
-and their state live in this process. Only ``claim`` stores anything: one
-Task's records, on the Board.
+Dispatched session's claim, and the work of a satellite in ADR 0512).
+Nothing of a report is stored: links, reports and their state live in this process.
+
+Under the person's grant (ADR 0252) a device also answers ``answer``,
+``message`` and ``stop`` for its agents, and ``prompt`` and ``cancel`` for
+its hosted sessions (ADR 0530). Under its grant "Let <device> start sessions
+here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542). It
+refuses an op it does not know, and the link stays.
 
 The room and the key come from the pair: the room id is an HMAC of the
 pair's room keyed by its secret, and the sync handshake (``sync_ws._accept``
@@ -18,12 +23,15 @@ providing. After it, sealed JSON frames::
                or  {"refused": "version", "live": V, "min": M}
     either   → {"id": …, "op": …, "body": {…}}                  a request
              → {"id": …, "ok": true, "body": …}                 its answer
+             → {"id": …, "ok": true, "more": true, "body": …}   one part of a Chat reply
+             → {"cancel": …}                                    stop writing that reply
              → {"id": …, "ok": false, "error": "…"}             its refusal
              → {"push": "live", "body": report, "at": t}        while watched
              → {"pairs": P}                                     its pairs changed
              → {"refused": "…"}                                 a frame it would not read
 
 ``claims`` says the device answers ``claim``; an older release leaves it out.
+A satellite adds ``satellite: true``; a home device names its ops in ``serves``.
 
 ``P`` is ``{"sends": [pair id, …], "receives": [pair id, …]}``: the active,
 enabled pairs with the other device that send from this one and that bring
@@ -49,16 +57,17 @@ import hmac
 import json
 import random
 import secrets
-import socket
 import sqlite3
+import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Awaitable, Callable
 
 import websockets
 from websockets.asyncio.client import connect as ws_connect
 
-from . import sync_ws
+from . import chat_replies, satellite, sync_ws
+from .device import device_name
 from .sync_crypto import FrameError
 
 VERSION = 1              # the live protocol this release speaks
@@ -69,6 +78,8 @@ SOCKET_LIMIT = 2 * FRAME_LIMIT + 4096  # past this the WebSocket closes the link
 REQUEST_TIMEOUT = 10.0
 HELLO_WAIT = 30.0        # for the other device's live hello, once the key exchange is done
 AT_ONCE = 8              # requests from one device handled at the same time
+STREAMS = 2              # Chat replies have their own slots
+HOME_OPS = ('search', 'recall', 'chat', 'ingest', 'notes_assist', 'chats', 'chat_open')
 BACKOFF = (1, 2, 5, 10, 30, 60)
 OUTDATED_WAIT = 600.0    # before trying a device that speaks no common version again
 TICK = 2.0               # how often the pairs are read again
@@ -117,11 +128,13 @@ class Scope:
     sends: tuple[tuple[str, str], ...] = ()     # (pair id, this device's workspace)
     receives: tuple[tuple[str, str], ...] = ()  # (pair id, the other device's workspace)
     answers: frozenset[str] = frozenset()      # local grants on sending pairs
+    receive_only: tuple[tuple[str, str], ...] = ()  # local names absent from sends, never advertised
+    starts: frozenset[str] = frozenset()       # "Let <device> start sessions here" on sending pairs (ADR 0531)
 
     def told(self) -> dict:
         """What the other device hears of it: the ids only."""
         return {'sends': sorted(pair for pair, _ in self.sends), 'receives': sorted(pair for pair, _ in self.receives),
-                'answers': sorted(self.answers)}
+                'answers': sorted(self.answers), 'starts': sorted(self.starts)}
 
 
 def _their_pairs(value) -> dict | None:
@@ -129,8 +142,8 @@ def _their_pairs(value) -> dict | None:
     if not isinstance(value, dict):
         return None
     out = {}
-    for key in ('sends', 'receives', 'answers'):
-        ids = value.get(key, [] if key == 'answers' else None)
+    for key in ('sends', 'receives', 'answers', 'starts'):
+        ids = value.get(key, [] if key in ('answers', 'starts') else None)
         if (not isinstance(ids, list) or len(ids) > PAIRS_LIMIT
                 or not all(isinstance(pair, str) and 0 < len(pair) <= 64 for pair in ids)):
             return None
@@ -166,7 +179,11 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
         enabled = [(r, sync_ws.SyncPolicy.parse(r['direction'])) for r in active if r.get('enabled') is True]
         scope = Scope(tuple((r['id'], r['workspace']) for r, policy in enabled if policy.send),
                       tuple((r['id'], r['remote_workspace']) for r, policy in enabled if policy.receive),
-                      frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_answer') is True))
+                      frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_answer') is True),
+                      starts=frozenset(r['id'] for r, policy in enabled
+                                       if policy.send and r.get('lets_peer_start') is True),
+                      receive_only=tuple((r['id'], r['workspace']) for r, policy in enabled
+                                         if policy.receive and not policy.send))
         if not scope.sends or not scope.receives:
             continue
         first = active[0]
@@ -180,7 +197,10 @@ def shared(report: dict, workspaces: frozenset) -> dict:
     the workspaces it shares with it, counted again. Never the Board holders
     of other devices, prompts of sessions Live does not show, or today's
     totals, which count every workspace."""
-    agents = _within(report.get('agents'), workspaces)
+    # The switch belongs only to the host. Pairing shares the same agents
+    # and actions regardless of their switch (ADR 0527).
+    agents = [{key: value for key, value in agent.items() if key != 'remote_control'}
+              for agent in _within(report.get('agents'), workspaces)]
     out = {'now': report.get('now'), 'device': report.get('device'), 'agents': agents, 'counts': _counts(agents)}
     # Hundreds of agents may outgrow a frame: show the first ones and say how many more.
     if len(_compact(out)) > FRAME_LIMIT - 1024:
@@ -254,9 +274,36 @@ async def _claim(link: 'Link', body: dict):
     return await asyncio.to_thread(_take_claim, link, body)
 
 
+def _remember_satellite(fingerprint: str, is_satellite: bool, hostname: str = '') -> bool:
+    """Write what a live hello said, satellite or not, into this device's
+    records of every pair with that device, as a paired handshake would, so
+    the Dispatcher in any process leaves a satellite out before its first
+    sync completes (ADR 0511). Return whether the authenticated greeting
+    supplied a name for an Android pairing saved as localhost."""
+    from . import sync_pairs
+    renamed = False
+    try:
+        for record in sync_pairs.pairs():
+            peer = record['peer']
+            if peer['fingerprint'] != fingerprint:
+                continue
+            if (is_satellite and peer.get('os') == 'android' and peer.get('hostname') == 'localhost'
+                    and hostname.strip() and hostname != 'localhost'):
+                sync_pairs.update(record['id'], peer_satellite=True, peer={**peer, 'hostname': hostname})
+                renamed = True
+            elif record.get('peer_satellite', False) is not is_satellite:
+                sync_pairs.update(record['id'], peer_satellite=is_satellite)
+    except (sqlite3.Error, OSError, ValueError) as error:  # the link still knows; the next hello or sync writes it
+        print(f'[imprint] live link could not update satellite details for {fingerprint[:8]}: {error}',
+              file=sys.stderr, flush=True)
+    return renamed
+
+
 def _take_claim(link: 'Link', body: dict) -> dict:
     from . import config
     from .tasks import travel
+    if satellite.enabled():  # it runs no agents, so it holds no claim to weigh (ADR 0511)
+        raise LinkError('A satellite takes no claims')
     record = _claim_pair(link, body.get('pair'))
     if record is None:
         raise LinkError('That pairing is no longer active')
@@ -301,7 +348,7 @@ def _trail_page(value) -> int | None:
     return value
 
 
-# Carried on a trail answer until ``_send_trail`` checks it under the send lock,
+# Carried on a trail answer until ``_send_scoped`` checks it under the send lock,
 # then stripped before the frame is written (never on the wire).
 _TRAIL_WORKSPACE = '_workspace'
 
@@ -312,7 +359,6 @@ async def _trail(link: 'Link', body: dict):
     device, as its own panel reads it (ADR 0244), only when the agent is shared
     with the other device (ADR 0251). A hosted session uses this device's
     hosted record reader (ADR 0278), not a terminal transcript."""
-    from . import agent_activity, agents_live
     agent_id = body.get('agent')
     if not isinstance(agent_id, str) or not agent_id or len(agent_id) > 200:
         raise LinkError('malformed trail request')
@@ -322,21 +368,94 @@ async def _trail(link: 'Link', body: dict):
     agent = next((a for a in agents or [] if isinstance(a, dict) and a.get('id') == agent_id), None)
     if agent is None or not link.shares(agent):
         raise LinkError('That agent is not shared with this device')
+    return {_TRAIL_WORKSPACE: agent.get('workspace'), **await read_trail(agent, after, before)}
+
+
+async def read_trail(agent: dict, after: int | None, before: int | None, *, room: int | None = None) -> dict:
+    """One page of a shared agent's conversation, fitted to ``room`` of a
+    frame: what a paired device's ``trail`` and a controller's read (ADR 0528)."""
+    from . import agent_activity, agents_live
+    agent_id = agent['id']
     try:
         if agent_activity.is_hosted(agent):
-            page = await asyncio.to_thread(_hosted_trail, agent_id, after, before)
-        else:
-            page = await asyncio.to_thread(agents_live.conversation, agent_id, after=after, before=before)
-            page = _fitted(page, polling=after is not None)
+            return await asyncio.to_thread(_hosted_trail, agent_id, after, before, room)
+        page = await asyncio.to_thread(agents_live.conversation, agent_id, after=after, before=before)
+        return _fitted(page, polling=after is not None, room=room)
     except OSError as error:
         raise LinkError(f'Its transcript could not be read: {error}') from error
     except LookupError as error:
         raise LinkError('That agent is not shared with this device') from error
-    return {_TRAIL_WORKSPACE: agent.get('workspace'), **page}
+
+
+@handler('search')
+async def _search(link: 'Link', body: dict):
+    from . import live_home
+    return await asyncio.to_thread(live_home.search, body)
+
+
+@handler('recall')
+async def _recall(link: 'Link', body: dict):
+    from . import live_home
+    return await asyncio.to_thread(live_home.recall, body)
+
+
+@handler('notes_assist')
+async def _notes_assist(link: 'Link', body: dict):
+    from . import live_home
+    return await asyncio.to_thread(live_home.notes_assist, body)
+
+
+@handler('chats')
+async def _chats(link: 'Link', body: dict):
+    from . import live_home
+    return await asyncio.to_thread(live_home.chats, body)
+
+
+@handler('chat_open')
+async def _chat_open(link: 'Link', body: dict):
+    from . import live_home
+    return await asyncio.to_thread(live_home.chat_open, body)
+
+
+@handler('ingest')
+async def _ingest(link: 'Link', body: dict):
+    from . import live_home
+    channel, workspace = link._channel, body['workspace']
+
+    def check():
+        # A link can send and receive through two different one-way pairs.
+        # A write needs one pair still active both ways, as a claim does.
+        for pair, here in link.scope.sends:
+            if here == workspace and any(p == pair for p, _ in link.scope.receives):
+                record = _claim_pair(link, pair)
+                if record and record['workspace'] == workspace and link.online and link._channel is channel:
+                    return
+        raise LinkError('Ingest needs an active two-way pair for this workspace')
+
+    return await asyncio.to_thread(live_home.ingest, body, check)
+
+
+@handler('chat')
+async def _chat(link: 'Link', body: dict):
+    from . import live_home
+    return live_home.chat(body)
+
+
+def _chat_parts(part: dict):
+    """Bound even a single large model delta after JSON escapes non-ASCII text."""
+    text = part.get('text')
+    # One Unicode character can take two six-byte escapes. Leave room for
+    # the envelope and keep long writes short enough for interleaved Live.
+    size = min(65536, max(1, (FRAME_LIMIT - 1024) // 12))
+    if not text or len(text) <= size:
+        yield part
+    else:
+        for start in range(0, len(text), size):
+            yield {**part, 'text': text[start:start + size]}
 
 
 def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
-    from . import agent_messages, config, permission_prompts, sync_pairs
+    from . import sync_pairs
 
     # Scope is advertised asynchronously. Re-read the local records at the
     # point of use so an in-flight request cannot rely on stale local consent.
@@ -347,9 +466,36 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
     scope = current[1]
     workspace = agent['workspace']
     if not any(pair in theirs['receives'] and pair in scope.answers and here == workspace for pair, here in scope.sends):
-        raise LinkError(f"{socket.gethostname()} doesn't let {link.plan.hostname} answer its agents in this workspace")
+        raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} answer its agents in this workspace")
+    return act(agent, op, body, link.plan.hostname)
 
-    source = link.plan.hostname
+
+# Why an attached session (started in a terminal) takes neither, and what to do instead (ADR 0530).
+_ATTACHED = {
+    'prompt': 'That session was started in a terminal, so it takes no prompt from elsewhere: send it a message',
+    'cancel': "That session was started in a terminal, and Istaryo cannot stop its turn from elsewhere: stop it there",
+}
+
+
+def _hosted_session(agent: dict, op: str):
+    """The hosted session behind a shared agent's card, for ``op``."""
+    if not agent.get('hosted'):
+        raise LinkError(_ATTACHED.get(op, 'That session was started in a terminal'))
+    from . import hosted
+    session = hosted.get(agent['id'])
+    if session.workspace != agent['workspace']:
+        raise LinkError('That agent is not shared with this device')
+    return session
+
+
+def act(agent: dict, op: str, body: dict, source: str) -> dict:
+    """Answer a prompt of, write to, or stop an agent of this device for
+    ``source``, which the conversation, the Task copy and the prompt's
+    record name: a paired device once its grant was checked (ADR 0252), or a
+    controller once the remote host checked it (ADR 0528).
+    ``prompt`` and ``cancel`` reach only a hosted session (ADR 0530)."""
+    from . import agent_messages, config, permission_prompts
+    workspace = agent['workspace']
     agent_id = agent['id']
     if op == 'answer':
         prompt = body.get('prompt')
@@ -357,6 +503,15 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
             raise LinkError('That prompt is no longer pending for this shared agent')
         return permission_prompts.answer(config.get_data_dir(), prompt, body.get('answer'),
                                          remote_device=source, remote_agent=agent_id)
+    if op == 'prompt':
+        # The person's next turn: it starts one when none runs, and waits for the one that does (ADR 0278).
+        text = body.get('text')
+        if not isinstance(text, str):
+            raise LinkError('Write a prompt first')
+        return {'prompt': _hosted_session(agent, op).send(text, remote_device=source)}
+    if op == 'cancel':
+        # As Stop and send now cancels: the requests it waits on are answered cancelled.
+        return {'cancelled': _hosted_session(agent, op).cancel(remote_device=source)}
     if op == 'message':
         text = body.get('text')
         if not isinstance(text, str):
@@ -374,6 +529,8 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
         if board_session is None:
             raise LinkError("That agent's session has ended on this device")
         return {'message': agent_messages.send(board_session, text, remote_device=source, expected_workspace=workspace)}
+    if op != 'stop':
+        raise LinkError(f'This device does not do {sync_ws._printable(op, 40)!r} for an agent')
 
     from .dispatch import dispatched, store
     run_id = (agent.get('dispatched') or {}).get('run')
@@ -401,6 +558,16 @@ async def _stop(link: 'Link', body: dict):
     return await _remote_action(link, 'stop', body)
 
 
+@handler('prompt')
+async def _prompt(link: 'Link', body: dict):
+    return await _remote_action(link, 'prompt', body)
+
+
+@handler('cancel')
+async def _cancel(link: 'Link', body: dict):
+    return await _remote_action(link, 'cancel', body)
+
+
 async def _remote_action(link: 'Link', op: str, body: dict):
     channel = link._channel
     agent_id = body.get('agent')
@@ -416,7 +583,7 @@ async def _remote_action(link: 'Link', op: str, body: dict):
         raise LinkError(str(error)) from error
 
 
-def _hosted_trail(agent_id: str, after: int | None, before: int | None) -> dict:
+def _hosted_trail(agent_id: str, after: int | None, before: int | None, room: int | None = None) -> dict:
     """One page of a hosted session's record in the trail panel's shape."""
     from . import hosted
     if before is not None:
@@ -428,7 +595,36 @@ def _hosted_trail(agent_id: str, after: int | None, before: int | None) -> dict:
     page = {'client': 'cursor', 'entries': list(part.get('entries') or []),
             'start': after or 0, 'next': version, 'size': version, 'more_before': False,
             'messages': [], 'transcript': True}
-    return _fitted(page, polling=True, versions=True)
+    return _fitted(page, polling=True, versions=True, room=room)
+
+
+@handler('start_options')
+async def _start_options(link: 'Link', body: dict):
+    """What the other device may start here (ADR 0542): the workspaces this
+    device lets it start sessions in, their projects, the clients, the modes
+    and the cap, as a controller's ``start_options`` gives them."""
+    from . import remote_forward
+    return await remote_forward.own_start(link, 'start_options', body)
+
+
+@handler('start')
+async def _start_session(link: 'Link', body: dict):
+    """``{request}``: start a hosted session here for the other device,
+    which this device lets start sessions in the request's workspace,
+    checked now and again right before it starts (ADRs 0531, 0542)."""
+    from . import remote_forward
+    return await remote_forward.own_start(link, 'start', body)
+
+
+@handler('forward')
+async def _forward(link: 'Link', body: dict):
+    """``{controller, workspaces, op, body}``: a request of a browser
+    controller paired with the other device, which that device checked and
+    forwards (ADR 0535). This device checks it as the other device's own
+    request, for sessions whose remote-control switch is on, and acts in the
+    controller's name via that device."""
+    from . import remote_forward
+    return await remote_forward.serve(link, body)
 
 
 TRAIL_ROOM = FRAME_LIMIT - 64 * 1024  # what one trail page may take of its answer's frame
@@ -571,6 +767,9 @@ class Link:
         self.report: dict | None = None
         self.version: int | None = None
         self.claims = False      # the other device answers ``claim``
+        self.peer_satellite = False
+        self.serves: frozenset[str] = frozenset()  # ops the other device offers
+        self._offered: tuple[str, ...] = ()
         self.error = ''
         self.refusals = 0        # frames the other device would not read
         self.watched = False     # the other device watches this one
@@ -581,6 +780,8 @@ class Link:
         self._pending: dict[str, asyncio.Future] = {}
         self._tasks: set[asyncio.Task] = set()
         self._handlers: set[asyncio.Task] = set()
+        self._streams: dict[str, asyncio.Task] = {}  # replies we are writing
+        self._listening: dict[str, asyncio.Queue] = {}  # replies we asked for
         self._pusher: asyncio.Task | None = None
         self._watch_change: asyncio.Task | None = None
         self._told: dict | None = None   # the pairs the other device last heard of
@@ -591,14 +792,24 @@ class Link:
         return {'fingerprint': self.plan.fingerprint, 'name': self.name, 'online': self.online,
                 'since': self.since, 'seen_at': self.seen_at, 'report': self.report, 'report_at': self.report_at,
                 'watched': self.watched, 'version': self.version, 'error': self.error,
-                'answer_workspaces': sorted(self.answer_workspaces)}
+                'answer_workspaces': sorted(self.answer_workspaces),
+                'start_workspaces': sorted(self.start_workspaces)}
 
     @property
     def answer_workspaces(self) -> frozenset:
+        return self._granted('answers')
+
+    @property
+    def start_workspaces(self) -> frozenset:
+        """The other device's workspaces where it lets this one start sessions
+        (ADR 0531), named as this device receives them; none while down."""
+        return self._granted('starts')
+
+    def _granted(self, grant: str) -> frozenset:
         theirs = self.theirs
         if not self.online or not theirs:
             return frozenset()
-        allowed = theirs['answers'] & theirs['sends']
+        allowed = theirs.get(grant, frozenset()) & theirs['sends']
         return frozenset(workspace for pair, workspace in self.scope.receives if pair in allowed)
 
     @property
@@ -672,6 +883,11 @@ class Link:
                 delay = wait or BACKOFF[min(failures, len(BACKOFF) - 1)] * random.uniform(0.8, 1.2)
             await asyncio.sleep(delay)
 
+    def _capabilities(self) -> dict:
+        if satellite.enabled():
+            return {'satellite': True}
+        return {'serves': [op for op in HOME_OPS if op in HANDLERS]}
+
     async def _session(self) -> None:
         plan = self.plan
         relay = sync_ws.parse_relay(plan.relay)
@@ -679,8 +895,8 @@ class Link:
         async with ws_connect(relay.url(plan.room, role), max_size=SOCKET_LIMIT, max_queue=4, close_timeout=2) as ws:
             self._socket = ws
             told = self.scope.told()
-            hello = {'live': self.speaks[0], 'min': self.speaks[1], 'name': socket.gethostname(), 'pairs': told,
-                     'claims': True}
+            hello = {'live': self.speaks[0], 'min': self.speaks[1], 'name': device_name(), 'pairs': told,
+                     'claims': not satellite.enabled(), **self._capabilities()}
             if plan.provider:
                 channel, peer = await sync_ws._accept(ws, plan.room, plan.secret)
                 self._check_identity(peer)
@@ -691,7 +907,8 @@ class Link:
             else:
                 channel = await sync_ws._join(ws, plan.room, plan.secret, self.identity, wait=None)
                 theirs = await self._hello(channel)
-                self._check_identity(sync_ws._peer_info(theirs.get('device')))
+                peer = sync_ws._peer_info(theirs.get('device'))
+                self._check_identity(peer)
             try:
                 version = self._agree(theirs)
             except Outdated:
@@ -703,7 +920,15 @@ class Link:
             if not plan.provider:
                 await channel.send(hello)
             self._channel, self.version, self.theirs, self._told = channel, version, pairs, told
-            self.claims = theirs.get('claims') is True
+            self.peer_satellite = theirs.get('satellite') is True
+            self.claims = theirs.get('claims') is True and not self.peer_satellite
+            renamed = await asyncio.to_thread(_remember_satellite, plan.fingerprint, self.peer_satellite, peer['hostname'])
+            if renamed and plan.hostname == 'localhost':
+                # Actions use the saved pair name. Keep this link on the updated plan.
+                self.plan = replace(plan, hostname=peer['hostname'])
+            serves = theirs.get('serves')
+            self.serves = frozenset(op for op in HOME_OPS if isinstance(serves, list) and op in serves)
+            self._offered = tuple(hello.get('serves', ()))
             self.name = sync_ws._printable(theirs.get('name') or self.name, 128)
             self.online, self.since, self.seen_at, self.error = True, time.time(), time.time(), ''
             self._sync_watch()
@@ -763,20 +988,37 @@ class Link:
                 return
             op, body = message.get('op'), message.get('body', {})
             fn = HANDLERS.get(op) if isinstance(op, str) else None
-            if fn is None:
+            if fn is None or (op in HOME_OPS and op not in self._offered):
                 await self._send({'id': ask, 'ok': False, 'error': f'unknown op {sync_ws._printable(op, 40)!r}'})
             elif not isinstance(body, dict):
                 await self._send({'id': ask, 'ok': False, 'error': 'malformed request body'})
+            elif op in HOME_OPS and not self.peer_satellite:
+                await self._send({'id': ask, 'ok': False, 'error': 'Only a satellite may ask for this'})
+            elif op == 'chat':
+                if ask in self._streams or len(self._streams) >= STREAMS:
+                    await self._send({'id': ask, 'ok': False, 'error': 'busy'})
+                else:
+                    task = self._streams[ask] = self._spawn(self._handle(ask, op, fn, body))
+                    task.add_done_callback(lambda _: self._streams.pop(ask, None))
             elif len(self._handlers) >= AT_ONCE:
                 await self._send({'id': ask, 'ok': False, 'error': 'busy'})
             else:
                 task = self._spawn(self._handle(ask, op, fn, body))
                 self._handlers.add(task)
                 task.add_done_callback(self._handlers.discard)
+        elif 'cancel' in message:
+            ask = message['cancel']
+            if not _an_id(ask):
+                await self._refuse('malformed cancellation')
+            elif ask in self._streams:
+                self._streams[ask].cancel()
         elif 'ok' in message:
             ask = message.get('id')
             if not _an_id(ask) or not isinstance(message.get('ok'), bool):
                 await self._refuse('malformed answer')
+                return
+            if ask in self._listening:
+                self._deliver(ask, message)
                 return
             waiting = self._pending.get(ask)  # none when the request ended at its timeout
             if waiting is not None and not waiting.done():
@@ -799,21 +1041,60 @@ class Link:
 
     async def _handle(self, ask: str, op: str, fn: Handler, body: dict) -> None:
         try:
+            if op in HOME_OPS:
+                await self._serve_home(ask, op, fn, body)
+                return
             reply = {'id': ask, 'ok': True, 'body': await fn(self, body)}
+        except FrameTooLarge:
+            reply = {'id': ask, 'ok': False, 'error': 'the answer is too large for a frame'}
         except LinkError as error:
             reply = {'id': ask, 'ok': False, 'error': str(error)}
         except Exception as error:  # the other device gets a reason, this link keeps going
-            reply = {'id': ask, 'ok': False, 'error': f'{type(error).__name__}: {error}'[:240]}
+            reason = f'{op} failed on this device' if op in HOME_OPS else f'{type(error).__name__}: {error}'[:240]
+            reply = {'id': ask, 'ok': False, 'error': reason}
         with contextlib.suppress(LinkError):  # a link that closed meanwhile answers nobody
             try:
                 if op == 'live' and reply['ok']:
                     await self._send_report(reply)
                 elif op == 'trail' and reply['ok']:
-                    await self._send_trail(reply)
+                    workspace = reply['body'].pop(_TRAIL_WORKSPACE, None)
+                    await self._send_scoped(reply, workspace, 'That agent is not shared with this device')
+                elif op in HOME_OPS and isinstance(body.get('workspace'), str) and body['workspace']:
+                    await self._send_scoped(reply, body['workspace'])
                 else:
                     await self._send(reply)
             except FrameTooLarge:
                 await self._send({'id': ask, 'ok': False, 'error': 'the answer is too large for a frame'})
+
+    async def _serve_home(self, ask: str, op: str, fn: Handler, body: dict) -> None:
+        from . import live_home
+        workspace = body.get('workspace')
+        shared = self.workspaces
+        if workspace in (None, '') and len(shared) == 1:
+            workspace = next(iter(shared))
+        if not isinstance(workspace, str) or not workspace or workspace not in shared:
+            raise LinkError('That workspace is not shared with this device')
+        body['workspace'] = workspace
+        await asyncio.to_thread(live_home.record, op, workspace, self.plan.hostname)
+        if workspace not in self.workspaces:
+            raise LinkError('That workspace is not shared with this device')
+        answer = await fn(self, body)
+        if op == 'chat':
+            # Closing the iterator stops Chat on a cancel, a pause or a disconnect.
+            try:
+                async with contextlib.aclosing(answer), asyncio.timeout(REQUEST_TIMEOUT) as budget:
+                    async for part in answer:
+                        for piece in _chat_parts(part):
+                            frame = {'id': ask, 'ok': True, 'more': True, 'body': piece}
+                            if not await self._send_scoped(frame, workspace):
+                                return
+                            budget.reschedule(asyncio.get_running_loop().time() + chat_replies.TURN_TIMEOUT)
+                            # A writable socket can send a whole batch without yielding.
+                            await asyncio.sleep(0)
+            except TimeoutError:
+                raise LinkError('Chat did not answer in time') from None
+            answer = None
+        await self._send_scoped({'id': ask, 'ok': True, 'body': answer}, workspace)
 
     async def _refuse(self, reason: str) -> None:
         await self._send({'refused': reason})
@@ -828,23 +1109,15 @@ class Link:
             report = shared(message['body'], self.workspaces)
             await self._write_bytes(_compact({**message, 'body': report}).encode())
 
-    async def _send_trail(self, message: dict) -> None:
-        """Write a trail answer, or the not-shared refusal, under the send lock.
-
-        The handler already checked shares before reading the transcript; a
-        workspace paused while that read (or while this reply waits for the
-        lock) must not still go out, the same as a Live report (ADR 0251).
-        """
+    async def _send_scoped(self, message: dict, workspace: str,
+                           refusal: str = 'That workspace is not shared with this device') -> bool:
+        """A pause during a read or behind another write revokes even a queued answer."""
         async with self._send_lock:
-            body = dict(message.get('body') or {})
-            workspace = body.pop(_TRAIL_WORKSPACE, None)
             if workspace not in self.workspaces:
-                await self._write_bytes(_compact({
-                    'id': message['id'], 'ok': False,
-                    'error': 'That agent is not shared with this device',
-                }).encode())
-                return
-            await self._write_bytes(_compact({**message, 'body': body}).encode())
+                await self._write_bytes(_compact({'id': message['id'], 'ok': False, 'error': refusal}).encode())
+                return False
+            await self._write_bytes(_compact(message).encode())
+            return True
 
     async def _send_bytes(self, data: bytes, *, checked: bool = True) -> None:
         async with self._send_lock:  # sealing counts frames: seal and send in one order
@@ -873,16 +1146,75 @@ class Link:
         self.watched = self.watching = False
         self.theirs = self._told = None
         self.claims = False
+        # peer_satellite stays, as seen_at does: the device is a satellite
+        # still while it sleeps, and the Dispatcher must not wait for it when
+        # the hello's write to its pairs failed. The next hello replaces it.
+        self.serves, self._offered = frozenset(), ()
         for task in list(self._tasks):
             task.cancel()
         self._pusher = self._watch_change = self._telling = None
         for waiting in self._pending.values():
             if not waiting.done():
                 waiting.set_exception(LinkError(f'The link with {self.name} closed'))
+        for ask in list(self._listening):
+            self._deliver(ask, LinkError(f'The link with {self.name} closed'))
+        self._listening.clear()
 
     # Requests and watching ─────────────────────────────────────
 
+    def _deliver(self, ask: str, message: dict | LinkError) -> None:
+        """A stalled reader must never hold up this link's other requests."""
+        parts = self._listening[ask]
+        if parts.full():
+            self._listening.pop(ask)
+            if self.online:
+                self._spawn(self._cancel_chat(ask))
+            while not parts.empty():
+                parts.get_nowait()
+            message = LinkError('Chat reader fell behind')
+        parts.put_nowait(message)
+
+    async def _cancel_chat(self, ask: str) -> None:
+        """A blocked send must not extend the first-part deadline. Like all
+        link tasks, this ends when this particular connection goes down."""
+        with contextlib.suppress(LinkError, TimeoutError):
+            async with asyncio.timeout(REQUEST_TIMEOUT):
+                await self._send({'cancel': ask})
+
+    async def chat(self, body: dict, timeout: float = REQUEST_TIMEOUT):
+        """Yield one turn's events. Closing or cancelling the iterator stops generation."""
+        if not self.online:
+            raise LinkError(f'{self.name} is offline')
+        if len(self._listening) >= STREAMS:
+            raise LinkError('busy')
+        ask = secrets.token_hex(8)
+        parts = self._listening[ask] = asyncio.Queue(maxsize=256)
+        finished = False
+        try:
+            async with asyncio.timeout(timeout):
+                await self._send({'id': ask, 'op': 'chat', 'body': body})
+                reply = await parts.get()
+            while True:
+                if isinstance(reply, LinkError):
+                    raise reply
+                if not reply['ok']:
+                    finished = True
+                    raise Refused(sync_ws._printable(reply.get('error') or 'refused', 240))
+                if reply.get('more') is not True:
+                    finished = True
+                    return
+                yield reply['body']
+                async with asyncio.timeout(chat_replies.TURN_TIMEOUT):
+                    reply = await parts.get()
+        except TimeoutError:
+            raise LinkError(f'{self.name} did not answer in time') from None
+        finally:
+            if self._listening.pop(ask, None) is not None and not finished and self.online:
+                self._spawn(self._cancel_chat(ask))
+
     async def request(self, op: str, body: dict | None = None, timeout: float = REQUEST_TIMEOUT):
+        if op == 'chat':
+            return [part async for part in self.chat(body or {}, timeout)]
         if not self.online:
             raise LinkError(f'{self.name} is offline')
         ask = secrets.token_hex(8)
@@ -999,6 +1331,12 @@ def recheck() -> None:
     _poke()
 
 
+def runs_here() -> bool:
+    """Whether this process holds the links of its data directory: the
+    dashboard server once ``manage`` owns them, never a terminal command."""
+    return _loop is not None
+
+
 def want(seconds: float = WATCH_LEASE) -> None:
     """Ask every linked device to push its report for the next ``seconds``,
     from any thread; the dashboard calls it while its Agents page polls."""
@@ -1021,11 +1359,122 @@ def seen_at(fingerprint: str) -> float | None:
     return link.seen_at if link is not None else None
 
 
+def peer_is_satellite(fingerprint: str) -> bool:
+    """Whether that device said in its last live hello that it is a
+    satellite, up or not (ADR 0511)."""
+    link = _links.get(fingerprint)
+    return link is not None and link.peer_satellite
+
+
 def takes_claims(fingerprint: str, pair_id: str) -> bool:
     """Whether a claim can go to that device over its live link now, for the
     workspace of that pair; from any thread."""
     link = _links.get(fingerprint)
-    return link is not None and link.online and link.claims and _claim_pair(link, pair_id) is not None
+    return (link is not None and link.online and link.claims and not link.peer_satellite
+            and _claim_pair(link, pair_id) is not None)
+
+
+def _home(op: str, workspace: str, device: str = '') -> tuple[Link, str]:
+    """Choose once, translating the satellite's workspace through the same pair.
+    A fingerprint pins the request to the device that already keeps a chat."""
+    from . import config
+    from .config_schema import resolve
+    preferred = resolve('sync.home_device')[0]
+    workspace = workspace or config.get_active_workspace()
+    candidates = []
+    for link in list(_links.values()):
+        scope, theirs = link.scope, link.theirs
+        if device and link.plan.fingerprint != device:
+            continue
+        if not link.online or op not in link.serves or not theirs:
+            continue
+        local = dict(scope.sends)
+        if op != 'ingest':
+            local.update(scope.receive_only)
+        for pair, remote in scope.receives:
+            if local.get(pair) != workspace or pair not in theirs['sends']:
+                continue
+            if op == 'ingest' and pair not in theirs['receives']:
+                continue
+            candidates.append((link, remote))
+            break
+    if not candidates:
+        raise LinkError(f'No linked device serves {op} for this workspace')
+    return max(candidates, key=lambda item: (item[0].plan.fingerprint == preferred, item[0].seen_at or 0))
+
+
+def home_device(op: str, workspace: str = '') -> str:
+    """The fingerprint this satellite would ask now, or LinkError when offline."""
+    return _home(op, workspace)[0].plan.fingerprint
+
+
+async def home_request(op: str, body: dict, timeout: float = REQUEST_TIMEOUT, device: str = ''):
+    """Ask one home device. Even on a timeout, never repeat a capture elsewhere.
+    A capture or a Note's Tidy may take longer than the usual 10 s ``timeout``."""
+    if op not in HOME_OPS or op == 'chat':
+        raise LinkError('home_request takes a home op other than chat, which home_chat streams')
+    link, workspace = _home(op, body.get('workspace', ''), device)
+    return await request(link.plan.fingerprint, op, {**body, 'workspace': workspace}, timeout)
+
+
+def home_call(op: str, body: dict, timeout: float = REQUEST_TIMEOUT, device: str = ''):
+    """``home_request`` for a worker thread, such as a satellite's dashboard."""
+    loop = _loop
+    if loop is None:
+        raise LinkError('No live links run in this process')
+    asked = asyncio.run_coroutine_threadsafe(home_request(op, body, timeout, device), loop)
+    try:
+        return asked.result(timeout + 5)
+    except TimeoutError:
+        raise LinkError('The home device did not answer in time') from None
+    except concurrent.futures.CancelledError:
+        raise LinkError('The live links of this process are closing') from None
+    finally:
+        asked.cancel()  # nothing once it has answered
+
+
+def home_chat_parts(body: dict, device: str = ''):
+    """``home_chat`` for a worker thread: yield its events in order. Closing
+    the iterator stops the reply on the home device as ``aclose`` does."""
+    import queue
+    loop = _loop
+    if loop is None:
+        raise LinkError('No live links run in this process')
+    parts: queue.Queue = queue.Queue()
+
+    async def pump():
+        try:
+            async with contextlib.aclosing(home_chat(body, device)) as chat:
+                async for part in chat:
+                    parts.put(('part', part))
+            parts.put(('end', None))
+        except Exception as error:  # LinkError, Refused: the reader raises it
+            parts.put(('error', error))
+
+    pumping = asyncio.run_coroutine_threadsafe(pump(), loop)
+    try:
+        while True:
+            try:
+                kind, value = parts.get(timeout=1.0)
+            except queue.Empty:  # the loop may have closed meanwhile
+                if pumping.done() and parts.empty():
+                    raise LinkError('The live links of this process are closing') from None
+                continue
+            if kind == 'end':
+                return
+            if kind == 'error':
+                raise value
+            yield value
+    finally:
+        pumping.cancel()  # cancels the pump on the loop, which closes home_chat
+
+
+async def home_chat(body: dict, device: str = ''):
+    """On the live-links loop, yield Chat events. Use aclose() to stop between parts."""
+    link, workspace = _home('chat', body.get('workspace', ''), device)
+    async with contextlib.aclosing(link.chat({**body, 'workspace': workspace})) as parts:
+        async for part in parts:
+            yield part
 
 
 async def request(fingerprint: str, op: str, body: dict | None = None, timeout: float = REQUEST_TIMEOUT):

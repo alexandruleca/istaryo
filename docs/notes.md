@@ -12,6 +12,7 @@ A Note is not a memory, and has nothing to do with the *note journal*, the safet
 Open **Notes** under Imprint in the dashboard, or on Home, in the simple dashboard and the advanced one.
 Your notes are listed on the left, newest first, with the one that is open beside them.
 [The page](dashboard.md#notes) describes its controls, and the [API](api.md#notes) is what it uses.
+[Istaryo Ranyar](android.md#what-the-phone-does), the phone and tablet app, shows the same page over the phone's own copy of your Notes, with Android's speech recognizer for dictation ([ADR 0538](adr/0538-the-phone-and-tablet-app-shows-the-desktops-notes-page-over-the-phones-own-store.md)).
 
 ## Writing
 
@@ -39,8 +40,10 @@ Your notes are listed on the left, newest first, with the one that is open besid
 ## Dictating
 
 Place the cursor in a Note and choose **Start dictation**, the round microphone under the text.
-The microphone beside the [Chat](dashboard.md#chat) message box works the same way.
-Use the desktop app or open the dashboard with `istaryo ui open`.
+In Ranyar, Android listens for one phrase per tap and may use its online service, as for [Talk](android.md#ask-a-laptop-search-chat-and-echo).
+
+On the desktop, the microphone beside the [Chat](dashboard.md#chat) message box, and beside an agent's message box on the [Agents](agents/live.md) page, works the same way as in Notes.
+Use the desktop app or open the dashboard with `istaryo ui open` and follow these steps.
 
 1. If the speech model is missing, choose **Download Eek Whisper** to install it.
    The download needs about 787 MiB and [access to Eek Whisper](live-voice.md#dictation-in-notes-and-chat).
@@ -56,7 +59,7 @@ Use the desktop app or open the dashboard with `istaryo ui open`.
 4. Choose **Stop dictation** and wait for the last words before leaving the editor.
    Leaving while listening discards words still being recognized.
 
-Recognition runs locally and keeps audio only in memory.
+Desktop recognition runs locally and keeps audio only in memory.
 The Note saves the text as you type.
 In Chat you can edit the words before you press **Send**.
 [ADR 0462](adr/0462-dictation-writes-at-the-cursor.md) records how phrases cross the 30-second limit.
@@ -87,7 +90,8 @@ The [small voice model](live-voice.md) cannot take notes.
 
 ## What others can see
 
-Only your dashboard can read or change a Note, and it needs the secret that the desktop app or `istaryo ui open` gives it.
+To read or change a Note, the desktop dashboard needs the secret that the desktop app or `istaryo ui open` gives it.
+Ranyar needs the local dashboard secret issued when you unlock the app.
 There is no tool for agents to do so, and Chat and Echo can only add one.
 
 What agents, search and Chat find is the **searchable copy**, the source `note/<id>`.
@@ -103,7 +107,9 @@ About 20 seconds after you stop writing, Istaryo looks at which project it is ab
 
 - **A clear match moves the Note by itself.** It names one project's folder, or one project's distinctive name at least twice and no other's. The Note says where it went and why, and you can undo it. `organize.auto_move` turns these moves off.
 - **A weaker match is a suggestion**, which you take or decline on the Note.
-- **A project you picked stays**, on your paired devices as well once they have synced. So does a Note whose move you undid.
+- **A project you picked stays**, including on paired desktops once they have synced.
+  So does a Note whose move you undid.
+  The phone keeps its own project assignments because satellite exchanges omit project placements and Organize suggestions.
 
 This happens whether or not Organize runs in the background.
 When [Organize](dashboard.md#organize) runs, it looks at Notes too, with the local model's help, and what it finds is a suggestion.
@@ -122,6 +128,8 @@ Nothing here downloads the model: without it, a Note is called by its first line
 
 [`person_notes.py`](../imprint/person_notes.py) keeps the Notes, and search and agents find each one's redacted copy as the source `note/<id>`.
 While a Note is open, the page keeps its words in [`note-draft.ts`](../imprint/ui/src/lib/note-draft.ts), outside its components, and saves them against a revision.
+Ranyar sends `POST /api/satellite/note/<operation>` to the phone's loopback server, which uses the same Notes store in the default workspace.
+Creating or finishing a Note requests an exchange immediately, and saves while typing travel with the next exchange.
 `person_notes.sqlite3` in the data folder for the default workspace, `person_notes_<workspace>.sqlite3` for another, readable by your account only.
 Deleting a workspace deletes its Notes.
 
