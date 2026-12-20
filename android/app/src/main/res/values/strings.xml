@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Istaryo</string>
+    <!-- The launcher label; the app names itself in full, Istaryo Ranyar, in its own text (ADR 0536). -->
+    <string name="app_name">Ranyar</string>
     <string name="unlock">Unlock Istaryo</string>
     <string name="share_label">Save to Istaryo</string>
     <string name="share_confirm">Confirm with your fingerprint, face or screen lock to send this to Istaryo.</string>

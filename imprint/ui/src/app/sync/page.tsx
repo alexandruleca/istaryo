@@ -659,9 +659,9 @@ function ServePanel({ workspaces }: { workspaces: Workspaces }) {
             <p className="text-sm font-medium">Share this code with the other device</p>
             {remember && direction === "both" && state.code && (
               <div className="mt-3 flex flex-wrap items-center gap-4">
-                <QRCodeSVG value={state.code} size={180} marginSize={4} title="Pair with Istaryo for Android" />
+                <QRCodeSVG value={state.code} size={180} marginSize={4} title="Pair with Istaryo Ranyar" />
                 <p className="max-w-60 text-sm">
-                  In Istaryo for Android, open Devices and tap Scan QR code. Check the device on each screen before pairing.{" "}
+                  In Istaryo Ranyar, the Android app, open Devices and tap Scan QR code. Check the device on each screen before pairing.{" "}
                   <a href={ANDROID_APP_GUIDE} target="_blank" rel="noreferrer" className="underline underline-offset-2">
                     Get the app
                   </a>

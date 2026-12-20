@@ -40,7 +40,9 @@ import org.json.JSONObject
  * (ADR 0516): the release's own SHA256SUMS line, this app's package, the
  * release's version code and this app's signing certificate. */
 internal object Releases {
-    const val APK = "istaryo-android-arm64.apk"
+    /** The APK's asset names, the preferred first (ADR 0536): 1.x releases carry the same APK
+     * under both, and releases made before the app was named Ranyar only under the second. */
+    val APKS = listOf("istaryo-ranyar-arm64.apk", "istaryo-android-arm64.apk")
     const val SUMS = "SHA256SUMS"
     private val VERSION = Regex("""v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-dev\.([1-9]\d*))?""")
 
@@ -53,7 +55,11 @@ internal object Releases {
         return (((major * 1000 + minor) * 1000 + patch) * 100 + (dev ?: 99)).takeIf { it <= 2_100_000_000 }
     }
 
-    class Candidate(val name: String, val code: Long, val apk: String, val sums: String)
+    /** A release to offer: [apks] maps each of APKS the release carries to its download URL. */
+    class Candidate(val name: String, val code: Long, val apks: Map<String, String>, val sums: String)
+
+    /** The APK asset to download, and the checksum its release's SHA256SUMS lists for it. */
+    class Download(val asset: String, val url: String, val sha256: String)
 
     /** The path under the repository's API URL: the stable channel asks GitHub for its latest
      * release, which is never a prerelease; dev reads the 30 most recent, as the desktop does. */
@@ -73,7 +79,17 @@ internal object Releases {
         val assets = release.optJSONArray("assets") ?: return null
         fun url(name: String) = (0 until assets.length()).map(assets::getJSONObject)
             .singleOrNull { it.optString("name") == name }?.optString("browser_download_url")?.takeIf { it.isNotEmpty() }
-        return Candidate(tag.removePrefix("v"), code, url(APK) ?: return null, url(SUMS) ?: return null)
+        val apks = APKS.mapNotNull { name -> url(name)?.let { name to it } }.toMap()
+        if (apks.isEmpty()) return null
+        return Candidate(tag.removePrefix("v"), code, apks, url(SUMS) ?: return null)
+    }
+
+    /** The first of APKS that the release carries and its SHA256SUMS lists, so the checksum
+     * is always the one listed under the name of the file downloaded. */
+    fun download(candidate: Candidate, sums: String): Download? = APKS.firstNotNullOfOrNull { asset ->
+        val url = candidate.apks[asset]
+        val sha256 = expectedSha256(sums, asset)
+        if (url != null && sha256 != null) Download(asset, url, sha256) else null
     }
 
     /** The checksum SHA256SUMS lists for exactly this file, read as the desktop updater reads it. */
@@ -86,8 +102,7 @@ internal object Releases {
     class Apk(val packageName: String, val versionCode: Long, val signers: List<ByteArray>)
 
     /** Why a downloaded APK must not be offered, or null when it may be. */
-    fun refusal(sha256: String, expected: String?, candidate: Apk?, installed: Apk, code: Long): String? = when {
-        expected == null -> "SHA256SUMS does not list $APK"
+    fun refusal(sha256: String, expected: String, candidate: Apk?, installed: Apk, code: Long): String? = when {
         !sha256.equals(expected, ignoreCase = true) -> "its SHA-256 does not match SHA256SUMS"
         candidate == null -> "Android cannot read it as an APK"
         candidate.packageName != installed.packageName -> "it is another app"
@@ -114,6 +129,8 @@ internal object Releases {
 @SuppressLint("ApplySharedPref", "UseKtx")
 internal object Updates {
     private const val TAG = "Istaryo"
+    /** How the app names itself in full; Android lists it by its label, R.string.app_name (ADR 0536). */
+    private const val NAME = "Istaryo Ranyar"
     private const val APK_LIMIT = 64L * 1024 * 1024
 
     private fun prefs(context: Context) = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
@@ -169,37 +186,45 @@ internal object Updates {
         }
         if (ready(context)?.code == candidate.code) {
             // Downloaded and checked already; the installer checks it once more.
-            prefs.edit().putString("status", "Istaryo ${candidate.name} is ready to install").commit()
+            prefs.edit().putString("status", "$NAME ${candidate.name} is ready to install").commit()
+            return
+        }
+        val apk = Releases.download(candidate, read(candidate.sums, 256 * 1024).decodeToString())
+        if (apk == null) {
+            refused(context, candidate.name, "SHA256SUMS does not list ${candidate.apks.keys.joinToString(" or ")}")
             return
         }
         val folder = File(context.noBackupFilesDir, "updates").apply { deleteRecursively(); mkdirs() }
         val file = File(folder, "istaryo-${candidate.code}.apk")
-        val sha256 = download(candidate.apk, file)
-        val expected = Releases.expectedSha256(read(candidate.sums, 256 * 1024).decodeToString(), Releases.APK)
-        val refusal = Releases.refusal(sha256, expected, archive(context, file), installed, candidate.code)
+        val sha256 = download(apk.url, file)
+        val refusal = Releases.refusal(sha256, apk.sha256, archive(context, file), installed, candidate.code)
         if (refusal != null) {
             file.delete()
-            Log.w(TAG, "Refused the update to ${candidate.name}: $refusal")
-            forget(context, "Refused ${candidate.name}: $refusal")
+            refused(context, candidate.name, refusal)
             return
         }
         prefs.edit().putString("path", file.path).putString("name", candidate.name).putLong("code", candidate.code)
-            .putString("sha256", sha256).putString("status", "Istaryo ${candidate.name} is ready to install").commit()
+            .putString("sha256", sha256).putString("status", "$NAME ${candidate.name} is ready to install").commit()
         Log.i(TAG, "Offering the update to ${candidate.name}")
         notifyReady(context, candidate.name)
     }
 
     fun failed(context: Context, error: Exception) {
         Log.w(TAG, "Update check failed (${error.javaClass.simpleName})")
-        prefs(context).edit().putString("status", "Could not check for updates. Istaryo tries again later.").commit()
+        prefs(context).edit().putString("status", "Could not check for updates. $NAME tries again later.").commit()
     }
 
     /** Drops a downloaded update once this app is that version or newer, as after it installed. */
     fun installedAlready(context: Context) {
         val code = prefs(context).getLong("code", 0)
         if (code != 0L && code <= installed(context).versionCode) {
-            forget(context, "Istaryo ${packageInfo(context, 0).versionName} is installed")
+            forget(context, "$NAME ${packageInfo(context, 0).versionName} is installed")
         }
+    }
+
+    private fun refused(context: Context, name: String, reason: String) {
+        Log.w(TAG, "Refused the update to $name: $reason")
+        forget(context, "Refused $name: $reason")
     }
 
     private fun forget(context: Context, status: String) {
@@ -215,8 +240,8 @@ internal object Updates {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         manager.notify("update", 1, Notification.Builder(context, "updates")
             .setSmallIcon(R.drawable.istaryo)
-            .setContentTitle("Istaryo $name is ready")
-            .setContentText("Open Istaryo to install the update")
+            .setContentTitle("$NAME $name is ready")
+            .setContentText("Open ${context.getString(R.string.app_name)} to install the update")
             .setContentIntent(open)
             .setAutoCancel(true)
             .build())
@@ -226,7 +251,7 @@ internal object Updates {
     fun offer(activity: Activity) {
         val ready = ready(activity) ?: return
         AlertDialog.Builder(activity)
-            .setTitle("Update Istaryo to ${ready.name}?")
+            .setTitle("Update $NAME to ${ready.name}?")
             .setMessage("The download matches its release's SHA-256 and this app's signing certificate. " +
                 "Android asks you to confirm the installation.")
             .setPositiveButton("Install") { _, _ -> install(activity, ready) }
@@ -238,7 +263,7 @@ internal object Updates {
         if (!activity.packageManager.canRequestPackageInstalls()) {
             activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${activity.packageName}")))
-            Toast.makeText(activity, "Allow Istaryo to install apps, then choose Install again.", Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, "Allow ${activity.getString(R.string.app_name)} to install apps, then choose Install again.", Toast.LENGTH_LONG).show()
             return
         }
         val app = activity.applicationContext

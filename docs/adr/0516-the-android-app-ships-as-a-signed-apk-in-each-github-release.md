@@ -5,7 +5,9 @@ description: Every release builds, tests and signs the Android app with the desk
 
 - Status: Amended
 - Date: 2026-12-19
-- Amended by: [ADR 0517](0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) — what `publish` does without the signing secrets (it fails, so no release goes out without the APK) and how a test build is versioned and signed (`v0.0.0-dev.1` by default, a throwaway key made in the signing container)
+- Amended by:
+  - [ADR 0517](0517-only-a-publishing-run-signs-the-apk-with-the-release-key-outside-gradle.md) — what `publish` does without the signing secrets (it fails, so no release goes out without the APK) and how a test build is versioned and signed (`v0.0.0-dev.1` by default, a throwaway key made in the signing container)
+  - [ADR 0536](0536-the-android-app-is-named-ranyar-and-each-1x-release-carries-its-apk-under-both-names.md) — the APK's asset name: `istaryo-ranyar-arm64.apk`, with the same file also attached as `istaryo-android-arm64.apk` in every 1.x release
 - Related: [ADR 0108](0108-installations-opt-in-to-dev-builds-in-settings.md) (the update channel), [ADR 0202](0202-stable-releases-submit-the-extension-to-the-chrome-web-store.md) (store jobs that skip without secrets), [ADR 0335](0335-releases-start-only-by-hand.md) (releases start by hand), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [building](../building.md)
 
 ## Context
