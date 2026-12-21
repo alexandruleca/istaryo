@@ -113,7 +113,8 @@ export function UpdateButton() {
         <span className="hidden min-[1500px]:inline">{label}</span>
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent showCloseButton={false} className="gap-0 p-0 sm:max-w-lg">
+        {/* min-w-0: a long log line must not widen the dialog's grid column past the dialog. */}
+        <DialogContent showCloseButton={false} className="gap-0 p-0 sm:max-w-lg [&>*]:min-w-0">
           <DialogHeader className="gap-1 border-b border-border px-6 py-4">
             <DialogTitle>Update Istaryo</DialogTitle>
             <DialogDescription className="flex flex-wrap items-center gap-x-2">
@@ -181,8 +182,9 @@ function Body({ phase, info, target, log }: { phase: Phase; info: UpdateInfo; ta
         </p>
       )}
       {phase.kind === "error" && <p role="alert" className="text-destructive">{phase.message}</p>}
+      {/* An installer logs paths longer than the dialog is wide: break them anywhere. */}
       {log.length > 0 && (
-        <pre aria-label="Updater log" className="max-h-48 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
+        <pre aria-label="Updater log" className="max-h-48 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
           {log.join("\n")}
         </pre>
       )}
