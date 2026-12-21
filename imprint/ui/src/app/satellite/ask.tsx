@@ -306,7 +306,8 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
 type Result = { kind: string; id: string; title: string; excerpt: string };
 type Found = { source: "home"; device: string; text: string } | { source: "local"; reason: string; results: Result[] };
 
-export function Find() {
+/** Search, from the home device or this phone; a local Artifact result opens the Artifact. */
+export function Find({ openArtifact }: { openArtifact?: (id: string) => void }) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Found>();
   const [busy, setBusy] = useState(false);
@@ -335,11 +336,16 @@ export function Find() {
       <p role="alert" className="text-sm">{found.reason}</p>
       <p className={hint}>Exact matches in this phone&apos;s Notes, Board and Artifacts</p>
       {!found.results.length && <p>No exact matches on this phone.</p>}
-      {found.results.map(r => <article key={r.kind + r.id} className={panel + " gap-1"}>
-        <span className={hint}>{r.kind} · {r.id}</span>
-        <strong>{r.title}</strong>
-        {r.excerpt && <span className="line-clamp-3 text-muted-foreground">{r.excerpt}</span>}
-      </article>)}
+      {found.results.map(r => {
+        const body = <>
+          <span className={hint}>{r.kind} · {r.id}</span>
+          <strong>{r.title}</strong>
+          {r.excerpt && <span className="line-clamp-3 text-muted-foreground">{r.excerpt}</span>}
+        </>;
+        return r.kind === "Artifact" && openArtifact
+          ? <button key={r.kind + r.id} type="button" className={panel + " w-full gap-1 text-left active:bg-muted"} onClick={() => openArtifact(r.id)}>{body}</button>
+          : <article key={r.kind + r.id} className={panel + " gap-1"}>{body}</article>;
+      })}
     </>}
   </>;
 }

@@ -16,7 +16,9 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
       acceptance: [], comments: [] },
     needs: [],
     live: [{ name: 'Laptop', fingerprint: 'fp', online: true, answer_workspaces: grant ? ['team'] : [], report: { agents: [agent] } }],
-    artifacts: [{ id: 'paper', title: 'Brief', kind: 'page' }],
+    // read/artifacts answers the desktop's ArtifactCard (T-q28an).
+    artifacts: [{ id: 'paper', title: 'Brief', kind: 'page', description: '', project: null, tags: [], pinned: false, created_at: 1797700000,
+      updated_at: 1797700000, number: 1, latest: 'v', by: { kind: 'user' }, created_by: { kind: 'user' }, thumbnail: false, link: '' }],
     artifact: { title: 'Brief', version: 'v', type: 'text/html', path: 'index.html', files: ['index.html'],
       text: '<p>Local preview</p><script>parent.document.title="ran"</script>', comments: [] },
     conversation: { client: 'claude', entries: [], start: 0, next: 0, size: 0, more_before: false, messages: [], transcript: true },

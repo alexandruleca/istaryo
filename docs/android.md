@@ -102,6 +102,10 @@ To write to the new session, answer it or stop it from the phone, the device's *
   Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.
   The project filter and picker use the projects of notes on this phone.
   Tap the microphone under the text to dictate one phrase at the cursor with Android's speech recognizer.
+- **Artifacts** shows the desktop's cards: each Artifact's latest thumbnail, or the poster of its Kind when it has none or sync has not brought it yet, with its Kind, title, description, when it changed and its open Comments.
+  Thumbnails load as their cards scroll into view.
+  Search and the Kind chips narrow the library, and **List** shows compact rows instead of cards.
+  At 1024 px and wider an opened Artifact shows beside the list; on narrower screens it takes the page and **Back** returns to the library.
 - **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state and device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   Tap one to open it as a chat: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
@@ -129,7 +133,7 @@ Each request goes to one **home device**: the laptop named in `sync.home_device`
 A request is never sent to two laptops, and the laptop answers only from the workspace paired with the phone.
 
 - **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, shows the laptop's ranked results, and **Recall facts** its facts.
-  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts.
+  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts; tap an Artifact to open it.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory.
   **Stop** stops the reply on the laptop, and after an error **Retry** asks again.
 - **Your chats** are listed by day, in the sidebar on a tablet (in portrait, the rail's **Menu** opens it) and on the **Ask** page on a phone: open one to continue it, or start one with **New chat**, or on a phone by asking from the list ([ADR 0541](adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
