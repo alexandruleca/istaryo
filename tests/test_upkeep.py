@@ -301,6 +301,58 @@ class ProvisionalVectorTests(Store):
         self.assertEqual(base64.b64decode(retried['received_vector']), struct.pack('<3e', 0., 1., 0.))
         self.assertNotIn(('default', 'provisional-vectors'), upkeep.due(fresh=True))
 
+    def test_a_stop_right_after_a_peers_vector_lands_never_keeps_it_as_the_siblings(self):
+        from imprint import sync_ws
+        own = config.embedding_identity()
+        self.receive()
+        client, coll = vs._ensure_collection()
+        held, = vs._scroll_all(True)
+        # Asked of the paired device that holds it, as embedding_migration marks a converted Mac's memories.
+        client.set_payload(coll, {'vector_from_peer': True}, [vs._point_uuid(held['_mid'])])
+        apply = client.batch_update_points
+
+        def stop_after_the_vector(collection_name, update_operations, **kwargs):
+            # Qdrant may apply part of a batch: here everything up to the vector, then the process stops.
+            results = []
+            for operation in update_operations:
+                results += apply(collection_name, [operation], **kwargs)
+                if isinstance(operation, qm.UpdateVectorsOperation):
+                    raise TimeoutError('stopped')
+            return results
+
+        answer = {'content': 'note 0', 'chunk_index': 0, 'embedding_identity': own, 'vector': [0., 0., 1.]}
+        with patch.object(client, 'batch_update_points', side_effect=stop_after_the_vector), \
+                patch.object(client, 'delete_payload', side_effect=TimeoutError('stopped')):
+            with self.assertRaises(TimeoutError):
+                vs.store_batch_precomputed([answer])
+        stopped, = vs._scroll_all(True, with_vectors=True)
+        self.assertEqual(stopped['_vector'], [0., 0., 1.])
+        # The peer's vector is this device's kind: never sent on as the sibling runtime's.
+        self.assertNotEqual(sync_ws.memory_record(stopped, own)['embedding_identity'], 'sibling')
+        self.assertNotEqual(sync_ws.memory_record(stopped, own, peer_identity='sibling')['embedding_identity'], 'sibling')
+        code, out = self.run_upkeep()
+        self.assertEqual(code, 0, out)
+        kept, = vs._scroll_all(True, with_vectors=True)
+        self.assertNotIn('received_identity', kept)
+        self.assertNotIn('received_vector', kept)
+        self.assertFalse(set(vs.PROVISIONAL_MARKERS) & set(kept))
+        self.assertEqual(kept['_vector'], [1., 0., 0.])
+
+    def test_a_peers_vector_is_taken_whole_in_one_request(self):
+        own = config.embedding_identity()
+        self.receive()
+        client, coll = vs._ensure_collection()
+        held, = vs._scroll_all(True)
+        client.set_payload(coll, {'vector_from_peer': True}, [vs._point_uuid(held['_mid'])])
+        answer = {'content': 'note 0', 'chunk_index': 0, 'embedding_identity': own, 'vector': [0., 0., 1.]}
+        with patch.object(client, 'batch_update_points', return_value=[]):
+            with self.assertRaisesRegex(RuntimeError, 'did not finish writing received vectors'):
+                vs.store_batch_precomputed([answer])
+        vs.store_batch_precomputed([answer])
+        taken, = vs._scroll_all(True, with_vectors=True)
+        self.assertEqual(taken['_vector'], [0., 0., 1.])
+        self.assertFalse(set(vs.PROVISIONAL_FIELDS) & set(taken))
+
     def test_a_workspace_copy_gets_its_own_marker(self):
         from imprint import cli_migrate
 
