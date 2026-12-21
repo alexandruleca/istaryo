@@ -122,6 +122,7 @@ The overview shows the desktop's Memories chart and its Projects, Sources and To
 
 - It keeps no memories, facts or source snapshots, no vectors and no Qdrant, and runs no embedding or local model.
   Search, Chat, transcription and saving to memory happen on a paired laptop.
+  It keeps only the last memory summary a laptop sent, its counts and its ten newest sources' redacted titles, for Home to show while no laptop answers, and deletes it once that laptop's pair is paused or ended ([ADR 0550](adr/0550-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
 - It runs no coding agents and no Dispatcher, so a Task is never meant for it, and Dispatchers neither wait for it nor send it claims.
   **New session** starts a session on a paired device, never on the phone.
 - It schedules no jobs, since it runs no queue; a job set on a laptop runs only there.

@@ -676,6 +676,111 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
                 pairing.confirm('other')
 
 
+class LaptopSummaryTests(unittest.TestCase):
+    """read/summary (ADR 0550): the home laptop's memory summary, kept on the
+    phone with its time and served from there when no laptop answers."""
+
+    setUp, request, api = DashboardTests.setUp, DashboardTests.request, DashboardTests.api
+    TOKEN = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
+    LAPTOP = {'fingerprint': 'laptop', 'name': 'Studio PC', 'online': True}
+
+    def answer(self):
+        """What a laptop sends, with more than the phone keeps: a list it
+        should not have sent, a long title holding a key, fifteen sources."""
+        return {'device': 'Studio PC', 'built_at': 1766300000.5, 'stale': False, 'total': 1234, 'added_7d': 56,
+                'project_count': 7, 'source_count': 89, 'topic_count': 12, 'lang_count': 3,
+                'projects': [['secret-project', 1000]], 'refresh_error': 'at /home/someone',
+                'timeline': [{'month': '2026-12', 'count': 56, 'extra': 'x'}] * 20,
+                'recent': [{'title': f'Plan {self.TOKEN} ' + 'z' * 300, 'project': 'launch', 'kind': 'conversation',
+                            'time': 1766299000.0, 'memories': 4, 'source': '/home/someone/talk.jsonl'}]
+                + [{'title': f'file{i}.md', 'project': 'launch', 'kind': 'other', 'time': 1766290000.0 - i,
+                    'memories': 1} for i in range(14)]}
+
+    def pair(self, enabled=True):
+        sync_pairs.save({'id': 'pair-1', 'peer': {'fingerprint': 'laptop', 'hostname': 'Studio PC'},
+                         'workspace': 'default', 'remote_workspace': 'team', 'state': 'active', 'enabled': enabled,
+                         'direction': 'both', 'relay': 'wss://example.org', 'room': 'room', 'secret': 'secret',
+                         'created_at': time.time()})
+
+    def laptop(self, *ops, answer=None, error=None):
+        """A laptop online serving ``ops``: home_call answers ``answer`` or raises ``error``."""
+        import contextlib
+
+        def home_device(op, workspace=''):
+            if op not in ops:
+                raise live_link.LinkError(f'No linked device serves {op} for this workspace')
+            return 'laptop'
+        stack = contextlib.ExitStack()
+        stack.enter_context(patch.object(live_link, 'home_device', side_effect=home_device))
+        stack.enter_context(patch.object(live_link, 'peers', return_value=[self.LAPTOP]))
+        self.call = stack.enter_context(patch.object(live_link, 'home_call', return_value=answer, side_effect=error))
+        return stack
+
+    def test_the_answer_is_bounded_kept_and_served_with_its_time_when_no_laptop_answers(self):
+        import satellite_home
+        self.pair()
+        with self.laptop('search', 'summary', answer=self.answer()):
+            live = self.api('read/summary')
+        self.call.assert_called_once_with('summary', {}, satellite_home.SEARCH_TIMEOUT, device='laptop')
+        self.assertEqual(set(live), {'state', 'received_at', 'summary'})
+        self.assertEqual(live['state'], 'live')
+        self.assertAlmostEqual(live['received_at'], time.time(), delta=30)
+        laptop = live['summary']
+        self.assertEqual(set(laptop), {'device', 'built_at', 'stale', 'total', 'added_7d', 'project_count', 'source_count',
+                                       'topic_count', 'lang_count', 'timeline', 'recent'})
+        self.assertEqual((laptop['device'], laptop['built_at'], laptop['total'], laptop['source_count']),
+                         ('Studio PC', 1766300000.5, 1234, 89))
+        self.assertEqual(laptop['timeline'], [{'month': '2026-12', 'count': 56}] * 12)
+        self.assertEqual(len(laptop['recent']), 10)
+        first = laptop['recent'][0]
+        self.assertEqual(set(first), {'title', 'project', 'kind', 'time', 'memories'})
+        self.assertTrue(first['title'].startswith('Plan [REDACTED:'), first['title'])
+        self.assertEqual(len(first['title']), 120)
+        self.assertEqual(laptop['recent'][1]['kind'], 'document')
+        kept_file = (self.root / 'laptop-summary.json').read_text(encoding='utf-8')
+        for leaked in (self.TOKEN, 'secret-project', '/home/someone', 'z' * 200):
+            self.assertNotIn(leaked, json.dumps(live))
+            self.assertNotIn(leaked, kept_file)
+        # The laptop goes offline, times out or refuses: the kept answer, marked with when it came.
+        for ops, error, reason in (((), None, 'No paired laptop is reachable'),
+                                   (('summary',), live_link.LinkError('The home device did not answer in time'),
+                                    'Studio PC could not answer: The home device did not answer in time'),
+                                   (('summary',), live_link.Refused('summary failed on this device'),
+                                    'Studio PC could not answer: summary failed on this device')):
+            with self.laptop(*ops, error=error):
+                kept = self.api('read/summary')
+            self.assertEqual(kept['state'], 'kept')
+            self.assertEqual((kept['received_at'], kept['summary']), (live['received_at'], laptop))
+            self.assertTrue(kept['reason'].startswith(reason), kept['reason'])
+
+    def test_with_no_answer_ever_kept_it_says_so_rather_than_showing_zeros(self):
+        self.pair()
+        for ops, answer, said in (((), None, 'No paired laptop is reachable'),
+                                  (('search',), None, 'Studio PC runs an older Istaryo, which sends no memory summary'),
+                                  (('summary',), '[1] id:abc', 'Studio PC could not answer: it sent no summary')):
+            with self.laptop(*ops, answer=answer):
+                shown = self.api('read/summary')
+            self.assertEqual(set(shown), {'state', 'reason'})
+            self.assertEqual(shown['state'], 'none')
+            self.assertTrue(shown['reason'].startswith(said), shown['reason'])
+            self.assertIn('No laptop has sent its memory summary to this phone yet', shown['reason'])
+        self.assertFalse((self.root / 'laptop-summary.json').exists())
+
+    def test_a_kept_summary_goes_once_its_laptop_is_paused_or_removed(self):
+        self.pair()
+        with self.laptop('summary', answer=self.answer()):
+            self.assertEqual(self.api('read/summary')['state'], 'live')
+        with self.laptop():
+            self.assertEqual(self.api('read/summary')['state'], 'kept')
+        self.pair(enabled=False)
+        with self.laptop():
+            self.assertEqual(self.api('read/summary')['state'], 'none')
+        self.assertFalse((self.root / 'laptop-summary.json').exists())
+        self.pair()
+        with self.laptop():
+            self.assertEqual(self.api('read/summary')['state'], 'none')
+
+
 class PhoneRecordingTests(unittest.TestCase):
     """The recorder's Python side and the upload of its audio to the laptop
     that transcribes it (ADRs 0514, 0523). ``phone`` and ``laptop`` are two

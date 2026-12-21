@@ -60,6 +60,56 @@ def recall(body: dict) -> str:
                       body['workspace'], linked=True))
 
 
+SUMMARY_RECENT = 10  # recently added sources a satellite sees (ADR 0550)
+SUMMARY_TITLE = 120  # characters of a recent source's title
+SUMMARY_NAME = 128  # characters of a project's or this device's name
+SUMMARY_BOUND = 32 << 10  # the most one summary answer takes of its frame
+SUMMARY_COUNTS = ('total', 'added_7d', 'project_count', 'source_count', 'topic_count', 'lang_count')
+
+
+def _count(value) -> int:
+    return value if type(value) is int and value >= 0 else 0
+
+
+def _basename(source: str) -> str:
+    return source.replace('\\', '/').rstrip('/').rsplit('/', 1)[-1] or source
+
+
+def _recent_source(item: dict) -> dict:
+    """A recently added source as a satellite sees it: what Home's list shows
+    of it, without the source's path or address on this device."""
+    source = str(item.get('source') or '')
+    title = str(item.get('title') or '')
+    conversation = bool(title) or item.get('type') == 'conversation' or source.lower().endswith('.jsonl')
+    at = item.get('timestamp')
+    return {'title': _line(title or _basename(source), SUMMARY_TITLE),
+            'project': _line(str(item.get('project') or ''), SUMMARY_NAME),
+            'kind': 'conversation' if conversation else 'document',
+            'time': at if type(at) in (int, float) else None,
+            'memories': _count(item.get('memories'))}
+
+
+def summary(body: dict) -> dict:
+    """The shared workspace's counts and newest sources, as Home shows them
+    (ADR 0550). The Breakdown's lists, Needs attention and Ingestion
+    progress stay on this device."""
+    from . import dashboard_summary
+    from .device import device_name
+    data = dashboard_summary.get(body['workspace'], recent=SUMMARY_RECENT)
+    answer = {
+        'device': _line(device_name(), SUMMARY_NAME),
+        'built_at': data['built_at'],
+        'stale': data.get('stale') is True,
+        **{key: _count(data.get(key)) for key in SUMMARY_COUNTS},
+        'timeline': [{'month': str(month.get('month'))[:7], 'count': _count(month.get('count'))}
+                     for month in data.get('timeline', [])[:dashboard_summary.MONTHS] if isinstance(month, dict)],
+        'recent': [_recent_source(item) for item in data.get('recent', [])[:SUMMARY_RECENT] if isinstance(item, dict)],
+    }
+    while answer['recent'] and len(json.dumps(answer)) > SUMMARY_BOUND:
+        answer['recent'].pop()
+    return answer
+
+
 def notes_assist(body: dict) -> dict:
     from . import person_notes as notes
     action = body.get('action')
