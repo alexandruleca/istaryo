@@ -101,12 +101,10 @@ TOKEN_RULES: tuple[tuple[str, str, bool], ...] = (
 # each, quadratic in its length.
 _JWT = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{11,}+"
                   r"(?=(?P<rest>\.eyJ[A-Za-z0-9_-]{8,}+\.[A-Za-z0-9_-]{8,}+))")
-# Words in a name, joined in camelCase, by dashes or by underscores.
-# A short version number or year can occur between words.
-# Possessive runs keep even long file names linear.
-_NAME = re.compile(r"(?:[A-Z]?[a-z]++|[A-Z](?=[A-Z][a-z]|[0-9]|$)|[-_]|[0-9]{1,4}+(?![0-9a-z]))++")
-_WORD = re.compile(r"[a-z]{4}")
-_LONG_RUN = re.compile(r"[a-z]{20}")
+# A name can include an acronym (getHTTPResponse) or a short version number.
+# Do not mistake a run as long as a key or repeated numbers for words.
+_NOT_NAME = re.compile(r"[a-z]{20}|[A-Z]{7}|[0-9]{5}|[0-9][a-z]|[0-9][^0-9]++[0-9]")
+_WORD = re.compile(r"[A-Z]?[a-z]{2,}+")
 
 
 def _inside_name(text: str, match: re.Match[str]) -> bool:
@@ -115,8 +113,12 @@ def _inside_name(text: str, match: re.Match[str]) -> bool:
     if not start or not (text[start - 1].isalpha() or text[start - 1] == "_"):
         return False
     body = match.group("body")
-    # A single run as long as a key is not good evidence of a name.
-    return bool(_WORD.search(body) and not _LONG_RUN.search(body) and _NAME.fullmatch(body))
+    if _NOT_NAME.search(body):
+        return False
+    # Most of a name consists of words, even if they are short (addTwoAndOne,
+    # add-new-api-key). A few such fragments inside an opaque key do not count.
+    lengths = (word.end() - word.start() for word in _WORD.finditer(body))
+    return sum(size for size in lengths if size >= 3) * 2 > len(body)
 
 
 # ── Credentials by position ─────────────────────────────────────

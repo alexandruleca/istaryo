@@ -144,6 +144,8 @@ LOOKALIKES = [
     "load_hf_ModelWeightsFromTheHubForTrainingS(path)", "run_npm_installEverythingForTheMonorepoBuild()",
     "src/tasks/task-admin-panel-settings-overview/page.tsx",
     "task-admin-2026-ShowNotificationSettings", "risk_test_processPaymentV2", "task-proj-ShowNewVersion2Details",
+    "def network_test_getHTTPResponse(): pass", "def risk_test_calculateVAT(): pass",
+    "src/task-admin-update-HTTP-request-handlers/page.tsx", "task-admin-add-new-api-key-to-ui", "risk_test_addTwoAndOne",
 ]
 PROSE = [
     "The task-runner and desk-booking services ask-before-merge; see risk-assessment.md and disk-usage.log.",
