@@ -186,7 +186,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
           { kind: 'Artifact', id: 'A-relay', title: 'Relay retry diagram', excerpt: 'How the relay retries' },
         ] },
         artifact: { title: 'Relay retry diagram', version: 'v1', files: ['index.md'], path: 'index.md', type: 'text/markdown',
-          text: '# Relay retry\n\nSix tries, then Needs you.', comments: [] },
+          text: '# Relay retry\n\nSix tries, then Needs you.', comments: [], versions: [], discussion: { comments: [] } },
       });
       await search(page);
       await find(page, 'relay retry');
@@ -197,10 +197,10 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(local.getByRole('article').filter({ hasText: 'Retry uploads when the relay drops' })).toContainText('Task · T-relay');
       await expect(page.getByRole('region', { name: 'Search results' })).toHaveCount(0);
       await local.getByRole('button', { name: /Relay retry diagram/ }).click();
-      await expect(page.getByRole('heading', { name: 'Artifacts', level: 1 })).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Relay retry diagram' })).toBeVisible();
-      await expect(page.getByText('Six tries, then Needs you.')).toBeVisible();
-      expect(phone.asked.filter(([path]) => path === 'read/artifact').map(([, body]) => body)).toEqual([{ id: 'A-relay' }]);
+      // It opens in the Artifacts page's viewer (T-27c02), which reads it from this phone; its rendering has its own specs.
+      await expect(page.getByRole('region', { name: 'Artifact' })).toBeVisible();
+      await expect.poll(() => phone.asked.filter(([path]) => path === 'read/artifact').map(([, body]) => (body as { id: string }).id))
+        .toEqual(['A-relay']);
       expect(phone.laptop).toEqual([]);
     });
 
