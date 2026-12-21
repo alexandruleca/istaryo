@@ -88,6 +88,9 @@ An open chat or agent session has no page header: the top bar names it at every 
 On a phone each page keeps its compact layout, with its title in the top bar and its actions at the top of the page.
 
 Once a laptop is paired, the app opens on **Home**: the ask box, what needs you, with agents' prompts to answer there, and a card for each paired device with what runs on it.
+From 768 px the paired laptop's memory follows them: **Your memory**, with the desktop's Memories chart, its stat tiles and **Recently added**.
+From 1024 px, as on a tablet in landscape, Home has two columns that scroll on their own: the ask box, your devices and what needs you on the left, the laptop's memory on the right.
+A phone keeps the short Home, without the memory.
 Home counts what needs you as the laptop's Needs you does: one entry per Task, else one per agent or request ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
 Each card's **New session** starts a session on that device, or says why it cannot: the device is not reachable, or it does not let this device start sessions (its **Let … start sessions here** switch, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
 
@@ -138,9 +141,11 @@ To write to the new session, answer it or stop it from the phone, the device's *
 - **Ask** holds your chats, answered by a laptop, and Echo's **Talk**; its **+** menu opens search and **Shared**, what you shared to Istaryo ([below](#ask-a-laptop-search-chat-and-echo)).
 - On a phone, **More** holds the other pages under the desktop's areas: **Imprint** (Search, core memories), **Forge** (Needs you, the Board, skills and personas), **Artifacts**, **Echo** (Reminders, Recordings) and **Settings** (Devices).
 
-Pages built from the desktop's own components, starting with the memory overview at the foot of Home, read only what the phone answers: its own store, or what it asked a paired laptop for over the live link.
+Pages built from the desktop's own components, starting with Home's **Your memory**, read only what the phone answers: its own store, or what it asked a paired laptop for over the live link.
 The page never asks a laptop's dashboard API itself ([ADR 0554](adr/0554-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)).
-The overview shows the desktop's Memories chart and its Projects, Sources and Topics tiles once a laptop has sent its memory summary to the phone.
+**Your memory** shows the desktop's Memories chart, its Projects, Sources, Topics and Languages tiles and the laptop's newest sources, which open nothing on the phone.
+It names the laptop and says when that laptop built the summary; it asks again every minute while Home is open and after each sync.
+While no laptop answers it shows the last summary the phone kept, **as of** when it came and **not refreshed** when asking again failed; until a laptop has sent one, or once the phone has dropped it, it says so and shows no counts ([ADR 0555](adr/0555-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
 
 ### What it does not do
 
