@@ -43,7 +43,7 @@ const prompt = { id: 'perm', kind: 'permission', tool: 'Bash', preview: 'npm tes
 const agent = (id: string, title: string, state: string, prompts: unknown[] = []) =>
   ({ id, client: 'claude-code', name: 'Field agent', project: 'harbor', workspace: 'team', state, title, task: null, prompts });
 const row = (i: number) => ({ kind: 'question', id: `q${i}`, task: `T-q${i}`, project: 'harbor', title: `Which backoff ${i}?`,
-  reason: 'Ada asks which retry ceiling to keep.', workspace: 'team', since: now - i * 60 });
+  reason: 'Ada asks which retry ceiling to keep.', workspace: 'default', since: now - i * 60 });
 const status = (last = now - 120) => ({ pairs: [{ name: 'Workstation', workspace: 'team', last, error: '', active: false },
   { name: 'MacBook', workspace: 'team', last: now - 60, error: '', active: false }], pairing: {}, push: null });
 
@@ -81,6 +81,8 @@ async function failSummary(page: Page) {
 
 const memory = (page: Page) => page.getByRole('region', { name: 'Your memory' });
 const top = async (locator: Locator) => (await locator.boundingBox())!.y;
+/** The entries of Home's Needs you, the desktop Home's list (T-qh2jr). */
+const needsEntries = (page: Page) => page.getByRole('region', { name: /Needs you/ }).getByRole('list', { name: 'What needs you' }).getByRole('listitem');
 /** A section's heading; Needs you's ends in its count. */
 const heading = (page: Page, name: string) =>
   page.getByRole('heading', name === 'Needs you' ? { name: /^Needs you/ } : { name, exact: true });
@@ -96,7 +98,7 @@ test.describe('on a landscape tablet', () => {
     // Look B's order: the ask box, Your devices, then Needs you, with nothing scrolled.
     expect(await top(ask)).toBeLessThan(await top(devices));
     expect(await top(devices)).toBeLessThan(await top(needs));
-    for (const shown of [ask, ...await devices.getByRole('article').all(), heading(page, 'Needs you'), needs.getByRole('article').first()]) {
+    for (const shown of [ask, ...await devices.getByRole('article').all(), heading(page, 'Needs you'), needsEntries(page).first()]) {
       await expect(shown).toBeInViewport({ ratio: 1 });
     }
     // The memory stands beside them, its top level with the ask box's heading.
@@ -139,7 +141,7 @@ test.describe('on a landscape tablet', () => {
     }
     expect(await acting.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
     const before = await top(heading(page, 'Your memory'));
-    await page.getByRole('region', { name: /Needs you/ }).getByRole('article').nth(5).scrollIntoViewIfNeeded();
+    await needsEntries(page).last().scrollIntoViewIfNeeded();
     expect(await acting.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
     expect(await top(heading(page, 'Your memory'))).toBe(before);
     expect(await column.evaluate(element => element.scrollTop)).toBe(0);
@@ -257,8 +259,11 @@ test.describe('on a portrait tablet', () => {
     const tops = [];
     for (const name of order) tops.push(await top(heading(page, name)));
     expect(tops).toEqual([...tops].sort((a, b) => a - b));
+    // Each section starts at the column's edge; Needs you is the desktop's card, its heading inside.
     const lefts = [];
-    for (const name of order.slice(1)) lefts.push((await heading(page, name).boundingBox())!.x);
+    for (const name of order.slice(1)) {
+      lefts.push((await page.getByRole('region', name === 'Needs you' ? { name: /^Needs you/ } : { name, exact: true }).boundingBox())!.x);
+    }
     expect(new Set(lefts).size).toBe(1);
     await expect(memory(page).getByRole('region', { name: 'Memory', exact: true }).getByText('48,213', { exact: true })).toBeVisible();
     await expect(memory(page).getByText(/^As of /)).toBeVisible();

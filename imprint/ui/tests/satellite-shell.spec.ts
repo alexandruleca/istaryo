@@ -35,7 +35,7 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
         report: { agents: [agent('a1', 'Rate limits', 'needs_answer', [prompt]), agent('a2', 'Schema move', 'working')] } },
       { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [], report: { agents: [] } },
     ],
-    needs: [{ kind: 'question', id: 'q1', task: 'T-test', project: 'harbor', title: 'Which backoff?', reason: 'Ada asks', workspace: 'team',
+    needs: [{ kind: 'question', id: 'q1', task: 'T-test', project: 'harbor', title: 'Which backoff?', reason: 'Ada asks', workspace: 'default',
       since: now - 600 }],
     board: phoneBoard([{ id: 'T-test', project: 'harbor', status: 'backlog', title: 'Plans', priority: 'P2' }]),
     task: phoneTask({ id: 'T-test', project: 'harbor', status: 'backlog', priority: 'P2', title: 'Plans', description: 'Check the plans',
@@ -218,7 +218,7 @@ test.describe('on a phone', () => {
     await expect(sheet.getByLabel('Device')).toHaveValue('ws');
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toHaveCount(0);
-    await needs.getByRole('button', { name: 'Open T-test' }).click();
+    await needs.getByRole('button', { name: 'T-testWhich backoff?' }).click();
     await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
     await page.getByRole('button', { name: /^Home/ }).click();
     await page.getByRole('button', { name: 'Ask anything' }).click();

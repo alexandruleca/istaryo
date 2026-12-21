@@ -49,7 +49,8 @@ export function useLocal<T>(view: string, fields: object = {}, refresh: number |
     void read();
     return () => { closed = true; clearTimeout(timer); };
   }, [body, view, every, revision, exchange]);
-  const reload = () => setRevision(n => n + 1);
+  // The same function on every render, so a memoized source may call it after a write.
+  const reload = useCallback(() => setRevision(n => n + 1), []);
   const data = result?.body === body ? result.data : undefined;
   const notice = result?.error
     ? <div role="alert">{result.error} <Button variant="outline" onClick={reload}>Retry</Button></div>
