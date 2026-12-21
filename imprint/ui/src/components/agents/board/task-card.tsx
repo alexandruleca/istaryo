@@ -13,6 +13,7 @@ import { STATUS_LABELS, ago, trouble, who } from "./format";
 import { clientName } from "../format";
 import { canWorkOnTask, HostedTaskActions } from "../hosted";
 import { canMend, mendThisTask } from "../mend";
+import { useDesktopBoard } from "./device";
 import { CopyId, copyTask } from "./links";
 import { platformLabel } from "./platform";
 import { ProgressBar } from "./progress";
@@ -33,7 +34,8 @@ const TONE: Record<string, string> = {
  * The title opens the Task, and so does a click anywhere else on the card
  * (its overlay); the id copies itself, the Feature line opens the Feature,
  * and the menu moves the Task without dragging, starts a Cursor session on it,
- * or asks for a mending of it on this device (ADR 0314). */
+ * or asks for a mending of it on this device (ADR 0314). On a device that keeps
+ * the Board itself the menu only copies its id and moves it (useDesktopBoard). */
 export function TaskCard({ task, now, simple, dragging, showProject = true, showFeature = true, onOpen, onOpenTask, onMove, onDragStart, onDragEnd, onDragOver, onDrop }: {
   task: BoardTask; now: Date; simple: boolean; dragging: boolean;
   /** Off when every Task on the Board has one project, or the column groups by project. */
@@ -45,6 +47,7 @@ export function TaskCard({ task, now, simple, dragging, showProject = true, show
   /** Another card dropped on this one goes before it. */
   onDragOver?: (event: React.DragEvent) => void; onDrop?: (event: React.DragEvent) => void;
 }) {
+  const desktop = useDesktopBoard();
   const problems = trouble(task);
   const holder = task.holder;
   const working = task.progress?.working ?? 0;
@@ -135,16 +138,16 @@ export function TaskCard({ task, now, simple, dragging, showProject = true, show
         <DropdownMenuContent align="end" className="w-60">
           <DropdownMenuGroup>
             <DropdownMenuItem onClick={() => void copyTask(task.id)}><Copy aria-hidden /> Copy id</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void copyTask(task.id, "link")}><Link2 aria-hidden /> Copy link</DropdownMenuItem>
+            {desktop && <DropdownMenuItem onClick={() => void copyTask(task.id, "link")}><Link2 aria-hidden /> Copy link</DropdownMenuItem>}
             {task.feature && (
               <DropdownMenuItem onClick={() => onOpenTask(task.feature!)}><CornerDownRight aria-hidden /> Open its Feature</DropdownMenuItem>
             )}
           </DropdownMenuGroup>
           {/* A hosted session, started with this Task as its first message (ADR 0297),
               and a mending of it on this device, which only the person asks for (ADR 0314). */}
-          {(canWorkOnTask(task) || canMend(task)) && <DropdownMenuSeparator />}
-          {canWorkOnTask(task) && <HostedTaskActions task={task} />}
-          {canMend(task) && (
+          {desktop && (canWorkOnTask(task) || canMend(task)) && <DropdownMenuSeparator />}
+          {desktop && canWorkOnTask(task) && <HostedTaskActions task={task} />}
+          {desktop && canMend(task) && (
             <DropdownMenuItem onClick={() => void mendThisTask(task.id)}><Wrench aria-hidden /> Mend this task</DropdownMenuItem>
           )}
           <DropdownMenuSeparator />

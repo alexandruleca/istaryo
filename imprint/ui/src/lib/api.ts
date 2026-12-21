@@ -1723,7 +1723,10 @@ export type TaskHandoff = { previous_holder: TaskHolder | null; last_checkpoint:
 export type RelatedTask = { title: string; status: TaskStatus; priority: TaskPriority; project: string; stale: boolean; blocked: boolean };
 export type TaskDetails = { task: BoardTask; history: TaskEvent[]; handoff: TaskHandoff;
   /** Its Feature, the Feature's Tasks, the Tasks it waits on and those waiting on it, by id. */
-  related?: Record<string, RelatedTask> };
+  related?: Record<string, RelatedTask>;
+  /** The Question the person can answer, as Needs you offers it. Only Ranyar's read/task sends it, and its
+   * drawer answers it there; the desktop answers a Question in Needs you, beside the drawer. */
+  question?: TaskQuestion | null };
 export type NewTask = { title: string; project: string; description?: string; status?: "backlog" | "ready"; priority?: TaskPriority;
   acceptance?: string[]; tags?: string[]; assignees?: string[]; feature?: string; kind?: "task" | "feature";
   /** Omit for any platform; otherwise one of windows / linux / macos (+ optional -x64 / -arm64). */

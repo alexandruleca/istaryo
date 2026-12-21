@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { phoneBoard } from './satellite-fixtures';
+import { phoneBoard, phoneTask } from './satellite-fixtures';
 
 // Agents in the phone and tablet app (T-yqjw8, ADR 0539): the sessions on every
 // paired device, each opened as a chat with its permission card, Stop,
@@ -85,9 +85,9 @@ async function open(page: Page, viewport: { width: number; height: number }, ext
     history: [{ id: 'old', fingerprint: 'ws', device: 'Workstation', client: 'codex', name: 'Bo', project: 'harbor',
       title: 'Fix the flaky upload test', hosted: false, task: null, started_at: now - 9000, seen_at: now - 5400 }],
     needs: [], board: phoneBoard(), notes: { notes: [], total: 0 },
-    task: { id: 'T-rate', project: 'harbor', status: 'in_progress', priority: 'P1', title: 'Rate limits for uploads',
+    task: phoneTask({ id: 'T-rate', project: 'harbor', status: 'in_progress', priority: 'P1', title: 'Rate limits for uploads',
       description: 'Limit uploads per client.', acceptance: [], comments: [],
-      last_checkpoint: { text: 'Bucket in', branch: 'task/rate-limits', files: ['src/upload.ts', 'tests/upload.test.ts'] } },
+      last_checkpoint: { text: 'Bucket in', branch: 'task/rate-limits', files: ['src/upload.ts', 'tests/upload.test.ts'] } }),
     conversation: trail,
     ...extra,
   };
