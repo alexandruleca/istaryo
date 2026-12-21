@@ -63,7 +63,7 @@ Cursor CLI's check stays as ADR 0546 has it.
 - Grok stays available with any `imprint` entry, as before.
   An interactive Grok session whose entry was written by hand without the references still has no workspace pin; `istaryo connect grok` writes them, and the Dispatcher does not ask for it.
 - In a WSL distribution no entry is checked, Codex's included.
-  A Linux Codex there starts the distribution's launcher with the same short list of variables, so an entry `istaryo wsl setup` wrote before ADR 0401 has the same gap; checking it is left to a Task of its own.
+  A Linux Codex there starts the distribution's launcher with the same short list of variables, so an entry `istaryo wsl setup` wrote before ADR 0401 has the same gap; checking it is left to Task T-e2qxq.
 - `tests/test_dispatch_clients.py` writes, for Codex, the entry setup writes.
 
 ## Invalidation conditions
