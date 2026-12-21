@@ -181,8 +181,9 @@ A request is never sent to two laptops, and the laptop answers only from the wor
 - **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, is the laptop's **Search** page: the query, the project, memory type and method filters, and up to 20 result cards with their match, project and type ([ADR 0556](adr/0556-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
   A result carries only a snippet; opening one reads that memory from the laptop that found it, up to 32 000 characters.
   On a tablet in landscape the first result opens beside the list; in portrait and on a phone a tapped result opens as its own page, with **Back to results**.
+  **Open full memory** shows the whole memory in a dialog with a **Close** large enough to tap.
   **Open in graph**, **Read in context** and indexing stay on the laptop, and a laptop of an earlier release answers as text, which the page shows as it is.
-  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts; an Artifact among them opens.
+  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts; an Artifact among them opens, and its **Back to Search** returns to the same query, filters and matches.
   Ask a question in **Chat** for facts recalled from memory: the Search page has no **Recall facts**, as on the laptop.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory.
   Each lookup shows as a row, as in the laptop's **Chat**: what it did and to what, such as a search's words or a file's path, and whether it failed; three or more in a row fold into one row that opens to them ([ADR 0548](adr/0548-a-satellite-sees-each-tool-call-of-a-laptops-reply-without-its-result.md)).
