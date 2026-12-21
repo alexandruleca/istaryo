@@ -1,5 +1,5 @@
 ---
-title: ADR 0558 — Ranyar's tablet Board is the desktop's BoardView and TaskDrawer, without what only a laptop does
+title: ADR 0559 — Ranyar's tablet Board is the desktop's BoardView and TaskDrawer, without what only a laptop does
 description: From 768 px Ranyar's Board renders the desktop's BoardView and TaskDrawer over the phone's read/board, read/progress, read/needs and read/task, which now answers the desktop's TaskDetails with the Question to answer; on a device's own data the Board's components leave out the Dispatcher, Mend, hosted sessions, landing and every change no change/* view makes, the drawer answers a Question itself, and it is put inside the page.
 ---
 
