@@ -258,6 +258,102 @@ test.describe('on a phone', () => {
   });
 });
 
+// The title wins the top bar: the sync chip, then an open session's device chip, give way for it (T-7jtxn).
+const tabletCheck = { id: 't1', client: 'claude-code', name: null, project: 'tablet-check', workspace: 'team', state: 'working',
+  title: 'Bash: Run the tablet check, round 2', task: null, prompts: [] };
+const longNames = {
+  live: [{ name: 'Northrend', fingerprint: 'nr', online: true, answer_workspaces: ['team'], start_workspaces: ['team'],
+    report: { agents: [tabletCheck, agent('a2', 'Schema move', 'working')] } }],
+  chats: { device: 'Workstation', home: [{ id: 'c1', title: 'Launch day checklist', updated_at: now, kind: 'chat', device: 'ws' }], phone: [] },
+  'chat-open': { where: 'home', id: 'c1', title: 'Launch day checklist', device: 'ws', device_name: 'Workstation',
+    messages: [{ role: 'user', content: 'When?' }, { role: 'assistant', content: 'Friday.', source: 'From Workstation' }] },
+};
+const title = (page: Page, name: string) => page.locator('header').getByRole('heading', { name, level: 1, exact: true });
+const cut = (heading: ReturnType<typeof title>) => heading.evaluate(h1 => h1.scrollWidth > h1.clientWidth);
+const syncChip = (page: Page) => page.locator('header').getByRole('button', { name: /^Synced \d+ min ago/ });
+const deviceChip = (page: Page, text: string) => page.locator('header').getByText(text, { exact: true });
+
+/** Whether `control` shows whole inside the top bar. */
+async function inBar(page: Page, control: ReturnType<Page['getByRole']>) {
+  await expect(control).toBeVisible();
+  const bar = (await page.locator('header').boundingBox())!, box = (await control.boundingBox())!;
+  return box.x >= bar.x && box.x + box.width <= bar.x + bar.width && box.y >= bar.y && box.y + box.height <= bar.y + bar.height;
+}
+
+test.describe('the top bar on a phone', () => {
+  test.use({ viewport: SIZES.phone, hasTouch: true });
+
+  test('a page\'s name shows whole, and the sync chip gives way for it but not for a short one', async ({ page }) => {
+    await open(page, longNames);
+    await expect(syncChip(page)).toBeVisible();  // "Ranyar" leaves it room
+    await reach(page, 'phone', 'Skills and personas');
+    await expect(title(page, 'Skills and personas')).toBeVisible();
+    expect(await cut(title(page, 'Skills and personas'))).toBe(false);
+    await expect(syncChip(page)).toBeHidden();
+    expect(await inBar(page, page.getByRole('button', { name: 'Sync now' }))).toBe(true);
+    await reach(page, 'phone', 'Devices');  // where the sync state shows
+    await expect(page.getByText(/^Last synced /).first()).toBeVisible();
+  });
+
+  test('an open chat shows its whole title, with Back and Sync now in the bar', async ({ page }) => {
+    await open(page, longNames);
+    await reach(page, 'phone', 'Ask');
+    await page.getByRole('button', { name: 'Launch day checklist' }).click();
+    await expect(title(page, 'Launch day checklist')).toBeVisible();
+    expect(await cut(title(page, 'Launch day checklist'))).toBe(false);
+    expect(await inBar(page, page.getByRole('button', { name: 'Back' }))).toBe(true);
+    expect(await inBar(page, page.getByRole('button', { name: 'Sync now' }))).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES.phone.width);
+  });
+});
+
+test.describe('the top bar on the tablet in portrait', () => {
+  // The Lenovo tablet's CSS pixels in portrait, where T-9e9cw found the session's title cut.
+  test.use({ viewport: { width: 800, height: 1293 }, hasTouch: true });
+
+  test('an open session shows its whole title, and its details, Devices and Sync now keep what gave way', async ({ page }) => {
+    await open(page, longNames);
+    await reach(page, 'portrait', 'Agents');
+    await page.locator('#satellite-page').getByText('Bash: Run the tablet check, round 2').click();
+    const heading = title(page, 'Bash: Run the tablet check, round 2');
+    await expect(heading).toBeVisible();
+    expect(await cut(heading)).toBe(false);
+    await expect(syncChip(page)).toBeHidden();
+    await expect(deviceChip(page, 'Claude Code · tablet-check · Northrend')).toBeHidden();
+    for (const name of ['Sync now', 'Session details', 'New session on Northrend'])
+      expect(await inBar(page, page.getByRole('button', { name, exact: true })), name).toBe(true);
+    await expect(page.getByRole('complementary').getByRole('button', { name: 'Devices', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Session details' }).click();
+    const details = page.getByRole('dialog');
+    await expect(details.getByText('Northrend · online')).toBeVisible();
+    await expect(details.getByText('tablet-check', { exact: true })).toBeVisible();
+  });
+});
+
+for (const viewport of [SIZES.portrait, SIZES.landscape]) {
+  test.describe(`the top bar at ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport, hasTouch: true });
+
+    test('a title that fits keeps the sync chip and the session\'s device chip where they show today', async ({ page }) => {
+      const wide = viewport.width >= 1024;  // the sidebar holds the sync state until it folds
+      await open(page, longNames);
+      await reach(page, wide ? 'landscape' : 'portrait', 'Board');
+      await expect(title(page, 'Board')).toBeVisible();
+      if (wide) {
+        await expect(syncChip(page)).toBeHidden();
+        await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+      }
+      await expect(syncChip(page)).toBeVisible();
+      await reach(page, wide ? 'landscape' : 'portrait', 'Agents');
+      await page.locator('#satellite-page').getByText('Schema move').click();
+      await expect(title(page, 'Schema move')).toBeVisible();
+      expect(await cut(title(page, 'Schema move'))).toBe(false);
+      await expect(deviceChip(page, 'Claude Code · harbor · Northrend')).toBeVisible();
+      await expect(syncChip(page)).toBeVisible();
+    });
+  });
+}
+
 test.describe('on a portrait tablet', () => {
   test.use({ viewport: SIZES.portrait, hasTouch: true });
 

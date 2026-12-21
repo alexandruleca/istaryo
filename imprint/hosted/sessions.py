@@ -129,11 +129,22 @@ def _write(path: Path, data: dict) -> None:
 
 
 def _read(path: Path) -> dict | None:
-    try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
+    """A session file's object; None when it is missing or not whole.
+    Windows refuses a file for some milliseconds after _write renamed it into
+    place, so a refused read is tried again for
+    ``permission_prompts.READ_SECONDS``, as a prompt record's is."""
+    deadline = time.monotonic() + permission_prompts.READ_SECONDS
+    while True:
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(0.005)
+        except (OSError, ValueError):
+            return None
+        else:
+            return data if isinstance(data, dict) else None
 
 
 class Session:
@@ -504,9 +515,10 @@ class Session:
         dashboard (held: the lock)."""
         data = _data()
         for prompt in list(self.prompts.values()):
+            # Recorded first, as in _answered: the agent may end the call as soon as it hears.
+            self.record.decided(prompt['call'], prompt['title'], f'Not answered: {why}', None)
             if self.conn:
                 self.conn.respond(prompt['request'], prompt['unanswered'])
-            self.record.decided(prompt['call'], prompt['title'], f'Not answered: {why}', None)
             permission_prompts.release(data, prompt['record'])
         self.prompts.clear()
 

@@ -25,7 +25,8 @@ Your notes are listed on the left, newest first, with the one that is open besid
   Open the row and choose **Restore** to save your words.
 - Closing or reloading the dashboard with a failed save asks you first, whichever page is open.
   If you stay after an update, the dashboard waits for you to reload it once you have saved your work.
-  Quitting the desktop app does not ask.
+  Quitting the desktop app asks too, while its background service still runs, and **Cancel** shows the page that says why.
+  A page that does not answer within a second is not waited for.
 - Saves less than ten minutes apart count as one sitting, for at most an hour. Istaryo keeps the text each sitting started from.
 - When more than half of the longest text of a sitting is gone, that text is kept too, whether one save deleted it or many. An accidental paste over everything can be undone later.
 - The last ten versions of a Note can be read and restored. Restoring one keeps the text it replaces.

@@ -78,6 +78,7 @@ On a tablet in landscape, a sidebar holds **New chat**, **New session on a devic
 On any screen 1024 px or wider, the control at the top of the sidebar collapses it to icons and gives the page the room, and the top bar then shows the sync state and **Sync now**; the app keeps that choice ([`ui.satellite_sidebar`](configuration.md#all-settings)) until you expand it again.
 From 768 px, as on a tablet in portrait, a rail holds **Home**, **Ask**, **Agents**, **Needs you**, **Board** and **Notes** with their counts, and **Devices** at its foot; its **Menu** opens the sidebar over the page, with the other pages, the running sessions and your chats.
 On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside an open chat, inside an open agent session and while you type, and **Back** at the top returns.
+The top bar keeps the page's, chat's or session's whole name: where it would not fit, the sync state and then an open session's device give way, and **Devices** still shows the sync state and **Session details** the device.
 
 Once a laptop is paired, the app opens on **Home**: the ask box, what needs you, with agents' prompts to answer there, and a card for each paired device with what runs on it.
 Home counts what needs you as the laptop's Needs you does: one entry per Task, else one per agent or request ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
@@ -102,7 +103,7 @@ To write to the new session, answer it or stop it from the phone, the device's *
   Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.
   The project filter and picker use the projects of notes on this phone.
   Tap the microphone under the text to dictate one phrase at the cursor with Android's speech recognizer.
-- **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state and device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
+- **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state, client, project and device, whose line wraps rather than cut the device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   Tap one to open it as a chat: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
@@ -183,6 +184,7 @@ The phone holds no memories of the transcript, and a laptop's own meetings are n
 
 Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md), [ADR 0524](adr/0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
 Each alert is a notification with **Done** and **Snooze** (ten minutes), whose text shows only while the phone is unlocked.
+An alert due while Ranyar's notifications or its Reminders channel are off keeps waiting, and is notified once you allow them: at once from the app's prompt, otherwise by the next unlock.
 Done or snoozed on the phone reaches your other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
 **Reminders** (under **More** on a phone) lists the alerts waiting and the reminders to come.
 The app uses exact alarms, which an APK installed directly may use, and sets them again after the phone restarts.

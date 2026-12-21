@@ -51,7 +51,8 @@ class MainActivity : ComponentActivity() {
     // Echo and recordings ask for the microphone through one request.
     private val microphone = Microphone(this)
     private val echo = Echo(this, microphone)
-    private val notifications = registerForActivityResult(RequestPermission()) {}
+    // An alert due before the person allowed notifications stayed new (AlarmPlan.postEach): post it now.
+    private val notifications = registerForActivityResult(RequestPermission()) { granted -> if (granted) refreshAlarms() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -260,6 +261,10 @@ class MainActivity : ComponentActivity() {
         if (offerUpdate) Updates.offer(this)
         offerUpdate = false
         // Reminders ring as notifications (ADR 0524); set their alarm on each unlock.
+        refreshAlarms()
+    }
+
+    private fun refreshAlarms() {
         val app = applicationContext
         Satellite.background.execute { runCatching { Alarms.refresh(app) } }
     }

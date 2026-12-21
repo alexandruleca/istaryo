@@ -25,8 +25,13 @@ internal data class Alert(val id: String, val entry: String, val title: String, 
 internal data class AlarmPlan(val next: Long?, val post: List<Alert>, val cancel: Set<String>) {
     /** Post each new alert, then report those posted, each alert's id and
      * its ring, so the bridge counts them as shown. One not posted, because
-     * the process ended first or its post failed, stays new for the next read. */
-    fun postEach(notify: (Alert) -> Unit, shown: (Map<String, Long>) -> Unit) {
+     * the process ended first or its post failed, stays new for the next read.
+     * Android drops a post without an error while the app's notifications are
+     * off ([enabled] false) or the Reminders channel's [importance] is
+     * IMPORTANCE_NONE (or it has no channel): then none is posted or reported,
+     * and each stays new until a read once notifications are allowed. */
+    fun postEach(enabled: Boolean, importance: Int?, notify: (Alert) -> Unit, shown: (Map<String, Long>) -> Unit) {
+        if (!enabled || importance == null || importance == NotificationManager.IMPORTANCE_NONE) return
         val posted = linkedMapOf<String, Long>()
         try {
             post.forEach { notify(it); posted[it.id] = it.ring }
@@ -97,10 +102,13 @@ internal object Alarms {
         plan.cancel.forEach { notifications.cancel(it, ALERT) }
         if (plan.post.isEmpty()) return
         notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH))
-        plan.postEach(notify = { notifications.notify(it.id, ALERT, notification(context, it)) }, shown = {
-            Satellite.python(context).callAttr("alerts_shown", JSONObject(it).toString())
-            Log.i("Istaryo", "Reminder alerts shown: ${it.size}")
-        })
+        // Read after creating the channel: the person's choice for it outlives that call.
+        plan.postEach(notifications.areNotificationsEnabled(), notifications.getNotificationChannel(CHANNEL)?.importance,
+            notify = { notifications.notify(it.id, ALERT, notification(context, it)) },
+            shown = {
+                Satellite.python(context).callAttr("alerts_shown", JSONObject(it).toString())
+                Log.i("Istaryo", "Reminder alerts shown: ${it.size}")
+            })
     }
 
     private fun arm(context: Context, at: Long?) {

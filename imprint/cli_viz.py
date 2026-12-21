@@ -24,6 +24,7 @@ from urllib.parse import urlparse, parse_qs
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from imprint import text_files
 from imprint import config, vectorstore as vs, imprint_graph as kg
 from imprint import topics as _topics
 from imprint import chat as chat_mod, chat_store
@@ -3833,6 +3834,7 @@ def launch_app_window(url: str):
 # ── Main ──────────────────────────────────────────────────────
 
 def main():
+    text_files.utf8_output()
     port = DEFAULT_PORT
     args = sys.argv[1:]
     for i, arg in enumerate(args):

@@ -16,6 +16,7 @@ import (
 //
 //	imprint sync serve [--relay <host>] [--workspace <name>] [--send-only | --receive-only]
 //	imprint sync <code> [--workspace <name>] [--two-way | --send-only] [--fresh]
+//	imprint sync join <code> [--workspace <name>] [--two-way | --send-only] [--fresh]
 //	imprint sync export | import ...
 //	imprint sync watch | peers | enable | disable | forget | remove ...
 func Sync(args []string) {
@@ -71,7 +72,7 @@ func syncArgs(args []string) []string {
 		return []string{"--help"}
 	}
 	switch args[0] {
-	case "serve", "export", "import", "watch", "peers", "enable", "disable", "end", "forget", "remove", "-h", "--help":
+	case "join", "serve", "export", "import", "watch", "peers", "enable", "disable", "end", "forget", "remove", "-h", "--help":
 		return args
 	}
 	return append([]string{"join"}, args...)

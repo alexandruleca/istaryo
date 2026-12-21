@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { Board, Needs } from "./work";
-import { AgentList, AgentSession, agentTitle, SessionActions, useOpenSession, type SessionTarget } from "./agents";
+import { AgentList, AgentSession, agentTitle, SessionActions, SessionChip, useOpenSession, type SessionTarget } from "./agents";
 import { Chat, ChatHistory, Find, Shares, useChats, type ChatRef } from "./ask";
 import { Artifacts, Core, Skills } from "./library";
 import { Notes } from "./notes";
@@ -212,8 +212,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       <TopBar title={page === "Home" ? APP_NAME : open ? agentTitle(open.agent)
         : page === "Ask" && asking.open && asking.chat?.title ? asking.chat.title : page}
         back={immersive ? () => page === "Ask" ? setAsking({ chat: null, open: false }) : go(opened?.kind === "agent" ? "Agents" : back) : undefined}
-        sync={sync} go={go} wideSync={collapsed} actions={open && <SessionActions peer={open.peer} agent={open.agent} openDetails={() => setDetails(true)}
-          newSession={() => startSession(open.peer)} />} />
+        sync={sync} go={go} wideSync={collapsed} chip={open && <SessionChip peer={open.peer} agent={open.agent} />}
+        actions={open && <SessionActions peer={open.peer} openDetails={() => setDetails(true)} newSession={() => startSession(open.peer)} />} />
       <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", page === "Notes" ? "overflow-hidden" : "overflow-y-auto")}>
         {/* A conversation fills the page as a column, so its message box sits at the bottom however short it is. */}
         <div className={cn(TARGETS, page === "Notes" ? "flex h-full flex-col [&_textarea]:min-h-11"

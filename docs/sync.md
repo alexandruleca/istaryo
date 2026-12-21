@@ -8,7 +8,7 @@ Memory and graph origins survive sync; imported paths are references until mappe
 
 ## Peer Sync
 
-Live sync copies one workspace between two machines through a relay that only pairs them by room and forwards frames. The serving machine prints a one-time share code; the other machine passes it to `istaryo sync`. Sessions are end-to-end encrypted with the code's secret part, so the relay — including the default public one — never sees it, the devices or the memories. Joining only receives unless you add `--two-way` or `--send-only`, and then you see which machine gets your workspace and confirm before anything is sent.
+Live sync copies one workspace between two machines through a relay that only pairs them by room and forwards frames. The serving machine prints a one-time share code; the other machine passes it to `istaryo sync`, or to `istaryo sync join` with the same code and flags. Sessions are end-to-end encrypted with the code's secret part, so the relay — including the default public one — never sees it, the devices or the memories. Joining only receives unless you add `--two-way` or `--send-only`, and then you see which machine gets your workspace and confirm before anything is sent.
 
 There is one implementation, [`imprint/sync_ws.py`](../imprint/sync_ws.py) (async-generator sessions that yield events). The CLI renders them in a terminal ([`imprint/cli_sync.py`](../imprint/cli_sync.py); `istaryo sync` is a thin Go wrapper that runs it), and the dashboard streams the same events over SSE. The relay itself is Go ([`cmd/relay.go`](../cmd/relay.go)). See [ADR 0018](adr/0018-single-sync-implementation-and-end-to-end-encryption.md).
 
@@ -348,6 +348,16 @@ so the message names both. Stopping an attempt on purpose (pause, forget,
 remove, closing Istaryo) records nothing. See
 [ADR 0073](adr/0073-remove-a-pairing-from-one-device.md).
 
+An attempt the relay stops is recorded the same way, in plain words that name
+the relay. A relay this device cannot reach reads *This device could not reach
+the relay at ws://127.0.0.1:8430: the connection was refused*, or that it did
+not answer in time, that its address could not be found or that its certificate
+could not be verified. A relay that closes the connection with 1009 because a
+message was over its size limit says so; the public relay takes 80 MiB and a
+sync message is at most 64 MiB, so only a relay or proxy with a lower limit does
+that. Any other close on the joining side says that the relay closed the
+connection, and why when the relay gave a reason or the other device left.
+
 Pause/forget control frames run before opening either index, so revocation also
 works after a workspace is removed or embedding settings become incompatible.
 Automatic data transfer never recreates a deleted workspace implicitly.
@@ -622,7 +632,7 @@ It cannot read the session id, event kind or title.
 
 ### The share code
 
-`istaryo sync serve` prints one argument for the other machine: `7f3a9c21-Ab3xY9Kq` on the default relay, or `wss://sync.example.com/7f3a9c21-Ab3xY9Kq` on any other. Before the dash is the room ID, which tells the relay which two connections to pair; after it is the 8-character PIN, generated per session, which only the two machines use. The joining side also accepts `<host>/<code>` and `ws://` addresses. A code works for one session; serve again for a new one.
+`istaryo sync serve` prints one argument for the other machine: `7f3a9c21-Ab3xY9Kq` on the default relay, or `wss://sync.example.com/7f3a9c21-Ab3xY9Kq` on any other. Before the dash is the room ID, which tells the relay which two connections to pair; after it is the 8-character PIN, generated per session, which only the two machines use. The joining side also accepts `<host>/<code>` and `ws://` addresses. `istaryo sync join <code>` takes the same code and flags as `istaryo sync <code>`. A code works for one session; serve again for a new one.
 
 **Payload framing:** inside the sealed channel, data is newline-delimited JSON — `{"kind":"meta",...}`, `{"kind":"batch","dataset":"memories"|"facts","seq":N,"records":[...]}`, `{"kind":"done"}`, or `{"kind":"error","message":"..."}` when the sender cannot export. Batches hold 500 records; a frame may be up to 64 MiB.
 

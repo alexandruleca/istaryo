@@ -299,6 +299,9 @@ class Pairing:
         self.pending = None
         self.decision = threading.Event()
         self.closed = False
+        # The session the person confirmed: the page may send its confirm
+        # again before its status poll shows the stage after it.
+        self.confirmed = None
 
     def start(self, code):
         from imprint import sync_ws
@@ -307,19 +310,24 @@ class Pairing:
             if self.pending or self.closed:
                 raise ValueError('Pairing already in progress or dashboard locked')
             self.state = {'stage': 'waiting'}
+            self.confirmed = None
             self.decision.clear()
             self.pending = threading.Thread(target=self._join, args=(target,), daemon=True)
             self.pending.start()
 
     def confirm(self, session):
         with self.lock:
+            if not self.closed and session and session == self.confirmed:
+                return
             if self.closed or not session or self.state.get('session') != session:
                 raise ValueError('That pairing request has expired')
+            self.confirmed = session
             self.decision.set()
 
     def cancel(self):
         with self.lock:
             self.decision.set()
+            self.confirmed = None
             if self.pending:
                 self.state = {'stage': 'cancelled'}
                 if hasattr(self, 'loop') and self.loop.is_running():

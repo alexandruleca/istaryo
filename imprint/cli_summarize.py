@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from imprint import text_files
 from imprint import config_schema
 from imprint import transcripts
 from imprint import vectorstore as vs
@@ -284,6 +285,7 @@ def summarize_transcript(
 
 
 def main() -> None:
+    text_files.utf8_output()
     ap = argparse.ArgumentParser()
     ap.add_argument("transcript", help="Path to transcript .jsonl")
     ap.add_argument("--project", default="", help="Project label for stored memories")
