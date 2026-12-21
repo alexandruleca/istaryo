@@ -18,6 +18,7 @@ from urllib.parse import urlsplit
 
 from imprint import (artifacts, core_memories, live_link, needs_you, person_notes, recordings, registry, schedule,
                      sync_pairs, tasks)
+from imprint.artifacts.store import workspace_name
 from imprint.page_reading import page_reading
 
 import satellite_agents
@@ -64,6 +65,39 @@ def recording(recording_id):
     return {**recording_row(meta, devices()), 'parts': parts, 'text': text}
 
 
+def artifact(body):
+    """One file of a Version, as the page has read it from the start, with
+    the Artifact's card, its Versions newest first and its Comments placed on
+    the Version read (``discussion``, the desktop's ArtifactComments)."""
+    from imprint.artifacts import demos, shapes
+    from imprint.artifacts.deck import every_file
+    from imprint.artifacts.files import as_text
+    state, version, item, data = artifacts.read_file(body['id'], body.get('version'), body.get('path', ''))
+    workspace, names = workspace_name(None), shapes.device_names()
+    image = item['type'].startswith('image/')
+    return {**shapes.card(state, workspace, names, len(demos.demos_of(state, workspace))),
+            'title': state['title'], 'version': version['id'], 'path': item['path'],
+            'files': [f['path'] for f in every_file(version)], 'type': item['type'],
+            'image': base64.b64encode(data).decode('ascii') if image else None,
+            'text': None if image else as_text(data),
+            'comments': [c['text'] for c in state['comments'] if c['version'] == version['id']],
+            # No Artifact origin on the phone, so no Version has a view address.
+            'versions': [{**shapes.version(state, v, workspace, names), 'view': None}
+                         for v in reversed(state['versions'])],
+            'discussion': shapes.comments(state, workspace, version, names)}
+
+
+def artifact_thumbnail(artifact_id, version):
+    """A Version's thumbnail PNG, the latest Version's when ``version`` is
+    empty; ``missing`` says why there is none: an unknown Artifact or
+    Version, none made yet, or its file not synced here yet."""
+    try:
+        data = artifacts.read_thumbnail(artifact_id, version)
+    except LookupError as missing:
+        return {'type': None, 'image': None, 'missing': str(missing)}
+    return {'type': 'image/png', 'image': base64.b64encode(data).decode('ascii')}
+
+
 def read(view, body, pairing):
     if view == 'status':
         # last: when data last moved; checked: when an exchange last found both sides equal.
@@ -92,17 +126,15 @@ def read(view, body, pairing):
         comments = [e['data']['text'] for e in tasks.history(task['id']) if e['kind'] == 'comment']
         return {**task, 'comments': comments, 'question': tasks.pending_question(task) or tasks.assumption(task)}
     if view == 'artifacts':
-        return [{k: a[k] for k in ('id', 'kind', 'title', 'description')} for a in artifacts.listing()]
+        # The desktop library's cards; each thumbnail loads on its own, through artifact-thumbnail.
+        from imprint.artifacts import shapes
+        listed, workspace = artifacts.listing(), workspace_name(None)
+        names, counts = shapes.device_names(), shapes.demo_counts(listed)
+        return [shapes.card(state, workspace, names, counts.get(state['uid'], 0)) for state in listed]
     if view == 'artifact':
-        state, version, item, data = artifacts.read_file(body['id'], body.get('version'), body.get('path', ''))
-        from imprint.artifacts.deck import every_file
-        from imprint.artifacts.files import as_text
-        image = item['type'].startswith('image/')
-        return {'title': state['title'], 'version': version['id'], 'path': item['path'],
-                'files': [f['path'] for f in every_file(version)], 'type': item['type'],
-                'image': base64.b64encode(data).decode('ascii') if image else None,
-                'text': None if image else as_text(data),
-                'comments': [c['text'] for c in state['comments'] if c['version'] == version['id']]}
+        return artifact(body)
+    if view == 'artifact-thumbnail':
+        return artifact_thumbnail(body['id'], body.get('version'))
     if view == 'core':
         return core_memories.list_all()
     if view == 'skills':
