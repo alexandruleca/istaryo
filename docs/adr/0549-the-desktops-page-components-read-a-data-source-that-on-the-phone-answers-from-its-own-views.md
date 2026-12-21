@@ -74,5 +74,5 @@ The first users are Home's memory summary (`components/home/summary.ts`, read by
 - `npx tsc --noEmit` and eslint on every changed file passed.
 - Playwright, one worker, on the exported page: `satellite-seam.spec.ts` renders the desktop MemoryHero and three StatTiles on Ranyar's Home from a fake `read/summary`, shows none while the phone has no summary, re-reads it after a sync exchange, and sees no request for a laptop's `/api`.
   With the phone sources removed it failed on `/api/workspaces`; with `useCached` polling the queue on the phone it failed on `/api/queue`.
-- The desktop specs for Home, the simple Home, Board, Search, Recordings and Needs you, and the satellite specs, passed with one worker (counts in Task T-8d9q9's checkpoint).
+- With one worker, 176 tests in 13 specs passed on 2026-12-21: the desktop's `home` (7), `home-simple` (11), `board` (49), `search` (6), `recordings` (8) and `needs-you` (16), and the satellite's `satellite` (9), `satellite-shell` (26), `satellite-ask` (13), `satellite-notes` (8), `satellite-agents` (16), `satellite-start` (5) and `satellite-seam` (2).
 - Not run on the APK or on the test tablet; `read/summary` itself is Task T-m3saz.

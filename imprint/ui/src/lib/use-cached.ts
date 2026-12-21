@@ -142,7 +142,11 @@ export function resolveWorkspace(): Promise<void> {
   return workspaceRequest;
 }
 
+/** This page has shown a workspace's answers: a page inside a local source never does. */
+let workspaceUsed = false;
+
 function subscribeWorkspace(listener: () => void) {
+  workspaceUsed = true;
   workspaceListeners.add(listener);
   if (workspace.name === null && !workspaceRequest) void resolveWorkspace();
   return () => { workspaceListeners.delete(listener); };
@@ -277,7 +281,7 @@ function bindFocus() {
   const onFocus = () => {
     if (document.visibilityState !== "visible") return;
     // Only a page that shows a workspace's answers asks which one is active.
-    if (workspaceListeners.size) void resolveWorkspace();
+    if (workspaceUsed) void resolveWorkspace();
     for (const entry of mounted()) {
       if (entry.options.revalidateOnFocus !== false) void revalidate(entry);
     }
