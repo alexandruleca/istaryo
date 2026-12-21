@@ -109,7 +109,7 @@ To write to the new session, answer it or stop it from the phone, the device's *
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each action needs a fresh biometric or screen-lock confirmation and a live connection.
-  **Automode**, below Running, turns on for **1 h** or **8 h** a device's automode, in which that device allows its agents' permission requests by itself, also while the phone is locked, and shows until when, with **Turn off** ([ADR 0553](adr/0553-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
+  **Automode**, below Running, turns on for **1 h** or **8 h** a device's automode, in which that device allows its agents' permission requests by itself, also while the phone is locked, and shows until when, with **Turn off** ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
   It needs the laptop's **Let … turn on automode** switch for this phone beside **Let … answer my agents**; questions, plans and Cursor CLI calls still wait for you.
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
 - **Needs you** has the same cards as Home, with **Dismiss** on the Board's requests.

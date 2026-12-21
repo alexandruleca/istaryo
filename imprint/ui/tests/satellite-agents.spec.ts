@@ -327,7 +327,7 @@ test.describe('on a landscape tablet', () => {
 test.describe('on a phone', () => {
   test.use({ viewport: PHONE, hasTouch: true });
 
-  // Automode (ADR 0553): the device keeps it on and allows its agents' requests itself; the phone turns it on and off natively.
+  // Automode (ADR 0554): the device keeps it on and allows its agents' requests itself; the phone turns it on and off natively.
   test('Automode turns on for an hour on a device that lets it, shows until when, and turns off', async ({ page }) => {
     const until = now + 3600;
     const payloads = native(page, payload => payload.body.on ? { on: true, since: now, until } : { on: false, since: null, until: null });

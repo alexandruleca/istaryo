@@ -1,5 +1,5 @@
 """Automode: a paired phone has this device allow its agents' permission
-requests for a while (ADR 0553)."""
+requests for a while (ADR 0554)."""
 
 import asyncio
 import os

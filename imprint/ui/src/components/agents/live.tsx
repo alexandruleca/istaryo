@@ -363,7 +363,7 @@ function remoteFor(device: Remote | undefined, agent: LiveAgent): RemoteDevice |
   return { fingerprint: device.fingerprint, name: device.name, refusal };
 }
 
-/** A paired phone has this device allow its agents' permission requests (ADR 0553): who, until when, and Turn off. */
+/** A paired phone has this device allow its agents' permission requests (ADR 0554): who, until when, and Turn off. */
 function AutomodeOn({ entries, onChanged }: { entries: Automode[]; onChanged: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   if (!entries.length) return null;

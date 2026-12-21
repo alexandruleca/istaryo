@@ -235,7 +235,7 @@ class MainActivity : ComponentActivity() {
             "stop" -> "Stop this run?"
             "cancel" -> "Stop this turn?"
             "start" -> "Start this session?"
-            // The device keeps it on for the hours given, also while this phone is locked (ADR 0553).
+            // The device keeps it on for the hours given, also while this phone is locked (ADR 0554).
             "automode" -> body?.takeIf { it.optBoolean("on") }
                 ?.let { "Allow its agents' requests without asking for ${it.optInt("hours")} h?" } ?: "Turn off automode?"
             else -> return result.cancel()

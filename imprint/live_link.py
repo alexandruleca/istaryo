@@ -130,7 +130,7 @@ class Scope:
     answers: frozenset[str] = frozenset()      # local grants on sending pairs
     receive_only: tuple[tuple[str, str], ...] = ()  # local names absent from sends, never advertised
     starts: frozenset[str] = frozenset()       # "Let <device> start sessions here" on sending pairs (ADR 0531)
-    autos: frozenset[str] = frozenset()        # "Let <device> turn on automode" beside answers, on sending pairs (ADR 0553)
+    autos: frozenset[str] = frozenset()        # "Let <device> turn on automode" beside answers, on sending pairs (ADR 0554)
 
     def told(self) -> dict:
         """What the other device hears of it: the ids only."""
@@ -574,7 +574,7 @@ async def _cancel(link: 'Link', body: dict):
 @handler('automode')
 async def _automode(link: 'Link', body: dict):
     """``{on, hours}``: have this device allow its agents' permission
-    requests for the other device for 1 or 8 hours, or stop (ADR 0553).
+    requests for the other device for 1 or 8 hours, or stop (ADR 0554).
     Turning it on needs both of this device's switches for that device;
     turning it off needs none."""
     on = body.get('on')

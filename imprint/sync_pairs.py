@@ -225,7 +225,7 @@ def set_lets_peer_start(pair_id, allowed):
 
 
 def set_lets_peer_automode(pair_id, allowed):
-    """"Let <device> turn on automode" (ADR 0553): local consent, as
+    """"Let <device> turn on automode" (ADR 0554): local consent, as
     :func:`set_lets_peer_answer`, which it needs beside it. Turning it off
     ends an automode that device turned on."""
     _set_grant(pair_id, 'lets_peer_automode', allowed)

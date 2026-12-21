@@ -21,12 +21,12 @@ import { hint, request, useLocal } from "./local";
 import type { Activity } from "./home";
 import { useWidth } from "./shell";
 
-/** A device's automode for this phone, as its report says (ADR 0553). */
+/** A device's automode for this phone, as its report says (ADR 0554). */
 export type AutomodeState = { on: boolean; since: number | null; until: number | null };
 
 /** A linked device as the phone's live link reports it, with the workspaces
  * where it lets this device answer its agents (ADR 0252), start sessions (ADR 0531)
- * and turn on its automode (ADR 0553). */
+ * and turn on its automode (ADR 0554). */
 export type Peer = LiveDevice & { report?: { agents: LiveAgent[]; automode?: AutomodeState | null }; start_workspaces?: string[] };
 
 /** A session the phone saw run that its device no longer reports (ADR 0540). */
@@ -98,7 +98,7 @@ export function useOpenSession(target: SessionTarget | undefined, peers: Peer[])
   return { searching: true };
 }
 
-/** Automode on each online device (ADR 0553): that device allows its agents' permission requests without asking,
+/** Automode on each online device (ADR 0554): that device allows its agents' permission requests without asking,
  * for an hour or eight, also while this phone is locked. It needs the device's own switch for this phone; turning it
  * on and off is confirmed by Android, as every action is. */
 function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {

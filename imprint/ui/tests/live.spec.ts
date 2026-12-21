@@ -505,7 +505,7 @@ test("Devices and Agents edit the same local grant", async ({ page }) => {
   expect(actions).toEqual(['lets_peer_answer', 'lets_peer_answer', 'lets_peer_start', 'lets_peer_start']);
 });
 
-// Automode (ADR 0553): a phone may turn it on only behind a switch of its own, which needs answering on, and Live
+// Automode (ADR 0554): a phone may turn it on only behind a switch of its own, which needs answering on, and Live
 // says which phone has this device allow its agents' requests, until when, with Turn off.
 test("automode is a phone's own grant beside answering, and Live shows it on with Turn off", async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });

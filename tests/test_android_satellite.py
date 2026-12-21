@@ -90,7 +90,7 @@ class DashboardTests(unittest.TestCase):
     def test_only_the_native_path_sends_confirmed_actions(self):
         with patch.object(live_link, 'call', return_value={'state': 'delivered'}) as send:
             # A hosted session's prompt and its turn's stop too (ADRs 0530, 0539), and a new session (ADR 0542).
-            # Automode too, which the device keeps on for the hours given (ADR 0553).
+            # Automode too, which the device keeps on for the hours given (ADR 0554).
             for op in ('answer', 'message', 'stop', 'prompt', 'cancel', 'start', 'automode'):
                 payload = {'op': op, 'fingerprint': 'laptop', 'body': {'agent': 'a', 'prompt': 'p'}}
                 # change/cancel is the pairing's Cancel, which reaches no agent.

@@ -1,5 +1,5 @@
 """Automode: while a paired phone has it on, this device allows its agents'
-permission requests itself (ADR 0553).
+permission requests itself (ADR 0554).
 
 The person turns it on from Ranyar, after Android's own biometric or
 screen-lock confirmation, for one or eight hours. This device keeps it, not

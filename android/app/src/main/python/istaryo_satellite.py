@@ -387,7 +387,7 @@ class Pairing:
 # its answer, a message, a Dispatched run's stop, and for a session that
 # device hosts, a prompt and the running turn's stop (ADRs 0530, 0539); and a
 # new session on a device that lets this phone start one there (ADR 0542).
-AGENT_OPS = ('answer', 'message', 'stop', 'prompt', 'cancel', 'start', 'automode')  # automode: ADR 0553
+AGENT_OPS = ('answer', 'message', 'stop', 'prompt', 'cancel', 'start', 'automode')  # automode: ADR 0554
 
 
 def confirmed_action(payload):

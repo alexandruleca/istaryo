@@ -1509,7 +1509,7 @@ export type LiveOther = { name: string | null; client: string | null; device: st
 export type LiveDevice = {
   fingerprint: string; name: string; online: boolean; since: number | null; seen_at: number | null;
   answer_workspaces?: string[];
-  /** Where that device lets this one turn on its automode (ADR 0553); absent from an older release. */
+  /** Where that device lets this one turn on its automode (ADR 0554); absent from an older release. */
   automode_workspaces?: string[];
   /** When its report came; null until one has. */
   report_at: number | null; agents: LiveAgent[];
@@ -1524,11 +1524,11 @@ export type LiveReport = {
   today: { client: string; new_input: number; cached_input: number; output: number }[];
   /** Linked devices (ADR 0251); absent from an older server. */
   devices?: LiveDevice[];
-  /** Paired phones that have this device allow its agents' permission requests now (ADR 0553). */
+  /** Paired phones that have this device allow its agents' permission requests now (ADR 0554). */
   automode?: Automode[];
 };
 
-/** A paired phone's automode on this device: until when, and in which workspaces (ADR 0553). */
+/** A paired phone's automode on this device: until when, and in which workspaces (ADR 0554). */
 export type Automode = { fingerprint: string; device: string; since: number; until: number; workspaces: string[] };
 
 /** End the automode one paired phone turned on here, or every one. */

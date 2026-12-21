@@ -1,5 +1,5 @@
 ---
-title: ADR 0553 — A phone turns on automode, in which its device allows its agents' requests for an hour or eight
+title: ADR 0554 — A phone turns on automode, in which its device allows its agents' requests for an hour or eight
 description: Ranyar turns on automode on a paired device, after Android's own confirmation, for one or eight hours; that device then allows each of its agents' permission requests once by itself, also while the phone is locked, only behind two switches of its own for that phone, and never a question, a plan, a switch of mode or a Cursor CLI call.
 ---
 

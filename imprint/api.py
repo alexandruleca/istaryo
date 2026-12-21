@@ -256,7 +256,7 @@ async def _start_queue_dispatcher():
     # A live link with each paired device, for its agents on the Agents page (ADR 0251).
     from . import live_link
     app.state.live_links = asyncio.create_task(live_link.run())
-    # A paired phone's automode allows this device's agents' requests from here (ADR 0553).
+    # A paired phone's automode allows this device's agents' requests from here (ADR 0554).
     from . import automode
     app.state.automode = asyncio.create_task(automode.run())
     # This device answers for the person's Public links through its relay (ADR 0412).
@@ -1670,7 +1670,7 @@ def api_agents_live():
     from . import agents_live, automode, live_link, shared_reads
     live_link.want(live_link.WATCH_LEASE)
     report = agents_live.with_devices(shared_reads.shared("live", agents_live.live))
-    try:  # which paired phones have automode on here (ADR 0553)
+    try:  # which paired phones have automode on here (ADR 0554)
         return {**report, "automode": automode.public()}
     except (OSError, ValueError, sqlite3.Error) as error:  # Live shows the agents without it rather than nothing
         print(f"[imprint] could not read automode: {error}", file=sys.stderr, flush=True)
@@ -1679,7 +1679,7 @@ def api_agents_live():
 
 @app.post("/api/agents/automode/off")
 def api_automode_off(body: dict):
-    """End the automode a paired phone turned on here, or every one (ADR 0553)."""
+    """End the automode a paired phone turned on here, or every one (ADR 0554)."""
     from . import automode
     fingerprint = body.get("fingerprint")
     if body.keys() - {"fingerprint"} or not (fingerprint is None or isinstance(fingerprint, str) and fingerprint):
