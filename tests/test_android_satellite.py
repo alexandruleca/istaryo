@@ -80,7 +80,8 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(self.request('/api/satellite/note/list', {}, **headers)[0], 403)
             self.assertEqual(self.request('/api/satellite/note/create', {'body': 'x'}, **headers)[0], 403)
             self.assertEqual(self.request('/api/satellite/change/create', {'title': 'x', 'project': 'y'}, **headers)[0], 403)
-        self.assertEqual(self.api('read/board'), [])
+        empty = self.api('read/board')
+        self.assertEqual((empty['total'], empty['features'], empty['columns']['backlog']), (0, [], []))
         other = app.open_dashboard(Assets())
         try:
             self.assertNotEqual(other.token, self.server.token)
@@ -238,7 +239,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_board_comments_and_questions_work_from_the_local_store(self):
         self.api('change/create', title='Pick a title', project='field')
-        task = self.api('read/board')[0]['id']
+        task = self.api('read/board')['columns']['backlog'][0]['id']
         agent = tasks.agent('s:test', name='Ada')
         tasks.comment(task, 'Need help', actor=agent, to=['user'])
         self.assertEqual(self.api('read/needs')[0]['task'], task)
@@ -438,6 +439,107 @@ def _call_arguments(source, opening):
         calls.append(source[start + len(opening):end - 1])
         start = source.find(opening, end)
     return calls
+
+
+class PhoneBoardTests(unittest.TestCase):
+    """read/board and read/progress answer from the Board the phone synced, in
+    the shapes the desktop's BoardView and progress read (T-6pk6c)."""
+    setUp = DashboardTests.setUp
+    request = DashboardTests.request
+    api = DashboardTests.api
+
+    def synced_board(self):
+        """A laptop's Board, sent to the phone as one delta sync sends it: a
+        Feature with two Tasks, one held by an agent and one waiting on it,
+        and a Done Task of another project."""
+        from imprint import sync_delta
+        config.register_workspace('laptop')
+        ada = tasks.agent('conversation:c1', name='ada', client='claude-code')
+        with patch.object(tasks.actors, '_device', return_value='laptop-device'):
+            feature = tasks.create('Checkout', project='shop', kind='feature', workspace='laptop')['id']
+            held = tasks.create('Fix the total', project='shop', feature=feature, status='ready', tags=['cart'],
+                                acceptance=['Tax included'], workspace='laptop')['id']
+            waiting = tasks.create('Search box', project='shop', feature=feature, priority='P1', blockers=[held],
+                                   workspace='laptop')['id']
+            tasks.claim(held, actor=ada, workspace='laptop')
+            done = tasks.create('Old idea', project='notes', status='ready', acceptance=['Kept'], workspace='laptop')['id']
+            tasks.move(done, 'review', workspace='laptop')
+            tasks.move(done, 'done', workspace='laptop')
+        keys = sync_delta.wanted({'tasks': tasks.sync_manifest('laptop')}, {'tasks': tasks.sync_manifest('default')})
+        for number, stream in enumerate(sync_delta.export_chunks('laptop', {'tasks': keys['tasks']})):
+            buffer = self.root / f'tasks-{number}.jsonl'
+            buffer.write_text('\n'.join(stream), encoding='utf-8')
+            sync_ws.process_import_buffer(str(buffer), 'default', datasets=sync_ws.ALL_DATASETS)
+        return feature, held, waiting, done
+
+    def laptop_only(self):
+        """What only a laptop knows fails the read: its Dispatcher runs, and
+        whether a Done Task's work has landed."""
+        from imprint import landing
+        from imprint.dispatch import feature_status, store
+        guards = [patch.object(store, 'recent', side_effect=AssertionError('Dispatcher runs')),
+                  patch.object(store, 'runs_of', side_effect=AssertionError('Dispatcher runs')),
+                  patch.object(feature_status, 'attach', side_effect=AssertionError('Feature landing')),
+                  patch.object(landing, 'attach', side_effect=AssertionError('Task landing'))]
+        for guard in guards:
+            guard.start()
+            self.addCleanup(guard.stop)
+
+    def test_the_board_is_the_desktops_board_data_with_its_features(self):
+        feature, held, waiting, done = self.synced_board()
+        self.laptop_only()
+        board = self.api('read/board')
+        self.assertEqual(set(board), {'workspace', 'columns', 'total', 'options', 'autonomy', 'features'})
+        self.assertEqual(list(board['columns']), list(tasks.STATUSES))
+        self.assertEqual(board['total'], 3)
+        self.assertIn(board['autonomy'], tasks.AUTONOMY)
+        [card] = board['columns']['in_progress']
+        self.assertEqual((card['id'], card['priority'], card['tags'], card['feature'], card['feature_title']),
+                         (held, 'P2', ['cart'], feature, 'Checkout'))
+        self.assertEqual({key: card['holder'][key] for key in ('name', 'client', 'device')},
+                         {'name': 'ada', 'client': 'claude-code', 'device': 'laptop-device'})
+        self.assertEqual((card['stale'], card['blocking'], card['acceptance']), (False, [waiting], ['Tax included']))
+        [blocked] = board['columns']['backlog']
+        self.assertEqual((blocked['id'], blocked['priority'], blocked['blockers'], blocked['open_blockers'], blocked['holder']),
+                         (waiting, 'P1', [held], [held], None))
+        [old] = board['columns']['done']
+        self.assertEqual(old['id'], done)
+        self.assertNotIn('landing', old)  # only a laptop knows whether it landed
+        [group] = board['features']
+        self.assertEqual((group['id'], group['kind'], group['status'], group['tasks'], group['progress']),
+                         (feature, 'feature', 'in_progress', sorted([held, waiting]), {'done': 0, 'working': 1, 'total': 2}))
+        self.assertEqual(board['options'], {'projects': ['notes', 'shop'], 'tags': ['cart'], 'assignees': [],
+                                            'holders': ['ada'], 'features': [{'id': feature, 'title': 'Checkout'}]})
+
+        # The desktop's filters narrow the columns; the options still offer the whole Board.
+        only = self.api('read/board', project='notes')
+        self.assertEqual(([t['id'] for t in only['columns']['done']], only['total'], only['features']), ([done], 1, []))
+        self.assertEqual(only['options']['projects'], ['notes', 'shop'])
+        of_feature = self.api('read/board', feature=feature, holder='ada')
+        self.assertEqual([t['id'] for status in tasks.STATUSES for t in of_feature['columns'][status]], [held])
+        self.assertEqual(self.request('/api/satellite/read/board', {'workspace': 'laptop'})[0], 400)
+
+    def test_progress_counts_the_projects_and_features_of_the_synced_board(self):
+        feature, held, waiting, done = self.synced_board()
+        self.laptop_only()
+        progress = self.api('read/progress')
+        self.assertEqual(progress, tasks.progress(workspace='default'))
+        shop, notes = sorted(progress['projects'], key=lambda p: p['name'], reverse=True)
+        self.assertEqual((shop['name'], shop['total'], shop['done'], shop['blocked']), ('shop', 2, 0, 1))
+        self.assertEqual({k: v for k, v in shop['counts'].items() if v}, {'backlog': 1, 'in_progress': 1})
+        self.assertEqual((notes['name'], notes['total'], notes['done'], notes['days_left']), ('notes', 1, 1, 0))
+        [group] = progress['features']
+        self.assertEqual((group['id'], group['title'], group['project'], group['total'], group['done']),
+                         (feature, 'Checkout', 'shop', 2, 0))
+        self.assertEqual(self.api('read/progress', feature=feature), {'projects': [], 'features': [group]})
+        self.assertEqual([p['name'] for p in self.api('read/progress', project='notes')['projects']], ['notes'])
+        self.assertEqual(self.request('/api/satellite/read/progress', {'workspace': 'laptop'})[0], 400)
+
+    def test_an_unsynced_phone_has_an_empty_board_and_no_progress(self):
+        self.assertEqual(self.api('read/progress'), {'projects': [], 'features': []})
+        board = self.api('read/board')
+        self.assertEqual((board['total'], board['features'], board['options']['projects']), (0, [], []))
+        self.assertFalse((self.root / 'tasks.sqlite3').exists())
 
 
 class ReleaseBuildTests(unittest.TestCase):

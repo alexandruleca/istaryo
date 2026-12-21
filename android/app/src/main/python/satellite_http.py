@@ -64,6 +64,30 @@ def recording(recording_id):
     return {**recording_row(meta, devices()), 'parts': parts, 'text': text}
 
 
+# The desktop BoardView's filters (BoardFilters in imprint/ui/src/lib/api.ts).
+BOARD_FILTERS = {'project', 'feature', 'tag', 'priority', 'assignee', 'holder', 'text', 'archived'}
+
+
+def board(body):
+    """The phone's synced Board in the shape the desktop's BoardView reads
+    (BoardData from tasks.view.board), with the Features beside the columns.
+    It holds only what the Board's sync brings: no landing state of Done
+    Tasks and no Dispatcher runs, which only a laptop knows."""
+    if unknown := set(body) - BOARD_FILTERS:
+        raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
+    found = {key: str(value) for key, value in body.items() if key != 'archived' and value}
+    return {**tasks.board(workspace='default', archived=body.get('archived') is True, **found),
+            'autonomy': tasks.autonomy('default')}
+
+
+def progress(body):
+    """How far each project and Feature of the phone's Board is, as the
+    desktop's /api/tasks/progress answers (tasks.progress)."""
+    if unknown := set(body) - {'project', 'feature'}:
+        raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
+    return tasks.progress(workspace='default', **{key: str(value) for key, value in body.items() if value})
+
+
 def read(view, body, pairing):
     if view == 'status':
         # last: when data last moved; checked: when an exchange last found both sides equal.
@@ -83,8 +107,9 @@ def read(view, body, pairing):
     if view == 'history':
         return satellite_agents.history()
     if view == 'board':
-        return [{k: t[k] for k in ('id', 'project', 'title', 'status', 'priority')}
-                for t in tasks.listing(workspace='default')]
+        return board(body)
+    if view == 'progress':
+        return progress(body)
     if view == 'needs':
         return needs_you.portable_rows('default')
     if view == 'task':
