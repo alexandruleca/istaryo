@@ -34,7 +34,7 @@ async function open(page: Page, summary: unknown) {
   };
   const phone = await fakePhone(page, views);
   await page.goto('/satellite/#dashboard=unlock');
-  await expect(page.getByRole('heading', { name: 'Ranyar', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Home', level: 1, exact: true })).toBeVisible();
   return { ...phone, views };
 }
 
