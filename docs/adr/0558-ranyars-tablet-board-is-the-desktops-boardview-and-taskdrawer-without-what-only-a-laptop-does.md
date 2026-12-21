@@ -28,7 +28,7 @@ It returns what `/api/tasks/{id}` returns (the Task with its Generation, its his
 **On a device's own data the Board's components leave out what only a laptop does.**
 `useDesktopBoard()` is false inside a local source ([ADR 0554](0554-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)).
 There BoardView shows no Dispatcher strip, no "Agents take unasked" and no New task of its own (Ranyar's page header has New Task); cards offer no Copy link, hosted session or Mend; the drawer keeps its Status, comments, Question and its "Move back", "Cancel task" and "Reopen Feature" moves, shows priority, project, Feature, platform, criteria, description, tags and assignees without their controls, and leaves out Copy link, Release, block and unblock, Ready for pickup, the links' add and remove, landing details and Delete; the Needs-you strip offers no Ready for pickup.
-`useUiMode` answers the advanced dashboard with the Board there, without reading `ui.mode`.
+The Board relies on `useUiMode` answering the advanced dashboard there without reading `ui.mode`, as T-hn0qf made it for Search.
 
 **The drawer answers a Question when its details carry one.**
 Only `read/task` sends `question`, so the desktop's drawer is unchanged and the tablet's drawer answers the Question a notification opened.
