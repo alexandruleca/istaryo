@@ -603,8 +603,11 @@ export function addSkill(body: { kind: SkillKind; name: string; description: str
   return fetchAPI<SkillItem & { report: SkillReport }>("/api/skills", { method: "POST", body: JSON.stringify(body) });
 }
 
-/** Edit its files, change its state, or restore a version from this device's history. */
-export function changeSkill(id: string, change: { files?: Record<string, string>; state?: SkillState; restore?: string }) {
+/** Edit its files, change its state, or restore a version from this device's history.
+ * `hash`, the version the page showed, is for a device that refuses an edit
+ * to any other version (Ranyar's change/save-skill); this server takes the
+ * edit as it comes, and the desktop page never sends it. */
+export function changeSkill(id: string, change: { files?: Record<string, string>; state?: SkillState; restore?: string; hash?: string }) {
   return fetchAPI<SkillItem & { report: SkillReport }>(`/api/skills/${encodeURIComponent(id)}`,
     { method: "PATCH", body: JSON.stringify(change) });
 }
@@ -1737,7 +1740,10 @@ export type TaskHandoff = { previous_holder: TaskHolder | null; last_checkpoint:
 export type RelatedTask = { title: string; status: TaskStatus; priority: TaskPriority; project: string; stale: boolean; blocked: boolean };
 export type TaskDetails = { task: BoardTask; history: TaskEvent[]; handoff: TaskHandoff;
   /** Its Feature, the Feature's Tasks, the Tasks it waits on and those waiting on it, by id. */
-  related?: Record<string, RelatedTask> };
+  related?: Record<string, RelatedTask>;
+  /** The Question the person can answer, as Needs you offers it. Only Ranyar's read/task sends it, and its
+   * drawer answers it there; the desktop answers a Question in Needs you, beside the drawer. */
+  question?: TaskQuestion | null };
 export type NewTask = { title: string; project: string; description?: string; status?: "backlog" | "ready"; priority?: TaskPriority;
   acceptance?: string[]; tags?: string[]; assignees?: string[]; feature?: string; kind?: "task" | "feature";
   /** Omit for any platform; otherwise one of windows / linux / macos (+ optional -x64 / -arm64). */
@@ -2082,6 +2088,10 @@ export type DashboardSummary = {
   stale: boolean;
   refreshing: boolean;
   refresh_error?: string;
+  /** Only where the summary is a copy another device sent, as on Ranyar (ADR
+   * 0555): that laptop's name, when the copy arrived (epoch seconds), and
+   * `kept` when no laptop answered just now, so this is the last copy kept. */
+  from?: { device: string; received_at: number; kept: boolean };
 };
 
 /** The active workspace's summary; `fresh` waits for an up-to-date one. */

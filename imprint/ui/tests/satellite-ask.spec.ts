@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectPageFrame } from './satellite-fixtures';
 import { ended, openedTurns, reply, settled, toolStep, withText } from '../src/app/satellite/ask-turns';
 
 // The phone's Ask page, answered by a mocked loopback host (T-w8s8s); its Notes are satellite-notes.spec.ts's.
@@ -93,9 +94,9 @@ test('without a laptop the phone keeps a cloud key and shows a refusal', async (
   expect(asked.filter(([op]) => op === 'cloud-save')).toEqual([['cloud-save', { model: 'gpt-x', key: 'sk-fake', kind: 'openai' }]]);
 });
 
-test('search shows the laptop results, or the exact local matches and why', async ({ page }) => {
+test('search shows an older laptop\'s text, or the exact local matches and why', async ({ page }) => {
   let online = true;
-  await phone(page, {
+  const asked = await phone(page, {
     home: { device: 'Laptop', cloud: null, keeps: true },
     search: (body: Record<string, unknown>) => online ? { source: 'home', device: 'Laptop', text: `[1] ${body.mode}: Heron` }
       : { source: 'local', reason: 'No paired laptop is reachable. Open Istaryo on your laptop and keep it online.',
@@ -103,11 +104,15 @@ test('search shows the laptop results, or the exact local matches and why', asyn
   });
   await page.getByRole('button', { name: 'Add' }).click();
   await page.getByRole('menuitem', { name: 'Search your memory' }).click();
-  await page.getByLabel('Search your memory').fill('heron');
-  await page.getByRole('button', { name: 'Recall facts' }).click();
-  await expect(page.getByText('[1] recall: Heron')).toBeVisible();
+  // The desktop Search page's body (T-hn0qf): satellite-search.spec.ts covers its memory nodes and preview.
+  const form = page.getByRole('form', { name: 'Search memories' });
+  await form.getByLabel('Search query', { exact: true }).fill('heron');
+  await form.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page.getByText('[1] search: Heron')).toBeVisible();
+  expect(asked.filter(([op]) => op === 'search')).toEqual([['search',
+    { query: 'heron', mode: 'search', nodes: true, filters: { project: '', type: '', method: 'hybrid' } }]]);
   online = false;
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await form.getByRole('button', { name: 'Search', exact: true }).click();
   await expect(page.locator('p[role=alert]')).toContainText('No paired laptop is reachable');
   await expect(page.getByText('Heron tickets')).toBeVisible();
 });
@@ -121,7 +126,9 @@ test('shares list their state and a share can be sent from the page or again', a
   await page.getByRole('button', { name: 'Add' }).click();
   await page.getByRole('menuitem', { name: 'Shared' }).click();
   await expect(page.getByText('Laptop did not confirm it: Laptop did not answer in time. It may be stored already.')).toBeVisible();
-  await page.getByLabel('URL or text').fill('Remember the blue door');
+  // The desktop's Add to memory card (T-hn0qf): Text, through the share outbox.
+  await page.getByRole('button', { name: /^Text/ }).click();
+  await page.getByLabel('Text', { exact: true }).fill('Remember the blue door');
   await page.getByRole('button', { name: 'Send to memory' }).click();
   await page.getByRole('button', { name: 'Send again' }).click();
   await expect(page.getByText('Waiting for your laptop')).toBeVisible();
@@ -173,6 +180,7 @@ for (const [width, height] of [[412, 915], [900, 1500], [1500, 900]]) {
     const gap = () => note.evaluate(el =>
       document.getElementById('satellite-page')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
     await expect.poll(gap, { message: `empty Ask at ${width}×${height}` }).toBeLessThan(48);
+    await expectPageFrame(page, 'Ask', 768);
     await page.getByLabel('Message', { exact: true }).fill('When is the launch?');
     await page.getByRole('button', { name: 'Send' }).click();
     await expect(page.getByText('On Friday.')).toBeVisible();

@@ -117,8 +117,10 @@ class CreateAndReadTests(TasksTestCase):
         board = tasks.board(workspace='default')
         self.assertEqual(list(board['columns']), list(tasks.STATUSES))
         self.assertEqual([t['id'] for t in board['columns']['backlog']], [a['id'], b['id']])
-        self.assertEqual([t['id'] for t in tasks.board(project='q', workspace='default')['columns']['backlog']],
-                         [b['id']])
+        self.assertEqual((board['total'], board['options']['projects']), (2, ['p', 'q']))
+        only = tasks.board(project='q', workspace='default')
+        self.assertEqual([t['id'] for t in only['columns']['backlog']], [b['id']])
+        self.assertEqual((only['total'], only['options']['projects']), (1, ['p', 'q']))  # the filters offer the whole Board
 
     def test_a_task_is_found_by_its_id_in_any_case_and_with_or_without_the_prefix(self):
         made = tasks.create('Find me', project='p', workspace='default')

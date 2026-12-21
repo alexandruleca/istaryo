@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { ActionButton, RowError, type RowContext, type RowParts } from "@/components/review/review-list";
-import { CostNote, amended, isRecord, openConflicts, originText, sourceOf } from "@/components/core/core-row";
+import { CostNote, LAPTOP_ONLY, amended, isRecord, openConflicts, originText, sourceOf } from "@/components/core/core-row";
 import type { CoreKeep, CoreMemory } from "@/lib/api";
 import { ago } from "@/lib/queue";
 import { cn } from "@/lib/utils";
@@ -20,7 +20,10 @@ export interface ConflictRowOptions {
    * "older" keeps the earlier (a rewrite is left out), "both" keeps both. */
   onSettle: (keep: CoreKeep) => void;
   onRetry: () => void;
-  onRead: () => void;
+  /** Absent where the sources are another device's: no "Read where it came from". */
+  onRead?: () => void;
+  /** Only the text changes here (Ranyar's synced copy): the settling buttons are shown disabled. */
+  textOnly?: boolean;
 }
 
 function Side({ label, newer, children }: { label: string; newer?: boolean; children: ReactNode }) {
@@ -44,11 +47,11 @@ export function conflictRow(memory: CoreMemory, ctx: RowContext, o: ConflictRowO
   const earlier = rewrite ? (guideline ? [guideline] : [])
     : entries.map((c) => o.byId.get(c.id)).filter((m): m is CoreMemory => !!m);
   const reasons = [...new Set((entries.length ? entries : memory.conflicts).map((c) => c.reason.trim()).filter(Boolean))];
-  const source = sourceOf(memory, o.byId);
+  const source = o.onRead && sourceOf(memory, o.byId);
   const text = (value: string) => <p className={ctx.expanded ? "text-sm leading-relaxed" : "line-clamp-3 text-sm leading-relaxed"}>{value}</p>;
   const button = (keep: CoreKeep, label: string, letter: string, icon: ReactNode, variant: "default" | "outline") => (
-    <ActionButton key={keep} icon={icon} label={label} hint={`${label} (${letter})`} variant={variant} tabIndex={ctx.tabIndex}
-      onClick={() => o.onSettle(keep)} />
+    <ActionButton key={keep} icon={icon} label={label} {...(o.textOnly ? LAPTOP_ONLY : { hint: `${label} (${letter})` })} variant={variant}
+      tabIndex={ctx.tabIndex} onClick={() => o.onSettle(keep)} />
   );
   return {
     body: (

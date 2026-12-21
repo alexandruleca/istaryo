@@ -189,6 +189,74 @@ class PhoneTests(unittest.TestCase):
         self.assertEqual(found['reason'], 'Laptop could not answer: search failed')
         self.assertEqual([r['kind'] for r in found['results']], ['Task'])
 
+    def test_search_nodes_reach_the_page_bounded_with_the_laptop_that_found_them(self):
+        """ADR 0558: with nodes the page gets the laptop's memory nodes, only
+        their fields and bounded again, and the fingerprint to open one."""
+        node = {'id': 'm1', 'title': 'Launch plan', 'project': 'istaryo', 'type': 'decision', 'source': 'docs/launch.md',
+                'tags': {'lang': 'markdown', 'layer': 'docs', 'kind': '', 'domain': ['release'] * 30, 'topics': 'odd'},
+                'time': 1766300000.0, 'snippet': 'The launch key is ' + TOKEN + ' ' + 's' * 1000, 'score': 0.71234,
+                'match': 'hybrid', 'content': 'the whole memory', 'path_context': {'local_source_path': '/home/x'}}
+        answer = {'nodes': [node, 'not a node', {'title': 'no id'}] + [{**node, 'id': f'n{i}'} for i in range(30)],
+                  'notes': ['Semantic channel unavailable'], 'extra': 'dropped'}
+        with self.online('search', 'memory'), patch.object(live_link, 'home_call', return_value=answer) as call:
+            found = self.ask('search', query='launch plan', nodes=True,
+                             filters={'project': 'istaryo', 'type': 'decision', 'method': 'semantic'})
+        call.assert_called_once_with('search', {'query': 'launch plan', 'limit': satellite_home.SEARCH_NODES, 'nodes': True,
+                                                'project': 'istaryo', 'type': 'decision', 'mode': 'semantic'},
+                                     satellite_home.SEARCH_TIMEOUT, device='fp')
+        self.assertEqual(set(found), {'source', 'device', 'fingerprint', 'nodes', 'notes'})
+        self.assertEqual((found['source'], found['device'], found['fingerprint']), ('home', 'Laptop', 'fp'))
+        self.assertEqual(found['notes'], ['Semantic channel unavailable'])
+        self.assertEqual(len(found['nodes']), satellite_home.SEARCH_NODES)
+        first = found['nodes'][0]
+        self.assertEqual(set(first), {'id', 'title', 'project', 'type', 'source', 'tags', 'time', 'snippet', 'score', 'match'})
+        self.assertEqual((first['id'], first['title'], first['score'], first['match']), ('m1', 'Launch plan', 0.712, 'hybrid'))
+        self.assertEqual(first['tags'], {'lang': 'markdown', 'layer': 'docs', 'kind': '', 'domain': ['release'] * 10,
+                                         'topics': []})
+        self.assertLessEqual(len(first['snippet']), satellite_home.NODE_SNIPPET)
+        self.assertIn('The launch key is [REDACTED:', first['snippet'])
+        for kept in (TOKEN, 'the whole memory', '/home/x', 'dropped', 'no id'):
+            self.assertNotIn(kept, json.dumps(found))
+        for filters in ({'method': 'fuzzy'}, {'project': 7}, {'type': 'x' * 200}):
+            self.ask('search', 400, query='launch', nodes=True, filters=filters)
+        # No laptop: the phone's exact matches, as for text.
+        with self.online(), patch.object(live_link, 'home_call') as call:
+            self.assertEqual(self.ask('search', query='launch', nodes=True)['source'], 'local')
+            call.assert_not_called()
+
+    def test_a_laptop_of_an_earlier_release_answers_text_which_the_page_shows_as_text(self):
+        with self.online('search'), patch.object(live_link, 'home_call', return_value='[1] id:abc launch') as call:
+            found = self.ask('search', query='launch', nodes=True)
+            self.assertEqual(found, {'source': 'home', 'device': 'Laptop', 'text': '[1] id:abc launch'})
+            self.assertTrue(call.call_args.args[1]['nodes'])
+            refused = self.ask('memory', 400, id='abc')
+        self.assertIn('Laptop runs an older Istaryo, which opens no single memory', refused['error'])
+
+    def test_opening_a_node_reads_it_alone_on_the_laptop_that_found_it(self):
+        memory = {'id': 'm1', 'title': 'Launch plan', 'project': 'istaryo', 'type': 'decision', 'source': 'docs/launch.md',
+                  'tags': {}, 'time': 1766300000.0, 'content': 'Key ' + TOKEN + ' ' + 'c' * 40_000, 'length': 40_045,
+                  'truncated': False, 'path_context': {'local_source_path': '/home/x'}}
+        with self.online('search', 'memory'), patch.object(live_link, 'home_call', return_value=memory) as call:
+            opened = self.ask('memory', id='m1', device='fp')
+        call.assert_called_once_with('memory', {'id': 'm1'}, satellite_home.SEARCH_TIMEOUT, device='fp')
+        self.assertEqual(set(opened), {'id', 'title', 'project', 'type', 'source', 'tags', 'time', 'content', 'length',
+                                       'truncated', 'device'})
+        self.assertEqual((opened['id'], opened['device'], opened['truncated'], opened['length']), ('m1', 'Laptop', True, 40_045))
+        self.assertTrue(opened['content'].startswith('Key [REDACTED:'), opened['content'][:40])
+        self.assertEqual(len(opened['content']), satellite_home.MEMORY_CHARS)
+        self.assertNotIn(TOKEN, json.dumps(opened))
+        self.assertNotIn('/home/x', json.dumps(opened))
+        for error, said in ((Refused('That memory is not in the shared workspace'),
+                             'Laptop could not open it: That memory is not in the shared workspace'),
+                            (LinkError('The live link closed'), 'Laptop is not reachable, and it holds this memory')):
+            with self.online('search', 'memory'), patch.object(live_link, 'home_call', side_effect=error):
+                self.assertTrue(self.ask('memory', 400, id='m1', device='fp')['error'].startswith(said))
+        with self.online(), patch.object(live_link, 'home_call') as call:
+            self.assertIn('No paired laptop is reachable', self.ask('memory', 400, id='m1')['error'])
+            for body in ({}, {'id': ''}, {'id': 'x' * 200}, {'id': 'm1', 'device': 7}):
+                self.ask('memory', 400, **body)
+            call.assert_not_called()
+
     # ── Chat ──
 
     def test_chat_streams_the_laptops_reply_with_the_phones_history(self):

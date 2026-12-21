@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
-import { controlPairedDevice, type PairedDevice } from "@/lib/sync-api";
+import { useApi } from "@/lib/data-source";
+import type { PairedDevice } from "@/lib/sync-api";
 
 const ACTIONS = { answer: "lets_peer_answer", start: "lets_peer_start", automode: "lets_peer_automode" } as const;
 const FAILURES = { answer: "Could not change agent access", start: "Could not change who starts sessions here",
@@ -16,6 +17,7 @@ export function AgentAccessSwitch({ peer, onChanged, grant = "answer" }: {
   peer: PairedDevice; onChanged: () => Promise<unknown>; grant?: keyof typeof ACTIONS;
 }) {
   const [busy, setBusy] = useState(false);
+  const { controlPairedDevice } = useApi();
   if (peer.state !== "active") return null;
   const action = ACTIONS[grant];
   // Automode allows what answering allows, without asking: it needs that switch on too.

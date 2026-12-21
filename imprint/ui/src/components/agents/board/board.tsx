@@ -13,14 +13,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/components/timestamp";
 import {
-  TASK_STATUSES, changeTask, getBoard, getNeedsYou, setAutonomy, type Autonomy, type BoardData, type BoardFilters, type BoardTask,
-  type NeedsYouList, type TaskStatus,
+  TASK_STATUSES, type Autonomy, type BoardData, type BoardFilters, type BoardTask, type NeedsYouList, type NeedsYouRow, type TaskStatus,
 } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { NeedsYou } from "@/components/home/needs-you";
 import { openAgentsTab } from "@/lib/agents-tab";
 import { useUiMode } from "@/lib/ui-mode";
 import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
+import { useDesktopBoard } from "./device";
 import { STATUS_HINTS, STATUS_LABELS } from "./format";
 import { DispatcherStrip } from "./dispatcher-strip";
 import { NewTaskDialog } from "./new-task-dialog";
@@ -103,8 +104,17 @@ export function showFeatureOnBoard(feature: string) {
 
 /** The workspace's Board: what needs the user, a column per status, cards
  * for its Tasks, and a drawer for one Task (ADR 0208). Agents change it
- * through their tools; here the user does, and it refreshes while they work. */
-export function BoardView() {
+ * through their tools; here the user does, and it refreshes while they work.
+ * On a device that keeps the Board itself it shows no Dispatcher and makes no
+ * Task: the device's page has its own New Task (useDesktopBoard). */
+export function BoardView({ onSeeAll, drawerContainer }: {
+  /** Show the whole Needs-you list, on one reason or all; else the Agents page's tab. */
+  onSeeAll?: (kind?: NeedsYouRow["kind"]) => void;
+  /** Where the Task drawer is put in the page; the document's body by default. */
+  drawerContainer?: HTMLElement | null;
+} = {}) {
+  const api = useApi();
+  const desktop = useDesktopBoard();
   const { simple } = useUiMode();
   const now = useNow(30_000);
   const rawView = useSyncExternalStore(subscribeView, readView, () => "");
@@ -127,14 +137,14 @@ export function BoardView() {
 
   // The search filters the Tasks on screen as the viewer types; only the other filters ask the API again.
   const query = useMemo(() => ({ ...view.filters, text: undefined }), [view.filters]);
-  const board = useCached<BoardData>(`tasks-board:${JSON.stringify(query)}`, () => getBoard(query), { refreshInterval: 5000 });
+  const board = useCached<BoardData>(`tasks-board:${JSON.stringify(query)}`, () => api.getBoard(query), { refreshInterval: 5000 });
   // While another filter's Tasks load, the last ones stay on screen rather than an empty Board.
   const [last, setLast] = useState<BoardData | null>(null);
   if (board.data?.columns && board.data !== last) setLast(board.data);
   const [creating, setCreating] = useState(false);
   const [attention, setAttention] = useState<Attention | null>(null);
   // The same list Home shows, cached once for both (ADR 0241).
-  const needsYou = useCached<NeedsYouList>("tasks-needs-you", () => getNeedsYou(), { refreshInterval: 15_000, persist: false });
+  const needsYou = useCached<NeedsYouList>("tasks-needs-you", () => api.getNeedsYou(), { refreshInterval: 15_000, persist: false });
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<TaskStatus | null>(null);
 
@@ -153,7 +163,7 @@ export function BoardView() {
     columns[status] = [...columns[status], { ...task, status, position: position ?? task.position }];
     board.mutate({ ...data, columns });
     try {
-      await changeTask(task.id, "move", position === undefined ? { status } : { status, position });
+      await api.changeTask(task.id, "move", position === undefined ? { status } : { status, position });
       if (task.status !== status) toast.success(`${task.id} moved to ${STATUS_LABELS[status]}`);
     } catch (e) {
       board.mutate(data);
@@ -222,7 +232,7 @@ export function BoardView() {
       {nothingYet ? (
         <div className="space-y-4 px-4 sm:px-8">
           {/* What waits for the person can come from other workspaces or the Dispatcher, so it shows on an empty Board too. */}
-          <NeedsYou foldable onOpen={open} onSeeAll={showNeedsYou} />
+          <NeedsYou foldable onOpen={open} onSeeAll={onSeeAll ?? showNeedsYou} />
           <Empty className="border border-border bg-card">
             <EmptyHeader>
               <EmptyMedia variant="icon"><ClipboardList aria-hidden /></EmptyMedia>
@@ -232,7 +242,7 @@ export function BoardView() {
                 one yourself, or ask an agent to plan work onto the Board.
               </EmptyDescription>
             </EmptyHeader>
-            <EmptyContent><Button onClick={() => setCreating(true)}><Plus aria-hidden /> New task</Button></EmptyContent>
+            {desktop && <EmptyContent><Button onClick={() => setCreating(true)}><Plus aria-hidden /> New task</Button></EmptyContent>}
           </Empty>
         </div>
       ) : (
@@ -268,7 +278,7 @@ export function BoardView() {
             <Filter label="Group by" all="No grouping" value={view.group === "none" ? undefined : view.group} inline
               onChange={(v) => setView((current) => ({ ...current, group: (v || "none") as Group }))}
               items={[{ value: "project", label: "Group by project" }, { value: "feature", label: "Group by Feature" }]} />
-            <Button size="sm" className="ml-auto" onClick={() => setCreating(true)}><Plus aria-hidden /> New task</Button>
+            {desktop && <Button size="sm" className="ml-auto" onClick={() => setCreating(true)}><Plus aria-hidden /> New task</Button>}
           </div>
           {/* The ways to narrow the columns, together: what needs the person or is stuck, then the filters on. */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 sm:px-8">
@@ -301,8 +311,9 @@ export function BoardView() {
             )}
           </div>
           {/* The first few of what waits for the person; the whole list has its own tab (ADR 0248). */}
-          <div className="px-4 sm:px-8"><NeedsYou foldable onOpen={open} onSeeAll={showNeedsYou} /></div>
-          <DispatcherStrip now={now} onOpen={open} />
+          <div className="px-4 sm:px-8"><NeedsYou foldable onOpen={open} onSeeAll={onSeeAll ?? showNeedsYou} /></div>
+          {/* Only the laptop knows its Dispatcher's runs. */}
+          {desktop && <DispatcherStrip now={now} onOpen={open} />}
           {/* Each column scrolls on its own within the window's height, its header in view. */}
           <div className="flex snap-x items-start gap-3 overflow-x-auto px-4 pb-2 sm:px-8" data-tour="board-columns">
             {TASK_STATUSES.map((status) => (
@@ -327,13 +338,13 @@ export function BoardView() {
                 {view.filters.archived ? "Hide older ones" : "Show them too"}
               </Button>
             </p>
-            {!simple && (
+            {!simple && desktop && (
               <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span id="autonomy-label">Agents take unasked:</span>
                 <Select items={(Object.keys(AUTONOMY_LABELS) as Autonomy[]).map((a) => ({ value: a, label: AUTONOMY_LABELS[a] }))} value={data.autonomy}
                   onValueChange={async (next) => {
                     if (!next || next === data.autonomy) return;
-                    try { await setAutonomy(next as Autonomy); void board.refresh(); toast.success(`Agents take unasked: ${AUTONOMY_LABELS[next as Autonomy]}`); }
+                    try { await api.setAutonomy(next as Autonomy); void board.refresh(); toast.success(`Agents take unasked: ${AUTONOMY_LABELS[next as Autonomy]}`); }
                     catch (e) { toast.error("Not changed", { description: e instanceof Error ? e.message : String(e) }); }
                   }}>
                   <SelectTrigger size="sm" aria-labelledby="autonomy-label" className="h-7 text-xs"><SelectValue /></SelectTrigger>
@@ -346,10 +357,11 @@ export function BoardView() {
         </>
       )}
 
-      <NewTaskDialog open={creating} onOpenChange={setCreating} options={options}
+      {desktop && <NewTaskDialog open={creating} onOpenChange={setCreating} options={options}
         defaultProject={view.filters.project ?? (options.projects.length === 1 ? options.projects[0] : "")}
-        onCreated={(task) => { void board.refresh(); open(task.id); }} />
-      <TaskSheet linked={linked} options={options} known={everything} now={now} simple={simple} onChanged={() => void board.refresh()} />
+        onCreated={(task) => { void board.refresh(); open(task.id); }} />}
+      <TaskSheet linked={linked} options={options} known={everything} now={now} simple={simple} onChanged={() => void board.refresh()}
+        container={drawerContainer} />
     </div>
   );
 }

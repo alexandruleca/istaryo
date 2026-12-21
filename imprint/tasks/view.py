@@ -367,18 +367,39 @@ def listing(*, project: str | None = None, feature: str | None = None, tag: str 
     return [view.public(s) for s in sorted(found, key=_order)]
 
 
+def board_options(states: list[dict]) -> dict:
+    """What the Board's filters offer: every value the Tasks hold."""
+    features = {s['feature']: s['feature_title'] for s in states if s.get('feature')}
+    features.update({s['id']: s['title'] for s in states if s['kind'] == 'feature'})
+    return {
+        'projects': sorted({s['project'] for s in states}),
+        'tags': sorted({t for s in states for t in s['tags']}),
+        'assignees': sorted({a for s in states for a in s['assignees']}),
+        'holders': sorted({s['holder']['name'] for s in states if s.get('holder') and s['holder'].get('name')}),
+        'features': [{'id': i, 'title': t} for i, t in sorted(features.items(), key=lambda item: item[1].lower())],
+    }
+
+
 def board(*, project: str | None = None, workspace: str | None = None, **filters) -> dict:
-    """The workspace's Tasks laid out by status, and its Features beside
-    them: a Feature's status follows its Tasks, so it has no column (ADR 0242)."""
+    """The workspace's Tasks laid out by status, how many, what each filter
+    offers over the whole Board, and its Features beside them: a Feature's
+    status follows its Tasks, so it has no column (ADR 0242). The phone's
+    Board reads it (``read/board``); the dashboard's ``/api/tasks/board``
+    lays out the same columns and adds what only that device knows."""
     name = _workspace(workspace)
     columns = {status: [] for status in STATUSES}
     features = []
-    for state in listing(project=project, workspace=name, **filters):
+    with page_reading.page_reading():
+        shown = listing(project=project, workspace=name, **filters)
+        filtered = project or any(value for key, value in filters.items() if key != 'archived')
+        every = listing(workspace=name, archived=bool(filters.get('archived'))) if filtered else shown
+    for state in shown:
         if state['kind'] == 'feature':
             features.append(state)
         else:
             columns[state['status']].append(state)
-    return {'workspace': name, 'columns': columns, 'features': features}
+    return {'workspace': name, 'columns': columns, 'total': len(shown) - len(features), 'options': board_options(every),
+            'features': features}
 
 
 def histories(refs, kinds=None, workspace: str | None = None) -> dict[str, list[dict]]:
