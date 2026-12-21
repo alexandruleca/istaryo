@@ -33,6 +33,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from imprint import text_files
 from imprint import chunker, tagger, transcripts, vectorstore as vs
 from imprint.classifier import classify
 from imprint.projects import derive_project, reuse_worktree_projects, worktree_project
@@ -504,6 +505,7 @@ def learn(stores: list[tuple[str, str]]) -> int:
 
 
 def main():
+    text_files.utf8_output()
     parser = argparse.ArgumentParser(description="Learn coding-client conversations.")
     parser.add_argument("--store", nargs=2, action="append", default=[], metavar=("CLIENT", "DIR"),
                         help="client store to learn (claude-code, codex, cursor, copilot, cline, opencode or grok); repeatable")

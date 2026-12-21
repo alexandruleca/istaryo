@@ -32,7 +32,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import dashboard_auth, processes, remote_control
+from . import dashboard_auth, processes, remote_control, text_files
 from .config import get_data_dir
 
 HOSTED = ('cursor', 'grok', 'opencode', 'claude-code', 'codex')
@@ -48,14 +48,6 @@ NOT_THE_DASHBOARD = ('Only your dashboard starts a hosted session: start it with
 
 class DashboardRefused(RuntimeError):
     """The dashboard answered 403: the request needs the person's dashboard."""
-
-
-def _utf8_output() -> None:
-    """Names and client labels are Unicode, and Windows gives redirected
-    output its ANSI code page."""
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, 'reconfigure'):
-            stream.reconfigure(encoding='utf-8', errors='replace')
 
 
 def _refuse_dispatched(action: str) -> None:
@@ -319,8 +311,8 @@ def _revoke(controller: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    text_files.utf8_output()
     argv = list(sys.argv[1:] if argv is None else argv)
-    _utf8_output()
     try:
         if argv and argv[0] in ('-h', '--help'):
             print(__doc__.strip(), flush=True)

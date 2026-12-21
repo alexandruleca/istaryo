@@ -658,8 +658,8 @@ def _run(args, workspace: str | None, as_json: bool) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
     text_files.utf8_output()
+    args = _parser().parse_args(argv)
     try:
         _run(args, getattr(args, 'workspace', None) or None, getattr(args, 'json', False))
     except (ValueError, LookupError, PermissionError, OSError) as error:

@@ -21,6 +21,7 @@ from collections import Counter
 
 from qdrant_client import models as qm
 
+from . import text_files
 from . import config, embeddings, imprint_graph as kg, note_journal, vectorstore as vs
 from ._cli_signals import install as _install_signals
 from .progress import Task
@@ -161,6 +162,7 @@ def summary(result: dict) -> str:
 
 
 def main() -> None:
+    text_files.utf8_output()
     _install_signals()
     parser = argparse.ArgumentParser(prog="istaryo scrub",
                                      description="Find secrets stored in a workspace's memories and facts. "

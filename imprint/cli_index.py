@@ -19,6 +19,7 @@ import time
 # Ensure the imprint package is importable
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from imprint import text_files
 from imprint import tagger, vectorstore as vs
 from imprint import data_files, extractors
 from imprint.progress import Task
@@ -692,6 +693,7 @@ def _ingest_single_file(task, file_path, rel, project, is_doc, batch_size, force
 
 
 def main(command: str = "ingest"):
+    text_files.utf8_output()
     # A long-running operation must not follow a dashboard workspace switch.
     from imprint import config
     previous = os.environ.get("IMPRINT_WORKSPACE")

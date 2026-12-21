@@ -13,7 +13,7 @@ Its three instances check each other over mutual TLS and renew their certificate
 ### Fixes
 
 - **Update dialog:** a long line in the updater's log, such as a Windows path, no longer pushes the log, the status and the buttons past the dialog's right edge.
-- **`istaryo sync` on Windows** no longer stops with a `charmap` error when its output goes to a pipe or a file: it writes UTF-8, as the Board, Artifacts and skills commands already did.
+- **`istaryo sync`, `ingest`, `learn`, `restore` and the other commands on Windows** no longer stop with a `charmap` error when their output goes to a pipe or a file: they write UTF-8, as the Board, Artifacts and skills commands already did.
 
 ### For relay operators
 
