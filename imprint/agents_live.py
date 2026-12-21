@@ -44,6 +44,7 @@ _FOLDER = re.compile(r'[^A-Za-z0-9]')
 _projects: dict[str, str] = {}
 _found: dict[str, str] = {}        # session id → its transcript (a Cursor session's is reconsidered on every read)
 _cursor_owners: dict[str, str] = {}  # hook conversation → session id
+_hosted: dict[str, str] = {}       # a Cursor host's card → the Board session it shows (ADRs 0549, 0551)
 _looked: dict[str, float] = {}     # session id → when its transcript was last looked for
 _firsts: dict[str, tuple[float | None, str | None]] = {}  # transcript → its first record's time and folder
 
@@ -292,9 +293,17 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
     last :data:`WAITING_MINUTES`, or in a turn that wrote within
     :data:`HOST_TURN`) has a card of its own, ``<host>~<conversation>``.
     Adds their transcripts to ``paths`` and returns those cards and the
-    hosts that serve none, which show no card of their own."""
+    hosts that serve none, which show no card of their own.
+
+    Each other card goes by its conversation's Board session, which a
+    message to it names (ADR 0551). So does the host's own once its hooks
+    name conversations to its server; until then it keeps the server's
+    process, which a message reaches through whichever conversation calls
+    first: then it is marked ``served_by`` when the host shows others."""
+    shows: dict[str, str] = {}
     hosts = [s for s in sessions if s['connected'] and _client(s.get('client')) == 'cursor' and _is_host(s)]
     if not hosts:
+        _hosted.clear()
         return [], set()
     from .tasks import names
     from .tasks.sessions import conversation, conversation_id
@@ -330,21 +339,43 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
                    if now - written <= HOST_TURN and live_transcripts.read(path, 'cursor').turn_running}
         told = conversation_id(host.get('board_session'))
         mine.sort(key=lambda one: (one[1] in working, one[1] == told, one[0]), reverse=True)
-        (_, _, record, path), *rest = mine
+        (_, main, record, path), *rest = mine
         host['directory'] = record.get('cwd') or host.get('directory')
         paths[host['id']] = _found[host['id']] = path
+        if told:  # its hooks name conversations: the card is the one it shows
+            host['board_session'] = conversation(main)
+            host['agent_name'] = names.name_of(host['board_session'], host.get('workspace'))
+        shows[host['id']] = host['board_session']
+        before = len(further)
         for written, name, record, path in rest:
             if now - written > WAITING_MINUTES * 60 and name not in working:
                 continue
             own, board = f"{host['id']}~{name}", conversation(name)
             paths[own] = _found[own] = path
+            shows[own] = board
             further.append({**host, 'id': own, 'directory': record.get('cwd'), 'board_session': board,
                             'agent_name': names.name_of(board, host.get('workspace')), 'calls': 0, 'errors': 0,
                             'last_tool': None, 'started_at': max(host['started_at'], record['recorded_at']),
-                            'last_seen': written, 'served_by': host['id']})
-        if any(card['served_by'] == host['id'] for card in further):
-            host['served_by'] = host['id']  # a message to its server reaches whichever conversation calls first
+                            'last_seen': written})
+        if not told and len(further) > before:
+            host['served_by'] = host['id']  # a message to its process reaches whichever conversation calls first
+    _hosted.clear()
+    _hosted.update(shows)
     return further, idle
+
+
+def host_board(card: str) -> str | None:
+    """The Board session a card of a Cursor host shows (ADRs 0549, 0551), as
+    Live last listed it; None for any other card. Live is read once when it
+    has listed no host's card since this process started."""
+    if not _hosted and '~' in card:
+        live()
+    return _hosted.get(card)
+
+
+def host_boards(host: str) -> set[str]:
+    """The Board sessions of every card Live shows for a Cursor host's server."""
+    return {board for card, board in list(_hosted.items()) if card.partition('~')[0] == host}
 
 
 def _probe(session: dict) -> bool:
