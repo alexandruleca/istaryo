@@ -23,6 +23,7 @@ APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
 with patch.object(sys, 'path', [str(APP), *sys.path]):
     import istaryo_satellite as app
     import satellite_agents
+    import satellite_audio
     import satellite_files
     import satellite_http
 
@@ -83,6 +84,23 @@ class DashboardTests(unittest.TestCase):
             return response.status, dict(response.getheaders()), response.read()
         finally:
             client.close()
+
+    def test_the_page_may_play_the_phones_own_audio(self):
+        """The page's policy lets an <audio> element load from its own origin,
+        so Listen plays a recording through the audio route (T-w5ck9); the
+        rest stays as strict as before."""
+        client = http.client.HTTPConnection(self.server.host, timeout=5)
+        try:
+            client.request('GET', '/satellite/')
+            response = client.getresponse()
+            response.read()
+            policy = [part.strip() for part in response.getheader('Content-Security-Policy').split(';')]
+        finally:
+            client.close()
+        self.assertEqual(response.status, 200)
+        self.assertIn("media-src 'self'", policy)
+        self.assertIn("default-src 'none'", policy)
+        self.assertIn("frame-ancestors 'none'", policy)
 
     def test_only_the_phone_and_its_assets_are_served(self):
         self.assertEqual(self.request('/satellite/'), (200, b'phone'))
@@ -1301,6 +1319,153 @@ class PhoneRecordingTests(unittest.TestCase):
                          [('You', 'Morning.'), ('Speaker 2', 'Ship it today?')])
         with self.assertRaises(KeyError):
             satellite_http.read('recording', {'id': '../x'}, server.pairing)
+
+    def dashboard(self):
+        server = app.open_dashboard(Assets())
+        self.addCleanup(server.close)
+        return server
+
+    def get(self, server, path, **headers):
+        """A GET as the page's audio player or the Android host's download makes it: no token."""
+        client = http.client.HTTPConnection(server.host, timeout=5)
+        try:
+            client.request('GET', path, None, headers)
+            response = client.getresponse()
+            return response.status, dict(response.getheaders()), response.read()
+        finally:
+            client.close()
+
+    def test_listen_and_download_read_the_recordings_own_audio_at_an_address_only_the_page_knows(self):
+        """ADR 0560: the list gives each recording its project and the address
+        of its audio, which plays without the page's token, in parts as a
+        player seeks, and downloads named after its title; nothing else does."""
+        from imprint import recordings
+        self.pair()
+        audio = os.urandom(300 * 1024 + 7)
+        begun = self.record(audio, title='Standup: 09:58 / ops')
+        app.end_recording(begun['id'], 61.5)
+        server = self.dashboard()
+        row = satellite_http.read('recordings', {}, server.pairing, server.files)['recordings'][0]
+        self.assertEqual((row['project'], row['audio']), (recordings.DEFAULT_PROJECT, satellite_audio.PREFIX
+                                                         + satellite_audio.key(server.files, begun['id']) + '/' + begun['id']))
+        status, headers, body = self.get(server, row['audio'])
+        self.assertEqual((status, body), (200, audio))
+        self.assertEqual({name: headers.get(name) for name in ('Content-Type', 'X-Content-Type-Options', 'Cache-Control',
+                                                                'Cross-Origin-Resource-Policy', 'Accept-Ranges')},
+                         {'Content-Type': 'audio/webm', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store',
+                          'Cross-Origin-Resource-Policy': 'same-origin', 'Accept-Ranges': 'bytes'})
+        self.assertIn('sandbox', headers['Content-Security-Policy'])
+        self.assertNotIn('Content-Disposition', headers)
+        status, headers, body = self.get(server, row['audio'] + '?download=1')
+        self.assertEqual((status, body), (200, audio))
+        self.assertEqual(headers['Content-Disposition'],
+                         "attachment; filename=\"Standup- 09-58 - ops.webm\"; filename*=UTF-8''Standup-%2009-58%20-%20ops.webm")
+        # A player seeking asks for parts.
+        self.assertEqual(self.get(server, row['audio'], Range='bytes=10-19')[::2], (206, audio[10:20]))
+        self.assertEqual(self.get(server, row['audio'], Range='bytes=10-19')[1]['Content-Range'], f'bytes 10-19/{len(audio)}')
+        self.assertEqual(self.get(server, row['audio'], Range='bytes=-5')[::2], (206, audio[-5:]))
+        self.assertEqual(self.get(server, row['audio'], Range=f'bytes={len(audio) - 3}-')[::2], (206, audio[-3:]))
+        self.assertEqual(self.get(server, row['audio'], Range=f'bytes={len(audio)}-')[0], 416)
+        self.assertEqual(self.get(server, row['audio'], Range='bytes=0-1,5-9')[::2], (200, audio))
+        # Read only, and on the dashboard's own host.
+        self.assertEqual(self.get(server, row['audio'], Host='example.org')[0], 403)
+        client = http.client.HTTPConnection(server.host, timeout=5)
+        try:
+            client.request('POST', row['audio'], b'{}', {'Origin': server.origin, 'X-Imprint-Dashboard': server.token})
+            self.assertEqual(client.getresponse().status, 404)
+        finally:
+            client.close()
+        self.assertEqual(recordings.get(begun['id'])['audio_bytes'], len(audio))
+
+    def test_the_audio_route_refuses_any_other_path_a_link_and_audio_that_is_gone(self):
+        from imprint import recordings
+        self.pair()
+        kept, other = self.record(b'kept' * 100), self.record(b'other' * 100, title='Retro')
+        for begun in (kept, other):
+            app.end_recording(begun['id'], 3)
+        live = self.record(b'live' * 100, title='Live')
+        server = self.dashboard()
+        mine = satellite_audio.key(server.files, kept['id'])
+        good = f'{satellite_audio.PREFIX}{mine}/{kept["id"]}'
+        self.assertEqual(self.get(server, good)[0], 200)
+        stranger = app.open_dashboard(Assets())
+        try:
+            theirs = satellite_audio.key(stranger.files, kept['id'])
+        finally:
+            stranger.close()
+        unknown = 'f' * 32
+        refused = [
+            f'{satellite_audio.PREFIX}{theirs}/{kept["id"]}',  # a key from another unlock
+            f'{satellite_audio.PREFIX}{mine}/{other["id"]}',  # this recording's key for another one
+            f'{satellite_audio.PREFIX}{"0" * 64}/{kept["id"]}',
+            f'{satellite_audio.PREFIX}{satellite_audio.key(server.files, unknown)}/{unknown}',  # no such recording
+            f'{satellite_audio.PREFIX}{satellite_audio.key(server.files, live["id"])}/{live["id"]}',  # still recording
+            good + '/meta.json', good + '/../' + other['id'], f'{satellite_audio.PREFIX}{mine}/../../{kept["id"]}',
+            f'{satellite_audio.PREFIX}{mine}/%2e%2e%2f{kept["id"]}', f'{satellite_audio.PREFIX}{mine}/{kept["id"].upper()}',
+            satellite_audio.PREFIX, '/recordings/' + kept['id'] + '/audio.webm',
+        ]
+        for path in refused:
+            status, headers, body = self.get(server, path)
+            self.assertEqual((status, body), (404, b''), path)
+            self.assertEqual((headers['X-Content-Type-Options'], headers['Cache-Control']), ('nosniff', 'no-store'), path)
+        rows = {r['id']: r for r in satellite_http.read('recordings', {}, server.pairing, server.files)['recordings']}
+        self.assertEqual(rows[live['id']]['audio'], '')
+        # A link in place of the audio, or of the recording's folder, is never followed.
+        folder = recordings.root() / other['id']
+        secret = Path(self.dirs['phone']) / 'secret.txt'
+        secret.write_bytes(b'not audio')
+        (folder / 'audio.webm').unlink()
+        try:
+            (folder / 'audio.webm').symlink_to(secret)
+        except OSError:
+            self.skipTest('This system cannot make links')
+        self.assertEqual(self.get(server, f'{satellite_audio.PREFIX}{satellite_audio.key(server.files, other["id"])}'
+                                          f'/{other["id"]}')[::2], (404, b''))
+        outside = Path(self.dirs['phone']) / 'outside'
+        (folder / 'audio.webm').unlink()
+        folder.rename(outside)
+        (outside / 'audio.webm').write_bytes(b'moved')
+        folder.symlink_to(outside, target_is_directory=True)
+        self.assertEqual(self.get(server, f'{satellite_audio.PREFIX}{satellite_audio.key(server.files, other["id"])}'
+                                          f'/{other["id"]}')[::2], (404, b''))
+        # Audio deleted: the address answers 404 and the list gives none.
+        (recordings.root() / kept['id'] / 'audio.webm').unlink()
+        self.assertEqual(self.get(server, good)[::2], (404, b''))
+        rows = {r['id']: r for r in satellite_http.read('recordings', {}, server.pairing, server.files)['recordings']}
+        self.assertEqual(rows[kept['id']]['audio'], '')
+
+    def test_delete_audio_asks_for_a_transcript_and_keeps_it_and_transcribe_again_names_a_laptop(self):
+        from imprint import recordings
+        self.pair(takes_recordings=False)
+        begun = self.record(b'opus' * 100)
+        app.end_recording(begun['id'], 3)
+        server = self.dashboard()
+        rid = begun['id']
+        audio = recordings.root() / rid / 'audio.webm'
+        # Transcribe again names the laptop a stop would, and says when none syncs recordings.
+        with self.assertRaisesRegex(ValueError, 'No paired laptop syncs recordings'):
+            satellite_http.change('transcriber', {'id': rid}, server.pairing)
+        self.pair()
+        sync_pairs.request_exchange.reset_mock()
+        satellite_http.change('transcriber', {'id': rid}, server.pairing)
+        self.assertEqual(recordings.get(rid)['transcribe_on'], self.LAPTOP)
+        sync_pairs.request_exchange.assert_called_once()
+        # A recording not transcribed yet keeps its audio: the laptop still needs it.
+        with self.assertRaisesRegex(ValueError, 'transcribed'):
+            satellite_http.change('delete-audio', {'id': rid}, server.pairing)
+        self.assertTrue(audio.exists())
+        (audio.parent / 'transcript.md').write_text('# Standup\n\n**You** (00:00:01): Morning.\n', encoding='utf-8')
+        recordings.update(rid, status='ready')
+        address = satellite_http.read('recordings', {}, server.pairing, server.files)['recordings'][0]['audio']
+        satellite_http.change('delete-audio', {'id': rid}, server.pairing)
+        meta = recordings.get(rid)
+        self.assertEqual((audio.exists(), meta['transcript'], meta['status'], meta['audio_bytes']), (False, True, 'ready', 0))
+        # A newer version: the laptop that syncs recordings deletes its copy at the next exchange (ADR 0177).
+        self.assertIsNotNone(meta['audio_removed_at'])
+        self.assertEqual(self.get(server, address)[::2], (404, b''))
+        self.assertIn('Morning.', satellite_http.read('recording', {'id': rid}, server.pairing)['text'])
+        with self.assertRaises(KeyError):
+            satellite_http.change('delete-audio', {'id': '../' + rid}, server.pairing)
 
 
 class PhoneAlarmTests(unittest.TestCase):
