@@ -52,6 +52,8 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   A host that serves none shows no card, unless it holds a Task.
   Each of those other cards goes by its own conversation, and so does the host's card once Cursor's hooks name conversations to its server ([ADR 0551](../adr/0551-a-message-to-a-cursor-hosts-conversation-names-it-and-waits-for-its-hook.md)).
   A message to one waits for that conversation, which hears it once the hook has named it to the server, after its next Istaryo call.
+  A paired device can send a message only when the conversation's folder belongs to a workspace shared with that device.
+  Istaryo checks the folder again when you send. If the folder has no clear workspace, you can still write locally, and the message stays out of the Board.
   A conversation whose hooks never ran takes no message, and the reason says to run `istaryo connect cursor` and restart Cursor.
   Until the hooks name any, the host's card goes by the server's process, and Message is off there, since a message could reach another conversation.
 - **Grok** and **OpenCode** sessions read the same way from an export of their databases ([ADR 0478](../adr/0478-grok-and-opencode-sessions-are-read-as-exports-that-only-grow.md)).
