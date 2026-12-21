@@ -28,6 +28,7 @@ from . import (claimcheck, clients, dispatched, feature_review, folders, guards,
                runners, store, symptoms, worktrees)
 
 PASS_SECONDS = 30.0
+LAND_EXTRA_SECONDS = 15.0
 CLEANUP_SECONDS = 600.0
 # How often the device records its projects' sources and sets up the ones it lacks (ADR 0253).
 SETUP_SECONDS = 300.0
@@ -747,19 +748,26 @@ class Dispatcher:
             store.remember_pass_over(workspace, state['id'], role, reason, since, check=check)
 
     def land(self) -> dict | None:
-        """Land one Task in a workspace with Land on, returning its run record."""
+        """Return the last run, continuing only past work already on the base."""
         from . import base_ci, deploy, feature_queue
+        last = deadline = None
+
+        def expired() -> bool:
+            return deadline is not None and time.monotonic() >= deadline
+
         ci_deferred: set[tuple[str, str, str]] = set()
         workspaces = list(store.workspaces_with('land'))
         for workspace in workspaces:
             base_ci.refresh(workspace)
         for workspace in workspaces:
+            if expired():
+                return last
             if claimcheck.hold_reason(workspace):
                 continue  # same pre-claim hold as Work/Review (ADR 0352 / T-dam8y)
             pr_only = store.pr_only(workspace)
             for state in deploy.candidates(workspace, pull_requests=True, probe=True):
-                if self._stopping.is_set():
-                    return None
+                if self._stopping.is_set() or expired():
+                    return last
                 if state['id'] in _under_way(workspace):
                     continue
                 try:
@@ -771,14 +779,20 @@ class Dispatcher:
                 if run is not None:
                     if state.get('feature') and run.get('outcome') == 'deployed':
                         feature_review.refresh(workspace, only=state['feature'])
-                    return run
+                    if not run.get('already_landed'):
+                        return run
+                    last = run
+                    if deadline is None:
+                        deadline = time.monotonic() + LAND_EXTRA_SECONDS
+            if expired():
+                return last
             feature_review.refresh(workspace)
-            if not self._stopping.is_set():
+            if not self._stopping.is_set() and not expired():
                 run = feature_queue.land(workspace, pr_only=pr_only, deferred=ci_deferred,
                                          start_landing=lambda state, plan: self._start_landing(state, workspace, plan))
                 if run:
                     return run
-        return None
+        return last
 
     def _start_landing(self, state: dict, workspace: str, plan: dict) -> dict | None:
         if ('user' in state['assignees'] or state['id'] in _under_way(workspace)
