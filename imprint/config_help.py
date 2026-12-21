@@ -497,7 +497,7 @@ HELP: dict[str, dict[str, str]] = {
         "example": "2: to let two Tasks be worked at the same time.",
     },
     "dispatch.session_minutes": {
-        "help": "How long one Dispatched session, an agent session Istaryo's Dispatcher started for a Task without you, may run. A session still running then is stopped, its claim released with the end of its log, and the run counts as failed. 60 minutes by default.",
+        "help": "How long one Dispatched session, an agent session Istaryo's Dispatcher started for a Task without you, may run. A session still running then is stopped, its claim released with the end of its log, and the run counts as failed. A Grok session gets less when its sign-in ends sooner, but never under half an hour. 60 minutes by default.",
         "example": "120: when your Tasks are large and sessions need longer to reach Review.",
     },
     "dispatch.daily_limit": {

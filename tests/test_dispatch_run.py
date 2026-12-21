@@ -44,7 +44,7 @@ FAKE_CLAUDE = textwrap.dedent('''\
     temp = os.environ.get('TMPDIR')
     open(os.environ['FAKE_RECORD'], 'w').write(json.dumps({{'argv': args, 'prompt': prompt, 'cwd': os.getcwd(),
         'workspace': os.environ.get('IMPRINT_WORKSPACE'), 'run': os.environ.get('IMPRINT_DISPATCH_RUN'),
-        'no_replace': os.environ.get('GIT_NO_REPLACE_OBJECTS'),
+        'deadline': os.environ.get('IMPRINT_DISPATCH_DEADLINE'), 'no_replace': os.environ.get('GIT_NO_REPLACE_OBJECTS'),
         'temp': {{name: os.environ.get(name) for name in ('TMPDIR', 'TMP', 'TEMP')}},
         'temp_writable': bool(temp) and os.path.isdir(temp) and os.access(temp, os.W_OK)}}))
     if temp and os.path.isdir(temp):
