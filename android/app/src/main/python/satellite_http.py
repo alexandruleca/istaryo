@@ -322,7 +322,10 @@ def read(view, body, pairing, files=None):
         # A page of upcoming or past entries, as the desktop's GET /api/schedule answers.
         if unknown := set(body) - {'view', 'before', 'limit'}:
             raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
-        return schedule.list_entries(body.get('view', 'upcoming'), int(body.get('limit') or 25), body.get('before'))
+        before = body.get('before')
+        if before is not None and not isinstance(before, str):
+            raise ValueError('before is the cursor a page gave')
+        return schedule.list_entries(body.get('view', 'upcoming'), int(body.get('limit') or 25), before)
     if view == 'schedule-alerts':
         # What rang and waits for the person, as the desktop's GET /api/schedule/alerts answers.
         return {'alerts': schedule.alerts(), 'snooze_minutes': list(schedule.SNOOZE_MINUTES)}

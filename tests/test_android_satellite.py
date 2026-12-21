@@ -1619,7 +1619,7 @@ class PhoneAlarmTests(unittest.TestCase):
         first = call('read', 'schedule', {'limit': 1})
         self.assertEqual(([e['id'] for e in first['entries']], first['total']), ([later['id']], 2))
         self.assertEqual([e['id'] for e in call('read', 'schedule', {'before': first['next']})['entries']], [second['id']])
-        for body in ({'view': 'all'}, {'what': 1}, {'before': 'nonsense'}):
+        for body in ({'view': 'all'}, {'what': 1}, {'before': 'nonsense'}, {'before': 5}, {'before': ['next']}):
             with self.subTest(body=body), self.assertRaises(ValueError):
                 call('read', 'schedule', body)
 
