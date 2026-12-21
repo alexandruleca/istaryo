@@ -59,6 +59,12 @@ Deterministic rules always run. They aim at credentials in known formats and avo
 
 A credential-named key followed by a reference instead of a value, such as `password = os.environ["DB_PASSWORD"]`, `token: ${{ secrets.GITHUB_TOKEN }}` or `api_key: <your key>`, is not redacted. Several token formats follow [gitleaks](https://github.com/gitleaks/gitleaks)' rules (MIT).
 
+A token in one of the formats above starts with a prefix of its own, so it is found inside words too: glued to the text before or after it, as in a file name like `backup-ghp_….txt`, `notes_sk-proj-…` or `keyAKIA…`.
+Some prefixes also occur inside ordinary words, such as `sk-` in `task-` and `ghs_` in `laughs_`.
+Glued to a word, a GitHub `gh?_`, OpenAI or Anthropic `sk-`, Stripe `sk_`/`rk_`, Hugging Face, npm or Slack token must also look random: hold a digit, an uppercase and a lowercase letter, or ten digits in a row.
+So `flask-admin-dashboard-configuration` and `run_npm_installEverythingForTheMonorepoBuild` stay as they are.
+The `password`, `secret`, `basic-auth` and `bearer-token` rules look for a credential-named key or header rather than a prefix, and keep their boundaries.
+
 ## Privacy Filter (opt-in)
 
 ```bash
@@ -84,6 +90,9 @@ istaryo scrub                  # count memories and facts with secrets, by kind;
 istaryo scrub --apply          # redact them; changed memories are embedded again
 istaryo scrub --workspace team --apply
 ```
+
+Releases up to v1.1.0 did not find a token glued to a word, such as `notes-ghp_…` or `xAKIA…`.
+Scrub runs today's rules, so its next run finds those too: `istaryo scrub` counts them, and one `istaryo scrub --apply` on any device redacts them everywhere (see [Scrubs reach every device](#scrubs-reach-every-device)).
 
 A scrubbed memory moves to the ID of its redacted content and keeps its project, source, tags, type, timestamps, `tagged_at` and device provenance. Facts are updated in place. The output lists counts and kinds, never values. Scrub takes the queue lock like `retag`; the dashboard offers it under Commands → Maintain, as a dry run unless **Redact them** is on. With Privacy Filter enabled, scrub runs it over every memory, which takes the per-chunk time above for the whole workspace.
 
@@ -113,4 +122,6 @@ In a workspace synced both ways, one scrub is enough. A memory that only one dev
 - Each placeholder shows how many characters the secret had. Nothing that could confirm a guess of the secret is stored.
 - Source keys and URLs are not redacted; refresh needs them to re-fetch.
 - Recall prompts and dashboard chat messages are sent as written (see [Text sent to models](#text-sent-to-models)).
+- A token glued to a word whose prefix also occurs in words passes the rules when it lacks a digit, an uppercase or a lowercase letter: about 2 in 1,000 GitHub, npm or Hugging Face tokens.
+  Set apart from the words around it by spaces, dots or slashes, the same token is found.
 - A password that is not assigned to a credential-named key, or a token in a format the rules do not know, passes the rules. Privacy Filter narrows that gap, but it is a redaction aid, not a guarantee.
