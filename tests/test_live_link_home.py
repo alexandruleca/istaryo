@@ -194,7 +194,7 @@ class SatelliteTests(LinkHarness, SourceFixture):
         self.assertEqual(self.records(), ['notes_assist'] * 3)
 
     async def test_summary_counts_the_shared_workspace_and_lists_its_newest_sources_redacted(self):
-        """ADR 0549: counts and the ten newest sources, titles redacted and
+        """ADR 0550: counts and the ten newest sources, titles redacted and
         without the source's path, from the shared workspace alone."""
         from imprint import dashboard_summary
         dashboard_summary.reset()

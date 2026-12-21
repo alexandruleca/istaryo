@@ -60,7 +60,7 @@ def recall(body: dict) -> str:
                       body['workspace'], linked=True))
 
 
-SUMMARY_RECENT = 10  # recently added sources a satellite sees (ADR 0549)
+SUMMARY_RECENT = 10  # recently added sources a satellite sees (ADR 0550)
 SUMMARY_TITLE = 120  # characters of a recent source's title
 SUMMARY_NAME = 128  # characters of a project's or this device's name
 SUMMARY_BOUND = 32 << 10  # the most one summary answer takes of its frame
@@ -91,7 +91,7 @@ def _recent_source(item: dict) -> dict:
 
 def summary(body: dict) -> dict:
     """The shared workspace's counts and newest sources, as Home shows them
-    (ADR 0549). The Breakdown's lists, Needs attention and Ingestion
+    (ADR 0550). The Breakdown's lists, Needs attention and Ingestion
     progress stay on this device."""
     from . import dashboard_summary
     from .device import device_name

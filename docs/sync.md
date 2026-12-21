@@ -538,7 +538,7 @@ The request text and reply stay out of this log.
 - `notes_assist` takes a `note` (text or a Note with a `body`) and an `action` of `title`, `summarize` or `tidy`.
   The [Notes model](notes.md#the-local-model) returns a `suggestion` for the satellite to apply.
   The home device leaves its Notes unchanged.
-- `summary` takes nothing and returns the shared workspace's memory summary as Home shows it, from its [snapshot](adr/0152-dashboard-summaries-are-served-stale-while-they-refresh.md): `device` (its name), `built_at`, `stale`, the counts `total`, `added_7d`, `project_count`, `source_count`, `topic_count` and `lang_count`, `timeline` (the last 12 months' counts) and `recent` ([ADR 0549](adr/0549-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
+- `summary` takes nothing and returns the shared workspace's memory summary as Home shows it, from its [snapshot](adr/0152-dashboard-summaries-are-served-stale-while-they-refresh.md): `device` (its name), `built_at`, `stale`, the counts `total`, `added_7d`, `project_count`, `source_count`, `topic_count` and `lang_count`, `timeline` (the last 12 months' counts) and `recent` ([ADR 0550](adr/0550-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
   `recent` lists up to 10 sources, newest first, as `{title, project, kind, time, memories}`: the title is a conversation's title or the last part of the source's key, never its path, redacted and cut to 120 characters; `kind` is `conversation` or `document`.
   The answer stays within 32 KiB.
   The Breakdown's lists, Needs attention, Ingestion progress and a rebuild's error stay on the home device.

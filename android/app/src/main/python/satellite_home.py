@@ -202,7 +202,7 @@ def _keep_summary(fingerprint: str, received_at: float, laptop: dict) -> None:
 
 
 def summary() -> dict:
-    """The home laptop's memory summary (ADR 0549): ``state`` ``live`` with
+    """The home laptop's memory summary (ADR 0550): ``state`` ``live`` with
     the answer just received, ``kept`` with the last one when no laptop
     answers, marked with ``received_at`` and why, or ``none`` with only why
     when no laptop ever answered."""
