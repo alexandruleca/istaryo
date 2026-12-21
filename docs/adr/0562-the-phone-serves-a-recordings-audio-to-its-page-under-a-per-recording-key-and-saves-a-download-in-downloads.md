@@ -60,4 +60,5 @@ It reads the address itself on a thread of its own and writes the file to Downlo
 - `tests/test_android_satellite.py` serves a recording's audio from the phone's server whole, in parts and as an attachment named after its title, without the page's token; it refuses another unlock's key, another recording's key, a recording that does not exist or still records, traversal, a link in place of the audio or of the folder, deleted audio, another host and a `POST`.
 - `imprint/ui/tests/satellite-recordings.spec.ts` checks that Listen plays and Download starts a download from the address the list gives, at 1500×900 and 412×915, with no request to a laptop's `/api`.
 - `SatelliteTest.kt` checks which downloads the app saves and the name it gives them; `./gradlew :app:testArm64DebugUnitTest` compiled the app with the listener and passed on Linux (WSL).
-- Not yet run on a device: the WebView's playback and seeking of the route, and the save into Downloads.
+- On 2026-12-21, at the Feature's tip 90383b8a, every satellite spec passed with one worker (177 tests in 19 specs).
+- Not yet run on a device: the WebView's playback and seeking of the route, and the save into Downloads; that is Task T-ywpxe's device run, still to come.

@@ -64,4 +64,5 @@ BoardView and TaskSheet take a container for the drawer; Ranyar's is an element 
 
 - `tests/test_android_satellite.py`: `read/task` equals the desktop's `/api/tasks/{id}` for a synced Task, leaves out a Done Task's landing under guards that fail on landing or Dispatcher reads, and the drawer's comment (with `to`), move (with `position`) and answer (by option) change the phone's Board with no live link and request an exchange.
 - Playwright, one worker, `satellite-board.spec.ts` with a fake phone: at 1500×900 the desktop's columns, cards, search, a project filter sent to `read/board`, grouping, Progress and the Needs-you strip, no Dispatcher, every target at least 44 px; a card opens the drawer inside the page with no edit controls, and its answer, comment and move are `change/question`, `change/comment` and `change/move`; a notification opens its Task in the drawer, which closes with the page. At 412×915 today's list, its search, a Task and a comment. No test page requests a laptop's `/api`.
-- Not run on the APK or the tablet.
+- On 2026-12-21, at the Feature's tip 90383b8a, every satellite spec passed with one worker (177 tests in 19 specs).
+- Not run on the APK or the test tablet: that is Task T-ywpxe's device run, still to come.

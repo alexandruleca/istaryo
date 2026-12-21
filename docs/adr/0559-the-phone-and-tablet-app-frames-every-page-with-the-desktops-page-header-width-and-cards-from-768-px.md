@@ -3,8 +3,9 @@ title: ADR 0559 — The phone and tablet app frames every page with the desktop'
 description: Ranyar keeps its sidebar, rail and bottom bar, and every page renders through one frame that, from 768 px, opens with the desktop's PageHeader, takes the desktop page's width and draws its sections on the desktop Card, while a phone keeps its compact pages with the title in the top bar.
 ---
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-21
+- Scope: Checked in Playwright on the exported page with a fake phone at 1500×900, 900×1500, 800×1293, 900×400 and 412×915; not run on the APK or the test tablet, which Task T-ywpxe's device run checks.
 - Amends: [ADR 0537](0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md) — from 768 px a page's title moves from the top bar into the page's own header, the top bar steps aside beside the full sidebar, the one centred column gives way to the desktop page widths, and More groups its pages by the desktop's areas
 - Related: [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md) (an open agent session), [ADR 0541](0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md) (an open chat), [ADR 0442](0442-the-dashboard-navigates-by-a-top-row-of-tabs-with-no-sidebar.md) (the desktop's areas), [Android](../android.md#what-the-phone-does); Feature T-2mgej, Task T-zqbe9, Artifact A-dbdje
 
@@ -61,6 +62,9 @@ What each page shows and does stays the same; the page Tasks of Feature T-2mgej 
 
 ## Validation
 
-Playwright on the exported page with mocked phone views, at 1500×900, 900×1500, 800×1293, 900×400 and 412×915: the satellite shell, phone, Ask, Agents, Notes and start specs with one worker.
-Screenshots of Home, the Board, Search and Recordings at 1500×900, 900×1500 and 412×915 are on Task T-zqbe9.
-Not yet run on the Lenovo tablet itself; that is Task T-ywpxe.
+- Playwright on the exported page with mocked phone views, at 1500×900, 900×1500, 800×1293, 900×400 and 412×915: the satellite shell, phone, Ask, Agents, Notes and start specs with one worker.
+  Screenshots of Home, the Board, Search and Recordings at 1500×900, 900×1500 and 412×915 are on Task T-zqbe9.
+- The frame's own tests are in `imprint/ui/tests/satellite-shell.spec.ts`: a page names itself once, in the desktop's header from 768 px and in the top bar on a phone; sections and list items are the desktop's Card; More groups its pages by the desktop's areas; an open chat or session keeps its whole name in the top bar.
+  `expectPageFrame` in `satellite-fixtures.ts` checks a page's one heading and its desktop width, in `satellite-ask.spec.ts`, `satellite-agents.spec.ts` and `satellite-notes.spec.ts`; each page Task's spec checks its page in the frame at 1500×900 and 412×915.
+- On 2026-12-21, at the Feature's tip 90383b8a, every satellite spec passed with one worker (177 tests in 19 specs).
+- Not yet run on the Lenovo tablet itself: that is Task T-ywpxe's device run, still to come.

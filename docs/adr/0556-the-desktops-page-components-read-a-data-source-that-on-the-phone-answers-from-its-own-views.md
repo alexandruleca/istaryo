@@ -5,7 +5,7 @@ description: Desktop page components take their lib/api readers and writers from
 
 - Status: Amended
 - Date: 2026-12-21
-- Scope: Checked in Playwright on the exported page with a fake phone (`tests/phone-fixtures.ts`) at 1500×900 and with the desktop specs for Home, Board, Search and Recordings; not run on the APK or the tablet. The page Tasks of Feature T-2mgej move the other pages onto it.
+- Scope: Checked in Playwright on the exported page with a fake phone (`tests/phone-fixtures.ts`) at 1500×900 and with the desktop specs for Home, Board, Search and Recordings; the page Tasks of Feature T-2mgej moved the other pages onto it, each checked the same way at 1500×900 and 412×915. Not run on the APK or the test tablet, which Task T-ywpxe's device run checks.
 - Amended by:
   - [ADR 0560](0560-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md) — the seam covers lib/sync-api's functions that return a promise as well as lib/api's
   - [ADR 0564](0564-ranyars-reminders-page-is-the-desktops-and-sets-reminders-and-timers-on-the-phones-own-schedule.md) — the seam covers lib/schedule's functions that return a promise as well
@@ -78,4 +78,6 @@ The first users are Home's memory summary (`components/home/summary.ts`, read by
 - Playwright, one worker, on the exported page: `satellite-seam.spec.ts` renders the desktop MemoryHero and three StatTiles on Ranyar's Home from a fake `read/summary`, shows none while the phone has no summary, re-reads it after a sync exchange, and sees no request for a laptop's `/api`.
   With the phone sources removed it failed on `/api/workspaces`; with `useCached` polling the queue on the phone it failed on `/api/queue`.
 - With one worker, 176 tests in 13 specs passed on 2026-12-21: the desktop's `home` (7), `home-simple` (11), `board` (49), `search` (6), `recordings` (8) and `needs-you` (16), and the satellite's `satellite` (9), `satellite-shell` (26), `satellite-ask` (13), `satellite-notes` (8), `satellite-agents` (16), `satellite-start` (5) and `satellite-seam` (2).
-- Not run on the APK or on the test tablet; `read/summary` itself is Task T-m3saz.
+- Each page that Feature T-2mgej moved onto the seam has a spec whose tests end with no request for a laptop's `/api`: `satellite-home.spec.ts`, `satellite-home-artifacts.spec.ts`, `satellite-devices.spec.ts`, `satellite-board.spec.ts`, `satellite-needs.spec.ts`, `satellite-search.spec.ts`, `satellite-recordings.spec.ts`, `satellite-reminders.spec.ts`, `satellite-core.spec.ts` and `satellite-skills.spec.ts`, all over `fakePhone` in `imprint/ui/tests/phone-fixtures.ts`, which fails a test whose page asks a laptop's `/api`.
+- On 2026-12-21, at the Feature's tip 90383b8a, every satellite spec passed with one worker (177 tests in 19 specs).
+- Not run on the APK or on the test tablet: that is Task T-ywpxe's device run, still to come. `read/summary` itself is [ADR 0557](0557-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)'s.

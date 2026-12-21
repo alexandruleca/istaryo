@@ -5,7 +5,7 @@ description: Asked for nodes, the live-link search op answers the relevant resul
 
 - Status: Accepted
 - Date: 2026-12-21
-- Scope: Checked in Python against a home device through a stand-in relay and on the phone's host with a stubbed live link; no page renders the nodes yet (Task T-hn0qf builds the Search page on them), and it was not run on the APK against a laptop of this release or through the public relay.
+- Scope: Checked in Python against a home device through a stand-in relay and on the phone's host with a stubbed live link, and in Playwright on Ranyar's Search page (Task T-hn0qf) with a fake phone; it was not run on the APK against a laptop of this release or through the public relay.
 - Related: [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (the `search` op), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (a satellite holds no memories), [ADR 0364](0364-a-search-result-is-shown-only-when-it-is-similar-enough-or-an-exact-match.md) (the relevance cut-off), [ADR 0548](0548-a-satellite-sees-each-tool-call-of-a-laptops-reply-without-its-result.md) (redacting before cutting what reaches the phone), [ADR 0060](0060-redact-secrets-before-memories-are-stored.md) (redaction), [sync](../sync.md#requests-from-a-satellite)
 
 ## Context
@@ -69,5 +69,8 @@ Built by Task T-1bhgd; run on Linux (WSL2) on 2026-12-21.
   A memory of about 4 500 characters holding a GitHub token comes back as one node whose snippet is at most 302 characters, cut around the query with the token redacted, with neither the token, the content's start or end, nor another workspace's memory on the wire; opened, its content comes whole and redacted, cut and marked under a smaller bound, and another workspace's id, an empty id and a 200-character id are refused.
   Thirty results with 100 000-character fields, 50 tags and a path context answer at most 30 nodes with every field cut, the weak result left out, no token, path or content, under 256 KiB; under a smaller bound the lowest-ranked go first; a limit of 31, a boolean limit, a numeric project and an unknown mode are refused.
 - `tests/test_android_satellite_home.py` runs the phone's host with a stubbed live link: nodes reach the page with the laptop's fingerprint, at most 20, only their fields, bounded and redacted again, with the filters passed through and bad filters refused; a laptop that answers text is shown as text; opening a node asks only its laptop, bounds and redacts it again, and says why when that laptop refuses or is unreachable.
+- `imprint/ui/tests/satellite-search.spec.ts` renders the nodes on Ranyar's Search page (Task T-hn0qf) with a fake phone: the laptop's results, a memory opened from the laptop that found it, a laptop that cannot open one saying why, an older laptop's text, the phone's own matches with no laptop reachable, and a late answer dropped.
+- On 2026-12-21, at the Feature's tip 90383b8a, every satellite spec passed with one worker (177 tests in 19 specs).
 
-Not run: the APK against a laptop of this release, these ops through the public relay, and a page rendering them.
+Not run: the APK against a laptop of this release and these ops through the public relay.
+The real-tablet check is Task T-ywpxe's device run, still to come.

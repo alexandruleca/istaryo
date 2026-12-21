@@ -69,5 +69,8 @@ Built by Task T-m3saz; run on Linux (WSL2) on 2026-12-21.
   Twelve sources stored in the shared workspace and one in another answer with the shared workspace's counts, the ten newest sources, a conversation's title holding a GitHub token redacted and cut to 120 characters, a file named with a token redacted, and neither a path, the other workspace's names nor the oldest two sources on the wire; the desktop's snapshot still lists six.
   A snapshot with 50 sources of 100 000-character paths and projects, 99 months and extra lists answers 10 sources, 12 months, cut fields, nothing else of the snapshot and under 32 KiB; under a smaller bound the oldest sources go first.
 - `tests/test_android_satellite.py` runs the phone's host with a stubbed live link: the answer is bounded and redacted again and kept, then served with its time when the laptop is offline, times out or refuses; with nothing kept it says so without counts, also beside an older laptop and a laptop that answers text; a paused pair removes the kept answer.
+- `imprint/ui/tests/satellite-home.spec.ts` reads the summary on Home's Your memory from 768 px with a fake phone: the desktop's MemoryHero and StatTiles from a live answer, the read again every 60 s while Home is open, a kept answer shown as of when it came and marked when its refresh fails, a dropped one staying dropped, none ever received shown without counts, and a phone's Home not asking for it; `satellite-seam.spec.ts` reads it again after a sync exchange.
+- On 2026-12-21, at the Feature's tip 90383b8a, every satellite spec passed with one worker (177 tests in 19 specs).
 
-Not run: the APK against a laptop of this release, the op through the public relay, and a page reading it.
+Not run: the APK against a laptop of this release and the op through the public relay.
+The real-tablet check is Task T-ywpxe's device run, still to come.
