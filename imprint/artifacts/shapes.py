@@ -1,0 +1,120 @@
+"""The forms the dashboards read an Artifact in: its card in the library, its
+Versions and its Comments.
+
+The desktop's /api/artifacts and Ranyar's loopback server
+(android/app/src/main/python/satellite_http.py), which has no FastAPI, both
+answer with these forms, so the phone's page reads what the desktop's
+Artifact components read (lib/api.ts: ArtifactCard, ArtifactVersion,
+ArtifactComments). Only the desktop adds a Version's ``view``, the Artifact
+origin's address; the phone serves no origin.
+"""
+
+from __future__ import annotations
+
+from . import comments as C, demos
+from .deck import every_file
+from .links import live
+from .view import link
+
+
+def device_names() -> dict[str, str]:
+    """Device ids by the names the person knows them by: this device's and
+    its paired devices'."""
+    names: dict[str, str] = {}
+    try:
+        from .. import device, sync_pairs
+        here = device.current()
+        names[here['id']] = here['name']
+        for pair in sync_pairs.pairs(public=True):
+            peer = pair.get('peer')
+            if isinstance(peer, dict) and peer.get('id') and peer.get('name'):
+                names.setdefault(peer['id'], peer['name'])
+    except Exception:
+        pass  # names are a courtesy; ids still tell devices apart
+    return names
+
+
+def who(by: dict, names: dict[str, str]) -> dict:
+    return {**by, 'device_name': names.get(by.get('device') or '', '')}
+
+
+def card(state: dict, workspace: str, names: dict[str, str], demo_count: int) -> dict:
+    """An Artifact as the library shows it, with what waits on it at a
+    glance: its open Comments, its live Public links, the Demos on this
+    device that replay one of its Versions and its latest Version's note.
+    Each comes from the state already read, so listing reads no file:
+    ``thumbnail`` only says whether the latest Version has one."""
+    latest = state['versions'][-1]
+    return {
+        'id': state['id'], 'title': state['title'], 'description': state['description'], 'kind': state['kind'],
+        'project': state.get('project'), 'tags': state['tags'], 'pinned': state['pinned'],
+        'created_at': state['created_at'], 'updated_at': state['updated_at'], 'number': state['number'],
+        'latest': state['latest'], 'by': who(latest['by'], names), 'created_by': who(state['created_by'], names),
+        'thumbnail': bool(latest['thumbnail']), 'link': link(state, None, workspace),
+        'latest_note': latest['note'], 'comments_open': len(C.open_ones(state)), 'links_live': len(live(state)),
+        'demos': demo_count,
+    }
+
+
+def demo_counts(states: list[dict]) -> dict[str, int]:
+    """How many of the listed Demos replay a Version of each Artifact, by
+    its uid: what ``demos.demos_of`` lists, counted from the states alone."""
+    present = {state['uid'] for state in states if state.get('kind') == demos.KIND}
+    return {state['uid']: sum(1 for ref in state.get('demos') or [] if ref['demo'] in present) for state in states}
+
+
+def version(state: dict, version: dict, workspace: str, names: dict[str, str]) -> dict:
+    """One Version as the Versions panel lists it, without the Artifact
+    origin's ``view``."""
+    twins = sum(1 for v in state['versions'] if v['number'] == version['number'])
+    files = every_file(version)
+    return {
+        'id': version['id'], 'number': version['number'], 'note': version['note'], 'at': version['at'],
+        'by': who(version['by'], names), 'task': version['task'], 'kind': version['kind'],
+        'entry': version['entry'], 'parent': version['parent'], 'restored_from': version['restored_from'],
+        'kept': version['kept'], 'pruned': version['pruned'], 'thumbnail': bool(version['thumbnail']),
+        'shared': sum(1 for shared in live(state) if shared['version'] == version['id']),
+        'files': [{'path': f['path'], 'size': f['size'], 'type': f['type']} for f in files],
+        'size': sum(f['size'] for f in files), 'concurrent': twins > 1,
+        'presents': _presents(version, workspace),
+        'link': link(state, version, workspace),
+    }
+
+
+def _presents(version: dict, workspace: str) -> dict | None:
+    """What a Demo's Version presents (ADR 0419): the Artifact's id, title
+    and the Version, while that Artifact is on this device."""
+    if version['kind'] != demos.KIND:
+        return None
+    found = demos.presented_of(workspace, version)
+    if found is None:
+        return None
+    state, presented = found
+    return {'artifact': state['id'], 'title': state['title'], 'version': presented['id'],
+            'number': presented['number'], 'pruned': presented['pruned']}
+
+
+def comment(placed: dict, names: dict[str, str]) -> dict:
+    """One Comment from ``comments.placed``: who wrote it, when, on which
+    Version, its spot there (``pin``) and where it is on the shown one."""
+    author = placed['author']
+    return {
+        'id': placed['id'], 'version': placed['version'], 'number': placed['number'], 'text': placed['text'],
+        'author': {key: author[key] for key in ('kind', 'name', 'link') if key in author},
+        'pin': placed['pin'], 'here': placed['here'], 'where': placed['where'], 'state': placed['state'],
+        'at': placed['at'], 'by': who(placed['by'], names),
+        'resolved': placed['resolved'] and {**placed['resolved'], 'by': who(placed['resolved']['by'], names)},
+        'addressed': [{**item, 'by': who(item['by'], names)} for item in placed['addressed']],
+    }
+
+
+def comments(state: dict, workspace: str, shown: dict, names: dict[str, str]) -> dict:
+    """Every Comment of an Artifact with where it is on the Version
+    ``shown``: its own pin, its spot found again, or none."""
+    placed = C.placed(state, shown, lambda v: C.surface_of(workspace, v, state['title']))
+    return {'artifact': state['id'], 'version': shown['id'], 'number': shown['number'],
+            'open': sum(1 for item in placed if item['state'] == 'open'),
+            'comments': [comment(item, names) for item in placed]}
+
+
+__all__ = ['device_names', 'who', 'card', 'demo_counts', 'version', 'comment', 'comments']
