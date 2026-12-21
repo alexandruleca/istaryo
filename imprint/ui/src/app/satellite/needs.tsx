@@ -139,9 +139,11 @@ function opener(openTask: OpenTask, openSession: OpenSessionAt) {
 export function HomeNeeds({ activity, openTask, openSession, seeAll }: {
   activity: Activity; openTask: OpenTask; openSession: OpenSessionAt; seeAll: (kind?: NeedsKind) => void;
 }) {
+  // A phone's column is too narrow for an entry on one line: its title and reason wrap there.
+  const phone = useWidth(768) === false;
   return <section aria-labelledby="needs-you-title" className="grid min-w-0">
     <NeedsSource activity={activity}>
-      <NeedsYou onOpenEntry={opener(openTask, openSession)} onSeeAll={seeAll} />
+      <NeedsYou onOpenEntry={opener(openTask, openSession)} onSeeAll={seeAll} dense={!phone} />
     </NeedsSource>
   </section>;
 }

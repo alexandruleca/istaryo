@@ -324,7 +324,7 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
  * agents waiting for an answer, and Questions agents asked on Tasks (ADR 0256). An entry leaves when its reasons end,
  * or when the person dismisses it.
  */
-export function NeedsYou({ className, onOpen, onOpenEntry, onSeeAll, foldable = false, limit = 5 }: {
+export function NeedsYou({ className, onOpen, onOpenEntry, onSeeAll, foldable = false, limit = 5, dense = true }: {
   className?: string;
   /** Open a Task in place, as the Board does in its drawer; else on the Board page or the Agents window. */
   onOpen?: (task: string) => void;
@@ -336,6 +336,8 @@ export function NeedsYou({ className, onOpen, onOpenEntry, onSeeAll, foldable = 
   foldable?: boolean;
   /** How many entries show here. */
   limit?: number;
+  /** Each entry on one line; else its title and reason wrap, as a phone's width needs. */
+  dense?: boolean;
 }) {
   const { ready, entries, looking, here, dismiss, pickup, refresh, error, retrying } = useNeedsYou();
   // A device that answers from its own data (Ranyar, ADR 0554) has no Ready for pickup.
@@ -404,7 +406,7 @@ export function NeedsYou({ className, onOpen, onOpenEntry, onSeeAll, foldable = 
           ) : (
             <ul className="divide-y divide-border overflow-hidden rounded-lg border bg-card" aria-label="What needs you">
               {shown.map((entry) => (
-                <NeedsYouItem key={entry.key} entry={entry} here={here} now={now} showProject={projects.size > 1} dense
+                <NeedsYouItem key={entry.key} entry={entry} here={here} now={now} showProject={projects.size > 1} dense={dense}
                   onOpen={onOpenEntry ? () => onOpenEntry(entry) : openTask} onDismiss={(rows) => void dismiss(rows)}
                   onPickup={local ? undefined : (e) => void pickup(e)}
                   onAnswered={() => void refresh()} />
