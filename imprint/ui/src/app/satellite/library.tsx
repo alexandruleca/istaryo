@@ -47,8 +47,9 @@ function Viewer({ id, close }: Editor) {
   </>;
 }
 
-export function Artifacts() {
-  const [id, setId] = useState("");
+/** The phone's Artifacts; `open` is one to show at once, as a search result opens it. */
+export function Artifacts({ open }: { open?: string }) {
+  const [id, setId] = useState(open ?? "");
   const { data, notice } = useLocal<Artifact[]>("artifacts", {}, "sync");
   return <SatellitePage title="Artifacts" count={data?.length} description={ARTIFACTS} width="full">
     {id ? <Viewer id={id} close={() => setId("")} /> : <>

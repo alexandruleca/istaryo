@@ -124,7 +124,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   // The start sheet, on the device it was opened for, if any (ADR 0542).
   const [starting, setStarting] = useState<StartTarget>();
   const pairs = data?.pairs || [];
-  const page: Page = opened ? (opened.kind === "agent" ? "Agents" : "Board")
+  const page: Page = opened ? (opened.kind === "agent" ? "Agents" : opened.kind === "artifact" ? "Artifacts" : "Board")
     : selected || (data && !pairs.length ? "Devices" : "Home");
   const target: SessionTarget | undefined = page !== "Agents" ? undefined
     : opened?.kind === "agent" ? { prompt: opened.id, at: opened.at } : session;
@@ -156,12 +156,15 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     setSelected("Agents");
     setMenu(false);
   };
-  const openTask = (id: string) => {
+  // A Task, or a search result's Artifact, opens as a notification would.
+  const openItem = (kind: "task" | "artifact", id: string) => {
     setMenu(false);
     setSession(undefined);
     setDetails(false);
-    setOpened(stamped({ kind: "task" as const, id }));
+    setOpened(stamped({ kind, id }));
   };
+  const openTask = (id: string) => openItem("task", id);
+  const openArtifact = (id: string) => openItem("artifact", id);
   const startSession: StartSession = peer => { setMenu(false); setStarting(stamped({ fingerprint: peer.fingerprint })); };
   const newSession = () => { setMenu(false); setStarting(stamped({})); };
   const openChat = (chat: ChatRef | null) => { go("Ask", chat ? undefined : "composer"); setAsking({ chat, open: true }); };
@@ -256,7 +259,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
               onKept={chat => setAsking(a => ({ ...a, chat }))} onChanged={chats.reload} go={go}
               history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} />
           </SatellitePage>}
-          {page === "Search" && <Find />}
+          {page === "Search" && <Find openArtifact={openArtifact} />}
           {page === "Shared" && <Shares />}
           {page === "Notes" && <SatellitePage title="Notes" description={NOTES} width="full" layout="editor">
             <div className="min-h-0 flex-1"><Notes /></div>
@@ -266,7 +269,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
           </SatellitePage>}
           {page === "Recordings" && <Recordings />}
           {page === "Reminders" && <Reminders />}
-          {page === "Artifacts" && <Artifacts />}
+          {page === "Artifacts" && <Artifacts key={opened?.at} open={opened?.kind === "artifact" ? opened.id : undefined} />}
           {page === "Core memories" && <Core />}
           {page === "Skills and personas" && <Skills />}
         </ShellNotices.Provider>
