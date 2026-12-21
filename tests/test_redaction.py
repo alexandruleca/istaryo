@@ -4,7 +4,9 @@ import contextlib
 import io
 import json
 import os
+import random
 import re
+import string
 import sys
 import tempfile
 import time
@@ -182,6 +184,13 @@ class RuleTests(unittest.TestCase):
         for text, expected in GLUED_AFTER:
             with self.subTest(text=text[:40]):
                 self.assertEqual(redaction.apply(text, redaction.rule_spans(text)), expected)
+
+    def test_scattered_short_words_in_an_opaque_key_do_not_make_it_an_identifier(self):
+        for seed in (2, 920):
+            letters = ''.join(random.Random(seed).choices(string.ascii_letters, k=36))
+            for kind, token in [('github-token', 'ghs_' + letters), ('huggingface-token', 'hf_' + letters[:34])]:
+                with self.subTest(seed=seed, kind=kind):
+                    self.assertEqual(redaction.redact('notes_' + token), 'notes_' + R(kind, token))
 
     def test_a_short_prefix_inside_a_word_leaves_words_alone(self):
         for text in LOOKALIKES:

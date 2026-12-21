@@ -101,10 +101,9 @@ TOKEN_RULES: tuple[tuple[str, str, bool], ...] = (
 # each, quadratic in its length.
 _JWT = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{11,}+"
                   r"(?=(?P<rest>\.eyJ[A-Za-z0-9_-]{8,}+\.[A-Za-z0-9_-]{8,}+))")
-# A name can include an acronym (getHTTPResponse) or a short version number.
-# Do not mistake a run as long as a key or repeated numbers for words.
-_NOT_NAME = re.compile(r"[a-z]{20}|[A-Z]{7}|[0-9]{5}|[0-9][a-z]|[0-9][^0-9]++[0-9]")
-_WORD = re.compile(r"[A-Z]?[a-z]{2,}+")
+# Split camelCase names at word boundaries, including HTTP in getHTTPResponse.
+# The body groups contain only these parts and the separators '-' and '_'.
+_NAME_PART = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]++|[A-Z]++|[0-9]++")
 
 
 def _inside_name(text: str, match: re.Match[str]) -> bool:
@@ -113,12 +112,34 @@ def _inside_name(text: str, match: re.Match[str]) -> bool:
     if not start or not (text[start - 1].isalpha() or text[start - 1] == "_"):
         return False
     body = match.group("body")
-    if _NOT_NAME.search(body):
-        return False
-    # Most of a name consists of words, even if they are short (addTwoAndOne,
-    # add-new-api-key). A few such fragments inside an opaque key do not count.
-    lengths = (word.end() - word.start() for word in _WORD.finditer(body))
-    return sum(size for size in lengths if size >= 3) * 2 > len(body)
+    # Allow one short version number, one acronym and a single initial.
+    # Repeated changes between those shapes suggest a key, even when some
+    # pieces read like ordinary words. Err on the side of hiding it.
+    number = acronym = initial = False
+    words = short = 0
+    for part in _NAME_PART.finditer(body):
+        value = part.group()
+        if value.isdigit():
+            if number or len(value) > 4:
+                return False
+            number = True
+        elif len(value) == 1:
+            if initial:
+                return False
+            initial = True
+        elif value.isupper():
+            if acronym or len(value) > 6:
+                return False
+            acronym = True
+        elif len(value) >= 20:
+            return False
+        elif len(value) == 2:
+            short += 1
+            if short > 2:
+                return False
+        else:
+            words += len(value)
+    return words * 2 > len(body)
 
 
 # ── Credentials by position ─────────────────────────────────────
