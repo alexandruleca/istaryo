@@ -64,7 +64,7 @@ function schedule() {
       const current = state.upcoming.find(e => e.id === body.id)!;
       if (body.action === 'update') {
         const changed = { ...current, title: body.changes!.title, message: body.changes!.message, due_at: at(23, 11), when: 'Wed 23 Dec 11:00' };
-        state.upcoming = state.upcoming.map(e => e.id === body.id ? changed : e);
+        state.upcoming = state.upcoming.map(e => e.id === body.id ? changed : e).sort((a, b) => a.due_at - b.due_at);
         return changed;
       }
       if (body.action === 'cancel') {
@@ -186,8 +186,12 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       } }]]);
       await expect(dialog).toHaveCount(0);
       await expect(page.getByText('Reminder changed')).toBeVisible();
-      const week = group(page, 'This week');
-      await expect(week.getByRole('listitem', { name: 'Call the bank' })).toContainText('Ask about the card limit');
+      // Read again, in the phone's order: it moved from Today to This week.
+      await expect(page.getByRole('region', { name: 'Upcoming' }).getByRole('heading', { level: 3 })).toHaveText(['Today', 'Tomorrow', 'This week', 'Later']);
+      const week = group(page, 'This week').getByRole('listitem');
+      await expect(week).toHaveCount(2);
+      await expect(week.first()).toHaveAccessibleName('Call the bank');
+      await expect(week.first()).toContainText('Ask about the card limit');
       expect(phone.laptop).toEqual([]);
     });
   });
