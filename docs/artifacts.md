@@ -234,7 +234,7 @@ The dashboard takes the pin tool's messages only from the frame's own window and
 When another program holds the port, the Artifacts page and `istaryo doctor` say so; choose another with `istaryo config set artifacts.port <port>`.
 In the container image, publish the port next to the dashboard's, `-p 127.0.0.1:8421:8421` (see [Docker](docker.md)).
 
-Ranyar, the [phone and tablet app](android.md), has no Artifact origin: its own loopback dashboard serves each Version's files, read only, under `/artifact/`, at an address holding a key made from the Artifact and Version with a secret drawn at each unlock ([ADR 0547](adr/0547-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md)).
+Ranyar, the [phone and tablet app](android.md), has no Artifact origin: its own loopback dashboard serves each Version's files, read only, under `/artifact/`, at an address holding a key made from the Artifact and Version with a secret drawn at each unlock ([ADR 0553](adr/0553-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md)).
 Each answer has the same policy and sandbox, a deck's and a canvas's scripts are added as here, and a deck's speaker notes are never served.
 The phone loads nothing from the CDNs, so a page that needs a library from one runs without it there, and a diagram draws only while the phone reaches jsDelivr.
 

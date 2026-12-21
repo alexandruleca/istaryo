@@ -75,7 +75,7 @@ dependencies {
 }
 
 // Include Python and the built-in skills, never the dashboard's Node modules, and
-// the scripts the phone adds to a deck's and a canvas's frames (ADR 0547).
+// the scripts the phone adds to a deck's and a canvas's frames (ADR 0553).
 val istaryoPython = tasks.register<Sync>("syncIstaryoPython") {
     from(repoRoot.resolve("imprint")) {
         include("**/*.py", "builtin_skills/**/*.md", "artifacts/deck.js", "artifacts/canvas.js")

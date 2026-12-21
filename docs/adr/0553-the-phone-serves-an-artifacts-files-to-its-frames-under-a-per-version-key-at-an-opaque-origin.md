@@ -1,5 +1,5 @@
 ---
-title: ADR 0547 — The phone serves an Artifact's files to its frames under a per-Version key, at an opaque origin
+title: ADR 0553 — The phone serves an Artifact's files to its frames under a per-Version key, at an opaque origin
 description: Ranyar's loopback dashboard serves each Version's files read only at an address holding an HMAC of the Artifact and Version under a secret drawn at each unlock, with the desktop origin's policy and the sandbox allow-scripts, so the viewer's frames run an Artifact's scripts without reaching the page, its API or another Version.
 ---
 

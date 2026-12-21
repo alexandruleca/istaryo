@@ -1,7 +1,7 @@
 package com.istaryo.satellite
 
 /**
- * What the dashboard's WebView loads and where it lets frames go (ADR 0547).
+ * What the dashboard's WebView loads and where it lets frames go (ADR 0553).
  * The page and its Artifact frames come from the page's own loopback origin;
  * a frame is sandboxed there by its policy, at an opaque origin. Outside the
  * origin only the pinned Mermaid that diagrams draw with loads
