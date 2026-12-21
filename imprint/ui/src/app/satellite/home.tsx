@@ -202,7 +202,7 @@ export function Home({ pairs, activity, openTask, openSession, ask, pair, start 
     </div>
   </section>;
   const devices = <section key="devices" id="satellite-devices" aria-labelledby="satellite-devices-title"
-    className="@container/devices grid min-w-0 scroll-mt-4 gap-3">
+    className={cn("grid min-w-0 scroll-mt-4 gap-3", wide && "@container/devices")}>
     <h2 id="satellite-devices-title" className="text-base font-medium">Your devices</h2>
     {!names.length && <div className="grid justify-items-start gap-3 rounded-3xl bg-muted/70 p-4 text-sm">
       <p>Pair a laptop to see its sessions here and start new ones.</p>
