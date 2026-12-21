@@ -1,6 +1,7 @@
 """The Android host's Python boundary with a disposable data folder."""
 
 import asyncio
+import base64
 import http.client
 import json
 import os
@@ -16,6 +17,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from imprint import artifacts, config, device, live_link, person_notes_sync, sync_pairs, sync_ws, tasks
+from imprint.artifacts import comments as artifact_comments, sync as artifact_sync
 
 APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
 with patch.object(sys, 'path', [str(APP), *sys.path]):
@@ -24,6 +26,7 @@ with patch.object(sys, 'path', [str(APP), *sys.path]):
     import satellite_http
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures'
+PNG = b'\x89PNG\r\n\x1a\n' + b'\0' * 64
 
 
 class SetupTests(unittest.TestCase):
@@ -329,6 +332,112 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('Draft', view['text'])
         self.api('change/artifact-comment', id=item['id'], version=view['version'], text='One more example')
         self.assertEqual(self.api('read/artifact', id=item['id'])['comments'], ['One more example'])
+
+    def test_the_library_answers_the_desktops_cards_without_thumbnail_bytes(self):
+        ada = tasks.agent('s:ada', name='Ada', client='claude-code')
+        made = artifacts.create(title='Pricing', description='Plans and prices. Compare them.', project_name='harbor',
+                                tags=['pricing'], files={'index.html': '<p>Plans</p>'}, actor=ada)
+        later = artifacts.publish(made['id'], base=made['latest'], files={'index.html': '<p>Lower prices</p>'},
+                                  note='Lower prices', actor=ada)
+        artifacts.set_thumbnail(made['id'], later['latest'], PNG)
+        artifact_comments.add(made['id'], made['latest'], 'Name the plans')
+        artifacts.pin(made['id'], True)
+        plain = artifacts.create(title='Notes', description='Meeting notes. Read them.', files={'notes.md': '# Notes'})
+        status, raw = self.request('/api/satellite/read/artifacts', {})
+        self.assertEqual(status, 200)
+        self.assertNotIn(base64.b64encode(PNG).decode('ascii'), raw.decode('utf-8'))
+        card, other = json.loads(raw)
+        # What lib/api.ts's ArtifactCard holds, and nothing more.
+        self.assertEqual(set(card), {'id', 'title', 'description', 'kind', 'project', 'tags', 'pinned', 'created_at',
+                                     'updated_at', 'number', 'latest', 'by', 'created_by', 'thumbnail', 'link',
+                                     'latest_note', 'comments_open', 'links_live', 'demos'})
+        self.assertEqual({k: card[k] for k in ('id', 'kind', 'title', 'project', 'tags', 'pinned', 'number', 'latest',
+                                                'thumbnail', 'latest_note', 'comments_open', 'links_live', 'demos')},
+                         {'id': made['id'], 'kind': 'page', 'title': 'Pricing', 'project': 'harbor',
+                          'tags': ['pricing'], 'pinned': True, 'number': 2, 'latest': later['latest'],
+                          'thumbnail': True, 'latest_note': 'Lower prices', 'comments_open': 1, 'links_live': 0,
+                          'demos': 0})
+        self.assertEqual({k: card['by'][k] for k in ('kind', 'name', 'client')},
+                         {'kind': 'agent', 'name': 'Ada', 'client': 'claude-code'})
+        self.assertIn('device_name', card['created_by'])
+        self.assertEqual(card['updated_at'], artifacts.get(made['id'])['updated_at'])
+        self.assertEqual((other['id'], other['kind'], other['thumbnail'], other['pinned'], other['by']['kind']),
+                         (plain['id'], 'document', False, False, 'user'))
+
+    def test_a_thumbnail_that_arrived_by_sync_is_served_and_a_missing_one_says_why(self):
+        """The laptop's Artifact and its thumbnail reach the phone as Artifact
+        sync brings them: the events first, then the files' pieces."""
+        config.register_workspace('laptop')
+        made = artifacts.create(title='Pricing', description='Plans and prices. Compare them.',
+                                files={'index.html': '<p>Plans</p>'}, workspace='laptop')
+        later = artifacts.publish(made['id'], base=made['latest'], files={'index.html': '<p>Prices</p>'},
+                                  note='Prices', workspace='laptop')
+        artifacts.set_thumbnail(made['id'], later['latest'], PNG, workspace='laptop')
+        sent = artifact_sync.manifest('laptop')
+        planned = artifact_sync.plan('laptop', list(sent), artifact_sync.manifest('default'))
+        records = [record for chunk in artifact_sync.export('laptop', planned, 200) for record in chunk]
+        events = [record for record in records if record['type'] == 'event']
+        pieces = [record for record in records if record['type'] == 'piece']
+        artifact_sync.import_records(events, 'default')
+        self.assertTrue(self.api('read/artifacts')[0]['thumbnail'])
+        waiting = self.api('read/artifact-thumbnail', id=made['id'], version=later['latest'])
+        self.assertEqual((waiting['type'], waiting['image']), (None, None))
+        self.assertIn('does not hold file', waiting['missing'])
+        # Both Versions' pages and the thumbnail, each whole in one piece.
+        self.assertEqual(artifact_sync.import_records(pieces, 'default')['files'], 3)
+        self.assertEqual(artifact_sync.manifest('default'), sent)
+        served = {'type': 'image/png', 'image': base64.b64encode(PNG).decode('ascii')}
+        self.assertEqual(self.api('read/artifact-thumbnail', id=made['id'], version=later['latest']), served)
+        self.assertEqual(self.api('read/artifact-thumbnail', id=made['id']), served)  # the latest Version's
+        self.assertEqual(self.api('read/artifact-thumbnail', id=made['id'], version='v2'), served)
+        for version, said in ((made['latest'], f'v1 of {made["id"]} has no thumbnail yet'),
+                              ('v7', f'{made["id"]} has no Version v7')):
+            self.assertEqual(self.api('read/artifact-thumbnail', id=made['id'], version=version),
+                             {'type': None, 'image': None, 'missing': said})
+        self.assertEqual(self.api('read/artifact-thumbnail', id='A-zzzzz'),
+                         {'type': None, 'image': None, 'missing': 'No Artifact A-zzzzz'})
+        self.assertEqual(self.request('/api/satellite/read/artifact-thumbnail', {'version': 'v1'})[0], 400)
+
+    def test_an_artifact_lists_its_versions_and_comments_with_author_time_version_and_spot(self):
+        made = artifacts.create(title='Pricing', description='Plans and prices. Compare them.',
+                                files={'index.html': '<p>Plans</p><p>Prices</p>'})
+        first = made['latest']
+        later = artifacts.publish(made['id'], base=first, files={'index.html': '<p>Plans</p><p>Lower prices</p>'},
+                                  note='Lower prices')
+        latest = later['latest']
+        artifacts.keep(made['id'], first)
+        spot = {'type': 'element', 'path': 'p:nth-of-type(1)', 'x': 0.5, 'y': 0.5}
+        _, pinned = artifact_comments.add(made['id'], first, 'Name the plans', spot)
+        self.api('change/artifact-comment', id=made['id'], version=latest, text='Looks right')
+        view = self.api('read/artifact', id=made['id'])
+        # What the page has read from the start stays as it was.
+        self.assertEqual({k: view[k] for k in ('title', 'version', 'path', 'files', 'type', 'image', 'comments')},
+                         {'title': 'Pricing', 'version': latest, 'path': 'index.html', 'files': ['index.html'],
+                          'type': 'text/html', 'image': None, 'comments': ['Looks right']})
+        self.assertIn('Lower prices', view['text'])
+        self.assertEqual((view['id'], view['latest'], view['comments_open']), (made['id'], latest, 2))
+        listed = [{k: v[k] for k in ('id', 'number', 'note', 'kept', 'thumbnail', 'view')} for v in view['versions']]
+        self.assertEqual(listed, [
+            {'id': latest, 'number': 2, 'note': 'Lower prices', 'kept': False, 'thumbnail': False, 'view': None},
+            {'id': first, 'number': 1, 'note': '', 'kept': True, 'thumbnail': False, 'view': None}])
+        state = artifacts.get(made['id'])
+        self.assertEqual([v['at'] for v in view['versions']], [v['at'] for v in reversed(state['versions'])])
+        self.assertEqual(view['versions'][0]['files'],
+                         [{'path': 'index.html', 'size': len(b'<p>Plans</p><p>Lower prices</p>'), 'type': 'text/html'}])
+        talk = view['discussion']
+        self.assertEqual((talk['artifact'], talk['version'], talk['number'], talk['open']), (made['id'], latest, 2, 2))
+        self.assertEqual([{k: c[k] for k in ('id', 'text', 'author', 'version', 'number', 'pin', 'where', 'state')}
+                          for c in talk['comments']],
+                         [{'id': pinned['id'], 'text': 'Name the plans', 'author': {'kind': 'person'}, 'version': first,
+                           'number': 1, 'pin': spot, 'where': 'carried', 'state': 'open'},
+                          {'id': talk['comments'][1]['id'], 'text': 'Looks right', 'author': {'kind': 'person'},
+                           'version': latest, 'number': 2, 'pin': None, 'where': 'whole', 'state': 'open'}])
+        self.assertEqual([c['at'] for c in talk['comments']], [c['at'] for c in state['comments']])
+        self.assertEqual(talk['comments'][0]['by']['kind'], 'user')
+        # On the first Version the pinned one is on its own spot; one on the whole Artifact is on every Version.
+        older = self.api('read/artifact', id=made['id'], version=first)['discussion']
+        self.assertEqual((older['version'], [c['where'] for c in older['comments']]), (first, ['own', 'whole']))
+        self.assertEqual(older['comments'][0]['here'], spot)
 
     def test_every_pair_write_uses_the_host_key_and_public_data_contains_neither_form(self):
         class Keys:
