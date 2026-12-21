@@ -27,7 +27,7 @@ import satellite_cloud
 import satellite_files
 import satellite_home
 
-# What the phone shows of a recording (ADR 0514); the audio stays a file, served at its own address (ADR 0560).
+# What the phone shows of a recording (ADR 0514); the audio stays a file, served at its own address (ADR 0558).
 RECORDING = ('id', 'title', 'project', 'status', 'started_at', 'duration', 'error', 'audio_bytes', 'transcript')
 
 
@@ -434,7 +434,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def audio(self, path, query):
         """A recording's audio, read only, at the address only the page knows
-        (satellite_audio, ADR 0560). A player that seeks or stops closes the
+        (satellite_audio, ADR 0558). A player that seeks or stops closes the
         connection while the file is still being sent."""
         try:
             answer = satellite_audio.respond(self.server.files, path, query, self.headers.get('Range'))
