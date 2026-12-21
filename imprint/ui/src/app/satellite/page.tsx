@@ -13,7 +13,7 @@ import { Chat, ChatHistory, Find, Shares, useChats, type ChatRef } from "./ask";
 import { Artifacts, Core, Skills } from "./library";
 import { Notes } from "./notes";
 import { Recordings, Reminders } from "./meetings";
-import { change, hint, LastExchange, panel, Save, useLocal } from "./local";
+import { change, hint, LastExchange, panel, PhoneSource, Save, useLocal } from "./local";
 import { Notifications, Updates, useOpened } from "./device";
 import { StartSheet, type StartTarget } from "./start";
 import { Home, inSyncAt, syncedAt, useActivity, type OpenSessionAt, type Pair, type StartSession } from "./home";
@@ -92,8 +92,9 @@ export default function Satellite() {
   // person folded does not open wide first on every unlock (T-6yd9w).
   if (status.loading) return <div className="h-full bg-background" aria-busy="true" />;
   // A finished exchange refreshes the lists that wait for one, the shell's Needs-you count among them.
+  // Desktop components anywhere in Ranyar read only the phone's views (ADR 0549).
   return <LastExchange.Provider value={(status.data?.pairs || []).map(pair => pair.last).join(",")}>
-    <App {...status} />
+    <PhoneSource><App {...status} /></PhoneSource>
   </LastExchange.Provider>;
 }
 

@@ -13,9 +13,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/components/timestamp";
 import {
-  TASK_STATUSES, changeTask, getBoard, getNeedsYou, setAutonomy, type Autonomy, type BoardData, type BoardFilters, type BoardTask,
-  type NeedsYouList, type TaskStatus,
+  TASK_STATUSES, type Autonomy, type BoardData, type BoardFilters, type BoardTask, type NeedsYouList, type TaskStatus,
 } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { NeedsYou } from "@/components/home/needs-you";
 import { openAgentsTab } from "@/lib/agents-tab";
 import { useUiMode } from "@/lib/ui-mode";
@@ -105,6 +105,7 @@ export function showFeatureOnBoard(feature: string) {
  * for its Tasks, and a drawer for one Task (ADR 0208). Agents change it
  * through their tools; here the user does, and it refreshes while they work. */
 export function BoardView() {
+  const api = useApi();
   const { simple } = useUiMode();
   const now = useNow(30_000);
   const rawView = useSyncExternalStore(subscribeView, readView, () => "");
@@ -127,14 +128,14 @@ export function BoardView() {
 
   // The search filters the Tasks on screen as the viewer types; only the other filters ask the API again.
   const query = useMemo(() => ({ ...view.filters, text: undefined }), [view.filters]);
-  const board = useCached<BoardData>(`tasks-board:${JSON.stringify(query)}`, () => getBoard(query), { refreshInterval: 5000 });
+  const board = useCached<BoardData>(`tasks-board:${JSON.stringify(query)}`, () => api.getBoard(query), { refreshInterval: 5000 });
   // While another filter's Tasks load, the last ones stay on screen rather than an empty Board.
   const [last, setLast] = useState<BoardData | null>(null);
   if (board.data?.columns && board.data !== last) setLast(board.data);
   const [creating, setCreating] = useState(false);
   const [attention, setAttention] = useState<Attention | null>(null);
   // The same list Home shows, cached once for both (ADR 0241).
-  const needsYou = useCached<NeedsYouList>("tasks-needs-you", () => getNeedsYou(), { refreshInterval: 15_000, persist: false });
+  const needsYou = useCached<NeedsYouList>("tasks-needs-you", () => api.getNeedsYou(), { refreshInterval: 15_000, persist: false });
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<TaskStatus | null>(null);
 
@@ -153,7 +154,7 @@ export function BoardView() {
     columns[status] = [...columns[status], { ...task, status, position: position ?? task.position }];
     board.mutate({ ...data, columns });
     try {
-      await changeTask(task.id, "move", position === undefined ? { status } : { status, position });
+      await api.changeTask(task.id, "move", position === undefined ? { status } : { status, position });
       if (task.status !== status) toast.success(`${task.id} moved to ${STATUS_LABELS[status]}`);
     } catch (e) {
       board.mutate(data);
@@ -333,7 +334,7 @@ export function BoardView() {
                 <Select items={(Object.keys(AUTONOMY_LABELS) as Autonomy[]).map((a) => ({ value: a, label: AUTONOMY_LABELS[a] }))} value={data.autonomy}
                   onValueChange={async (next) => {
                     if (!next || next === data.autonomy) return;
-                    try { await setAutonomy(next as Autonomy); void board.refresh(); toast.success(`Agents take unasked: ${AUTONOMY_LABELS[next as Autonomy]}`); }
+                    try { await api.setAutonomy(next as Autonomy); void board.refresh(); toast.success(`Agents take unasked: ${AUTONOMY_LABELS[next as Autonomy]}`); }
                     catch (e) { toast.error("Not changed", { description: e instanceof Error ? e.message : String(e) }); }
                   }}>
                   <SelectTrigger size="sm" aria-labelledby="autonomy-label" className="h-7 text-xs"><SelectValue /></SelectTrigger>

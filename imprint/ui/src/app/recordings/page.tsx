@@ -20,9 +20,9 @@ import { Markdown } from "@/components/markdown";
 import { PageHeader } from "@/components/split-page";
 import { clock } from "@/components/recording-indicator";
 import {
-  deleteRecording, deleteRecordingAudio, getRecordings, getRecordingTranscript, recordingAudioUrl, renameRecordingSpeakers,
-  stopRecording, transcribeRecording, type Recording,
+  recordingAudioUrl, type Recording,
 } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { levels, startMeeting, stopMeeting, useRecorder } from "@/lib/recorder";
 import { readVoicePreferences } from "@/lib/voice-preferences";
 import { useProjectNames } from "@/lib/use-projects";
@@ -153,6 +153,7 @@ function transcriptBody(text: string) {
 function SpeakerNames({ id, speakers, onSaved }: {
   id: string; speakers: Record<string, string>; onSaved: (text: string, speakers: Record<string, string>) => void;
 }) {
+  const api = useApi();
   const [names, setNames] = useState(speakers);
   const [saving, setSaving] = useState(false);
   const keys = Object.keys(speakers);
@@ -163,8 +164,8 @@ function SpeakerNames({ id, speakers, onSaved }: {
   async function save() {
     setSaving(true);
     try {
-      if (!await attempt(() => renameRecordingSpeakers(id, changes), "Could not rename the speakers")) return;
-      const result = await attempt(() => getRecordingTranscript(id), "Could not open the transcript");
+      if (!await attempt(() => api.renameRecordingSpeakers(id, changes), "Could not rename the speakers")) return;
+      const result = await attempt(() => api.getRecordingTranscript(id), "Could not open the transcript");
       if (result) { onSaved(result.text, result.speakers ?? {}); toast.success("Speakers renamed"); }
     } finally { setSaving(false); }
   }
@@ -190,6 +191,7 @@ function Row({ recording, live, onChange, onTranscript, onDelete }: {
   recording: Recording; live: boolean; onChange: () => Promise<void>;
   onTranscript: (r: Recording) => void; onDelete: (r: Recording, audioOnly: boolean) => void;
 }) {
+  const api = useApi();
   const [playing, setPlaying] = useState(false);
   const status = STATUS[recording.status];
   const interrupted = recording.status === "recording" && !live;
@@ -205,7 +207,7 @@ function Row({ recording, live, onChange, onTranscript, onDelete }: {
         </span>
         <div className="ml-auto flex flex-wrap gap-1">
           {interrupted && (
-            <Button size="sm" onClick={async () => { if (await attempt(() => stopRecording(recording.id), "Could not finish it")) await onChange(); }}>
+            <Button size="sm" onClick={async () => { if (await attempt(() => api.stopRecording(recording.id), "Could not finish it")) await onChange(); }}>
               <Square /> Finish and transcribe
             </Button>
           )}
@@ -219,7 +221,7 @@ function Row({ recording, live, onChange, onTranscript, onDelete }: {
             </>
           )}
           {(recording.status === "ready" || recording.status === "failed" || recording.status === "stopped") && recording.audio_bytes > 0 && (
-            <Button size="sm" variant="ghost" onClick={async () => { if (await attempt(() => transcribeRecording(recording.id), "Could not queue it")) { toast.success("Transcription queued"); await onChange(); } }}>
+            <Button size="sm" variant="ghost" onClick={async () => { if (await attempt(() => api.transcribeRecording(recording.id), "Could not queue it")) { toast.success("Transcription queued"); await onChange(); } }}>
               <RotateCcw /> Transcribe again
             </Button>
           )}
@@ -236,10 +238,11 @@ function Row({ recording, live, onChange, onTranscript, onDelete }: {
 }
 
 export default function RecordingsPage() {
+  const api = useApi();
   const recorder = useRecorder();
   // The list shows at once from the last answer (ADR 0152), and is read
   // again every few seconds while a recording records or transcribes.
-  const list = useCached("recordings", getRecordings);
+  const list = useCached("recordings", api.getRecordings);
   const data = list.data ?? null;
   const error = list.error ? list.error.message : "";
   const projects = useProjectNames({ order: "name" }).names;
@@ -265,14 +268,14 @@ export default function RecordingsPage() {
   }, [live, refresh]);
 
   async function showTranscript(recording: Recording) {
-    const result = await attempt(() => getRecordingTranscript(recording.id), "Could not open the transcript");
+    const result = await attempt(() => api.getRecordingTranscript(recording.id), "Could not open the transcript");
     if (result) setTranscript({ id: recording.id, title: recording.title, text: result.text, speakers: result.speakers ?? {} });
   }
 
   async function confirmDelete() {
     if (!deleting) return;
     const { recording, audioOnly } = deleting;
-    const done = await attempt<unknown>(() => (audioOnly ? deleteRecordingAudio(recording.id) : deleteRecording(recording.id)), "Could not delete it");
+    const done = await attempt<unknown>(() => (audioOnly ? api.deleteRecordingAudio(recording.id) : api.deleteRecording(recording.id)), "Could not delete it");
     setDeleting(null);
     if (done) await load();
   }

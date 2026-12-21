@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { ArtifactCardLink } from "@/components/artifacts/artifact-card";
 import { useNow } from "@/components/timestamp";
-import { getArtifacts } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { useCached } from "@/lib/use-cached";
 
 /** Home's row of the four newest Artifacts; nothing while there are none. */
 export function ArtifactsRow() {
-  const list = useCached("artifacts:home", () => getArtifacts(), { revalidateOnDataChange: true, workspaceOf: (d) => d.workspace || null });
+  const api = useApi();
+  const list = useCached("artifacts:home", () => api.getArtifacts(), { revalidateOnDataChange: true, workspaceOf: (d) => d.workspace || null });
   const now = useNow();
   const cards = Array.isArray(list.data?.artifacts) ? list.data.artifacts : [];
   if (!cards.length) return null;

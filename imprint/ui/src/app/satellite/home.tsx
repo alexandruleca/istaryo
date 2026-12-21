@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { hint, useLocal } from "./local";
 import { agentTitle, confirmed, type Peer, type SessionTarget } from "./agents";
 import { startRefusal } from "./start";
+import { LaptopMemory } from "./memory";
 
 export type { Peer } from "./agents";
 /** last: when data last moved; checked: when an exchange last found both sides already equal. */
@@ -214,5 +215,6 @@ export function Home({ pairs, activity, openTask, openSession, ask, pair, start 
         })}
       </div>
     </section>
+    <LaptopMemory />
   </div>;
 }

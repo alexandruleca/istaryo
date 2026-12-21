@@ -22,10 +22,16 @@
  * - An answer `isStale` marks as stale is asked for again after `staleRetryMs`.
  * - A failed request keeps the last answer and sets `error`; a request that
  *   never reached the API is retried after `retryMs`.
+ * - Inside a local source (lib/data-source, ADR 0549), such as Ranyar's phone
+ *   pages, keys are scoped to that source and no request goes to /api: the
+ *   workspace, the queue and /api/stream are not consulted. A change the source
+ *   reports stands for both a data change and a job that ended. A failed local
+ *   read is not retried by itself.
  */
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { ApiError, connectSSE, getWorkspaces } from "@/lib/api";
+import { useLocalData } from "@/lib/data-source";
 import { useQueue } from "@/lib/queue";
 
 export type FetchContext = {
@@ -96,6 +102,12 @@ const STORAGE_PREFIX = "imprint.cache.v1:";
 const MAX_STORED = 512 * 1024;
 const entries = new Map<string, Entry>();
 const EMPTY: Snapshot<never> = { data: undefined, error: undefined, loading: false, refreshing: false, updatedAt: null };
+const subscribeNothing = () => () => {};
+
+/** A key of a local source: its scope starts with "@", which no workspace name can. */
+function isLocal(key: string) {
+  return key.startsWith("@");
+}
 
 // ── The active workspace ─────────────────────────────────────────
 
@@ -136,9 +148,11 @@ function subscribeWorkspace(listener: () => void) {
   return () => { workspaceListeners.delete(listener); };
 }
 
-/** The active workspace's name, or null until this tab has asked. */
+/** The active workspace's name, or null until this tab has asked; a local source's own name inside one. */
 export function useActiveWorkspace(): string | null {
-  return useSyncExternalStore(subscribeWorkspace, () => workspace.name, () => null);
+  const local = useLocalData();
+  return useSyncExternalStore(local ? subscribeNothing : subscribeWorkspace,
+    () => (local ? local.workspace : workspace.name), () => local?.workspace ?? null);
 }
 
 // ── Entries ──────────────────────────────────────────────────────
@@ -212,7 +226,7 @@ function revalidate(entry: Entry, ctx: FetchContext = { fresh: false }): Promise
       if (entry.promise !== request) return; // A newer request replaced this one.
       const options = entry.options;
       const owner = options.workspaceOf?.(data);
-      const scope = options.global ? null : entry.key.slice(0, entry.key.indexOf("\u0000"));
+      const scope = options.global || isLocal(entry.key) ? null : entry.key.slice(0, entry.key.indexOf("\u0000"));
       if (scope !== null && owner != null && owner !== scope) {
         // The workspace changed under this tab: the answer is another
         // workspace's. Learn the new one; its own key fetches afresh.
@@ -230,7 +244,7 @@ function revalidate(entry: Entry, ctx: FetchContext = { fresh: false }): Promise
       if (entry.promise !== request) return;
       entry.error = cause instanceof Error ? cause : new Error(String(cause));
       const retry = entry.options.retryMs ?? 3000;
-      if (retry > 0 && !(cause instanceof ApiError)) schedule(entry, retry);
+      if (retry > 0 && !isLocal(entry.key) && !(cause instanceof ApiError)) schedule(entry, retry);
     })
     .finally(() => {
       if (entry.promise !== request) return;
@@ -262,7 +276,8 @@ function bindFocus() {
   focusBound = true;
   const onFocus = () => {
     if (document.visibilityState !== "visible") return;
-    void resolveWorkspace();
+    // Only a page that shows a workspace's answers asks which one is active.
+    if (workspaceListeners.size) void resolveWorkspace();
     for (const entry of mounted()) {
       if (entry.options.revalidateOnFocus !== false) void revalidate(entry);
     }
@@ -305,9 +320,12 @@ export function useCached<T>(
   fetcher: (ctx: FetchContext) => Promise<T>,
   options: CachedOptions<T> = {},
 ): Cached<T> {
+  const local = useLocalData();
   const ws = useActiveWorkspace();
-  const workspaceError = useSyncExternalStore(subscribeWorkspace, () => workspace.error, () => undefined);
-  const scoped = key === null ? null : options.global ? `\u0000${key}` : ws === null ? null : `${ws}\u0000${key}`;
+  const workspaceError = useSyncExternalStore(local ? subscribeNothing : subscribeWorkspace,
+    () => (local ? undefined : workspace.error), () => undefined);
+  const scoped = key === null ? null : local ? `${local.scope}\u0000${key}`
+    : options.global ? `\u0000${key}` : ws === null ? null : `${ws}\u0000${key}`;
   const latestOptions = useRef(options);
   useEffect(() => {
     latestOptions.current = options;
@@ -348,11 +366,22 @@ export function useCached<T>(
   }, [scoped]);
 
   // Data changes reported by the API.
-  const onData = options.revalidateOnDataChange === true && scoped !== null;
+  const onData = options.revalidateOnDataChange === true && scoped !== null && !local;
   useEffect(() => (onData ? subscribeDataChanges() : undefined), [onData]);
 
+  // A local source's one change signal stands for both the API's changes and a job that ended.
+  const onLocalChange = local !== null && scoped !== null
+    && (options.revalidateOnDataChange === true || options.revalidateOnJobs !== false);
+  useEffect(() => {
+    if (!onLocalChange || !local || !scoped) return;
+    return local.changes(() => {
+      const entry = entries.get(scoped);
+      if (entry) void revalidate(entry);
+    });
+  }, [onLocalChange, local, scoped]);
+
   // A job that starts or ends usually changes what pages show.
-  const queue = useQueue();
+  const queue = useQueue(!local);
   const jobMark = options.revalidateOnJobs === false || !queue
     ? null
     : `${queue.active?.id ?? ""}|${queue.recent?.[0]?.id ?? ""}|${queue.recent?.[0]?.status ?? ""}`;
