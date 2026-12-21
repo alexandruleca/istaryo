@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=390"><title>Checkout redesign</title>
+<!-- Invented content for the T-crd1q prototypes: six 390x844 phone screens, one chosen by the hash. -->
+<style>
+@font-face { font-family: Inter; src: url(/proto-artifacts/inter.ttf); font-weight: 100 900; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; color: #0f2a3d; background: #fff; }
+.s { display: none; width: 390px; height: 844px; position: relative; overflow: hidden; }
+.s.on { display: block; }
+.status { height: 44px; display: flex; justify-content: space-between; align-items: center; padding: 0 26px; font-size: 15px; font-weight: 600; }
+.bar { display: flex; align-items: center; gap: 12px; padding: 8px 20px 14px; font-size: 18px; font-weight: 650; }
+.bar .b { width: 36px; height: 36px; border-radius: 50%; background: #f1f5f4; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.prog { display: flex; gap: 6px; padding: 0 20px 18px; } .prog i { flex: 1; height: 5px; border-radius: 9px; background: #e5ebe9; } .prog i.on { background: #14b8a6; }
+.photo { margin: 0 20px; height: 190px; border-radius: 20px; background: linear-gradient(160deg, #7dd3c8 0%, #2c7a8c 45%, #0f2a3d 100%); position: relative; overflow: hidden; }
+.photo::after { content: ""; position: absolute; left: -20px; right: -20px; bottom: -40px; height: 110px; background: radial-gradient(ellipse at 50% 0, #f6f1e8 0, #f6f1e8 45%, transparent 46%); opacity: .55; }
+.photo span { position: absolute; left: 16px; top: 14px; background: rgba(255,255,255,.9); border-radius: 99px; padding: 5px 11px; font-size: 13px; font-weight: 600; }
+h1 { font-size: 26px; letter-spacing: -.02em; margin: 18px 20px 4px; }
+.muted { color: #5b7282; font-size: 15px; margin: 0 20px; line-height: 1.45; }
+.lines { margin: 18px 20px; border-top: 1px solid #e5ebe9; }
+.lines div { display: flex; justify-content: space-between; padding: 13px 0; border-bottom: 1px solid #e5ebe9; font-size: 16px; }
+.lines .tot { font-weight: 750; font-size: 19px; border-bottom: 0; }
+.cta { position: absolute; left: 20px; right: 20px; bottom: 34px; height: 56px; border-radius: 16px; background: #0f2a3d; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 17px; font-weight: 650; }
+.cta.teal { background: #0d9488; }
+.apple { position: absolute; left: 20px; right: 20px; bottom: 102px; height: 56px; border-radius: 16px; background: #000; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 600; gap: 6px; }
+label { display: block; margin: 14px 20px 0; font-size: 13px; font-weight: 600; color: #5b7282; }
+.field { margin: 6px 20px 0; height: 52px; border-radius: 14px; border: 1.5px solid #d5dedb; display: flex; align-items: center; padding: 0 14px; font-size: 16px; }
+.field.focus { border-color: #14b8a6; box-shadow: 0 0 0 4px #ccfbf1; }
+.field.ph { color: #9aabb5; }
+.check { display: flex; gap: 10px; align-items: center; margin: 18px 20px 0; font-size: 15px; }
+.check i { width: 22px; height: 22px; border-radius: 6px; background: #0d9488; color: #fff; font-style: normal; font-size: 14px; display: flex; align-items: center; justify-content: center; }
+.opt { margin: 10px 20px 0; border: 1.5px solid #d5dedb; border-radius: 16px; padding: 16px; display: flex; gap: 12px; align-items: center; font-size: 16px; font-weight: 600; }
+.opt.on { border-color: #0d9488; background: #f0fdfa; }
+.opt .r { width: 20px; height: 20px; border-radius: 50%; border: 2px solid #9aabb5; } .opt.on .r { border: 6px solid #0d9488; }
+.opt small { display: block; font-weight: 400; color: #5b7282; font-size: 13px; margin-top: 2px; }
+.ok { width: 96px; height: 96px; border-radius: 50%; background: #ccfbf1; color: #0d9488; font-size: 52px; display: flex; align-items: center; justify-content: center; margin: 120px auto 22px; }
+.code { margin: 22px 20px; border-radius: 18px; background: #f6f1e8; padding: 18px; text-align: center; font-size: 14px; color: #5b7282; }
+.code b { display: block; font-size: 30px; letter-spacing: .08em; color: #0f2a3d; margin-top: 4px; }
+.err { margin: 6px 20px 0; border-radius: 16px; background: #fef2f2; border: 1.5px solid #fecaca; padding: 16px; color: #991b1b; font-size: 15px; line-height: 1.4; }
+.err b { display: block; font-size: 17px; margin-bottom: 4px; }
+.center { text-align: center; }
+</style></head>
+<body>
+<div class="s" id="cart">
+  <div class="status"><span>9:41</span><span>● ● ▮</span></div>
+  <div class="bar"><span class="b">✕</span>Your stay</div>
+  <div class="prog"><i class="on"></i><i></i></div>
+  <div class="photo"><span>★ 4.8 · 312 reviews</span></div>
+  <h1>Harbour View Suite</h1>
+  <p class="muted">Seabright Hotel, Porto · Fri 7 – Sun 9 Feb<br>2 nights · 2 guests · Breakfast included</p>
+  <div class="lines">
+    <div><span>2 nights × €178</span><span>€356</span></div>
+    <div><span>Breakfast for 2</span><span>€36</span></div>
+    <div><span>City tax</span><span>€20</span></div>
+    <div class="tot"><span>Total</span><span>€412</span></div>
+  </div>
+  <div class="cta" id="next">Continue</div>
+</div>
+<div class="s" id="details">
+  <div class="status"><span>9:41</span><span>● ● ▮</span></div>
+  <div class="bar"><span class="b">←</span>Guest and payment</div>
+  <div class="prog"><i class="on"></i><i></i></div>
+  <label>Full name</label><div class="field">Inês Carvalho</div>
+  <label>Email</label><div class="field focus">ines.carvalho@example.com</div>
+  <label>Phone (optional)</label><div class="field ph">For the hotel only</div>
+  <div class="check"><i>✓</i>Save my details for next time</div>
+  <label style="margin-top:22px">Pay with</label>
+  <div class="opt on"><span class="r"></span><div>Apple Pay<small>Face ID on the next screen</small></div></div>
+  <div class="opt"><span class="r"></span><div>Card<small>Visa, Mastercard, Amex</small></div></div>
+  <div class="cta">Review booking</div>
+</div>
+<div class="s" id="payment">
+  <div class="status"><span>9:41</span><span>● ● ▮</span></div>
+  <div class="bar"><span class="b">←</span>Card details</div>
+  <div class="prog"><i class="on"></i><i></i></div>
+  <label>Card number</label><div class="field focus">4242 4242 4242 4242</div>
+  <div style="display:flex">
+    <div style="flex:1"><label>Expiry</label><div class="field" style="margin-right:6px">09 / 29</div></div>
+    <div style="flex:1"><label style="margin-left:6px">CVC</label><div class="field ph" style="margin-left:6px">3 digits</div></div>
+  </div>
+  <label>Name on card</label><div class="field">Ines Carvalho</div>
+  <div class="check"><i>✓</i>Keep this card with Harbor Pay</div>
+  <p class="muted" style="margin-top:18px">We only charge when you confirm on the next screen.</p>
+  <div class="cta">Review booking</div>
+</div>
+<div class="s" id="review">
+  <div class="status"><span>9:41</span><span>● ● ▮</span></div>
+  <div class="bar"><span class="b">←</span>Review and pay</div>
+  <div class="prog"><i class="on"></i><i class="on"></i></div>
+  <div class="photo" style="height:120px"><span>Free cancellation until 5 Feb</span></div>
+  <h1 style="font-size:22px">Harbour View Suite</h1>
+  <p class="muted">Fri 7 – Sun 9 Feb · 2 guests<br>Inês Carvalho · ines.carvalho@example.com</p>
+  <div class="lines">
+    <div><span>Stay and breakfast</span><span>€392</span></div>
+    <div><span>City tax</span><span>€20</span></div>
+    <div class="tot"><span>Total</span><span>€412</span></div>
+  </div>
+  <div class="apple"><b style="font-weight:800">●</b> Pay with Apple Pay</div>
+  <div class="cta teal">Pay €412 by card</div>
+</div>
+<div class="s" id="done">
+  <div class="status"><span>9:41</span><span>● ● ▮</span></div>
+  <div class="ok">✓</div>
+  <h1 class="center">You're booked</h1>
+  <p class="muted center">We sent the details to ines.carvalho@example.com.<br>Seabright Hotel expects you on Friday.</p>
+  <div class="code">Confirmation<b>TDW-48K2</b></div>
+  <div class="opt"><span style="width:30px;height:30px;border-radius:8px;border:2px solid #0d9488;border-top-width:7px;flex:none"></span><div>Add to calendar<small>Fri 7 Feb, check-in from 15:00</small></div></div>
+  <div class="cta">Done</div>
+</div>
+<div class="s" id="declined">
+  <div class="status"><span>9:41</span><span>● ● ▮</span></div>
+  <div class="bar"><span class="b">←</span>Review and pay</div>
+  <div class="prog"><i class="on"></i><i class="on"></i></div>
+  <div class="err"><b>Your bank declined the card</b>Nothing was charged. Try another card, or pay with Apple Pay.</div>
+  <label style="margin-top:22px">Pay with</label>
+  <div class="opt on"><span class="r"></span><div>Apple Pay<small>Face ID</small></div></div>
+  <div class="opt"><span class="r"></span><div>Another card<small>Visa ending 4242 was declined</small></div></div>
+  <p class="muted" style="margin-top:18px">Your room is held for 10 more minutes.</p>
+  <div class="cta teal">Try again</div>
+</div>
+<script>
+function show() { const id = location.hash.slice(1) || "cart"; document.querySelectorAll(".s").forEach(s => s.classList.toggle("on", s.id === id)); }
+addEventListener("hashchange", show); show();
+</script>
+</body></html>

@@ -19,7 +19,7 @@ export function DashboardShell({ children, overlays }: { children: React.ReactNo
   const launcher = route === "/launcher" || route === "/launcher/halo";
   // The hidden "Hey Echo" listener window (ADR 0137) has no shell and no overlays.
   // The Android export has its own navigation and no desktop background jobs.
-  const floating = companion || launcher || route === "/wake" || route === "/satellite";
+  const floating = companion || launcher || route === "/wake" || route === "/satellite" || route.startsWith("/proto");
   useEffect(() => {
     document.documentElement.classList.toggle("companion-document", companion);
     document.documentElement.classList.toggle("launcher-document", launcher);

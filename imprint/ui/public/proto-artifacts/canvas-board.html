@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Checkout redesign board</title>
+<!-- Invented content for the T-crd1q prototypes: the canvas's board as its thumbnail shows it. -->
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #fafafa radial-gradient(circle, #e5e5e5 1px, transparent 1px) 0 0 / 24px 24px; }
+.w { position: absolute; left: 50%; top: 50%; width: 2950px; height: 960px; transform-origin: 0 0; }
+iframe { position: absolute; border: 0; width: 390px; height: 844px; background: #fff; border-radius: 10px; box-shadow: 0 0 0 1px #e5e5e5, 0 8px 28px -8px rgba(0,0,0,.25); }
+</style></head>
+<body>
+<div class="w" id="w">
+  <iframe src="checkout.html#cart" style="left:0;top:0"></iframe>
+  <iframe src="checkout.html#details" style="left:510px;top:0"></iframe>
+  <iframe src="checkout.html#payment" style="left:1020px;top:0"></iframe>
+  <iframe src="checkout.html#review" style="left:1530px;top:0"></iframe>
+  <iframe src="checkout.html#done" style="left:2040px;top:0"></iframe>
+  <iframe src="checkout.html#declined" style="left:2550px;top:0"></iframe>
+</div>
+<script>
+const w = document.getElementById("w");
+const k = Math.min(innerWidth / 3150, innerHeight / 1050);
+w.style.transform = `translate(${-2950 * k / 2}px, ${-880 * k / 2}px) scale(${k})`;
+</script>
+</body></html>

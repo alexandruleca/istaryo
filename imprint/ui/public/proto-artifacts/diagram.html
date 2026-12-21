@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Booking service: request path</title>
+<!-- Invented content for the T-crd1q prototypes: a diagram as the dashboard renders Mermaid. -->
+<style>
+@font-face { font-family: Inter; src: url(/proto-artifacts/inter.ttf); font-weight: 100 900; }
+html, body { margin: 0; height: 100%; background: #fff; font-family: Inter, sans-serif; }
+body { display: flex; align-items: center; justify-content: center; }
+svg { width: 94%; height: 94%; }
+.n rect { fill: #f4f3ff; stroke: #8b83d8; stroke-width: 1.6; }
+.n.db rect { fill: #ecfdf5; stroke: #34a07a; }
+.n.ext rect { fill: #fff7ed; stroke: #e39a4c; stroke-dasharray: 5 4; }
+text { font-size: 15px; fill: #27235a; text-anchor: middle; dominant-baseline: middle; }
+.e { stroke: #6b6a8a; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+.l { font-size: 12px; fill: #6b6a8a; }
+</style></head>
+<body>
+<svg viewBox="0 0 960 560" preserveAspectRatio="xMidYMid meet">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#6b6a8a"/></marker></defs>
+  <g class="n"><rect x="40" y="60" width="170" height="56" rx="10"/><text x="125" y="88">Mobile app</text></g>
+  <g class="n"><rect x="40" y="200" width="170" height="56" rx="10"/><text x="125" y="228">Web</text></g>
+  <g class="n"><rect x="300" y="130" width="180" height="56" rx="10"/><text x="390" y="158">API gateway</text></g>
+  <g class="n"><rect x="560" y="130" width="190" height="56" rx="10"/><text x="655" y="158">Booking service</text></g>
+  <g class="n"><rect x="560" y="290" width="190" height="56" rx="10"/><text x="655" y="318">Payments</text></g>
+  <g class="n ext"><rect x="800" y="290" width="140" height="56" rx="10"/><text x="870" y="318">Harbor Pay</text></g>
+  <g class="n db"><rect x="800" y="130" width="140" height="56" rx="28"/><text x="870" y="158">Postgres</text></g>
+  <g class="n"><rect x="560" y="440" width="190" height="56" rx="10"/><text x="655" y="468">Email worker</text></g>
+  <g class="n"><rect x="300" y="440" width="180" height="56" rx="10"/><text x="390" y="468">Queue</text></g>
+  <path class="e" d="M210 88 C255 88 255 150 298 154"/>
+  <path class="e" d="M210 228 C255 228 255 166 298 164"/>
+  <path class="e" d="M480 158 L558 158"/><text class="l" x="519" y="146">REST</text>
+  <path class="e" d="M750 158 L798 158"/>
+  <path class="e" d="M655 186 L655 288"/><text class="l" x="690" y="238">charge</text>
+  <path class="e" d="M750 318 L798 318"/><text class="l" x="775" y="305">idempotent</text>
+  <path class="e" d="M600 186 C520 260 430 360 400 438"/><text class="l" x="470" y="310">booked</text>
+  <path class="e" d="M480 468 L558 468"/>
+</svg>
+</body></html>

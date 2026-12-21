@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Lumen pricing</title>
+<!-- Invented content for the T-crd1q prototypes: a responsive pricing page. -->
+<style>
+@font-face { font-family: Inter; src: url(/proto-artifacts/inter.ttf); font-weight: 100 900; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; color: #1c1530; background: #fbfaff; }
+nav { display: flex; align-items: center; gap: 28px; padding: 20px 5vw; font-size: 15px; color: #5a5372; }
+nav b { color: #1c1530; font-size: 19px; display: flex; align-items: center; gap: 9px; margin-right: auto; }
+nav b i { width: 26px; height: 26px; border-radius: 8px; background: conic-gradient(from 200deg, #7c3aed, #f472b6, #fbbf24, #7c3aed); }
+nav .btn { background: #1c1530; color: #fff; border-radius: 99px; padding: 9px 18px; font-weight: 600; }
+header { text-align: center; padding: 56px 6vw 34px; }
+.pill { display: inline-block; border-radius: 99px; background: #ede9fe; color: #6d28d9; font-weight: 600; font-size: 13px; padding: 6px 13px; }
+h1 { font-size: clamp(34px, 5.2vw, 64px); letter-spacing: -.035em; line-height: 1.04; margin: 18px auto 14px; max-width: 900px; }
+header p { font-size: clamp(16px, 1.6vw, 20px); color: #5a5372; margin: 0 auto; max-width: 620px; line-height: 1.5; }
+.toggle { display: inline-flex; margin-top: 28px; background: #efedf7; border-radius: 99px; padding: 4px; font-size: 14px; font-weight: 600; }
+.toggle span { padding: 9px 18px; border-radius: 99px; color: #5a5372; }
+.toggle .on { background: #fff; color: #1c1530; box-shadow: 0 1px 3px rgba(28,21,48,.12); }
+.toggle em { font-style: normal; color: #16a34a; margin-left: 6px; }
+.tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; max-width: 1120px; margin: 18px auto 0; padding: 0 5vw 40px; }
+.tier { background: #fff; border: 1px solid #e7e3f3; border-radius: 24px; padding: 30px; display: flex; flex-direction: column; }
+.tier.hot { background: #1c1530; color: #fff; border-color: #1c1530; box-shadow: 0 30px 60px -30px rgba(76,29,149,.6); position: relative; }
+.tier.hot .tag { position: absolute; top: 18px; right: 18px; background: linear-gradient(90deg, #f472b6, #fbbf24); color: #1c1530; border-radius: 99px; font-size: 12px; font-weight: 700; padding: 5px 11px; }
+.tier h2 { margin: 0; font-size: 20px; }
+.tier .who { color: #7a7391; font-size: 14px; margin-top: 6px; }
+.tier.hot .who, .tier.hot li { color: #cfc8e6; }
+.price { font-size: 52px; font-weight: 750; letter-spacing: -.04em; margin: 22px 0 4px; }
+.price small { font-size: 15px; font-weight: 500; letter-spacing: 0; color: #7a7391; }
+.tier .go { margin: 20px 0 22px; text-align: center; border-radius: 14px; padding: 13px; font-weight: 650; border: 1.5px solid #1c1530; }
+.tier.hot .go { background: #fff; color: #1c1530; border-color: #fff; }
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 11px; font-size: 15px; color: #4a4360; }
+li::before { content: "✓"; color: #7c3aed; font-weight: 800; margin-right: 10px; }
+.tier.hot li::before { color: #f9a8d4; }
+.faq { max-width: 820px; margin: 10px auto 60px; padding: 0 5vw; }
+.faq h3 { font-size: 26px; letter-spacing: -.02em; }
+.faq div { border-top: 1px solid #e7e3f3; padding: 18px 0; font-size: 16px; font-weight: 600; display: flex; justify-content: space-between; }
+.faq div::after { content: "+"; color: #7c3aed; font-size: 22px; line-height: 1; }
+</style></head>
+<body>
+<nav><b><i></i>Lumen</b><span>Product</span><span>Customers</span><span>Pricing</span><span class="btn">Start free</span></nav>
+<header>
+  <span class="pill">New: shared dashboards on every plan</span>
+  <h1>Simple pricing for teams of every size</h1>
+  <p>Start free, add people when you need them, and pay yearly to save two months.</p>
+  <div class="toggle"><span>Monthly</span><span class="on">Yearly<em>−17%</em></span></div>
+</header>
+<section class="tiers">
+  <div class="tier"><h2>Starter</h2><div class="who">For one person trying it out</div><div class="price">€0 <small>forever</small></div><div class="go">Start free</div>
+    <ul><li>3 dashboards</li><li>7 days of history</li><li>Email support</li></ul></div>
+  <div class="tier hot"><span class="tag">Most teams</span><h2>Team</h2><div class="who">For teams up to 50</div><div class="price">€12 <small>per person / month</small></div><div class="go">Try Team for 14 days</div>
+    <ul><li>Unlimited dashboards</li><li>1 year of history</li><li>Shared links with comments</li><li>Slack and Teams alerts</li></ul></div>
+  <div class="tier"><h2>Business</h2><div class="who">For companies with many teams</div><div class="price">€29 <small>per person / month</small></div><div class="go">Talk to us</div>
+    <ul><li>Everything in Team</li><li>SSO and audit log</li><li>Data stays in the EU</li><li>A named contact</li></ul></div>
+</section>
+<section class="faq">
+  <h3>Questions</h3>
+  <div>Can I change plans later?</div><div>What counts as a person?</div><div>Do you offer discounts for schools?</div>
+</section>
+</body></html>
