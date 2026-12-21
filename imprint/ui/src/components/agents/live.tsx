@@ -23,9 +23,9 @@ import { CountTab } from "@/components/review/review-header";
 import { AgentAccessSwitches } from "@/components/agent-access-switch";
 import { openAgentsTab } from "@/lib/agents-tab";
 import { getPairedDevices } from "@/lib/sync-api";
-import { useNow } from "@/components/timestamp";
+import { clockTime, useNow } from "@/components/timestamp";
 import {
-  getLive, type AgentMessage, type LiveAgent, type LiveDevice, type LiveReport, type LiveTokens,
+  endAutomode, getLive, type AgentMessage, type Automode, type LiveAgent, type LiveDevice, type LiveReport, type LiveTokens,
 } from "@/lib/api";
 import { useUiMode } from "@/lib/ui-mode";
 import { useStoredString } from "@/lib/use-stored";
@@ -230,6 +230,7 @@ export function LiveView() {
         onLayout={setLayout} />
       {/* Sessions Istaryo hosts: started, talked to and stopped here (ADR 0278), in the simple dashboard's Tasks too (ADR 0297). */}
       <HostedSessions now={now} controls={controls} />
+      <AutomodeOn entries={live.data.automode ?? []} onChanged={() => void live.refresh()} />
       <AgentAccess />
       <Tabs value={tab} onValueChange={(next) => setProjects(next as LiveProjects)} className="gap-5">
         {tabbed && (
@@ -362,13 +363,45 @@ function remoteFor(device: Remote | undefined, agent: LiveAgent): RemoteDevice |
   return { fingerprint: device.fingerprint, name: device.name, refusal };
 }
 
+/** A paired phone has this device allow its agents' permission requests (ADR 0554): who, until when, and Turn off. */
+function AutomodeOn({ entries, onChanged }: { entries: Automode[]; onChanged: () => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!entries.length) return null;
+  return (
+    <>
+      {entries.map((entry) => (
+        <Alert key={entry.fingerprint} role="status">
+          <AlertTitle>Automode is on from {entry.device} until {clockTime(entry.until)}</AlertTitle>
+          <AlertDescription>
+            This device allows its agents&apos; permission requests without asking, once each,
+            in {entry.workspaces.join(", ") || "no workspace now"}. Questions, plans and Cursor CLI calls still wait for you.
+          </AlertDescription>
+          <AlertAction>
+            <Button variant="outline" size="sm" disabled={busy === entry.fingerprint} onClick={async () => {
+              setBusy(entry.fingerprint);
+              try {
+                await endAutomode(entry.fingerprint);
+                onChanged();
+              } catch (error) {
+                toast.error("Could not turn automode off", { description: error instanceof Error ? error.message : String(error) });
+              } finally {
+                setBusy(null);
+              }
+            }}>Turn off</Button>
+          </AlertAction>
+        </Alert>
+      ))}
+    </>
+  );
+}
+
 function AgentAccess() {
   const pairs = useCached("paired-devices", getPairedDevices, { global: true, revalidateOnJobs: false });
   const eligible = pairs.data?.filter((p) => p.state === "active") ?? [];
   if (!eligible.length) return null;
   return (
     <section aria-label="Access to this device’s agents" className="grid gap-2 rounded-xl border border-border p-3">
-      <p className="text-xs text-muted-foreground">Paired devices you allow can approve commands, answer questions, send messages, prompt the sessions you host here, and stop their turns and Dispatched runs. Starting new sessions here, from that device or a phone paired with it, is a switch of its own.</p>
+      <p className="text-xs text-muted-foreground">Paired devices you allow can approve commands, answer questions, send messages, prompt the sessions you host here, and stop their turns and Dispatched runs. Starting new sessions here, from that device or a phone paired with it, is a switch of its own, and so is automode, which lets a phone have this device allow its agents&apos; permission requests for an hour or eight.</p>
       {eligible.map((peer) => <AgentAccessSwitches key={peer.id} peer={peer} onChanged={pairs.refresh} />)}
     </section>
   );
