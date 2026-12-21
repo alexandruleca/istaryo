@@ -612,6 +612,9 @@ PERSON_CURSOR = {'version': 1, 'approvalMode': 'unrestricted', 'model': {'modelI
                  'permissions': {'allow': ['Shell(ls)'], 'deny': ['Shell(rm)']},
                  'sandbox': {'mode': 'disabled', 'networkAccess': 'user_config_only'},
                  'attribution': {'attributeCommitsToAgent': True, 'attributePRsToAgent': True}}
+# What setup writes in Istaryo's Cursor entry since ADR 0264 (cmd/setup_cursor.go, cursorSessionEnv).
+CURSOR_ENTRY_ENV = {'IMPRINT_DATA_DIR': '/data', 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}',
+                    'IMPRINT_DISPATCH_RUN': '${env:IMPRINT_DISPATCH_RUN}'}
 
 
 class CursorCase(ClientsCase):
@@ -623,7 +626,8 @@ class CursorCase(ClientsCase):
         self.write_cursor(CURSOR_HELP)
         (self.home / '.cursor').mkdir()
         self.mcp = self.home / '.cursor' / 'mcp.json'
-        self.mcp.write_text(json.dumps({'mcpServers': {'imprint': {'command': 'imprint-wsl', 'args': ['mcp']}}}))
+        self.mcp.write_text(json.dumps({'mcpServers': {'imprint': {'command': 'imprint-wsl', 'args': ['mcp'],
+                                                                   'env': CURSOR_ENTRY_ENV}}}))
         self.person = self.home / '.cursor' / 'cli-config.json'
         self.person.write_text(json.dumps(PERSON_CURSOR, indent=2))
         env = patch.dict(os.environ, {'IMPRINT_DISPATCH_CURSOR_COMMAND': str(self.cursor_command)})
@@ -739,6 +743,46 @@ class CursorDetectionTests(CursorCase):
         self.assertFalse(found['available'])
         self.assertIn('Istaryo is not connected to Cursor CLI: run `istaryo connect cursor`', found['reason'])
         self.assertNotIn('cursor', clients.allowed())
+
+    def test_an_entry_that_does_not_forward_the_run_says_to_connect_again(self):
+        # T-ensf0: an entry written before ADR 0264 started a mending's server without
+        # IMPRINT_DISPATCH_RUN, and mend_repair refused it as no running mending.
+        def entry(**env):
+            self.mcp.write_text(json.dumps({'mcpServers': {'imprint': {'command': 'python', 'env': env}}}))
+            return self.cursor_found()
+        before = {'IMPRINT_DATA_DIR': '/data', 'PYTHONPATH': '/app'}
+        for env in (before,
+                    {**before, 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}'},  # the run is missing
+                    {**before, 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}', 'IMPRINT_DISPATCH_RUN': 'r-1'},
+                    {**before, 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}',
+                     'IMPRINT_DISPATCH_RUN': '${env:IMPRINT_WORKSPACE}'}):
+            with self.subTest(env=env):
+                found = entry(**env)
+                self.assertFalse(found['available'])
+                self.assertIn("does not forward the session's workspace and run", found['reason'])
+                self.assertIn('run `istaryo connect cursor`', found['reason'])
+                self.assertNotIn('cursor', clients.allowed())
+        self.mcp.write_text(json.dumps({'mcpServers': {'imprint': {'command': 'python'}}}))
+        self.assertFalse(self.cursor_found()['available'])
+        # Either form Cursor expands, as setup writes it or as Grok's entry does.
+        self.assertTrue(entry(**CURSOR_ENTRY_ENV)['available'])
+        self.assertTrue(entry(IMPRINT_WORKSPACE='${IMPRINT_WORKSPACE}',
+                              IMPRINT_DISPATCH_RUN=' ${IMPRINT_DISPATCH_RUN} ')['available'])
+        self.assertIn('cursor', clients.allowed())
+
+    def test_in_a_distribution_the_entry_need_not_forward_them(self):
+        # The Windows server takes both variables from the wsl.exe that started the session (ADR 0264).
+        from imprint.dispatch import wsl
+        read = {'/home/me/.cursor/mcp.json': json.dumps({'mcpServers': {'imprint': {'command': 'imprint-wsl'}}})}
+        with patch.object(wsl, 'lookup', return_value=runners.Found('/home/me/.local/bin/agent')), \
+             patch.object(wsl, 'run', side_effect=lambda d, argv, timeout=30: '2026.11.22' if argv[-1] == '--version'
+                          else CURSOR_HELP), \
+             patch.object(wsl, 'home', return_value='/home/me'), \
+             patch.object(wsl, 'read', side_effect=lambda distro, path: read.get(path)), \
+             patch.dict(os.environ, {'IMPRINT_DISPATCH_CURSOR_COMMAND': ''}):
+            self.mcp.unlink()  # this system's own entry plays no part there
+            found = self.cursor_found('Ubuntu-26.04')
+        self.assertTrue(found['available'], found)
 
     def test_in_a_distribution_it_says_to_enroll_the_distribution(self):
         from imprint.dispatch import wsl

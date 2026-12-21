@@ -36,15 +36,31 @@ class RepairError(ValueError):
     """The caller is not a running mending, or the repair name is unknown."""
 
 
-def running_mending() -> dict | None:
-    """The unfinished Mend run this process belongs to, or None."""
+def mending_run() -> tuple[dict | None, str]:
+    """The unfinished Mend run this process belongs to, or None and why not.
+
+    The run comes from ``IMPRINT_DISPATCH_RUN`` alone. A client that starts
+    its MCP servers without the session's environment passes it only when its
+    Istaryo entry forwards it (ADR 0264); an entry written before that lacks
+    it, and the server cannot tell which run it serves (ADR 0546)."""
     run_id = (os.environ.get('IMPRINT_DISPATCH_RUN') or '').strip()
     if not run_id:
-        return None
+        return None, ("this Istaryo server's environment has no IMPRINT_DISPATCH_RUN. Cursor CLI, Codex and Grok "
+                      'pass it only when their Istaryo entry forwards it, which `istaryo connect <client>` writes '
+                      '(ADR 0264)')
     run = store.get(run_id)
-    if not run or run.get('role') != mending.ROLE or run.get('ended_at') is not None:
-        return None
-    return run
+    if not run:
+        return None, f'run {run_id} is not one of the Dispatcher runs on this device'
+    if run.get('role') != mending.ROLE:
+        return None, f"run {run_id} is a {run.get('role') or 'work'} run, not a mending"
+    if run.get('ended_at') is not None:
+        return None, f'run {run_id} has ended'
+    return run, ''
+
+
+def running_mending() -> dict | None:
+    """The unfinished Mend run this process belongs to, or None."""
+    return mending_run()[0]
 
 
 def _symptom(run: dict) -> dict:
@@ -376,9 +392,9 @@ def request(repair: str, *, task: str = '', blocker: str = '', evidence: str = '
     Returns ``{performed, repair, reason, log}``. Raises RepairError when the
     caller is not a running mending or the repair name is unknown.
     """
-    run = running_mending()
+    run, why = mending_run()
     if run is None:
-        raise RepairError('mend_repair is only for a running mending session')
+        raise RepairError(f'mend_repair is only for a running mending session: {why}')
     name = (repair or '').strip()
     if name not in REPAIRS:
         raise RepairError(f"unknown repair {repair!r}: choose one of {', '.join(REPAIRS)}")

@@ -63,11 +63,13 @@ class WhoMayDecideTests(DecisionCase):
             for decision, given in self.every().items():
                 with self.subTest(decision), self.assertRaises(decisions.DecisionError):
                     self.decide(decision, **given)
+            with self.assertRaisesRegex(decisions.DecisionError, 'session: .*no IMPRINT_DISPATCH_RUN'):
+                self.decide('clear_block')
         store.update(self.run_id, role='work')
-        with self.assertRaises(decisions.DecisionError):
+        with self.assertRaisesRegex(decisions.DecisionError, 'is a work run, not a mending'):
             self.decide('clear_block')
         store.update(self.run_id, role='mend', ended_at=time.time(), outcome='mended')
-        with self.assertRaises(decisions.DecisionError):
+        with self.assertRaisesRegex(decisions.DecisionError, 'has ended'):
             self.decide('clear_block')
 
     def test_an_unknown_decision_or_another_workspace_is_refused(self):

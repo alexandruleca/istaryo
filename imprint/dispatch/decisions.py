@@ -100,9 +100,9 @@ def request(decision: str, *, task: str = '', reason: str = '', option: str = ''
     Returns ``{performed, decision, reason, log}``. Raises DecisionError when
     the caller is not a running mending or the decision is unknown.
     """
-    run = repairs.running_mending()
+    run, why = repairs.mending_run()
     if run is None:
-        raise DecisionError('mend_decide is only for a running mending session')
+        raise DecisionError(f'mend_decide is only for a running mending session: {why}')
     name = (decision or '').strip()
     if name not in (*DECISIONS, LEAVE):
         raise DecisionError(f"unknown decision {decision!r}: choose one of {', '.join((*DECISIONS, LEAVE))}")

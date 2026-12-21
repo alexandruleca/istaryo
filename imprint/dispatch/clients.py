@@ -4,8 +4,9 @@ A client is available when its binary is found, its ``--help`` lists the
 safety flags its runner passes (an older version is refused rather than
 run with less safety), nothing else keeps it from running there (Cursor
 CLI's sandbox, ADR 0247), and Imprint is connected to it, so the session
-can take its claim over. Every available client is allowed until the person
-unticks it (``dispatch.excluded_clients``). A Task assigned to no client
+can take its claim over; Cursor CLI's entry must also forward the session's
+workspace and run to the server (ADR 0546). Every available client is
+allowed until the person unticks it (``dispatch.excluded_clients``). A Task assigned to no client
 goes to the next allowed client in this device's Rotation for the
 workspace and place, in the runners' order, unless a role pins a client or
 ``dispatch.default_client`` names one (ADR 0261, amended for per-role
@@ -28,6 +29,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
 
+from .. import session_env
 from . import runners
 
 # Clients with a one-shot mode but no sandbox and no check of each action:
@@ -141,7 +143,7 @@ def connected(runner: runners.Runner, where: str | None = None) -> bool:
             path = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex') / 'config.toml'
             return path.is_file() and 'imprint' in (tomllib.loads(path.read_text(encoding='utf-8')).get('mcp_servers') or {})
         if runner.client == 'cursor':
-            path = Path.home() / '.cursor' / 'mcp.json'  # always the home's: CURSOR_CONFIG_DIR does not move it
+            path = _cursor_mcp_json()
             return path.is_file() and _cursor_has_imprint(path.read_text(encoding='utf-8'))
         if runner.client == 'opencode':
             folder = os.environ.get('OPENCODE_CONFIG_DIR') or os.path.join(
@@ -163,6 +165,46 @@ def _cursor_has_imprint(text: str | None) -> bool:
         return False
     found = json.loads(text)
     return isinstance(found, dict) and isinstance(found.get('mcpServers'), dict) and 'imprint' in found['mcpServers']
+
+
+def _cursor_mcp_json() -> Path:
+    """Cursor's user ``mcp.json``: always the home's, CURSOR_CONFIG_DIR does not move it."""
+    return Path.home() / '.cursor' / 'mcp.json'
+
+
+def _cursor_forwards(text: str | None) -> bool:
+    """Whether Cursor's Istaryo entry forwards the session's workspace and
+    Dispatcher run to the server (ADR 0264). Cursor CLI starts the server
+    with a reduced environment, so an entry without these references, such as
+    one written before that record, leaves a Dispatched session's server
+    without its run: it cannot ask for a Mend repair (ADR 0546)."""
+    try:
+        found = json.loads(text or '')
+    except ValueError:
+        return False
+    servers = found.get('mcpServers') if isinstance(found, dict) else None
+    entry = servers.get('imprint') if isinstance(servers, dict) else None
+    env = entry.get('env') if isinstance(entry, dict) else None
+    return isinstance(env, dict) and all(
+        isinstance(env.get(name), str) and env[name].strip() in (f'${{env:{name}}}', f'${{{name}}}')
+        for name in session_env.FORWARDED)
+
+
+def _stale_entry(runner: runners.Runner) -> str | None:
+    """Why this system's Istaryo entry for the client cannot serve a
+    Dispatched session, or None. Only Cursor CLI's is checked: in a WSL
+    distribution its Windows server takes both variables from the wsl.exe
+    that started the session (ADR 0264)."""
+    if runner.client != 'cursor':
+        return None
+    try:
+        text = _cursor_mcp_json().read_text(encoding='utf-8')
+    except OSError:
+        text = None
+    if _cursor_forwards(text):
+        return None
+    return (f"Istaryo's entry in Cursor's mcp.json does not forward the session's workspace and run, so a Dispatched "
+            f"session's server could not tell which run it serves: run `istaryo connect {runner.client}`")
 
 
 def _opencode_has_imprint(text: str | None) -> bool:
@@ -211,6 +253,9 @@ def detect(runner: runners.Runner, where: str | None = None) -> dict:
                                    f'run `istaryo wsl setup --distribution {where} --target {runner.client}`'}
     if not where and not connected(runner):
         return {**found, 'reason': f'Istaryo is not connected to {runner.label}: run `istaryo connect {runner.client}`'}
+    stale = None if where else _stale_entry(runner)
+    if stale:
+        return {**found, 'reason': stale}
     if runner.auth:
         # Only a clear "not signed in" makes it unavailable: an answer it cannot read leaves it available (ADR 0255).
         try:
