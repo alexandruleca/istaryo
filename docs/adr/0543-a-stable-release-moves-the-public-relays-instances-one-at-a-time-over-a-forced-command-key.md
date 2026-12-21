@@ -70,4 +70,6 @@ It passes when every answer comes from the release, sees two peers and carries t
   Each instance rejoined the other two before the next stopped, and the stack file named each tag after its rollout.
   Of 199 public `/health` probes during both rollouts, one answered 503: a draining instance before Traefik's two-second health check took it out.
 - The job's public check returned `ok` on the live relay and reported each failing case: an instance on the old version, missing answers, and two instances only.
-- Not yet run: the job end to end, because adding the deploy key to the node's `authorized_keys` waits for the owner's approval.
+- The owner approved the deploy key on 2026-12-21, and the three repository secrets were set.
+  Over that key from WSL, `deploy v1.0.1` checked the three instances and changed nothing, and `id` was refused.
+- Not yet run: the job end to end on the trusted runner, which comes with the next stable release.
