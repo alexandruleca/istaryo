@@ -3,9 +3,10 @@
 import { BookOpenText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DeviceProvenance } from "./device-provenance";
 import type { DeviceIdentity, PathContext } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 export type ChunkPreview = {
   recorded_device?: DeviceIdentity;
@@ -24,15 +25,18 @@ type Props = {
   onClose: () => void;
   /** Offered when given: read the whole source this chunk came from, at this chunk. */
   onReadSource?: (chunk: ChunkPreview) => void;
+  /** On a touch screen (Ranyar): a Close button at least 44 px square, as
+   * Ranyar's sheets have, in place of the desktop's small X. */
+  touch?: boolean;
 };
 
-export function ChunkDialog({ chunk, onClose, onReadSource }: Props) {
+export function ChunkDialog({ chunk, onClose, onReadSource, touch }: Props) {
   if (!chunk) return null;
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-      <DialogContent className="flex max-h-[85dvh] flex-col gap-0 p-0 sm:max-w-3xl">
-        <DialogHeader className="shrink-0 gap-1.5 border-b border-border p-4 pr-10">
+      <DialogContent showCloseButton={!touch} className="flex max-h-[85dvh] flex-col gap-0 p-0 sm:max-w-3xl">
+        <DialogHeader className={cn("shrink-0 gap-1.5 border-b border-border p-4", touch ? "pr-20" : "pr-10")}>
           <DialogTitle className={chunk.label ? "" : "sr-only"}>{chunk.label || "Memory content"}</DialogTitle>
           {chunk.source && (
             <DialogDescription className="text-xs break-all">{chunk.source}</DialogDescription>
@@ -57,6 +61,7 @@ export function ChunkDialog({ chunk, onClose, onReadSource }: Props) {
             {chunk.content || "(empty)"}
           </pre>
         </div>
+        {touch && <DialogClose render={<Button variant="ghost" className="absolute top-1 right-1 min-h-11 min-w-11" />}>Close</DialogClose>}
       </DialogContent>
     </Dialog>
   );

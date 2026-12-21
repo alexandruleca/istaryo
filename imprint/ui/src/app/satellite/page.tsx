@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Board, Needs } from "./work";
 import { AgentList, AgentSession, agentTitle, SessionActions, SessionChip, useOpenSession, type SessionTarget } from "./agents";
 import { Chat, ChatHistory, Find, Shares, useChats, type ChatRef } from "./ask";
+import type { KeptSearch } from "@/components/memory-search";
 import { Artifacts, Core, Skills } from "./library";
 import { Notes } from "./notes";
 import { Recordings, Reminders } from "./meetings";
@@ -96,6 +97,11 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const [asking, setAsking] = useState<{ chat: ChatRef | null; open: boolean }>({ chat: null, open: false });
   // The start sheet, on the device it was opened for, if any (ADR 0542).
   const [starting, setStarting] = useState<StartTarget>();
+  // What Search shows, as it last told; and what it shows again on the Back from an Artifact opened from its
+  // matches. Choosing Search from the menu opens it empty, as the desktop's /search does.
+  const searched = useRef<KeptSearch>(undefined);
+  const [searchKept, setSearchKept] = useState<KeptSearch>();
+  const keepSearch = useCallback((search: KeptSearch) => { searched.current = search; }, []);
   const pairs = data?.pairs || [];
   const page: Page = opened ? (opened.kind === "agent" ? "Agents" : opened.kind === "artifact" ? "Artifacts" : "Board")
     : selected || (data && !pairs.length ? "Devices" : "Home");
@@ -120,8 +126,14 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     setDetails(false);
     setSelected(name);
     setMenu(false);
+    setSearchKept(undefined);
     focus.current = then;
     setMoves(n => n + 1);
+  };
+  // Back from an Artifact to the page it was opened from: Search with its query, filters and results.
+  const returnTo = (name: Page) => {
+    go(name);
+    if (name === "Search") setSearchKept(searched.current);
   };
   const openSession: OpenSessionAt = at => {
     if (!immersive) setBack(page);
@@ -140,8 +152,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     setOpened(stamped({ kind, id, from }));
   };
   const openTask = (id: string) => openItem("task", id);
-  const openArtifact = (id: string) => openItem("artifact", id);
-  // An Artifact whose Back returns to the page shown now (Home's Newest Artifacts).
+  // An Artifact whose Back returns to the page shown now (Home's Newest Artifacts, Search's matches).
   const openArtifactHere = (id: string) => openItem("artifact", id, page);
   const openedFrom = opened?.from;
   const startSession: StartSession = peer => { setMenu(false); setStarting(stamped({ fingerprint: peer.fingerprint })); };
@@ -234,7 +245,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
               onKept={chat => setAsking(a => ({ ...a, chat }))} onChanged={chats.reload} go={go}
               history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} />
           </SatellitePage>}
-          {page === "Search" && <Find openArtifact={openArtifact} />}
+          {page === "Search" && <Find openArtifact={openArtifactHere} kept={searchKept} keep={keepSearch} />}
           {page === "Shared" && <Shares />}
           {page === "Notes" && <SatellitePage title="Notes" description={NOTES} width="full" layout="editor">
             <div className="min-h-0 flex-1"><Notes /></div>
@@ -245,7 +256,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
           {page === "Recordings" && <Recordings />}
           {page === "Reminders" && <Reminders />}
           {page === "Artifacts" && <Artifacts key={opened?.at} open={opened?.kind === "artifact" ? opened.id : undefined}
-            from={opened?.kind === "artifact" && openedFrom ? { page: openedFrom, go: () => go(openedFrom) } : undefined} />}
+            from={opened?.kind === "artifact" && openedFrom ? { page: openedFrom, go: () => returnTo(openedFrom) } : undefined} />}
           {page === "Core memories" && <Core />}
           {page === "Skills and personas" && <Skills />}
         </ShellNotices.Provider>
