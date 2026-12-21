@@ -421,22 +421,25 @@ test.describe('on a phone', () => {
     const scenario = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'tests', 'fixtures', 'satellite-needs-you.json'), 'utf8'));
     await open(page, PHONE, {
       live: [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], report: { agents: scenario.agents } }],
-      needs: scenario.rows,
+      // The phone's read/needs answers its own Board, the workspace it calls default.
+      needs: scenario.rows.map((row: object) => ({ ...row, workspace: 'default' })),
     });
     const bar = page.getByRole('navigation', { name: 'Satellite' });
     await expect(bar.getByRole('button', { name: `Home, ${scenario.entries} need you` })).toBeVisible();
-    const needs = page.getByRole('region', { name: /^Needs you/ });
-    await expect(needs.getByRole('article')).toHaveCount(scenario.entries);
-    // Ada's two prompts and her Task's Question are one entry.
-    const rate = needs.getByRole('article').filter({ hasText: 'Ada asks: which backoff?' });
-    await expect(rate.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(2);
-    await expect(needs.getByRole('article').filter({ hasText: 'Which colour should the badge be?' })).toBeVisible();
+    const entries = page.getByRole('region', { name: /^Needs you/ }).getByRole('list', { name: 'What needs you' }).getByRole('listitem');
+    await expect(entries).toHaveCount(scenario.entries);
+    // Ada's prompt and her Task's Question are one entry; it offers her first prompt, as the laptop's list does.
+    const rate = entries.filter({ hasText: 'Rate limits for uploads' });
+    await expect(rate.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(1);
+    await expect(rate.getByRole('button', { name: '1 more' })).toBeVisible();
+    await expect(entries.filter({ hasText: 'Which colour should the badge be?' })).toBeVisible();
     await bar.getByRole('button', { name: 'More', exact: true }).click();
     await expect(page.getByRole('button', { name: `Needs you, ${scenario.entries}` })).toBeVisible();
     await page.getByRole('button', { name: `Needs you, ${scenario.entries}` }).click();
-    await expect(page.getByRole('article')).toHaveCount(scenario.entries);
-    // A card opens the agent's session at its prompt.
-    await page.getByRole('article').filter({ hasText: 'Plan the migration' }).getByRole('button', { name: 'Open session' }).click();
+    const listed = page.getByRole('list', { name: 'What needs you' }).getByRole('listitem');
+    await expect(listed).toHaveCount(scenario.entries);
+    // An entry an agent waits on opens its session at its prompt.
+    await listed.filter({ hasText: 'Plan the migration' }).getByRole('button', { name: 'T-planPlan the migration' }).click();
     await expect(session(page, 'Plan the migration')).toBeVisible();
     await expect(page.locator('[data-focused]')).toContainText('plan.md');
   });

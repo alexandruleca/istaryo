@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
-import { Board, Needs } from "./work";
+import { Board } from "./work";
+import { linkReason, Needs, type NeedsKind } from "./needs";
 import { AgentList, AgentSession, agentTitle, SessionActions, SessionChip, useOpenSession, type SessionTarget } from "./agents";
 import { Chat, ChatHistory, Find, Shares, useChats, type ChatRef } from "./ask";
 import { Artifacts, Core, Skills } from "./library";
@@ -140,6 +141,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   };
   const openTask = (id: string) => openItem("task", id);
   const openArtifact = (id: string) => openItem("artifact", id);
+  // Needs you, on the reason Home's or the Board's list was tapped on, as the desktop's address names it.
+  const seeNeeds = (kind?: NeedsKind) => { go("Needs you"); linkReason(kind); };
   const startSession: StartSession = peer => { setMenu(false); setStarting(stamped({ fingerprint: peer.fingerprint })); };
   const newSession = () => { setMenu(false); setStarting(stamped({})); };
   const openChat = (chat: ChatRef | null) => { go("Ask", chat ? undefined : "composer"); setAsking({ chat, open: true }); };
@@ -203,12 +206,12 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
         <ShellNotices.Provider value={<>{notice}{data && <PairProgress pairing={data.pairing} refresh={reload} />}</>}>
           {page === "Home" && <SatellitePage title="Home" description={HOME} width="full" layout="split">
             <Home pairs={pairs} activity={activity} openTask={openTask} openSession={openSession}
-              ask={() => go("Ask", "composer")} pair={() => go("Devices")} start={startSession} />
+              ask={() => go("Ask", "composer")} pair={() => go("Devices")} start={startSession} seeNeeds={seeNeeds} />
           </SatellitePage>}
           {page === "Devices" && <Devices status={data} refresh={reload} />}
-          {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} seeAll={() => go("Needs you")} />}
+          {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} seeAll={seeNeeds} />}
           {/* An answer, a stop, a message or a dismissal there brings the shell's counts up to date at once. */}
-          {page === "Needs you" && <Needs activity={activity} openSession={openSession} />}
+          {page === "Needs you" && <Needs activity={activity} openTask={openTask} openSession={openSession} />}
           {/* A conversation fills the page as a column, so its message box sits at the bottom however short it is. */}
           {page === "Agents" && (open
             ? <SatellitePage layout="conversation" width="reading">
