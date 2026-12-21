@@ -6,10 +6,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import type { CoreMemory, SkillItem } from "@/lib/api";
 import { Back, change, hint, panel, Row, Save, useLocal } from "./local";
+import { ArtifactLibrary } from "./artifacts/library";
 
 type Editor = { id: string; close: () => void };
 
-type Artifact = { id: string; kind: string; title: string; description: string };
 type FileView = { title: string; version: string; files: string[]; path: string; type: string;
   image?: string; text?: string; comments: string[] };
 
@@ -42,15 +42,10 @@ function Viewer({ id, close }: Editor) {
   </>;
 }
 
-export function Artifacts() {
-  const [id, setId] = useState("");
-  const { data, notice } = useLocal<Artifact[]>("artifacts", {}, "sync");
-  if (id) return <Viewer id={id} close={() => setId("")} />;
-  return <>
-    {notice}
-    {data?.length === 0 && <p>No Artifacts on this phone yet.</p>}
-    {data?.map(a => <Row key={a.id} meta={a.kind + " · " + a.id} title={a.title} detail={a.description} open={() => setId(a.id)} />)}
-  </>;
+/** The phone's Artifacts: the library's cards, and the one open in Viewer.
+ * `open` opens one at once, from a notification or a search result. */
+export function Artifacts({ open }: { open?: string }) {
+  return <ArtifactLibrary initial={open} viewer={(id, close) => <Viewer id={id} close={close} />} />;
 }
 
 export function Core() {
