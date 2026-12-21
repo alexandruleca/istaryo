@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { getUiState, setConfigValue } from "@/lib/api";
+import { useLocalData } from "@/lib/data-source";
 
 /** The simple and the advanced dashboard (ADR 0182): one set of pages, data
  * and settings, shown two ways. The mode is the `ui.mode` setting, so every
@@ -110,8 +111,16 @@ function subscribe(listener: () => void) {
   };
 }
 
+// A device's own data source (Ranyar, ADR 0549) has no dashboard settings to
+// read: the desktop components on it show the advanced dashboard, and no
+// laptop's /api is asked for the mode.
+const LOCAL: UiState = { mode: "advanced", tutorials: false, board: true, known: true, settled: true };
+const localState = () => LOCAL;
+const unchanging = () => () => {};
+
 export function useUiMode(): UiState & { simple: boolean } {
-  const ui = useSyncExternalStore(subscribe, current, () => SERVER);
+  const local = useLocalData() !== null;
+  const ui = useSyncExternalStore(local ? unchanging : subscribe, local ? localState : current, () => SERVER);
   return { ...ui, simple: ui.mode === "simple" };
 }
 

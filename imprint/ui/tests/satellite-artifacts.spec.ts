@@ -251,8 +251,10 @@ test.describe('on a phone', () => {
     });
     await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('navigation', { name: 'More pages' }).getByRole('button', { name: /^Search/ }).click();
-    await page.getByLabel('Search your memory').fill('roadmap');
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    // Search is the desktop's Search page (T-hn0qf).
+    const form = page.getByRole('form', { name: 'Search memories' });
+    await form.getByLabel('Search query', { exact: true }).fill('roadmap');
+    await form.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page.getByRole('button', { name: /Trip/ })).toHaveCount(0);
     await page.getByRole('button', { name: /Tidewater Q1 roadmap review/ }).click();
     await expect(page.getByRole('region', { name: 'Artifact' })).toBeVisible();
