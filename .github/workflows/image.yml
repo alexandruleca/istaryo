@@ -289,31 +289,58 @@ jobs:
           cache-from: type=gha,scope=imprint
           cache-to: type=gha,mode=max,scope=imprint
 
-  # The public relay runs the relay image's `latest` tag. Its Portainer service
-  # webhook (secret RELAY_DEPLOY_WEBHOOK) re-pulls that tag; Swarm starts the
-  # new relay before stopping the old one and rolls back if it never turns
-  # healthy. The job ends when the relay reports the release.
+  # The public relay is three instances, each its own Swarm service with its own
+  # peer key (docs/relay-peer-tls.md). The deploy key (secret RELAY_DEPLOY_SSH_KEY)
+  # may run one thing on that node, /root/stacks/relay-deploy.sh, which moves the
+  # instances to this release one at a time and returns only when each runs it and
+  # sees the other two (ADR 0543). The job then checks the public address.
   deploy-relay:
     needs: [resolve, build-relay]
     if: needs.resolve.outputs.channel == 'stable'
     runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 20
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
       RELAY_URL: https://sync.quentistaryo.com
     steps:
-      - name: Redeploy the public relay
+      - name: Move the public relay's instances to ${{ needs.resolve.outputs.version }}
         env:
-          WEBHOOK: ${{ secrets.RELAY_DEPLOY_WEBHOOK }}
+          SSH_KEY: ${{ secrets.RELAY_DEPLOY_SSH_KEY }}
+          SSH_TARGET: ${{ secrets.RELAY_DEPLOY_SSH_TARGET }}
+          KNOWN_HOSTS: ${{ secrets.RELAY_DEPLOY_KNOWN_HOSTS }}
         run: |
-          test -n "$WEBHOOK" || { echo "RELAY_DEPLOY_WEBHOOK is not set"; exit 1; }
-          curl --fail --silent --show-error -X POST "$WEBHOOK"
+          set -euo pipefail
+          test -n "$SSH_KEY" || { echo "RELAY_DEPLOY_SSH_KEY is not set"; exit 1; }
+          test -n "$SSH_TARGET" || { echo "RELAY_DEPLOY_SSH_TARGET is not set"; exit 1; }
+          test -n "$KNOWN_HOSTS" || { echo "RELAY_DEPLOY_KNOWN_HOSTS is not set"; exit 1; }
+          dir=$(mktemp -d "${RUNNER_TEMP:-/tmp}/relay-deploy.XXXXXX")
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          chmod 600 "$dir/key"
+          ssh -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o UserKnownHostsFile="$dir/known_hosts" -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "$SSH_TARGET" "deploy $VERSION"
 
-      - name: Wait for the relay to run ${{ needs.resolve.outputs.version }}
+      # Traefik spreads requests over the instances, and /health names the one
+      # that answered: every answer must come from the release, see two peers
+      # and carry the push gateway, and all three instances must answer.
+      - name: Check that every instance answers on ${{ needs.resolve.outputs.version }}
         run: |
-          for _ in $(seq 30); do
-            running=$(curl --fail --silent "$RELAY_URL/health" | jq -r .version) || running=
-            if [ "$running" = "$VERSION" ]; then echo "The relay runs $VERSION"; exit 0; fi
+          set -uo pipefail
+          for _ in $(seq 20); do
+            report=$(for _ in $(seq 12); do
+                       curl --fail --silent --max-time 5 "$RELAY_URL/health" || echo '{}'
+                       echo
+                     done | jq -s -r --arg v "$VERSION" '
+                       (map(select(.version == $v and .peers == 2 and .push == true)) | length) as $good
+                       | ([.[].instance] | unique | length) as $instances
+                       | if $good == length and $instances == 3 then "ok"
+                         else (group_by(.instance) | map("\(.[0].instance // "no answer"): \(.[0].version // "-"), peers \(.[0].peers // "-"), push \(.[0].push // "-")") | join("; "))
+                         end')
+            if [ "$report" = ok ]; then echo "All three instances answer on $VERSION"; exit 0; fi
             sleep 10
           done
-          echo "After 5 minutes the relay reports '${running:-nothing}', not $VERSION"
+          echo "After about 5 minutes the public relay answers: $report"
           exit 1
