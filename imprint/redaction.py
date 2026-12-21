@@ -92,8 +92,14 @@ TOKEN_RULES: tuple[tuple[str, str, bool], ...] = (
     ("npm-token", rf"npm_(?P<body>[A-Za-z0-9]{{36}}){_END_ALNUM}", True),
     ("pypi-token", rf"pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{{50,}}{_END}", False),
     ("sendgrid-key", rf"SG\.[A-Za-z0-9_-]{{22}}\.[A-Za-z0-9_-]{{43}}{_END}", False),
-    ("jwt", rf"eyJ[A-Za-z0-9_-]{{8,}}\.eyJ[A-Za-z0-9_-]{{8,}}\.[A-Za-z0-9_-]{{8,}}{_END}", False),
 )
+# A JWT, also glued to the word before it, is the rest of a run of its
+# alphabet from the run's first "eyJ", followed by ".eyJ…" and ".…". A match
+# starts only where the run starts and takes it whole, so each run is read
+# once: starting at every "eyJ" inside a long run would read it again from
+# each, quadratic in its length.
+_JWT = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{11,}+"
+                  r"(?=(?P<rest>\.eyJ[A-Za-z0-9_-]{8,}+\.[A-Za-z0-9_-]{8,}+))")
 _WORD_CHARACTER = re.compile(r"[A-Za-z0-9_-]")
 _DIGIT_RUN = re.compile(r"[0-9]{10}")
 
@@ -179,6 +185,10 @@ def _token_spans(text: str):
         for m in pattern.finditer(text):
             if not checked or not _glued(text, m.start(), m.end()) or _random_looking(m.group("body")):
                 yield m.start(), m.end(), kind
+    for m in _JWT.finditer(text):
+        start = text.find("eyJ", m.start(), m.end() - 8)
+        if start >= 0:
+            yield start, m.end("rest"), "jwt"
 
 
 def rule_spans(text: str) -> list[tuple[int, int, str]]:
