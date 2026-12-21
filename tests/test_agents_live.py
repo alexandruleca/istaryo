@@ -741,6 +741,63 @@ class LiveTests(LiveCase):
         self.assertEqual(agents_live._found[sid], str(path))
         self.assertEqual((agent['state'], agent['activity']['since']), ('idle', now - 100))  # ended long before
 
+    def host_conversation(self, conversation, folder, records, *, recorded, written):
+        """A conversation of Cursor's agent host: the hook records it in its own folder, and its transcript."""
+        self.cursor_start(conversation, folder, recorded)
+        path = self.cursor_transcript(folder.strip('/').replace('/', '-'), conversation, records)
+        os.utime(path, (written, written))
+        return path
+
+    def test_an_agent_hosts_one_server_shows_each_conversation_under_way_in_its_own_folder(self):
+        # Cursor 3 runs every agent in its agent host (grok-agents), whose one Istaryo server runs in the host's own folder.
+        now = float(int(time.time()))
+        host = self.session('Cursor', str(self.home / '.grok' / 'agent-host-daemon' / 'daemon-cwd'), started=now - 600)
+        shop = self.host_conversation('c-shop', '/home/alex/code/shop', [cursor_prompt('Go', now - 60), cursor_step(('Shell', {'command': 'ls'}))],
+                                      recorded=now - 500, written=now - 10)
+        api = self.host_conversation('c-api', '/home/alex/code/api', [cursor_prompt('Go', now - 200), cursor_step(text='Done.'), CURSOR_END],
+                                     recorded=now - 400, written=now - 120)
+        self.host_conversation('c-old', '/home/alex/code/old', [cursor_prompt('Go', now - 7200), cursor_step(text='Done.'), CURSOR_END],
+                               recorded=now - 7300, written=now - 3 * 3600)
+        with patch.object(agents_live, '_runs', return_value=[]):
+            agents = {a['id']: a for a in agents_live.live(now)['agents']}
+        further = f'{host}~c-api'
+        self.assertEqual(set(agents), {host, further})  # c-old was over before the host started
+        main = agents[host]  # the server's own card shows the conversation at work
+        self.assertEqual((main['client'], main['directory'], main['project'], main['state'], main['activity']['label'], main['transcript']),
+                         ('cursor', '/home/alex/code/shop', 'shop', 'working', 'Thinking', True))
+        other = agents[further]
+        self.assertEqual((other['directory'], other['project'], other['state'], other['board_session'], other['served_by']),
+                         ('/home/alex/code/api', 'api', 'waiting', 'conversation:c-api', host))
+        self.assertEqual(main['served_by'], host)  # a message to the server could reach either conversation
+        self.assertEqual(agents_live.transcript_for(host), (str(shop), 'cursor'))
+        self.assertEqual(agents_live.transcript_for(further), (str(api), 'cursor'))  # its conversation panel
+
+    def test_the_editors_server_is_a_host_too_and_a_host_that_serves_no_conversation_shows_no_card(self):
+        now = float(int(time.time()))
+        editor = self.session('cursor-vscode', str(self.home), started=now - 600)
+        with patch.object(agents_live, '_runs', return_value=[]):
+            self.assertEqual(agents_live.live(now)['agents'], [])
+        self.host_conversation('c-shop', '/home/alex/code/shop', [cursor_prompt('Go', now - 60), cursor_step(text='Done.'), CURSOR_END],
+                               recorded=now - 70, written=now - 30)
+        with patch.object(agents_live, '_runs', return_value=[]):
+            [agent] = agents_live.live(now)['agents']
+        self.assertEqual((agent['id'], agent['client'], agent['project'], agent['state']), (editor, 'cursor', 'shop', 'waiting'))
+        self.assertNotIn('served_by', agent)  # it serves no other conversation now
+
+    def test_a_cursor_cli_sessions_conversation_stays_on_its_own_card_beside_an_agent_host(self):
+        now = float(int(time.time()))
+        host = self.session('Cursor', str(self.home / '.grok' / 'agent-host-daemon' / 'daemon-cwd'), started=now - 600)
+        cli = self.session('Cursor', '/home/alex/code/shop', started=now - 300)
+        own = self.host_conversation('c-cli', '/home/alex/code/shop', [cursor_prompt('Go', now - 60), cursor_step(text='Done.'), CURSOR_END],
+                                     recorded=now - 299, written=now - 30)
+        api = self.host_conversation('c-api', '/home/alex/code/api', [cursor_prompt('Go', now - 60), cursor_step(text='Done.'), CURSOR_END],
+                                     recorded=now - 200, written=now - 20)
+        with patch.object(agents_live, '_runs', return_value=[]):
+            agents = {a['id']: a for a in agents_live.live(now)['agents']}
+        self.assertEqual(set(agents), {host, cli})
+        self.assertEqual((agents[cli]['directory'], agents_live._found[cli]), ('/home/alex/code/shop', str(own)))
+        self.assertEqual((agents[host]['directory'], agents_live._found[host]), ('/home/alex/code/api', str(api)))
+
     def test_paired_devices_holders_are_listed_apart(self):
         now = time.time()
         made = tasks.create('Elsewhere', project='shop', acceptance=['x'], status='ready', workspace='default')
