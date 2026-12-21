@@ -1,9 +1,13 @@
-import { FileCode, FolderOpen, Tags } from "lucide-react";
+import type { ReactNode } from "react";
+import { Code, FileCode, FolderOpen, Tags } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Freshness, RecentSources } from "@/components/home/activity";
 import { MemoryHero, StatTile } from "@/components/home/overview";
 import { useDashboardSummary } from "@/components/home/summary";
 import type { DashboardSummary } from "@/lib/api";
 import type { LocalApi } from "@/lib/data-source";
-import { PhoneSource, readView } from "./local";
+import { cn } from "@/lib/utils";
+import { hint, PhoneSource, readView } from "./local";
 
 /** The laptop's summary as the phone keeps it (satellite_home._laptop_summary):
  * flat counts, the monthly timeline and its newest sources without their paths. */
@@ -18,12 +22,22 @@ type LaptopSummary = {
  * one this phone kept ("kept"), with when it came, or why there is none. */
 type SummaryView = { state: "live" | "kept" | "none"; received_at?: number; reason?: string; summary?: LaptopSummary };
 
-/** The phone's answer in the fields the desktop's /api/dashboard uses. Never
- * stale: what the phone kept does not get newer by asking again at once. */
+/** The phone's own words for "none" (satellite_home.NO_SUMMARY), which end its reason. */
+const NONE = "No laptop has sent its memory summary to this phone yet.";
+
+/** read/summary says no laptop has sent this phone a summary, or the one kept
+ * went with its laptop's pair: there are no counts to show, not even zeros. */
+class NoSummaryYet extends Error {
+  name = "NoSummaryYet";
+}
+
+/** The phone's answer in the fields the desktop's /api/dashboard uses, with
+ * the laptop it came from and when. Never stale: what the phone kept does not
+ * get newer by asking again at once. */
 async function phoneSummary(): Promise<DashboardSummary> {
   const answer = await readView<SummaryView>("summary");
   const laptop = answer.summary;
-  if (!laptop) throw Error(answer.reason || "No laptop has sent its memory summary to this phone yet.");
+  if (!laptop || typeof answer.received_at !== "number") throw new NoSummaryYet(answer.reason || NONE);
   return {
     workspace: "", total: laptop.total, added_7d: laptop.added_7d, project_count: laptop.project_count,
     source_count: laptop.source_count, topic_count: laptop.topic_count, lang_count: laptop.lang_count,
@@ -35,26 +49,66 @@ async function phoneSummary(): Promise<DashboardSummary> {
       source: r.title, title: r.kind === "conversation" ? r.title : "", type: r.kind,
       project: r.project, timestamp: r.time, memories: r.memories,
     })),
+    from: { device: laptop.device, received_at: answer.received_at, kept: answer.state === "kept" },
   };
 }
 
 const SUMMARY: LocalApi = { getDashboard: phoneSummary };
 
-function Overview() {
-  const { data } = useDashboardSummary();
-  if (!data?.total) return null;
-  return <section aria-label="Memory" className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-    <MemoryHero summary={data} />
-    <div className="grid grid-cols-2 gap-4 lg:grid-cols-1">
-      <StatTile label="Projects" value={data.project_count} icon={FolderOpen} />
-      <StatTile label="Sources" value={data.source_count} icon={FileCode} detail="Files and conversations" />
-      <StatTile label="Topics" value={data.topic_count} icon={Tags} />
+/** The desktop Home's overview, without the details the laptop keeps to
+ * itself: the largest project, the most common topic and the languages' names. */
+function Overview({ summary }: { summary: DashboardSummary }) {
+  return <section aria-label="Memory" className="grid min-w-0 gap-4">
+    <MemoryHero summary={summary} fit />
+    <div className="grid grid-cols-2 gap-4 @3xl/memory:grid-cols-4">
+      <StatTile label="Projects" value={summary.project_count} icon={FolderOpen} />
+      <StatTile label="Sources" value={summary.source_count} icon={FileCode} detail="Files and conversations" />
+      <StatTile label="Topics" value={summary.topic_count} icon={Tags} />
+      <StatTile label="Languages" value={summary.lang_count} icon={Code} />
     </div>
   </section>;
 }
 
+/** What the phone knows of the laptop's memory: its summary, which laptop
+ * sent it and when, or why there is none. Read on opening, every 60 s while
+ * Home is open and after each finished sync exchange, as the desktop Home
+ * reads its own. */
+function Memory({ className }: { className?: string }) {
+  const { data, error, refreshing, refresh } = useDashboardSummary();
+  // A summary the phone no longer keeps leaves the page, though its last answer is cached.
+  const none = error instanceof NoSummaryYet;
+  const summary = none ? undefined : data;
+  const from = summary?.from;
+  let body: ReactNode;
+  if (summary?.total) body = <>
+    <Overview summary={summary} />
+    <RecentSources recent={summary.recent} links={false} />
+  </>;
+  else if (summary) body = <p className={hint}>{from?.device ?? "Your laptop"} has no memories yet.</p>;
+  else if (none) body = <div className="grid gap-1 rounded-3xl bg-muted/70 p-4 text-sm">
+    <p>{NONE}</p>
+    {error.message !== NONE && <p className={hint}>{error.message.replace(NONE, "").trim()}</p>}
+  </div>;
+  else if (error) body = <div role="alert" className="grid justify-items-start gap-3 rounded-3xl bg-muted/70 p-4 text-sm">
+    <p>{error.message}</p>
+    <Button variant="outline" className="h-11 rounded-full bg-card px-5" onClick={() => void refresh()}>Try again</Button>
+  </div>;
+  else body = <p role="status" className={hint}>Asking your laptop for its memory…</p>;
+  return <section aria-labelledby="satellite-memory-title"
+    className={cn("@container/memory grid min-w-0 content-start gap-4", className)}>
+    <div className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <h2 id="satellite-memory-title" className="text-base font-medium">Your memory</h2>
+      {summary && <div className="min-w-0 max-w-full">
+        <Freshness builtAt={summary.built_at || null} updating={refreshing} failed={!!error} onRefresh={() => void refresh()}
+          device={from?.device} asOf={from?.kept ? from.received_at : undefined} />
+      </div>}
+    </div>
+    {body}
+  </section>;
+}
+
 /** The paired laptop's memory, as the desktop Home shows it, from the summary
- * this phone keeps (ADR 0549). Nothing until a laptop has sent one. */
-export function LaptopMemory() {
-  return <PhoneSource api={SUMMARY}><Overview /></PhoneSource>;
+ * this phone keeps (ADRs 0549, 0550). */
+export function LaptopMemory({ className }: { className?: string }) {
+  return <PhoneSource api={SUMMARY}><Memory className={className} /></PhoneSource>;
 }

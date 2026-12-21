@@ -40,15 +40,14 @@ async function open(page: Page, summary: unknown) {
 
 test('Home shows the laptop memory in the desktop MemoryHero and StatTiles, read from the phone', async ({ page }) => {
   const phone = await open(page, kept(48213));
-  const memory = page.getByRole('region', { name: 'Memory' });
+  const memory = page.getByRole('region', { name: 'Memory', exact: true });
   await expect(memory.getByRole('heading', { name: 'Memories' })).toBeVisible();
   await expect(memory.getByText('48,213', { exact: true })).toBeVisible();
   await expect(memory.getByText('+120')).toBeVisible();
   // Each tile shows its own count, not a neighbour's.
-  for (const [label, value] of [['Projects', '12'], ['Sources', '340'], ['Topics', '57']]) {
+  for (const [label, value] of [['Projects', '12'], ['Sources', '340'], ['Topics', '57'], ['Languages', '9']]) {
     await expect(memory.getByText(label, { exact: true }).locator('xpath=ancestor::div[1]')).toContainText(value);
   }
-  await expect(memory.getByText('9', { exact: true })).toHaveCount(0);
   // The timeline: one column per month, oldest first, the newest month's count in the readout.
   const months = memory.getByRole('table', { name: 'Memories added per month' }).getByRole('row');
   await expect(months).toHaveCount(5);
@@ -66,10 +65,10 @@ test('without a kept summary Home shows none, and a finished exchange reads it a
   const phone = await open(page, { state: 'none', reason: 'No laptop has sent its memory summary to this phone yet.' });
   await expect.poll(() => phone.asked.filter(path => path === 'read/summary').length).toBe(1);
   await expect(page.getByRole('heading', { name: 'Your devices' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Memory' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Memory', exact: true })).toHaveCount(0);
   // A sync exchange finishes: the status poll reports it, and the seam's cached reads refresh.
   phone.views.summary = kept(5);
   phone.views.status = { pairs: [{ name: 'Workstation', workspace: 'team', last: now, error: '', active: false }], pairing: {}, push: null };
-  await expect(page.getByRole('region', { name: 'Memory' }).getByText('5', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Memory', exact: true }).getByText('5', { exact: true })).toBeVisible();
   expect(phone.laptop).toEqual([]);
 });

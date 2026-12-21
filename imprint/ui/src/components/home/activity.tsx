@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, CircleAlert, CircleCheck, Clock, FileText, MessageSquare, RefreshCw } from "lucide-react";
+import { ArrowRight, CircleAlert, CircleCheck, Clock, FileText, Laptop, MessageSquare, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -117,8 +117,10 @@ export function Attention({ summary, queue }: { summary: DashboardSummary | unde
 
 const basename = (source: string) => source.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || source;
 
-/** Where the newest memories came from, newest first. */
-export function RecentSources({ recent }: { recent: DashboardSummary["recent"] }) {
+/** Where the newest memories came from, newest first. Each row opens its
+ * project; with `links` false, where those pages are another device's (Ranyar),
+ * the rows only show. */
+export function RecentSources({ recent, links = true }: { recent: DashboardSummary["recent"]; links?: boolean }) {
   return (
     <Card className="gap-3" data-tour="home-recent">
       <CardHeader><CardTitle className="text-sm"><h2>Recently added</h2></CardTitle></CardHeader>
@@ -127,28 +129,36 @@ export function RecentSources({ recent }: { recent: DashboardSummary["recent"] }
           <p className="py-1 text-sm text-muted-foreground">Nothing yet.</p>
         ) : (
           <ul className="-mx-1.5 space-y-0.5">
-            {recent.map((item) => {
+            {recent.map((item, index) => {
               const conversation = !!item.title || item.type === "conversation" || /\.jsonl$/i.test(item.source);
               const Icon = conversation ? MessageSquare : FileText;
               const name = item.title || basename(item.source);
+              const row = (
+                <>
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                    <Icon className="size-3.5" aria-hidden />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm" title={item.source}>{name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {item.project || "No project"}
+                      {item.memories > 1 ? ` · ${item.memories.toLocaleString()} memories` : ""}
+                    </span>
+                  </span>
+                  {item.timestamp ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{ago(item.timestamp)}</span> : null}
+                </>
+              );
+              // A copied summary names a source by its title, which two sources may share.
               return (
-                <li key={item.source}>
-                  <Link
-                    href={item.project ? `/projects/?project=${encodeURIComponent(item.project)}` : "/sources/"}
-                    className="group/row flex items-center gap-3 rounded-md px-1.5 py-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                      <Icon className="size-3.5" aria-hidden />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm" title={item.source}>{name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">
-                        {item.project || "No project"}
-                        {item.memories > 1 ? ` · ${item.memories.toLocaleString()} memories` : ""}
-                      </span>
-                    </span>
-                    {item.timestamp ? <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{ago(item.timestamp)}</span> : null}
-                  </Link>
+                <li key={`${index}:${item.source}`}>
+                  {links ? (
+                    <Link
+                      href={item.project ? `/projects/?project=${encodeURIComponent(item.project)}` : "/sources/"}
+                      className="group/row flex items-center gap-3 rounded-md px-1.5 py-1.5 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      {row}
+                    </Link>
+                  ) : <div className="flex items-center gap-3 rounded-md px-1.5 py-1.5">{row}</div>}
                 </li>
               );
             })}
@@ -159,16 +169,36 @@ export function RecentSources({ recent }: { recent: DashboardSummary["recent"] }
   );
 }
 
-/** "Updated 2 min ago" or "Updating…", and a button that asks for an up-to-date summary. */
-export function Freshness({ builtAt, updating, failed, onRefresh }: {
-  builtAt: number | null; updating: boolean; failed: boolean; onRefresh: () => void;
+/** A time of today as the clock shows it, an earlier one with its date. */
+function clock(at: number) {
+  const time = new Date(at * 1000);
+  return time.toDateString() === new Date().toDateString()
+    ? time.toLocaleTimeString([], { timeStyle: "short" })
+    : time.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
+
+/** "Updated 2 min ago" or "Updating…", and a button that asks for an up-to-date summary.
+ * Where the summary is a copy another device sent (Ranyar, ADR 0550), `device`
+ * names that laptop, and `asOf`, when a kept copy arrived, takes the place of
+ * when it was built: "As of 14:05". */
+export function Freshness({ builtAt, updating, failed, onRefresh, device, asOf }: {
+  builtAt: number | null; updating: boolean; failed: boolean; onRefresh: () => void; device?: string; asOf?: number;
 }) {
   useNow(15_000);
   return (
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
-      <span aria-live="polite" className="flex items-center gap-1.5">
+      {device && (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <Laptop className="size-3.5 shrink-0" aria-hidden />
+          <span className="truncate">Memory on {device}</span>
+        </span>
+      )}
+      {/* Beside a device's name, the name gives way first. */}
+      <span aria-live="polite" className={`flex items-center gap-1.5${device ? " shrink-0" : ""}`}>
         {updating ? (
           <><span className="size-1.5 rounded-full bg-foreground/60 motion-safe:animate-pulse" aria-hidden />Updating…</>
+        ) : asOf ? (
+          <>As of {clock(asOf)}</>
         ) : failed ? (
           <><CircleAlert className="size-3.5" aria-hidden />Not refreshed{builtAt ? ` · from ${ago(builtAt)}` : ""}</>
         ) : builtAt ? (

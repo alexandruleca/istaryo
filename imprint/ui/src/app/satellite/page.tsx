@@ -75,7 +75,7 @@ function syncText(pairs: Pair[]) {
 }
 
 // What the pages page.tsx frames are for, in their headers from 768 px.
-const HOME = "Ask Istaryo, answer what waits for you, and start sessions on your devices.";
+const HOME = "Ask Istaryo, answer what waits for you, start sessions and see what your laptop remembers.";
 const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, and its updates. What they exchange is encrypted from end to end.";
 const AGENTS = "The sessions running on your paired devices, those waiting for you first, and the ones this app saw end.";
 const ASK = "Chat with Istaryo: a paired laptop answers from your memory. Talk asks aloud and reads the answer.";
@@ -222,7 +222,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", page === "Notes" ? "overflow-hidden" : "overflow-y-auto")}>
         {/* Each page renders through the frame (frame.tsx), which shows these under its header. */}
         <ShellNotices.Provider value={<>{notice}{data && <PairProgress pairing={data.pairing} refresh={reload} />}</>}>
-          {page === "Home" && <SatellitePage title="Home" description={HOME} width="full">
+          {page === "Home" && <SatellitePage title="Home" description={HOME} width="full" layout="split">
             <Home pairs={pairs} activity={activity} openTask={openTask} openSession={openSession}
               ask={() => go("Ask", "composer")} pair={() => go("Devices")} start={startSession} />
           </SatellitePage>}

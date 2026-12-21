@@ -7,6 +7,10 @@ import { useCached } from "@/lib/use-cached";
 const list = (value: unknown): [string, number][] =>
   Array.isArray(value) ? value.filter((row): row is [string, number] => Array.isArray(row) && typeof row[1] === "number") : [];
 const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+/** Where a copied summary came from, when it says so in full (ADR 0550); the laptop's own never does. */
+const copied = (from: DashboardSummary["from"]) =>
+  from && typeof from.device === "string" && typeof from.received_at === "number"
+    ? { device: from.device, received_at: from.received_at, kept: from.kept === true } : undefined;
 
 /** The summary with every field present, whatever the server sent. */
 export function normalize(raw: Partial<DashboardSummary>): DashboardSummary {
@@ -20,7 +24,7 @@ export function normalize(raw: Partial<DashboardSummary>): DashboardSummary {
     timeline: Array.isArray(raw.timeline) ? raw.timeline.filter((m) => m && typeof m.month === "string") : [],
     recent: Array.isArray(raw.recent) ? raw.recent.filter((r) => r && typeof r.source === "string") : [],
     built_at: num(raw.built_at), age: num(raw.age), stale: raw.stale === true, refreshing: raw.refreshing === true,
-    refresh_error: raw.refresh_error,
+    refresh_error: raw.refresh_error, from: copied(raw.from),
   };
 }
 

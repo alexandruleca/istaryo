@@ -1,5 +1,8 @@
 // Home (ADR 0537): layout B's ask box and Needs-you cards, then layout C's
 // device cards, one per paired device, each with New session (ADR 0542).
+// From 768 px the paired laptop's memory follows them (A-dbdje's portrait
+// stack); from 1024 px it stands in a column of its own beside them (look B's
+// landscape Home), each column scrolling on its own.
 import { useId } from "react";
 import { Laptop, Mic, Plus } from "lucide-react";
 import type { AgentPrompt, LiveAgent, NeedsYouRow } from "@/lib/api";
@@ -11,6 +14,7 @@ import { hint, useLocal } from "./local";
 import { agentTitle, confirmed, type Peer, type SessionTarget } from "./agents";
 import { startRefusal } from "./start";
 import { LaptopMemory } from "./memory";
+import { useWidth } from "./shell";
 
 export type { Peer } from "./agents";
 /** last: when data last moved; checked: when an exchange last found both sides already equal. */
@@ -171,50 +175,60 @@ function DeviceCard({ name, pairs, peer, running, start }: {
   </article>;
 }
 
+/** A column of the landscape Home, which scrolls on its own; its sides leave room for the cards' focus rings. */
+const COLUMN = "lg:-mx-1 lg:min-h-0 lg:overflow-y-auto lg:px-1 lg:pb-10";
+
 export function Home({ pairs, activity, openTask, openSession, ask, pair, start }: {
   pairs: Pair[]; activity: Activity; openTask: OpenTask; openSession: OpenSessionAt; ask: () => void; pair: () => void;
   start: StartSession;
 }) {
   const { peers, running, entries } = activity;
+  // A phone keeps its short Home; a landscape tablet puts the devices above Needs you, as look B does.
+  const tablet = useWidth(768), wide = useWidth(1024);
   // One card per paired device, by name: the pairs say what syncs, the live link what runs.
   const names = [...new Set(pairs.map(p => p.name))];
-  return <div className="grid min-w-0 gap-8 pt-2 md:pt-6">
-    <section className="grid justify-items-center gap-5">
-      <h2 className="text-center text-2xl font-semibold tracking-tight md:text-[28px]">What&apos;s on your mind today?</h2>
-      {/* Opens Ask with its message box focused: Ask keeps the conversation (T-dqckg may send from here). */}
-      <button type="button" onClick={ask}
-        className="flex w-full max-w-3xl items-center gap-2 rounded-[28px] border border-input bg-card py-2 pr-2 pl-5 text-left text-[15px] text-muted-foreground shadow-sm">
-        <span className="min-w-0 flex-1 truncate">Ask anything</span>
-        <span className="flex size-11 items-center justify-center rounded-full" aria-hidden><Mic className="size-5" /></span>
-      </button>
-    </section>
-    <section aria-labelledby="satellite-needs" className="grid min-w-0 gap-3">
-      <h2 id="satellite-needs" className="flex items-center gap-2 text-base font-medium">
-        Needs you
-        {!!entries.length && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning/15 px-1.5 text-[11px] text-warning tabular-nums">
-          {entries.length}
-        </span>}
-      </h2>
-      {!entries.length && <p className={hint}>Nothing waits for you.</p>}
-      <div className="grid min-w-0 gap-3 md:grid-cols-2">
-        {entries.map(entry => <NeedsCard key={entry.key} entry={entry} openSession={openSession} openTask={openTask}
-          refresh={activity.reload} />)}
-      </div>
-    </section>
-    <section id="satellite-devices" aria-labelledby="satellite-devices-title" className="grid min-w-0 scroll-mt-4 gap-3">
-      <h2 id="satellite-devices-title" className="text-base font-medium">Your devices</h2>
-      {!names.length && <div className="grid justify-items-start gap-3 rounded-3xl bg-muted/70 p-4 text-sm">
-        <p>Pair a laptop to see its sessions here and start new ones.</p>
-        <Button className="h-11 rounded-full px-5" onClick={pair}>Pair a device</Button>
-      </div>}
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {names.map(name => {
-          const peer = peers.find(p => p.name === name);
-          return <DeviceCard key={name} name={name} pairs={pairs.filter(p => p.name === name)} peer={peer} start={start}
-            running={peer ? running.filter(r => r.peer === peer) : []} />;
-        })}
-      </div>
-    </section>
-    <LaptopMemory />
+  const needs = <section key="needs" aria-labelledby="satellite-needs" className="grid min-w-0 gap-3">
+    <h2 id="satellite-needs" className="flex items-center gap-2 text-base font-medium">
+      Needs you
+      {!!entries.length && <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-warning/15 px-1.5 text-[11px] text-warning tabular-nums">
+        {entries.length}
+      </span>}
+    </h2>
+    {!entries.length && <p className={hint}>Nothing waits for you.</p>}
+    {/* In the landscape column one card a row, as many as the screen fits elsewhere. */}
+    <div className={cn("grid min-w-0 gap-3", !wide && "md:grid-cols-2")}>
+      {entries.map(entry => <NeedsCard key={entry.key} entry={entry} openSession={openSession} openTask={openTask}
+        refresh={activity.reload} />)}
+    </div>
+  </section>;
+  const devices = <section key="devices" id="satellite-devices" aria-labelledby="satellite-devices-title"
+    className="@container/devices grid min-w-0 scroll-mt-4 gap-3">
+    <h2 id="satellite-devices-title" className="text-base font-medium">Your devices</h2>
+    {!names.length && <div className="grid justify-items-start gap-3 rounded-3xl bg-muted/70 p-4 text-sm">
+      <p>Pair a laptop to see its sessions here and start new ones.</p>
+      <Button className="h-11 rounded-full px-5" onClick={pair}>Pair a device</Button>
+    </div>}
+    <div className={cn("grid min-w-0 gap-3", wide ? "@sm/devices:grid-cols-2" : "sm:grid-cols-2")}>
+      {names.map(name => {
+        const peer = peers.find(p => p.name === name);
+        return <DeviceCard key={name} name={name} pairs={pairs.filter(p => p.name === name)} peer={peer} start={start}
+          running={peer ? running.filter(r => r.peer === peer) : []} />;
+      })}
+    </div>
+  </section>;
+  return <div className="grid min-w-0 gap-8 pt-2 md:pt-6 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)]">
+    <div className={cn("grid min-w-0 content-start gap-8", COLUMN)}>
+      <section className="grid justify-items-center gap-5 lg:justify-items-start">
+        <h2 className="text-center text-2xl font-semibold tracking-tight md:text-[28px] lg:text-left">What&apos;s on your mind today?</h2>
+        {/* Opens Ask with its message box focused: Ask keeps the conversation (T-dqckg may send from here). */}
+        <button type="button" onClick={ask}
+          className="flex w-full max-w-3xl items-center gap-2 rounded-[28px] border border-input bg-card py-2 pr-2 pl-5 text-left text-[15px] text-muted-foreground shadow-sm">
+          <span className="min-w-0 flex-1 truncate">Ask anything</span>
+          <span className="flex size-11 items-center justify-center rounded-full" aria-hidden><Mic className="size-5" /></span>
+        </button>
+      </section>
+      {wide ? [devices, needs] : [needs, devices]}
+    </div>
+    {tablet && <LaptopMemory className={COLUMN} />}
   </div>;
 }
