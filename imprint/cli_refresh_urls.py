@@ -12,6 +12,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from imprint import text_files
 from imprint import vectorstore as vs
 from imprint.cli_ingest_url import ingest_one
 from imprint.extractors import url as url_ext
@@ -26,6 +27,7 @@ C_DIM = "\033[2m"
 
 
 def main():
+    text_files.utf8_output()
     project_filter = ""
     args = sys.argv[1:]
     i = 0

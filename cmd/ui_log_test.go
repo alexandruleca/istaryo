@@ -183,7 +183,7 @@ func TestUIStartTrimsTheLogBeforeANewServerOnly(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if running == nil || running.PID != 100 || logFH != nil {
+		if running == nil || running.PID != os.Getpid() || logFH != nil {
 			t.Fatalf("want the registered server and no log, got %v, %v", running, logFH)
 		}
 		if got := readLog(t, uiLogFile(dataDir)); got != whole {

@@ -21,6 +21,7 @@ import sys
 
 from qdrant_client import models as qm
 
+from . import text_files
 from . import config as _config, vectorstore
 from .progress import Task
 
@@ -340,6 +341,7 @@ def preview(from_workspace: str, to_workspace: str, mode: str, values: list[str]
 
 
 def main():
+    text_files.utf8_output()
     parser = argparse.ArgumentParser(
         description="Move or copy memories (by project, topic or source) between workspaces",
     )

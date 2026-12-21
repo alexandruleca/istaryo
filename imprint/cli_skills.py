@@ -156,6 +156,7 @@ _CHANGES = frozenset(('add', 'adopt', 'enable', 'disable', 'remove', 'fork', 're
 
 
 def main(argv: list[str] | None = None) -> int:
+    text_files.utf8_output()
     parser = argparse.ArgumentParser(prog='istaryo skills', description='Your skills and personas, on every device.')
     commands = parser.add_subparsers(dest='command')
     listing = commands.add_parser('list', help='List skills and personas')
@@ -185,7 +186,6 @@ def main(argv: list[str] | None = None) -> int:
                           help='Do nothing when there are no items and no folder was written before')
     applying.add_argument('--json', action='store_true')
     args = parser.parse_args(argv)
-    text_files.utf8_output()
     if args.command in _CHANGES and os.environ.get('IMPRINT_DISPATCH_RUN'):
         print(f'istaryo skills: `istaryo skills {args.command}` is refused inside a Dispatched session: the '
               "person's skills and personas change only with the person (ADR 0342)", file=sys.stderr)
