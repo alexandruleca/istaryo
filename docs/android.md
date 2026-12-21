@@ -89,13 +89,14 @@ The title is then in the page header and not in the top bar, and beside the expa
 An open chat or agent session has no page header: the top bar names it at every width.
 On a phone each page keeps its compact layout, with its title in the top bar and its actions at the top of the page.
 
-Once a laptop is paired, the app opens on **Home**: the ask box, what needs you, with agents' prompts to answer there, and a card for each paired device with what runs on it.
+Once a laptop is paired, the app opens on **Home**: the ask box, the desktop Home's **Needs you** list, with Questions and agents' prompts to answer there, and a card for each paired device with what runs on it.
 From 768 px the paired laptop's memory follows them: **Your memory**, with the desktop's Memories chart, its stat tiles, **Newest Artifacts** and **Recently added**.
 **Newest Artifacts** are the desktop's cards of the four Artifacts on the phone that changed last, with their thumbnails, and they show whether or not a laptop has sent its memory.
 Tap one to open it in **Artifacts**, where its **Back** returns to Home until you open another Artifact there; **All** opens the library.
 From 1024 px, as on a tablet in landscape, Home has two columns that scroll on their own: the ask box, your devices and what needs you on the left, the laptop's memory on the right.
 A phone keeps the short Home, without the memory.
 Home counts what needs you as the laptop's Needs you does: one entry per Task, else one per agent or request ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
+It shows the first five, and **See all** or a reason's count opens **Needs you** on them.
 Each card's **New session** starts a session on that device, or says why it cannot: the device is not reachable, or it does not let this device start sessions (its **Let … start sessions here** switch, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
 
 **New session on a device** in the sidebar, a device card's **New session** and the **+** in an open session's header open one sheet ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)):
@@ -140,7 +141,12 @@ To write to the new session, answer it or stop it from the phone, the device's *
   A card opens the desktop's Task drawer: move the Task, comment on it, to its holder or whom you name, and answer its Question, offline too; each change syncs at the next exchange.
   Editing a Task's fields, tags, assignees and links, deleting it, and the Dispatcher stay on your laptop, so the drawer leaves them out.
   On a phone the Board keeps its list, a status at a time, and a Task opens as a page.
-- **Needs you** has the same cards as Home, with **Dismiss** on the Board's requests.
+- **Needs you** is the desktop's list, at every width ([ADR 0561](adr/0561-ranyars-needs-you-is-the-desktops-list-over-the-phones-board-and-the-live-link-with-prompts-confirmed-natively.md)): one entry per Task, the agents waiting for an answer first, with each reason's count, search, pages and **Dismiss**.
+  The Board's requests and Questions come from the Board on the phone, the agents from your paired devices while they are reachable.
+  Answer a Question in place by tapping one of its options, the recommended one marked, or by writing your own, offline too; the answer syncs at the next exchange.
+  An agent's request is answered in place with your fingerprint or screen lock, as in its session; a device that does not let this phone answer its agents shows the agent and says so.
+  An entry's title opens the waiting agent's session at its request, otherwise its Task: on a tablet in the Board's drawer, on a phone as a page whose **Back** returns to the list.
+  Dismissing an agent puts it away on this phone until it asks again or the app locks; a Board request is dismissed on the Board, which syncs.
 - **Ask** holds your chats, answered by a laptop, and Echo's **Talk**; its **+** menu opens search and **Shared**, what you shared to Istaryo ([below](#ask-a-laptop-search-chat-and-echo)).
 - **Devices** opens on pairing while nothing is paired, then keeps it behind **Pair another device** ([ADR 0558](adr/0558-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md)).
   From 768 px each pairing shows on the desktop's device card: the laptop's name, fingerprint and platform, its state, the workspaces, the relay, and its last sync with what moved.
