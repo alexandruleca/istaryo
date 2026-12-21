@@ -259,7 +259,11 @@ def ask(op, body, server):
         return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud),
                 'keeps': bool(satellite_home.home('chats'))}
     if op == 'search':
-        return satellite_home.search(body.get('query'), body.get('mode', 'search'))
+        # With nodes: true, the laptop's results as memory nodes (ADR 0549).
+        return satellite_home.search(body.get('query'), body.get('mode', 'search'), body.get('nodes') is True,
+                                     body.get('filters'))
+    if op == 'memory':
+        return satellite_home.memory(body.get('id'), body.get('device'))
     if op == 'chats':
         return satellite_home.chats()
     if op == 'chat-open':
