@@ -23,6 +23,7 @@ APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
 with patch.object(sys, 'path', [str(APP), *sys.path]):
     import istaryo_satellite as app
     import satellite_agents
+    import satellite_audio
     import satellite_files
     import satellite_http
 
@@ -84,6 +85,23 @@ class DashboardTests(unittest.TestCase):
         finally:
             client.close()
 
+    def test_the_page_may_play_the_phones_own_audio(self):
+        """The page's policy lets an <audio> element load from its own origin,
+        so Listen plays a recording through the audio route (T-w5ck9); the
+        rest stays as strict as before."""
+        client = http.client.HTTPConnection(self.server.host, timeout=5)
+        try:
+            client.request('GET', '/satellite/')
+            response = client.getresponse()
+            response.read()
+            policy = [part.strip() for part in response.getheader('Content-Security-Policy').split(';')]
+        finally:
+            client.close()
+        self.assertEqual(response.status, 200)
+        self.assertIn("media-src 'self'", policy)
+        self.assertIn("default-src 'none'", policy)
+        self.assertIn("frame-ancestors 'none'", policy)
+
     def test_only_the_phone_and_its_assets_are_served(self):
         self.assertEqual(self.request('/satellite/'), (200, b'phone'))
         self.assertEqual(self.request('/_next/static/a.js'), (200, b'code'))
@@ -94,7 +112,8 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(self.request('/api/satellite/note/list', {}, **headers)[0], 403)
             self.assertEqual(self.request('/api/satellite/note/create', {'body': 'x'}, **headers)[0], 403)
             self.assertEqual(self.request('/api/satellite/change/create', {'title': 'x', 'project': 'y'}, **headers)[0], 403)
-        self.assertEqual(self.api('read/board'), [])
+        empty = self.api('read/board')
+        self.assertEqual((empty['total'], empty['features'], empty['columns']['backlog']), (0, [], []))
         other = app.open_dashboard(Assets())
         try:
             self.assertNotEqual(other.token, self.server.token)
@@ -253,18 +272,34 @@ class DashboardTests(unittest.TestCase):
 
     def test_board_comments_and_questions_work_from_the_local_store(self):
         self.api('change/create', title='Pick a title', project='field')
-        task = self.api('read/board')[0]['id']
+        task = self.api('read/board')['columns']['backlog'][0]['id']
         agent = tasks.agent('s:test', name='Ada')
         tasks.comment(task, 'Need help', actor=agent, to=['user'])
         self.assertEqual(self.api('read/needs')[0]['task'], task)
         self.api('change/comment', id=task, text='Yes')
         self.assertEqual(self.api('read/needs'), [])
-        self.assertEqual(self.api('read/task', id=task)['comments'], ['Need help', 'Yes'])
+        self.assertEqual([c['text'] for c in self.api('read/task', id=task)['task']['comments']], ['Need help', 'Yes'])
         tasks.block(task, 'Which title?', actor=agent, options=['Short', 'Long'], recommendation='Short',
                     category='decision')
         question = self.api('read/needs')[0]['question']
+        self.assertEqual(self.api('read/task', id=task)['question'], question)
         self.api('change/question', id=task, question=question['id'], text='Long')
-        self.assertIsNone(self.api('read/task', id=task)['blocked'])
+        details = self.api('read/task', id=task)
+        self.assertIsNone(details['task']['blocked'])
+        self.assertIsNone(details['question'])
+
+    def test_the_drawer_offers_no_question_on_a_cancelled_task(self):
+        """As Needs you does, the drawer offers no Question on a Cancelled
+        Task (the review of T-3ndz4)."""
+        self.api('change/create', title='Pick a name', project='field')
+        task = self.api('read/board')['columns']['backlog'][0]['id']
+        agent = tasks.agent('s:test', name='Ada')
+        tasks.block(task, 'Which name?', actor=agent, options=['Short', 'Long'], recommendation='Short',
+                    category='decision')
+        self.assertIsNotNone(self.api('read/task', id=task)['question'])
+        self.api('change/move', id=task, status='cancelled')
+        self.assertEqual([row for row in self.api('read/needs') if row.get('task') == task], [])
+        self.assertIsNone(self.api('read/task', id=task)['question'])
 
     def test_local_editors_and_stale_note_rejection(self):
         note = self.api('note/create', title='Shopping', body='Oats')
@@ -274,12 +309,36 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual((status, json.loads(error)['code']), (409, 'changed'))
         self.assertEqual(self.api('note/get', id=note['id'])['body'], 'Milk')
         self.api('change/save-core', text='Write short sentences.')
-        core = self.api('read/core')[0]
+        core = self.api('read/core')['memories'][0]
         self.api('change/save-core', id=core['id'], version=core['updated_at'], text='Write short paragraphs.')
-        self.assertEqual(self.api('read/core')[0]['text'], 'Write short paragraphs.')
+        self.assertEqual(self.api('read/core')['memories'][0]['text'], 'Write short paragraphs.')
         self.api('change/save-skill', kind='persona', name='reader', description='A reader', text='Read carefully.')
         item = next(i for i in self.api('read/skills') if i['name'] == 'reader')
         self.assertIn('Read carefully.', self.api('read/skill', id=item['id'])['files']['PERSONA.md'])
+
+    def test_core_memories_answer_the_desktop_shape_and_refuse_a_stale_text_edit(self):
+        from imprint import core_memories
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            written = self.api('change/save-core', text='Lead with the result.')
+            exchange.assert_called_once_with()
+        self.assertEqual((written['text'], written['kind'], written['scope'], written['state'], written['tier'],
+                          written['origin']), ('Lead with the result.', 'preference', '*', 'active', 'guideline', 'user'))
+        record = core_memories.record('Asked for the result first in the release notes', evidence=[{'quote': 'result first'}])
+        listed = self.api('read/core')
+        self.assertEqual({key: listed[key] for key in ('budget', 'used', 'kinds', 'max_text')},
+                         {'budget': core_memories.SESSION_BUDGET, 'used': core_memories.used_budget(),
+                          'kinds': ['preference', 'instruction', 'fact'], 'max_text': core_memories.MAX_TEXT})
+        self.assertEqual(listed['used'], core_memories.tokens(len('Lead with the result.') + 3))  # records never count
+        self.assertEqual({m['id'] for m in listed['memories']}, {written['id'], record['id']})
+        edited = self.api('change/save-core', id=record['id'], version=record['updated_at'], text='Result first, then why')
+        self.assertEqual((edited['text'], edited['tier']), ('Result first, then why', 'record'))
+        status, error = self.request('/api/satellite/change/save-core',
+                                     {'id': record['id'], 'version': record['updated_at'], 'text': 'Stale'})
+        self.assertEqual((status, json.loads(error)['error']),
+                         (400, 'It changed after it was shown: read it again before you decide'))
+        self.assertEqual(core_memories.get(record['id'])['text'], 'Result first, then why')
+        status, error = self.request('/api/satellite/read/core', {'state': 'active'})
+        self.assertEqual((status, json.loads(error)['error']), (400, 'Unknown fields: state'))
 
     def test_offline_note_autosaves_are_offered_for_sync_without_requesting_it_on_every_key(self):
         key = 'a' * 32
@@ -680,6 +739,49 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual(self.request('/api/satellite/change/sidebar', {'sidebar': 'hidden'})[0], 400)
         self.assertEqual(self.api('read/status')['sidebar'], 'collapsed')
 
+    def test_the_devices_page_reads_and_changes_the_phones_own_pairings(self):
+        """read/peers and change/peer answer the desktop's Paired devices card (ADR 0560)."""
+        policy = sync_ws.SyncPolicy.parse('both')
+        studio = sync_pairs.offer('default', {'fingerprint': 'studio', 'hostname': 'Studio PC', 'os': 'Windows', 'user': 'a'},
+                                  policy, 'team', 'wss://relay.example.org')
+        old = sync_pairs.offer('default', {'fingerprint': 'old', 'hostname': 'Old box', 'os': 'Linux', 'user': 'a'},
+                               policy, 'home', 'wss://relay.example.org')
+        for pair in (studio, old):
+            sync_pairs.save(pair)
+        peers = {p['peer']['hostname']: p for p in self.api('read/peers')}
+        self.assertEqual(set(peers), {'Studio PC', 'Old box'})
+        self.assertEqual((peers['Studio PC']['id'], peers['Studio PC']['remote_workspace'], peers['Studio PC']['state'],
+                          peers['Studio PC']['lets_peer_answer']), (studio['id'], 'team', 'active', False))
+        self.assertNotIn(studio['secret'], json.dumps(peers))
+        self.assertNotIn(studio['room'], json.dumps(peers))
+
+        def refused(**body):
+            status, response = self.request('/api/satellite/change/peer', body)
+            self.assertEqual(status, 400, response)
+            return json.loads(response)['error']
+
+        with patch.object(sync_pairs, 'request_exchange') as exchange, patch.object(live_link, 'recheck'):
+            # Sync now asks for an exchange with that pairing alone.
+            self.assertIsNone(self.api('change/peer', id=studio['id'], action='sync'))
+            exchange.assert_called_once_with([studio['id']])
+            # A pause leaves the pairing listed and out of the status's syncing pairs, and Sync now waits for a resume.
+            self.api('change/peer', id=studio['id'], action='enabled', enabled=False)
+            self.assertFalse(next(p for p in self.api('read/peers') if p['id'] == studio['id'])['enabled'])
+            self.assertEqual([p['name'] for p in self.api('read/status')['pairs']], ['Old box'])
+            self.assertEqual(refused(id=studio['id'], action='sync'), 'Resume automatic sync with this device first')
+            self.api('change/peer', id=studio['id'], action='enabled', enabled=True)
+            # Forgetting and removing need the card's confirmation, as on the desktop.
+            self.assertIn('confirmation', refused(id=studio['id'], action='forget'))
+            self.api('change/peer', id=studio['id'], action='forget', confirm=True)
+            self.assertEqual(next(p for p in self.api('read/peers') if p['id'] == studio['id'])['state'], 'forget_pending')
+            self.assertIn('confirmation', refused(id=old['id'], action='remove'))
+            self.api('change/peer', id=old['id'], action='remove', confirm=True)
+            self.assertEqual([p['id'] for p in self.api('read/peers')], [studio['id']])
+            # The phone runs no agents: it gives a laptop no grant to answer or start them.
+            self.assertIn('action must be', refused(id=studio['id'], action='lets_peer_answer', enabled=True))
+            self.assertEqual(refused(id='missing', action='sync'), 'Unknown pairing')
+            exchange.assert_called_once_with([studio['id']])
+
 
 def _call_arguments(source, opening):
     """The argument text of each call that starts with `opening`, across lines."""
@@ -693,6 +795,168 @@ def _call_arguments(source, opening):
         calls.append(source[start + len(opening):end - 1])
         start = source.find(opening, end)
     return calls
+
+
+class PhoneBoardTests(unittest.TestCase):
+    """read/board and read/progress answer from the Board the phone synced, in
+    the shapes the desktop's BoardView and progress read (T-6pk6c)."""
+    setUp = DashboardTests.setUp
+    request = DashboardTests.request
+    api = DashboardTests.api
+
+    def synced_board(self):
+        """A laptop's Board, sent to the phone as one delta sync sends it: a
+        Feature with two Tasks, one held by an agent and one waiting on it,
+        and a Done Task of another project."""
+        from imprint import sync_delta
+        config.register_workspace('laptop')
+        ada = tasks.agent('conversation:c1', name='ada', client='claude-code')
+        with patch.object(tasks.actors, '_device', return_value='laptop-device'):
+            feature = tasks.create('Checkout', project='shop', kind='feature', workspace='laptop')['id']
+            held = tasks.create('Fix the total', project='shop', feature=feature, status='ready', tags=['cart'],
+                                acceptance=['Tax included'], workspace='laptop')['id']
+            waiting = tasks.create('Search box', project='shop', feature=feature, priority='P1', blockers=[held],
+                                   workspace='laptop')['id']
+            tasks.claim(held, actor=ada, workspace='laptop')
+            done = tasks.create('Old idea', project='notes', status='ready', acceptance=['Kept'], workspace='laptop')['id']
+            tasks.move(done, 'review', workspace='laptop')
+            tasks.move(done, 'done', workspace='laptop')
+        keys = sync_delta.wanted({'tasks': tasks.sync_manifest('laptop')}, {'tasks': tasks.sync_manifest('default')})
+        for number, stream in enumerate(sync_delta.export_chunks('laptop', {'tasks': keys['tasks']})):
+            buffer = self.root / f'tasks-{number}.jsonl'
+            buffer.write_text('\n'.join(stream), encoding='utf-8')
+            sync_ws.process_import_buffer(str(buffer), 'default', datasets=sync_ws.ALL_DATASETS)
+        return feature, held, waiting, done
+
+    def laptop_only(self):
+        """What only a laptop knows fails the read: its Dispatcher runs, and
+        whether a Done Task's work has landed."""
+        from imprint import landing
+        from imprint.dispatch import feature_status, store
+        guards = [patch.object(store, 'recent', side_effect=AssertionError('Dispatcher runs')),
+                  patch.object(store, 'runs_of', side_effect=AssertionError('Dispatcher runs')),
+                  patch.object(feature_status, 'attach', side_effect=AssertionError('Feature landing')),
+                  patch.object(landing, 'attach', side_effect=AssertionError('Task landing'))]
+        for guard in guards:
+            guard.start()
+            self.addCleanup(guard.stop)
+
+    def test_the_board_is_the_desktops_board_data_with_its_features(self):
+        feature, held, waiting, done = self.synced_board()
+        self.laptop_only()
+        board = self.api('read/board')
+        self.assertEqual(set(board), {'workspace', 'columns', 'total', 'options', 'autonomy', 'features'})
+        self.assertEqual(list(board['columns']), list(tasks.STATUSES))
+        self.assertEqual(board['total'], 3)
+        self.assertIn(board['autonomy'], tasks.AUTONOMY)
+        [card] = board['columns']['in_progress']
+        self.assertEqual((card['id'], card['priority'], card['tags'], card['feature'], card['feature_title']),
+                         (held, 'P2', ['cart'], feature, 'Checkout'))
+        self.assertEqual({key: card['holder'][key] for key in ('name', 'client', 'device')},
+                         {'name': 'ada', 'client': 'claude-code', 'device': 'laptop-device'})
+        self.assertEqual((card['stale'], card['blocking'], card['acceptance']), (False, [waiting], ['Tax included']))
+        [blocked] = board['columns']['backlog']
+        self.assertEqual((blocked['id'], blocked['priority'], blocked['blockers'], blocked['open_blockers'], blocked['holder']),
+                         (waiting, 'P1', [held], [held], None))
+        [old] = board['columns']['done']
+        self.assertEqual(old['id'], done)
+        self.assertNotIn('landing', old)  # only a laptop knows whether it landed
+        [group] = board['features']
+        self.assertEqual((group['id'], group['kind'], group['status'], group['tasks'], group['progress']),
+                         (feature, 'feature', 'in_progress', sorted([held, waiting]), {'done': 0, 'working': 1, 'total': 2}))
+        self.assertEqual(board['options'], {'projects': ['notes', 'shop'], 'tags': ['cart'], 'assignees': [],
+                                            'holders': ['ada'], 'features': [{'id': feature, 'title': 'Checkout'}]})
+
+        # The desktop's filters narrow the columns; the options still offer the whole Board.
+        only = self.api('read/board', project='notes')
+        self.assertEqual(([t['id'] for t in only['columns']['done']], only['total'], only['features']), ([done], 1, []))
+        self.assertEqual(only['options']['projects'], ['notes', 'shop'])
+        of_feature = self.api('read/board', feature=feature, holder='ada')
+        self.assertEqual([t['id'] for status in tasks.STATUSES for t in of_feature['columns'][status]], [held])
+        self.assertEqual(self.request('/api/satellite/read/board', {'workspace': 'laptop'})[0], 400)
+
+    def test_progress_counts_the_projects_and_features_of_the_synced_board(self):
+        feature, held, waiting, done = self.synced_board()
+        self.laptop_only()
+        progress = self.api('read/progress')
+        self.assertEqual(progress, tasks.progress(workspace='default'))
+        shop, notes = sorted(progress['projects'], key=lambda p: p['name'], reverse=True)
+        self.assertEqual((shop['name'], shop['total'], shop['done'], shop['blocked']), ('shop', 2, 0, 1))
+        self.assertEqual({k: v for k, v in shop['counts'].items() if v}, {'backlog': 1, 'in_progress': 1})
+        self.assertEqual((notes['name'], notes['total'], notes['done'], notes['days_left']), ('notes', 1, 1, 0))
+        [group] = progress['features']
+        self.assertEqual((group['id'], group['title'], group['project'], group['total'], group['done']),
+                         (feature, 'Checkout', 'shop', 2, 0))
+        self.assertEqual(self.api('read/progress', feature=feature), {'projects': [], 'features': [group]})
+        self.assertEqual([p['name'] for p in self.api('read/progress', project='notes')['projects']], ['notes'])
+        self.assertEqual(self.request('/api/satellite/read/progress', {'workspace': 'laptop'})[0], 400)
+
+    def test_a_task_is_the_desktops_task_details_without_what_only_a_laptop_knows(self):
+        """read/task answers what the desktop's /api/tasks/{id} answers, so
+        the tablet opens the desktop's TaskDrawer on it (T-3ndz4)."""
+        from imprint import tasks_api
+        feature, held, waiting, done = self.synced_board()
+        desktop = {task: tasks_api.details(task) for task in (held, done)}
+        self.laptop_only()
+        details = self.api('read/task', id=held)
+        self.assertEqual(set(details), {'task', 'history', 'handoff', 'related', 'question'})
+        self.assertEqual({key: details[key] for key in ('task', 'history', 'handoff', 'related')}, desktop[held])
+        self.assertEqual((details['task']['generation'], details['task']['acceptance'], details['question']),
+                         (0, ['Tax included'], None))
+        self.assertEqual(details['handoff']['previous_holder']['name'], 'ada')
+        self.assertEqual(set(details['related']), {feature, waiting})
+        self.assertEqual(details['related'][waiting]['status'], 'backlog')
+        self.assertEqual([event['kind'] for event in details['history']][:2], ['created', 'claimed'])
+        # A Done Task's landing is left out: only a laptop knows whether its work landed.
+        old = self.api('read/task', id=done)
+        self.assertNotIn('landing', old['task'])
+        self.assertEqual(old['task'], {k: v for k, v in desktop[done]['task'].items() if k != 'landing'})
+        status, error = self.request('/api/satellite/read/task', {'id': 'T-zzzzz'})
+        self.assertEqual(status, 400, error)
+
+    def test_the_drawers_comment_move_and_answer_change_the_local_board_offline_and_sync(self):
+        """The TaskDrawer's changes go through the phone's change/* views with
+        the fields the desktop sends, need no laptop, and offer the change for
+        the next exchange as every change does."""
+        feature, held, waiting, done = self.synced_board()
+        self.laptop_only()
+        ada = tasks.agent('conversation:c1', name='ada', client='claude-code')
+        with patch.object(sync_pairs, 'request_exchange') as exchange, \
+                patch.object(live_link, 'call', side_effect=AssertionError('the live link')):
+            self.assertIsNone(self.api('change/comment', id=held, text='Use the gross total', to=['ada']))
+            [comment] = self.api('read/task', id=held)['task']['comments']
+            self.assertEqual((comment['text'], comment['to'], comment['by']['kind']), ('Use the gross total', ['ada'], 'user'))
+            self.api('change/comment', id=waiting, text='Later')
+            self.assertEqual(self.api('read/task', id=waiting)['task']['comments'][0]['to'], [])
+            status, error = self.request('/api/satellite/change/comment', {'id': held, 'text': 'x', 'to': 'ada'})
+            self.assertEqual(status, 400, error)
+
+            # A move, and a card dragged above another in its column.
+            first = tasks.create('Coupons', project='shop', status='ready', acceptance=['Codes work'])['id']
+            second = tasks.create('Gift cards', project='shop', acceptance=['Balance shown'])['id']
+            self.api('change/move', id=second, status='ready')
+            self.assertEqual([t['id'] for t in self.api('read/board')['columns']['ready']], [first, second])
+            self.api('change/move', id=second, status='ready', position=-1)
+            self.assertEqual([t['id'] for t in self.api('read/board')['columns']['ready']], [second, first])
+
+            # A Question answered by its option's number; the answer says whether work went back.
+            tasks.block(waiting, 'Which search?', actor=ada, options=['Prefix', 'Fuzzy'], recommendation='Prefix',
+                        category='decision')
+            question = self.api('read/task', id=waiting)['question']
+            self.assertEqual((question['text'], question['options'], question['recommendation'], question['assumed']),
+                             ('Which search?', ['Prefix', 'Fuzzy'], 0, None))
+            self.assertEqual(self.api('change/question', id=waiting, question=question['id'], option=2),
+                             {'reopened': False, 'follow_up': None})
+            answered = self.api('read/task', id=waiting)
+            self.assertEqual((answered['task']['blocked'], answered['question']), (None, None))
+            self.assertEqual(answered['task']['comments'][-1]['text'], 'Answer to the Question "Which search?": Fuzzy')
+        self.assertEqual(exchange.call_count, 5)
+
+    def test_an_unsynced_phone_has_an_empty_board_and_no_progress(self):
+        self.assertEqual(self.api('read/progress'), {'projects': [], 'features': []})
+        board = self.api('read/board')
+        self.assertEqual((board['total'], board['features'], board['options']['projects']), (0, [], []))
+        self.assertFalse((self.root / 'tasks.sqlite3').exists())
 
 
 class ReleaseBuildTests(unittest.TestCase):
@@ -829,6 +1093,111 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
                 pairing.confirm('other')
 
 
+class LaptopSummaryTests(unittest.TestCase):
+    """read/summary (ADR 0557): the home laptop's memory summary, kept on the
+    phone with its time and served from there when no laptop answers."""
+
+    setUp, request, api = DashboardTests.setUp, DashboardTests.request, DashboardTests.api
+    TOKEN = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
+    LAPTOP = {'fingerprint': 'laptop', 'name': 'Studio PC', 'online': True}
+
+    def answer(self):
+        """What a laptop sends, with more than the phone keeps: a list it
+        should not have sent, a long title holding a key, fifteen sources."""
+        return {'device': 'Studio PC', 'built_at': 1766300000.5, 'stale': False, 'total': 1234, 'added_7d': 56,
+                'project_count': 7, 'source_count': 89, 'topic_count': 12, 'lang_count': 3,
+                'projects': [['secret-project', 1000]], 'refresh_error': 'at /home/someone',
+                'timeline': [{'month': '2026-12', 'count': 56, 'extra': 'x'}] * 20,
+                'recent': [{'title': f'Plan {self.TOKEN} ' + 'z' * 300, 'project': 'launch', 'kind': 'conversation',
+                            'time': 1766299000.0, 'memories': 4, 'source': '/home/someone/talk.jsonl'}]
+                + [{'title': f'file{i}.md', 'project': 'launch', 'kind': 'other', 'time': 1766290000.0 - i,
+                    'memories': 1} for i in range(14)]}
+
+    def pair(self, enabled=True):
+        sync_pairs.save({'id': 'pair-1', 'peer': {'fingerprint': 'laptop', 'hostname': 'Studio PC'},
+                         'workspace': 'default', 'remote_workspace': 'team', 'state': 'active', 'enabled': enabled,
+                         'direction': 'both', 'relay': 'wss://example.org', 'room': 'room', 'secret': 'secret',
+                         'created_at': time.time()})
+
+    def laptop(self, *ops, answer=None, error=None):
+        """A laptop online serving ``ops``: home_call answers ``answer`` or raises ``error``."""
+        import contextlib
+
+        def home_device(op, workspace=''):
+            if op not in ops:
+                raise live_link.LinkError(f'No linked device serves {op} for this workspace')
+            return 'laptop'
+        stack = contextlib.ExitStack()
+        stack.enter_context(patch.object(live_link, 'home_device', side_effect=home_device))
+        stack.enter_context(patch.object(live_link, 'peers', return_value=[self.LAPTOP]))
+        self.call = stack.enter_context(patch.object(live_link, 'home_call', return_value=answer, side_effect=error))
+        return stack
+
+    def test_the_answer_is_bounded_kept_and_served_with_its_time_when_no_laptop_answers(self):
+        import satellite_home
+        self.pair()
+        with self.laptop('search', 'summary', answer=self.answer()):
+            live = self.api('read/summary')
+        self.call.assert_called_once_with('summary', {}, satellite_home.SEARCH_TIMEOUT, device='laptop')
+        self.assertEqual(set(live), {'state', 'received_at', 'summary'})
+        self.assertEqual(live['state'], 'live')
+        self.assertAlmostEqual(live['received_at'], time.time(), delta=30)
+        laptop = live['summary']
+        self.assertEqual(set(laptop), {'device', 'built_at', 'stale', 'total', 'added_7d', 'project_count', 'source_count',
+                                       'topic_count', 'lang_count', 'timeline', 'recent'})
+        self.assertEqual((laptop['device'], laptop['built_at'], laptop['total'], laptop['source_count']),
+                         ('Studio PC', 1766300000.5, 1234, 89))
+        self.assertEqual(laptop['timeline'], [{'month': '2026-12', 'count': 56}] * 12)
+        self.assertEqual(len(laptop['recent']), 10)
+        first = laptop['recent'][0]
+        self.assertEqual(set(first), {'title', 'project', 'kind', 'time', 'memories'})
+        self.assertTrue(first['title'].startswith('Plan [REDACTED:'), first['title'])
+        self.assertEqual(len(first['title']), 120)
+        self.assertEqual(laptop['recent'][1]['kind'], 'document')
+        kept_file = (self.root / 'laptop-summary.json').read_text(encoding='utf-8')
+        for leaked in (self.TOKEN, 'secret-project', '/home/someone', 'z' * 200):
+            self.assertNotIn(leaked, json.dumps(live))
+            self.assertNotIn(leaked, kept_file)
+        # The laptop goes offline, times out or refuses: the kept answer, marked with when it came.
+        for ops, error, reason in (((), None, 'No paired laptop is reachable'),
+                                   (('summary',), live_link.LinkError('The home device did not answer in time'),
+                                    'Studio PC could not answer: The home device did not answer in time'),
+                                   (('summary',), live_link.Refused('summary failed on this device'),
+                                    'Studio PC could not answer: summary failed on this device')):
+            with self.laptop(*ops, error=error):
+                kept = self.api('read/summary')
+            self.assertEqual(kept['state'], 'kept')
+            self.assertEqual((kept['received_at'], kept['summary']), (live['received_at'], laptop))
+            self.assertTrue(kept['reason'].startswith(reason), kept['reason'])
+
+    def test_with_no_answer_ever_kept_it_says_so_rather_than_showing_zeros(self):
+        self.pair()
+        for ops, answer, said in (((), None, 'No paired laptop is reachable'),
+                                  (('search',), None, 'Studio PC runs an older Istaryo, which sends no memory summary'),
+                                  (('summary',), '[1] id:abc', 'Studio PC could not answer: it sent no summary')):
+            with self.laptop(*ops, answer=answer):
+                shown = self.api('read/summary')
+            self.assertEqual(set(shown), {'state', 'reason'})
+            self.assertEqual(shown['state'], 'none')
+            self.assertTrue(shown['reason'].startswith(said), shown['reason'])
+            self.assertIn('No laptop has sent its memory summary to this phone yet', shown['reason'])
+        self.assertFalse((self.root / 'laptop-summary.json').exists())
+
+    def test_a_kept_summary_goes_once_its_laptop_is_paused_or_removed(self):
+        self.pair()
+        with self.laptop('summary', answer=self.answer()):
+            self.assertEqual(self.api('read/summary')['state'], 'live')
+        with self.laptop():
+            self.assertEqual(self.api('read/summary')['state'], 'kept')
+        self.pair(enabled=False)
+        with self.laptop():
+            self.assertEqual(self.api('read/summary')['state'], 'none')
+        self.assertFalse((self.root / 'laptop-summary.json').exists())
+        self.pair()
+        with self.laptop():
+            self.assertEqual(self.api('read/summary')['state'], 'none')
+
+
 class PhoneRecordingTests(unittest.TestCase):
     """The recorder's Python side and the upload of its audio to the laptop
     that transcribes it (ADRs 0514, 0523). ``phone`` and ``laptop`` are two
@@ -959,6 +1328,153 @@ class PhoneRecordingTests(unittest.TestCase):
         with self.assertRaises(KeyError):
             satellite_http.read('recording', {'id': '../x'}, server.pairing)
 
+    def dashboard(self):
+        server = app.open_dashboard(Assets())
+        self.addCleanup(server.close)
+        return server
+
+    def get(self, server, path, **headers):
+        """A GET as the page's audio player or the Android host's download makes it: no token."""
+        client = http.client.HTTPConnection(server.host, timeout=5)
+        try:
+            client.request('GET', path, None, headers)
+            response = client.getresponse()
+            return response.status, dict(response.getheaders()), response.read()
+        finally:
+            client.close()
+
+    def test_listen_and_download_read_the_recordings_own_audio_at_an_address_only_the_page_knows(self):
+        """ADR 0562: the list gives each recording its project and the address
+        of its audio, which plays without the page's token, in parts as a
+        player seeks, and downloads named after its title; nothing else does."""
+        from imprint import recordings
+        self.pair()
+        audio = os.urandom(300 * 1024 + 7)
+        begun = self.record(audio, title='Standup: 09:58 / ops')
+        app.end_recording(begun['id'], 61.5)
+        server = self.dashboard()
+        row = satellite_http.read('recordings', {}, server.pairing, server.files)['recordings'][0]
+        self.assertEqual((row['project'], row['audio']), (recordings.DEFAULT_PROJECT, satellite_audio.PREFIX
+                                                         + satellite_audio.key(server.files, begun['id']) + '/' + begun['id']))
+        status, headers, body = self.get(server, row['audio'])
+        self.assertEqual((status, body), (200, audio))
+        self.assertEqual({name: headers.get(name) for name in ('Content-Type', 'X-Content-Type-Options', 'Cache-Control',
+                                                                'Cross-Origin-Resource-Policy', 'Accept-Ranges')},
+                         {'Content-Type': 'audio/webm', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store',
+                          'Cross-Origin-Resource-Policy': 'same-origin', 'Accept-Ranges': 'bytes'})
+        self.assertIn('sandbox', headers['Content-Security-Policy'])
+        self.assertNotIn('Content-Disposition', headers)
+        status, headers, body = self.get(server, row['audio'] + '?download=1')
+        self.assertEqual((status, body), (200, audio))
+        self.assertEqual(headers['Content-Disposition'],
+                         "attachment; filename=\"Standup- 09-58 - ops.webm\"; filename*=UTF-8''Standup-%2009-58%20-%20ops.webm")
+        # A player seeking asks for parts.
+        self.assertEqual(self.get(server, row['audio'], Range='bytes=10-19')[::2], (206, audio[10:20]))
+        self.assertEqual(self.get(server, row['audio'], Range='bytes=10-19')[1]['Content-Range'], f'bytes 10-19/{len(audio)}')
+        self.assertEqual(self.get(server, row['audio'], Range='bytes=-5')[::2], (206, audio[-5:]))
+        self.assertEqual(self.get(server, row['audio'], Range=f'bytes={len(audio) - 3}-')[::2], (206, audio[-3:]))
+        self.assertEqual(self.get(server, row['audio'], Range=f'bytes={len(audio)}-')[0], 416)
+        self.assertEqual(self.get(server, row['audio'], Range='bytes=0-1,5-9')[::2], (200, audio))
+        # Read only, and on the dashboard's own host.
+        self.assertEqual(self.get(server, row['audio'], Host='example.org')[0], 403)
+        client = http.client.HTTPConnection(server.host, timeout=5)
+        try:
+            client.request('POST', row['audio'], b'{}', {'Origin': server.origin, 'X-Imprint-Dashboard': server.token})
+            self.assertEqual(client.getresponse().status, 404)
+        finally:
+            client.close()
+        self.assertEqual(recordings.get(begun['id'])['audio_bytes'], len(audio))
+
+    def test_the_audio_route_refuses_any_other_path_a_link_and_audio_that_is_gone(self):
+        from imprint import recordings
+        self.pair()
+        kept, other = self.record(b'kept' * 100), self.record(b'other' * 100, title='Retro')
+        for begun in (kept, other):
+            app.end_recording(begun['id'], 3)
+        live = self.record(b'live' * 100, title='Live')
+        server = self.dashboard()
+        mine = satellite_audio.key(server.files, kept['id'])
+        good = f'{satellite_audio.PREFIX}{mine}/{kept["id"]}'
+        self.assertEqual(self.get(server, good)[0], 200)
+        stranger = app.open_dashboard(Assets())
+        try:
+            theirs = satellite_audio.key(stranger.files, kept['id'])
+        finally:
+            stranger.close()
+        unknown = 'f' * 32
+        refused = [
+            f'{satellite_audio.PREFIX}{theirs}/{kept["id"]}',  # a key from another unlock
+            f'{satellite_audio.PREFIX}{mine}/{other["id"]}',  # this recording's key for another one
+            f'{satellite_audio.PREFIX}{"0" * 64}/{kept["id"]}',
+            f'{satellite_audio.PREFIX}{satellite_audio.key(server.files, unknown)}/{unknown}',  # no such recording
+            f'{satellite_audio.PREFIX}{satellite_audio.key(server.files, live["id"])}/{live["id"]}',  # still recording
+            good + '/meta.json', good + '/../' + other['id'], f'{satellite_audio.PREFIX}{mine}/../../{kept["id"]}',
+            f'{satellite_audio.PREFIX}{mine}/%2e%2e%2f{kept["id"]}', f'{satellite_audio.PREFIX}{mine}/{kept["id"].upper()}',
+            satellite_audio.PREFIX, '/recordings/' + kept['id'] + '/audio.webm',
+        ]
+        for path in refused:
+            status, headers, body = self.get(server, path)
+            self.assertEqual((status, body), (404, b''), path)
+            self.assertEqual((headers['X-Content-Type-Options'], headers['Cache-Control']), ('nosniff', 'no-store'), path)
+        rows = {r['id']: r for r in satellite_http.read('recordings', {}, server.pairing, server.files)['recordings']}
+        self.assertEqual(rows[live['id']]['audio'], '')
+        # A link in place of the audio, or of the recording's folder, is never followed.
+        folder = recordings.root() / other['id']
+        secret = Path(self.dirs['phone']) / 'secret.txt'
+        secret.write_bytes(b'not audio')
+        (folder / 'audio.webm').unlink()
+        try:
+            (folder / 'audio.webm').symlink_to(secret)
+        except OSError:
+            self.skipTest('This system cannot make links')
+        self.assertEqual(self.get(server, f'{satellite_audio.PREFIX}{satellite_audio.key(server.files, other["id"])}'
+                                          f'/{other["id"]}')[::2], (404, b''))
+        outside = Path(self.dirs['phone']) / 'outside'
+        (folder / 'audio.webm').unlink()
+        folder.rename(outside)
+        (outside / 'audio.webm').write_bytes(b'moved')
+        folder.symlink_to(outside, target_is_directory=True)
+        self.assertEqual(self.get(server, f'{satellite_audio.PREFIX}{satellite_audio.key(server.files, other["id"])}'
+                                          f'/{other["id"]}')[::2], (404, b''))
+        # Audio deleted: the address answers 404 and the list gives none.
+        (recordings.root() / kept['id'] / 'audio.webm').unlink()
+        self.assertEqual(self.get(server, good)[::2], (404, b''))
+        rows = {r['id']: r for r in satellite_http.read('recordings', {}, server.pairing, server.files)['recordings']}
+        self.assertEqual(rows[kept['id']]['audio'], '')
+
+    def test_delete_audio_asks_for_a_transcript_and_keeps_it_and_transcribe_again_names_a_laptop(self):
+        from imprint import recordings
+        self.pair(takes_recordings=False)
+        begun = self.record(b'opus' * 100)
+        app.end_recording(begun['id'], 3)
+        server = self.dashboard()
+        rid = begun['id']
+        audio = recordings.root() / rid / 'audio.webm'
+        # Transcribe again names the laptop a stop would, and says when none syncs recordings.
+        with self.assertRaisesRegex(ValueError, 'No paired laptop syncs recordings'):
+            satellite_http.change('transcriber', {'id': rid}, server.pairing)
+        self.pair()
+        sync_pairs.request_exchange.reset_mock()
+        satellite_http.change('transcriber', {'id': rid}, server.pairing)
+        self.assertEqual(recordings.get(rid)['transcribe_on'], self.LAPTOP)
+        sync_pairs.request_exchange.assert_called_once()
+        # A recording not transcribed yet keeps its audio: the laptop still needs it.
+        with self.assertRaisesRegex(ValueError, 'transcribed'):
+            satellite_http.change('delete-audio', {'id': rid}, server.pairing)
+        self.assertTrue(audio.exists())
+        (audio.parent / 'transcript.md').write_text('# Standup\n\n**You** (00:00:01): Morning.\n', encoding='utf-8')
+        recordings.update(rid, status='ready')
+        address = satellite_http.read('recordings', {}, server.pairing, server.files)['recordings'][0]['audio']
+        satellite_http.change('delete-audio', {'id': rid}, server.pairing)
+        meta = recordings.get(rid)
+        self.assertEqual((audio.exists(), meta['transcript'], meta['status'], meta['audio_bytes']), (False, True, 'ready', 0))
+        # A newer version: the laptop that syncs recordings deletes its copy at the next exchange (ADR 0177).
+        self.assertIsNotNone(meta['audio_removed_at'])
+        self.assertEqual(self.get(server, address)[::2], (404, b''))
+        self.assertIn('Morning.', satellite_http.read('recording', {'id': rid}, server.pairing)['text'])
+        with self.assertRaises(KeyError):
+            satellite_http.change('delete-audio', {'id': '../' + rid}, server.pairing)
+
 
 class PhoneAlarmTests(unittest.TestCase):
     """Reminders from the laptop ring on the phone, and done or snoozed there
@@ -1068,10 +1584,16 @@ class PhoneAlarmTests(unittest.TestCase):
             [alert] = json.loads(app.alarms())['alerts']
         self.assertEqual(alert['text'], 'Answered in chat on laptopfingerprint')
 
-    def test_the_reminders_page_names_the_device_that_owns_another_devices_job_or_question(self):
-        from imprint import schedule
+    def page(self):
+        """The phone's dashboard, whose Reminders page reads and writes through these views."""
         server = app.open_dashboard(Assets())
         self.addCleanup(server.close)
+        return lambda kind, name, body=None: (satellite_http.read if kind == 'read' else satellite_http.change)(
+            name, body or {}, server.pairing)
+
+    def test_the_reminders_page_names_the_device_that_owns_another_devices_job_or_question(self):
+        from imprint import schedule
+        call = self.page()
         job = self.from_laptop(kind='job', title='Refresh links')
         prompt = self.from_laptop(kind='prompt', due=self.now - 5, title='What did I do?',
                                   payload={'question': 'What did I do?'})
@@ -1082,21 +1604,131 @@ class PhoneAlarmTests(unittest.TestCase):
         }])['inserted'], 1)
         for names, owner in (({'laptopfingerprint': 'northrend'}, 'northrend'), ({}, 'laptopfingerprint')):
             with self.subTest(owner=owner), patch.object(schedule, 'device_names', return_value=names):
-                listed = satellite_http.read('reminders', {}, server.pairing)
-                [alert] = listed['alerts']
-                self.assertEqual((alert['entry'], alert['owned'], alert['owner_name']), (prompt['id'], False, owner))
-                upcoming = {entry['id']: entry for entry in listed['upcoming']}
+                [alert] = call('read', 'schedule-alerts')['alerts']
+                self.assertEqual((alert['entry_id'], alert['owned'], alert['owner_name']), (prompt['id'], False, owner))
+                upcoming = {entry['id']: entry for entry in call('read', 'schedule')['entries']}
                 self.assertEqual((upcoming[job['id']]['owned'], upcoming[job['id']]['owner_name']), (False, owner))
 
-    def test_the_reminders_page_lists_alerts_and_marks_them_done(self):
-        server = app.open_dashboard(Assets())
-        self.addCleanup(server.close)
+    def test_the_reminders_page_reads_the_desktops_pages_and_alerts(self):
+        """read/schedule and read/schedule-alerts answer as the desktop's
+        GET /api/schedule and /api/schedule/alerts do, so its page reads them."""
+        from imprint import schedule
+        call = self.page()
+        later = self.from_laptop(title='Water the plants', due=self.now + 7200)
+        rang = self.from_laptop(due=self.now - 5)
+        app.alarms(fire=True)
+        self.assertEqual(call('read', 'schedule'), schedule.list_entries('upcoming', 25))
+        self.assertEqual([e['id'] for e in call('read', 'schedule')['entries']], [later['id']])
+        self.assertEqual([e['id'] for e in call('read', 'schedule', {'view': 'past'})['entries']], [rang['id']])
+        self.assertEqual(call('read', 'schedule-alerts'), {'alerts': schedule.alerts(), 'snooze_minutes': [5, 10, 30]})
+        self.assertEqual([a['entry_id'] for a in call('read', 'schedule-alerts')['alerts']], [rang['id']])
+        # A page at a time, by the cursor the last page gave.
+        second = self.from_laptop(title='Pay rent', due=self.now + 9000)
+        first = call('read', 'schedule', {'limit': 1})
+        self.assertEqual(([e['id'] for e in first['entries']], first['total']), ([later['id']], 2))
+        self.assertEqual([e['id'] for e in call('read', 'schedule', {'before': first['next']})['entries']], [second['id']])
+        for body in ({'view': 'all'}, {'what': 1}, {'before': 'nonsense'}, {'before': 5}, {'before': ['next']}):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                call('read', 'schedule', body)
+
+    def test_a_reminder_set_on_the_page_rings_on_the_phone_and_travels_to_the_laptop(self):
+        from imprint import schedule
+        host = unittest.mock.Mock()
+        schedule.attach(app._Alarms(host))
+        call = self.page()
+        saved = call('change', 'reminder', {'action': 'create', 'entry': {
+            'kind': 'reminder', 'title': '', 'message': 'Water the plants', 'in': '10m', 'recurrence': 'none',
+            'timezone': 'UTC'}})
+        # The page gets the desktop's entry back, for its toast.
+        self.assertEqual((saved['kind'], saved['title'], saved['status'], saved['created_by'], saved['owned']),
+                         ('reminder', 'Water the plants', 'scheduled', 'dashboard', True))
+        self.assertEqual(saved['due_at'], self.now + 600)
+        host.changed.assert_called()                  # the alarm is set again
+        sync_pairs.request_exchange.assert_called()   # and the laptops are asked for an exchange
+        self.assertEqual(json.loads(app.alarms())['next'], int((self.now + 600) * 1000))
+        # The laptop gets it as the phone's, so it rings there too.
+        [record] = [r for r in schedule.export(schedule.manifest()) if r.get('id') == saved['id']]
+        self.assertEqual((record['created_on'], record['message'], record['due_at']),
+                         ('phonefingerprint', 'Water the plants', self.now + 600))
+        self.now += 601
+        state = json.loads(app.alarms(fire=True))
+        self.assertEqual([(a['entry'], a['title'], a['snooze'], a['new']) for a in state['alerts']],
+                         [(saved['id'], 'Water the plants', True, True)])
+        # A timer too; it says how long, as on a laptop.
+        timer = call('change', 'reminder', {'action': 'create', 'entry': {'kind': 'timer', 'title': '', 'in': '25m'}})
+        self.assertEqual((timer['title'], timer['payload']), ('Timer 25m', {'seconds': 1500}))
+
+    def test_a_reminder_changed_on_the_page_moves_its_alarm_and_reaches_the_laptop(self):
+        from imprint import schedule
+        host = unittest.mock.Mock()
+        schedule.attach(app._Alarms(host))
+        call = self.page()
+        entry = self.from_laptop(due=self.now + 600)
+        before = schedule.manifest()[schedule.entry_key(entry['id'])]
+        host.changed.reset_mock()
+        changed = call('change', 'reminder', {'action': 'update', 'id': entry['id'], 'changes': {
+            'title': 'Call the bank', 'message': 'About the card', 'in': '2h', 'recurrence': 'daily', 'timezone': 'UTC'}})
+        self.assertEqual((changed['message'], changed['due_at'], changed['recurrence']['every']),
+                         ('About the card', self.now + 7200, 'daily'))
+        host.changed.assert_called()
+        sync_pairs.request_exchange.assert_called()
+        self.assertEqual(json.loads(app.alarms())['next'], int((self.now + 7200) * 1000))
+        # A newer stamp, so the laptop takes the change; it stays the laptop's entry.
+        self.assertGreater(schedule.manifest()[schedule.entry_key(entry['id'])], before)
+        [record] = [r for r in schedule.export(schedule.manifest()) if r.get('id') == entry['id']]
+        self.assertEqual((record['created_on'], record['message'], record['due_at']),
+                         ('laptopfingerprint', 'About the card', self.now + 7200))
+        # The old time no longer rings; the new one does, and then every day.
+        self.now += 601
+        self.assertEqual(json.loads(app.alarms(fire=True))['alerts'], [])
+        self.now += 7200
+        self.assertEqual([a['entry'] for a in json.loads(app.alarms(fire=True))['alerts']], [entry['id']])
+        self.assertEqual(schedule.get(entry['id'])['status'], 'scheduled')
+
+    def test_the_reminders_page_snoozes_finishes_and_cancels_on_the_phone(self):
+        from imprint import schedule
+        call = self.page()
         entry = self.from_laptop(due=self.now - 5)
         app.alarms(fire=True)
-        listed = satellite_http.read('reminders', {}, server.pairing)
-        self.assertEqual([a['entry'] for a in listed['alerts']], [entry['id']])
-        self.assertEqual((listed['alerts'][0]['owned'], listed['alerts'][0]['owner_name']), (True, ''))
-        satellite_http.change('reminder', {'id': entry['id'], 'action': 'done'}, server.pairing)
-        self.assertEqual(satellite_http.read('reminders', {}, server.pairing)['alerts'], [])
+        snoozed = call('change', 'reminder', {'action': 'snooze', 'id': entry['id'], 'minutes': 30})
+        self.assertEqual(snoozed['alert']['snoozed_until'], self.now + 1800)
+        self.assertEqual(json.loads(app.alarms())['next'], int((self.now + 1800) * 1000))
+        self.now += 1800
+        app.alarms(fire=True)
+        done = call('change', 'reminder', {'action': 'done', 'id': entry['id']})
+        self.assertEqual(done['status'], 'done')
+        self.assertEqual(call('read', 'schedule-alerts')['alerts'], [])
+        [alert] = [r for r in schedule.export(schedule.manifest()) if r.get('entry_id') == entry['id']]
+        self.assertEqual(alert['state'], 'done')
+        later = self.from_laptop(title='Pay rent', due=self.now + 600)
+        self.assertEqual(call('change', 'reminder', {'action': 'cancel', 'id': later['id']})['status'], 'cancelled')
+        self.assertIsNone(json.loads(app.alarms())['next'])
         with self.assertRaises(LookupError):
-            satellite_http.change('reminder', {'id': entry['id'], 'action': 'later'}, server.pairing)
+            call('change', 'reminder', {'action': 'later', 'id': entry['id']})
+        with self.assertRaisesRegex(LookupError, 'no longer on this phone'):
+            call('change', 'reminder', {'action': 'done', 'id': 'f' * 32})
+
+    def test_the_phone_sets_only_reminders_and_timers_and_leaves_jobs_to_a_laptop(self):
+        from imprint import schedule
+        call = self.page()
+        for kind, entry in (('job', {'kind': 'job', 'in': '1h', 'payload': {'command': 'learn'}}),
+                            ('prompt', {'kind': 'prompt', 'in': '1h', 'payload': {'question': 'What did I do?'}}),
+                            ('unknown field', {'kind': 'reminder', 'message': 'Hi', 'in': '1h', 'created_by': 'voice'})):
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                call('change', 'reminder', {'action': 'create', 'entry': entry})
+        self.assertEqual(call('read', 'schedule')['entries'], [])
+        job = self.from_laptop(kind='job', title='Refresh links')
+        with self.assertRaisesRegex(ValueError, 'changed on a laptop'):
+            call('change', 'reminder', {'action': 'update', 'id': job['id'], 'changes': {'in': '2h'}})
+        # A laptop's question can be moved: that laptop still answers it.
+        prompt = self.from_laptop(kind='prompt', title='What did I do?', payload={'question': 'What did I do?'})
+        moved = call('change', 'reminder', {'action': 'update', 'id': prompt['id'], 'changes': {
+            'title': 'What did I do?', 'in': '3h', 'payload': {'question': 'What did I do today?'}}})
+        self.assertEqual((moved['payload'], moved['owned'], moved['due_at']),
+                         ({'question': 'What did I do today?'}, False, self.now + 3 * 3600))
+        # The schedule's own checks answer as on a laptop.
+        with self.assertRaisesRegex(ValueError, 'Snooze for 1 to 1440 minutes'):
+            call('change', 'reminder', {'action': 'snooze', 'id': prompt['id'], 'minutes': 0})
+        with self.assertRaisesRegex(ValueError, 'Say when'):
+            call('change', 'reminder', {'action': 'create', 'entry': {'kind': 'reminder', 'message': 'Hi'}})
+        self.assertEqual(schedule.get(job['id'])['due_at'], job['due_at'])

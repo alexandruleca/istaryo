@@ -1,27 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Spinner } from "@/components/loaders";
-import { enqueueCommand } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { PathBrowserDialog } from "@/components/path-browser-dialog";
 import { ArrowRight, Globe, FileText, FolderOpen, GraduationCap, Mic, X, Play, CheckCircle2, CircleAlert } from "lucide-react";
 import { useUiMode } from "@/lib/ui-mode";
 
-type Command = "ingest-url" | "ingest" | "learn";
-
-type Field = {
+export type IngestField = {
   key: string;
   label: string;
   placeholder?: string;
-  type?: "text" | "checkbox";
+  type?: "text" | "textarea" | "checkbox";
   // Offers the server-side path picker for this field.
   browse?: "dir" | "file";
   // Left out of the simple dashboard (ADR 0182).
@@ -29,19 +28,21 @@ type Field = {
   showWhen?: { key: string; value: boolean };
 };
 
-type Action = {
+/** A way to add something to memory, as the card offers it. */
+export type IngestAction = {
   id: string;
-  command: Command;
+  /** The command it queues (enqueueCommand's). */
+  command: string;
   label: string;
   desc: string;
   icon: React.ElementType;
-  fields: Field[];
+  fields: IngestField[];
   required?: string[];
 };
 
 // What can be added to memory from here. Keeping memory current (refresh,
 // retag, scrub) and clients live on the Commands page.
-const ACTIONS: Action[] = [
+export const INGEST_ACTIONS: IngestAction[] = [
   {
     id: "ingest-directory",
     command: "ingest",
@@ -104,11 +105,25 @@ type Status =
   | { kind: "enqueued"; jobId: string; position: number; merged: boolean }
   | { kind: "error"; message: string };
 
-export function QuickIngest() {
+/**
+ * The Add to memory card. The desktop's Home offers every way to add.
+ * - `actions`: the ways this card offers.
+ * - `outbox` (Ranyar, ADR 0556): what is added goes to the phone's share
+ *   outbox, which sends it to a paired laptop. The card says `description`
+ *   and, once something is added, `kept`, where it would speak of the queue,
+ *   and links to none of the laptop's own pages.
+ * - `onQueued`: called once something is queued, or kept in the outbox.
+ */
+export function QuickIngest({ actions = INGEST_ACTIONS, outbox, onQueued }: {
+  actions?: IngestAction[];
+  outbox?: { description: string; kept: ReactNode };
+  onQueued?: () => void;
+}) {
+  const api = useApi();
   const [active, setActive] = useState<string | null>(null);
   const [params, setParams] = useState<Record<string, string | boolean>>({});
   const [status, setStatus] = useState<Status>({ kind: "idle" });
-  const [browsing, setBrowsing] = useState<Field | null>(null);
+  const [browsing, setBrowsing] = useState<IngestField | null>(null);
   const { simple } = useUiMode();
 
   function selectAction(id: string | undefined) {
@@ -121,7 +136,7 @@ export function QuickIngest() {
 
   async function run() {
     if (!active || status.kind === "submitting") return;
-    const action = ACTIONS.find((a) => a.id === active);
+    const action = actions.find((a) => a.id === active);
     if (!action) return;
 
     for (const r of action.required ?? []) {
@@ -145,8 +160,9 @@ export function QuickIngest() {
 
     setStatus({ kind: "submitting" });
     try {
-      const { job_id, position, merged } = await enqueueCommand(action.command, body);
+      const { job_id, position, merged } = await api.enqueueCommand(action.command, body);
       setStatus({ kind: "enqueued", jobId: job_id, position, merged: !!merged });
+      onQueued?.();
     } catch (e) {
       setStatus({
         kind: "error",
@@ -155,15 +171,15 @@ export function QuickIngest() {
     }
   }
 
-  const activeAction = active ? ACTIONS.find((a) => a.id === active) ?? null : null;
+  const activeAction = active ? actions.find((a) => a.id === active) ?? null : null;
   const submitting = status.kind === "submitting";
 
   return (
     <Card data-tour="home-add">
       <CardHeader className="max-sm:has-data-[slot=card-action]:grid-cols-1">
         <CardTitle><h2>Add to memory</h2></CardTitle>
-        <CardDescription>{simple ? "Add something new for Istaryo to remember. It reads one thing at a time." : "Index something new. It runs in the queue, one job at a time."}</CardDescription>
-        {!simple && (
+        <CardDescription>{outbox ? outbox.description : simple ? "Add something new for Istaryo to remember. It reads one thing at a time." : "Index something new. It runs in the queue, one job at a time."}</CardDescription>
+        {!simple && !outbox && (
           <CardAction className="max-sm:col-start-1 max-sm:row-span-1 max-sm:row-start-3 max-sm:-ml-2.5 max-sm:justify-self-start">
             <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/commands/" />} className="text-muted-foreground">
               Refresh, retag and more <ArrowRight aria-hidden />
@@ -177,9 +193,9 @@ export function QuickIngest() {
           spacing={2}
           value={active ? [active] : []}
           onValueChange={(value) => selectAction(value[0])}
-          className="grid w-full grid-cols-2 sm:grid-cols-3 xl:grid-cols-5"
+          className={actions.length < 3 ? "grid w-full grid-cols-2" : "grid w-full grid-cols-2 sm:grid-cols-3 xl:grid-cols-5"}
         >
-          {ACTIONS.map((a) => {
+          {actions.map((a) => {
             const Icon = a.icon;
             return (
               <ToggleGroupItem
@@ -211,7 +227,7 @@ export function QuickIngest() {
             </p>}
             <div className="flex items-center justify-between">
               <p className="text-xs text-muted-foreground">
-                {simple ? activeAction.desc : <code className="bg-muted px-1.5 py-0.5 rounded">istaryo {activeAction.command}</code>}
+                {simple || outbox ? activeAction.desc : <code className="bg-muted px-1.5 py-0.5 rounded">istaryo {activeAction.command}</code>}
               </p>
               <Button variant="ghost" size="icon-sm" onClick={() => setActive(null)} aria-label="Close">
                 <X />
@@ -223,7 +239,7 @@ export function QuickIngest() {
               ).map((f) => {
                 const id = `quick-${activeAction.id}-${f.key}`;
                 return (
-                  <div key={f.key} className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+                  <div key={f.key} className={`flex flex-col gap-1.5 sm:flex-row sm:gap-2 ${f.type === "textarea" ? "sm:items-start" : "sm:items-center"}`}>
                     <Label htmlFor={id} className="text-xs font-normal text-muted-foreground shrink-0 sm:w-36">
                       {f.label}
                     </Label>
@@ -234,6 +250,14 @@ export function QuickIngest() {
                         onCheckedChange={(checked: boolean) =>
                           setParams({ ...params, [f.key]: checked })
                         }
+                      />
+                    ) : f.type === "textarea" ? (
+                      <Textarea
+                        id={id}
+                        value={(params[f.key] as string) ?? ""}
+                        onChange={(e) => setParams({ ...params, [f.key]: e.target.value })}
+                        placeholder={f.placeholder}
+                        className="min-h-28 min-w-0 flex-1 text-sm"
                       />
                     ) : (
                       <div className="flex min-w-0 flex-1 gap-2">
@@ -272,7 +296,7 @@ export function QuickIngest() {
             <div className="flex items-center gap-2">
               <Button onClick={run} disabled={submitting}>
                 {submitting ? <Spinner /> : <Play aria-hidden />}
-                {submitting ? (simple ? "Adding…" : "Queuing…") : simple ? "Add" : "Run"}
+                {outbox ? submitting ? "Sending…" : "Send to memory" : submitting ? (simple ? "Adding…" : "Queuing…") : simple ? "Add" : "Run"}
               </Button>
             </div>
 
@@ -281,7 +305,7 @@ export function QuickIngest() {
                 <CheckCircle2 className="text-success" aria-hidden />
                 <AlertDescription className="flex items-center gap-2 text-xs text-foreground">
                   <span className="flex-1">
-                    {simple ? (
+                    {outbox ? outbox.kept : simple ? (
                       status.position > 0
                         ? <>Waiting its turn: Istaryo finishes what it is reading first. The top of the window shows how far it is.</>
                         : <>Started. The top of the window shows how far it is.</>
@@ -300,7 +324,7 @@ export function QuickIngest() {
                       <>Started now.</>
                     )}
                   </span>
-                  {!simple && (
+                  {!simple && !outbox && (
                     <Link
                       href="/queue"
                       className="text-success no-underline underline-offset-2 hover:underline shrink-0"

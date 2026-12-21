@@ -69,7 +69,8 @@ async function open(page: Page, size: Size, hash = '', extra: Record<string, (bo
   await page.goto('about:blank');
   await page.goto('/satellite/#dashboard=unlock' + hash);
   if (!hash) {
-    await expect(page.getByRole('heading', { name: 'Ranyar', level: 1 })).toBeVisible();
+    // A phone names Home in its top bar; from 768 px the page frame's header does (ADR 0559).
+    await expect(page.getByRole('heading', { name: /^(Ranyar|Home)$/, level: 1 })).toBeVisible();
     await reach(page, size);
   }
   // An Artifact opened at once fills a phone, its own bar in place of the page's header (T-x3qvx).
@@ -250,8 +251,10 @@ test.describe('on a phone', () => {
     });
     await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('navigation', { name: 'More pages' }).getByRole('button', { name: /^Search/ }).click();
-    await page.getByLabel('Search your memory').fill('roadmap');
-    await page.getByRole('button', { name: 'Search', exact: true }).click();
+    // Search is the desktop's Search page (T-hn0qf).
+    const form = page.getByRole('form', { name: 'Search memories' });
+    await form.getByLabel('Search query', { exact: true }).fill('roadmap');
+    await form.getByRole('button', { name: 'Search', exact: true }).click();
     await expect(page.getByRole('button', { name: /Trip/ })).toHaveCount(0);
     await page.getByRole('button', { name: /Tidewater Q1 roadmap review/ }).click();
     await expect(page.getByRole('region', { name: 'Artifact' })).toBeVisible();

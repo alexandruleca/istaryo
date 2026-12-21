@@ -6,7 +6,9 @@ description: The satellite dashboard shows layout B's ChatGPT sidebar on a lands
 - Status: Amended
 - Date: 2026-12-20
 - Scope: Checked in Playwright at the Lenovo Tab P11 Plus's CSS sizes, 1500×900 and 900×1500, and a phone's, 412×915, light and dark; on the tablet itself in both orientations on 2026-12-20 against a stand-in laptop (Task T-9e9cw, Artifact A-610d6), without its keyboard.
-- Amended by: [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md) — a tapped agent notification opens its session instead of Needs you, and Home counts Needs you as the laptop does
+- Amended by:
+  - [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md) — a tapped agent notification opens its session instead of Needs you, and Home counts Needs you as the laptop does
+  - [ADR 0559](0559-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md) — from 768 px a page's title is in its own header at the desktop page's width instead of the top bar and one centred column, and More groups its pages by the desktop's areas
 - Related: [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md), [ADR 0519](0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md), [ADR 0531](0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md), [Android](../android.md#what-the-phone-does)
 
 ## Context

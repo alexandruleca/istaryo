@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NotesApi, stored } from './notes-fixtures';
+import { phoneBoard, phonePeers, phoneTask } from './satellite-fixtures';
 
 // The phone and tablet app's shell (T-adgbt): B's sidebar on a landscape
 // tablet, A's rail in portrait, C's bottom bar on a phone, and Home.
@@ -16,6 +17,12 @@ const prompt = { id: 'perm', kind: 'permission', tool: 'Bash', preview: 'npm tes
 const agent = (id: string, title: string, state: string, prompts: unknown[] = []) =>
   ({ id, client: 'claude-code', name: 'Field agent', project: 'harbor', workspace: 'team', state, title, task: null, prompts });
 
+/** A page's level-1 heading: Home's is Ranyar in a phone's top bar and Home in its page header from 768 px (ADR 0559). */
+const titled = (page: Page, name: string) => name === 'Ranyar' && page.viewportSize()!.width >= 768 ? 'Home' : name;
+/** The page's level-1 heading, whose name ends in the page's count where the page header shows one (Recordings 0, read as Recordings0). */
+const named = (page: Page, name: string) =>
+  page.getByRole('heading', { name: new RegExp(`^${titled(page, name)} ?[\\d,]*$`), level: 1 });
+
 async function open(page: Page, extra: Record<string, unknown> = {}) {
   const writes: unknown[] = [];
   const notes = new NotesApi([stored({ id: 'n1', title: 'Trip', body: 'Tickets' })]);
@@ -28,11 +35,14 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
         report: { agents: [agent('a1', 'Rate limits', 'needs_answer', [prompt]), agent('a2', 'Schema move', 'working')] } },
       { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [], report: { agents: [] } },
     ],
-    needs: [{ kind: 'question', id: 'q1', task: 'T-test', project: 'harbor', title: 'Which backoff?', reason: 'Ada asks', workspace: 'team' }],
-    board: [{ id: 'T-test', project: 'harbor', status: 'backlog', title: 'Plans', priority: 'P2' }],
-    task: { id: 'T-test', project: 'harbor', status: 'backlog', priority: 'P2', title: 'Plans', description: 'Check the plans',
-      acceptance: [], comments: Array.from({ length: 12 }, (_, i) => `Comment ${i}: ` + 'the plans need another look. '.repeat(6)) },
-    artifacts: [], core: [], skills: [], recordings: { recordings: [], devices: [] }, reminders: { alerts: [], upcoming: [] },
+    needs: [{ kind: 'question', id: 'q1', task: 'T-test', project: 'harbor', title: 'Which backoff?', reason: 'Ada asks', workspace: 'default',
+      since: now - 600 }],
+    board: phoneBoard([{ id: 'T-test', project: 'harbor', status: 'backlog', title: 'Plans', priority: 'P2' }]),
+    task: phoneTask({ id: 'T-test', project: 'harbor', status: 'backlog', priority: 'P2', title: 'Plans', description: 'Check the plans',
+      acceptance: [], comments: Array.from({ length: 12 }, (_, i) => `Comment ${i}: ` + 'the plans need another look. '.repeat(6)) }),
+    artifacts: [], core: { memories: [], budget: 3000, used: 0, kinds: ['preference', 'instruction', 'fact'], max_text: 600 }, skills: [],
+    recordings: { recordings: [], devices: [] },
+    schedule: { entries: [], next: null, total: 0 }, 'schedule-alerts': { alerts: [], snooze_minutes: [5, 10, 30] },
     home: { device: 'Workstation', cloud: null, keeps: true }, shares: [], history: [],
     conversation: { client: 'claude', entries: [], start: 0, next: 0, size: 0, more_before: false, messages: [], transcript: true },
     chats: { device: 'Workstation', home: [
@@ -43,6 +53,8 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
       messages: [{ role: 'user', content: 'When?' }, { role: 'assistant', content: 'Friday.', source: 'From Workstation' }] },
     ...extra,
   };
+  // The device cards from 768 px read the same pairings (ADR 0560).
+  data.peers ??= phonePeers((data.status as { pairs?: [] } | undefined)?.pairs);
   await page.route('**/api/**', async route => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -55,7 +67,8 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
   });
   await page.goto('about:blank');
   await page.goto('/satellite/#dashboard=unlock');
-  await expect(page.getByRole('heading', { name: data.status && (data.status as { pairs: [] }).pairs.length ? 'Ranyar' : 'Devices', level: 1 })).toBeVisible();
+  const home = data.status && (data.status as { pairs: [] }).pairs.length;
+  await expect(page.getByRole('heading', { name: home ? titled(page, 'Ranyar') : 'Devices', level: 1 })).toBeVisible();
   return { writes, data };
 }
 
@@ -106,7 +119,7 @@ for (const [size, viewport] of Object.entries(SIZES) as [Size, typeof SIZES[Size
       for (const name of PAGES) {
         await open(page);
         await reach(page, size, name);
-        await expect(page.getByRole('heading', { name, level: 1, exact: true })).toBeVisible();
+        await expect(named(page, name)).toBeVisible();
         await page.waitForTimeout(150);  // the page's first read
         const small = await page.locator('button, select, summary, textarea, input:not([type=checkbox]):not([type=radio]):not([aria-hidden=true]), [role=tab]')
           .evaluateAll(elements => elements.flatMap(element => {
@@ -207,7 +220,7 @@ test.describe('on a phone', () => {
     await expect(sheet.getByLabel('Device')).toHaveValue('ws');
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toHaveCount(0);
-    await needs.getByRole('button', { name: 'Open T-test' }).click();
+    await needs.getByRole('button', { name: 'T-testWhich backoff?' }).click();
     await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
     await page.getByRole('button', { name: /^Home/ }).click();
     await page.getByRole('button', { name: 'Ask anything' }).click();
@@ -221,6 +234,8 @@ test.describe('on a phone', () => {
     await expect(page.getByText('Sync requested')).toBeVisible();
     await page.getByRole('button', { name: /^Synced \d+ min ago/ }).click();
     await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible();
+    // Paired already, so pairing waits behind its action (T-6r6ht).
+    await page.getByRole('button', { name: 'Pair another device' }).click();
     await page.getByText('Enter a code instead').click();
     await page.getByLabel('Share code').fill('code-123');
     await page.getByRole('button', { name: 'Connect' }).click();
@@ -463,7 +478,7 @@ for (const viewport of [SIZES.landscape, { width: 1024, height: 1366 }]) {
       for (const name of PAGES) {
         const label = ({ Ranyar: 'Home', Ask: 'New chat' } as Record<string, string>)[name] ?? name;
         await side.getByRole('button', { name: exact(label) }).click();
-        await expect(page.getByRole('heading', { name, level: 1, exact: true })).toBeVisible();
+        await expect(named(page, name)).toBeVisible();
         await expect(expand).toBeVisible();
       }
       await start.click();
@@ -524,4 +539,72 @@ test('below 1024 px a collapsed sidebar changes nothing: the rail and its menu, 
   await page.setViewportSize(SIZES.phone);
   await expect(page.getByRole('navigation', { name: 'Satellite' })).toBeVisible();
   await expect(page.getByRole('complementary')).toHaveCount(0);
+});
+
+// Every page has the desktop's page frame from 768 px, and a phone keeps its compact pages (ADR 0559).
+const pageHeader = (page: Page) => page.locator('[data-tour="page-header"]');
+// The shell's own bar, not the page header nor the headers of the Board's columns (T-3ndz4).
+const topBar = (page: Page) => page.locator('header:not([data-tour="page-header"]):not(#satellite-page header)');
+/** Pages and their desktop counterparts' widest: the Board's is the window's, Recordings' max-w-4xl, Search's max-w-7xl, Needs you's max-w-5xl. */
+const FRAMES: [string, number][] = [['Board', Infinity], ['Recordings', 896], ['Search', 1280], ['Needs you', 1024]];
+
+for (const [size, viewport] of Object.entries(SIZES) as [Size, typeof SIZES[Size]][]) {
+  test.describe(`the page frame at ${size} size`, () => {
+    test.use({ viewport, hasTouch: true });
+    const tablet = size !== 'phone';
+
+    test('a page names itself once, in the desktop\'s page header from 768 px and in the top bar on a phone, at its desktop width', async ({ page }) => {
+      await open(page);
+      for (const [name, widest] of FRAMES) {
+        await reach(page, size, name);
+        await expect(named(page, name)).toHaveCount(1);
+        await expect(pageHeader(page)).toBeVisible({ visible: tablet });
+        await expect((tablet ? pageHeader(page) : topBar(page)).getByRole('heading', { level: 1 })).toHaveText(new RegExp(`^${name}`));
+        // The count shows where the desktop page shows one, in the page header.
+        if (tablet && name === 'Recordings') await expect(pageHeader(page).getByRole('heading', { level: 1 })).toHaveText('Recordings0');
+        // Beside the expanded sidebar the top bar has nothing left to show; beside the rail it keeps the sync state.
+        if (size === 'landscape') await expect(topBar(page)).toBeHidden();
+        if (size === 'portrait') await expect(topBar(page).getByRole('button', { name: /^Synced/ })).toBeVisible();
+        // The desktop page's width where there is room for it, and never the old 768 px column on a tablet.
+        const room = await page.locator('#satellite-page').evaluate(scroller => scroller.clientWidth);
+        const width = (await page.locator('#satellite-page > div').boundingBox())!.width;
+        expect(width, name).toBe(Math.min(widest, room));
+        if (tablet) expect(width, name).toBeGreaterThan(768);
+      }
+    });
+
+    test('sections and list items are the desktop\'s cards, and a page\'s actions head it', async ({ page }) => {
+      await open(page);
+      await reach(page, size, 'Board');
+      // From 768 px the Board is the desktop's, with its Task cards and its drawer (T-3ndz4).
+      await expect(page.locator(tablet ? '[data-task]' : '[data-slot="card"]').filter({ hasText: 'Plans' })).toBeVisible();
+      const action = page.getByRole('button', { name: 'New Task', exact: true });
+      await expect(action).toHaveCount(1);
+      await expect(pageHeader(page).getByRole('button', { name: 'New Task' })).toHaveCount(tablet ? 1 : 0);
+      await action.click();
+      await expect(page.getByLabel('Task title')).toBeVisible();
+      await expect(action).toHaveCount(0);  // only on the list
+      await page.getByRole('button', { name: '← Back' }).click();
+      await page.getByText('Plans').click();
+      await expect(page.locator(tablet ? '[role="dialog"]' : '[data-slot="card"]').filter({ has: page.getByRole('heading', { name: 'Comments' }) })).toBeVisible();
+      // The drawer is modal, so the page behind it is hidden from the accessibility tree while it is open.
+      await expect(tablet ? pageHeader(page).locator('h1') : page.getByRole('heading', { name: 'Board', level: 1, exact: true })).toHaveText(/^Board/);
+    });
+  });
+}
+
+test.describe('More on a phone', () => {
+  test.use({ viewport: SIZES.phone, hasTouch: true });
+
+  test('groups its pages by the desktop\'s areas, in the desktop\'s order', async ({ page }) => {
+    await open(page);
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'More', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'More', level: 1 })).toBeVisible();
+    const groups = page.getByRole('navigation', { name: 'More pages' }).getByRole('group');
+    const listed = await groups.evaluateAll(all => all.map(group => [group.getAttribute('aria-labelledby') && group.querySelector('h2')!.textContent,
+      [...group.querySelectorAll('button')].map(button => button.textContent!.replace(/\d+$/, '').trim())]));
+    expect(listed).toEqual([['Imprint', ['Search', 'Core memories']], ['Forge', ['Needs you', 'Board', 'Skills and personas']],
+      ['Artifacts', ['Artifacts']], ['Echo', ['Reminders', 'Recordings']], ['Settings', ['Devices']]]);
+    await expect(page.getByRole('group', { name: 'Forge' }).getByRole('button', { name: 'Needs you, 2' })).toBeVisible();
+  });
 });

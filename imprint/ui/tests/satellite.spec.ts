@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NotesApi } from './notes-fixtures';
+import { phoneBoard, phoneTask } from './satellite-fixtures';
 
 test.use({ viewport: { width: 360, height: 740 } });
 
@@ -13,9 +14,10 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
   const agent = { id: 'a', workspace: 'team', state: 'needs_answer', name: 'Field agent', prompts: [prompt], dispatched: { run: 'r' } };
   const data: Record<string, unknown> = {
     status: { pairs: [{ name: 'Laptop', workspace: 'team' }], pairing: {}, push: 'ntfy.example.org', channel: 'stable' },
-    board: [{ id: 'T-test', project: 'field', status: 'backlog', title: 'Plans' }],
-    task: { id: 'T-test', project: 'field', status: 'review', priority: 'P2', title: 'Plans', description: 'Check the plans',
-      acceptance: [], comments: [] },
+    board: phoneBoard([{ id: 'T-test', project: 'field', status: 'backlog', title: 'Plans', priority: 'P2' }],
+      [{ id: 'T-feat', project: 'field', status: 'in_progress', title: 'Field launch', priority: 'P1' }]),
+    task: phoneTask({ id: 'T-test', project: 'field', status: 'review', priority: 'P2', title: 'Plans', description: 'Check the plans',
+      acceptance: [], comments: [] }),
     needs: [],
     live: [{ name: 'Laptop', fingerprint: 'fp', online: true, answer_workspaces: grant ? ['team'] : [], report: { agents: [agent] } }],
     // read/artifacts answers the desktop's ArtifactCard (T-q28an).
@@ -39,7 +41,9 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
     if (path === '/api/satellite/note/create') writes.push(['note/create', req.postDataJSON()]);
     if (path.startsWith('/api/satellite/note/')) return notes.answerSatellite(route);
     if (path.includes('/change/')) writes.push([path.split('/').pop(), req.postDataJSON()]);
-    await route.fulfill({ json: data[path.split('/').pop()!] ?? {} });
+    // A view may answer by what it is asked, as read/schedule does by its view.
+    const view = data[path.split('/').pop()!];
+    await route.fulfill({ json: (typeof view === 'function' ? view(req.postDataJSON() ?? {}) : view) ?? {} });
   });
   // A Version's files, as the phone's server shows them to the viewer's frame (satellite_files.py).
   await page.route('**/artifact/k/paper/v/index.html', route => route.fulfill({ body: PREVIEW, headers: {
@@ -70,6 +74,9 @@ test('the phone shows portable pages and writes Tasks and Notes to the local bac
   await expect(page.getByRole('navigation')).toHaveCount(1);
   await expect(page.getByRole('link')).toHaveCount(0);
   await more(page, 'Board');
+  // Its Tasks by column, and its Features under the status their Tasks add up to.
+  await expect(page.getByRole('button', { name: 'P2 · T-test · field Plans' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'P1 · T-feat · field Field launch' })).toBeVisible();
   await page.getByText('New Task').click();
   await page.getByLabel('Task title').fill('Plans');
   await page.getByLabel('Project').fill('field');
@@ -175,8 +182,9 @@ test('without the Android host the Devices page leaves updates out', async ({ pa
   await expect(page.getByRole('heading', { name: 'Updates' })).toHaveCount(0);
 });
 
-const meeting = { id: 'r1', title: 'Standup', status: 'ready', started_at: 1900000000, duration: 754, error: '',
-  audio_bytes: 2900000, transcript: true, speakers: ['Speaker 2', 'You'], transcriber: 'Laptop', takes_recordings: true };
+const meeting = { id: 'r1', title: 'Standup', project: 'meetings', status: 'ready', started_at: 1900000000, duration: 754, error: '',
+  audio_bytes: 2900000, transcript: true, speakers: ['Speaker 2', 'You'], transcriber: 'Laptop', takes_recordings: true,
+  audio: '/recording-audio/' + '0'.repeat(64) + '/r1' };
 
 test('a meeting is recorded natively and its transcript shows who spoke', async ({ page }) => {
   const waiting = { ...meeting, id: 'r2', title: 'Retro', status: 'stopped', transcript: false, speakers: [],
@@ -191,24 +199,39 @@ test('a meeting is recorded natively and its transcript shows who spoke', async 
   await more(page, 'Recordings');
   await expect(page.getByText('calls held in other apps')).toBeVisible();
   await expect(page.getByText('Old laptop does not sync recordings')).toBeVisible();
-  await page.getByLabel('Meeting title').fill('Planning');
-  await page.getByRole('button', { name: 'Record', exact: true }).click();
-  expect(asked).toEqual([]);  // consent comes first
-  await page.getByLabel('Everyone in the room knows').check();
-  await page.getByRole('button', { name: 'Record', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Recording title' }).fill('Planning');
+  // Consent comes first.
+  await expect(page.getByRole('button', { name: 'Start recording' })).toBeDisabled();
+  await page.getByRole('checkbox', { name: /^Everyone in the room knows/ }).click();
+  await page.getByRole('button', { name: 'Start recording' }).click();
   expect(asked).toEqual([['record', JSON.stringify({ title: 'Planning', consent: true })]]);
-  await page.getByText('Standup').click();
-  await expect(page.getByText('Ship it today?')).toBeVisible();
-  await expect(page.getByText('Transcribed · Speaker 2, You')).toBeVisible();
+  await page.getByRole('listitem', { name: 'Standup' }).getByRole('button', { name: 'Transcript' }).click();
+  await expect(page.getByRole('dialog', { name: 'Standup' })).toContainText('Speaker 2 (00:00:04): Ship it today?');
   expect(writes).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
+/** The phone's schedule as read/schedule and read/schedule-alerts answer it: the desktop's shapes (T-q9ke4). */
+function phoneSchedule(alerts: object[], upcoming: object[]) {
+  const due = Math.floor(Date.now() / 1000);
+  return {
+    'schedule-alerts': { alerts: alerts.map(alert => ({ id: 'f1', entry_id: 'e1', kind: 'reminder', message: '', occurrence_at: due,
+      fired_at: due, alerted_at: due, late: false, missed: false, ring: 1, repeats: false, when: 'today 10:00', outcome: {}, ...alert })),
+      snooze_minutes: [5, 10, 30] },
+    schedule: ({ view }: { view: string }) => {
+      const entries = view === 'past' ? [] : upcoming.map(entry => ({ id: 'e2', kind: 'reminder', message: '', due_at: due + 3600,
+        timezone: 'UTC', recurrence: null, repeat: '', when: 'today 11:00', workspace: 'default', payload: {}, status: 'scheduled',
+        created_by: 'dashboard', created_at: due, updated_at: due, last_fired_at: null, snoozed_until: null, ended_at: null, alert: null,
+        ...entry }));
+      return { entries, next: null, total: entries.length };
+    },
+  };
+}
+
 test('a recording in progress stops natively and reminders are marked done locally', async ({ page }) => {
   const { writes } = await phone(page, true, '', {
     recordings: { recordings: [{ ...meeting, status: 'recording', transcript: false, speakers: [] }], devices: [] },
-    reminders: { alerts: [{ entry: 'e1', kind: 'reminder', title: 'Call the bank', message: '', when: 'today 10:00',
-      late: false }], upcoming: [{ id: 'e2', kind: 'timer', title: 'Tea', message: '', when: 'today 11:00', repeat: '' }] },
+    ...phoneSchedule([{ title: 'Call the bank' }], [{ kind: 'timer', title: 'Tea', payload: { seconds: 3600 } }]),
   });
   const asked: string[] = [];
   page.on('dialog', dialog => { asked.push(dialog.message()); void dialog.accept(''); });
@@ -216,22 +239,21 @@ test('a recording in progress stops natively and reminders are marked done local
   await page.getByRole('button', { name: 'Stop recording' }).click();
   expect(asked).toEqual(['stop-recording']);
   await more(page, 'Reminders');
-  await expect(page.getByText('Tea')).toBeVisible();
-  await page.getByRole('button', { name: 'Snooze 10 min' }).click();
+  await expect(page.getByRole('listitem', { name: 'Tea' })).toBeVisible();
+  await page.getByRole('button', { name: 'Snooze Call the bank 10 minutes' }).click();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect.poll(() => writes).toEqual([['reminder', { id: 'e1', action: 'snooze' }], ['reminder', { id: 'e1', action: 'done' }]]);
+  await expect.poll(() => writes).toEqual([['reminder', { action: 'snooze', id: 'e1', minutes: 10 }], ['reminder', { action: 'done', id: 'e1' }]]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
 test('reminders name the device that runs a synced job or question', async ({ page }) => {
-  await phone(page, true, '', {
-    reminders: {
-      alerts: [{ entry: 'e1', kind: 'prompt', title: 'What did I do?', message: '', when: 'today 10:00',
-        late: false, owned: false, owner_name: 'northrend' }],
-      upcoming: [{ id: 'e2', kind: 'job', title: 'Learn', message: '', when: 'today 11:00', repeat: '',
-        owned: false, owner_name: 'northrend' }],
-    },
-  });
+  await phone(page, true, '', phoneSchedule(
+    [{ kind: 'prompt', title: 'What did I do?', owned: false, owner_name: 'northrend', outcome: { chat: 'c1' } }],
+    [{ kind: 'job', title: 'Learn', payload: { command: 'learn' }, owned: false, owner_name: 'northrend' }],
+  ));
   await more(page, 'Reminders');
-  await expect(page.getByText('Answered in chat on northrend.')).toBeVisible();
-  await expect(page.getByText('runs on northrend')).toBeVisible();
+  const question = page.getByRole('listitem', { name: 'What did I do?' });
+  await expect(question).toContainText('Answered in chat on northrend.');
+  await expect(question.getByRole('button', { name: 'Open chat' })).toHaveCount(0);
+  await expect(page.getByRole('listitem', { name: 'Learn' })).toContainText('runs on northrend');
 });

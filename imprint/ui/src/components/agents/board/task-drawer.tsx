@@ -23,14 +23,16 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  TASK_STATUSES, changeTask, deleteTask, getProgress, getTask, getTaskInbox, markTaskCommentsRead, readyForPickup, type BoardOptions, type BoardTask, type RelatedTask, type TaskAction,
-  type TaskDetails, type TaskEvent, type TaskPriority, type TaskStatus,
+  TASK_STATUSES, type BoardOptions, type BoardTask, type RelatedTask, type TaskAction, type TaskDetails, type TaskEvent, type TaskPriority, type TaskStatus,
 } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
 import { StatusDot } from "../status";
 import { canWorkOnTask, HostedTaskActions } from "../hosted";
 import { canMend, mendThisTask } from "../mend";
+import { QuestionAnswer } from "../question-answer";
+import { useDesktopBoard } from "./device";
 import { FEATURE_HINTS, PRIORITY_LABELS, STATUS_HINTS, STATUS_LABELS, STATUS_MARKS, ago, who } from "./format";
 import { CopyId, TaskRefs, copyTask, remarkTaskLinks, taskLinkRenderer } from "./links";
 import { lines } from "./new-task-dialog";
@@ -57,7 +59,9 @@ const KIND_LABELS: Record<string, string> = {
   mend_changed: "changed what Mend decided",
 };
 
-/** One Task: everything about it, and every change the user can make. */
+/** One Task: everything about it, and every change the user can make. On a
+ * device that keeps the Board itself only its status, comments and Question
+ * change there; the rest shows without its controls (useDesktopBoard). */
 export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpenTask, onBack, onChanged, onClose }: {
   taskId: string; options: BoardOptions; now: Date; simple: boolean;
   /** Every Task the Board shows: what a link shows when the Task's details lack it, and ids to suggest. */
@@ -67,23 +71,25 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
   onOpenTask: (id: string) => void; onBack: () => void;
   onChanged: () => void; onClose: () => void;
 }) {
-  const details = useCached<TaskDetails>(`task:${taskId}`, () => getTask(taskId), { refreshInterval: 5000, persist: false });
+  const api = useApi();
+  const desktop = useDesktopBoard();
+  const details = useCached<TaskDetails>(`task:${taskId}`, () => api.getTask(taskId), { refreshInterval: 5000, persist: false });
   const [deleting, setDeleting] = useState(false);
 
   // Opening a Task reads what was written to the person on it (ADR 0241).
   useEffect(() => {
     let cancelled = false;
-    getTaskInbox().then((inbox) => {
+    api.getTaskInbox().then((inbox) => {
       if (cancelled || !Array.isArray(inbox.comments)) return;
       const here = inbox.comments.filter((c) => c.task === taskId && (!c.workspace || c.workspace === inbox.workspace));
-      if (here.length) void markTaskCommentsRead(here.map((c) => c.id)).catch(() => {});
+      if (here.length) void api.markTaskCommentsRead(here.map((c) => c.id)).catch(() => {});
     }).catch(() => {});
     return () => { cancelled = true; };
-  }, [taskId]);
+  }, [taskId, api]);
 
   async function act(action: TaskAction, body: Record<string, unknown> = {}, done?: string): Promise<boolean> {
     try {
-      const { task } = await changeTask(taskId, action, body);
+      const { task } = await api.changeTask(taskId, action, body);
       if (details.data) details.mutate({ ...details.data, task });
       void details.refresh();
       onChanged();
@@ -98,7 +104,7 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
   /** Ready for pickup (ADR 0266): back to agents, with what it waits on the person for cleared. */
   async function pickup() {
     try {
-      const { task } = await readyForPickup(taskId);
+      const { task } = await api.readyForPickup(taskId);
       if (details.data) details.mutate({ ...details.data, task });
       void details.refresh();
       onChanged();
@@ -112,7 +118,7 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
 
   async function remove() {
     try {
-      await deleteTask(taskId);
+      await api.deleteTask(taskId);
       toast.success(`Deleted ${taskId}`);
       onChanged();
       onClose();
@@ -136,8 +142,10 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
       </>
     );
   }
-  const { task, history, handoff } = details.data;
+  const { task, history, handoff, question } = details.data;
   const related = details.data.related ?? {};
+  // What only the desktop changes, as a control that saves it; read-only elsewhere.
+  const edit = <T,>(save: (value: T) => Promise<boolean>) => (desktop ? save : undefined);
   const ended = task.status === "done" || task.status === "cancelled";
   // A Feature's status follows its Tasks; only cancelling it is set by hand (ADR 0242).
   const feature = task.kind === "feature";
@@ -148,19 +156,21 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           {backTo && <BackButton to={backTo} onBack={onBack} />}
           <CopyId id={task.id} className="text-foreground/80" />
-          <Button variant="ghost" size="icon-xs" aria-label="Copy link" title="Copy a link to this task"
-            onClick={() => void copyTask(task.id, "link")}>
-            <Link2 aria-hidden />
-          </Button>
+          {desktop && (
+            <Button variant="ghost" size="icon-xs" aria-label="Copy link" title="Copy a link to this task"
+              onClick={() => void copyTask(task.id, "link")}>
+              <Link2 aria-hidden />
+            </Button>
+          )}
           {task.former_ids?.length ? <span className="font-mono">was {task.former_ids.join(", ")}</span> : null}
         </div>
-        <EditableTitle task={task} onSave={(title) => act("edit", { title })} />
+        <EditableTitle task={task} onSave={edit((title: string) => act("edit", { title }))} />
         <SheetDescription className="text-xs">
           {task.project}{feature ? <> · a Feature of {task.tasks.length ? `${task.tasks.length} ${task.tasks.length === 1 ? "task" : "tasks"}` : "no tasks yet"}</> : null}
         </SheetDescription>
         {/* A hosted session, on this Task (ADR 0297): the drawer closes for its start form and panel.
             Mend this task asks for a mending on this device (ADR 0314): its diagnosis comes back as a comment here. */}
-        {(canWorkOnTask(task) || canMend(task)) && (
+        {desktop && (canWorkOnTask(task) || canMend(task)) && (
           <div className="flex flex-wrap gap-2">
             {canWorkOnTask(task) && <HostedTaskActions task={task} closeDrawer={onClose} />}
             {canMend(task) && (
@@ -186,16 +196,18 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
             )}
           </Field>
           <Field label="Priority">
-            <Select items={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))} value={task.priority}
-              onValueChange={(next) => { if (next && next !== task.priority) void act("edit", { priority: next }); }}>
-              <SelectTrigger aria-label="Priority" className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>{PRIORITIES.map((p) => <SelectItem key={p} value={p}>{PRIORITY_LABELS[p]}</SelectItem>)}</SelectContent>
-            </Select>
+            {desktop ? (
+              <Select items={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))} value={task.priority}
+                onValueChange={(next) => { if (next && next !== task.priority) void act("edit", { priority: next }); }}>
+                <SelectTrigger aria-label="Priority" className="w-full"><SelectValue /></SelectTrigger>
+                <SelectContent>{PRIORITIES.map((p) => <SelectItem key={p} value={p}>{PRIORITY_LABELS[p]}</SelectItem>)}</SelectContent>
+              </Select>
+            ) : <Shown>{PRIORITY_LABELS[task.priority]}</Shown>}
           </Field>
-          <ProjectField task={task} options={options} onSave={(project) => act("edit", { project }, `Project: ${project}`)} />
-          <FeatureField task={task} options={options} onLink={(feature) => act("link", { feature })} />
+          <ProjectField task={task} options={options} onSave={edit((project: string) => act("edit", { project }, `Project: ${project}`))} />
+          <FeatureField task={task} options={options} onLink={edit((feature: string) => act("link", { feature }))} />
           {task.platform_board_off && <p className="text-sm text-muted-foreground">Board work is off on every device that matches this platform.</p>}
-          <PlatformField task={task} onChange={(platform) => act("edit", { platform })} />
+          <PlatformField task={task} onChange={edit((platform: string | null) => act("edit", { platform }))} />
           <p className="-mt-1 text-xs text-muted-foreground sm:col-span-2">
             {feature
               ? <>{FEATURE_HINTS[task.status]}. A Feature is Done once every task of it that was not cancelled is Done.</>
@@ -217,33 +229,45 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
           )}
         </div>
 
-        {feature && <FeatureLandingDetails id={task.id} onOpen={onOpenTask} onChanged={onChanged} />}
+        {feature && desktop && <FeatureLandingDetails id={task.id} onOpen={onOpenTask} onChanged={onChanged} />}
         {feature && task.tasks.length > 0 && <FeatureProgress task={task} />}
-        <HolderPanel task={task} now={now} simple={simple} onRelease={() => act("release", {}, "Claim released")}
+        <HolderPanel task={task} now={now} simple={simple} onRelease={desktop ? () => act("release", {}, "Claim released") : undefined}
           onBack={() => act("move", { status: task.acceptance.length ? "ready" : "backlog" }, task.acceptance.length ? "Back in Ready" : "Back in Backlog")} />
         <GenerationPanel task={task} />
-        <BlockedPanel task={task} refs={refs} onBlock={(reason) => act("block", { reason })} onUnblock={() => act("unblock")} />
-        {!feature && !ended && (!task.holder || task.stale) && (task.assignees.includes("user") || !!task.blocked || task.stale) && (
+        {/* The Question it waits on, answered here where Needs you is not beside the drawer (read/task sends it). */}
+        {question && (
+          <Section title="Question for you">
+            <QuestionAnswer key={question.id} task={task.id} question={question} now={now} className="rounded-lg border border-border p-3"
+              onAnswered={() => { void details.refresh(); onChanged(); }} />
+          </Section>
+        )}
+        {!(question && task.blocked?.question === question.id) && (
+          <BlockedPanel task={task} refs={refs} onBlock={edit((reason: string) => act("block", { reason }))}
+            onUnblock={desktop ? () => act("unblock") : undefined} />
+        )}
+        {desktop && !feature && !ended && (!task.holder || task.stale) && (task.assignees.includes("user") || !!task.blocked || task.stale) && (
           <PickupPanel task={task} onPickup={() => void pickup()} />
         )}
 
         <RelatedTasks task={task} related={related} known={known} onOpen={onOpenTask}
-          onAddBlocker={(id) => act("link", { add_blockers: [id] }, `Waits on ${id}`)}
-          onRemoveBlocker={(id) => act("link", { remove_blockers: [id] }, `No longer waits on ${id}`)} />
+          onAddBlocker={edit((id: string) => act("link", { add_blockers: [id] }, `Waits on ${id}`))}
+          onRemoveBlocker={desktop ? (id) => act("link", { remove_blockers: [id] }, `No longer waits on ${id}`) : undefined} />
 
         <Section title="Acceptance criteria">
           <ListEditor items={task.acceptance} refs={refs}
             empty={feature ? "None: it is Done when its tasks are." : "None yet: add some before moving it to Ready."}
-            label="Acceptance criteria, one per line" onSave={(items) => act("edit", { acceptance: items })} />
+            label="Acceptance criteria, one per line" onSave={edit((items: string[]) => act("edit", { acceptance: items }))} />
         </Section>
         <Section title="Description">
-          <DescriptionEditor text={task.description} onOpenTask={onOpenTask} onSave={(description) => act("edit", { description })} />
+          <DescriptionEditor text={task.description} onOpenTask={onOpenTask} onSave={edit((description: string) => act("edit", { description }))} />
         </Section>
         <Section title="Tags">
-          <Chips values={task.tags} prefix="#" label="tag" onAdd={(v) => act("tags", { add: [v] })} onRemove={(v) => act("tags", { remove: [v] })} />
+          <Chips values={task.tags} prefix="#" label="tag" onAdd={edit((v: string) => act("tags", { add: [v] }))}
+            onRemove={desktop ? (v) => act("tags", { remove: [v] }) : undefined} />
         </Section>
         <Section title="Assignees">
-          <Chips values={task.assignees} label="assignee" onAdd={(v) => act("assignees", { add: [v] })} onRemove={(v) => act("assignees", { remove: [v] })} />
+          <Chips values={task.assignees} label="assignee" onAdd={edit((v: string) => act("assignees", { add: [v] }))}
+            onRemove={desktop ? (v) => act("assignees", { remove: [v] }) : undefined} />
           <p className="text-xs text-muted-foreground">
             {task.feature ? "Agents take it when you ask for its Feature, never unasked."
               : feature ? "Agents work this Feature's tasks when you ask for it, never unasked."
@@ -305,9 +329,11 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
               <RotateCcw aria-hidden /> Reopen Feature
             </Button>
           )}
-          <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDeleting(true)}>
-            <Trash2 aria-hidden /> Delete
-          </Button>
+          {desktop && (
+            <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setDeleting(true)}>
+              <Trash2 aria-hidden /> Delete
+            </Button>
+          )}
           <p className="basis-full text-xs text-muted-foreground">
             Created by {who(task.created_by)}, <Timestamp seconds={task.created_at} now={now} />.
           </p>
@@ -334,7 +360,8 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
 
 /** A Feature's progress and how long is left. */
 function FeatureProgress({ task }: { task: BoardTask }) {
-  const report = useCached(`tasks-progress:${task.id}`, () => getProgress({ feature: task.id }), { refreshInterval: 15_000, persist: false });
+  const api = useApi();
+  const report = useCached(`tasks-progress:${task.id}`, () => api.getProgress({ feature: task.id }), { refreshInterval: 15_000, persist: false });
   const entry = report.data?.features?.[0];
   if (!entry) return null;
   return <div className="rounded-lg border border-border p-3"><ProgressSummary entry={entry} name="Progress" /></div>;
@@ -350,6 +377,11 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
+/** A field's value where it cannot be changed here. */
+function Shown({ children }: { children: React.ReactNode }) {
+  return <p className="min-w-0 py-1.5 text-sm break-words">{children}</p>;
+}
+
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
     <section className="grid gap-1.5">
@@ -360,16 +392,18 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-function EditableTitle({ task, onSave }: { task: BoardTask; onSave: (title: string) => Promise<boolean> }) {
+function EditableTitle({ task, onSave }: { task: BoardTask; onSave?: (title: string) => Promise<boolean> }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(task.title);
-  if (!editing) {
+  if (!editing || !onSave) {
     return (
       <SheetTitle className="flex items-start gap-1">
         <span className="min-w-0 break-words">{task.title}</span>
-        <Button variant="ghost" size="icon-xs" aria-label="Rename the task" onClick={() => { setValue(task.title); setEditing(true); }}>
-          <Pencil aria-hidden />
-        </Button>
+        {onSave && (
+          <Button variant="ghost" size="icon-xs" aria-label="Rename the task" onClick={() => { setValue(task.title); setEditing(true); }}>
+            <Pencil aria-hidden />
+          </Button>
+        )}
       </SheetTitle>
     );
   }
@@ -383,12 +417,13 @@ function EditableTitle({ task, onSave }: { task: BoardTask; onSave: (title: stri
   );
 }
 
-function FeatureField({ task, options, onLink }: { task: BoardTask; options: BoardOptions; onLink: (feature: string) => Promise<boolean> }) {
+function FeatureField({ task, options, onLink }: { task: BoardTask; options: BoardOptions; onLink?: (feature: string) => Promise<boolean> }) {
   const features = options.features.filter((f) => f.id !== task.id);
   if (task.kind === "feature") {
     return <Field label="Feature"><p className="py-1.5 text-sm text-muted-foreground">
       {task.tasks.length ? `This is a Feature with ${task.tasks.length} ${task.tasks.length === 1 ? "task" : "tasks"}.` : "This is a Feature, with no tasks yet."}</p></Field>;
   }
+  if (!onLink) return <Field label="Feature"><Shown>{task.feature ? task.feature_title ?? task.feature : "No Feature"}</Shown></Field>;
   const items = [{ value: NO_FEATURE, label: "No Feature" }, ...features.map((f) => ({ value: f.id, label: f.title }))];
   return (
     <Field label="Feature">
@@ -403,7 +438,7 @@ function FeatureField({ task, options, onLink }: { task: BoardTask; options: Boa
 
 /** Who holds the Task, how fresh its claim is, and what to do when it stopped. */
 function HolderPanel({ task, now, simple, onRelease, onBack }: {
-  task: BoardTask; now: Date; simple: boolean; onRelease: () => void; onBack: () => void;
+  task: BoardTask; now: Date; simple: boolean; onRelease?: () => void; onBack: () => void;
 }) {
   if (task.stale && task.previous_holder) {
     return (
@@ -432,7 +467,7 @@ function HolderPanel({ task, now, simple, onRelease, onBack }: {
         </span>
       )}
       {task.stalling && <span className="basis-full text-xs text-amber-800 dark:text-amber-200">Stalling: no progress for a while. The agent has been told; its claim is released if this goes on.</span>}
-      <Button variant="outline" size="xs" className="ml-auto" onClick={onRelease}><UserMinus aria-hidden /> Release</Button>
+      {onRelease && <Button variant="outline" size="xs" className="ml-auto" onClick={onRelease}><UserMinus aria-hidden /> Release</Button>}
     </div>
   );
 }
@@ -482,7 +517,7 @@ function PickupPanel({ task, onPickup }: { task: BoardTask; onPickup: () => void
 }
 
 function BlockedPanel({ task, refs, onBlock, onUnblock }: {
-  task: BoardTask; refs: (text: string) => React.ReactNode; onBlock: (reason: string) => Promise<boolean>; onUnblock: () => void;
+  task: BoardTask; refs: (text: string) => React.ReactNode; onBlock?: (reason: string) => Promise<boolean>; onUnblock?: () => void;
 }) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
@@ -491,10 +526,11 @@ function BlockedPanel({ task, refs, onBlock, onUnblock }: {
       <Alert variant="destructive">
         <AlertTitle>Blocked</AlertTitle>
         <AlertDescription>{refs(task.blocked.reason)} <span className="text-xs">({who(task.blocked.by)})</span></AlertDescription>
-        <AlertAction><Button variant="outline" size="sm" onClick={onUnblock}><Unlock aria-hidden /> Clear</Button></AlertAction>
+        {onUnblock && <AlertAction><Button variant="outline" size="sm" onClick={onUnblock}><Unlock aria-hidden /> Clear</Button></AlertAction>}
       </Alert>
     );
   }
+  if (!onBlock) return null;
   if (!asking) {
     return <div><Button variant="ghost" size="sm" className="-ml-2 text-muted-foreground" onClick={() => setAsking(true)}><Ban aria-hidden /> Mark blocked</Button></div>;
   }
@@ -508,16 +544,16 @@ function BlockedPanel({ task, refs, onBlock, onUnblock }: {
 }
 
 function ListEditor({ items, refs, empty, label, onSave }: {
-  items: string[]; refs: (text: string) => React.ReactNode; empty: string; label: string; onSave: (items: string[]) => Promise<boolean>;
+  items: string[]; refs: (text: string) => React.ReactNode; empty: string; label: string; onSave?: (items: string[]) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
-  if (!editing) {
+  if (!editing || !onSave) {
     return (
       <div className="flex items-start gap-2">
         {items.length ? <ul className="min-w-0 flex-1 list-disc space-y-0.5 pl-5 text-sm">{items.map((item, i) => <li key={i}>{refs(item)}</li>)}</ul>
           : <p className="flex-1 text-sm text-muted-foreground">{empty}</p>}
-        <Button variant="ghost" size="icon-xs" aria-label={`Edit ${label}`} onClick={() => { setText(items.join("\n")); setEditing(true); }}><Pencil aria-hidden /></Button>
+        {onSave && <Button variant="ghost" size="icon-xs" aria-label={`Edit ${label}`} onClick={() => { setText(items.join("\n")); setEditing(true); }}><Pencil aria-hidden /></Button>}
       </div>
     );
   }
@@ -529,15 +565,15 @@ function ListEditor({ items, refs, empty, label, onSave }: {
   );
 }
 
-function DescriptionEditor({ text, onOpenTask, onSave }: { text: string; onOpenTask: (id: string) => void; onSave: (text: string) => Promise<boolean> }) {
+function DescriptionEditor({ text, onOpenTask, onSave }: { text: string; onOpenTask: (id: string) => void; onSave?: (text: string) => Promise<boolean> }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(text);
   const renderLink = useMemo(() => taskLinkRenderer(onOpenTask), [onOpenTask]);
-  if (!editing) {
+  if (!editing || !onSave) {
     return (
       <div className="flex items-start gap-2">
         {text ? <Markdown text={text} className="min-w-0 flex-1 text-sm" remarkPlugins={[remarkTaskLinks]} renderLink={renderLink} /> : <p className="flex-1 text-sm text-muted-foreground">No description.</p>}
-        <Button variant="ghost" size="icon-xs" aria-label="Edit the description" onClick={() => { setValue(text); setEditing(true); }}><Pencil aria-hidden /></Button>
+        {onSave && <Button variant="ghost" size="icon-xs" aria-label="Edit the description" onClick={() => { setValue(text); setEditing(true); }}><Pencil aria-hidden /></Button>}
       </div>
     );
   }
@@ -550,21 +586,24 @@ function DescriptionEditor({ text, onOpenTask, onSave }: { text: string; onOpenT
 }
 
 function Chips({ values, prefix = "", label, onAdd, onRemove }: {
-  values: string[]; prefix?: string; label: string; onAdd: (value: string) => Promise<boolean>; onRemove: (value: string) => void;
+  values: string[]; prefix?: string; label: string; onAdd?: (value: string) => Promise<boolean>; onRemove?: (value: string) => void;
 }) {
   const [value, setValue] = useState("");
+  if (!values.length && !onAdd) return <p className="text-sm text-muted-foreground">None.</p>;
   return (
     <div className="flex flex-wrap items-center gap-1">
       {values.map((v) => (
-        <Badge key={v} variant="secondary" className="h-6 gap-0.5 pr-0.5 font-normal">
+        <Badge key={v} variant="secondary" className={cn("h-6 gap-0.5 font-normal", onRemove && "pr-0.5")}>
           {prefix}{v === "user" ? "you (user)" : v}
-          <Button variant="ghost" size="icon-xs" className="size-5" aria-label={`Remove ${label} ${v}`} onClick={() => onRemove(v)}><X aria-hidden /></Button>
+          {onRemove && <Button variant="ghost" size="icon-xs" className="size-5" aria-label={`Remove ${label} ${v}`} onClick={() => onRemove(v)}><X aria-hidden /></Button>}
         </Badge>
       ))}
-      <form className="flex items-center gap-1" onSubmit={async (e) => { e.preventDefault(); if (value.trim() && await onAdd(value.trim())) setValue(""); }}>
-        <Input aria-label={`Add a ${label}`} placeholder={`Add ${label}`} value={value} onChange={(e) => setValue(e.target.value)} className="h-7 w-28 text-xs" />
-        <Button type="submit" variant="ghost" size="icon-xs" aria-label={`Add ${label}`} disabled={!value.trim()}><Plus aria-hidden /></Button>
-      </form>
+      {onAdd && (
+        <form className="flex items-center gap-1" onSubmit={async (e) => { e.preventDefault(); if (value.trim() && await onAdd(value.trim())) setValue(""); }}>
+          <Input aria-label={`Add a ${label}`} placeholder={`Add ${label}`} value={value} onChange={(e) => setValue(e.target.value)} className="h-7 w-28 text-xs" />
+          <Button type="submit" variant="ghost" size="icon-xs" aria-label={`Add ${label}`} disabled={!value.trim()}><Plus aria-hidden /></Button>
+        </form>
+      )}
     </div>
   );
 }
@@ -633,10 +672,11 @@ function eventText(event: TaskEvent): string {
 }
 
 /** The project: one the Board knows, or another typed in. */
-function ProjectField({ task, options, onSave }: { task: BoardTask; options: BoardOptions; onSave: (project: string) => Promise<boolean> }) {
+function ProjectField({ task, options, onSave }: { task: BoardTask; options: BoardOptions; onSave?: (project: string) => Promise<boolean> }) {
   const [typing, setTyping] = useState(false);
   const [value, setValue] = useState("");
   const projects = [...new Set([task.project, ...options.projects])].sort((a, b) => a.localeCompare(b));
+  if (!onSave) return <Field label="Project"><Shown>{task.project}</Shown></Field>;
   if (typing) {
     return (
       <Field label="Project">
@@ -665,8 +705,9 @@ function ProjectField({ task, options, onSave }: { task: BoardTask; options: Boa
 }
 
 /** Which platform this Task runs on; Any clears it (null). */
-function PlatformField({ task, onChange }: { task: BoardTask; onChange: (platform: string | null) => Promise<boolean> }) {
+function PlatformField({ task, onChange }: { task: BoardTask; onChange?: (platform: string | null) => Promise<boolean> }) {
   const current = task.platform ?? null;
+  if (!onChange) return <Field label="Platform"><Shown>{platformLabel(current)}</Shown></Field>;
   const items = current && !PLATFORM_OPTIONS.some((o) => o.value === current)
     ? [...PLATFORM_OPTIONS, { value: current, label: platformLabel(current) }]
     : PLATFORM_OPTIONS;
@@ -691,7 +732,7 @@ type Link = { id: string; info: RelatedTask | null };
  * Feature's Tasks, what it waits on and what waits on it. */
 function RelatedTasks({ task, related, known, onOpen, onAddBlocker, onRemoveBlocker }: {
   task: BoardTask; related: Record<string, RelatedTask>; known: BoardTask[]; onOpen: (id: string) => void;
-  onAddBlocker: (id: string) => Promise<boolean>; onRemoveBlocker: (id: string) => void;
+  onAddBlocker?: (id: string) => Promise<boolean>; onRemoveBlocker?: (id: string) => void;
 }) {
   const [all, setAll] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -724,7 +765,7 @@ function RelatedTasks({ task, related, known, onOpen, onAddBlocker, onRemoveBloc
           <h4 className="text-[11px] font-medium text-muted-foreground">{group.title}</h4>
           <ul className="-mx-2 grid">
             {group.links.map((l) => (
-              <RelatedRow key={l.id} link={l} onOpen={onOpen} onRemove={group.removable ? () => onRemoveBlocker(l.id) : undefined} />
+              <RelatedRow key={l.id} link={l} onOpen={onOpen} onRemove={group.removable && onRemoveBlocker ? () => onRemoveBlocker(l.id) : undefined} />
             ))}
           </ul>
           {group.more ? (
@@ -734,7 +775,7 @@ function RelatedTasks({ task, related, known, onOpen, onAddBlocker, onRemoveBloc
           ) : null}
         </div>
       ))}
-      {adding ? (
+      {!onAddBlocker ? null : adding ? (
         <form className="flex flex-wrap items-center gap-2" onSubmit={async (e) => {
           e.preventDefault();
           if (await onAddBlocker(value.trim())) { setValue(""); setAdding(false); }

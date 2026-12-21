@@ -1,20 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScanQrCode } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
-import { Board, Needs } from "./work";
+import { Board } from "./work";
+import { linkReason, Needs, type NeedsKind } from "./needs";
 import { AgentList, AgentSession, agentTitle, SessionActions, SessionChip, useOpenSession, type SessionTarget } from "./agents";
 import { Chat, ChatHistory, Find, Shares, useChats, type ChatRef } from "./ask";
+import type { KeptSearch } from "@/components/memory-search";
 import { Artifacts, Core, Skills } from "./library";
 import { Notes } from "./notes";
 import { Recordings, Reminders } from "./meetings";
-import { change, hint, LastExchange, panel, Save, useLocal } from "./local";
-import { Notifications, Updates, useOpened } from "./device";
+import { change, LastExchange, PhoneSource, Save, useLocal } from "./local";
+import { PageCard, SatellitePage, ShellNotices } from "./frame";
+import { Devices, useOpened } from "./device";
 import { StartSheet, type StartTarget } from "./start";
 import { Home, inSyncAt, syncedAt, useActivity, type OpenSessionAt, type Pair, type StartSession } from "./home";
 import {
@@ -25,37 +25,10 @@ type Pairing = { stage?: string; session?: string; name?: string; fingerprint?: 
 // `sidebar`: the phone's ui.satellite_sidebar setting, which the page's own origin could not keep (a new port each unlock).
 type Status = { pairs: Pair[]; pairing: Pairing; push?: string | null; channel?: string; sidebar?: "expanded" | "collapsed" };
 
-function lastSynced(at: number | null) {
-  return at ? "Last synced " + new Date(at * 1000).toLocaleString() : "Waiting for first sync";
-}
-
-function Connect({ pairs, refresh }: { pairs: Pair[]; refresh: () => void }) {
-  return <>
-    {pairs.map(pair => <article key={pair.name + pair.workspace} className={panel}>
-      <strong>{pair.name} · {pair.workspace}</strong>
-      <p>{lastSynced(inSyncAt(pair))}</p>
-      {pair.error && <p role="alert">{pair.error}</p>}
-    </article>)}
-    <article className={panel}>
-      <ScanQrCode className="size-9" />
-      <h2 className="text-xl font-semibold tracking-tight">Pair with a laptop</h2>
-      <p>Open Devices and sync on the laptop. Select both directions, enable automatic sync and show a code.</p>
-      <Button className="h-12" onClick={() => window.prompt("scan", "")}>Scan QR code</Button>
-      <details>
-        <summary className="mb-3 cursor-pointer text-center">Enter a code instead</summary>
-        <Save label="Connect" submit={fields => change("pair", fields)} done={refresh}>
-          <Input name="code" type="password" autoComplete="off" placeholder="Share code" required aria-label="Share code" />
-        </Save>
-      </details>
-    </article>
-    <p className={hint}>You can keep working offline. Changes sync when both devices reconnect.</p>
-  </>;
-}
-
 function PairProgress({ pairing, refresh }: { pairing: Pairing; refresh: () => void }) {
   if (pairing.error) return <p role="alert" className="text-sm text-destructive">{pairing.error}</p>;
   if (!pairing.stage || pairing.stage === "paired" || pairing.stage === "cancelled") return null;
-  return <section className={panel}>
+  return <PageCard>
     {pairing.stage === "confirm" ? <>
       <h2 className="font-semibold">Pair with {pairing.name}?</h2>
       <code className="text-xs">{pairing.fingerprint}</code>
@@ -63,7 +36,7 @@ function PairProgress({ pairing, refresh }: { pairing: Pairing; refresh: () => v
       <Save label="Pair and sync both ways" submit={() => change("confirm", { session: pairing.session })} done={refresh} />
     </> : <p role="status">{pairing.stage === "waiting" ? "Approve this phone on your laptop." : "Connecting…"}</p>}
     <Save label="Cancel pairing" submit={() => change("cancel")} done={refresh} />
-  </section>;
+  </PageCard>;
 }
 
 function syncText(pairs: Pair[]) {
@@ -73,10 +46,12 @@ function syncText(pairs: Pair[]) {
   return syncedAt(Math.max(...pairs.map(p => inSyncAt(p) ?? 0)));
 }
 
-// Every interactive element in a page is at least 44 px tall and wide, whatever
-// the page's own classes say (checkboxes take their label's size).
-const TARGETS = "[&_button]:min-h-11 [&_button]:min-w-11 [&_select]:min-h-11 [&_summary]:min-h-11 [&_summary]:content-center "
-  + "[&_input:not([type=checkbox]):not([type=radio])]:min-h-11";
+// What the pages page.tsx frames are for, in their headers from 768 px.
+const HOME = "Ask Istaryo, answer what waits for you, start sessions and see what your laptop remembers.";
+const AGENTS = "The sessions running on your paired devices, those waiting for you first, and the ones this app saw end.";
+const ASK = "Chat with Istaryo: a paired laptop answers from your memory. Talk asks aloud and reads the answer.";
+const NOTES = "Your notes, kept on this device and synced with your laptops. They save as you type, also offline.";
+const MORE_TEXT = "Every page the bottom bar leaves out, by the desktop's areas.";
 
 type Focus = "composer";
 
@@ -96,8 +71,9 @@ export default function Satellite() {
   // person folded does not open wide first on every unlock (T-6yd9w).
   if (status.loading) return <div className="h-full bg-background" aria-busy="true" />;
   // A finished exchange refreshes the lists that wait for one, the shell's Needs-you count among them.
+  // Desktop components anywhere in Ranyar read only the phone's views (ADR 0556).
   return <LastExchange.Provider value={(status.data?.pairs || []).map(pair => pair.last).join(",")}>
-    <App {...status} />
+    <PhoneSource><App {...status} /></PhoneSource>
   </LastExchange.Provider>;
 }
 
@@ -122,6 +98,11 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const [asking, setAsking] = useState<{ chat: ChatRef | null; open: boolean }>({ chat: null, open: false });
   // The start sheet, on the device it was opened for, if any (ADR 0542).
   const [starting, setStarting] = useState<StartTarget>();
+  // What Search shows, as it last told; and what it shows again on the Back from an Artifact opened from its
+  // matches. Choosing Search from the menu opens it empty, as the desktop's /search does.
+  const searched = useRef<KeptSearch>(undefined);
+  const [searchKept, setSearchKept] = useState<KeptSearch>();
+  const keepSearch = useCallback((search: KeptSearch) => { searched.current = search; }, []);
   const pairs = data?.pairs || [];
   const page: Page = opened ? (opened.kind === "agent" ? "Agents" : opened.kind === "artifact" ? "Artifacts" : "Board")
     : selected || (data && !pairs.length ? "Devices" : "Home");
@@ -134,8 +115,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const open = shown && "peer" in shown ? shown : undefined;
   // An open session or an open chat is immersive: on a phone the bottom bar steps aside and Back returns.
   const immersive = IMMERSIVE.includes(page) || !!target || (page === "Ask" && asking.open);
-  // Ask and an open session show a conversation with its message box.
-  const talking = page === "Ask" || (page === "Agents" && !!open);
+  // An open session or chat is a conversation, named in the top bar; every other page has its own header from 768 px.
+  const conversation = !!open || (page === "Ask" && asking.open);
   // Pages that fill the page's height and scroll their own panes.
   const fills = page === "Notes" || page === "Artifacts";
   const go = (name: Page, then?: Focus) => {
@@ -146,8 +127,14 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     setDetails(false);
     setSelected(name);
     setMenu(false);
+    setSearchKept(undefined);
     focus.current = then;
     setMoves(n => n + 1);
+  };
+  // Back from an Artifact to the page it was opened from: Search with its query, filters and results.
+  const returnTo = (name: Page) => {
+    go(name);
+    if (name === "Search") setSearchKept(searched.current);
   };
   const openSession: OpenSessionAt = at => {
     if (!immersive) setBack(page);
@@ -157,15 +144,20 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     setSelected("Agents");
     setMenu(false);
   };
-  // A Task, or a search result's Artifact, opens as a notification would.
-  const openItem = (kind: "task" | "artifact", id: string) => {
+  // A Task, or a search result's Artifact, opens as a notification would. Opened
+  // `from` a page, its Back returns to that page rather than to its own page's list.
+  const openItem = (kind: "task" | "artifact", id: string, from?: Page) => {
     setMenu(false);
     setSession(undefined);
     setDetails(false);
-    setOpened(stamped({ kind, id }));
+    setOpened(stamped({ kind, id, from }));
   };
   const openTask = (id: string) => openItem("task", id);
-  const openArtifact = (id: string) => openItem("artifact", id);
+  // An Artifact whose Back returns to the page shown now (Home's Newest Artifacts, Search's matches).
+  const openArtifactHere = (id: string) => openItem("artifact", id, page);
+  const openedFrom = opened?.from;
+  // Needs you, on the reason Home's or the Board's list was tapped on, as the desktop's address names it.
+  const seeNeeds = (kind?: NeedsKind) => { go("Needs you"); linkReason(kind); };
   const startSession: StartSession = peer => { setMenu(false); setStarting(stamped({ fingerprint: peer.fingerprint })); };
   const newSession = () => { setMenu(false); setStarting(stamped({})); };
   const openChat = (chat: ChatRef | null) => { go("Ask", chat ? undefined : "composer"); setAsking({ chat, open: true }); };
@@ -219,55 +211,58 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     {/* While the menu is open only it takes the focus and the taps. An open Artifact (data-artifact-viewer)
         has its own bar with Back, so on a phone it takes the shell's bars' room too. */}
     <div ref={main} inert={menu} className={cn("flex min-w-0 flex-1 flex-col", VIEWER_FILLS_PHONE)}>
-      <TopBar title={page === "Home" ? APP_NAME : open ? agentTitle(open.agent)
+      <TopBar headed={!conversation} title={page === "Home" ? APP_NAME : open ? agentTitle(open.agent)
         : page === "Ask" && asking.open && asking.chat?.title ? asking.chat.title : page}
         back={immersive ? () => page === "Ask" ? setAsking({ chat: null, open: false }) : go(opened?.kind === "agent" ? "Agents" : back) : undefined}
         sync={sync} go={go} wideSync={collapsed} chip={open && <SessionChip peer={open.peer} agent={open.agent} />}
         actions={open && <SessionActions peer={open.peer} openDetails={() => setDetails(true)} newSession={() => startSession(open.peer)} />} />
       <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", fills ? "overflow-hidden" : "overflow-y-auto")}>
-        {/* A conversation fills the page as a column, so its message box sits at the bottom however short it is.
-            Notes and Artifacts fill it too, and scroll their own panes. */}
-        <div className={cn(TARGETS, fills ? cn("flex h-full flex-col", page === "Notes" && "[&_textarea]:min-h-11")
-          : cn("mx-auto w-full min-w-0 gap-3 p-4 md:px-6", talking ? "flex min-h-full flex-col" : "grid grid-cols-1",
-            open ? "pb-2" : "pb-8", page === "Home" ? "max-w-5xl" : "max-w-3xl"))}>
-          {notice}
-          {data && <PairProgress pairing={data.pairing} refresh={reload} />}
-          {page === "Home" && <Home pairs={pairs} activity={activity} openTask={openTask} openSession={openSession}
-            ask={() => go("Ask", "composer")} pair={() => go("Devices")} start={startSession} />}
-          {page === "Devices" && data && <>
-            <Connect pairs={pairs} refresh={reload} />
-            <Notifications host={data.push} />
-            <Updates channel={data.channel} refresh={reload} />
-          </>}
-          {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} />}
+        {/* Each page renders through the frame (frame.tsx), which shows these under its header. */}
+        <ShellNotices.Provider value={<>{notice}{data && <PairProgress pairing={data.pairing} refresh={reload} />}</>}>
+          {page === "Home" && <SatellitePage title="Home" description={HOME} width="full" layout="split">
+            <Home pairs={pairs} activity={activity} openTask={openTask} openSession={openSession}
+              ask={() => go("Ask", "composer")} pair={() => go("Devices")} start={startSession}
+              openArtifact={openArtifactHere} artifacts={() => go("Artifacts")} seeNeeds={seeNeeds} />
+          </SatellitePage>}
+          {page === "Devices" && <Devices status={data} refresh={reload} />}
+          {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} seeAll={seeNeeds} />}
           {/* An answer, a stop, a message or a dismissal there brings the shell's counts up to date at once. */}
-          {page === "Needs you" && <Needs activity={activity} openSession={openSession} />}
+          {page === "Needs you" && <Needs activity={activity} openTask={openTask} openSession={openSession} />}
+          {/* A conversation fills the page as a column, so its message box sits at the bottom however short it is. */}
           {page === "Agents" && (open
-            ? <AgentSession key={open.peer.fingerprint + open.agent.id} peer={open.peer} agent={open.agent} ended={open.ended}
-              focus={target?.prompt} changed={activity.reload} details={details} setDetails={setDetails} openTask={openTask} />
-            : <>
+            ? <SatellitePage layout="conversation" width="reading">
+              <AgentSession key={open.peer.fingerprint + open.agent.id} peer={open.peer} agent={open.agent} ended={open.ended}
+                focus={target?.prompt} changed={activity.reload} details={details} setDetails={setDetails} openTask={openTask} />
+            </SatellitePage>
+            : <SatellitePage title="Agents" description={AGENTS} width="wide">
               {shown && <p role="status" className="text-sm text-muted-foreground">
                 {target?.prompt ? "Looking for the agent that asked. It shows here while your laptop is reachable and its question still waits."
                   : `Looking for the session. It shows here once ${activity.peers.find(p => p.fingerprint === target?.fingerprint)?.name
                     ?? "its device"} reports it, in a few seconds.`}
               </p>}
               <AgentList activity={activity} open={openSession} />
-            </>)}
-          {page === "Ask" && <Chat chat={asking.chat} open={asking.open} onOpen={chat => setAsking({ chat, open: true })}
-            onKept={chat => setAsking(a => ({ ...a, chat }))} onChanged={chats.reload} go={go}
-            history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} />}
-          {page === "Search" && <Find openArtifact={openArtifact} />}
+            </SatellitePage>)}
+          {/* An open chat keeps its frame, so the conversation is not drawn again; only the header leaves. */}
+          {page === "Ask" && <SatellitePage title={asking.open ? undefined : "Ask"} description={ASK} layout="conversation" width="reading">
+            <Chat chat={asking.chat} open={asking.open} onOpen={chat => setAsking({ chat, open: true })}
+              onKept={chat => setAsking(a => ({ ...a, chat }))} onChanged={chats.reload} go={go}
+              history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} />
+          </SatellitePage>}
+          {page === "Search" && <Find openArtifact={openArtifactHere} kept={searchKept} keep={keepSearch} />}
           {page === "Shared" && <Shares />}
-          {page === "Notes" && <div className="min-h-0 flex-1"><Notes /></div>}
-          {page === "More" && <MoreList go={go} counts={counts} />}
+          {page === "Notes" && <SatellitePage title="Notes" description={NOTES} width="full" layout="editor">
+            <div className="min-h-0 flex-1"><Notes /></div>
+          </SatellitePage>}
+          {page === "More" && <SatellitePage title="More" description={MORE_TEXT} width="narrow">
+            <MoreList go={go} counts={counts} />
+          </SatellitePage>}
           {page === "Recordings" && <Recordings />}
           {page === "Reminders" && <Reminders />}
-          {page === "Artifacts" && <div className="min-h-0 flex-1">
-            <Artifacts key={opened?.at} open={opened?.kind === "artifact" ? opened.id : undefined} />
-          </div>}
+          {page === "Artifacts" && <Artifacts key={opened?.at} open={opened?.kind === "artifact" ? opened.id : undefined}
+            from={opened?.kind === "artifact" && openedFrom ? { page: openedFrom, go: () => returnTo(openedFrom) } : undefined} />}
           {page === "Core memories" && <Core />}
           {page === "Skills and personas" && <Skills />}
-        </div>
+        </ShellNotices.Provider>
       </div>
       {/* Inside an open chat, and while typing with the keyboard open, a phone gives the bar's room to the page. */}
       {tablet !== true && !immersive && !(typing && keyboard.open) && <BottomBar page={page} go={go} counts={counts} className="md:hidden" />}

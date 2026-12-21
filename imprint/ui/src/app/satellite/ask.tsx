@@ -1,14 +1,18 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Mic, Search, Share2, VolumeX } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Mic, Search, Share2, Type, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import { Composer, ConversationView, type ConversationViewHandle, type Turn as Shown } from "@/components/conversation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { MemorySearch, type KeptSearch, type SearchAnswer } from "@/components/memory-search";
+import { INGEST_ACTIONS, QuickIngest, type IngestAction } from "@/components/quick-ingest";
 import { personHeaders } from "@/lib/api";
+import type { LocalApi } from "@/lib/data-source";
+import type { MemoryNode, Tags } from "@/lib/types";
 import { groupByTime } from "@/lib/time-groups";
 import { ended, openedTurns, reply as newReply, settled, toolStep, withText, type HomeTool, type OpenedRow, type Turn } from "./ask-turns";
-import { hint, panel, request, Save } from "./local";
+import { hint, PhoneSource, request, Save } from "./local";
+import { ItemCard, PageCard, SatellitePage } from "./frame";
 import { useWidth } from "./shell";
 
 // Search, Chat, Echo and shares go to the home device: the paired laptop
@@ -49,7 +53,7 @@ const placeholders: Record<string, string> = {
 
 function CloudKey({ cloud, changed }: { cloud: Cloud | null; changed: () => void }) {
   const [kind, setKind] = useState(cloud?.kind || "anthropic");
-  return <details className={panel}>
+  return <PageCard><details className="grid min-w-0 gap-3">
     <summary className="cursor-pointer font-medium">Chat without a laptop</summary>
     <p className={hint}>
       When no paired laptop is reachable, Chat can use your own key for a cloud provider. The key stays on this
@@ -79,7 +83,7 @@ function CloudKey({ cloud, changed }: { cloud: Cloud | null; changed: () => void
       <Input name="key" type="password" autoComplete="off" aria-label="Key"
         placeholder={cloud?.key && cloud.kind === kind ? "Keep the saved key" : "Key"} />
     </Save>
-  </details>;
+  </details></PageCard>;
 }
 
 /** The chats Ask lists (ADR 0541): the home device's, when it keeps them, and this phone's own. */
@@ -307,57 +311,112 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
       footnote={status && !busy ? <p role="status">{status}</p> : <p>{footnote(home, listing ? null : chat)}</p>} />} />;
 }
 
-type Result = { kind: string; id: string; title: string; excerpt: string };
-type Found = { source: "home"; device: string; text: string } | { source: "local"; reason: string; results: Result[] };
+const SEARCH = "Find something you worked on or talked about in a paired laptop's memory. With no laptop reachable, it finds exact matches in this device's Notes, Board and Artifacts.";
+const SHARED = "Share a link or text to Istaryo from any app, or add it here. It goes into your memory on your laptop.";
 
-/** Search, from the home device or this phone; a local Artifact result opens the Artifact. */
-export function Find({ openArtifact }: { openArtifact?: (id: string) => void }) {
-  const [query, setQuery] = useState("");
-  const [found, setFound] = useState<Found>();
-  const [busy, setBusy] = useState(false);
-  async function run(mode: "search" | "recall") {
-    if (!query.trim() || busy) return;
-    setBusy(true);
-    try { setFound(await ask<Found>("search", { query, mode })); }
-    catch (e) { toast.error(errorText(e)); }
-    finally { setBusy(false); }
-  }
-  return <>
-    <form className="grid gap-2" onSubmit={e => { e.preventDefault(); void run("search"); }}>
-      <Input type="search" aria-label="Search your memory" placeholder="Search your memory" value={query}
-        onChange={e => setQuery(e.target.value)} />
-      <div className="grid grid-cols-2 gap-2">
-        <Button type="submit" className="min-h-11" disabled={busy || !query.trim()}><Search />{busy ? "Searching…" : "Search"}</Button>
-        <Button type="button" variant="outline" className="min-h-11" disabled={busy || !query.trim()}
-          onClick={() => void run("recall")}>Recall facts</Button>
-      </div>
-    </form>
-    {found?.source === "home" && <article className={panel}>
-      <p className={hint}>From {found.device}</p>
-      <pre className="overflow-x-auto text-xs whitespace-pre-wrap">{found.text}</pre>
-    </article>}
-    {found?.source === "local" && <>
-      <p role="alert" className="text-sm">{found.reason}</p>
-      <p className={hint}>Exact matches in this phone&apos;s Notes, Board and Artifacts</p>
-      {!found.results.length && <p>No exact matches on this phone.</p>}
-      {found.results.map(r => {
-        const body = <>
-          <span className={hint}>{r.kind} · {r.id}</span>
-          <strong>{r.title}</strong>
-          {r.excerpt && <span className="line-clamp-3 text-muted-foreground">{r.excerpt}</span>}
-        </>;
-        return r.kind === "Artifact" && openArtifact
-          ? <button key={r.kind + r.id} type="button" className={panel + " w-full gap-1 text-left active:bg-muted"} onClick={() => openArtifact(r.id)}>{body}</button>
-          : <article key={r.kind + r.id} className={panel + " gap-1"}>{body}</article>;
-      })}
-    </>}
-  </>;
+// ask/search with nodes: true and ask/memory (ADR 0558).
+type Found = { id: string; title: string; project: string; type: string; source: string; tags: Tags; time: number | null };
+type FoundNode = Found & { snippet: string; score: number; match: "semantic" | "lexical" | "hybrid" };
+type FoundMemory = Found & { content: string; length: number; truncated: boolean; device: string };
+type Result = { kind: string; id: string; title: string; excerpt: string };
+/** What the laptop or this phone answered other than memory nodes: an older laptop's text, or this phone's own matches. */
+type Elsewhere = { source: "home"; device: string; text: string } | { source: "local"; reason: string; results: Result[] };
+type Searched = { source: "home"; device: string; fingerprint: string; nodes: FoundNode[]; notes: string[] } | Elsewhere;
+/** The desktop page's search answer, with what is not memory nodes beside it. */
+type PhoneAnswer = SearchAnswer & { elsewhere?: Elsewhere };
+
+/** The laptop that found each result, which alone is asked to open it. */
+const foundOn = new Map<string, string>();
+
+const memoryNode = (found: Found, content: string): MemoryNode => ({
+  id: found.id, label: found.title, project: found.project, type: found.type, source: found.source, chunk_index: 0,
+  tags: found.tags, content, timestamp: found.time ?? undefined,
+});
+
+/** The desktop Search page's readers, answered by the phone's ask/search and ask/memory. */
+const SEARCH_API: LocalApi = {
+  async searchMemories(query, { project = "", type = "", mode = "hybrid" } = {}) {
+    const found = await ask<Searched>("search", { query, mode: "search", nodes: true, filters: { project, type, method: mode } });
+    if (!("nodes" in found)) {
+      const answer: PhoneAnswer = { nodes: [], elsewhere: found };
+      return answer;
+    }
+    for (const node of found.nodes) foundOn.set(node.id, found.fingerprint);
+    return { nodes: found.nodes.map(node => ({ ...memoryNode(node, node.snippet), similarity: node.score, match_type: node.match })) };
+  },
+  async getMemory(id) {
+    const memory = await ask<FoundMemory>("memory", { id, device: foundOn.get(id) });
+    const cut = memory.truncated
+      ? `\n\n[The first ${memory.content.length.toLocaleString()} of ${memory.length.toLocaleString()} characters. The whole memory is on ${memory.device}.]` : "";
+    return memoryNode(memory, memory.content + cut);
+  },
+};
+
+/** An older laptop's text, or this phone's own exact matches and why; an Artifact among them opens. */
+function Other({ found, openArtifact }: { found: Elsewhere; openArtifact?: (id: string) => void }) {
+  if (found.source === "home") return <PageCard role="article">
+    <p className={hint}>From {found.device}</p>
+    <pre className="overflow-x-auto text-xs whitespace-pre-wrap">{found.text}</pre>
+  </PageCard>;
+  return <section aria-label="Matches on this device" className="grid gap-3">
+    <p role="alert" className="text-sm">{found.reason}</p>
+    <p role="status" className={hint}>Searched this phone&apos;s own Notes, Board and Artifacts instead, for exact matches.</p>
+    {!found.results.length && <p>No exact matches on this phone.</p>}
+    {found.results.map(r => r.kind === "Artifact" && openArtifact
+      ? <ItemCard key={r.kind + r.id} meta={`${r.kind} · ${r.id}`} title={r.title} detail={r.excerpt} open={() => openArtifact(r.id)} />
+      : <PageCard key={r.kind + r.id} role="article" className="gap-1">
+        <span className={hint}>{r.kind} · {r.id}</span>
+        <strong>{r.title}</strong>
+        {r.excerpt && <span className="line-clamp-3 text-muted-foreground">{r.excerpt}</span>}
+      </PageCard>)}
+  </section>;
+}
+
+/** Search: the desktop Search page's body over the laptop's memory nodes, from
+ * the home device or, without one, this phone; a local Artifact result opens the Artifact.
+ * It tells `keep` what it shows, and starts from `kept` when given it (the Artifact's Back). */
+export function Find({ openArtifact, kept, keep }: {
+  openArtifact?: (id: string) => void; kept?: KeptSearch; keep?: (search: KeptSearch) => void;
+}) {
+  const remote = useMemo(() => ({
+    other: (answer: SearchAnswer) => {
+      const found = (answer as PhoneAnswer).elsewhere;
+      return found ? <Other found={found} openArtifact={openArtifact} /> : null;
+    },
+    kept, keep,
+  }), [openArtifact, kept, keep]);
+  return <SatellitePage title="Search" description={SEARCH} width="wide">
+    <PhoneSource api={SEARCH_API}><MemorySearch remote={remote} /></PhoneSource>
+  </SatellitePage>;
 }
 
 type Shared = { id: string; at: number; state: string; error: string; device: string; kind: string; preview: string };
 const stateText = (s: Shared) => s.state === "sent" ? "Saved to " + s.device
   : s.state === "waiting" ? "Waiting for your laptop" : s.state === "failed" ? "Not stored: " + s.error
     : `${s.device || "Your laptop"} did not confirm it: ${s.error}. It may be stored already.`;
+
+const WEB_PAGE = INGEST_ACTIONS.find(action => action.id === "ingest-url")!;
+/** The desktop's Add to memory ways the share outbox can carry: a web page's address, or some text. */
+const ADD: IngestAction[] = [
+  { ...WEB_PAGE, fields: WEB_PAGE.fields.filter(field => field.key === "url") },
+  { id: "share-text", command: "share-text", label: "Text", desc: "A note, a quote or a message", icon: Type,
+    fields: [{ key: "text", label: "Text", type: "textarea", placeholder: "Something to remember" }], required: ["text"] },
+];
+const OUTBOX = {
+  description: "A web page or some text for your laptop's memory. What you share to Istaryo from another app arrives here too.",
+  kept: "Kept on this phone for your laptop. It is sent while the laptop is reachable; below you see when it is saved.",
+};
+const ADDRESS = /^https?:\/\/\S+$/i;
+
+/** The Add to memory card's queue, answered by the phone's share outbox (ADR 0512). */
+const SHARE_API: LocalApi = {
+  async enqueueCommand(command, body) {
+    const text = String((command === "ingest-url" ? body.url : body.text) ?? "").trim();
+    if (command === "ingest-url" && !ADDRESS.test(text)) throw Error("Enter a web address that starts with https:// or http://.");
+    const [kept] = await ask<Shared[]>("share", { text });
+    return { job_id: kept?.id ?? "", position: 0 };
+  },
+};
 
 export function Shares() {
   const [items, setItems] = useState<Shared[]>();
@@ -379,15 +438,12 @@ export function Shares() {
     const timer = waiting ? setInterval(() => void read(), 3000) : undefined;
     return () => { closed = true; clearInterval(timer); };
   }, [waiting]);
-  return <>
-    <p className={hint}>Share a link or text to Istaryo from any app, or add it here. It goes into your memory on your laptop.</p>
-    <div className={panel}>
-      <Save label="Send to memory" submit={fields => act("share", fields)}>
-        <Textarea required name="text" aria-label="URL or text" placeholder="A URL or some text" />
-      </Save>
-    </div>
-    {items?.length === 0 && <p>Nothing shared yet.</p>}
-    {items?.map(s => <article key={s.id} className={panel + " gap-1"}>
+  // The desktop's Add to memory card, through the share outbox; what it holds is listed under it.
+  return <SatellitePage title="Shared" description={SHARED} width="narrow">
+    <PhoneSource api={SHARE_API}><QuickIngest actions={ADD} outbox={OUTBOX} onQueued={() => void act("shares")} /></PhoneSource>
+    {!!items?.length && <h2 className="mt-2 text-sm font-medium">Sent from this phone</h2>}
+    {items?.length === 0 && <p className={hint}>Nothing shared yet.</p>}
+    {items?.map(s => <PageCard key={s.id} role="article" className="gap-1">
       <span className={hint}>{s.kind} · {new Date(s.at * 1000).toLocaleString()}</span>
       <span className="line-clamp-3">{s.preview}</span>
       <span role={s.state === "failed" || s.state === "unconfirmed" ? "alert" : undefined}>{stateText(s)}</span>
@@ -396,6 +452,6 @@ export function Shares() {
           <Button variant="outline" className="min-h-10" onClick={() => void act("share-retry", { id: s.id })}>Send again</Button>}
         <Button variant="ghost" className="min-h-10" onClick={() => void act("share-remove", { id: s.id })}>Remove</Button>
       </div>
-    </article>)}
-  </>;
+    </PageCard>)}
+  </SatellitePage>;
 }

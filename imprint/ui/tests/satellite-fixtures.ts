@@ -1,0 +1,77 @@
+import { expect, type Page } from '@playwright/test';
+
+/** A tablet gives the page its own heading and the desktop width. A phone
+ * keeps its one title in the top bar. */
+export async function expectPageFrame(page: Page, title: string, maxWidth: number) {
+  const tablet = page.viewportSize()!.width >= 768;
+  const options = { name: title, level: 1, exact: true };
+  const header = page.locator(tablet ? '[data-tour="page-header"]' : 'header:not([data-tour="page-header"])');
+  await expect(header.getByRole('heading', options)).toBeVisible();
+  await expect(page.getByRole('heading', options)).toHaveCount(1);
+  const room = await page.locator('#satellite-page').evaluate(el => el.clientWidth);
+  await expect.poll(() => page.locator('#satellite-page > div').evaluate(el => el.clientWidth))
+    .toBe(Math.min(room, maxWidth));
+}
+
+/** read/board as the phone's Python answers it: the desktop's BoardData from
+ * the phone's synced Board, with its Features beside the columns. */
+type Card = { id: string; project: string; status: string; title: string; priority?: string } & Record<string, unknown>;
+
+const STATUSES = ['backlog', 'ready', 'in_progress', 'review', 'done', 'cancelled'];
+const NOW = Math.floor(Date.now() / 1000);
+
+/** A card as the phone sends it: the desktop's public Task state, with what the test leaves out empty. */
+export function phoneCard(card: Card) {
+  return {
+    description: '', kind: 'task', platform: null, position: null, acceptance: [], tags: [], assignees: [],
+    feature: null, feature_title: null, blockers: [], open_blockers: [], tasks: [], blocking: [], blocked: null,
+    holder: null, previous_holder: null, stalling: false, stale: false, worked_by: null, last_checkpoint: null,
+    checkpoints: 0, comments: [], comment_count: 0, created_at: NOW - 86_400, created_by: { kind: 'user' },
+    updated_at: NOW - 3600, ended_at: null, status_at: NOW - 3600, priority: 'P2', ...card,
+  };
+}
+
+export function phoneBoard(tasks: Card[] = [], features: Card[] = []) {
+  const projects = [...new Set([...tasks, ...features].map(t => t.project))].sort();
+  const cards = tasks.map(phoneCard);
+  return {
+    workspace: 'default',
+    columns: Object.fromEntries(STATUSES.map(status => [status, cards.filter(t => t.status === status)])),
+    total: tasks.length,
+    options: { projects, tags: [], assignees: [], holders: [], features: features.map(f => ({ id: f.id, title: f.title })) },
+    autonomy: 'ready',
+    features: features.map(f => phoneCard({ kind: 'feature', ...f })),
+  };
+}
+
+/** read/task as the phone answers it: the desktop's TaskDetails from the
+ * phone's synced Board, with the Question the person can answer. A comment
+ * given as text is an agent's. */
+export function phoneTask(card: Card & { comments?: unknown[] }, more: Record<string, unknown> = {}) {
+  const comments = (card.comments ?? []).map((comment, i) => typeof comment === 'string'
+    ? { id: `c${i}`, text: comment, to: [], by: { kind: 'agent', name: 'Ada', client: 'claude-code' }, at: NOW - 3600 + i }
+    : comment);
+  return {
+    task: { ...phoneCard({ ...card, comments }), comment_count: comments.length, generation: 0 },
+    history: [],
+    handoff: { previous_holder: null, last_checkpoint: null, checkpoints: [], branch: null, commit: null, files: [], conversation: null },
+    related: {},
+    question: null,
+    ...more,
+  };
+}
+
+/** One of read/status's syncing pairs. */
+type StatusPair = { name: string; workspace: string; last?: number | null; checked?: number | null; error?: string };
+
+/** read/peers for the same pairs, as the phone's Python answers it: sync_pairs.pairs(public=True), the desktop's
+ * PairedDevice that the tablet's device cards read (ADR 0560). */
+export function phonePeers(pairs: StatusPair[] = []) {
+  const now = Math.floor(Date.now() / 1000);
+  return pairs.map((pair, i) => ({
+    id: `pair-${i}`, peer: { hostname: pair.name, fingerprint: `fp${i}`, os: 'windows', user: 'ada' },
+    workspace: 'default', remote_workspace: pair.workspace, relay: 'wss://relay.example.org', direction: 'both',
+    enabled: true, lets_peer_answer: false, lets_peer_start: false, state: 'active', created_at: now,
+    last_seen: pair.last ?? now, last_sync: pair.last ?? null, last_checked: pair.checked ?? null, last_error: pair.error ?? '',
+  }));
+}

@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { createTask, type BoardOptions, type BoardTask, type TaskPriority } from "@/lib/api";
+import type { BoardOptions, BoardTask, TaskPriority } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { PRIORITY_LABELS } from "./format";
 import { PLATFORM_ANY, PLATFORM_OPTIONS } from "./platform";
 
@@ -29,6 +30,7 @@ export function NewTaskDialog({ open, onOpenChange, options, defaultProject, def
   defaultFeature?: string;
   onCreated: (task: BoardTask) => void; kind?: "task" | "feature";
 }) {
+  const api = useApi();
   const isFeature = kind === "feature";
   const id = useId();
   const [title, setTitle] = useState("");
@@ -56,7 +58,7 @@ export function NewTaskDialog({ open, onOpenChange, options, defaultProject, def
     setBusy(true);
     try {
       const chosen = platform === PLATFORM_ANY ? undefined : platform;
-      const { task } = await createTask(isFeature
+      const { task } = await api.createTask(isFeature
         ? { title, project, description, priority, acceptance: lines(criteria), tags: words(tags), kind: "feature",
             ...(chosen ? { platform: chosen } : {}) }
         : {

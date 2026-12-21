@@ -13,8 +13,9 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/components/timestamp";
-import { KINDS, NeedsYouError, NeedsYouItem, kindCounts, useNeedsYou } from "@/components/home/needs-you";
+import { KINDS, NeedsYouError, NeedsYouItem, kindCounts, useNeedsYou, type NeedsYouEntry } from "@/components/home/needs-you";
 import type { NeedsYouRow } from "@/lib/api";
+import { useLocalData } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
 import { openTask } from "./live";
 import { MendDecisionsList, useMendDecisions } from "./mend-settled";
@@ -51,12 +52,18 @@ function rememberShow(show: Show) {
   window.history.replaceState(null, "", url);
 }
 
+/** Opens an entry where this device acts on it (Ranyar, ADR 0556); without one, its Task on the Board tab. */
+type OpenEntry = ((entry: NeedsYouEntry) => void) | undefined;
+/** What a tap on an entry's title does. */
+const opening = (entry: NeedsYouEntry, onOpenEntry: OpenEntry) =>
+  onOpenEntry ? () => onOpenEntry(entry) : (task: string | null) => task && openTask(task);
+
 /**
  * The Needs-you tab. Once Mend has a part in it, three lists behind one
  * switch: what needs the person, what Mend looks at first and what Mend
  * settled for them (ADR 0497); until then the first alone.
  */
-export function NeedsYouView() {
+export function NeedsYouView({ onOpenEntry }: { onOpenEntry?: (entry: NeedsYouEntry) => void } = {}) {
   const list = useNeedsYou();
   const settled = useMendDecisions();
   const now = useNow(30_000);
@@ -69,7 +76,7 @@ export function NeedsYouView() {
   }, []);
   const setShow = (next: Show) => { setShowState(next); rememberShow(next); };
   const total = settled.data?.total ?? 0;
-  if (!list.ready || (!total && !list.looking.length && show === "you")) return <NeedsYouEntries list={list} />;
+  if (!list.ready || (!total && !list.looking.length && show === "you")) return <NeedsYouEntries list={list} onOpenEntry={onOpenEntry} />;
   const counts: Record<Show, number> = { you: list.entries.length, looking: list.looking.length, settled: total };
   return (
     <div className="space-y-3">
@@ -84,10 +91,10 @@ export function NeedsYouView() {
           ))}
         </div>
       </div>
-      {show === "you" ? <NeedsYouEntries list={list} /> : (
+      {show === "you" ? <NeedsYouEntries list={list} onOpenEntry={onOpenEntry} /> : (
         <div className="mx-auto max-w-5xl space-y-3 px-4 pb-10 sm:px-8">
           {show === "settled" ? <MendDecisionsList now={now} onOpen={openTask} onChanged={() => { void settled.refresh(); void list.refresh(); }} />
-            : <Looking list={list} now={now} />}
+            : <Looking list={list} now={now} onOpenEntry={onOpenEntry} />}
         </div>
       )}
     </div>
@@ -98,7 +105,9 @@ const SHOW_NAMES: Record<Show, string> = { you: "For you", looking: "Mend looks 
 type List = ReturnType<typeof useNeedsYou>;
 
 /** What Mend looks at before it waits for the person: theirs to settle at once all the same. */
-function Looking({ list, now }: { list: List; now: Date }) {
+function Looking({ list, now, onOpenEntry }: { list: List; now: Date; onOpenEntry: OpenEntry }) {
+  // A device that answers from its own data (Ranyar, ADR 0556) has no Ready for pickup.
+  const local = useLocalData() !== null;
   if (!list.looking.length) {
     return (
       <Empty className="border border-dashed border-border py-8">
@@ -111,7 +120,8 @@ function Looking({ list, now }: { list: List; now: Date }) {
       <ul className="divide-y divide-border overflow-hidden rounded-xl border border-dashed bg-card" aria-label="What Mend looks at first">
         {list.looking.map((entry) => (
           <NeedsYouItem key={entry.key} entry={entry} here={list.here} now={now} showProject={false}
-            onOpen={(task) => task && openTask(task)} onDismiss={(rows) => void list.dismiss(rows)} onPickup={(e) => void list.pickup(e)}
+            onOpen={opening(entry, onOpenEntry)} onDismiss={(rows) => void list.dismiss(rows)}
+            onPickup={local ? undefined : (e) => void list.pickup(e)}
             onAnswered={() => void list.refresh()} />
         ))}
       </ul>
@@ -128,8 +138,9 @@ function Looking({ list, now }: { list: List; now: Date }) {
  * Task, filtered by reason, project and text, ten to a page, and a dismissal
  * of everything the filters show after the person confirms it.
  */
-function NeedsYouEntries({ list }: { list: List }) {
+function NeedsYouEntries({ list, onOpenEntry }: { list: List; onOpenEntry: OpenEntry }) {
   const { ready, entries, here, dismiss, pickup, refresh, error, retrying } = list;
+  const local = useLocalData() !== null;
   const now = useNow(30_000);
   const [kind, setKindState] = useState<Kind | null>(null);
   const [project, setProject] = useState<string | null>(null);
@@ -251,7 +262,8 @@ function NeedsYouEntries({ list }: { list: List }) {
         <ul className="divide-y divide-border overflow-hidden rounded-xl border bg-card" aria-label="What needs you">
           {visible.map((entry) => (
             <NeedsYouItem key={entry.key} entry={entry} here={here} now={now} showProject={projects.length > 1 && !project}
-              onOpen={(task) => task && openTask(task)} onDismiss={(rows) => void dismiss(rows)} onPickup={(e) => void pickup(e)}
+              onOpen={opening(entry, onOpenEntry)} onDismiss={(rows) => void dismiss(rows)}
+              onPickup={local ? undefined : (e) => void pickup(e)}
               onAnswered={() => void refresh()} />
           ))}
         </ul>
@@ -273,8 +285,8 @@ function NeedsYouEntries({ list }: { list: List }) {
         )}
         <p className="min-w-0 flex-1">
           Those that block an agent come first, then the newest. Each stays until it is dealt with or you dismiss it: a dismissed comment
-          is read, and anything else comes back only when its reason starts again. Nothing of a Done or Cancelled task waits. Ready for
-          pickup hands a task back to agents and clears what it waits on you for.
+          is read, and anything else comes back only when its reason starts again. Nothing of a Done or Cancelled task waits.
+          {!local && " Ready for pickup hands a task back to agents and clears what it waits on you for."}
           {filtered && <> <Button variant="link" size="sm" className="h-auto px-0 text-xs" onClick={clear}>Clear filters</Button></>}
         </p>
       </div>

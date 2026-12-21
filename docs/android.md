@@ -61,6 +61,8 @@ With an older one, the phone stops before anything is sent and says which device
 4. Keep both apps open through the first exchange.
    **Devices** shows when each laptop last synced, and **Sync now** asks for another exchange.
 
+To pair another laptop later, tap **Pair another device** on **Devices**: once anything is paired, the scanner and the code field wait behind it.
+
 If the laptop already lists the phone as `localhost`, update both apps and open them together.
 The laptop replaces `localhost` when the live link connects.
 
@@ -80,8 +82,21 @@ From 768 px, as on a tablet in portrait, a rail holds **Home**, **Ask**, **Agent
 On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside an open chat, inside an open agent session and while you type, and **Back** at the top returns.
 The top bar keeps the page's, chat's or session's whole name: where it would not fit, the sync state and then an open session's device give way, and **Devices** still shows the sync state and **Session details** the device.
 
-Once a laptop is paired, the app opens on **Home**: the ask box, what needs you, with agents' prompts to answer there, and a card for each paired device with what runs on it.
+From 768 px every page has the desktop's page frame ([ADR 0559](adr/0559-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md)).
+It opens with the desktop's page header: the page's title, a count where the desktop's page has one, a sentence on what the page is for and its actions, such as the Board's **New Task**.
+The page takes the width of its desktop counterpart and draws its sections as the desktop's cards.
+The title is then in the page header and not in the top bar, and beside the expanded sidebar the top bar leaves the screen.
+An open chat or agent session has no page header: the top bar names it at every width.
+On a phone each page keeps its compact layout, with its title in the top bar and its actions at the top of the page.
+
+Once a laptop is paired, the app opens on **Home**: the ask box, the desktop Home's **Needs you** list, with Questions and agents' prompts to answer there, and a card for each paired device with what runs on it.
+From 768 px the paired laptop's memory follows them: **Your memory**, with the desktop's Memories chart, its stat tiles, **Newest Artifacts** and **Recently added**.
+**Newest Artifacts** are the desktop's cards of the four Artifacts on the phone that changed last, with their thumbnails, and they show whether or not a laptop has sent its memory.
+Tap one to open it in **Artifacts**, where its **Back** returns to Home until you open another Artifact there; **All** opens the library.
+From 1024 px, as on a tablet in landscape, Home has two columns that scroll on their own: the ask box, your devices and what needs you on the left, the laptop's memory on the right.
+A phone keeps the short Home, without the memory.
 Home counts what needs you as the laptop's Needs you does: one entry per Task, else one per agent or request ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
+It shows the first five, on a phone with each title and reason wrapped, and **See all** or a reason's count opens **Needs you** on them.
 Each card's **New session** starts a session on that device, or says why it cannot: the device is not reachable, or it does not let this device start sessions (its **Let … start sessions here** switch, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
 
 **New session on a device** in the sidebar, a device card's **New session** and the **+** in an open session's header open one sheet ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)):
@@ -115,6 +130,12 @@ To write to the new session, answer it or stop it from the phone, the device's *
   Open an older Version from **Versions** or the version menu by the title.
   Pinning a Comment to a spot, resolving it and sharing stay on the laptop, a Demo plays only there, and a diagram needs the network to draw.
   The phone's own server shows each Version's files to the viewer at an address only the page knows, in a sandbox that cannot reach the page or its data ([ADR 0553](adr/0553-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md)).
+- **[Core memories](dashboard.md#core-memories)** on a tablet is the laptop's page over the core memories kept on the phone: the session budget, the **Conflicts**, **Guidelines**, **Proposed**, **Recorded** and **Retired** tabs, and their search and filters.
+  You can write a guideline, which applies to every project as a preference, and edit any core memory's text, as on a phone.
+  An edit is saved only to the version you opened.
+  When another device changed it meanwhile, the page says so and keeps your text open, with the newer text above it: **Save** again puts yours in its place, **Cancel** keeps the newer.
+  Approving, rejecting, retiring and restoring, settling a conflict, making a guideline from recorded ones, and changing a kind or where one applies happen on your laptop: the page shows those buttons and fields disabled and says so.
+  A phone keeps its short list, where tapping a core memory opens its text to edit.
 - **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state, client, project and device, whose line wraps rather than cut the device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   Tap one to open it as a chat: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
@@ -125,14 +146,36 @@ To write to the new session, answer it or stop it from the phone, the device's *
   It needs the laptop's **Let … turn on automode** switch for this phone beside **Let … answer my agents**; questions, plans and Cursor CLI calls still wait for you.
   It follows the laptop's reports, so automode turned off there, or a switch turned off, shows here at the next report.
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
-- **Needs you** has the same cards as Home, with **Dismiss** on the Board's requests.
+- From 768 px the **Board** is the desktop's: its columns, cards, search, filters, grouping, **Progress** and what needs you, from the Board on the phone ([ADR 0561](adr/0561-ranyars-tablet-board-is-the-desktops-boardview-and-taskdrawer-without-what-only-a-laptop-does.md)).
+  A card opens the desktop's Task drawer: move the Task, comment on it, to its holder or whom you name, and answer its Question, offline too; each change syncs at the next exchange.
+  Editing a Task's fields, tags, assignees and links, deleting it, and the Dispatcher stay on your laptop, so the drawer leaves them out.
+  On a phone the Board keeps its list, a status at a time, and a Task opens as a page.
+- **Needs you** is the desktop's list, at every width ([ADR 0563](adr/0563-ranyars-needs-you-is-the-desktops-list-over-the-phones-board-and-the-live-link-with-prompts-confirmed-natively.md)): one entry per Task, the agents waiting for an answer first, with each reason's count, search, pages and **Dismiss**.
+  The Board's requests and Questions come from the Board on the phone, the agents from your paired devices while they are reachable.
+  Answer a Question in place by tapping one of its options, the recommended one marked, or by writing your own, offline too; the answer syncs at the next exchange.
+  An agent's request is answered in place with your fingerprint or screen lock, as in its session; a device that does not let this phone answer its agents shows the agent and says so.
+  An entry's title opens the waiting agent's session at its request, otherwise its Task: on a tablet in the Board's drawer, on a phone as a page whose **Back** returns to the list.
+  Dismissing an agent puts it away on this phone until it asks again or the app locks; a Board request is dismissed on the Board, which syncs.
 - **Ask** holds your chats, answered by a laptop, and Echo's **Talk**; its **+** menu opens search and **Shared**, what you shared to Istaryo ([below](#ask-a-laptop-search-chat-and-echo)).
-- On a phone, **More** holds Needs you, the Board, Search, Recordings, Reminders, Artifacts, core memories, skills and personas, and Devices.
+- **Devices** opens on pairing while nothing is paired, then keeps it behind **Pair another device** ([ADR 0560](adr/0560-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md)).
+  From 768 px each pairing shows on the desktop's device card: the laptop's name, fingerprint and platform, its state, the workspaces, the relay, and its last sync with what moved.
+  Its actions menu has **Sync now**, **Pause automatic sync**, **Stop syncing this workspace**, **Forget on both devices** and **Remove from this device**, each acting on the phone's own pairing as the laptop's would; use the last for a laptop that was reset or sold.
+  The phone runs no agents, so the switches that let a device answer or start its agents are left out.
+  On a phone the page keeps its short list of laptops and when each last synced.
+  **Notifications** and **Updates** follow.
+- On a phone, **More** holds the other pages under the desktop's areas: **Imprint** (Search, core memories), **Forge** (Needs you, the Board, skills and personas), **Artifacts**, **Echo** (Reminders, Recordings) and **Settings** (Devices).
+
+Pages built from the desktop's own components, starting with Home's **Your memory**, read only what the phone answers: its own store, or what it asked a paired laptop for over the live link.
+The page never asks a laptop's dashboard API itself ([ADR 0556](adr/0556-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)).
+**Your memory** shows the desktop's Memories chart, its Projects, Sources, Topics and Languages tiles and the laptop's newest sources, which open nothing on the phone.
+It names the laptop and says when that laptop built the summary; it asks again every minute while Home is open and after each sync.
+While no laptop answers it shows the last summary the phone kept, **as of** when it came and **not refreshed** when asking again failed; until a laptop has sent one, or once the phone has dropped it, it says so and shows no counts ([ADR 0557](adr/0557-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
 
 ### What it does not do
 
 - It keeps no memories, facts or source snapshots, no vectors and no Qdrant, and runs no embedding or local model.
   Search, Chat, transcription and saving to memory happen on a paired laptop.
+  It keeps only the last memory summary a laptop sent, its counts and its ten newest sources' redacted titles, for Home to show while no laptop answers, and deletes it once that laptop's pair is paused or ended ([ADR 0557](adr/0557-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
 - It runs no coding agents and no Dispatcher, so a Task is never meant for it, and Dispatchers neither wait for it nor send it claims.
   **New session** starts a session on a paired device, never on the phone.
 - It schedules no jobs, since it runs no queue; a job set on a laptop runs only there.
@@ -144,8 +187,13 @@ To write to the new session, answer it or stop it from the phone, the device's *
 Each request goes to one **home device**: the laptop named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 A request is never sent to two laptops, and the laptop answers only from the workspace paired with the phone.
 
-- **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, shows the laptop's ranked results, and **Recall facts** its facts.
-  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts; tap an Artifact to open it.
+- **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, is the laptop's **Search** page: the query, the project, memory type and method filters, and up to 20 result cards with their match, project and type ([ADR 0558](adr/0558-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
+  A result carries only a snippet; opening one reads that memory from the laptop that found it, up to 32 000 characters.
+  On a tablet in landscape the first result opens beside the list; in portrait and on a phone a tapped result opens as its own page, with **Back to results**.
+  **Open full memory** shows the whole memory in a dialog with a **Close** large enough to tap.
+  **Open in graph**, **Read in context** and indexing stay on the laptop, and a laptop of an earlier release answers as text, which the page shows as it is.
+  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts; an Artifact among them opens, and its **Back to Search** returns to the same query, filters and matches.
+  Ask a question in **Chat** for facts recalled from memory: the Search page has no **Recall facts**, as on the laptop.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory.
   Each lookup shows as a row, as in the laptop's **Chat**: what it did and to what, such as a search's words or a file's path, and whether it failed; three or more in a row fold into one row that opens to them ([ADR 0548](adr/0548-a-satellite-sees-each-tool-call-of-a-laptops-reply-without-its-result.md)).
   What a lookup found stays on the laptop; only the answer written from it reaches the phone.
@@ -179,21 +227,28 @@ Share a link or some text from another app, choose **Save to Istaryo** and confi
 Any app can start a share, so each one needs that confirmation, and the prompt shows the start of what you share.
 A single link goes to the home device, which fetches it from public addresses only, redacts it and stores it in memory; other text is stored as text.
 The share waits up to 20 seconds for a laptop and says where it went; without one, it waits on the phone and goes at a later sync.
-**Shared**, in Ask's **+** menu, lists your shares, takes a link or text typed there, and offers **Send again** when a laptop refused one or did not confirm it, in which case it may be stored already.
+**Shared**, in Ask's **+** menu, is the laptop's **Add to memory** card with the two ways the share outbox carries, **Web page** (its address) and **Text**, and lists your shares under it.
+It offers **Send again** when a laptop refused one or did not confirm it, in which case it may be stored already.
 
 ## Record a meeting
 
 The phone records a meeting in the room, and a paired laptop transcribes it and tells the voices apart ([ADR 0514](adr/0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
 The laptop needs `sync.recordings` on (**Share recordings between my devices** in Settings, or `istaryo config set sync.recordings true`); the phone turns it on for itself.
 
-1. In **Recordings** (under **More** on a phone), give the meeting a title and confirm that everyone in the room knows it is being recorded.
-2. Tap **Record** and allow the microphone the first time.
+1. In **Recordings** (under **More** on a phone), give the meeting a title in **New recording** and confirm that everyone in the room knows it is being recorded.
+2. Tap **Start recording** and allow the microphone the first time.
    A notification shows that the microphone is in use, with a **Stop** button, and the recording goes on with the screen off, the phone locked or the app closed ([ADR 0523](adr/0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md)).
 3. Stop it on the page or in the notification.
    The phone sends the audio to the laptop that transcribes it as soon as a network is there, and resumes after a dropped connection.
 4. The transcript, by speaker, appears on the phone after the next exchange.
 
-The recording's page names the laptop that transcribes it, warns when that laptop does not take recordings, and lets you choose another while it waits.
+**Recordings** is the laptop's Recordings page on the phone's own recordings: each one with its title, state, length and project.
+Its **Transcript** opens the laptop's transcript dialog, by speaker; renaming speakers stays on the laptop, and so does the count of memories a recording made.
+**Listen** plays the phone's own audio and **Download** saves it in Downloads, named after the meeting; the phone's server serves it only to its page, at an address made for each recording at each unlock ([ADR 0562](adr/0562-the-phone-serves-a-recordings-audio-to-its-page-under-a-per-recording-key-and-saves-a-download-in-downloads.md)).
+A recording that waits says which laptop transcribes it and warns when that laptop does not take recordings.
+**Transcribe again** then names the laptop a stop would choose, the most recently seen one that syncs recordings; with two or more such laptops, **Transcribe on** chooses another.
+**Delete audio**, for a transcribed recording, asks first and keeps the transcript; as on a laptop, the laptops that sync recordings delete their copy at the next exchange.
+A whole recording, with its memories, is deleted on the laptop.
 The audio is mono WebM/Opus, about 14 MB an hour, and stays on the phone.
 The phone holds no memories of the transcript, and a laptop's own meetings are not sent to it ([ADR 0522](adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).
 
@@ -203,7 +258,10 @@ Reminders and timers set on any paired device ring on the phone at their time, o
 Each alert is a notification with **Done** and **Snooze** (ten minutes), whose text shows only while the phone is unlocked.
 An alert due while Ranyar's notifications or its Reminders channel are off keeps waiting, and is notified once you allow them: at once from the app's prompt, otherwise by the next unlock.
 Done or snoozed on the phone reaches your other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
-**Reminders** (under **More** on a phone) lists the alerts waiting and the reminders to come.
+**Reminders** (under **More** on a phone) is the laptop's Reminders page on the phone's own schedule ([ADR 0564](adr/0564-ranyars-reminders-page-is-the-desktops-and-sets-reminders-and-timers-on-the-phones-own-schedule.md)).
+**Now** holds the alerts waiting, with **Done** and **Snooze** for 5, 10 or 30 minutes; **Upcoming** groups what is to come by day, and **Past** keeps what rang, was done or was cancelled, each with its kind and, for a job or question a laptop runs, that laptop's name.
+**New** sets a reminder or a timer, and the pencil changes one, in the laptop's editor; the phone rings it with its own alarm and sends it to your laptops at the next exchange.
+Scheduled jobs and questions for Istaryo are set on a laptop, since only a laptop runs a job or answers a question; on the phone you can change a laptop's question and cancel its job.
 The app uses exact alarms, which an APK installed directly may use, and sets them again after the phone restarts.
 
 ## Push notifications

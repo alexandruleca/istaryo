@@ -76,9 +76,20 @@ function KindPoster({ kind, description, compact }: { kind: string; description?
   );
 }
 
-/** A thumbnail read from `source` once its box comes near the screen; the
- * poster when there is none or it fails. Keyed by its Version, so a newer
- * Version is read afresh. */
+/** The nearest ancestor that scrolls. A column that scrolls by itself clips
+ * what lies below its visible part, whatever margin the window is given, so
+ * "near the screen" is measured against it. */
+function scroller(node: HTMLElement): HTMLElement | null {
+  for (let up = node.parentElement; up; up = up.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(up);
+    if (/auto|scroll/.test(overflowY) || /auto|scroll/.test(overflowX)) return up;
+  }
+  return null;
+}
+
+/** A thumbnail read from `source` once its box comes near the visible part of
+ * what scrolls it; the poster when there is none or it fails. Keyed by its
+ * Version, so a newer Version is read afresh. */
 function SourcedThumb({ id, version, source, poster }: { id: string; version: string; source: ThumbSource; poster: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [src, setSrc] = useState<string>();
@@ -94,7 +105,7 @@ function SourcedThumb({ id, version, source, poster }: { id: string; version: st
         (found) => { if (!closed) { if (found) setSrc(found); else setMissing(true); } },
         () => { if (!closed) setMissing(true); },
       );
-    }, { rootMargin: "200px" });
+    }, { root: scroller(node), rootMargin: "200px" });
     observer.observe(node);
     return () => { closed = true; observer.disconnect(); };
   }, [id, version, source]);

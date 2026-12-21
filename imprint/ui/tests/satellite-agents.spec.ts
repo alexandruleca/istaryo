@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectPageFrame, phoneBoard, phoneTask } from './satellite-fixtures';
 import { slack } from './slack';
 
 // Agents in the phone and tablet app (T-yqjw8, ADR 0539): the sessions on every
@@ -84,10 +85,10 @@ async function open(page: Page, viewport: { width: number; height: number }, ext
     ],
     history: [{ id: 'old', fingerprint: 'ws', device: 'Workstation', client: 'codex', name: 'Bo', project: 'harbor',
       title: 'Fix the flaky upload test', hosted: false, task: null, started_at: now - 9000, seen_at: now - 5400 }],
-    needs: [], board: [], notes: { notes: [], total: 0 },
-    task: { id: 'T-rate', project: 'harbor', status: 'in_progress', priority: 'P1', title: 'Rate limits for uploads',
+    needs: [], board: phoneBoard(), notes: { notes: [], total: 0 },
+    task: phoneTask({ id: 'T-rate', project: 'harbor', status: 'in_progress', priority: 'P1', title: 'Rate limits for uploads',
       description: 'Limit uploads per client.', acceptance: [], comments: [],
-      last_checkpoint: { text: 'Bucket in', branch: 'task/rate-limits', files: ['src/upload.ts', 'tests/upload.test.ts'] } },
+      last_checkpoint: { text: 'Bucket in', branch: 'task/rate-limits', files: ['src/upload.ts', 'tests/upload.test.ts'] } }),
     conversation: trail,
     ...extra,
   };
@@ -167,6 +168,7 @@ async function runningRows(page: Page, viewport: { width: number }) {
 test('on a phone the session that needs an answer shows its whole device name, and every row its state, client and project', async ({ page }) => {
   await open(page, PHONE);
   const rows = await runningRows(page, PHONE);
+  await expectPageFrame(page, 'Agents', 1280);
   await expect(rows.nth(0)).toContainText('Needs your answer');
   for (const part of ['Workstation', 'Needs your answer', 'Claude Code', 'harbor']) expect(await shownWhole(rows.nth(0), part), part).toBe(true);
   for (const [n, parts] of [[1, ['Working', 'Cursor (hosted)', 'harbor', 'Workstation']], [2, ['Idle', 'Codex', 'atlas', 'MacBook']]] as const)
@@ -212,6 +214,7 @@ test.describe('on a landscape tablet', () => {
     const history = page.getByRole('region', { name: 'History' });
     await expect(history).toContainText('Fix the flaky upload test');
     await expect(history).toContainText(/Ended \d{1,2}:\d{2}/);
+    await expectPageFrame(page, 'Agents', 1280);
     // The sidebar's running rows open the same sessions.
     const sidebar = page.getByRole('region', { name: 'Running', exact: true });
     await sidebar.getByText('Schema move').click();
@@ -492,22 +495,25 @@ test.describe('on a phone', () => {
     const scenario = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'tests', 'fixtures', 'satellite-needs-you.json'), 'utf8'));
     await open(page, PHONE, {
       live: [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], report: { agents: scenario.agents } }],
-      needs: scenario.rows,
+      // The phone's read/needs answers its own Board, the workspace it calls default.
+      needs: scenario.rows.map((row: object) => ({ ...row, workspace: 'default' })),
     });
     const bar = page.getByRole('navigation', { name: 'Satellite' });
     await expect(bar.getByRole('button', { name: `Home, ${scenario.entries} need you` })).toBeVisible();
-    const needs = page.getByRole('region', { name: /^Needs you/ });
-    await expect(needs.getByRole('article')).toHaveCount(scenario.entries);
-    // Ada's two prompts and her Task's Question are one entry.
-    const rate = needs.getByRole('article').filter({ hasText: 'Ada asks: which backoff?' });
-    await expect(rate.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(2);
-    await expect(needs.getByRole('article').filter({ hasText: 'Which colour should the badge be?' })).toBeVisible();
+    const entries = page.getByRole('region', { name: /^Needs you/ }).getByRole('list', { name: 'What needs you' }).getByRole('listitem');
+    await expect(entries).toHaveCount(scenario.entries);
+    // Ada's prompt and her Task's Question are one entry; it offers her first prompt, as the laptop's list does.
+    const rate = entries.filter({ hasText: 'Rate limits for uploads' });
+    await expect(rate.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(1);
+    await expect(rate.getByRole('button', { name: '1 more' })).toBeVisible();
+    await expect(entries.filter({ hasText: 'Which colour should the badge be?' })).toBeVisible();
     await bar.getByRole('button', { name: 'More', exact: true }).click();
     await expect(page.getByRole('button', { name: `Needs you, ${scenario.entries}` })).toBeVisible();
     await page.getByRole('button', { name: `Needs you, ${scenario.entries}` }).click();
-    await expect(page.getByRole('article')).toHaveCount(scenario.entries);
-    // A card opens the agent's session at its prompt.
-    await page.getByRole('article').filter({ hasText: 'Plan the migration' }).getByRole('button', { name: 'Open session' }).click();
+    const listed = page.getByRole('list', { name: 'What needs you' }).getByRole('listitem');
+    await expect(listed).toHaveCount(scenario.entries);
+    // An entry an agent waits on opens its session at its prompt.
+    await listed.filter({ hasText: 'Plan the migration' }).getByRole('button', { name: 'T-planPlan the migration' }).click();
     await expect(session(page, 'Plan the migration')).toBeVisible();
     await expect(page.locator('[data-focused]')).toContainText('plan.md');
   });

@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { personHeaders } from "@/lib/api";
+import { LocalSource, type LocalApi } from "@/lib/data-source";
 
 export async function request(path: string, body: string) {
   const response = await fetch("/api/satellite/" + path, {
@@ -15,6 +16,11 @@ export async function request(path: string, body: string) {
 
 export function change(action: string, fields: object = {}) {
   return request("change/" + action, JSON.stringify(fields));
+}
+
+/** One of the phone's read/* views, for a phone source's functions. */
+export function readView<T>(view: string, fields: object = {}): Promise<T> {
+  return request("read/" + view, JSON.stringify(fields));
 }
 
 // Only status and live reports have timers. Refresh the visible list after
@@ -43,7 +49,8 @@ export function useLocal<T>(view: string, fields: object = {}, refresh: number |
     void read();
     return () => { closed = true; clearTimeout(timer); };
   }, [body, view, every, revision, exchange]);
-  const reload = () => setRevision(n => n + 1);
+  // The same function on every render, so a memoized source may call it after a write.
+  const reload = useCallback(() => setRevision(n => n + 1), []);
   const data = result?.body === body ? result.data : undefined;
   const notice = result?.error
     ? <div role="alert">{result.error} <Button variant="outline" onClick={reload}>Retry</Button></div>
@@ -53,7 +60,6 @@ export function useLocal<T>(view: string, fields: object = {}, refresh: number |
   return { data, notice, reload, loading };
 }
 
-export const panel = "grid min-w-0 gap-3 rounded-2xl border bg-card p-4 text-sm";
 export const hint = "text-xs leading-relaxed text-muted-foreground";
 
 export function Save({ children, submit, label, done, success }: {
@@ -80,16 +86,39 @@ export function Save({ children, submit, label, done, success }: {
   </form>;
 }
 
-export function Row({ title, meta, detail, open }: {
-  title: string; meta?: string; detail?: string; open: () => void;
-}) {
-  return <button type="button" className={panel + " w-full gap-1 text-left active:bg-muted"} onClick={open}>
-    {meta && <span className={hint}>{meta}</span>}
-    <strong className="font-semibold">{title}</strong>
-    {detail && <span className="line-clamp-3 text-muted-foreground">{detail}</span>}
-  </button>;
-}
-
 export function Back({ close }: { close: () => void }) {
   return <Button className="min-h-10 justify-self-start" variant="outline" onClick={close}>← Back</Button>;
+}
+
+const NOTHING: LocalApi = {};
+
+/** Calls each listener when a sync exchange finishes, after the first. */
+function useExchanges() {
+  const exchange = useContext(LastExchange);
+  const [listeners] = useState(() => new Set<() => void>());
+  const seen = useRef(exchange);
+  useEffect(() => {
+    if (seen.current === exchange) return;
+    seen.current = exchange;
+    listeners.forEach(listener => listener());
+  }, [exchange, listeners]);
+  return useCallback((listener: () => void) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  }, [listeners]);
+}
+
+/**
+ * The desktop's page components below read this phone's own views (ADR 0556).
+ * `api` names the lib/api functions this part of Ranyar answers, each from a
+ * read/*, ask/* or change/* view, in the shape the desktop function returns.
+ * Every other function refuses without a request, so a desktop component here
+ * never reaches a laptop's /api; only the phone's views use the live link.
+ * Cached reads refresh after each finished sync exchange. A source inside
+ * another adds its functions to the outer one's. Keep `api` a module constant.
+ */
+export function PhoneSource({ api = NOTHING, children }: { api?: LocalApi; children: ReactNode }) {
+  const changes = useExchanges();
+  const local = useMemo(() => ({ scope: "@phone" as const, workspace: "default", changes }), [changes]);
+  return <LocalSource api={api} local={local}>{children}</LocalSource>;
 }

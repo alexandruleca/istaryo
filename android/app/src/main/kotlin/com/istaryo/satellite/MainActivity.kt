@@ -14,6 +14,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.JsPromptResult
+import android.webkit.URLUtil
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -224,7 +225,21 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
             }
+            // Download on Recordings: a recording's audio, the only file the page saves (ADR 0562).
+            setDownloadListener { address, _, disposition, mime, _ ->
+                if (web === this && Downloads.saves(address, origin))
+                    saveDownload(address, Downloads.name(disposition, URLUtil.guessFileName(address, disposition, mime)), mime)
+            }
         }.also { frame.addView(it); it.loadUrl(url) }
+    }
+
+    /** Copies a download into Downloads on a thread of its own: an hour of audio must not hold up the recorder or alarms. */
+    private fun saveDownload(address: String, name: String, mime: String?) {
+        val app = applicationContext
+        Thread({
+            val saved = runCatching { Downloads.save(app, address, name, mime?.takeIf { it.isNotBlank() } ?: "audio/webm") }.isSuccess
+            runOnUiThread { notice(if (saved) "Saved $name in Downloads." else "Could not save the audio. Try again.") }
+        }, "istaryo-download").start()
     }
 
     private fun confirmAction(view: WebView, payload: String, result: JsPromptResult) {

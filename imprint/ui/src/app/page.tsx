@@ -3,14 +3,14 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { ApiError, getDashboard, type DashboardSummary } from "@/lib/api";
-import { useCached } from "@/lib/use-cached";
+import { ApiError } from "@/lib/api";
 import { useQueue } from "@/lib/queue";
 import { DashboardSkeleton } from "@/components/loaders";
 import { IngestionProgress } from "@/components/ingestion-progress";
 import { QuickIngest } from "@/components/quick-ingest";
 import { PageHeader } from "@/components/split-page";
 import { MemoryHero, StatTile } from "@/components/home/overview";
+import { useDashboardSummary } from "@/components/home/summary";
 import { Breakdown } from "@/components/home/breakdown";
 import { Attention, Freshness, RecentSources } from "@/components/home/activity";
 import { Code, Database, FileCode, FolderOpen, Tags } from "lucide-react";
@@ -19,35 +19,8 @@ import { NeedsYou } from "@/components/home/needs-you";
 import { ArtifactsRow } from "@/components/home/artifacts-row";
 import { useUiMode } from "@/lib/ui-mode";
 
-const list = (value: unknown): [string, number][] =>
-  Array.isArray(value) ? value.filter((row): row is [string, number] => Array.isArray(row) && typeof row[1] === "number") : [];
-const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
-
-/** The summary with every field present, whatever the server sent. */
-function normalize(raw: Partial<DashboardSummary>): DashboardSummary {
-  return {
-    workspace: typeof raw.workspace === "string" ? raw.workspace : "",
-    total: num(raw.total), project_count: num(raw.project_count), projects: list(raw.projects),
-    types: list(raw.types), langs: list(raw.langs), lang_count: num(raw.lang_count),
-    domains: list(raw.domains), domain_count: num(raw.domain_count), layers: list(raw.layers),
-    topics: list(raw.topics), topic_count: num(raw.topic_count), source_count: num(raw.source_count),
-    tag_pending: num(raw.tag_pending), added_7d: num(raw.added_7d),
-    timeline: Array.isArray(raw.timeline) ? raw.timeline.filter((m) => m && typeof m.month === "string") : [],
-    recent: Array.isArray(raw.recent) ? raw.recent.filter((r) => r && typeof r.source === "string") : [],
-    built_at: num(raw.built_at), age: num(raw.age), stale: raw.stale === true, refreshing: raw.refreshing === true,
-    refresh_error: raw.refresh_error,
-  };
-}
-
-const loadSummary = async ({ fresh }: { fresh: boolean }) => normalize(await getDashboard({ fresh }));
-
 export default function DashboardPage() {
-  const { data: summary, error, loading, refreshing, refresh } = useCached("dashboard", loadSummary, {
-    revalidateOnDataChange: true,
-    refreshInterval: 60_000,
-    isStale: (d) => d.stale,
-    workspaceOf: (d) => d.workspace || null,
-  });
+  const { data: summary, error, loading, refreshing, refresh } = useDashboardSummary();
   const queue = useQueue();
   // The simple dashboard (ADR 0182): the same summary with the review inbox
   // in place of the job notices, and without the technical breakdowns.
