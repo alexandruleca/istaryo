@@ -221,7 +221,7 @@ function Row({ recording, live, device, onChange, onTranscript, onDelete }: {
           {new Date(recording.started_at * 1000).toLocaleString()} · {recording.status === "recording" ? "" : `${minutes} min · `}{recording.project}
           {recording.memories > 0 && ` · ${recording.memories} memories`}
         </span>
-        <div className="ml-auto flex flex-wrap gap-1">
+        <div className="ml-auto flex flex-wrap items-center gap-1">
           {interrupted && (
             <Button size="sm" onClick={async () => { if (await attempt(() => api.stopRecording(recording.id), "Could not finish it")) await onChange(); }}>
               <Square /> Finish and transcribe

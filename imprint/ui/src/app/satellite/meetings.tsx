@@ -160,8 +160,9 @@ const PHONE: DeviceRecordings = {
 function RecordingsFrame() {
   const api = useApi();
   const count = useCached("recordings", api.getRecordings).data?.recordings.length;
+  // Download is a link: as tall as the frame makes every button (ADR 0537's 44 px targets).
   return <SatellitePage title="Recordings" count={count} description={RECORDINGS} width="narrow">
-    <MeetingRecordings device={PHONE} />
+    <div className="contents [&_a[download]]:min-h-11"><MeetingRecordings device={PHONE} /></div>
   </SatellitePage>;
 }
 

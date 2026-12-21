@@ -88,6 +88,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await standup.getByRole('button', { name: 'Listen' }).click();
       await expect(standup.locator('audio')).toHaveAttribute('src', address(ID.standup));
       await expect(standup.getByRole('link', { name: 'Download' })).toHaveAttribute('href', `${address(ID.standup)}?download=1`);
+      // A link, as tall as the frame makes every button.
+      expect((await standup.getByRole('link', { name: 'Download' }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
       expect(phone.writes).toEqual([]);
       expect(phone.laptop).toEqual([]);
