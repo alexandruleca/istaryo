@@ -129,11 +129,22 @@ def _write(path: Path, data: dict) -> None:
 
 
 def _read(path: Path) -> dict | None:
-    try:
-        data = json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) else None
+    """A session file's object; None when it is missing or not whole.
+    Windows refuses a file for some milliseconds after _write renamed it into
+    place, so a refused read is tried again for
+    ``permission_prompts.READ_SECONDS``, as a prompt record's is."""
+    deadline = time.monotonic() + permission_prompts.READ_SECONDS
+    while True:
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(0.005)
+        except (OSError, ValueError):
+            return None
+        else:
+            return data if isinstance(data, dict) else None
 
 
 class Session:

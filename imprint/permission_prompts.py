@@ -39,6 +39,7 @@ import re
 import secrets
 import signal
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -342,6 +343,22 @@ def _unlink(path: Path) -> bool:
     return True
 
 
+# The hosted records whose delete release() was refused (a listing held one
+# open on Windows), by id. A hosted record has no expiry, so pending()
+# deletes them again, and lists none of them, until each goes.
+_unreleased: dict[str, Path] = {}
+_unreleased_lock = threading.Lock()
+
+
+def _delete_unreleased() -> set[str]:
+    """Delete again the records release() could not; the ids still there."""
+    with _unreleased_lock:
+        for record_id, path in list(_unreleased.items()):
+            if _unlink(path) or not path.exists():
+                del _unreleased[record_id]
+        return set(_unreleased)
+
+
 def _expired(record: dict, now: float) -> bool:
     """Past its time. A hosted session's request has none: it waits as long
     as its turn, and its session removes it (ADR 0281)."""
@@ -355,6 +372,7 @@ def pending(data_dir, now: float | None = None, alive=None) -> list[dict]:
     is gone or past its time is removed (``alive(pid)`` tells, when given),
     and so is an answer left without its prompt for :data:`ORPHAN_SECONDS`."""
     now = time.time() if now is None else now
+    unreleased = _delete_unreleased()
     found = []
     try:
         paths = list(folder(data_dir).glob('*.json'))
@@ -371,7 +389,7 @@ def pending(data_dir, now: float | None = None, alive=None) -> list[dict]:
             if orphan:
                 _unlink(path)
             continue
-        if suffix != 'json' or not _ID.fullmatch(stem):
+        if suffix != 'json' or not _ID.fullmatch(stem) or stem in unreleased:
             continue
         record = _read(path)
         if record is None:
@@ -1379,12 +1397,15 @@ def _notify(path: Path, record: dict) -> None:
 def release(data_dir, record: dict, answered: bool = False, *, answer: dict | None = None) -> None:
     """A hosted request is over: its record and any answer it did not take
     go; a taken answer stays for the API to see. ``answered`` leaves word
-    that the dashboard answered it, so a later answer is told so."""
+    that the dashboard answered it, so a later answer is told so. A record
+    Windows will not delete yet is left to :func:`pending`."""
     path = folder(data_dir) / f"{record['id']}.json"
     if answered:
         _mark_answered(path, record, answer)
-    for stale in (path, _answer_paths(path)[0]):
-        _unlink(stale)
+    if not _unlink(path) and path.exists():
+        with _unreleased_lock:
+            _unreleased[record['id']] = path   # pending() deletes it once it is free
+    _unlink(_answer_paths(path)[0])
 
 
 def drop_hosted(data_dir, running) -> list[str]:

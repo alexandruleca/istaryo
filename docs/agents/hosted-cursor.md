@@ -170,4 +170,5 @@ The conversation panel checks the version of its redacted `data/hosted/<id>.json
 **Stop and send now** uses `session/cancel`, and **Reopen** and **Continue in a hosted session** use `session/load` in a new process.
 Claude Code and Codex ask their questions as `elicitation/create` forms, which Istaryo offers in `initialize`.
 The server stores `session/request_permission` and each agent's own questions in the shared prompt store with a `hosted` marker and no expiry.
+When a request ends, its record is deleted; if Windows refuses because a listing holds the file open, the server leaves it out of the prompts it lists and deletes it on a later listing.
 The next dashboard server start ends processes left by a crash, and puts their folders away.
