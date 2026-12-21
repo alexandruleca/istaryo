@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Disc3, Square } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -8,11 +8,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { clock } from "@/components/recording-indicator";
 import { MeetingRecordings, type DeviceRecordings } from "@/components/recordings";
+import { Reminders as DesktopReminders, type DeviceReminders } from "@/components/reminders";
 import type { Recording, RecordingStatus } from "@/lib/api";
 import { useApi, type LocalApi } from "@/lib/data-source";
+import { scheduleChanged, type ScheduleEntry, type SchedulePage } from "@/lib/schedule";
 import { useCached } from "@/lib/use-cached";
-import { change, hint, PhoneSource, readView, useLocal } from "./local";
-import { PageCard, SatellitePage } from "./frame";
+import { change, hint, PhoneSource, readView } from "./local";
+import { SatellitePage } from "./frame";
 
 /** A recording as read/recordings lists it (ADR 0514): `audio` is where its audio is served (ADR 0560). */
 type Row = {
@@ -171,50 +173,46 @@ export function Recordings() {
   return <PhoneSource api={RECORDINGS_API}><RecordingsFrame /></PhoneSource>;
 }
 
-type Alert = { entry: string; kind: string; title: string; message: string; when: string; late: boolean; owned?: boolean; owner_name?: string };
-type Upcoming = { id: string; kind: string; title: string; message: string; when: string; repeat: string; owned?: boolean; owner_name?: string };
+const REMINDERS = "Reminders and timers from your paired devices, and those set here, ring here at their time, also offline. What you set, change, finish or snooze here reaches them at the next exchange.";
 
-/** The device a job or question runs on, when that is not this phone. */
-function ownerOf(item: { kind: string; owned?: boolean; owner_name?: string }) {
-  if ((item.kind !== "job" && item.kind !== "prompt") || item.owned !== false) return "";
-  return item.owner_name || "another device";
+/** A write to the phone's schedule: the lists, and the alerts the page reads, read it again. */
+async function written(saved: Promise<ScheduleEntry>) {
+  const entry = await saved;
+  scheduleChanged();
+  return entry;
 }
 
-const REMINDERS = "Reminders and timers from your paired devices ring here at their time, also offline. Done or snoozed here reaches them at the next exchange.";
+/** The desktop Reminders page's readers and writers, answered by the phone's own schedule (ADRs 0554, 0562). It
+ * rings what is set or changed here with its own alarm, and sends it to the other devices at the next exchange. */
+const REMINDERS_API: LocalApi = {
+  getSchedule: (view, before, limit = 25) => readView<SchedulePage>("schedule", { view, before: before ?? null, limit }),
+  getAlerts: () => readView("schedule-alerts"),
+  createEntry: entry => written(change("reminder", { action: "create", entry })),
+  updateEntry: (id, changes) => written(change("reminder", { action: "update", id, changes })),
+  snoozeEntry: (id, minutes) => written(change("reminder", { action: "snooze", id, minutes })),
+  doneEntry: id => written(change("reminder", { action: "done", id })),
+  cancelEntry: id => written(change("reminder", { action: "cancel", id })),
+};
 
-export function Reminders() {
-  const { data, notice, reload } = useLocal<{ alerts: Alert[]; upcoming: Upcoming[] }>("reminders", {}, 5000);
-  const act = async (id: string, action: string) => {
-    try { await change("reminder", { id, action }); reload(); }
-    catch (error) { toast.error((error as Error).message); }
-  };
-  // The lead line is the header's description from 768 px.
-  return <SatellitePage title="Reminders" count={data?.upcoming.length} description={REMINDERS} width="narrow">
+/** The page frame, with the count of what is coming up and New. The lead line is the header's description
+ * from 768 px. */
+function RemindersFrame({ count, actions, children }: { count?: number; actions: ReactNode; children: ReactNode }) {
+  return <SatellitePage title="Reminders" count={count} description={REMINDERS} actions={actions} width="narrow">
     <p className={cn(hint, "md:hidden")}>{REMINDERS}</p>
-    {notice}
-    {data?.alerts.map(alert => {
-      const owner = ownerOf(alert);
-      return <PageCard key={alert.entry} role="article">
-        <span className={hint}>{alert.late ? "Was due " : "Due "}{alert.when}</span>
-        <strong>{alert.title}</strong>
-        {alert.message && <p>{alert.message}</p>}
-        {owner && <p>{alert.kind === "prompt" ? `Answered in chat on ${owner}.` : `Runs on ${owner}.`}</p>}
-        <div className="flex gap-2">
-          <Button className="h-11 flex-1" onClick={() => act(alert.entry, "done")}>Done</Button>
-          {(alert.kind === "reminder" || alert.kind === "timer") &&
-            <Button className="h-11 flex-1" variant="outline" onClick={() => act(alert.entry, "snooze")}>Snooze 10 min</Button>}
-        </div>
-      </PageCard>;
-    })}
-    {data && <h2 className="font-semibold">Coming up</h2>}
-    {data?.upcoming.length === 0 && <p>No reminders coming up.</p>}
-    {data?.upcoming.map(entry => {
-      const owner = ownerOf(entry);
-      return <PageCard key={entry.id} role="article" className="gap-1">
-        <span className={hint}>{entry.when}{entry.repeat ? " · " + entry.repeat : ""}{owner ? ` · ${entry.kind === "prompt" ? "answered" : "runs"} on ${owner}` : ""}</span>
-        <strong>{entry.title}</strong>
-        {entry.message && <span className="text-muted-foreground">{entry.message}</span>}
-      </PageCard>;
-    })}
+    {children}
   </SatellitePage>;
+}
+
+/** What the desktop page asks of the phone whose reminders it shows. A job needs the queue and a question a
+ * laptop's chat, and each runs only on the device that made it: the phone sets reminders and timers, and leaves
+ * a laptop's job to be changed there. */
+const PHONE_REMINDERS: DeviceReminders = {
+  Frame: RemindersFrame,
+  kinds: ["reminder", "timer"],
+  edits: entry => entry.kind !== "job",
+};
+
+/** Reminders: the desktop Reminders page on the phone's own schedule. */
+export function Reminders() {
+  return <PhoneSource api={REMINDERS_API}><DesktopReminders device={PHONE_REMINDERS} /></PhoneSource>;
 }

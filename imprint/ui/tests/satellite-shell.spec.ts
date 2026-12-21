@@ -35,7 +35,7 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
         report: { agents: [agent('a1', 'Rate limits', 'needs_answer', [prompt]), agent('a2', 'Schema move', 'working')] } },
       { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [], report: { agents: [] } },
     ],
-    needs: [{ kind: 'question', id: 'q1', task: 'T-test', project: 'harbor', title: 'Which backoff?', reason: 'Ada asks', workspace: 'team',
+    needs: [{ kind: 'question', id: 'q1', task: 'T-test', project: 'harbor', title: 'Which backoff?', reason: 'Ada asks', workspace: 'default',
       since: now - 600 }],
     board: phoneBoard([{ id: 'T-test', project: 'harbor', status: 'backlog', title: 'Plans', priority: 'P2' }]),
     task: phoneTask({ id: 'T-test', project: 'harbor', status: 'backlog', priority: 'P2', title: 'Plans', description: 'Check the plans',
@@ -43,7 +43,8 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
     artifacts: [], core: { memories: [], budget: 3000, used: 0, kinds: ['preference', 'instruction', 'fact'], max_text: 600 },
     skills: { items: [], report: null, kinds: ['skill', 'persona'], main: { skill: 'SKILL.md', persona: 'PERSONA.md' }, max_name: 64,
       max_description: 1024, max_file: 262144, max_total: 1048576 },
-    recordings: { recordings: [], devices: [] }, reminders: { alerts: [], upcoming: [] },
+    recordings: { recordings: [], devices: [] },
+    schedule: { entries: [], next: null, total: 0 }, 'schedule-alerts': { alerts: [], snooze_minutes: [5, 10, 30] },
     home: { device: 'Workstation', cloud: null, keeps: true }, shares: [], history: [],
     conversation: { client: 'claude', entries: [], start: 0, next: 0, size: 0, more_before: false, messages: [], transcript: true },
     chats: { device: 'Workstation', home: [
@@ -221,7 +222,7 @@ test.describe('on a phone', () => {
     await expect(sheet.getByLabel('Device')).toHaveValue('ws');
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toHaveCount(0);
-    await needs.getByRole('button', { name: 'Open T-test' }).click();
+    await needs.getByRole('button', { name: 'T-testWhich backoff?' }).click();
     await expect(page.getByRole('heading', { name: 'Plans' })).toBeVisible();
     await page.getByRole('button', { name: /^Home/ }).click();
     await page.getByRole('button', { name: 'Ask anything' }).click();

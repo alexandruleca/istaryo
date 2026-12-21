@@ -1,15 +1,13 @@
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import {
   TASK_STATUSES, type BoardData, type BoardTask, type NeedsYouRow, type TaskDetails, type TaskProgress,
 } from "@/lib/api";
-import type { LocalApi } from "@/lib/data-source";
+import type { Api, LocalApi } from "@/lib/data-source";
 import { BoardView } from "@/components/agents/board/board";
 import { linkTask } from "@/components/agents/board/task-sheet";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import { NeedsCard, type Activity, type OpenSessionAt } from "./home";
 import { Back, change, hint, PhoneSource, readView, Save, useLocal } from "./local";
 import { ItemCard, PageCard, SatellitePage } from "./frame";
 import { useWidth } from "./shell";
@@ -17,17 +15,32 @@ import { useWidth } from "./shell";
 /** read/board: the desktop's BoardData from the phone's synced Board, with its Features beside the columns. */
 export type PhoneBoard = BoardData & { features: BoardTask[] };
 const statusLabel = (status: string) => status.replace("_", " ");
+/** Opens Needs you, on one of its reasons or on all. */
+type SeeNeeds = (kind?: NeedsYouRow["kind"]) => void;
 
 const BOARD = "The workspace's Tasks, shared by every connected agent and kept on this device: what is ready, who is working on what, and what is stuck or waiting for you.";
-const NEEDS = "What your agents and the Board wait on you for, one entry per Task: agents waiting for an answer, and the Board's requests to you.";
 
 const task = (id: string) => readView<TaskDetails>("task", { id });
 
+/** A Question's answer and a dismissal: the phone's change/* views, written
+ * to the phone's Board at once, offline too, and synced at the next exchange.
+ * The Board's drawer and strip and Needs you (needs.tsx) make them. */
+export const NEEDS_WRITES: Pick<Api, "answerQuestion" | "dismissNeedsYou" | "dismissNeedsYouRows"> = {
+  answerQuestion: async (id, { option, text, question }) => {
+    const done: { reopened: boolean; follow_up: string | null } = await change("question", { id, question, option, text });
+    return { task: (await task(id)).task, ...done };
+  },
+  dismissNeedsYou: async row => { await change("dismiss", { id: row.id }); return { dismissed: true }; },
+  dismissNeedsYouRows: async rows => {
+    for (const row of rows) await change("dismiss", { id: row.id });
+    return { dismissed: rows.length };
+  },
+};
+
 /** The desktop Board's readers and writers, each answered by the phone's own
  * views in the desktop function's shape (ADR 0554). The drawer's moves and
- * comments, a Question's answer and a dismissal are the phone's change/*
- * views: written to the phone's Board at once, offline too, and synced at the
- * next exchange. Every other change to a Task is the laptop's. */
+ * comments are the phone's change/* views too; every other change to a Task
+ * is the laptop's. */
 const BOARD_API: LocalApi = {
   getBoard: filters => readView<PhoneBoard>("board", filters),
   getProgress: filters => readView<TaskProgress>("progress", filters),
@@ -37,20 +50,12 @@ const BOARD_API: LocalApi = {
     await change(action, { id, ...body });
     return { task: (await task(id)).task };
   },
-  answerQuestion: async (id, { option, text, question }) => {
-    const done: { reopened: boolean; follow_up: string | null } = await change("question", { id, question, option, text });
-    return { task: (await task(id)).task, ...done };
-  },
   getNeedsYou: async () => ({ workspace: "default", rows: await readView<NeedsYouRow[]>("needs") }),
-  dismissNeedsYou: async row => { await change("dismiss", { id: row.id }); return { dismissed: true }; },
-  dismissNeedsYouRows: async rows => {
-    for (const row of rows) await change("dismiss", { id: row.id });
-    return { dismissed: rows.length };
-  },
+  ...NEEDS_WRITES,
 };
 
 /** One Task on a phone: its details, its Question, a move and its comments. */
-function Detail({ id, close }: { id: string; close: () => void }) {
+export function Detail({ id, close }: { id: string; close: () => void }) {
   const { data, notice, reload } = useLocal<TaskDetails>("task", { id });
   const task = data?.task;
   const question = data?.question;
@@ -110,7 +115,7 @@ function TaskList({ open }: { open: (id: string) => void }) {
 
 /** A tablet's Board: the desktop's BoardView on the phone's Board, its drawer
  * put in this page so it takes the page's touch targets and keyboard room. */
-function DesktopBoard({ task, seeAll }: { task?: string; seeAll: () => void }) {
+function DesktopBoard({ task, seeAll }: { task?: string; seeAll: SeeNeeds }) {
   const [drawer, setDrawer] = useState<HTMLElement | null>(null);
   // A notification's Task opens in the drawer; leaving the page closes it.
   useEffect(() => { linkTask(task ?? null); return () => linkTask(null); }, [task]);
@@ -122,7 +127,7 @@ function DesktopBoard({ task, seeAll }: { task?: string; seeAll: () => void }) {
 }
 
 /** The Board: from 768 px the desktop's (ADR 0554), on a phone today's list (ADR 0557). */
-export function Board({ task, seeAll }: { task?: string; seeAll: () => void }) {
+export function Board({ task, seeAll }: { task?: string; seeAll: SeeNeeds }) {
   const tablet = useWidth(768) === true;
   // "new", the Task a phone shows, or the one a notification opened.
   const [open, setOpen] = useState(task ?? "");
@@ -140,22 +145,5 @@ export function Board({ task, seeAll }: { task?: string; seeAll: () => void }) {
       </PageCard>
     </> : tablet ? <DesktopBoard task={open || undefined} seeAll={seeAll} />
       : open ? <Detail id={open} close={close} /> : <TaskList open={setOpen} />}
-  </SatellitePage>;
-}
-
-/** Needs you: the same entries as Home's cards and the shell's count (ADR
- * 0538), with Dismiss for the Board's requests and each Task's details here. */
-export function Needs({ activity, openSession }: { activity: Activity; openSession: OpenSessionAt }) {
-  const [open, setOpen] = useState("");
-  const refresh = activity.reload;
-  return <SatellitePage title="Needs you" description={NEEDS} width="medium">
-    {open ? <Detail id={open} close={() => { setOpen(""); refresh(); }} /> : <>
-      {!activity.entries.length && <p>Nothing waits for you.</p>}
-      {activity.entries.map(entry => <NeedsCard key={entry.key} entry={entry} openSession={openSession} openTask={setOpen}
-        refresh={refresh} dismiss={async row => {
-          try { await change("dismiss", { id: row.id }); refresh(); }
-          catch (e) { toast.error(e instanceof Error ? e.message : String(e)); }
-        }} />)}
-    </>}
   </SatellitePage>;
 }

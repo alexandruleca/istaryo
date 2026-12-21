@@ -5,7 +5,8 @@ import { Check, CheckCheck, SquareTerminal, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { answerAgentPrompt, type AgentPrompt, type PromptAnswer as Answer } from "@/lib/api";
+import type { AgentPrompt, PromptAnswer as Answer } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
 import { clientName } from "./format";
 
@@ -38,6 +39,7 @@ export function PromptAnswer({ prompt, onAnswered, className, quiet = false, rem
   /** No toast on success: where the answer shows in the conversation, above a message box a toast would cover on a phone. */
   quiet?: boolean;
 }) {
+  const api = useApi();
   const [sending, setSending] = useState(false);
   const busy = sending || !!refusal;
   const [done, setDone] = useState(prompt.answered ?? false);
@@ -53,7 +55,7 @@ export function PromptAnswer({ prompt, onAnswered, className, quiet = false, rem
     if (busy) return;
     setSending(true);
     try {
-      const { state } = await (confirmAnswer ? confirmAnswer(answer) : answerAgentPrompt(prompt.id, answer, remote));
+      const { state } = await (confirmAnswer ? confirmAnswer(answer) : api.answerAgentPrompt(prompt.id, answer, remote));
       setDone(true);
       if (!quiet) toast.success(said, { description: state === "delivered" ? `${client} has it.` : `${client} takes it within a moment.` });
       onAnswered?.();
