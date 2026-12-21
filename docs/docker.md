@@ -495,10 +495,12 @@ minutes for arm64 under emulation; every other release reuses it and builds
 the imprint image in minutes. Moving the pinned Python digest in
 `Dockerfile.base` takes Debian and Python updates into a new base.
 
-After a stable build, the `deploy-relay` job redeploys the public relay: it
-POSTs the URL in the repository secret `RELAY_DEPLOY_WEBHOOK` (a Portainer
-service webhook on the Swarm service running `imprint-relay:latest`, which
-re-pulls that tag) and waits up to five minutes for
-`https://sync.quentistaryo.com/health` to report the new version. A
-self-hosted relay can be wired the same way: enable the service webhook in
-Portainer and POST it after pushing the image.
+After a stable build, the `deploy-relay` job moves the public relay to the release.
+That relay is three one-replica services with their own peer keys ([relay peer TLS](relay-peer-tls.md)).
+The job connects over SSH with a key whose only permitted command is the node's deploy script, which updates the instances one at a time.
+Each instance must run the release and see the other two before the next one stops.
+The job then checks that `https://sync.quentistaryo.com/health` answers from all three instances on the new version ([ADR 0543](adr/0543-a-stable-release-moves-the-public-relays-instances-one-at-a-time-over-a-forced-command-key.md)).
+The node renews the instances' peer certificates itself every day, from a CA kept there ([renewal](relay-peer-tls.md#renew-automatically-on-one-swarm-node), [ADR 0544](adr/0544-the-public-relay-renews-its-peer-certificates-every-day-from-a-ca-kept-on-its-own-node.md)).
+Every Monday the `Relay certificates` workflow asks it how they stand over the same key.
+Cloudflare reaches the node in Full (strict) against an Origin CA certificate ([ADR 0545](adr/0545-cloudflare-checks-the-public-relays-origin-certificate-in-full-strict-mode.md)).
+A self-hosted relay deploys however its owner chooses.

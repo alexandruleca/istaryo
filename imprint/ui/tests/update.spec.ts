@@ -126,6 +126,29 @@ test('a failed updater shows its log and can be retried', async ({ page }) => {
   await expect.poll(() => state.posts).toBe(2);
 });
 
+test('a log line too long to wrap at spaces stays inside the dialog', async ({ page }) => {
+  const state = await mockApi(page, REPORT);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Update to v0.14.0' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Update Istaryo' });
+  await dialog.getByRole('button', { name: 'Update now' }).click();
+  // The Windows installer logs the command it runs, with a path longer than the
+  // dialog is wide. Windows' Chromium keeps such a path on one line, so the
+  // path here has no hyphen or space a browser could break it at.
+  state.log = [...state.log,
+    '2026-12-21 06:53:37.193   Parameters: -NoProfile -ExecutionPolicy Bypass -NonInteractive -File '
+    + '"C:\\Users\\someonewithalongname\\AppData\\Local\\Programs\\Imprint\\imprintsetupscript.ps1"'];
+  const log = dialog.getByLabel('Updater log');
+  await expect(log).toContainText('imprintsetupscript.ps1');
+  const box = (await dialog.boundingBox())!;
+  for (const part of [log, dialog.getByRole('button', { name: 'Hide' }), dialog.getByRole('status')]) {
+    const inner = (await part.boundingBox())!;
+    expect(inner.x + inner.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+  }
+  // The line wraps instead of scrolling sideways.
+  expect(await log.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 test('an installer that finished without restarting the dashboard gets it restarted, which reloads it', async ({ page }) => {
   const state = await mockApi(page, REPORT);
   await page.goto('/');

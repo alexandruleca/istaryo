@@ -1,0 +1,13 @@
+# /etc/systemd/system/relay-renew.timer on the public relay's node (ADR 0544).
+# A certificate is renewed once it has fewer than 30 days left, so a run that fails
+# is tried again every day for a month before anything expires.
+[Unit]
+Description=Check the public relay's peer certificates every day
+
+[Timer]
+OnCalendar=*-*-* 04:20:00 UTC
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

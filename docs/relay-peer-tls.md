@@ -12,6 +12,7 @@ The public reverse proxy and [device encryption](sync.md#end-to-end-encryption) 
 
 Use a private CA dedicated to one cluster and a separate key for each live relay.
 Keep its signing key offline, outside source control, build contexts, images and relay secrets.
+When every instance runs on one Swarm node, the CA can live on that node instead and renew the certificates by itself ([Renew automatically on one Swarm node](#renew-automatically-on-one-swarm-node)).
 On the signing machine, run these commands in a protected directory with the new Istaryo binary.
 
 ```sh
@@ -164,3 +165,36 @@ For a planned CA rotation, use three passes over the cluster.
 Issuing a replacement does not revoke a still-valid certificate.
 For a compromised identity, isolate the member and stop existing connections immediately.
 If the old authority must no longer be trusted, cut over to a fresh CA and fresh keys without a trust overlap.
+
+## Renew automatically on one Swarm node
+
+When every instance runs on one Swarm node, as the public relay does, [`docker/relay-host/relay-renew.py`](../docker/relay-host/relay-renew.py) does all of the above by itself ([ADR 0544](adr/0544-the-public-relay-renews-its-peer-certificates-every-day-from-a-ca-kept-on-its-own-node.md)).
+It keeps its CA on the node in `/root/relay-pki`, readable by root only, and makes it with the relay image's own `relay pki` command, so the key never leaves the node.
+Whoever controls that node already holds every member's key, so the CA there adds little to protect.
+
+It expects the [Swarm layout above](#docker-swarm): stack `imprint` with services `relay-a`, `relay-b` and `relay-c`, each mounting `ca.crt`, `peer.crt` and `peer.key`.
+Environment variables change the stack, members, secret prefix, paths and thresholds.
+
+- A certificate with fewer than 30 days left, or one the current CA did not sign, is replaced under new versioned secrets.
+  Only that member restarts, and the next waits until every member sees all the others again.
+- Trust moves in the three passes of a CA rotation, decided per member.
+  A member takes the bundle in `trust.crt` only while it accepts what the others present.
+  It presents a new certificate only once every other member trusts its CA.
+  When all of them present the current CA's certificates, `trust.crt` keeps only that CA and the old CA's directory is deleted.
+- When the CA has fewer than 180 days left, the next run makes a new one and moves to it the same way.
+- After each restart the stack file gets the secret names that run, so `docker stack deploy` keeps them.
+  At the end, managed secrets that no service mounts and the stack file does not name are removed.
+
+Install it on the manager, then hand it the current trust bundle once:
+
+```sh
+install -m 700 relay-renew.py relay-deploy.sh /root/stacks/
+install -m 644 relay-renew.service relay-renew.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now relay-renew.timer
+/root/stacks/relay-renew.py init current-ca.crt   # the CA your members trust now
+/root/stacks/relay-renew.py                       # moves every member to the node's CA
+```
+
+`relay-renew.py status` prints each member's days left and the last run as JSON, and `journalctl -u relay-renew.service` shows what each run did.
+For the public relay, the deploy key's forced command answers `status` too.
+The `Relay certificates` workflow reads it every Monday and fails while a renewal is overdue or broken.

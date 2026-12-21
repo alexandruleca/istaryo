@@ -1,0 +1,68 @@
+# The public relay's node renews its instances' peer certificates by itself every day
+# (docker/relay-host/relay-renew.py, ADR 0544). Every Monday this job asks it, over the
+# deploy key's "status" request, how they stand, and fails when a renewal has stopped
+# working, so GitHub reports it while a certificate still has three weeks left.
+name: Relay certificates
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-certificates
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: [self-hosted, linux, x64]
+    timeout-minutes: 10
+    steps:
+      - name: Ask the relay's node how its peer certificates stand
+        env:
+          SSH_KEY: ${{ secrets.RELAY_DEPLOY_SSH_KEY }}
+          SSH_TARGET: ${{ secrets.RELAY_DEPLOY_SSH_TARGET }}
+          KNOWN_HOSTS: ${{ secrets.RELAY_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$SSH_KEY" || { echo "RELAY_DEPLOY_SSH_KEY is not set"; exit 1; }
+          test -n "$SSH_TARGET" || { echo "RELAY_DEPLOY_SSH_TARGET is not set"; exit 1; }
+          test -n "$KNOWN_HOSTS" || { echo "RELAY_DEPLOY_KNOWN_HOSTS is not set"; exit 1; }
+          dir=$(mktemp -d "${RUNNER_TEMP:-/tmp}/relay-status.XXXXXX")
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          chmod 600 "$dir/key"
+          ssh -i "$dir/key" -o IdentitiesOnly=yes -o BatchMode=yes \
+            -o UserKnownHostsFile="$dir/known_hosts" -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+            "$SSH_TARGET" status > "$dir/status.json"
+          cat "$dir/status.json"
+          # Renewal starts at 30 days left and the CA moves at 180, once a day: 21 and
+          # 90 days mean many daily runs have failed in a row.
+          problems=$(jq -r '
+            [ (if (.members | length) != 3 then "\(.members | length) instances answered, not 3" else empty end),
+              (.members | to_entries[] | .key as $m | .value
+                | if .error then "relay-\($m): \(.error)"
+                  elif .from_current_ca != true then "relay-\($m): its certificate is not from the current CA"
+                  elif .days_left < 21 then "relay-\($m): its certificate ends in \(.days_left) days"
+                  elif .peers != 2 then "relay-\($m): sees \(.peers) of the other 2"
+                  else empty end),
+              (if .ca.error then "CA: \(.ca.error)"
+               elif .ca.days_left < 90 then "CA: ends in \(.ca.days_left) days"
+               else empty end),
+              (if .last_run == null then "no renewal has run yet"
+               elif .last_run.ok != true then "the last renewal stopped: \(.last_run.error)"
+               elif (now - (.last_run.at | sub("\\+00:00$"; "Z") | fromdateiso8601)) > 3 * 86400
+               then "no renewal has run since \(.last_run.at)"
+               else empty end)
+            ] | .[]' "$dir/status.json")
+          if [ -n "$problems" ]; then
+            printf '::error::The public relay'"'"'s peer certificates need attention\n%s\n' "$problems"
+            echo "Read the node's log with: journalctl -u relay-renew.service"
+            exit 1
+          fi
+          echo "Every instance presents a current certificate and the daily renewal works"

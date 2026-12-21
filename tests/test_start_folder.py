@@ -66,7 +66,7 @@ class StartFolderTests(unittest.TestCase):
         self.assertEqual(found, [], "give these starts -P: without it Python loads modules from the folder they start in")
 
     def test_the_desktop_app_the_container_and_the_installers_leave_it_out(self):
-        shipped = [ROOT / 'install.sh', ROOT / 'install.ps1', *(ROOT / 'docker').glob('*'), *(ROOT / 'ui-electron').glob('*.js'),
+        shipped = [ROOT / 'install.sh', ROOT / 'install.ps1', *(path for path in (ROOT / 'docker').rglob('*') if path.is_file()), *(ROOT / 'ui-electron').glob('*.js'),
                    *(path for path in (ROOT / 'installers').rglob('*') if path.is_file() and path.suffix not in ('.png', '.ico', '.icns', '.bmp'))]
         start = re.compile(r'''python[\w.]*["']? +-[mc]\b|['"]-m['"], *['"]imprint''')
         found = [f'{path.relative_to(ROOT)}:{number}' for path in shipped if not path.name.endswith('.test.js')

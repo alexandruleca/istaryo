@@ -606,6 +606,9 @@ The records in force, by area. An amended record is listed with the records that
 
 - [ADR 0104](0104-bundle-uv-with-conditional-hash-lock-support.md) **Bundle uv with conditional hash-lock support.** Pin verified uv 0.13.6 so fresh native bootstrap resolves the platform-specific audio/ONNX requirements without weakening hashes.
 - [ADR 0111](0111-intel-macs-are-not-supported.md) **Intel Macs are not supported.** No Intel macOS release builds, packages, wheels, pins or CI runner; `install.sh` and `imprint update` refuse an Intel Mac with a clear message.
+- [ADR 0543](0543-a-stable-release-moves-the-public-relays-instances-one-at-a-time-over-a-forced-command-key.md) **A stable release moves the public relay's instances one at a time over a forced-command key.** `deploy-relay` runs one fixed script on the relay's node over SSH, which updates relay-a, relay-b and relay-c in turn and checks that each joins the other two. Amended by [ADR 0544](0544-the-public-relay-renews-its-peer-certificates-every-day-from-a-ca-kept-on-its-own-node.md) (certificates renew on the node; the key also answers `status`).
+- [ADR 0544](0544-the-public-relay-renews-its-peer-certificates-every-day-from-a-ca-kept-on-its-own-node.md) **The public relay renews its peer certificates every day from a CA kept on its own node.** A daily timer on the node gives an instance a new 90-day certificate once fewer than 30 days are left, from a CA made there, and moves trust between CAs one safe step at a time; a weekly workflow reads its status over the deploy key. Amends ADR 0543.
+- [ADR 0545](0545-cloudflare-checks-the-public-relays-origin-certificate-in-full-strict-mode.md) **Cloudflare checks the public relay's origin certificate in Full (strict) mode.** Traefik serves a 15-year Cloudflare Origin CA certificate for quentistaryo.com and its subdomains, so Cloudflare verifies the server it forwards to.
 
 ## Open proposals
 
@@ -1163,6 +1166,9 @@ Every record in number order. *Date* is when the decision was made.
 | [0540](0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md) | 2026-12-20 | Accepted | The phone keeps the agent sessions it saw, without their conversations, for History |
 | [0541](0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md) | 2026-12-20 | Accepted | A satellite's chats are its home device's Chat sessions, and on the phone only when no laptop can keep them |
 | [0542](0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md) | 2026-12-20 | Accepted | A paired device starts a session through its own live-link op, and the phone confirms each start natively |
+| [0543](0543-a-stable-release-moves-the-public-relays-instances-one-at-a-time-over-a-forced-command-key.md) | 2026-12-21 | Amended by [ADR 0544](0544-the-public-relay-renews-its-peer-certificates-every-day-from-a-ca-kept-on-its-own-node.md) | A stable release moves the public relay's instances one at a time over a forced-command key |
+| [0544](0544-the-public-relay-renews-its-peer-certificates-every-day-from-a-ca-kept-on-its-own-node.md) | 2026-12-21 | Accepted | The public relay renews its peer certificates every day from a CA kept on its own node |
+| [0545](0545-cloudflare-checks-the-public-relays-origin-certificate-in-full-strict-mode.md) | 2026-12-21 | Accepted | Cloudflare checks the public relay's origin certificate in Full (strict) mode |
 
 ## How to write and maintain ADRs
 
