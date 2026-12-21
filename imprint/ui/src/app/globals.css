@@ -187,3 +187,17 @@ html[data-window="agents"] [data-nav] {
     -webkit-app-region: no-drag;
   }
 }
+
+/* Ranyar (the /satellite page) makes every control at least 44 px, as
+   frame.tsx's TARGETS does inside a page. Dialogs, popovers, menus and select
+   lists open in a portal on the body, outside the page frame, so the same sizes
+   are set here while Ranyar is open (ADR 0559). Unlayered, so a control's own
+   min-h-* utility does not win. */
+html[data-satellite] :is([role=dialog], [role=alertdialog], [role=menu], [role=listbox])
+  :is(button, select, summary, [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option],
+      input:not([type=checkbox]):not([type=radio])) {
+  min-height: 2.75rem;
+}
+html[data-satellite] :is([role=dialog], [role=alertdialog]) button {
+  min-width: 2.75rem;
+}

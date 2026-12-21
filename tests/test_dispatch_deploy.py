@@ -113,6 +113,55 @@ class DeployCase(LoopCase):
 
 
 class CandidateTests(DeployCase):
+    def test_one_pass_records_manual_merges_then_lands_the_next_task(self):
+        merged = []
+        for i in range(3):
+            task = tasks.create(f'Manual merge {i}', project='shop', status='ready', acceptance=['ok'])['id']
+            tip = self.move_base(f'manual-{i}.txt', 'landed by hand\n')
+            tasks.system_checkpoint(task, 'landed by hand', branch='dev', commit=tip)
+            tasks.move(task, 'done', actor=tasks.USER)
+            merged.append(task)
+        pending = self.person_done()
+        self.assertEqual(self.ids(), [*merged, self.task])
+
+        run = self.dispatcher.land()
+
+        for task in merged:
+            records = [r for r in store.runs_of(task) if r['role'] == 'land']
+            self.assertEqual(len(records), 1, task)
+            record = records[0]
+            self.assertEqual(record['outcome'], 'deployed')
+            self.assertIn('it was already in origin/dev', record['detail'])
+        self.assertEqual(run['task'], self.task)
+        self.assertTrue(self.in_remote_dev(pending['commit']))
+
+    def test_a_push_ends_the_pass_before_the_second_task(self):
+        first = self.person_done()
+        self.task = tasks.create('Next change', project='shop', status='ready', acceptance=['ok'])['id']
+        with patch.dict(os.environ, {'FAKE_WRITE': json.dumps({'next.txt': 'next\n'})}):
+            second = self.person_done()
+
+        self.dispatcher.land()
+
+        self.assertTrue(self.in_remote_dev(first['commit']))
+        self.assertFalse(self.in_remote_dev(second['commit']))
+        self.assertEqual(self.ids(), [self.task])
+        self.assertFalse([r for r in store.runs_of(self.task) if r['role'] in ('land', 'landing')])
+
+    def test_no_extra_time_leaves_the_next_task_for_another_pass(self):
+        tip = self.move_base('manual.txt', 'landed by hand\n')
+        tasks.system_checkpoint(self.task, 'landed by hand', branch='dev', commit=tip)
+        tasks.move(self.task, 'done', actor=tasks.USER)
+        self.task = tasks.create('Next change', project='shop', status='ready', acceptance=['ok'])['id']
+        pending = self.person_done()
+
+        with patch('imprint.dispatch.loop.LAND_EXTRA_SECONDS', 0):
+            run = self.dispatcher.land()
+
+        self.assertIn('it was already in origin/dev', run['detail'])
+        self.assertFalse(self.in_remote_dev(pending['commit']))
+        self.assertEqual(self.ids(), [self.task])
+
     def test_a_task_a_dispatched_review_passed_or_the_person_moved_to_done_waits(self):
         self.passed()
         self.assertEqual([s['id'] for s in deploy.candidates('default')], [self.task])

@@ -95,6 +95,10 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json();
 }
 
+/** What rang and waits for the user, latest first. */
+export function getAlerts() {
+  return call<{ alerts: Alert[]; snooze_minutes: number[] }>("/alerts");
+}
 export function getSchedule(view: "upcoming" | "past", before?: string | null, limit = 25) {
   const params = new URLSearchParams({ view, limit: String(limit) });
   if (before) params.set("before", before);
@@ -138,9 +142,9 @@ let version = 0;
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | undefined;
 
-export async function refreshAlerts() {
+async function refreshAlerts() {
   try {
-    const data = await call<{ alerts: Alert[] }>("/alerts");
+    const data = await getAlerts();
     snapshot = Array.isArray(data?.alerts) ? { alerts: data.alerts, version: ++version } : snapshot;
   } catch {
     // The heartbeat reports an unreachable service; keep what was shown.
@@ -151,10 +155,15 @@ export async function refreshAlerts() {
 /** Something changed the schedule: alerts and lists read it again. */
 function changed<T>(value: T): T {
   void refreshAlerts();
-  scheduleListeners.forEach((listener) => listener());
+  scheduleChanged();
   return value;
 }
 const scheduleListeners = new Set<() => void>();
+/** Tells the lists that the schedule changed. The writers above do; so do a
+ * device's own (Ranyar's, ADR 0556), whose alerts are not this poll's. */
+export function scheduleChanged() {
+  scheduleListeners.forEach((listener) => listener());
+}
 export function onScheduleChange(listener: () => void) {
   scheduleListeners.add(listener);
   return () => { scheduleListeners.delete(listener); };

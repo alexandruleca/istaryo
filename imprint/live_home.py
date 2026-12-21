@@ -43,12 +43,117 @@ def _text(body: dict, key: str, limit: int | None = None) -> str:
     return value
 
 
-def search(body: dict) -> str:
+def search(body: dict) -> str | dict:
+    """The ranked results as text, or with ``nodes: true`` as memory nodes (ADR 0558)."""
     from . import read_api
+    query = _text(body, 'query', 4000)
+    if body.get('nodes') is True:
+        return search_nodes(query, body)
     # Keep search_response's internal reader and session hooks off the wire.
     options = {key: body[key] for key in ('workspace', 'project', 'type', 'lang', 'layer', 'kind', 'domain',
                                           'limit', 'offset', 'mode', 'source', 'detail', 'max_chars') if key in body}
-    return redact(read_api.search(_text(body, 'query', 4000), **options))
+    return redact(read_api.search(query, **options))
+
+
+SEARCH_NODES = 30  # memory nodes one search sends at most, as many as the desktop's Search page lists
+NODE_ID = 128  # characters of a memory's id
+NODE_TITLE = 120  # characters of a node's title
+NODE_NAME = 128  # characters of a node's project or type
+NODE_SOURCE = 256  # characters of a node's source
+NODE_TAG, NODE_TAGS = 64, 10  # characters of one tag, and domains or topics kept of each
+SNIPPET = 300  # characters of the content around the query a result shows
+SEARCH_BOUND = 256 << 10  # the most one answer of nodes takes of its frame
+MEMORY_CHARS = 32_000  # characters of an opened memory's content
+MATCHES = ('semantic', 'lexical', 'hybrid')
+
+
+def _when(row: dict) -> float | None:
+    """When a memory was first recorded, else stored here."""
+    for key in ('recorded_at', 'timestamp'):
+        value = row.get(key)
+        if type(value) in (int, float) and 0 < value < float('inf'):
+            return value
+    return None
+
+
+def _tags(tags) -> dict:
+    tags = tags if isinstance(tags, dict) else {}
+    out = {key: _line(str(tags.get(key) or ''), NODE_TAG) for key in ('lang', 'layer', 'kind')}
+    for key in ('domain', 'topics'):
+        values = tags.get(key) if isinstance(tags.get(key), list) else []
+        out[key] = [tag for tag in (_line(str(value), NODE_TAG) for value in values[:NODE_TAGS]) if tag]
+    return out
+
+
+def _node(row: dict, content: str) -> dict:
+    """A memory as a satellite sees it in a list or opened: its id, where it
+    came from and when, its tags; ``content`` is already redacted."""
+    from .cli_viz import _extract_label
+    source = str(row.get('source') or '')
+    return {'id': str(row.get('id') or '')[:NODE_ID],
+            'title': _line(_extract_label(content, source), NODE_TITLE),
+            'project': _line(str(row.get('project') or ''), NODE_NAME),
+            'type': _line(str(row.get('type') or ''), NODE_NAME),
+            'source': _line(source, NODE_SOURCE),
+            'tags': _tags(row.get('tags')),
+            'time': _when(row)}
+
+
+def _snippet(content: str, query: str) -> str:
+    """The stretch of ``content`` around the query's words, on one line."""
+    from .mcp_output import excerpt
+    text, start, _ = excerpt(content, query, SNIPPET)
+    shown = ' '.join(text.split())
+    return ('…' if start else '') + shown + ('…' if start + len(text) < len(content) else '')
+
+
+def search_nodes(query: str, body: dict) -> dict:
+    """The relevant results as memory nodes, as the desktop's Search page lists
+    them: each with a snippet, never its content (ADR 0558). The content is
+    redacted whole before the snippet is cut from it."""
+    from . import read_api, retrieval
+    from .cli_viz import search_nodes as ranked
+    from .embeddings import ModelNotDownloaded
+    filters = {}
+    for key in ('project', 'type', 'domain', 'mode'):
+        value = body.get(key, '')
+        if not isinstance(value, str) or len(value) > NODE_NAME:
+            raise LinkError(f'Invalid {key}')
+        filters[key] = value
+    limit = body.get('limit', 10)
+    if type(limit) is not int or not 1 <= limit <= SEARCH_NODES:
+        raise LinkError('Invalid limit')
+    try:
+        found = ranked(query, project=filters['project'], type_=filters['type'], domain=filters['domain'], limit=limit,
+                       mode=filters['mode'] or 'hybrid', workspace=body['workspace'])
+    except (ValueError, ModelNotDownloaded) as error:
+        raise LinkError(_line(str(error), 200)) from None
+    nodes = []
+    for row in found['nodes']:
+        if not retrieval.relevant(row, read_api.RELEVANCE_THRESHOLD, read_api.RELEVANCE_LEXICAL_MIN):
+            continue  # as compact search hides it (ADR 0364)
+        content = redact(str(row.get('content') or ''))
+        match = row.get('match_type')
+        nodes.append({**_node(row, content), 'snippet': _snippet(content, query),
+                      'score': round(float(row.get('similarity') or 0), 3),
+                      'match': match if match in MATCHES else 'semantic'})
+    answer = {'nodes': nodes, 'notes': [_line(note, 200) for note in found.get('notes', [])]}
+    while answer['nodes'] and len(json.dumps(answer)) > SEARCH_BOUND:
+        answer['nodes'].pop()
+    return answer
+
+
+def memory(body: dict) -> dict:
+    """One memory of the shared workspace, opened from a search result: its
+    content redacted whole, then cut to ``MEMORY_CHARS`` (ADR 0558)."""
+    from .cli_viz import get_memory
+    memory_id = _text(body, 'id', NODE_ID)
+    found = get_memory(memory_id, workspace=body['workspace'])
+    if found.get('error'):
+        raise LinkError('That memory is not in the shared workspace')
+    content = redact(str(found.get('content') or ''))
+    return {**_node({**found, 'id': memory_id}, content), 'content': content[:MEMORY_CHARS], 'length': len(content),
+            'truncated': len(content) > MEMORY_CHARS}
 
 
 def recall(body: dict) -> str:
@@ -58,6 +163,56 @@ def recall(body: dict) -> str:
         raise LinkError('Invalid max_chars')
     return redact(run(_text(body, 'question', 4000), body.get('plan'), budget, body.get('condense', True),
                       body['workspace'], linked=True))
+
+
+SUMMARY_RECENT = 10  # recently added sources a satellite sees (ADR 0557)
+SUMMARY_TITLE = 120  # characters of a recent source's title
+SUMMARY_NAME = 128  # characters of a project's or this device's name
+SUMMARY_BOUND = 32 << 10  # the most one summary answer takes of its frame
+SUMMARY_COUNTS = ('total', 'added_7d', 'project_count', 'source_count', 'topic_count', 'lang_count')
+
+
+def _count(value) -> int:
+    return value if type(value) is int and value >= 0 else 0
+
+
+def _basename(source: str) -> str:
+    return source.replace('\\', '/').rstrip('/').rsplit('/', 1)[-1] or source
+
+
+def _recent_source(item: dict) -> dict:
+    """A recently added source as a satellite sees it: what Home's list shows
+    of it, without the source's path or address on this device."""
+    source = str(item.get('source') or '')
+    title = str(item.get('title') or '')
+    conversation = bool(title) or item.get('type') == 'conversation' or source.lower().endswith('.jsonl')
+    at = item.get('timestamp')
+    return {'title': _line(title or _basename(source), SUMMARY_TITLE),
+            'project': _line(str(item.get('project') or ''), SUMMARY_NAME),
+            'kind': 'conversation' if conversation else 'document',
+            'time': at if type(at) in (int, float) else None,
+            'memories': _count(item.get('memories'))}
+
+
+def summary(body: dict) -> dict:
+    """The shared workspace's counts and newest sources, as Home shows them
+    (ADR 0557). The Breakdown's lists, Needs attention and Ingestion
+    progress stay on this device."""
+    from . import dashboard_summary
+    from .device import device_name
+    data = dashboard_summary.get(body['workspace'], recent=SUMMARY_RECENT)
+    answer = {
+        'device': _line(device_name(), SUMMARY_NAME),
+        'built_at': data['built_at'],
+        'stale': data.get('stale') is True,
+        **{key: _count(data.get(key)) for key in SUMMARY_COUNTS},
+        'timeline': [{'month': str(month.get('month'))[:7], 'count': _count(month.get('count'))}
+                     for month in data.get('timeline', [])[:dashboard_summary.MONTHS] if isinstance(month, dict)],
+        'recent': [_recent_source(item) for item in data.get('recent', [])[:SUMMARY_RECENT] if isinstance(item, dict)],
+    }
+    while answer['recent'] and len(json.dumps(answer)) > SUMMARY_BOUND:
+        answer['recent'].pop()
+    return answer
 
 
 def notes_assist(body: dict) -> dict:
@@ -158,8 +313,79 @@ def chats(body: dict) -> dict:
     return {'chats': listed}
 
 
+TOOL_NAME = 64  # characters of a tool's name the phone sees
+TOOL_SUMMARY = 120  # characters of what a tool call looked at (ADR 0548)
+# The argument that says what a call looked at, first found first: a search's
+# query, a file, an address, a command, a memory or fact.
+_SUMMARY_KEYS = ('query', 'question', 'source', 'path', 'file_path', 'url', 'command', 'pattern', 'scope', 'subject',
+                 'predicate', 'memory_id', 'id', 'message', 'title', 'name')
+_PATCH = '*** Begin Patch'
+_WRITES = re.compile(r'write|write_file|create_file', re.I)
+
+
+def _line(value: str, limit: int) -> str:
+    """``value`` redacted whole, then on one line and cut to ``limit``
+    characters: a secret is never cut before redaction can see all of it."""
+    text = ' '.join(redact(value).split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + '…'
+
+
+def _summary(args) -> str:
+    if not isinstance(args, dict):
+        return ''
+    for key in _SUMMARY_KEYS:
+        value = args.get(key)
+        if (isinstance(value, str) and value.strip()) or type(value) is int:
+            return _line(str(value), TOOL_SUMMARY)
+    return ''
+
+
+def _lines(value) -> int:
+    return len(value.split('\n')) if isinstance(value, str) and value else 0
+
+
+def _changed(name: str, args) -> dict:
+    """The lines an edit adds and removes, read from its arguments as the
+    dashboard reads an agent's (``diffCounts``); nothing for any other call."""
+    if not isinstance(args, dict):
+        return {}
+    patch = next((v for v in (args.get('input'), args.get('patch')) if isinstance(v, str) and v.startswith(_PATCH)), None)
+    if patch:
+        lines = patch.split('\n')
+        added = sum(line.startswith('+') and not line.startswith('+++') for line in lines)
+        removed = sum(line.startswith('-') and not line.startswith('---') for line in lines)
+    elif any(key in args for key in ('old_string', 'new_string', 'old_str', 'new_str')):
+        added = _lines(args.get('new_string', args.get('new_str')))
+        removed = _lines(args.get('old_string', args.get('old_str')))
+    elif isinstance(args.get('edits'), list):
+        edits = [edit for edit in args['edits'] if isinstance(edit, dict)]
+        added = sum(_lines(edit.get('new_string')) for edit in edits)
+        removed = sum(_lines(edit.get('old_string')) for edit in edits)
+    elif _WRITES.fullmatch(name):
+        added, removed = _lines(args.get('content', args.get('contents', args.get('file_text')))), 0
+    else:
+        return {}
+    return {key: count for key, count in (('added', added), ('removed', removed)) if count}
+
+
+def _tool_name(name) -> str:
+    return _line(str(name or 'tool'), TOOL_NAME) or 'tool'
+
+
+def _tool_call(name, args) -> dict:
+    """A tool call as the phone sees it (ADR 0548): its name, what it looked
+    at and the lines an edit changed. Its result stays here: it quotes memory."""
+    name = _tool_name(name)
+    return {'name': name, 'summary': _summary(args), **_changed(name, args)}
+
+
+def _failed(result) -> bool:
+    from .chat_research import failed
+    return failed(str(result or ''))
+
+
 def chat_open(body: dict) -> dict:
-    """One session's words. Tool calls stay here: their results quote memory."""
+    """One session's words, and its tool calls as the phone sees them, in order."""
     from . import chat_store
     sid = _chat_id(body.get('chat'))
     session = chat_store.get_session(sid, body['workspace'])
@@ -167,6 +393,10 @@ def chat_open(body: dict) -> dict:
         raise LinkError('That chat is not on this device')
     messages = []
     for message in chat_store.get_messages(sid, body['workspace']):
+        if message['role'] == 'tool':
+            messages.append({'role': 'tool', **_tool_call(message.get('tool_name'), message.get('tool_args')),
+                             'failed': _failed(message.get('content'))})
+            continue
         if message['role'] not in ('user', 'assistant') or not str(message.get('content') or '').strip():
             continue
         row = {'role': message['role'], 'content': redact(message['content'])}
@@ -206,8 +436,10 @@ def _wire(event: dict) -> dict | None:
     if kind in ('token', 'notice', 'analysis', 'fallback'):
         return {'type': kind, 'text': event['text']}
     if kind == 'tool_call':
-        # Progress only: its arguments may quote memory.
-        return {'type': kind, 'name': event['name']}
+        return {'type': kind, **_tool_call(event.get('name'), event.get('args'))}
+    if kind == 'tool_result':
+        # Only how it ended: the result quotes memory.
+        return {'type': 'tool_done', 'name': _tool_name(event.get('name')), 'failed': _failed(event.get('result'))}
     if kind in ('download_start', 'download_progress', 'load_start'):
         return {'type': kind}
     if kind == 'error':

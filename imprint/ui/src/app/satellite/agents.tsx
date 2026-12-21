@@ -15,15 +15,27 @@ import { clientName } from "@/components/agents/format";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { absoluteTime, clockTime, useNow } from "@/components/timestamp";
-import type { BoardTask, ConversationPart, LiveAgent, LiveDevice } from "@/lib/api";
+import type { BoardTask, ConversationPart, LiveAgent, LiveDevice, TaskDetails } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { hint, request, useLocal } from "./local";
 import type { Activity } from "./home";
 import { useWidth } from "./shell";
 
+/** A device's automode for this phone, as its report says, and when the device read it (ADR 0554). */
+export type AutomodeState = { on: boolean; since: number | null; until: number | null; at?: number | null };
+
+/** Whether the device's report has overtaken the answer to this phone's own action: it was read after the answer,
+ * or, from a device that does not say when, it agrees with the answer. From then on the device's reports say. */
+function automodeReported(reported: AutomodeState | null | undefined, told: AutomodeState) {
+  if (!reported) return false;
+  if (typeof reported.at === "number" && typeof told.at === "number") return reported.at >= told.at;
+  return reported.on === told.on;
+}
+
 /** A linked device as the phone's live link reports it, with the workspaces
- * where it lets this device answer its agents (ADR 0252) and start sessions (ADR 0531). */
-export type Peer = LiveDevice & { report?: { agents: LiveAgent[] }; start_workspaces?: string[] };
+ * where it lets this device answer its agents (ADR 0252), start sessions (ADR 0531)
+ * and turn on its automode (ADR 0554). */
+export type Peer = LiveDevice & { report?: { agents: LiveAgent[]; automode?: AutomodeState | null }; start_workspaces?: string[] };
 
 /** A session the phone saw run that its device no longer reports (ADR 0540). */
 export type Seen = {
@@ -94,6 +106,63 @@ export function useOpenSession(target: SessionTarget | undefined, peers: Peer[])
   return { searching: true };
 }
 
+/** Automode on each online device (ADR 0554): that device allows its agents' permission requests without asking,
+ * for an hour or eight, also while this phone is locked. It needs the device's own switch for this phone; turning it
+ * on and off is confirmed by Android, as every action is. */
+function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
+  const [told, setTold] = useState<Record<string, AutomodeState>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  // An answer stands only until the device's report overtakes it, so a later Off from the device (its own Turn off,
+  // a switch taken back) shows at once. Dropped as the report arrives, while rendering, as React adjusts state to props.
+  const overtaken = Object.keys(told).filter(fingerprint =>
+    automodeReported(peers.find(peer => peer.fingerprint === fingerprint)?.report?.automode, told[fingerprint]));
+  if (overtaken.length) {
+    setTold(Object.fromEntries(Object.entries(told).filter(([fingerprint]) => !overtaken.includes(fingerprint))));
+  }
+  if (!peers.length) return null;
+  async function change(peer: Peer, body: { on: boolean; hours?: number }) {
+    setBusy(peer.fingerprint);
+    try {
+      const state = await nativeAction(peer.fingerprint, "automode", body) as AutomodeState;
+      setTold(was => ({ ...was, [peer.fingerprint]: state }));
+    } catch (error) {
+      if (!(error instanceof Error && error.message === "Confirmation canceled.")) {
+        toast.error("Automode did not change", { description: error instanceof Error ? error.message : String(error) });
+      }
+    } finally {
+      setBusy(null);
+    }
+  }
+  return <section aria-labelledby="agents-automode" className="grid min-w-0 gap-2">
+    <h2 id="agents-automode" className="text-sm font-medium text-muted-foreground">Automode</h2>
+    <p className={hint}>A device in automode allows its agents&apos; permission requests by itself, once each, also while this phone is
+      locked. Questions, plans and Cursor CLI calls still wait for you.</p>
+    <ul className="grid min-w-0 overflow-hidden rounded-2xl border bg-card">
+      {peers.map(peer => {
+        const reported = peer.report?.automode ?? undefined;
+        const mine = told[peer.fingerprint];
+        // What the action answered stands until a report read after it arrives, or the time it gave passes.
+        const state = mine && !automodeReported(reported, mine) ? mine : reported;
+        const on = !!state?.on && !!state.until && state.until * 1000 > now.getTime();
+        const allowed = !!peer.automode_workspaces?.length;
+        return <li key={peer.fingerprint} className="grid gap-2 border-b px-4 py-3 last:border-b-0">
+          <span className="text-[15px] font-medium">{peer.name}</span>
+          {on ? <div className="flex flex-wrap items-center gap-2">
+            <span className="flex-1 text-sm">On until {clockTime(state!.until!)}</span>
+            <Button variant="outline" className="min-h-11" disabled={busy === peer.fingerprint}
+              onClick={() => void change(peer, { on: false })}>Turn off</Button>
+          </div> : allowed ? <div className="flex flex-wrap items-center gap-2">
+            <span className="flex-1 text-sm text-muted-foreground">Off</span>
+            {[1, 8].map(hours => <Button key={hours} variant="outline" className="min-h-11" disabled={busy === peer.fingerprint}
+              aria-label={`Turn on automode on ${peer.name} for ${hours} ${hours === 1 ? "hour" : "hours"}`}
+              onClick={() => void change(peer, { on: true, hours })}>{hours} h</Button>)}
+          </div> : <p className={hint}>On {peer.name}, let this device turn on automode in Devices and sync.</p>}
+        </li>;
+      })}
+    </ul>
+  </section>;
+}
+
 function Dot({ className }: { className: string }) {
   return <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", className)} />;
 }
@@ -130,9 +199,13 @@ export function AgentList({ activity, open }: { activity: Activity; open: (targe
               <Dot className={state.dot} />
               <span className="grid min-w-0 flex-1 gap-0.5">
                 <span className="truncate text-[15px] font-medium">{agentTitle(agent)}</span>
-                <span className="truncate text-xs text-muted-foreground">
+                {/* Each part stays whole and the line wraps between them, so the device always shows (T-9xpmw);
+                    only a part wider than the row is cut. The spaces read between the parts. */}
+                <span className="flex min-w-0 flex-wrap gap-x-1 text-xs text-muted-foreground [&>span]:min-w-0 [&>span]:truncate">
                   <span className={cn(agent.state === "needs_answer" && "font-medium text-amber-700 dark:text-warning")}>{state.label}</span>
-                  {" · "}{clientName(agent.client)}{agent.project ? ` · ${agent.project}` : ""} · {peer.name}
+                  {" "}<span>· {clientName(agent.client)}</span>
+                  {agent.project && <>{" "}<span>· {agent.project}</span></>}
+                  {" "}<span>· {peer.name}</span>
                 </span>
               </span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -142,6 +215,7 @@ export function AgentList({ activity, open }: { activity: Activity; open: (targe
       </ul>}
       {offline.map(peer => <p key={peer.fingerprint} className={hint}>{peer.name} is offline: its agents show once it is reachable.</p>)}
     </section>
+    <AutomodeList peers={peers.filter(peer => peer.online)} now={now} />
     <section aria-labelledby="agents-history" className="grid min-w-0 gap-2">
       <h2 id="agents-history" className="text-sm font-medium text-muted-foreground">History</h2>
       {!ended.length && <p className={hint}>Sessions this app saw run show here once they end.</p>}
@@ -198,7 +272,7 @@ function useTask(id: string | undefined) {
   useEffect(() => {
     if (!id) return;
     let alive = true;
-    request("read/task", JSON.stringify({ id })).then(found => { if (alive) setTask(found); }, () => {});
+    request("read/task", JSON.stringify({ id })).then((found: TaskDetails) => { if (alive) setTask(found.task); }, () => {});
     return () => { alive = false; };
   }, [id]);
   return id && task?.id === id ? task : undefined;
@@ -360,17 +434,21 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
   </>;
 }
 
-/** The session header's actions in the top bar: on a tablet its state, client,
- * project and device; everywhere New session on that device (ADR 0542) and
- * the details sheet's button. */
-export function SessionActions({ peer, agent, openDetails, newSession }: {
-  peer: Peer; agent: LiveAgent; openDetails: () => void; newSession: () => void;
+/** The session header's chip in the top bar, on a tablet: its state, client,
+ * project and device, which give way to its title (T-7jtxn) and stay in
+ * Session details. */
+export function SessionChip({ peer, agent }: { peer: Peer; agent: LiveAgent }) {
+  return <span className="flex min-w-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-xs">
+    <Dot className={STATES[agent.state].dot} /><span className="truncate">{clientName(agent.client)}{agent.project ? ` · ${agent.project}` : ""} · {peer.name}</span>
+  </span>;
+}
+
+/** The session header's actions in the top bar: New session on that device
+ * (ADR 0542) and the details sheet's button. */
+export function SessionActions({ peer, openDetails, newSession }: {
+  peer: Peer; openDetails: () => void; newSession: () => void;
 }) {
-  const state = STATES[agent.state];
   return <>
-    <span className="hidden min-w-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-xs md:flex">
-      <Dot className={state.dot} /><span className="truncate">{clientName(agent.client)}{agent.project ? ` · ${agent.project}` : ""} · {peer.name}</span>
-    </span>
     <Button variant="ghost" className="size-11" aria-label={`New session on ${peer.name}`} onClick={newSession}><Plus className="size-5" /></Button>
     <Button variant="ghost" className="size-11" aria-label="Session details" onClick={openDetails}><Info className="size-5" /></Button>
   </>;

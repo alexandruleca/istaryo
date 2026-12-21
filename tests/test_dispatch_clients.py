@@ -70,16 +70,31 @@ CODEX_FEATURES = ('memories                                 experimental       f
                   'use_linux_sandbox_bwrap                  removed            false')
 
 
+def codex_entry(env_vars: str | None = None, **env: str) -> str:
+    """Istaryo's entry in Codex's config.toml, laid out as setup writes it
+    (cmd/setup_codex.go); ``env_vars`` as TOML, extra ``env`` values."""
+    lines = ['[mcp_servers.imprint]', 'command = "/venv/bin/python"', 'args = ["-P", "-m", "imprint"]',
+             *([f'env_vars = {env_vars}'] if env_vars is not None else []),
+             '', '[mcp_servers.imprint.env]', 'IMPRINT_DATA_DIR = "/data"', 'PYTHONPATH = "/app"',
+             *(f'{name} = "{value}"' for name, value in env.items())]
+    return '\n'.join(lines) + '\n'
+
+
+# What setup writes since ADR 0401: env_vars forwards the session's pins through Codex's short list of variables.
+CODEX_ENTRY = codex_entry('["IMPRINT_DISPATCH_DEADLINE", "IMPRINT_DISPATCH_RUN", "IMPRINT_WORKSPACE"]')
+
+
 class ClientsCase(DispatchCase):
     def setUp(self):
         super().setUp()
         self.codex = self.root / 'bin' / 'codex'
         self.write_codex(CODEX_HELP)
         (self.home / '.codex').mkdir()
-        (self.home / '.codex' / 'config.toml').write_text('[mcp_servers.imprint]\ncommand = "imprint"\n')
+        (self.home / '.codex' / 'config.toml').write_text(CODEX_ENTRY)
         env = patch.dict(os.environ, {'IMPRINT_DISPATCH_CODEX_COMMAND': str(self.codex_command)})
         env.start()
         self.addCleanup(env.stop)
+        os.environ.pop('CODEX_HOME', None)  # the tests' own home: patch.dict puts it back
 
     def write_codex(self, help_text, version='0.171.0'):
         self.codex_command = executable(self.codex, FAKE_CODEX.format(python=sys.executable, repo=str(REPO),
@@ -109,6 +124,63 @@ class DetectionTests(ClientsCase):
         codex = next(c for c in clients.detected(refresh=True) if c['client'] == 'codex')
         self.assertFalse(codex['available'])
         self.assertIn('istaryo connect codex', codex['reason'])
+
+    def test_a_codex_entry_that_does_not_forward_the_run_says_to_connect_again(self):
+        # T-xbr4a: Codex starts a stdio server with a short list of variables and those env_vars names
+        # (ADR 0401), so an entry without them leaves a session's server without its workspace and run.
+        def found(text):
+            (self.home / '.codex' / 'config.toml').write_text(text)
+            return next(c for c in clients.detected(refresh=True) if c['client'] == 'codex')
+        stale = {
+            'written before ADR 0401': codex_entry(),
+            'the run is missing': codex_entry('["IMPRINT_WORKSPACE", "IMPRINT_DISPATCH_DEADLINE"]'),
+            'the workspace is missing': codex_entry('["IMPRINT_DISPATCH_RUN"]'),
+            'no names': codex_entry('[]'),
+            # Codex passes env values as written: a reference there reaches the server as its text.
+            'references in env': codex_entry(IMPRINT_WORKSPACE='${IMPRINT_WORKSPACE}',
+                                             IMPRINT_DISPATCH_RUN='${IMPRINT_DISPATCH_RUN}'),
+            'a fixed run in env': codex_entry('["IMPRINT_WORKSPACE"]', IMPRINT_DISPATCH_RUN='r-1'),
+            # Only an executor's remote stdio server takes a remote source.
+            'remote sources': codex_entry('[{name = "IMPRINT_WORKSPACE", source = "remote"}, '
+                                          '{name = "IMPRINT_DISPATCH_RUN", source = "remote"}]'),
+        }
+        for why, text in stale.items():
+            with self.subTest(why):
+                codex = found(text)
+                self.assertFalse(codex['available'])
+                self.assertIn("Istaryo's entry in Codex's config.toml does not forward the session's workspace and run",
+                              codex['reason'])
+                self.assertIn('run `istaryo connect codex`', codex['reason'])
+                self.assertNotIn('codex', clients.allowed())
+        current = {
+            'as setup writes it': CODEX_ENTRY,
+            'as tables': codex_entry('[{name = "IMPRINT_WORKSPACE"}, {name = "IMPRINT_DISPATCH_RUN", source = "local"}]'),
+            'beside names of their own': codex_entry('["MY_SETTING", "IMPRINT_WORKSPACE", "IMPRINT_DISPATCH_RUN"]'),
+        }
+        for why, text in current.items():
+            with self.subTest(why):
+                codex = found(text)
+                self.assertTrue(codex['available'], codex)
+                self.assertIn('codex', clients.allowed())
+
+    def test_the_codex_entry_is_read_where_codex_home_points(self):
+        elsewhere = self.root / 'codex-home'
+        elsewhere.mkdir()
+        (elsewhere / 'config.toml').write_text(codex_entry())
+        with patch.dict(os.environ, {'CODEX_HOME': str(elsewhere)}):
+            codex = next(c for c in clients.detected(refresh=True) if c['client'] == 'codex')
+            self.assertIn('run `istaryo connect codex`', codex['reason'])
+            (elsewhere / 'config.toml').write_text(CODEX_ENTRY)
+            self.assertTrue(next(c for c in clients.detected(refresh=True) if c['client'] == 'codex')['available'])
+
+    def test_a_grok_entry_is_not_checked_for_the_forwarding(self):
+        # A Dispatched Grok session's server is Istaryo's own, started with the run's environment, and the
+        # run's requirements make it the only imprint entry (ADR 0463): the person's entry plays no part.
+        (self.home / '.grok').mkdir()
+        (self.home / '.grok' / 'config.toml').write_text('[mcp_servers.imprint]\ncommand = "/bin/istaryo"\nargs = ["mcp"]\n')
+        with patch.dict(os.environ, {'GROK_HOME': ''}):
+            self.assertTrue(clients.connected(runners.GROK))
+            self.assertIsNone(clients._stale_entry(runners.GROK))
 
     def test_a_missing_client_says_it_is_not_installed(self):
         with patch.dict(os.environ, {'IMPRINT_DISPATCH_CODEX_COMMAND': ''}), \
@@ -612,6 +684,12 @@ PERSON_CURSOR = {'version': 1, 'approvalMode': 'unrestricted', 'model': {'modelI
                  'permissions': {'allow': ['Shell(ls)'], 'deny': ['Shell(rm)']},
                  'sandbox': {'mode': 'disabled', 'networkAccess': 'user_config_only'},
                  'attribution': {'attributeCommitsToAgent': True, 'attributePRsToAgent': True}}
+# What setup writes in Istaryo's Cursor entry since ADR 0264 (cmd/setup_cursor.go, cursorSessionEnv).
+CURSOR_ENTRY_ENV = {'IMPRINT_DATA_DIR': '/data', 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}',
+                    'IMPRINT_DISPATCH_RUN': '${env:IMPRINT_DISPATCH_RUN}'}
+# What Cursor CLI 2026.12.15's helper says in Northrend's WSL for every command, after its preflight passed (T-42fwf).
+CURSOR_BUSY = ("Error: Failed to restrict the command's calls: Failed to apply seccomp: "
+               'Failed to start the .git broker: Resource busy (os error 16)')
 
 
 class CursorCase(ClientsCase):
@@ -623,7 +701,8 @@ class CursorCase(ClientsCase):
         self.write_cursor(CURSOR_HELP)
         (self.home / '.cursor').mkdir()
         self.mcp = self.home / '.cursor' / 'mcp.json'
-        self.mcp.write_text(json.dumps({'mcpServers': {'imprint': {'command': 'imprint-wsl', 'args': ['mcp']}}}))
+        self.mcp.write_text(json.dumps({'mcpServers': {'imprint': {'command': 'imprint-wsl', 'args': ['mcp'],
+                                                                   'env': CURSOR_ENTRY_ENV}}}))
         self.person = self.home / '.cursor' / 'cli-config.json'
         self.person.write_text(json.dumps(PERSON_CURSOR, indent=2))
         env = patch.dict(os.environ, {'IMPRINT_DISPATCH_CURSOR_COMMAND': str(self.cursor_command)})
@@ -740,6 +819,46 @@ class CursorDetectionTests(CursorCase):
         self.assertIn('Istaryo is not connected to Cursor CLI: run `istaryo connect cursor`', found['reason'])
         self.assertNotIn('cursor', clients.allowed())
 
+    def test_an_entry_that_does_not_forward_the_run_says_to_connect_again(self):
+        # T-ensf0: an entry written before ADR 0264 started a mending's server without
+        # IMPRINT_DISPATCH_RUN, and mend_repair refused it as no running mending.
+        def entry(**env):
+            self.mcp.write_text(json.dumps({'mcpServers': {'imprint': {'command': 'python', 'env': env}}}))
+            return self.cursor_found()
+        before = {'IMPRINT_DATA_DIR': '/data', 'PYTHONPATH': '/app'}
+        for env in (before,
+                    {**before, 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}'},  # the run is missing
+                    {**before, 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}', 'IMPRINT_DISPATCH_RUN': 'r-1'},
+                    {**before, 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}',
+                     'IMPRINT_DISPATCH_RUN': '${env:IMPRINT_WORKSPACE}'}):
+            with self.subTest(env=env):
+                found = entry(**env)
+                self.assertFalse(found['available'])
+                self.assertIn("does not forward the session's workspace and run", found['reason'])
+                self.assertIn('run `istaryo connect cursor`', found['reason'])
+                self.assertNotIn('cursor', clients.allowed())
+        self.mcp.write_text(json.dumps({'mcpServers': {'imprint': {'command': 'python'}}}))
+        self.assertFalse(self.cursor_found()['available'])
+        # Either form Cursor expands, as setup writes it or as Grok's entry does.
+        self.assertTrue(entry(**CURSOR_ENTRY_ENV)['available'])
+        self.assertTrue(entry(IMPRINT_WORKSPACE='${IMPRINT_WORKSPACE}',
+                              IMPRINT_DISPATCH_RUN=' ${IMPRINT_DISPATCH_RUN} ')['available'])
+        self.assertIn('cursor', clients.allowed())
+
+    def test_in_a_distribution_the_entry_need_not_forward_them(self):
+        # The Windows server takes both variables from the wsl.exe that started the session (ADR 0264).
+        from imprint.dispatch import wsl
+        read = {'/home/me/.cursor/mcp.json': json.dumps({'mcpServers': {'imprint': {'command': 'imprint-wsl'}}})}
+        with patch.object(wsl, 'lookup', return_value=runners.Found('/home/me/.local/bin/agent')), \
+             patch.object(wsl, 'run', side_effect=lambda d, argv, timeout=30: '2026.11.22' if argv[-1] == '--version'
+                          else CURSOR_HELP), \
+             patch.object(wsl, 'home', return_value='/home/me'), \
+             patch.object(wsl, 'read', side_effect=lambda distro, path: read.get(path)), \
+             patch.dict(os.environ, {'IMPRINT_DISPATCH_CURSOR_COMMAND': ''}):
+            self.mcp.unlink()  # this system's own entry plays no part there
+            found = self.cursor_found('Ubuntu-26.04')
+        self.assertTrue(found['available'], found)
+
     def test_in_a_distribution_it_says_to_enroll_the_distribution(self):
         from imprint.dispatch import wsl
         with patch.object(wsl, 'lookup', return_value=runners.Found('/home/me/.local/bin/agent')), \
@@ -780,6 +899,26 @@ class CursorDetectionTests(CursorCase):
         self.sandbox, self.sandbox_output = 1, 'Error: Failed to parse policy file'
         self.assertIn('its sandbox check failed (exit 1): Error: Failed to parse policy file',
                       self.cursor_found()['reason'])
+
+    def test_a_sandbox_that_runs_no_command_shows_why_and_work_goes_to_another_client(self):
+        # T-42fwf: Cursor CLI 2026.12.15 in WSL passes its preflight, then runs no command.
+        self.sandbox, self.sandbox_output = 5, CURSOR_BUSY + '\n'
+        found = self.cursor_found()
+        self.assertFalse(found['available'])
+        self.assertEqual(found['reason'], 'its sandbox passed its own check, but a test command in it did not run '
+                                          f'or could not write: {CURSOR_BUSY}')
+        self.assertNotIn('cursor', clients.allowed())
+        listed = {c['client']: c for c in status.status('default', projects=False, refresh=True)['clients']
+                  if not c['where']}
+        self.assertEqual((listed['cursor']['available'], listed['cursor']['allowed'], listed['cursor']['version']),
+                         (False, False, '2026.11.22-e9042b2'))
+        self.assertIn('Resource busy (os error 16)', listed['cursor']['reason'])
+        store.rotated('default', '', 'codex')  # Cursor CLI's turn, were it available
+        status.switch('default', True)
+        self.assertEqual([(s['id'], s['client']) for s in loop.candidates('default')], [(self.task, 'claude-code')])
+        self.sandbox, self.sandbox_output = 6, ''
+        self.assertEqual(self.cursor_found()['reason'],
+                         'its sandbox could not be checked: no temporary folder could be made for its test command')
 
     def test_cursor_cli_is_never_started_on_native_windows(self):
         probed = []
@@ -847,32 +986,104 @@ class CursorDetectionTests(CursorCase):
         self.assertEqual(argv[3:], ['/home/me/.local/bin/agent', runners.CURSOR_POLICY, 'linux'])
 
 
+# Stands in for cursorsandbox, with a policy read from stdin. --preflight-only
+# exits {preflight}. A command is then handled as {run} says: "run" runs it,
+# "busy" refuses it as 2026.12.15 does in WSL, "no-dev-null" runs it where
+# writing /dev/null fails, "skip" exits 0 without running it. Each command's
+# policy and the folder it started in are logged beside the helper.
+FAKE_SANDBOX = '''#!/bin/sh
+here="$(dirname "$0")"
+[ "$1" = --policy ] && [ "$2" = /dev/stdin ] || exit 9
+policy=$(cat)
+case "$policy" in *workspace_readwrite*) ;; *) exit 9 ;; esac
+if [ "$3" = --preflight-only ]; then
+    [ {preflight} = 0 ] || echo "helper says {preflight}" >&2
+    exit {preflight}
+fi
+[ "$3" = -- ] || exit 9
+shift 3
+printf '%s\\n' "$policy" >> "$here/policies"
+pwd >> "$here/cwds"
+case {run} in
+    busy) echo "{busy}" >&2; exit 1 ;;
+    skip) exit 0 ;;
+    no-dev-null)
+        mkdir -p "$here/devnull"
+        script=$(printf %s "$3" | sed "s#/dev/null#$here/devnull#g")
+        shift 3
+        exec /bin/sh -c "$script" "$@" ;;
+esac
+exec "$@"
+'''
+
+
 @unittest.skipIf(sys.platform == 'win32', 'the probe is a POSIX shell script')
 class CursorProbeTests(ClientsCase):
     """The probe itself, against a fake cursorsandbox beside the real binary the PATH entry links to."""
 
-    def probe(self, helper_exit):
-        versions = self.root / 'versions' / '2026.11.22'
-        versions.mkdir(parents=True, exist_ok=True)
-        real = executable(versions / 'cursor-agent', '#!/bin/sh\n')
-        helper = versions / 'cursorsandbox'
-        if helper_exit is None:
+    def setUp(self):
+        super().setUp()
+        self.versions = self.root / 'versions' / '2026.11.22'
+        self.versions.mkdir(parents=True, exist_ok=True)
+
+    def probe(self, preflight, run='run'):
+        for name in ('policies', 'cwds'):
+            (self.versions / name).unlink(missing_ok=True)
+        real = executable(self.versions / 'cursor-agent', '#!/bin/sh\n')
+        helper = self.versions / 'cursorsandbox'
+        if preflight is None:
             helper.unlink(missing_ok=True)
         else:
-            # Exits as told once it was asked to preflight a policy read from stdin.
-            executable(helper, '#!/bin/sh\n[ "$3" = --preflight-only ] && grep -q workspace_readwrite || exit 9\n'
-                               f'echo "helper says {helper_exit}" >&2\nexit {helper_exit}\n')
+            executable(helper, FAKE_SANDBOX.format(preflight=preflight, run=run, busy=CURSOR_BUSY))
         link = self.root / 'bin' / 'agent'
         link.unlink(missing_ok=True)
         link.symlink_to(real)
         return runners.CURSOR.problem(str(link), lambda argv: clients._call(argv), None)
 
+    def commands(self):
+        """(policy, folder it started in) of each command the helper got."""
+        def lines(name):
+            path = self.versions / name
+            return path.read_text(encoding='utf-8').splitlines() if path.exists() else []
+        return list(zip((json.loads(line) for line in lines('policies')), lines('cwds')))
+
     def test_the_probe_reads_cursors_own_preflight(self):
         with patch.object(runners, '_linux', return_value=True):
-            self.assertIsNone(self.probe(0))
             self.assertIn('needs Landlock in the kernel): helper says 2', self.probe(2))
             self.assertIn('cursorsandbox, is not beside', self.probe(None))
             self.assertIn('(exit 9)', self.probe(9))
+            self.assertEqual(self.commands(), [])  # a failed preflight runs no command
+
+    def test_a_command_that_runs_and_writes_in_a_fresh_folder_leaves_it_available(self):
+        with patch.object(runners, '_linux', return_value=True):
+            self.assertIsNone(self.probe(0))
+            [(policy, cwd)] = self.commands()
+            self.assertIsNone(self.probe(0))
+            [(again, _)] = self.commands()
+        self.assertEqual(policy, {'sandbox': {'type': 'workspace_readwrite', 'cwd': cwd}})
+        self.assertTrue(cwd.startswith('/tmp/istaryo-cursor-probe.'), cwd)
+        self.assertNotEqual(again['sandbox']['cwd'], cwd)  # a fresh folder each time
+        self.assertFalse(os.path.exists(cwd))  # and removed afterwards
+
+    def test_a_passed_preflight_whose_command_does_not_run_makes_cursor_cli_unavailable(self):
+        # T-42fwf: 2026.12.15's preflight passes in WSL, then every command fails (EBUSY);
+        # T-17asb: on bedrock every write fails (Bad address).
+        with patch.object(runners, '_linux', return_value=True):
+            busy = self.probe(0, 'busy')
+            no_dev_null = self.probe(0, 'no-dev-null')
+            [(_, cwd)] = self.commands()
+            skipped = self.probe(0, 'skip')
+        failed = 'its sandbox passed its own check, but a test command in it did not run or could not write'
+        self.assertEqual(busy, f'{failed}: {CURSOR_BUSY}')
+        self.assertTrue(no_dev_null.startswith(f'{failed}: '), no_dev_null)
+        self.assertIn('devnull: Is a directory', no_dev_null)
+        self.assertFalse(os.path.exists(cwd))
+        self.assertEqual(skipped, failed)  # it exited 0 but said nothing and wrote nothing
+
+    def test_on_macos_the_preflight_alone_decides(self):
+        with patch.object(runners, '_linux', return_value=False), patch.object(runners.sys, 'platform', 'darwin'):
+            self.assertIsNone(self.probe(0, 'busy'))
+        self.assertEqual(self.commands(), [])
 
 
 # What Cursor CLI's switch to the Grok CLI left on the owner's device: Grok's agent-host linked as both of its names (T-d4bx4).

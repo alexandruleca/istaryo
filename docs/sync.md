@@ -8,7 +8,7 @@ Memory and graph origins survive sync; imported paths are references until mappe
 
 ## Peer Sync
 
-Live sync copies one workspace between two machines through a relay that only pairs them by room and forwards frames. The serving machine prints a one-time share code; the other machine passes it to `istaryo sync`. Sessions are end-to-end encrypted with the code's secret part, so the relay — including the default public one — never sees it, the devices or the memories. Joining only receives unless you add `--two-way` or `--send-only`, and then you see which machine gets your workspace and confirm before anything is sent.
+Live sync copies one workspace between two machines through a relay that only pairs them by room and forwards frames. The serving machine prints a one-time share code; the other machine passes it to `istaryo sync`, or to `istaryo sync join` with the same code and flags. Sessions are end-to-end encrypted with the code's secret part, so the relay — including the default public one — never sees it, the devices or the memories. Joining only receives unless you add `--two-way` or `--send-only`, and then you see which machine gets your workspace and confirm before anything is sent.
 
 There is one implementation, [`imprint/sync_ws.py`](../imprint/sync_ws.py) (async-generator sessions that yield events). The CLI renders them in a terminal ([`imprint/cli_sync.py`](../imprint/cli_sync.py); `istaryo sync` is a thin Go wrapper that runs it), and the dashboard streams the same events over SSE. The relay itself is Go ([`cmd/relay.go`](../cmd/relay.go)). See [ADR 0018](adr/0018-single-sync-implementation-and-end-to-end-encryption.md).
 
@@ -348,6 +348,16 @@ so the message names both. Stopping an attempt on purpose (pause, forget,
 remove, closing Istaryo) records nothing. See
 [ADR 0073](adr/0073-remove-a-pairing-from-one-device.md).
 
+An attempt the relay stops is recorded the same way, in plain words that name
+the relay. A relay this device cannot reach reads *This device could not reach
+the relay at ws://127.0.0.1:8430: the connection was refused*, or that it did
+not answer in time, that its address could not be found or that its certificate
+could not be verified. A relay that closes the connection with 1009 because a
+message was over its size limit says so; the public relay takes 80 MiB and a
+sync message is at most 64 MiB, so only a relay or proxy with a lower limit does
+that. Any other close on the joining side says that the relay closed the
+connection, and why when the relay gave a reason or the other device left.
+
 Pause/forget control frames run before opening either index, so revocation also
 works after a workspace is removed or embedding settings become incompatible.
 Automatic data transfer never recreates a deleted workspace implicitly.
@@ -466,7 +476,10 @@ It carries another device's agents for the Agents page, claims and requests from
   A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
 - **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start`, and the asking device's own, need **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+  `automode`, `{on, hours}`, turns on for 1 or 8 hours, or off, the asking device's automode here: on needs **Let `<device>` answer my agents** and **Let `<device>` turn on automode** on a pair both devices have on, read from this device's records at the request; off needs neither ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
+  Each report this device sends carries `automode`, `{on, since, until, at}`, for the device it goes to, and no other device's; `at` is when this device read it, and the op's answer has the same shape, so the phone tells an outdated report from a newer one.
   The hello's and each pairs frame's `pairs` carries `starts` beside `answers`: the ids of sending pairs that grant starting sessions, missing from a device of an earlier release and then counted as off.
+  `autos` lists the sending pairs with both automode switches on, and is likewise missing from an earlier release.
   It refuses any other op as unknown (`unknown op '<op>'`) and the link stays, so a device of an earlier release refuses `prompt` and `cancel` that way, and the dashboard says that device needs an update.
 - **A paired device's own start.** Ops `start_options` (`{}`) and `start` (`{request}`) are the asking device's own, with no controller ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
   The receiving device checks them against **Let `<device>` start sessions here** as it checks a forwarded start, in every workspace that grant covers, with no controller scope: read at the request and again for the request's workspace right before anything is made.
@@ -507,13 +520,20 @@ The home device records the time, operation, workspace and asking device's name 
 The request text and reply stay out of this log.
 
 - `search` takes the [MCP search arguments](mcp.md#search--retrieval) and returns ranked, redacted results.
+  With `nodes: true` it takes `query`, `limit` (1 to 30), `project`, `type`, `domain` and `mode` instead and answers `{nodes, notes}` as the desktop's Search page lists them ([ADR 0558](adr/0558-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
+  Each node is `{id, title, project, type, source, tags, time, snippet, score, match}`, only for results that pass the [relevance cut-off](adr/0364-a-search-result-is-shown-only-when-it-is-similar-enough-or-an-exact-match.md).
+  The snippet is the stretch of the redacted content around the query's words, cut to 300 characters; the title, source, project, type and tags are redacted and cut too, and the answer stays within 256 KiB.
+  A node's content never comes in the list.
+  A home device of an earlier release ignores `nodes` and answers text.
+- `memory` takes one node's `id` and returns that memory alone, as the node's fields with its `content` redacted whole and then cut to 32,000 characters, its `length` and whether it was `truncated`; a memory outside the shared workspace is refused.
 - `recall` takes a question and an optional [recall plan](mcp.md#recall-several-reads-in-one-call), including `kg_query` for facts.
   Every step uses the same workspace.
 - `chat` takes a `message` for one turn with the home device's Chat model and fallback settings, and either the conversation's earlier turns in `history` (at most 200 `user` and `assistant` messages, redacted on arrival), when the phone keeps the conversation, or a `chat`: an empty string starts one of the home device's Chat sessions and an id continues one ([ADR 0541](adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
   With a `chat`, the home device reads the history and running summary from the session, stores the message redacted and the reply as its own Chat does, registers the reply under the session so it is never written from two places at once, and sends `{type: "chat", id}` as the first part.
   Its own `/chat` can follow that reply as it is written. A turn that arrives while the session's reply is still ending, as after a Stop, waits up to 5 seconds for it, and `retry: true` asks again a question whose reply failed without storing it twice.
   The model can look up memories and facts in the shared workspace with read tools only.
-  `home_chat` yields Chat events: `token` events with the reply text, and a `tool_call` with only the tool's name while the model looks something up.
+  `home_chat` yields Chat events: `token` events with the reply text, and for each lookup a `tool_call` with the tool's `name`, a `summary` of what it looked at (its query, path or id, redacted and cut to 120 characters) and an edit's `added` and `removed` lines, then a `tool_done` that says whether it `failed`.
+  A tool's result never leaves the home device ([ADR 0548](adr/0548-a-satellite-sees-each-tool-call-of-a-laptops-reply-without-its-result.md)).
   Each part has its own frame with `more: true`, followed by a final answer or refusal.
   The first part has the usual 10 seconds, then each part renews the 120-second inactivity limit shared with Echo.
   Closing the iterator or cancelling a pending read sends `cancel` with the request id and stops generation.
@@ -523,10 +543,15 @@ The request text and reply stay out of this log.
   It uses its own fetch, extraction, redaction and embedding paths and returns the status, source, project, workspace and count of new chunks.
   A URL, and each redirect it follows, must resolve only to public addresses, so a phone cannot reach the home device's router, local services or cloud metadata.
 - `chats` lists the shared workspace's Chat sessions that have messages, newest first, at most 100: `id`, redacted `title`, `updated_at` and `kind`.
-- `chat_open` takes a session's `chat` id and returns its `user` and `assistant` messages, redacted, as many of the newest as fit in 3 MiB, with `earlier` counting those left out; tool calls and their results stay on the home device.
+- `chat_open` takes a session's `chat` id and returns its `user` and `assistant` messages, redacted, and its tool calls in their place as `tool` rows of the same shape as `tool_call` with `failed`, as many of the newest as fit in 3 MiB, with `earlier` counting those left out; the tools' results stay on the home device.
 - `notes_assist` takes a `note` (text or a Note with a `body`) and an `action` of `title`, `summarize` or `tidy`.
   The [Notes model](notes.md#the-local-model) returns a `suggestion` for the satellite to apply.
   The home device leaves its Notes unchanged.
+- `summary` takes nothing and returns the shared workspace's memory summary as Home shows it, from its [snapshot](adr/0152-dashboard-summaries-are-served-stale-while-they-refresh.md): `device` (its name), `built_at`, `stale`, the counts `total`, `added_7d`, `project_count`, `source_count`, `topic_count` and `lang_count`, `timeline` (the last 12 months' counts) and `recent` ([ADR 0557](adr/0557-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
+  `recent` lists up to 10 sources, newest first, as `{title, project, kind, time, memories}`: the title is a conversation's title or the last part of the source's key, never its path, redacted and cut to 120 characters; `kind` is `conversation` or `document`.
+  The answer stays within 32 KiB.
+  The Breakdown's lists, Needs attention, Ingestion progress and a rebuild's error stay on the home device.
+  The phone serves it as `read/summary` and keeps the last answer with its time for when no laptop answers.
 
 ### Remote control channel
 
@@ -622,7 +647,7 @@ It cannot read the session id, event kind or title.
 
 ### The share code
 
-`istaryo sync serve` prints one argument for the other machine: `7f3a9c21-Ab3xY9Kq` on the default relay, or `wss://sync.example.com/7f3a9c21-Ab3xY9Kq` on any other. Before the dash is the room ID, which tells the relay which two connections to pair; after it is the 8-character PIN, generated per session, which only the two machines use. The joining side also accepts `<host>/<code>` and `ws://` addresses. A code works for one session; serve again for a new one.
+`istaryo sync serve` prints one argument for the other machine: `7f3a9c21-Ab3xY9Kq` on the default relay, or `wss://sync.example.com/7f3a9c21-Ab3xY9Kq` on any other. Before the dash is the room ID, which tells the relay which two connections to pair; after it is the 8-character PIN, generated per session, which only the two machines use. The joining side also accepts `<host>/<code>` and `ws://` addresses. `istaryo sync join <code>` takes the same code and flags as `istaryo sync <code>`. A code works for one session; serve again for a new one.
 
 **Payload framing:** inside the sealed channel, data is newline-delimited JSON — `{"kind":"meta",...}`, `{"kind":"batch","dataset":"memories"|"facts","seq":N,"records":[...]}`, `{"kind":"done"}`, or `{"kind":"error","message":"..."}` when the sender cannot export. Batches hold 500 records; a frame may be up to 64 MiB.
 

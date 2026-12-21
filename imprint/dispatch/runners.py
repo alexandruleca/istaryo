@@ -144,7 +144,10 @@ class Runner:
         """Write what the run needs before its client starts into ``folder``
         (``context['client_dir']`` as this runtime writes it), and return the
         variables the client gets beside the Dispatcher's. ``where`` is the
-        WSL distribution the client runs in, or None. Nothing by default."""
+        WSL distribution the client runs in, or None. It may lower the
+        session's time limit, ``context['minutes']`` (None:
+        dispatch.session_minutes), and say why in ``context['shortened']``,
+        as Grok does for a sign-in that ends sooner (ADR 0555). Nothing by default."""
         return {}
 
     def unsupported(self, where: str | None = None) -> str | None:
@@ -344,20 +347,30 @@ class Codex(Runner):
         return {'loopback': True} if code == 0 and live_feature(str(listing), CODEX_PROXY) else {}
 
 
-# Cursor CLI's own check of its sandbox, run where the client runs: its helper
-# sits beside the real binary (the names on PATH are links to it), and
-# --preflight-only exits 0 where it can confine a command, 2 where it cannot
-# (on Linux, a kernel without Landlock). 3: no helper there.
-# Cursor's own sandbox helper, beside its binary, tried on a harmless command:
-# 0 it runs; 2 it cannot (no Landlock, Seatbelt refused); 3 no helper; with
-# "macos" as its second argument, 4 no helper but Seatbelt is there, which
-# Cursor uses itself and refuses to start without (ADR 0269). The caller says
-# which system it is, so the probe and its reading of the answer agree.
+# Cursor CLI's own check of its sandbox, run where the client runs, as
+# ``sh -c CURSOR_PROBE <binary> <policy> linux|macos``. Its helper sits beside
+# the real binary (the names on PATH are links to it), and --preflight-only
+# exits 0 where it can confine a command, 2 where it cannot (on Linux, a
+# kernel without Landlock; on macOS, Seatbelt refused). 3: no helper there;
+# with "macos", 4: no helper but Seatbelt is there, which Cursor uses itself
+# and refuses to start without (ADR 0269). The caller says which system it
+# is, so the probe and its reading of the answer agree.
+# A passed preflight does not show that a command runs: on Linux, WSL
+# included, a real command follows, in a fresh folder named as its policy's
+# cwd, writing /dev/null and a file there. 5: it did not run or did not
+# write, and the helper's message says why; 6: no folder could be made for
+# it (ADR 0547). On macOS the preflight alone decides, as before.
 CURSOR_PROBE = ('helper="$(dirname "$(readlink -f "$0")")/cursorsandbox"; '
                 'command=/usr/bin/true; [ -x "$command" ] || command=/bin/true; '
                 'if [ ! -x "$helper" ]; then '
                 '[ "$2" = macos ] && [ -x /usr/bin/sandbox-exec ] && exit 4; exit 3; fi; '
-                'printf %s "$1" | "$helper" --policy /dev/stdin --preflight-only -- "$command"')
+                'printf %s "$1" | "$helper" --policy /dev/stdin --preflight-only -- "$command" || exit; '
+                '[ "$2" = linux ] || exit 0; '
+                'dir=$(mktemp -d /tmp/istaryo-cursor-probe.XXXXXXXX) && cd "$dir" || exit 6; '
+                'printf \'{"sandbox":{"type":"workspace_readwrite","cwd":"%s"}}\' "$dir" | '
+                '"$helper" --policy /dev/stdin -- /bin/sh -c \': >/dev/null && : >"$1/probe"\' sh "$dir"; '
+                'code=$?; [ "$code" = 0 ] && [ -f "$dir/probe" ]; ran=$?; cd / && rm -rf "$dir"; '
+                '[ "$ran" = 0 ] || exit 5')
 CURSOR_POLICY = '{"sandbox":{"type":"workspace_readwrite","cwd":"/tmp"}}'
 # Imprint's tools, which print mode refuses unless the allow-list names them (ADR 0247).
 CURSOR_IMPRINT_TOOLS = 'Mcp(imprint:*)'
@@ -451,6 +464,12 @@ class Cursor(Runner):
         if code == 3:
             return f'its sandbox helper, cursorsandbox, is not beside {binary}' + (
                 ', and macOS has no sandbox-exec' if mac else '')
+        if code == 5 and not mac:
+            # Its preflight passed, but no command runs in it (ADR 0547).
+            return ('its sandbox passed its own check, but a test command in it did not run or could not write'
+                    + (f': {detail}' if detail else ''))
+        if code == 6 and not mac:
+            return 'its sandbox could not be checked: no temporary folder could be made for its test command'
         return f'its sandbox check failed (exit {code})' + (f': {detail}' if detail else '')
 
 
@@ -491,6 +510,12 @@ class Grok(Runner):
         from .clients import _call  # nothing goes into ``folder``, as for OpenCode
         grok.prepare(context, lambda argv: _call(argv, where), where)
         return {}
+
+    def heading(self, context: dict) -> str:
+        if not context.get('shortened'):
+            return ''
+        return json.dumps({'type': 'istaryo_session', 'client': self.client, 'minutes': context['minutes'],
+                           'note': context['shortened']}) + '\n'
 
     def refused(self, argv: list[str]) -> str | None:
         return grok.refused(argv)

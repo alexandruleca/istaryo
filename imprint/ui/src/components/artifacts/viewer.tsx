@@ -67,14 +67,16 @@ async function copy(text: string, what: string) {
 }
 
 /** The Artifact's Version in its sandboxed frame, from the Artifact origin,
- * with the pin tool asked for (ADR 0417); while the person presents it (ADR
- * 0418), under the folder whose every page carries the Presentation bridge.
+ * with the pin tool asked for with this open's key (ADR 0417); while the
+ * person presents it (ADR 0418), under the folder whose every page carries
+ * the Presentation bridge, which answers for the page instead: its address
+ * reaches visitors in the recording, so it carries no key.
  * A Demo's player is shown without either (ADR 0419). `overlay` is drawn
  * over the frame's view, beside it in one box, so it follows the frame into
  * full screen; `width` narrows the frame to a tablet's or phone's. */
-function Frame({ artifact, version, origin, frame, onLoad, marker, overlay, commenting, width }: {
+function Frame({ artifact, version, origin, frame, onLoad, pinKey, marker, overlay, commenting, width }: {
   artifact: ArtifactDetail; version: ArtifactVersion; origin?: ArtifactDetail["origin"];
-  frame: RefObject<HTMLIFrameElement | null>; onLoad: () => void; marker: string | null; overlay?: ReactNode;
+  frame: RefObject<HTMLIFrameElement | null>; onLoad: () => void; pinKey: string; marker: string | null; overlay?: ReactNode;
   commenting: boolean; width: number | null;
 }) {
   const demo = version.kind === "demo";
@@ -98,7 +100,7 @@ function Frame({ artifact, version, origin, frame, onLoad, marker, overlay, comm
       className={cn("relative mx-auto size-full bg-white transition-[max-width] duration-300 ease-out",
         width && "shadow-[0_0_0_1px_var(--border),0_12px_40px_-12px_rgb(0_0_0/0.3)]")}>
       <iframe key={version.id} ref={frame}
-        src={demo ? version.view : (marker && presentedView(withPinTool(version.view), marker)) || withPinTool(version.view)}
+        src={demo ? version.view : (marker && presentedView(withPinTool(version.view), marker)) || withPinTool(version.view, pinKey)}
         title={`${artifact.title}, v${version.number}`} sandbox={demo ? DEMO_FRAME_SANDBOX : FRAME_SANDBOX} referrerPolicy="no-referrer"
         allow={demo ? "fullscreen" : undefined} className="block size-full" onLoad={() => { takeKeys(); onLoad(); }} />
       {overlay}
@@ -420,7 +422,7 @@ export function ArtifactViewer({ id, version, workspace, onOpenVersion, onBack }
     // the page that is in the browser's full screen with the box (ADR 0428), or under the window-filling view.
     const covered = !!fullscreen.mode;
     const content = (
-      <Frame artifact={artifact} version={shown} origin={origin} frame={parts.frame} onLoad={parts.onLoad} marker={parts.marker}
+      <Frame artifact={artifact} version={shown} origin={origin} frame={parts.frame} onLoad={parts.onLoad} pinKey={parts.pinKey} marker={parts.marker}
         overlay={parts.overlay} commenting={comment.on} width={covered ? null : FRAME_WIDTHS[frameWidth]} />
     );
     return (

@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import agent_activity, processes, tasks, workspace_policy
+from imprint import agent_activity, processes, session_env, tasks, workspace_policy
 from imprint.dispatch import guards, mending, repairs, store
 from imprint.tasks.actors import SYSTEM
 
@@ -65,6 +65,45 @@ class GateTests(RepairCase):
     def test_unknown_repair_is_refused_at_the_gate(self):
         with self.assertRaises(repairs.RepairError):
             self.ask('merge_branch')
+
+    def test_the_refusal_says_which_check_failed(self):
+        # T-ensf0: a Cursor CLI mending whose server never got the run was told only
+        # that it was no running mending, and could not tell why.
+        def refusal():
+            with self.assertRaises(repairs.RepairError) as raised:
+                self.ask('comment_instructions', task=self.task, instructions='1. do it')
+            message = str(raised.exception)
+            self.assertTrue(message.startswith('mend_repair is only for a running mending session: '), message)
+            return message
+        os.environ.pop('IMPRINT_DISPATCH_RUN', None)
+        self.assertIn("this Istaryo server's environment has no IMPRINT_DISPATCH_RUN", refusal())
+        self.assertIn('`istaryo connect <client>`', refusal())
+        os.environ['IMPRINT_DISPATCH_RUN'] = 'gone-run'
+        self.assertIn('run gone-run is not one of the Dispatcher runs on this device', refusal())
+        store.add({'id': 'work-run-1', 'workspace': 'default', 'task': self.task, 'title': 'work',
+                   'project': 'shop', 'client': 'cursor', 'role': 'work', 'started_at': time.time()})
+        os.environ['IMPRINT_DISPATCH_RUN'] = 'work-run-1'
+        self.assertIn('run work-run-1 is a work run, not a mending', refusal())
+        os.environ['IMPRINT_DISPATCH_RUN'] = self.run_id
+        store.update(self.run_id, ended_at=time.time(), outcome='mended')
+        self.assertIn(f'run {self.run_id} has ended', refusal())
+        self.assertEqual(mending.list_log(workspace='default'), [])  # a refusal at the gate logs nothing
+
+    def test_a_cursor_cli_mending_reaches_the_check_through_its_forwarded_run(self):
+        # Cursor CLI gives its server only what Istaryo's entry forwards (ADR 0264):
+        # the expanded run id reaches the repair's own check, which decides.
+        store.update(self.run_id, client='cursor')
+        os.environ['IMPRINT_DISPATCH_RUN'] = self.run_id
+        session_env.drop_unexpanded(os.environ)
+        refused = self.ask('comment_instructions', task=self.task, instructions='merge the base somehow')
+        self.assertFalse(refused['performed'])
+        self.assertIn('numbered', refused['reason'])
+        self.assertTrue(self.ask('comment_instructions', task=self.task, instructions='1. Merge the base')['performed'])
+        # Outside a Dispatched run the reference stays unexpanded: no run, and the refusal says so.
+        os.environ['IMPRINT_DISPATCH_RUN'] = '${env:IMPRINT_DISPATCH_RUN}'
+        session_env.drop_unexpanded(os.environ)
+        with self.assertRaisesRegex(repairs.RepairError, 'no IMPRINT_DISPATCH_RUN'):
+            self.ask('comment_instructions', task=self.task, instructions='1. Merge the base')
 
 
 class CommentInstructionsTests(RepairCase):

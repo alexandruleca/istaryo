@@ -1,5 +1,7 @@
 package com.istaryo.satellite
 
+import android.app.NotificationManager.IMPORTANCE_HIGH
+import android.app.NotificationManager.IMPORTANCE_NONE
 import javax.crypto.AEADBadTagException
 import javax.crypto.KeyGenerator
 import org.json.JSONObject
@@ -11,6 +13,42 @@ class SatelliteTest {
         assertEquals("Alex's tablet", deviceName(" Alex's tablet ", "Lenovo", "TB-J616F"))
         assertEquals("Lenovo TB-J616F", deviceName(null, "Lenovo", "TB-J616F"))
         assertEquals("Lenovo TB-J616F", deviceName("  ", "LENOVO", "Lenovo TB-J616F"))
+    }
+
+    @Test fun thePageLoadsOnlyItsOriginAndThePinnedMermaidAndOnlyFramesMoveAmongArtifactFiles() {
+        val origin = "http://127.0.0.1:41234/"
+        val file = origin + "artifact/" + "0".repeat(64) + "/A-abcde/vabcdefghij/index.html"
+        assertTrue(PageLoads.loads(origin + "satellite/index.html", origin))
+        assertTrue(PageLoads.loads(file, origin))
+        assertTrue(PageLoads.loads(PageLoads.MERMAID, origin))
+        assertFalse(PageLoads.loads("https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.js", origin))
+        assertFalse(PageLoads.loads("https://example.org/", origin))
+        assertFalse(PageLoads.loads("http://127.0.0.1:41235/", origin))
+        assertTrue(PageLoads.stops(file, origin, mainFrame = true))
+        assertFalse(PageLoads.stops(file, origin, mainFrame = false))
+        assertTrue(PageLoads.stops("https://example.org/", origin, mainFrame = false))
+        // A frame never opens the page, whose prompts reach the app.
+        assertTrue(PageLoads.stops(origin + "satellite/", origin, mainFrame = false))
+        assertFalse(PageLoads.stops(file, origin.trimEnd('/'), mainFrame = false))
+    }
+
+    @Test fun onlyARecordingsAudioFromThePagesOriginIsSavedUnderTheNameTheDashboardGives() {
+        val origin = "http://127.0.0.1:41234/"
+        val audio = "recording-audio/" + "0".repeat(64) + "/" + "a".repeat(32)
+        assertTrue(Downloads.saves(origin + audio + "?download=1", origin))
+        assertTrue(Downloads.saves(origin + audio + "?download=1", origin.trimEnd('/')))
+        assertFalse(Downloads.saves(origin + audio, origin))  // Listen's address: played, not saved
+        assertFalse(Downloads.saves("http://127.0.0.1:41235/" + audio + "?download=1", origin))
+        assertFalse(Downloads.saves(origin + "artifact/" + "0".repeat(64) + "/A-abcde/vabcdefghij/index.html", origin))
+        assertFalse(Downloads.saves(origin + audio + "/../meta.json?download=1", origin))
+        assertFalse(Downloads.saves("blob:" + origin + "x", origin))
+        // As satellite_audio names "Standup: 09:58 café".
+        val disposition = "attachment; filename=\"Standup- 09-58 caf_.webm\"; filename*=UTF-8''Standup-%2009-58%20caf%C3%A9.webm"
+        assertEquals("Standup- 09-58 café.webm", Downloads.name(disposition, "x.webm"))
+        assertEquals("Standup.webm", Downloads.name("attachment; filename=\"Standup.webm\"", "x.webm"))
+        assertEquals("passwd", Downloads.name("attachment; filename*=UTF-8''..%2F..%2Fetc%2Fpasswd", "x.webm"))
+        assertEquals("x.webm", Downloads.name("attachment; filename*=UTF-8''..", "x.webm"))
+        assertEquals("x.webm", Downloads.name(null, "x.webm"))
     }
 
     @Test fun eachConfirmationAuthorizesOnlyOneAction() {
@@ -80,17 +118,47 @@ class SatelliteTest {
     @Test fun anAlertCountsAsShownOnlyAfterItsNotificationIsPosted() {
         val plan = AlarmPlan.of(state(null, alert("a", true, ring = 2), alert("b", true)), emptySet())
         val events = mutableListOf<String>()
-        plan.postEach(notify = { events.add("post ${it.id}") }, shown = { events.add("shown $it") })
+        plan.postEach(true, IMPORTANCE_HIGH, notify = { events.add("post ${it.id}") }, shown = { events.add("shown $it") })
         assertEquals(listOf("post a", "post b", "shown {a=2, b=1}"), events)
+    }
+
+    @Test fun anAlertAndroidWouldDropStaysNewUntilNotificationsAreAllowed() {
+        val plan = AlarmPlan.of(state(null, alert("a", true)), emptySet())
+        val events = mutableListOf<String>()
+        fun post(enabled: Boolean, importance: Int?) =
+            plan.postEach(enabled, importance, notify = { events.add("post ${it.id}") }, shown = { events.add("shown $it") })
+        post(enabled = false, importance = IMPORTANCE_HIGH)  // POST_NOTIFICATIONS denied or notifications off
+        post(enabled = true, importance = IMPORTANCE_NONE)  // the Reminders channel blocked
+        post(enabled = true, importance = null)  // no Reminders channel
+        assertEquals(emptyList<String>(), events)
+        post(enabled = true, importance = IMPORTANCE_HIGH)
+        assertEquals(listOf("post a", "shown {a=1}"), events)
     }
 
     @Test fun anAlertWhosePostFailedStaysNewForTheNextRead() {
         val plan = AlarmPlan.of(state(null, alert("a", true), alert("b", true), alert("c", true)), emptySet())
         val shown = mutableListOf<Map<String, Long>>()
         assertThrows(SecurityException::class.java) {
-            plan.postEach(notify = { if (it.id == "b") throw SecurityException("no notifications") }, shown = { shown.add(it) })
+            plan.postEach(true, IMPORTANCE_HIGH, notify = { if (it.id == "b") throw SecurityException("no notifications") },
+                shown = { shown.add(it) })
         }
         assertEquals(listOf(mapOf("a" to 1L)), shown)
+    }
+
+    @Test fun eachMicrophoneWaiterHearsTheAnswerEvenWhenAnotherThrows() {
+        val waiting = Waiters<Boolean>()
+        val heard = mutableListOf<String>()
+        val failed = mutableListOf<String>()
+        waiting += { heard.add("echo $it") }
+        waiting += { throw IllegalStateException("page gone") }
+        waiting += { heard.add("recording $it") }
+        waiting.answer(true) { failed.add(it.message.orEmpty()) }
+        assertEquals(listOf("echo true", "recording true"), heard)
+        assertEquals(listOf("page gone"), failed)
+        // Each hears it once; the next request has its own waiters.
+        waiting.answer(false) { failed.add(it.message.orEmpty()) }
+        assertEquals(2, heard.size)
+        assertEquals(1, failed.size)
     }
 
     @Test fun theRecorderWritesMonoOpusSmallEnoughForAnHourOnAPhone() {

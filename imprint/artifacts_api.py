@@ -23,7 +23,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from . import artifacts, config
-from .artifacts import changes, comments as C, deck as D, demos, files as F, links as L, origin, search, thumbnails
+from .artifacts import changes, comments as C, deck as D, demos, files as F, links as L, origin, search, shapes, \
+    thumbnails
 from .artifacts.store import get_file
 from .tasks import USER
 
@@ -59,80 +60,11 @@ async def _body(request: Request) -> dict:
     return body
 
 
-def _device_names() -> dict[str, str]:
-    """Device ids by the names the person knows them by: this device's and
-    its paired devices'."""
-    names: dict[str, str] = {}
-    try:
-        from . import device, sync_pairs
-        here = device.current()
-        names[here['id']] = here['name']
-        for pair in sync_pairs.pairs(public=True):
-            peer = pair.get('peer')
-            if isinstance(peer, dict) and peer.get('id') and peer.get('name'):
-                names.setdefault(peer['id'], peer['name'])
-    except Exception:
-        pass  # names are a courtesy; ids still tell devices apart
-    return names
-
-
-def _who(by: dict, names: dict[str, str]) -> dict:
-    return {**by, 'device_name': names.get(by.get('device') or '', '')}
-
-
 def _version(state: dict, version: dict, workspace: str, names: dict[str, str]) -> dict:
-    twins = sum(1 for v in state['versions'] if v['number'] == version['number'])
-    return {
-        'id': version['id'], 'number': version['number'], 'note': version['note'], 'at': version['at'],
-        'by': _who(version['by'], names), 'task': version['task'], 'kind': version['kind'],
-        'entry': version['entry'], 'parent': version['parent'], 'restored_from': version['restored_from'],
-        'kept': version['kept'], 'pruned': version['pruned'], 'thumbnail': bool(version['thumbnail']),
-        'shared': sum(1 for link in L.live(state) if link['version'] == version['id']),
-        'files': [{'path': f['path'], 'size': f['size'], 'type': f['type']} for f in D.every_file(version)],
-        'size': sum(f['size'] for f in D.every_file(version)), 'concurrent': twins > 1,
-        'presents': _presents(version, workspace),
-        'link': artifacts.link(state, version, workspace),
-        'view': None if version['pruned'] else origin.version_url(
-            workspace, state['id'], version['id'], version['entry'],
-            view=not D.shows_itself(version['kind'])),
-    }
-
-
-def _presents(version: dict, workspace: str) -> dict | None:
-    """What a Demo's Version presents (ADR 0419): the Artifact's id, title
-    and the Version, while that Artifact is on this device."""
-    if version['kind'] != demos.KIND:
-        return None
-    found = demos.presented_of(workspace, version)
-    if found is None:
-        return None
-    state, shown = found
-    return {'artifact': state['id'], 'title': state['title'], 'version': shown['id'], 'number': shown['number'],
-            'pruned': shown['pruned']}
-
-
-def _card(state: dict, workspace: str, names: dict[str, str], demo_count: int) -> dict:
-    """An Artifact as the library shows it, with what waits on it at a
-    glance: its open Comments, its live Public links, the Demos on this
-    device that replay one of its Versions and its latest Version's note.
-    Each comes from the state already read, so listing reads no file."""
-    latest = state['versions'][-1]
-    return {
-        'id': state['id'], 'title': state['title'], 'description': state['description'], 'kind': state['kind'],
-        'project': state.get('project'), 'tags': state['tags'], 'pinned': state['pinned'],
-        'created_at': state['created_at'], 'updated_at': state['updated_at'], 'number': state['number'],
-        'latest': state['latest'], 'by': _who(latest['by'], names), 'created_by': _who(state['created_by'], names),
-        'thumbnail': bool(latest['thumbnail']), 'link': artifacts.link(state, None, workspace),
-        'latest_note': latest['note'], 'comments_open': len(C.open_ones(state)), 'links_live': len(L.live(state)),
-        'demos': demo_count,
-    }
-
-
-def _demo_counts(states: list[dict]) -> dict[str, int]:
-    """How many of the listed Demos replay a Version of each Artifact, by
-    its uid: what ``demos.demos_of`` lists, counted from the states alone."""
-    present = {state['uid'] for state in states if state.get('kind') == demos.KIND}
-    return {state['uid']: sum(1 for ref in state.get('demos') or [] if ref['demo'] in present) for state in states}
+    return {**shapes.version(state, version, workspace, names),
+            'view': None if version['pruned'] else origin.version_url(
+                workspace, state['id'], version['id'], version['entry'],
+                view=not D.shows_itself(version['kind']))}
 
 
 def _links(state: dict, names: dict[str, str], shown: list[dict] | None = None) -> list[dict]:
@@ -143,15 +75,15 @@ def _links(state: dict, names: dict[str, str], shown: list[dict] | None = None) 
     urls = {link['link']: link.get('url') for link in shown or []}
     return [{'link': link['link'], 'version': link['version'], 'number': numbers.get(link['version']),
              'host': link.get('viewer_host', link['host']), 'expires_at': link['expires_at'], 'created_at': link['created_at'],
-             'created_by': _who(link['created_by'], names), 'views': link['views'],
-             'ended': link['ended'] and {**link['ended'], 'by': _who(link['ended']['by'], names)},
+             'created_by': shapes.who(link['created_by'], names), 'views': link['views'],
+             'ended': link['ended'] and {**link['ended'], 'by': shapes.who(link['ended']['by'], names)},
              'live': link['ended'] is None and link['expires_at'] > now,
              **({'url': urls.get(link['link'])} if shown is not None else {})}
             for link in reversed(state.get('links') or [])]
 
 
 def _detail(state: dict, ws: str, names: dict[str, str]) -> dict:
-    return {**_card(state, ws, names, len(demos.demos_of(state, ws))), 'workspace': ws,
+    return {**shapes.card(state, ws, names, len(demos.demos_of(state, ws))), 'workspace': ws,
             'versions': [_version(state, v, ws, names) for v in reversed(state['versions'])],
             'links': _links(state, names)}
 
@@ -194,9 +126,9 @@ def library(project: str = "", kind: str = "", client: str = "", agent: str = ""
         return _refused(error)
     shown = [s for s in shown if _made_by(s, client=client, agent=agent, device=device)]
     shown, searched = _searched(shown, q.strip(), ws)
-    names = _device_names()
-    counts = _demo_counts(every)
-    return {'workspace': ws, 'artifacts': [_card(s, ws, names, counts.get(s['uid'], 0)) for s in shown],
+    names = shapes.device_names()
+    counts = shapes.demo_counts(every)
+    return {'workspace': ws, 'artifacts': [shapes.card(s, ws, names, counts.get(s['uid'], 0)) for s in shown],
             'total': len(every),
             'search': searched, 'options': _options(every, names), 'origin': origin.status()}
 
@@ -325,7 +257,7 @@ async def save_demo(artifact: str, request: Request, workspace: str = ""):
         return _refused(error)  # a RuntimeError: the Privacy Filter could not run, so nothing was stored
     state = saved.pop('state')
     _follow_in_search(ws, state)
-    return {**_detail(state, ws, _device_names()), 'saved': saved}
+    return {**_detail(state, ws, shapes.device_names()), 'saved': saved}
 
 
 @router.get("/{artifact}")
@@ -338,7 +270,7 @@ def one(artifact: str, workspace: str = ""):
             raise LookupError(f'{state["id"]} has no Version on this device yet')
     except (LookupError, ValueError) as error:
         return _refused(error)
-    return {**_detail(state, ws, _device_names()), 'origin': origin.status()}
+    return {**_detail(state, ws, shapes.device_names()), 'origin': origin.status()}
 
 
 def _version_files(artifact: str, version: str, workspace: str):
@@ -389,11 +321,7 @@ def download(artifact: str, version: str, workspace: str = ""):
 def thumbnail(artifact: str, version: str = "latest", workspace: str = ""):
     """A Version's thumbnail, a PNG (ADR 0409)."""
     try:
-        ws = _workspace(workspace)
-        found = artifacts.version_of(artifacts.get(artifact, ws), version)
-        if not found['thumbnail']:
-            raise LookupError(f'v{found["number"]} has no thumbnail yet')
-        data = get_file(ws, found['thumbnail'])
+        data = artifacts.read_thumbnail(artifact, version, _workspace(workspace))
     except (LookupError, ValueError) as error:
         return _refused(error)
     return Response(data, media_type='image/png', headers={**_INERT, 'Cache-Control': 'private, max-age=86400'})
@@ -409,7 +337,7 @@ async def _act(request: Request, change, workspace: str):
     _follow_in_search(ws, state)
     if state.get('deleted'):
         return {'deleted': state['id']}
-    return _detail(state, ws, _device_names())
+    return _detail(state, ws, shapes.device_names())
 
 
 def _follow_in_search(ws: str, state: dict) -> None:
@@ -498,27 +426,10 @@ async def move(artifact: str, request: Request, workspace: str = ""):
 # created, resolved, reopened and deleted by the person alone, every change a
 # POST that the dashboard's secret guards (ADR 0320) ──
 
-def _comment(comment: dict, names: dict[str, str]) -> dict:
-    author = comment['author']
-    return {
-        'id': comment['id'], 'version': comment['version'], 'number': comment['number'], 'text': comment['text'],
-        'author': {key: author[key] for key in ('kind', 'name', 'link') if key in author},
-        'pin': comment['pin'], 'here': comment['here'], 'where': comment['where'], 'state': comment['state'],
-        'at': comment['at'], 'by': _who(comment['by'], names),
-        'resolved': comment['resolved'] and {**comment['resolved'], 'by': _who(comment['resolved']['by'], names)},
-        'addressed': [{**item, 'by': _who(item['by'], names)} for item in comment['addressed']],
-    }
-
-
 def _comments(state: dict, ws: str, version: str | None) -> dict:
     """Every Comment of an Artifact with where it is on one Version (the
     latest by default): its own pin, its spot found again, or none."""
-    shown = artifacts.version_of(state, version)
-    placed = C.placed(state, shown, lambda v: C.surface_of(ws, v, state['title']))
-    names = _device_names()
-    return {'artifact': state['id'], 'version': shown['id'], 'number': shown['number'],
-            'open': sum(1 for comment in placed if comment['state'] == 'open'),
-            'comments': [_comment(comment, names) for comment in placed]}
+    return shapes.comments(state, ws, artifacts.version_of(state, version), shapes.device_names())
 
 
 @router.get("/{artifact}/comments")
@@ -599,7 +510,7 @@ async def _linked(request: Request, workspace: str, change):
             lambda: (artifacts.get(made['artifact'], ws), L.addresses(made['artifact'], actor=USER, workspace=ws)))
     except (LookupError, ValueError, PermissionError, L.Unavailable) as error:
         return _refused(error)
-    names = _device_names()
+    names = shapes.device_names()
     return {**_detail(state, ws, names), 'links': _links(state, names, shown), **made.get('answer', {})}
 
 

@@ -97,8 +97,8 @@ export function controls(agent, controller, device = 'the device') {
   let message = lacks('write');
   if (!message) {
     message = agent.served_by
-      ? off(`${clientName(agent.client)} has one connection to Istaryo for every conversation in this folder, and more than ` +
-        'one is open, so a message could reach another one.')
+      ? off(`${clientName(agent.client)} has one connection to Istaryo for several open conversations, and nothing tells it ` +
+        'yet which one is meant, so a message could reach another one.')
       : on(hosted ? PROMPTS : row.message);
   }
 

@@ -16,14 +16,19 @@ from imprint.hosted import clients, confine
 
 from test_hosted_sessions import HostedCase
 
+# What Cursor CLI 2026.12.15's helper says in WSL for every command once its preflight passed (T-42fwf).
+BUSY = ("Error: Failed to restrict the command's calls: Failed to apply seccomp: "
+        "Failed to start the .git broker: Resource busy (os error 16)")
 # Stands in for cursorsandbox: logs the policy it got, deletes the file as the
 # real one does, then runs the command. In denial mode it directs only the
-# sandboxed canary write to a directory, where opening it for writing fails.
+# sandboxed canary write to a directory, where opening it for writing fails;
+# in busy mode it runs no command, as 2026.12.15 does in WSL.
 FAKE_HELPER = """#!/bin/sh
 log="$(dirname "$0")/helper.log"
 [ "$1" = --policy ] || exit 64
 cat "$2" >> "$log"; echo >> "$log"; rm -f "$2"; shift 2
 if [ "$1" = --preflight-only ]; then [ -n "$FAKE_PREFLIGHT_FAILS" ] && { echo "Landlock is not supported" >&2; exit 2; }; exit 0; fi
+[ -n "$FAKE_BUSY" ] && { echo "$FAKE_BUSY" >&2; exit 1; }
 [ "$1" = -- ] && shift
 if [ -n "$FAKE_DENY_CANARY" ] && [ "$1" = /bin/sh ] && [ "$2" = -c ]; then
     set -- "$1" "$2" "$3" "$4" "$5" "$(dirname "$0")"
@@ -160,6 +165,16 @@ class ShellTests(unittest.TestCase):
         self.assertEqual(found.reason, "the sandbox test path could not be created and removed before confinement")
         self.assertEqual(list(self.home.iterdir()), [])
 
+    def test_a_passed_preflight_whose_command_does_not_run_is_not_confined(self):
+        self.helper()
+        with patch.dict(os.environ, {'FAKE_BUSY': BUSY, 'FAKE_DENY_CANARY': '1'}):
+            found = self.check()
+        self.assertEqual((found.confined, found.reason, found.policy),
+                         (False, f"Cursor's sandbox did not run its test command: {BUSY}", None))
+        logged = [line for line in (self.root / 'helper.log').read_text().splitlines() if line]
+        self.assertEqual(len(logged), 2)   # the preflight passed, then the canary command did not run
+        self.assertEqual(list(self.home.iterdir()), [])
+
     def test_no_helper_and_a_failed_preflight_are_told_apart(self):
         self.assertEqual(self.check().reason, "Cursor's sandbox helper, cursorsandbox, is not beside its binary")
         self.helper()
@@ -211,6 +226,22 @@ class ConfinedSessionTests(HostedCase):
         self.wait_state(session, 'ended')
         shown = hosted.conversation(session.id)['session']
         self.assertEqual((shown['sandbox'], shown['notice']), (True, confine.CONFINED_NOTICE))
+
+    def test_a_session_whose_sandbox_runs_no_command_starts_unconfined_and_says_why(self):
+        # T-42fwf: Cursor CLI 2026.12.15's helper passes its preflight in WSL, then runs no command.
+        with patch.dict(os.environ, {'FAKE_BUSY': BUSY}):
+            session = self.start()
+            self.wait_state(session, 'waiting')
+        view = session.view()
+        reason = f"Cursor's sandbox did not run its test command: {BUSY}"
+        self.assertEqual((view['sandbox'], view['sandbox_reason']), (False, reason))
+        self.assertEqual(view['notice'], f'No sandbox ({reason}): commands outside your allowlist ask you')
+        started = next(m for m in self.received() if 'argv' in m)
+        self.assertEqual(started['argv'], ['acp'])
+        policies = [line for line in self.helper_log.read_text().splitlines() if line]
+        self.assertEqual(len(policies), 2)   # preflight and the test command; the session runs outside
+        hosted.stop(session.id)
+        self.wait_state(session, 'ended')
 
 
 if __name__ == '__main__':

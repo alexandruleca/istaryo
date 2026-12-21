@@ -47,6 +47,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from . import text_files
 from . import device, source_snapshots
 from .long_paths import os_path, realpath
 
@@ -464,6 +465,7 @@ def _report_notes(result: dict) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    text_files.utf8_output()
     parser = argparse.ArgumentParser(
         prog='istaryo restore',
         description='Write indexed files back from their source snapshots, or re-embed journaled notes. '

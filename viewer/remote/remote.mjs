@@ -8,7 +8,7 @@
 import {Ended, Join, newKeys, readPairing, registerPasskey, signApproval, signStart} from './remote-channel.mjs';
 import * as store from './remote-store.mjs';
 import {clientName, controls, isHosted, promptChoices, stateOf, stopsTurn} from './remote-limits.mjs';
-import {ICONS, ago, diffCounts, merged, messageState, rows, toolIcon, when} from './remote-conversation.mjs';
+import {ICONS, ago, callCount, diffCounts, groupRows, merged, messageState, rows, runLabel, toolIcon, when} from './remote-conversation.mjs';
 import {loadNotifications, notificationControls} from './remote-push.mjs';
 import {linkedDevices, linkedStatus, pageRelays} from './remote-devices.mjs';
 import {afterStart, anySession, clientsAt, startBlocked, startRequest, startTargets} from './remote-start.mjs';
@@ -585,8 +585,11 @@ function sessionView() {
     open.loaded && !open.transcript ? h('p', {class: 'muted small'}, 'Its transcript is not found yet, so only your messages show.') : null,
     open.earlier?.more ? h('button', {type: 'button', class: 'btn ghost small center', onclick: () => loadEarlier(entry)},
       'Load earlier') : null,
-    rows(open.entries, open.messages, open.answers).map(row => row.type === 'message'
-      ? messageRow(row.message) : entryRow(row.entry, row.result, agent ? clientName(agent.client) : 'It')));
+    groupRows(rows(open.entries, open.messages, open.answers)).map(part => {
+      const client = agent ? clientName(agent.client) : 'It';
+      if (part.type === 'run') return runRow(part, client);
+      return part.row.type === 'message' ? messageRow(part.row.message) : entryRow(part.row.entry, part.row.result, client);
+    }));
 
   const messageCan = blocked || can?.message || {ok: false, reason: ''};
   const messageId = 'message';
@@ -629,6 +632,44 @@ function meta(...parts) {
   return shown.length ? h('p', {class: 'meta'}, shown.flatMap((part, i) => (i ? [' · ', part] : [part]))) : null;
 }
 
+/** Open while the person keeps it open: every poll draws the page again. A
+ * run draws again on its toggle, to show or hide the rows kept under it. */
+function remembered(key, redraw = false) {
+  return {open: open.opened.has(key), ontoggle: event => {
+    if (!open || event.target.open === open.opened.has(key)) return;
+    if (event.target.open) open.opened.add(key);
+    else open.opened.delete(key);
+    if (redraw) render();
+  }};
+}
+
+function diff(added, removed) {
+  return added || removed ? h('span', {class: 'diff'}, added ? h('span', {class: 'added'}, `+${added}`) : null,
+    added && removed ? ' ' : null, removed ? h('span', {class: 'removed'}, `−${removed}`) : null) : null;
+}
+
+/** A run of three or more tool calls folded into one row (T-macxn): how many,
+ * of which kinds, the lines they changed and how many failed. It opens to every
+ * row; folded, the failed rows and the newest row of a run still growing show
+ * under it. */
+function runRow(run, client) {
+  const {count, kinds, added, removed, failed} = run.summary;
+  const opened = open.opened.has(run.key);
+  const row = ({entry, result}) => toolRow(entry, result, client, entry.kind);
+  return [
+    h('details', {class: 'tool run', 'data-testid': 'run', ...remembered(run.key, true)},
+      h('summary', {id: run.key, 'aria-label': runLabel(run.summary)},
+        icon('layers'),
+        h('span', {class: 'tool-label run-count'}, callCount(count)),
+        h('span', {class: 'run-kinds'}, kinds.map(k => ` · ${k.kind} ${k.count}`).join('')),
+        diff(added, removed),
+        icon('chevron', 'icon chevron'),
+        failed ? h('span', {class: 'error tiny'}, `${failed} failed`) : null),
+      opened ? h('div', {class: 'run-body'}, run.rows.map(row)) : null),
+    opened ? [] : run.shown.map(row),
+  ];
+}
+
 /** A tool call or added context: one quiet line with its icon, what it did and
  * to what, the lines it changed; it opens to its input and result. */
 function toolRow(entry, result, client, kind) {
@@ -643,13 +684,12 @@ function toolRow(entry, result, client, kind) {
     result?.text ? h('p', {class: 'tool-head'}, 'Result') : null,
     result?.text ? h('pre', {class: result.error ? 'error' : ''}, result.text) : null,
     entry.no_result ? h('p', {class: 'muted tiny'}, `${client} records no tool results.`) : null];
-  return h('details', {class: 'tool', 'data-testid': 'row', 'data-kind': kind},
-    h('summary', {},
+  return h('details', {class: 'tool', 'data-testid': 'row', 'data-kind': kind, ...remembered(entry.id)},
+    h('summary', {id: `row-${entry.id}`},
       icon(context ? 'context' : toolIcon(entry.tool)),
       h('span', {class: 'tool-label'}, label),
       !context && entry.detail ? h('code', {class: 'tool-detail'}, entry.detail) : null,
-      added || removed ? h('span', {class: 'diff'}, added ? h('span', {class: 'added'}, `+${added}`) : null,
-        added && removed ? ' ' : null, removed ? h('span', {class: 'removed'}, `−${removed}`) : null) : null,
+      diff(added, removed),
       icon('chevron', 'icon chevron'),
       state === 'running' ? h('span', {class: 'running'}, 'running') : null,
       state === 'error' ? h('span', {class: 'error tiny'}, 'failed') : null,
@@ -900,7 +940,8 @@ async function cancelTurn(entry, agent) {
 function openSession(entry, agentId, {replace = false} = {}) {
   open = {device: entry.record.device, peer: entry.peer ?? null, peerName: entry.peer ? entry.record.deviceName : null,
     agent: agentId, entries: [], messages: [], answers: [], next: null, loaded: false,
-    transcript: true, error: null, conversation: undefined, earlier: {start: 0, more: false}};
+    transcript: true, error: null, conversation: undefined, earlier: {start: 0, more: false},
+    opened: new Set()};  // the tool rows and runs the person opened, kept open through each poll's render
   draft = '';
   history[replace ? 'replaceState' : 'pushState']({session: agentId}, '', location.href);
   render();

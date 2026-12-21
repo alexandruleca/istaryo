@@ -226,7 +226,7 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
   const refusal = remote && (trail.offline ? `${remote.name} is offline` : remote.refusal);
   // A message goes to a session's Imprint server, which here serves other open conversations as well.
   const notAddressed = agent.served_by
-    ? `${clientName(agent.client)} has one connection to Istaryo for every conversation in this folder, and more than one is open, so a message could reach another one.`
+    ? `${clientName(agent.client)} has one connection to Istaryo for several open conversations, and nothing tells it yet which one is meant, so a message could reach another one.`
     : undefined;
   const name = agent.name || clientName(agent.client);
   // Another device's Dispatched run, or its hosted session's running turn (ADR 0530).

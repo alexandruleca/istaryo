@@ -4,7 +4,13 @@
  * takes one only when `event.source` is its frame's window, and only in the
  * shapes read here. The page's own scripts share that window and can send
  * the same messages, so a spot is a suggestion the person writes about and
- * saves outside the frame. This file imports nothing, so tests read it. */
+ * saves outside the frame. The frame may also hold another site the person
+ * followed a link to, which receives the dashboard's `hello`: the pin tool's
+ * `ready` carries the key the dashboard drew for this open of the Version
+ * (`pinKey`), which only the origin's copy of the pin tool knows, and the
+ * dashboard sends the pins, the mode and a pin to show only after a `ready`
+ * with it. The key is never in a message to the frame. This file imports
+ * nothing, so tests read it. */
 
 /** A spot in a Version, as pin.js reports it and imprint/artifacts/anchors.py reads it. */
 export type PinSpot =
@@ -15,8 +21,9 @@ export type PinSpot =
 
 /** What the frame tells the dashboard. */
 export type FrameMessage =
-  /** `seq` is the dashboard's `hello` it answers, absent when the pin tool just started. */
-  | { type: "ready"; kind: string; seq?: number }
+  /** `seq` is the dashboard's `hello` it answers, absent when the pin tool just started;
+   * `key` the one the frame's address asked the pin tool with, absent without one. */
+  | { type: "ready"; kind: string; seq?: number; key?: string }
   | { type: "spot"; pin: PinSpot }
   | { type: "placed"; placed: string[]; missing: string[] }
   | { type: "open"; id: string }
@@ -31,6 +38,8 @@ const MAX_STEPS = 64;
 const MAX_PINS = 500;
 const STEP = /^[A-Za-z][A-Za-z0-9-]{0,63}:nth-of-type\([1-9][0-9]{0,4}\)$/;
 const KINDS = new Set(["page", "document", "diagram", "svg", "image", "code", "deck"]);
+/** A pin tool's key, as imprint/artifacts/origin.py takes it. */
+const PIN_KEY = /^[A-Za-z0-9_-]{16,64}$/;
 
 const fraction = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
 const shortId = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 16;
@@ -63,9 +72,10 @@ export function readFrameMessage(data: unknown): FrameMessage | null {
   if (message.imprint !== "pin" || message.v !== 1) return null;
   switch (message.type) {
     case "ready": {
-      const { kind, seq } = message;
+      const { kind, seq, key } = message;
       if (seq !== undefined && !(typeof seq === "number" && Number.isSafeInteger(seq) && seq > 0)) return null;
-      return { type: "ready", kind: typeof kind === "string" && KINDS.has(kind) ? kind : "page", ...(seq === undefined ? {} : { seq }) };
+      return { type: "ready", kind: typeof kind === "string" && KINDS.has(kind) ? kind : "page", ...(seq === undefined ? {} : { seq }),
+        ...(typeof key === "string" && PIN_KEY.test(key) ? { key } : {}) };
     }
     case "spot": {
       const pin = readSpot(message.pin);
@@ -91,9 +101,17 @@ export function toFrame(message: { type: "mode"; on: boolean } | { type: "pins";
   return { imprint: "pin", v: 1, ...message };
 }
 
-/** A Version's frame address with the pin tool asked for. */
-export function withPinTool(view: string): string {
+/** A key for one open of a Version: 16 random bytes, base64url. */
+export function pinKey(): string {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** A Version's frame address with the pin tool asked for; with `key`, the
+ * origin writes it into the pin tool, whose every `ready` carries it. */
+export function withPinTool(view: string, key?: string): string {
   const [address, fragment] = view.split("#", 2);
-  const asked = `${address}${address.includes("?") ? "&" : "?"}pin`;
+  const asked = `${address}${address.includes("?") ? "&" : "?"}pin${key ? `=${encodeURIComponent(key)}` : ""}`;
   return fragment === undefined ? asked : `${asked}#${fragment}`;
 }

@@ -1,11 +1,13 @@
 package cmd
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -37,6 +39,16 @@ const uiRestartExitCode = 75
 
 // errNoUIServer reports that no dashboard server is running.
 var errNoUIServer = errors.New("UI server not running")
+
+// uiNotAnsweringError is a registered dashboard server whose process runs
+// but whose port does not answer: busy or stuck. It cannot be asked to exit
+// for a restart, and stopping it would not start it again (ADR 0050), so the
+// person is told how to recover, as `istaryo ui status` tells them.
+type uiNotAnsweringError struct{ pid, port int }
+
+func (e uiNotAnsweringError) Error() string {
+	return fmt.Sprintf("the UI server (pid %d) is running but port %d does not answer, so it cannot be asked to restart; run `istaryo ui stop` then `istaryo ui start` to recover", e.pid, e.port)
+}
 
 // UI dispatches `imprint ui` subcommands. Every dashboard server registers
 // itself in data/imprint_ui.json while it serves, whichever launcher started
@@ -189,23 +201,19 @@ func uiStart(args []string, dashboardSecret string) {
 	port := parsePort(args, defaultUIPort)
 	extra := stripPort(args)
 
-	if st, ok := readUIState(dataDir); ok && uiHealthy(st.Port) {
-		output.Info(fmt.Sprintf("Already running at http://127.0.0.1:%d (pid %d)", st.Port, st.PID))
+	running, logFH, err := uiStartLog(dataDir)
+	if err != nil {
+		output.Fail(err.Error())
+	}
+	if running != nil {
+		output.Info(fmt.Sprintf("Already running at http://127.0.0.1:%d (pid %d)", running.Port, running.PID))
 		return
 	}
+	logPath := logFH.Name()
 	self, err := os.Executable()
 	if err != nil {
+		_ = logFH.Close()
 		output.Fail("cannot locate the imprint binary: " + err.Error())
-	}
-
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
-		output.Fail("cannot create data dir: " + err.Error())
-	}
-
-	logPath := uiLogFile(dataDir)
-	logFH, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		output.Fail("cannot open log file: " + err.Error())
 	}
 	fmt.Fprintf(logFH, "\n--- imprint ui start @ %s ---\n", time.Now().Format(time.RFC3339))
 
@@ -273,7 +281,8 @@ func uiStop(_ []string) {
 
 // uiRestart asks the running dashboard server to restart. It exits for a
 // restart and whoever started it (the desktop app or `imprint ui`) starts it
-// again with the installed code. Nothing is started when no server runs.
+// again with the installed code. Nothing is started when no server runs; a
+// server that runs but does not answer is an error, which update paths log.
 func uiRestart(_ []string) {
 	dataDir := platform.DataDir(platform.FindProjectDir())
 	st, err := restartRegisteredUI(dataDir, 60*time.Second)
@@ -288,7 +297,8 @@ func uiRestart(_ []string) {
 }
 
 // restartRegisteredUI restarts the registered server and waits up to timeout
-// for its replacement to answer.
+// for its replacement to answer. When none does, it says whether the old
+// process is still stopping or has gone.
 func restartRegisteredUI(dataDir string, timeout time.Duration) (*uiState, error) {
 	old, err := requestUIRestart(dataDir)
 	if err != nil {
@@ -301,14 +311,27 @@ func restartRegisteredUI(dataDir string, timeout time.Duration) (*uiState, error
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
+	if processAlive(old.PID) {
+		// A busy server finishes its requests first; its owner starts it again once it exits.
+		return nil, fmt.Errorf("the UI server (pid %d) is still stopping after %s and may start again on its own; `istaryo ui status` shows when it does (`istaryo ui log` has details)", old.PID, timeout)
+	}
 	return nil, fmt.Errorf("the UI server (pid %d) stopped and did not start again within %s; reopen Istaryo or run `istaryo ui start` (`istaryo ui log` has details)", old.PID, timeout)
 }
 
 // requestUIRestart asks the registered server to exit for a restart and
-// returns the server it asked.
+// returns the server it asked. No registration, or one whose port does not
+// answer and whose process has gone, is errNoUIServer; a living process that
+// does not answer is a uiNotAnsweringError. The ping comes first because a
+// port answering for a pid that has gone may be another program's.
 func requestUIRestart(dataDir string) (*uiState, error) {
 	old, ok := readUIState(dataDir)
-	if !ok || !uiHealthy(old.Port) {
+	if !ok {
+		return nil, errNoUIServer
+	}
+	if !uiHealthy(old.Port) {
+		if processAlive(old.PID) {
+			return nil, uiNotAnsweringError{pid: old.PID, port: old.Port}
+		}
 		return nil, errNoUIServer
 	}
 	client := &http.Client{Timeout: 5 * time.Second}
@@ -415,6 +438,85 @@ func uiLog(_ []string) {
 
 func uiStateFile(dataDir string) string { return filepath.Join(dataDir, "imprint_ui.json") }
 func uiLogFile(dataDir string) string   { return filepath.Join(dataDir, "imprint_ui.log") }
+
+// The dashboard server's log keeps its newest part, as qdrant.log does
+// (ADR 0204): past uiLogLimit at a server start, only its last uiLogKeep
+// bytes stay, from the first whole line among them.
+var uiLogLimit, uiLogKeep int64 = 10 << 20, 1 << 20
+
+// replaceFile puts a trimmed log in the place of the whole one.
+var replaceFile = os.Rename
+
+// uiStartLog reports the registered server that already answers, or else
+// opens the log for a server about to start, trimmed first. A server found
+// running keeps writing to its log as it is.
+func uiStartLog(dataDir string) (*uiState, *os.File, error) {
+	if st, ok := readUIState(dataDir); ok && uiHealthy(st.Port) {
+		return st, nil, nil
+	}
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		return nil, nil, fmt.Errorf("cannot create data dir: %w", err)
+	}
+	logPath := uiLogFile(dataDir)
+	if err := trimLog(logPath, uiLogLimit, uiLogKeep); err != nil {
+		output.Warn("Kept the whole log, which could not be trimmed: " + err.Error())
+	}
+	logFH, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return nil, nil, fmt.Errorf("cannot open log file: %w", err)
+	}
+	return nil, logFH, nil
+}
+
+// trimLog keeps only the last keep bytes of a log larger than limit, from
+// the first whole line among them. It writes them beside the log and renames
+// that over it, so a log it cannot replace (held open, or locked on Windows)
+// stays whole. A missing log stays missing.
+func trimLog(path string, limit, keep int64) error {
+	f, err := os.Open(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	info, err := f.Stat()
+	if err != nil || info.Size() <= limit {
+		_ = f.Close()
+		return err
+	}
+	// The byte before the kept part says whether that part starts a line.
+	tail := make([]byte, keep+1)
+	n, err := f.ReadAt(tail, info.Size()-keep-1)
+	_ = f.Close() // Windows renames nothing over a file open without delete sharing
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	tail = tail[:n]
+	if i := bytes.IndexByte(tail, '\n'); i >= 0 {
+		tail = tail[i+1:]
+	} else {
+		tail = nil // one line longer than keep: no whole line to keep
+	}
+	staged, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.part")
+	if err != nil {
+		return err
+	}
+	_, err = staged.Write(tail)
+	if closeErr := staged.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Chmod(staged.Name(), info.Mode().Perm())
+	}
+	if err == nil {
+		err = replaceFile(staged.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(staged.Name())
+	}
+	return err
+}
 
 func printLogTail(logPath string, lines int) {
 	b, err := os.ReadFile(logPath)

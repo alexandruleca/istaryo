@@ -2,6 +2,7 @@
 dashboard, talks to it, answers its permission requests and stops it, with
 its whole process group. Driven against a fake ACP agent shaped like
 ``cursor-agent acp`` (``fake_acp_agent.py``)."""
+import contextlib
 import json
 import os
 import stat
@@ -95,6 +96,21 @@ class HostedCase(unittest.TestCase):
 
     def entries(self, session) -> list[dict]:
         return session.record.since(0)[0]
+
+    @contextlib.contextmanager
+    def agent_ends_the_call_inside_respond(self, session):
+        """The agent may end a call as soon as it hears the answer to its
+        request, before respond returns: the tool row must still say why."""
+        calls = {prompt['request']: prompt['call'] for prompt in session.prompts.values()}
+        respond = session.conn.respond
+
+        def respond_and_end_the_call(request_id, *args, **kwargs):
+            respond(request_id, *args, **kwargs)
+            if request_id in calls:
+                session.record.tool_update({'toolCallId': calls[request_id], 'status': 'failed'})
+
+        with patch.object(session.conn, 'respond', respond_and_end_the_call):
+            yield
 
     def wait_state(self, session, state, timeout=15.0):
         if state == 'ended':  # the state says ended before its end is recorded
@@ -337,6 +353,17 @@ class PermissionTests(PromptCase):
                              (said, decision, tool['id'], tool['detail']))
             self.assertEqual((session.view()['prompts'], pp.pending(self.data), self.left()), ([], [], []))
 
+    def test_a_rejected_call_the_agent_ends_inside_the_answer_still_says_it_was_rejected(self):
+        session = self.start('run: echo refused')
+        prompt = self.waiting(session)
+        with self.agent_ends_the_call_inside_respond(session):
+            self.assertEqual(pp.answer(self.data, prompt['id'], {'decision': 'deny'}, settle=5), {'state': 'delivered'})
+            self.wait_state(session, 'waiting')
+        entries = self.entries(session)
+        tool = [e for e in entries if e['kind'] == 'tool'][-1]
+        result = next(e for e in entries if e['kind'] == 'result' and e['call'] == tool['id'])
+        self.assertEqual(result['text'], 'Not run: you rejected it.')
+
     def test_empty_shell_allowlist_rejects_persistent_answer_and_delivers_allow_once(self):
         session = self.start('run: git status --short')
         prompt = self.waiting(session)
@@ -483,14 +510,14 @@ class StopTests(HostedCase):
     def test_stopping_while_a_request_waits_answers_it_and_closes_the_tool_row(self):
         session = self.start('run: echo late')
         wait_until(lambda: session.view()['prompts'], what='the permission request')
-        hosted.stop(session.id)
+        with self.agent_ends_the_call_inside_respond(session):
+            hosted.stop(session.id)
         entries = self.entries(session)
         decision = next(e for e in entries if e['kind'] == 'permission')
         self.assertEqual((decision['decision'], decision['text']), ('unanswered', 'Not answered: the session was stopped'))
         tool = next(e for e in entries if e['kind'] == 'tool')
         result = next(e for e in entries if e['kind'] == 'result' and e['call'] == tool['id'])
-        # Cursor ends a call whose request went unanswered, or the session ends first.
-        self.assertIn(result['text'], ('Not run: its request was not answered.', 'No result: the session ended first.'))
+        self.assertEqual(result['text'], 'Not run: its request was not answered.')
         self.assertEqual(session.view()['prompts'], [])
 
     def test_a_server_that_ended_without_stopping_its_sessions_has_them_ended_at_its_next_start(self):
@@ -907,6 +934,40 @@ class TaskStartTests(HostedCase):
         self.assertIn('istaryo workspace map elsewhere', entry['reason'])
         shop = api.get('/api/agents/hosted/options', params={'project': 'shop'}).json()['projects']
         self.assertEqual([p['project'] for p in shop], ['shop'])
+
+class SessionFileTests(unittest.TestCase):
+    """Windows refuses a file for some milliseconds after it was renamed into
+    place: a session file's read tries again for permission_prompts.READ_SECONDS."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / 'abc123.json'
+        sessions._write(self.path, {'id': 'abc123', 'status': 'running'})
+
+    def refused(self, times):
+        read_text, calls = Path.read_text, []
+
+        def read(self_path, *args, **kwargs):
+            calls.append(self_path)
+            if len(calls) <= times:
+                raise PermissionError(13, 'Access is denied', str(self_path))
+            return read_text(self_path, *args, **kwargs)
+        return patch.object(Path, 'read_text', autospec=True, side_effect=read), calls
+
+    def test_a_read_refused_once_is_tried_again(self):
+        refusing, calls = self.refused(1)
+        with refusing:
+            self.assertEqual(sessions._read(self.path), {'id': 'abc123', 'status': 'running'})
+        self.assertEqual(len(calls), 2)
+
+    def test_a_file_refused_past_the_window_or_missing_reads_as_none(self):
+        refusing, calls = self.refused(10 ** 6)
+        with refusing, patch.object(pp, 'READ_SECONDS', 0.02):
+            self.assertIsNone(sessions._read(self.path))
+        self.assertGreater(len(calls), 1)
+        self.assertIsNone(sessions._read(self.path.with_name('missing.json')))
+
 
 class RecordTests(unittest.TestCase):
     def test_a_reply_is_redacted_whenever_it_is_read_and_tool_results_show_their_output(self):

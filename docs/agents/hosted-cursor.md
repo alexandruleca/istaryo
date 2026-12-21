@@ -61,7 +61,7 @@ Cursor ignores its own sandbox in this mode, so Istaryo starts the whole session
 In `~/.cursor`, `mcp.json`, `hooks.json`, `rules/`, `skills/`, `agents/`, `commands/` and `imprint-wsl` stay read-only.
 Windows programs do not start from WSL, and even a command you allow fails to write anywhere else.
 Each start checks the sandbox first.
-Where it cannot confine (no helper, no Landlock, a test write that got through), the session runs without it.
+Where it cannot confine (no helper, no Landlock, a test command that did not run, as with Cursor CLI 2026.12.15 in WSL, or a test write that got through), the session runs without it.
 A session from **Work on this in Cursor** also runs without it, because it needs Istaryo's tools to claim its Task.
 Istaryo never passes `--force`.
 A command, an edit, a read outside the project, a web request or an MCP tool outside your Cursor allowlist asks first.
@@ -170,4 +170,5 @@ The conversation panel checks the version of its redacted `data/hosted/<id>.json
 **Stop and send now** uses `session/cancel`, and **Reopen** and **Continue in a hosted session** use `session/load` in a new process.
 Claude Code and Codex ask their questions as `elicitation/create` forms, which Istaryo offers in `initialize`.
 The server stores `session/request_permission` and each agent's own questions in the shared prompt store with a `hosted` marker and no expiry.
+When a request ends, its record is deleted; if Windows refuses because a listing holds the file open, the server leaves it out of the prompts it lists and deletes it on a later listing.
 The next dashboard server start ends processes left by a crash, and puts their folders away.

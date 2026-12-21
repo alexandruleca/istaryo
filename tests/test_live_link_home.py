@@ -103,6 +103,102 @@ class SatelliteTests(LinkHarness, SourceFixture):
         self.assertIn('invalid plan', await live_link.home_request('recall', recall))
         self.assertTrue(home.online)
 
+    def store_long(self, text, source, workspace):
+        """One memory of ``text`` whole, not cut into the fixture's small chunks."""
+        from imprint import vectorstore
+        return vectorstore.replace_source(self.rows(text, source=source, size=8000), source, 'project', workspace)
+
+    async def test_search_nodes_carry_a_redacted_snippet_and_opening_one_reads_it_alone(self):
+        """ADR 0558: with ``nodes`` the search op answers memory nodes with a
+        snippet cut from the redacted content; ``memory`` opens one node's
+        content, redacted, from the shared workspace only."""
+        phone, _ = await self.satellite()
+        text = 'Intro words. ' * 60 + 'The launch codename is Heron, key ' + TOKEN + '. ' + 'Tail words. ' * 300
+        await asyncio.to_thread(self.store_long, text, 'project/launch.md', 'team')
+        await asyncio.to_thread(self.store_long, 'The launch codename is Private.', 'private/launch.md', 'default')
+        found = await live_link.home_request('search', {'query': 'launch codename', 'nodes': True, 'limit': 5})
+        self.assertEqual(set(found), {'nodes', 'notes'})
+        self.assertEqual(len(found['nodes']), 1)
+        node = found['nodes'][0]
+        self.assertEqual(set(node), {'id', 'title', 'project', 'type', 'source', 'tags', 'time', 'snippet', 'score',
+                                     'match'})
+        self.assertEqual((node['project'], node['type'], node['source']), ('project', 'finding', 'project/launch.md'))
+        self.assertEqual(set(node['tags']), {'lang', 'layer', 'kind', 'domain', 'topics'})
+        self.assertIsInstance(node['time'], float)
+        self.assertIn(node['match'], live_home.MATCHES)
+        self.assertLessEqual(len(node['snippet']), live_home.SNIPPET + 2)
+        self.assertIn('launch codename is Heron, key [REDACTED:', node['snippet'])
+        self.assertTrue(node['snippet'].startswith('…') and node['snippet'].endswith('…'), node['snippet'])
+        listed = json.dumps(found)
+        for kept in (TOKEN, 'Private', 'Tail words. ' * 30, 'Intro words. ' * 30):
+            self.assertNotIn(kept, listed)
+        # Opened, the node's content alone, redacted whole.
+        opened = await live_link.home_request('memory', {'id': node['id']})
+        self.assertEqual(set(opened), {'id', 'title', 'project', 'type', 'source', 'tags', 'time', 'content', 'length',
+                                       'truncated'})
+        self.assertEqual((opened['id'], opened['source'], opened['truncated']), (node['id'], 'project/launch.md', False))
+        self.assertIn('Tail words. ' * 30, opened['content'])
+        self.assertIn('key [REDACTED:', opened['content'])
+        self.assertNotIn(TOKEN, json.dumps(opened))
+        self.assertEqual(opened['length'], len(opened['content']))
+        with patch.object(live_home, 'MEMORY_CHARS', 100):
+            cut = await live_link.home_request('memory', {'id': node['id']})
+        self.assertEqual((len(cut['content']), cut['truncated'], cut['length']), (100, True, opened['length']))
+        # Another workspace's memory, and ids that are not one.
+        from imprint import vectorstore
+        private = vectorstore.search('Private', workspace='default')[0]['id']
+        for memory_id, refusal in ((private, 'not in the shared workspace'), ('', 'Invalid id'), ('x' * 200, 'Invalid id')):
+            with self.assertRaisesRegex(Refused, refusal):
+                await live_link.home_request('memory', {'id': memory_id})
+        with self.assertRaisesRegex(Refused, 'not shared'):
+            await phone.request('memory', {'id': private, 'workspace': 'default'})
+        self.assertEqual(self.records(), ['search', 'memory', 'memory', 'memory', 'memory', 'memory'])
+
+    def test_search_nodes_are_bounded_whatever_the_store_holds(self):
+        """Every field is cut, at most SEARCH_NODES nodes, results below the
+        relevance cut-off left out, and the answer within SEARCH_BOUND;
+        nothing else of a result (its content, its path context) is sent."""
+        huge = 'q' * 100_000
+        rows = [{'id': f'm{i}', 'content': huge + ' launch ' + TOKEN + ' ' + huge, 'project': huge, 'type': huge,
+                 'source': '/home/someone/' + huge, 'similarity': 0.9, 'match_type': 'odd', 'timestamp': 5.0 + i,
+                 'tags': {'lang': huge, 'domain': [huge] * 50, 'topics': ['a', ''] * 50},
+                 'path_context': {'local_source_path': '/home/someone/secret'}, 'source_hash': 'abc'}
+                for i in range(30)]
+        rows.insert(1, {'id': 'weak', 'content': 'launch', 'similarity': 0.1})
+        with patch('imprint.cli_viz.search_nodes', return_value={'nodes': rows, 'notes': ['Semantic ' + huge]}) as ranked:
+            answer = live_home.search_nodes('launch', {'workspace': 'team', 'limit': 30, 'project': 'p'})
+        ranked.assert_called_once_with('launch', project='p', type_='', domain='', limit=30, mode='hybrid',
+                                       workspace='team')
+        nodes = answer['nodes']
+        self.assertNotIn('weak', [node['id'] for node in nodes])
+        self.assertLessEqual(len(nodes), live_home.SEARCH_NODES)
+        first = nodes[0]
+        self.assertEqual(first['id'], 'm0')
+        self.assertIn('launch [REDACTED:', first['snippet'])
+        self.assertEqual((first['match'], first['score'], first['time']), ('semantic', 0.9, 5.0))
+        for key, limit in (('title', live_home.NODE_TITLE), ('project', live_home.NODE_NAME),
+                           ('type', live_home.NODE_NAME), ('source', live_home.NODE_SOURCE)):
+            self.assertLessEqual(len(first[key]), limit)
+        self.assertLessEqual(len(first['snippet']), live_home.SNIPPET + 2)
+        self.assertEqual(len(first['tags']['domain']), live_home.NODE_TAGS)
+        self.assertLessEqual(max(len(tag) for tag in first['tags']['domain']), live_home.NODE_TAG)
+        self.assertEqual(first['tags']['topics'], ['a'] * 5)
+        self.assertLessEqual(len(answer['notes'][0]), 200)
+        wire = json.dumps(answer)
+        self.assertLessEqual(len(wire), live_home.SEARCH_BOUND)
+        for kept in (TOKEN, '/home/someone/secret', 'path_context', 'source_hash', 'q' * 400):
+            self.assertNotIn(kept, wire)
+        # Past the bound, the lowest-ranked nodes go first.
+        with patch('imprint.cli_viz.search_nodes', return_value={'nodes': rows, 'notes': []}), \
+                patch.object(live_home, 'SEARCH_BOUND', 5000):
+            bounded = live_home.search_nodes('launch', {'workspace': 'team', 'limit': 30})
+        self.assertLessEqual(len(json.dumps(bounded)), 5000)
+        self.assertEqual([node['id'] for node in bounded['nodes']], [node['id'] for node in nodes][:len(bounded['nodes'])])
+        for body, refusal in (({'limit': 31}, 'Invalid limit'), ({'limit': True}, 'Invalid limit'),
+                              ({'project': 7}, 'Invalid project'), ({'mode': 'fuzzy'}, 'Search mode')):
+            with self.assertRaisesRegex(LinkError, refusal):
+                live_home.search_nodes('launch', {'workspace': 'team', **body})
+
     async def test_recall_redacts_both_prompts_for_a_linked_turn(self):
         await self.satellite()
         imprint_graph.add('launch', 'named', 'Heron', workspace='team')
@@ -193,6 +289,139 @@ class SatelliteTests(LinkHarness, SourceFixture):
             db.assert_not_called()
         self.assertEqual(self.records(), ['notes_assist'] * 3)
 
+    async def test_summary_counts_the_shared_workspace_and_lists_its_newest_sources_redacted(self):
+        """ADR 0557: counts and the ten newest sources, titles redacted and
+        without the source's path, from the shared workspace alone."""
+        from imprint import dashboard_summary
+        dashboard_summary.reset()
+        self.addCleanup(dashboard_summary.reset)
+        phone, _ = await self.satellite()
+        for i in range(10):
+            await asyncio.to_thread(self.store, f'Filler memory number {i}.', source=f'project/file{i}.md',
+                                    workspace='team')
+        await asyncio.to_thread(self.store, 'A conversation.', source='/home/someone/chats/talk.jsonl', workspace='team')
+        await asyncio.to_thread(self.store, 'Named after a key.', source=f'/home/someone/project/key {TOKEN}.md',
+                                project='launch', workspace='team')
+        await asyncio.to_thread(self.store, 'Private memory.', source='private/hidden.md', project='private',
+                                workspace='default')
+        titles = {'/home/someone/chats/talk.jsonl': 'Plan the launch ' + TOKEN + ' ' + 'x' * 500}
+        with patch.dict(os.environ, {'IMPRINT_DEVICE_NAME': 'Studio PC'}), \
+                patch('imprint.source_snapshots.conversation_titles', return_value=titles):
+            answer = await live_link.home_request('summary', {})
+        self.assertEqual(set(answer), {'device', 'built_at', 'stale', 'total', 'added_7d', 'project_count', 'source_count',
+                                       'topic_count', 'lang_count', 'timeline', 'recent'})
+        self.assertEqual(answer['device'], 'Studio PC')
+        self.assertEqual((answer['total'], answer['source_count'], answer['added_7d']), (12, 12, 12))
+        self.assertEqual(answer['project_count'], 2)
+        self.assertEqual(sum(month['count'] for month in answer['timeline']), 12)
+        self.assertIsInstance(answer['built_at'], float)
+        recent = answer['recent']
+        self.assertEqual(len(recent), live_home.SUMMARY_RECENT)
+        for row in recent:
+            self.assertEqual(set(row), {'title', 'project', 'kind', 'time', 'memories'})
+        newest, talk = recent[0], recent[1]
+        self.assertEqual((newest['project'], newest['kind'], newest['memories']), ('launch', 'document', 1))
+        self.assertTrue(newest['title'].startswith('key [REDACTED:'), newest['title'])
+        self.assertEqual(talk['kind'], 'conversation')
+        self.assertTrue(talk['title'].startswith('Plan the launch [REDACTED:'), talk['title'])
+        self.assertLessEqual(len(talk['title']), live_home.SUMMARY_TITLE)
+        wire = json.dumps(answer)
+        for kept in (TOKEN, '/home/someone', 'Private', 'private', 'x' * 200, 'file0.md', 'file1.md'):
+            self.assertNotIn(kept, wire)
+        self.assertEqual(self.records(), ['summary'])
+        # The Home page still lists its six.
+        self.assertEqual(len(dashboard_summary.get('team')['recent']), dashboard_summary.RECENT_SOURCES)
+        with self.assertRaisesRegex(Refused, 'not shared'):
+            await phone.request('summary', {'workspace': 'default'})
+
+    def test_a_summary_answer_is_bounded_whatever_the_snapshot_holds(self):
+        """Each field is cut, the lists capped, and the whole answer stays
+        within SUMMARY_BOUND, far under a frame; nothing else of the
+        snapshot (its lists, its errors, a source's path) is sent."""
+        huge = 'y' * 100_000
+        snapshot = {'workspace': 'team', 'built_at': 1.5, 'age': 3, 'stale': True, 'refreshing': True,
+                    'refresh_error': 'Qdrant at /home/someone failed', 'total': 7, 'added_7d': -3, 'project_count': '9',
+                    'source_count': 4, 'topic_count': 2, 'lang_count': 1, 'tag_pending': 5,
+                    'projects': [['secret-project', 7]], 'topics': [['private-topic', 2]], 'langs': [['python', 1]],
+                    'timeline': [{'month': f'2026-{i:02}-01', 'count': i} for i in range(1, 100)],
+                    'recent': [{'source': f'/home/someone/{huge}/{i}.md', 'project': huge, 'type': 'finding',
+                                'timestamp': 10.0 + i, 'memories': 2, 'title': ''} for i in range(50)]}
+        with patch('imprint.dashboard_summary.get', return_value=snapshot) as get:
+            answer = live_home.summary({'workspace': 'team'})
+        get.assert_called_once_with('team', recent=live_home.SUMMARY_RECENT)
+        self.assertEqual((answer['total'], answer['added_7d'], answer['project_count']), (7, 0, 0))
+        self.assertTrue(answer['stale'])
+        self.assertEqual(len(answer['timeline']), 12)
+        self.assertEqual(answer['timeline'][0], {'month': '2026-01', 'count': 1})
+        self.assertEqual(len(answer['recent']), live_home.SUMMARY_RECENT)
+        self.assertEqual(answer['recent'][0], {'title': '0.md', 'project': 'y' * (live_home.SUMMARY_NAME - 1) + '…',
+                                               'kind': 'document', 'time': 10.0, 'memories': 2})
+        wire = json.dumps(answer)
+        self.assertLessEqual(len(wire), live_home.SUMMARY_BOUND)
+        self.assertLess(live_home.SUMMARY_BOUND, live_link.FRAME_LIMIT // 100)
+        for kept in ('/home/someone', 'secret-project', 'private-topic', 'python', 'refresh_error', 'tag_pending'):
+            self.assertNotIn(kept, wire)
+        # Past the bound, the oldest sources go first.
+        with patch('imprint.dashboard_summary.get', return_value=snapshot), patch.object(live_home, 'SUMMARY_BOUND', 2000):
+            bounded = live_home.summary({'workspace': 'team'})
+        self.assertLessEqual(len(json.dumps(bounded)), 2000)
+        self.assertEqual(bounded['recent'], answer['recent'][:len(bounded['recent'])])
+        self.assertLess(len(bounded['recent']), live_home.SUMMARY_RECENT)
+
+    async def test_the_phone_sees_each_tool_call_and_how_it_ended_but_never_its_result(self):
+        phone, home = await self.satellite()
+        frames = self.spy(phone)
+        result = 'memory quote: the launch moved to Friday'
+        long = 'launch plan ' + TOKEN + ' ' + 'word ' * 60
+
+        def reply(prior, message, **kwargs):
+            yield {'type': 'tool_call', 'name': 'search', 'args': {'query': long, 'limit': 5, 'project': 'secret-project'}}
+            yield {'type': 'tool_result', 'name': 'search', 'result': result}
+            yield {'type': 'tool_call', 'name': 'get_memory', 'args': {'memory_id': 'abc123'}}
+            yield {'type': 'tool_result', 'name': 'get_memory', 'result': '[tool error] Unknown memory abc123'}
+            yield {'type': 'tool_call', 'name': 'edit_file', 'args': {'path': 'notes/plan.md', 'old_string': 'a\nb',
+                                                                      'new_string': 'a\nb\nc'}}
+            yield {'type': 'tool_result', 'name': 'edit_file', 'result': 'Edited notes/plan.md'}
+            yield {'type': 'tool_call', 'name': 'status', 'args': {}}
+            yield {'type': 'token', 'text': 'Friday.'}
+
+        with patch.object(chat, 'stream_reply', side_effect=reply):
+            parts = [part async for part in live_link.home_chat({'message': 'When?', 'history': []})]
+        summary = parts[0]['summary']
+        self.assertEqual(parts[0], {'type': 'tool_call', 'name': 'search', 'summary': summary})
+        self.assertLessEqual(len(summary), live_home.TOOL_SUMMARY)
+        self.assertTrue(summary.startswith('launch plan [REDACTED:'), summary)
+        self.assertTrue(summary.endswith('…'), summary)
+        self.assertEqual(parts[1:], [
+            {'type': 'tool_done', 'name': 'search', 'failed': False},
+            {'type': 'tool_call', 'name': 'get_memory', 'summary': 'abc123'},
+            {'type': 'tool_done', 'name': 'get_memory', 'failed': True},
+            {'type': 'tool_call', 'name': 'edit_file', 'summary': 'notes/plan.md', 'added': 3, 'removed': 2},
+            {'type': 'tool_done', 'name': 'edit_file', 'failed': False},
+            {'type': 'tool_call', 'name': 'status', 'summary': ''},
+            {'type': 'token', 'text': 'Friday.'}])
+        # What crossed the relay to the phone: no result, no secret, no argument past the one shown.
+        wire = json.dumps([frame for _, frame in frames])
+        for kept in (result, 'Unknown memory', 'Edited notes', TOKEN, 'secret-project', 'word ' * 30):
+            self.assertNotIn(kept, wire)
+        self.assertIn('launch plan [REDACTED:', wire)
+
+    def test_a_summary_is_redacted_before_it_is_cut(self):
+        # Cut first, the token would lose the end its pattern needs and pass in part.
+        summary = live_home._summary({'query': 'x' * 100 + ' ' + TOKEN})
+        self.assertNotIn(TOKEN[:12], summary)
+        self.assertLessEqual(len(summary), live_home.TOOL_SUMMARY)
+        self.assertEqual(live_home._summary({'command': 'npm\n  test', 'id': 'ignored'}), 'npm test')
+        self.assertEqual(live_home._summary({'message': 4}), '4')
+        self.assertEqual(live_home._summary({'limit': 5, 'flag': True}), '')
+        self.assertEqual(live_home._summary('not a dict'), '')
+        self.assertEqual(live_home._changed('write', {'path': 'a.md', 'content': 'one\ntwo'}), {'added': 2})
+        self.assertEqual(live_home._changed('apply_patch', {'input': '*** Begin Patch\n+new\n-old\n-older'}),
+                         {'added': 1, 'removed': 2})
+        self.assertEqual(live_home._changed('multi_edit', {'edits': [{'old_string': 'a', 'new_string': 'b\nc'}]}),
+                         {'added': 2, 'removed': 1})
+        self.assertEqual(live_home._changed('store', {'content': 'a memory'}), {})
+
     async def test_chat_streams_beyond_ten_seconds_while_live_still_answers(self):
         phone, home = await self.satellite()
         frames = self.spy(phone)
@@ -228,7 +457,8 @@ class SatelliteTests(LinkHarness, SourceFixture):
         history = [{'role': 'user', 'content': 'My key is ' + TOKEN}, {'role': 'assistant', 'content': 'Noted.'}]
         with patch.object(chat, 'stream_reply', side_effect=reply):
             parts = [part async for part in live_link.home_chat({'message': 'And now?', 'history': history})]
-            self.assertEqual(parts, [{'type': 'tool_call', 'name': 'search'}, {'type': 'token', 'text': 'Yes.'}])
+            self.assertEqual(parts, [{'type': 'tool_call', 'name': 'search', 'summary': 'private query'},
+                                     {'type': 'token', 'text': 'Yes.'}])
             prior, message = heard[0]
             self.assertEqual([m['role'] for m in prior], ['user', 'assistant'])
             self.assertNotIn(TOKEN, str(prior))
@@ -466,15 +696,43 @@ class SatelliteTests(LinkHarness, SourceFixture):
         self.assertNotIn(TOKEN, listed['chats'][1]['title'])
         self.assertIn('[REDACTED:', listed['chats'][1]['title'])
         opened = await live_link.home_request('chat_open', {'chat': older})
-        self.assertEqual([m['role'] for m in opened['messages']], ['user', 'assistant'])
+        self.assertEqual([m['role'] for m in opened['messages']], ['user', 'tool', 'assistant'])
         self.assertNotIn(TOKEN, opened['messages'][0]['content'])
         self.assertIn('[REDACTED:', opened['messages'][0]['content'])
+        self.assertEqual(opened['messages'][1], {'role': 'tool', 'name': 'search', 'summary': '', 'failed': False})
         self.assertNotIn('memory quote', json.dumps(opened))
         with self.assertRaisesRegex(Refused, 'not on this device'):
             await live_link.home_request('chat_open', {'chat': foreign})
         with self.assertRaisesRegex(Refused, 'Invalid chat'):
             await live_link.home_request('chat_open', {'chat': 'not-a-chat'})
         self.assertEqual(self.records(), ['chats', 'chat_open', 'chat_open', 'chat_open'])
+
+    async def test_chat_open_keeps_tool_calls_in_order_reduced_and_within_the_frame_bound(self):
+        await self.satellite()
+        self.chat_store()
+        sid = chat_store.create_session('team')
+        for role, content in (('user', 'Older question'), ('assistant', 'Older answer'), ('user', 'When is the launch?')):
+            chat_store.append_message(sid, role, content, workspace='team')
+        chat_store.append_message(sid, 'tool', 'memory quote: Friday', tool_name='search',
+                                  tool_args={'query': 'launch ' + TOKEN + ' ' + 'x' * 200_000}, workspace='team')
+        chat_store.append_message(sid, 'tool', '[tool error] Unknown memory', tool_name='get_memory',
+                                  tool_args={'memory_id': 'm1'}, workspace='team')
+        chat_store.append_message(sid, 'assistant', 'Friday.', workspace='team')
+        opened = await live_link.home_request('chat_open', {'chat': sid})
+        rows = opened['messages']
+        self.assertEqual([m['role'] for m in rows], ['user', 'assistant', 'user', 'tool', 'tool', 'assistant'])
+        self.assertEqual(set(rows[3]), {'role', 'name', 'summary', 'failed'})
+        self.assertTrue(rows[3]['summary'].startswith('launch [REDACTED:'), rows[3]['summary'])
+        self.assertLessEqual(len(rows[3]['summary']), live_home.TOOL_SUMMARY)
+        self.assertEqual(rows[4], {'role': 'tool', 'name': 'get_memory', 'summary': 'm1', 'failed': True})
+        for kept in (TOKEN, 'memory quote', 'Unknown memory', 'x' * 200):
+            self.assertNotIn(kept, json.dumps(opened))
+        # Tool rows count toward the bound with the words: the newest rows that fit, the rest counted in `earlier`.
+        newest = sum(len(json.dumps(row)) + 1 for row in rows[-3:])
+        with patch.object(live_home, 'OPEN_CHAT', newest):
+            bounded = await live_link.home_request('chat_open', {'chat': sid})
+        self.assertEqual(bounded['messages'], rows[-3:])
+        self.assertEqual(bounded['earlier'], 3)
 
     async def test_a_kept_chat_is_a_session_of_the_shared_workspace(self):
         await self.satellite()
@@ -572,7 +830,7 @@ class SatelliteTests(LinkHarness, SourceFixture):
         with patch.object(chat, 'stream_reply', side_effect=reply):
             parts = live_link.home_chat({'message': 'When?', 'chat': ''})
             sid = (await anext(parts))['id']
-            self.assertEqual(await anext(parts), {'type': 'tool_call', 'name': 'search'})
+            self.assertEqual(await anext(parts), {'type': 'tool_call', 'name': 'search', 'summary': 'launch'})
             self.assertEqual(await anext(parts), {'type': 'token', 'text': 'Fri'})
             replying = chat_replies.current(sid)
             self.assertIsNotNone(replying)  # the session list says it is being written
@@ -586,7 +844,7 @@ class SatelliteTests(LinkHarness, SourceFixture):
         events = read(frames)
         self.assertEqual(''.join(e['text'] for e in events if e['type'] == 'token'), 'Friday.')
         self.assertEqual(events[-1], {'type': 'assistant_message', 'text': 'Friday.'})
-        self.assertEqual(rest, [{'type': 'token', 'text': 'day.'}])  # the phone never gets the tool's arguments
+        self.assertEqual(rest, [{'type': 'token', 'text': 'day.'}])  # nor the final message
 
     async def test_a_retried_question_is_kept_once_and_heard_once(self):
         await self.satellite()

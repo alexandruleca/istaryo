@@ -229,10 +229,15 @@ An Artifact's page runs there in a sandbox at an opaque origin: it cannot read t
 Its scripts, styles and fonts load from its own files and from cdnjs, jsDelivr, unpkg and Google Fonts; links open in a new tab of your browser.
 Each address holds a token drawn when the dashboard server starts, so only the dashboard and the pages it shows know them, and they change when the server restarts.
 A Version that is not a page is shown through a viewer page Istaryo renders, so a document, code or picture reads offline.
-The Artifacts page asks for a Version with `?pin`, and the origin then adds Istaryo's pin tool to its entry page as an inline script, which takes the spot of a Comment and draws the pins; every other response is served as stored.
+The Artifacts page asks for a Version with `?pin=<key>`, a key it draws each time it opens the Version, and the origin then adds Istaryo's pin tool to its entry page as an inline script, which takes the spot of a Comment and draws the pins; every other response is served as stored.
 The dashboard takes the pin tool's messages only from the frame's own window and only in their documented shapes, and never sends the frame a Comment's text.
+It sends the pins, Comment mode and a pin to show only to a page whose pin tool answered with that key, so a site you follow a link to in the frame gets none of them, even one that poses as the pin tool.
 When another program holds the port, the Artifacts page and `istaryo doctor` say so; choose another with `istaryo config set artifacts.port <port>`.
 In the container image, publish the port next to the dashboard's, `-p 127.0.0.1:8421:8421` (see [Docker](docker.md)).
+
+Ranyar, the [phone and tablet app](android.md), has no Artifact origin: its own loopback dashboard serves each Version's files, read only, under `/artifact/`, at an address holding a key made from the Artifact and Version with a secret drawn at each unlock ([ADR 0553](adr/0553-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md)).
+Each answer has the same policy and sandbox, a deck's and a canvas's scripts are added as here, and a deck's speaker notes are never served.
+The phone loads nothing from the CDNs, so a page that needs a library from one runs without it there, and a diagram draws only while the phone reaches jsDelivr.
 
 ## Thumbnails
 

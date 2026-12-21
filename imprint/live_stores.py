@@ -22,6 +22,8 @@ export is brought up to date when something changed.
 Once a client has told its server whose call it answers (ADR 0475), the card
 goes by the Board's name of the conversation it shows, which may not have
 called yet: that one's Task is on it, and a message to it waits for that one.
+OpenCode 2 names the conversation of each call, so its cards go by theirs
+before any has called (ADR 0552).
 
 An unchanged conversation costs one ``stat``, of all at the same time, since
 each takes some milliseconds inside a WSL distribution. Reading a changed one
@@ -397,7 +399,7 @@ def find(sessions: list[dict], now: float, *, hooks: Iterable[dict] = (), runs: 
             if conversation and run is None and recorded.get(conversation, '').endswith('.jsonl') and _exported(recorded[conversation]):
                 kept[session['id']] = recorded[conversation]  # a Dispatched run that ended
                 continue
-            if run is None and _told(client, conversation):
+            if run is None and (_told(client, conversation) or (conversation is None and _names_calls(session))):
                 told.add(session['id'])
             place = _place(session, run, client)
             if place is None:
@@ -445,6 +447,16 @@ def _told(client: str, conversation: str | None) -> bool:
     """Whether an interactive session's client named this conversation. A
     Dispatched OpenCode run's is Istaryo's own name for it."""
     return bool(conversation) and (client != 'opencode' or bool(opencode_sessions.SESSION_ID.match(conversation)))
+
+
+def _names_calls(session: dict) -> bool:
+    """Whether the session's client names each call's conversation to its
+    server (ADR 0475): OpenCode 2 does, so a message for one of its
+    conversations reaches that one before any of them has called (ADR 0552).
+    OpenCode 1 is not known to."""
+    from .agents_live import _client
+    major = (session.get('client_version') or '').partition('.')[0]
+    return _client(session.get('client')) == 'opencode' and major.isdigit() and int(major) >= 2
 
 
 def _stand_for(session: dict, conversation: str) -> None:

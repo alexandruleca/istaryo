@@ -505,6 +505,50 @@ test("Devices and Agents edit the same local grant", async ({ page }) => {
   expect(actions).toEqual(['lets_peer_answer', 'lets_peer_answer', 'lets_peer_start', 'lets_peer_start']);
 });
 
+// Automode (ADR 0554): a phone may turn it on only behind a switch of its own, which needs answering on, and Live
+// says which phone has this device allow its agents' requests, until when, with Turn off.
+test("automode is a phone's own grant beside answering, and Live shows it on with Turn off", async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const entry = { fingerprint: 'pppppppp', device: 'Pixel', since: now - 60, until: now + 3540, workspaces: ['default'] };
+  const data = { ...report(agents(), []), automode: [entry] };
+  await mockLive(page, data);
+  const peer = {
+    id: 'pair2', peer: { hostname: 'Pixel', fingerprint: 'pppppppp', os: 'android', user: 'user' }, peer_satellite: true,
+    workspace: 'default', remote_workspace: 'default', relay: 'wss://relay.example', direction: 'both',
+    enabled: true, state: 'active', created_at: now, last_seen: now, last_sync: null, last_error: '',
+    lets_peer_answer: false, lets_peer_start: false, lets_peer_automode: false,
+  };
+  const actions: [string, boolean][] = [];
+  await page.route('**/api/sync/peers', route => route.fulfill({ json: { peers: [peer] } }));
+  await page.route('**/api/sync/peers/pair2', route => {
+    const body = route.request().postDataJSON();
+    actions.push([body.action, body.enabled]);
+    (peer as Record<string, unknown>)[body.action] = body.enabled;
+    return route.fulfill({ json: { peers: [peer] } });
+  });
+  const ended: unknown[] = [];
+  await page.route('**/api/agents/automode/off', route => {
+    ended.push(route.request().postDataJSON());
+    data.automode = [];
+    return route.fulfill({ json: { automode: [] } });
+  });
+  await page.goto('/agents/#live');
+  const automode = page.getByRole('switch', { name: 'Let Pixel turn on automode · default', exact: true });
+  await expect(automode).toBeDisabled();
+  await expect(automode).toHaveAttribute('title', 'Let Pixel answer your agents first');
+  await page.getByRole('switch', { name: 'Let Pixel answer my agents · default', exact: true }).click();
+  await expect(automode).toBeEnabled();
+  await automode.click();
+  await expect(automode).toBeChecked();
+  expect(actions).toEqual([['lets_peer_answer', true], ['lets_peer_automode', true]]);
+
+  const banner = page.getByRole('status').filter({ hasText: 'Automode is on from Pixel' });
+  await expect(banner).toContainText("allows its agents' permission requests without asking, once each, in default");
+  await banner.getByRole('button', { name: 'Turn off' }).click();
+  await expect(banner).toHaveCount(0);
+  expect(ended).toEqual([{ fingerprint: 'pppppppp' }]);
+});
+
 // A remote agent's conversation (ADR 0251, T-z5222): same panel, trail from its device over the link;
 // polls while open, keeps what was loaded when the device goes offline, message box disabled until Task 4.
 async function mockRemoteConversation(page: Page) {
@@ -991,7 +1035,7 @@ test('OpenCode conversations that share a server are read, not written to', asyn
   const panel = page.getByRole('dialog', { name: 'OpenCode' });
   await expect(panel.getByRole('article', { name: 'Prompt' })).toContainText('Read the notes');
   await expect(panel.getByLabel('Message to OpenCode')).toBeDisabled();
-  await expect(panel).toContainText('OpenCode has one connection to Istaryo for every conversation in this folder');
+  await expect(panel).toContainText('OpenCode has one connection to Istaryo for several open conversations');
   await page.keyboard.press('Escape');
   await page.route(/\/api\/agents\/o1\/conversation/, route => route.fulfill({ json: { client: 'opencode', conversation: 'ses_one', start: 0,
     next: 400, size: 400, more_before: false, messages: [], transcript: true, entries: [] } }));

@@ -31,9 +31,12 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** The queue: the running job, the waiting ones and the latest thirty that ended. */
-export function useQueue(): QueueResponse | null {
-  return useSyncExternalStore(subscribe, () => snapshot, () => null);
+const subscribeNothing = () => () => {};
+
+/** The queue: the running job, the waiting ones and the latest thirty that ended.
+ * `enabled` false neither polls nor answers: a page without the laptop's queue (ADR 0556). */
+export function useQueue(enabled = true): QueueResponse | null {
+  return useSyncExternalStore(enabled ? subscribe : subscribeNothing, () => (enabled ? snapshot : null), () => null);
 }
 
 /** What a job is doing now, from its progress phase: "llm_tagging" → "LLM tagging". */

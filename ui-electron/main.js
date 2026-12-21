@@ -410,11 +410,17 @@ function loadInWindow(contents, url) {
   window.loadURL(url).catch(() => {});
 }
 
+/** Windows whose page may hold words it could not save; Quit asks them first. */
+const leaveGuarded = new Set();
+
 /** A page asks to stay while it holds words it could not save (Notes).
  * Electron shows no question for that: a reload or link would do nothing, and
  * Quit would stop halfway, its service gone. So ask here, and never hold up a
- * quit. preload.js tells the page that this shell asks (asksBeforeLeaving). */
+ * quit: Quit asks earlier, before its service stops (confirmQuitWithUnsaved).
+ * preload.js tells the page that this shell asks (asksBeforeLeaving). */
 function askBeforeLeavingUnsaved(window) {
+  leaveGuarded.add(window);
+  window.on('closed', () => leaveGuarded.delete(window));
   let left = 0; // A link the person leaves by is loaded again with the secret: one answer does for both.
   window.webContents.on('will-prevent-unload', event => {
     if (!quitting && Date.now() - left > 2000) {
@@ -1486,23 +1492,67 @@ app.on('second-instance', () => {
 app.on('activate', showWindow);
 // Closing the dashboard hides it; explicit Quit also stops its owned service.
 app.on('window-all-closed', () => { if (!quitting) app.quit(); });
+// The page's own beforeunload listener says whether it would ask to stay
+// (note-draft.ts): a cancelable event it cancels. A page that does not answer
+// in time is let go, so a hung page never holds up quitting.
+const WOULD_ASK_TO_STAY = "!dispatchEvent(new Event('beforeunload', { cancelable: true }))";
+const PAGE_ANSWER_MS = 1000;
+function pageWouldAskToStay(window) {
+  let timer;
+  const late = new Promise(resolve => { timer = setTimeout(resolve, PAGE_ANSWER_MS, false); });
+  const answer = (async () => !window.isDestroyed() && await window.webContents.executeJavaScript(WOULD_ASK_TO_STAY) === true)()
+    .catch(() => false);
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+}
+
+// Quitting lets every page go and stops the service a page saves through, so
+// words a Note could not save are asked about first, while the service runs.
+// Cancel shows the page, which says why.
+async function confirmQuitWithUnsaved() {
+  const windows = [...leaveGuarded];
+  const answers = await Promise.all(windows.map(pageWouldAskToStay));
+  const holding = windows.find((window, index) => answers[index] && !window.isDestroyed());
+  if (!holding) return true;
+  const { response } = await dialog.showMessageBox({ type: 'warning', buttons: ['Quit', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
+    message: 'Quit without saving?', detail: 'Your last words in a note are not saved. If you cancel, the Notes page says why.' });
+  if (response === 0) return true;
+  if (holding === win) showWindow();
+  else if (!holding.isDestroyed()) { holding.show(); holding.focus(); }
+  return false;
+}
+
 // Quitting stops the dashboard that records a meeting; ask first, and let the
 // recording finish saving before the app goes.
-let quitWhileRecording = false;
 async function confirmQuitWhileRecording() {
   const { response } = await dialog.showMessageBox({ type: 'question', buttons: ['Stop and quit', 'Cancel'], defaultId: 0, cancelId: 1,
     message: 'Stop the recording and quit?', detail: 'Istaryo saves what was recorded so far and transcribes it.' });
-  if (response !== 0) return;
-  quitWhileRecording = true;
+  if (response !== 0) return false;
   stopRecorder();
   for (let waited = 0; recorder.phase !== 'idle' && waited < 15000; waited += 100) await new Promise(resolve => setTimeout(resolve, 100));
+  return true;
+}
+
+// The answers hold for this quit only: one called off asks again next time.
+// Unsaved words come first, since that question changes nothing.
+let quitConfirmed = false;
+let confirmingQuit = false;
+async function confirmQuit() {
+  if (confirmingQuit) return; // A second Quit waits for the questions already asked.
+  confirmingQuit = true;
+  try {
+    if (!await confirmQuitWithUnsaved()) return;
+    if (recorder.phase === 'recording' && !await confirmQuitWhileRecording()) return;
+  } finally {
+    confirmingQuit = false;
+  }
+  quitConfirmed = true;
   app.quit();
 }
 app.on('before-quit', event => {
   if (cleanupFinished) return;
   event.preventDefault();
   if (quitting) return;
-  if (recorder.phase === 'recording' && !quitWhileRecording) { void confirmQuitWhileRecording(); return; }
+  if (!quitConfirmed) { void confirmQuit(); return; }
   quitting = true;
   thumbnails.stop();
   globalShortcut.unregisterAll();

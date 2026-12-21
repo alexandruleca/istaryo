@@ -299,6 +299,35 @@ test('a two-way automatic offer renders a QR for the exact custom relay target',
   await expect(panel.getByText(target, { exact: true })).toBeVisible();
 });
 
+test('the pairing QR is 360 px beside its instructions, and fits a narrow window above them', async ({ page }) => {
+  await page.route('**/api/sync/serve', route => route.fulfill(stream([
+    { type: 'room', target: 'wss://sync.example.com/a1b2c3d4-Ab3xY9Kq', session_id: 'pair', workspace: 'default', pull: true, push: true },
+    { type: 'status', status: 'waiting' },
+  ])));
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  await page.goto('/sync/#live');
+  const panel = page.getByRole('tabpanel', { name: /^(Serve|Receive)$/ });
+  await panel.getByRole('radio', { name: /^Two-way/ }).check();
+  await panel.getByText('Enable automatic sync with this device').click();
+  await panel.getByRole('button', { name: 'Start Serving' }).click();
+  const qr = panel.locator('svg:has(title)');
+  const how = panel.getByText(/open Devices and tap Scan QR code/);
+  await expect(qr).toBeVisible();
+
+  const wide = (await qr.boundingBox())!;
+  expect(Math.round(wide.width)).toBe(360);
+  expect(Math.round(wide.height)).toBe(360);
+  expect((await how.boundingBox())!.x).toBeGreaterThanOrEqual(wide.x + wide.width);
+
+  await page.setViewportSize({ width: 360, height: 900 });
+  const box = (await panel.locator('.border-dashed').boundingBox())!;
+  const narrow = (await qr.boundingBox())!;
+  expect(narrow.width).toBeLessThan(360);
+  expect(Math.round(narrow.height)).toBe(Math.round(narrow.width));
+  expect(narrow.x + narrow.width).toBeLessThanOrEqual(box.x + box.width);
+  expect((await how.boundingBox())!.y).toBeGreaterThanOrEqual(narrow.y + narrow.height);
+});
+
 test('receive one way into a new workspace and show the negotiated plan', async ({ page }) => {
   let body: Record<string, unknown> = {};
   const received = { ...stats, facts: { inserted: 0, updated: 1, skipped: 0 } };

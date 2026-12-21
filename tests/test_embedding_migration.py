@@ -141,7 +141,7 @@ class EndTokenTests(unittest.TestCase):
                 mlx_runtime.end_token(self.Tokenizer(appended))
 
     @unittest.skipUnless(mlx_runtime.enabled(), "MLX runs on Apple Silicon")
-    def test_embed_pads_with_and_reads_at_the_end_token(self):
+    def test_embed_reads_each_row_at_its_end_token_not_its_padding(self):
         import mlx.core as mx
         import numpy as np
 
@@ -154,6 +154,9 @@ class EndTokenTests(unittest.TestCase):
         model = mlx_runtime.EmbeddingModel.__new__(mlx_runtime.EmbeddingModel)
         model.tokenizer, model.backbone, model.device = self.Tokenizer([151643]), Backbone(), mx.cpu
         model.end = mlx_runtime.end_token(model.tokenizer)
+        # Padding with another id than the end token: a read at a padded
+        # position of the shorter row would show it.
+        model.pad = 0
         pooled = model.embed(["a", "abc"])
         np.testing.assert_array_equal(pooled, [[151643, 151643], [151643, 151643]])
 

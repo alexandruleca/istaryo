@@ -18,14 +18,17 @@ from urllib.parse import urlsplit
 
 from imprint import (artifacts, core_memories, live_link, needs_you, person_notes, recordings, registry, schedule,
                      sync_pairs, tasks)
+from imprint.artifacts.store import workspace_name
 from imprint.page_reading import page_reading
 
 import satellite_agents
+import satellite_audio
 import satellite_cloud
+import satellite_files
 import satellite_home
 
-# What the phone shows of a recording (ADR 0514); the audio stays a file.
-RECORDING = ('id', 'title', 'status', 'started_at', 'duration', 'error', 'audio_bytes', 'transcript')
+# What the phone shows of a recording (ADR 0514); the audio stays a file, served at its own address (ADR 0562).
+RECORDING = ('id', 'title', 'project', 'status', 'started_at', 'duration', 'error', 'audio_bytes', 'transcript')
 
 
 def devices():
@@ -43,12 +46,33 @@ def devices():
     return found
 
 
-def recording_row(meta, known):
+def recording_row(meta, known, files=None):
     """A recording with the device that transcribes it, and whether that
-    device takes recordings, so the phone can say when it never will."""
+    device takes recordings, so the phone can say when it never will; with
+    the unlock's ``files`` secret, ``audio`` is where Listen and Download
+    read its audio (satellite_audio), empty when it has none to play."""
     device = known.get(meta.get('transcribe_on') or '')
     return {**{key: meta.get(key) for key in RECORDING}, 'speakers': sorted((meta.get('speakers') or {}).values()),
-            'transcriber': device['name'] if device else '', 'takes_recordings': bool(device and device['recordings'])}
+            'transcriber': device['name'] if device else '', 'takes_recordings': bool(device and device['recordings']),
+            'audio': satellite_audio.address(files, meta) if files else ''}
+
+
+def transcribe_again(recording_id, fingerprint=None):
+    """Name the paired device that transcribes a recording that waits: the
+    one chosen, or the one a stop would name (the most recently seen device
+    that syncs recordings), refusing when there is none (ADR 0514)."""
+    meta = recordings.get(recording_id)
+    if not fingerprint and not recordings.default_transcriber(meta.get('workspace'))[0]:
+        raise ValueError('No paired laptop syncs recordings yet: turn it on there in Devices and sync.')
+    recordings.leave_waiting(meta['id'], fingerprint or None)
+
+
+def delete_audio(recording_id):
+    """Delete a transcribed recording's audio and keep its transcript. A
+    paired device that syncs recordings deletes its copy too (ADR 0177)."""
+    if not recordings.get(recording_id)['transcript']:
+        raise ValueError('Only a transcribed recording\'s audio can be deleted: its transcript has to stay.')
+    recordings.remove_audio(recording_id)
 
 
 def recording(recording_id):
@@ -64,7 +88,229 @@ def recording(recording_id):
     return {**recording_row(meta, devices()), 'parts': parts, 'text': text}
 
 
-def read(view, body, pairing):
+def artifact(body, files=None):
+    """One file of a Version, as the page has read it from the start, with
+    the Artifact's card, its Versions newest first and its Comments placed on
+    the Version read (``discussion``, the desktop's ArtifactComments). Each
+    Version's ``view`` is where this server shows its files to the page's
+    frames, under the unlock's ``files`` secret (satellite_files); None
+    without one or when the Version was pruned."""
+    from imprint.artifacts import demos, shapes
+    from imprint.artifacts.deck import every_file
+    from imprint.artifacts.files import as_text
+    state, version, item, data = artifacts.read_file(body['id'], body.get('version'), body.get('path', ''))
+    workspace, names = workspace_name(None), shapes.device_names()
+    image = item['type'].startswith('image/')
+    return {**shapes.card(state, workspace, names, len(demos.demos_of(state, workspace))),
+            'title': state['title'], 'version': version['id'], 'path': item['path'],
+            'files': [f['path'] for f in every_file(version)], 'type': item['type'],
+            'image': base64.b64encode(data).decode('ascii') if image else None,
+            'text': None if image else as_text(data),
+            'comments': [c['text'] for c in state['comments'] if c['version'] == version['id']],
+            'versions': [{**shapes.version(state, v, workspace, names),
+                          'view': satellite_files.address(files, state['id'], v) if files else None}
+                         for v in reversed(state['versions'])],
+            'discussion': shapes.comments(state, workspace, version, names)}
+
+
+def artifact_thumbnail(artifact_id, version):
+    """A Version's thumbnail PNG, the latest Version's when ``version`` is
+    empty; ``missing`` says why there is none: an unknown Artifact or
+    Version, none made yet, or its file not synced here yet."""
+    try:
+        data = artifacts.read_thumbnail(artifact_id, version)
+    except LookupError as missing:
+        return {'type': None, 'image': None, 'missing': str(missing)}
+    return {'type': 'image/png', 'image': base64.b64encode(data).decode('ascii')}
+
+
+def core(body):
+    """Every core memory and the session budget, as the desktop's GET
+    /api/core answers, for its Core memories page (ADR 0556)."""
+    if body:
+        raise ValueError(f'Unknown fields: {", ".join(sorted(body))}')
+    return {'memories': core_memories.list_all(), 'budget': core_memories.SESSION_BUDGET,
+            'used': core_memories.used_budget(), 'kinds': list(core_memories.KINDS),
+            'max_text': core_memories.MAX_TEXT}
+
+
+def save_core(body):
+    """Write a guideline's text, a preference for every project, or edit a
+    core memory's text at the version the page showed (ADR 0382). Returns the
+    core memory, as the desktop's POST and PATCH /api/core do."""
+    try:
+        if body.get('id'):
+            return core_memories.update(body['id'], text=body['text'], version=body['version'])
+        return core_memories.add(body['text'])
+    except core_memories.Changed as changed:
+        raise ValueError(str(changed)) from None
+
+
+def skills(body):
+    """Every skill and persona without their files, as the desktop's GET
+    /api/skills answers, for its Skills page (ADR 0556). The phone writes
+    into no client's folders, so there is no report of a write."""
+    if body:
+        raise ValueError(f'Unknown fields: {", ".join(sorted(body))}')
+    return {'items': registry.list_all(), 'report': None, 'kinds': list(registry.KINDS), 'main': registry.MAIN,
+            'max_name': registry.MAX_NAME, 'max_description': registry.MAX_DESCRIPTION,
+            'max_file': registry.MAX_FILE, 'max_total': registry.MAX_TOTAL}
+
+
+def skill(body):
+    """One item with its files and this device's history of it, and a fork
+    with its difference from the release's built-in, as the desktop's GET
+    /api/skills/{id} answers."""
+    item = registry.get(body['id'])
+    if item is None:
+        raise LookupError('This skill or persona is not on this device')
+    return {**item, 'history': [{**{k: v for k, v in version.items() if k != 'files'}, 'paths': list(version['files'])}
+                                for version in registry.history(item['id'])],
+            'difference': registry.difference(item['id']) if item['fork_of'] else ''}
+
+
+def save_skill(body):
+    """Write a new skill or persona, or edit an item's instructions at the
+    version the page showed: ``files`` are all its files, of which only its
+    SKILL.md or PERSONA.md may differ. Returns the item, as the desktop's POST
+    and PATCH /api/skills do. Its other files, its state, earlier versions,
+    forks and resets are the laptop's."""
+    if not body.get('id'):
+        kind = body['kind']
+        return registry.create(kind, registry.compose(kind, body['name'], body['description'], body['text']))
+    item = registry.get(body['id'])
+    if not item or item['origin'] == registry.BUILTIN or item['hash'] != body.get('hash'):
+        raise ValueError('This item is read-only or has changed. Open it again.')
+    files, main = body.get('files'), registry.MAIN[item['kind']]
+    if not isinstance(files, dict) or main not in files or (
+            {path: text for path, text in files.items() if path != main}
+            != {path: text for path, text in item['files'].items() if path != main}):
+        raise ValueError(f'This device edits only {main}; your laptop changes its other files.')
+    return registry.update(item['id'], files=files)
+
+
+# The desktop BoardView's filters (BoardFilters in imprint/ui/src/lib/api.ts).
+BOARD_FILTERS = {'project', 'feature', 'tag', 'priority', 'assignee', 'holder', 'text', 'archived'}
+
+
+def board(body):
+    """The phone's synced Board in the shape the desktop's BoardView reads
+    (BoardData from tasks.view.board), with the Features beside the columns.
+    It holds only what the Board's sync brings: no landing state of Done
+    Tasks and no Dispatcher runs, which only a laptop knows."""
+    if unknown := set(body) - BOARD_FILTERS:
+        raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
+    found = {key: str(value) for key, value in body.items() if key != 'archived' and value}
+    return {**tasks.board(workspace='default', archived=body.get('archived') is True, **found),
+            'autonomy': tasks.autonomy('default')}
+
+
+def progress(body):
+    """How far each project and Feature of the phone's Board is, as the
+    desktop's /api/tasks/progress answers (tasks.progress)."""
+    if unknown := set(body) - {'project', 'feature'}:
+        raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
+    return tasks.progress(workspace='default', **{key: str(value) for key, value in body.items() if value})
+
+
+# What the Devices page does to one of the phone's pairings (ADR 0560): the
+# desktop's Paired devices actions, and Sync now. The phone runs no agents, so
+# it gives a laptop no grant to answer or start them.
+PEER_ACTIONS = ('sync', 'enabled', 'end', 'end_here', 'forget', 'remove')
+
+
+def peer(body):
+    """Change one of the phone's pairings as the desktop's
+    POST /api/sync/peers/{id} does, or ask it for an exchange now."""
+    action = body.get('action')
+    if action not in PEER_ACTIONS:
+        raise ValueError(f'action must be {", ".join(PEER_ACTIONS[:-1])} or {PEER_ACTIONS[-1]}')
+    record = next((p for p in sync_pairs.pairs(public=True) if p['id'] == body.get('id')), None)
+    if record is None:
+        raise ValueError('Unknown pairing')
+    confirmed = body.get('confirm') is True
+    if action == 'sync':
+        if not (record['enabled'] and record['state'] == 'active'):
+            raise ValueError('Resume automatic sync with this device first')
+        sync_pairs.request_exchange([record['id']])
+    elif action == 'enabled':
+        sync_pairs.set_enabled(record['id'], body.get('enabled'))
+    elif action == 'forget':
+        sync_pairs.forget(record['id'], confirmed=confirmed)
+    elif action == 'remove':
+        sync_pairs.remove(record['id'], confirmed=confirmed)
+    else:
+        sync_pairs.end(record['id'], confirmed=confirmed, here=action == 'end_here')
+
+
+def task_details(task_id):
+    """One Task of the phone's synced Board in the shape the desktop's
+    TaskDrawer reads (TaskDetails, as /api/tasks/{id} answers): the Task with
+    its Generation, its history, its handoff and the Tasks it links to. Beside
+    them the Question the person can answer, as Needs you offers it, which the
+    drawer answers on the phone. No landing state of a Done Task and no
+    platform note: only a laptop knows them."""
+    state = tasks.get(task_id, workspace='default')
+    found = state['id']
+    return {'task': {**state, 'generation': tasks.generation(found, workspace='default')},
+            'history': tasks.history(found, workspace='default'),
+            'handoff': tasks.handoff(found, workspace='default'),
+            'related': tasks.related(found, workspace='default'),
+            'question': needs_you.task_question(state, 'default')}
+
+
+# What the Reminders page sets on the phone itself. A job needs the queue and a
+# question needs a laptop's chat, and each runs only on the device that made it.
+PHONE_KINDS = ('reminder', 'timer')
+REMINDER_ACTIONS = ('create', 'update', 'snooze', 'done', 'cancel')
+NEW_REMINDER = {'kind', 'title', 'message', 'at', 'in', 'recurrence', 'payload', 'timezone'}
+
+
+def reminder(body):
+    """Set, change, snooze, finish or cancel one of the phone's reminders as
+    the desktop's /api/schedule does, and answer the entry. The schedule
+    tells the alarm host of every change, so what is set or changed here
+    rings on the phone, and the next exchange takes it to the other devices
+    (ADRs 0515, 0524)."""
+    action = body.get('action')
+    if action not in REMINDER_ACTIONS:
+        raise LookupError('Unknown reminder action')
+    if action == 'create':
+        entry = body.get('entry')
+        if not isinstance(entry, dict):
+            raise ValueError('entry must be an object')
+        if unknown := set(entry) - NEW_REMINDER:
+            raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
+        if entry.get('kind') not in PHONE_KINDS:
+            raise ValueError('This phone sets reminders and timers: schedule a job or a question on a laptop.')
+        return schedule.create(entry['kind'], title=entry.get('title', ''), message=entry.get('message', ''),
+                               at=entry.get('at'), in_=entry.get('in'), recurrence=entry.get('recurrence'),
+                               payload=entry.get('payload'), timezone_name=entry.get('timezone'),
+                               created_by='dashboard')
+    try:
+        current = schedule.get(str(body.get('id')))
+        if action == 'update':
+            if current['kind'] == 'job':
+                raise ValueError('A scheduled job is changed on a laptop.')
+            if not isinstance(body.get('changes'), dict):
+                raise ValueError('changes must be an object')
+            return schedule.update(current['id'], body['changes'])
+        if action == 'snooze':
+            return schedule.snooze(current['id'], body.get('minutes'))
+        return schedule.done(current['id']) if action == 'done' else schedule.cancel(current['id'])
+    except schedule.NotFound:
+        raise LookupError('This reminder is no longer on this phone.') from None
+
+
+def addresses(body):
+    """Whom a comment is for: a list of names, or nobody named."""
+    to = body.get('to', [])
+    if not isinstance(to, list) or not all(isinstance(name, str) for name in to):
+        raise ValueError('to must be a list of names')
+    return to
+
+
+def read(view, body, pairing, files=None):
     if view == 'status':
         # last: when data last moved; checked: when an exchange last found both sides equal.
         pairs = [{'name': p['peer']['hostname'], 'workspace': p['remote_workspace'],
@@ -75,6 +321,9 @@ def read(view, body, pairing):
         from imprint.config_schema import resolve
         return {'pairs': pairs, 'pairing': pairing.state, 'push': istaryo_satellite.push_host(),
                 'channel': istaryo_satellite.update_channel(), 'sidebar': resolve('ui.satellite_sidebar')[0]}
+    if view == 'peers':
+        # Every pairing in the shape the desktop's Paired devices card reads (ADR 0560).
+        return sync_pairs.pairs(public=True)
     if view == 'live':
         live_link.want()
         peers = live_link.peers()
@@ -83,45 +332,46 @@ def read(view, body, pairing):
     if view == 'history':
         return satellite_agents.history()
     if view == 'board':
-        return [{k: t[k] for k in ('id', 'project', 'title', 'status', 'priority')}
-                for t in tasks.listing(workspace='default')]
+        return board(body)
+    if view == 'progress':
+        return progress(body)
     if view == 'needs':
         return needs_you.portable_rows('default')
     if view == 'task':
-        task = tasks.get(body['id'])
-        comments = [e['data']['text'] for e in tasks.history(task['id']) if e['kind'] == 'comment']
-        return {**task, 'comments': comments, 'question': tasks.pending_question(task) or tasks.assumption(task)}
+        return task_details(body['id'])
     if view == 'artifacts':
-        return [{k: a[k] for k in ('id', 'kind', 'title', 'description')} for a in artifacts.listing()]
+        # The desktop library's cards; each thumbnail loads on its own, through artifact-thumbnail.
+        from imprint.artifacts import shapes
+        listed, workspace = artifacts.listing(), workspace_name(None)
+        names, counts = shapes.device_names(), shapes.demo_counts(listed)
+        return [shapes.card(state, workspace, names, counts.get(state['uid'], 0)) for state in listed]
     if view == 'artifact':
-        state, version, item, data = artifacts.read_file(body['id'], body.get('version'), body.get('path', ''))
-        from imprint.artifacts.deck import every_file
-        from imprint.artifacts.files import as_text
-        image = item['type'].startswith('image/')
-        return {'title': state['title'], 'version': version['id'], 'path': item['path'],
-                'files': [f['path'] for f in every_file(version)], 'type': item['type'],
-                'image': base64.b64encode(data).decode('ascii') if image else None,
-                'text': None if image else as_text(data),
-                'comments': [c['text'] for c in state['comments'] if c['version'] == version['id']]}
+        return artifact(body, files)
+    if view == 'artifact-thumbnail':
+        return artifact_thumbnail(body['id'], body.get('version'))
     if view == 'core':
-        return core_memories.list_all()
+        return core(body)
     if view == 'skills':
-        return registry.list_all()
+        return skills(body)
     if view == 'skill':
-        return registry.get(body['id'])
+        return skill(body)
     if view == 'recordings':
         known = devices()
-        return {'recordings': [recording_row(meta, known) for meta in recordings.list_all()[:100]],
+        return {'recordings': [recording_row(meta, known, files) for meta in recordings.list_all()[:100]],
                 'devices': [device for device in known.values() if device['recordings']]}
     if view == 'recording':
         return recording(body['id'])
-    if view == 'reminders':
-        alerts = [{'entry': a['entry_id'], 'kind': a['kind'], 'title': a['title'], 'message': a['message'],
-                   'when': a['when'], 'late': a['late'], 'owned': a['owned'], 'owner_name': a['owner_name']}
-                  for a in schedule.alerts()]
-        upcoming = [{key: e[key] for key in ('id', 'kind', 'title', 'message', 'when', 'repeat', 'owned', 'owner_name')}
-                    for e in schedule.list_entries('upcoming', 50)['entries']]
-        return {'alerts': alerts, 'upcoming': upcoming}
+    if view == 'schedule':
+        # A page of upcoming or past entries, as the desktop's GET /api/schedule answers.
+        if unknown := set(body) - {'view', 'before', 'limit'}:
+            raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
+        before = body.get('before')
+        if before is not None and not isinstance(before, str):
+            raise ValueError('before is the cursor a page gave')
+        return schedule.list_entries(body.get('view', 'upcoming'), int(body.get('limit') or 25), before)
+    if view == 'schedule-alerts':
+        # What rang and waits for the person, as the desktop's GET /api/schedule/alerts answers.
+        return {'alerts': schedule.alerts(), 'snooze_minutes': list(schedule.SNOOZE_MINUTES)}
     raise LookupError('Unknown view')
 
 
@@ -135,34 +385,35 @@ def change(action, body, pairing):
     if action == 'cancel':
         pairing.cancel()
         return
+    if action == 'peer':
+        # A pause or an end restarts that pair's attempt on its own; Sync now asks for it.
+        peer(body)
+        return
+    answer = None
     if action == 'create':
         tasks.create(body['title'], project=body['project'], description=body.get('description', ''))
     elif action == 'comment':
-        tasks.comment(body['id'], body['text'])
+        tasks.comment(body['id'], body['text'], to=addresses(body))
         tasks.mark_user_read([c['id'] for c in tasks.user_inbox(mark=False) if c['task'] == body['id']])
     elif action == 'move':
-        tasks.move(body['id'], tasks.status_ref(body['status']))
+        # A position too, for a card dragged within its column on the tablet's Board.
+        position = body.get('position')
+        tasks.move(body['id'], tasks.status_ref(body['status']), position=None if position is None else float(position))
     elif action == 'question':
-        tasks.answer(body['id'], body['text'], question=body['question'])
+        # One of its options by its number from 1, or the person's own words.
+        done = tasks.answer(body['id'], body.get('text', ''), option=body.get('option'), question=body['question'])
+        answer = {'reopened': done['reopened'], 'follow_up': done['follow_up']}
     elif action == 'dismiss':
         needs_you.dismiss(body['id'])
     elif action == 'artifact-comment':
         from imprint.artifacts import comments
         comments.add(body['id'], body['version'], body['text'])
     elif action == 'save-core':
-        if body.get('id'):
-            core_memories.update(body['id'], text=body['text'], version=body['version'])
-        else:
-            core_memories.add(body['text'])
+        saved = save_core(body)
+        sync_pairs.request_exchange()
+        return saved
     elif action == 'save-skill':
-        if body.get('id'):
-            item = registry.get(body['id'])
-            if not item or item['origin'] == 'builtin' or item['hash'] != body['hash']:
-                raise ValueError('This item is read-only or has changed. Open it again.')
-            registry.update(item['id'], files={**item['files'], registry.MAIN[item['kind']]: body['text']})
-        else:
-            kind = body['kind']
-            registry.create(kind, registry.compose(kind, body['name'], body['description'], body['text']))
+        answer = save_skill(body)
     elif action == 'update-channel':
         if body.get('channel') not in ('stable', 'dev'):
             raise ValueError('Choose the stable or dev channel')
@@ -177,17 +428,15 @@ def change(action, body, pairing):
         config_schema.set_value('ui.satellite_sidebar', body['sidebar'])
         return
     elif action == 'transcriber':
-        recordings.leave_waiting(body['id'], body['fingerprint'])
+        transcribe_again(body['id'], body.get('fingerprint'))
+    elif action == 'delete-audio':
+        delete_audio(body['id'])
     elif action == 'reminder':
-        if body.get('action') == 'done':
-            schedule.done(body['id'])
-        elif body.get('action') == 'snooze':
-            schedule.snooze(body['id'], 10)
-        else:
-            raise LookupError('Unknown reminder action')
+        answer = reminder(body)
     elif action != 'sync':
         raise LookupError('Unknown action')
     sync_pairs.request_exchange()
+    return answer
 
 
 NOTE_FIELDS = {
@@ -259,7 +508,11 @@ def ask(op, body, server):
         return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud),
                 'keeps': bool(satellite_home.home('chats'))}
     if op == 'search':
-        return satellite_home.search(body.get('query'), body.get('mode', 'search'))
+        # With nodes: true, the laptop's results as memory nodes (ADR 0558).
+        return satellite_home.search(body.get('query'), body.get('mode', 'search'), body.get('nodes') is True,
+                                     body.get('filters'))
+    if op == 'memory':
+        return satellite_home.memory(body.get('id'), body.get('device'))
     if op == 'chats':
         return satellite_home.chats()
     if op == 'chat-open':
@@ -293,6 +546,8 @@ class Dashboard(ThreadingHTTPServer):
         self.pairing = pairing
         self.cloud = cloud  # the host's Keystore-wrapped cloud key, read only for a turn
         self.token = secrets.token_hex(32)
+        # What Artifact file addresses are signed with (satellite_files): new each unlock, never sent.
+        self.files = secrets.token_bytes(32)
         self.host = f'127.0.0.1:{self.server_port}'
         self.origin = 'http://' + self.host
         threading.Thread(target=self.serve_forever, args=(.1,), daemon=True).start()
@@ -328,8 +583,36 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; "
                          "style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; "
-                         "img-src 'self' data:; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+                         "img-src 'self' data:; media-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+                         "form-action 'none'")
         self.end_headers()
+
+    def send(self, status, data, headers):
+        """A response with its own headers: an Artifact's file keeps the
+        policy satellite_files gives it, not the page's."""
+        self.send_response(status)
+        for name, value in headers:
+            self.send_header(name, value)
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def audio(self, path, query):
+        """A recording's audio, read only, at the address only the page knows
+        (satellite_audio, ADR 0562). A player that seeks or stops closes the
+        connection while the file is still being sent."""
+        try:
+            answer = satellite_audio.respond(self.server.files, path, query, self.headers.get('Range'))
+        except Exception as error:
+            logging.error('Satellite recording audio failed (%s)', type(error).__name__)
+            answer = satellite_audio.refusal(500)
+        with answer:
+            self.send_response(answer.status)
+            for name, value in answer.headers:
+                self.send_header(name, value)
+            self.end_headers()
+            with contextlib.suppress(OSError):
+                answer.copy(self.wfile)
 
     def stream(self, events):
         """One JSON event per line as Chat writes them. The page stopping
@@ -348,9 +631,22 @@ class Handler(BaseHTTPRequestHandler):
             events.close()
 
     def do_GET(self):
-        path = urlsplit(self.path).path
+        address = urlsplit(self.path)
+        path = address.path
         if self.headers.get('Host') != self.server.host:
             return self.reply(403)
+        if path.startswith(satellite_audio.PREFIX):
+            return self.audio(path, address.query)
+        if path.startswith(satellite_files.PREFIX):
+            # Read only and without the page's token: the address is the key (ADR 0553).
+            try:
+                with page_reading():
+                    answer = satellite_files.respond(self.server.files, self.server.origin, path, address.query,
+                                                     self.headers.get('Sec-Fetch-Dest'))
+            except Exception as error:
+                logging.error('Satellite Artifact file failed (%s)', type(error).__name__)
+                answer = satellite_files.refusal(500, 'Could not open this file. Try again.')
+            return self.send(*answer)
         if path == '/satellite/':
             path += 'index.html'
         elif not re.fullmatch(r'/_next/static/[-a-zA-Z0-9._/]+', path) or '..' in path:
@@ -400,9 +696,12 @@ class Handler(BaseHTTPRequestHandler):
             elif route[1] == 'read' and route[2] == 'start-options':
                 # Asks that device what it lets this phone start (ADR 0542); the start is native-only.
                 value = satellite_agents.start_options(body)
+            elif route[1] == 'read' and route[2] == 'summary':
+                # Asks the home laptop, or serves the last answer kept here (ADR 0557).
+                value = satellite_home.summary()
             elif route[1] == 'read':
                 with page_reading():
-                    value = read(route[2], body, server.pairing)
+                    value = read(route[2], body, server.pairing, server.files)
             else:
                 value = change(route[2], body, server.pairing)
             response = None if route[3] else json.dumps(value).encode()

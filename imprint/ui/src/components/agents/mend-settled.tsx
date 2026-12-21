@@ -9,7 +9,8 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Timestamp } from "@/components/timestamp";
-import { changeMendDecision, getMendDecisions, type MendDecision, type MendDecisions } from "@/lib/api";
+import { changeMendDecision, type MendDecision, type MendDecisions } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +39,9 @@ export function WhyYou({ why, className }: { why: string; className?: string }) 
 
 /** What Mend settled for the person, newest first, a page at a time; the first page also says how many there are. */
 export function useMendDecisions(offset = 0) {
-  return useCached<MendDecisions>(`mend-decisions-${offset}`, () => getMendDecisions(offset, PAGE), { refreshInterval: 30_000, persist: false });
+  // A device that answers from its own data (Ranyar, ADR 0556) has no Mend: its source refuses without a request.
+  const api = useApi();
+  return useCached<MendDecisions>(`mend-decisions-${offset}`, () => api.getMendDecisions(offset, PAGE), { refreshInterval: 30_000, persist: false });
 }
 
 /** What the person may do about one decision now: the API says which ways are open (ADR 0497). */

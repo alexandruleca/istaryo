@@ -3,6 +3,52 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.2.0
+
+### Ranyar feels like the desktop on a tablet
+
+From 768 px wide, every page of [Istaryo Ranyar](android.md#what-the-phone-does) is the desktop dashboard's own page, framed as on the desktop, with its header, width and cards:
+
+- **Home** in two columns in landscape: what needs you beside your laptop's memory summary, kept with its time when the laptop is away.
+- **Search** shows the desktop's result cards and preview, and opens a whole memory.
+- **The Board** is the desktop's columns and Task drawer, and **Needs you** answers a Question in place.
+- **Devices** shows the desktop's device cards: sync now, pause, end or forget a pairing from the phone.
+- **Recordings** has the desktop's list and transcript, with **Listen** and **Download**, which saves the audio in Downloads.
+- **Reminders** shows the desktop's day groups, badges and editor for the phone's reminders and timers.
+- **Artifacts**, **Core memories** and **Skills and personas** are the desktop's pages, with thumbnails, the viewer and a list beside the open item.
+
+On a phone the pages keep their compact layout, and every control, in dialogs and menus too, is at least 44 px.
+
+### Automode from your phone
+
+A laptop can let a paired phone turn on **automode** for an hour or eight, in which it allows its agents' permission requests by itself ([how](android.md#page-by-page)).
+Questions, plans and Cursor CLI calls still wait for you, and each answer reads "Answered from *phone* (automode)".
+The switch, **Let … turn on automode**, is off by default, beside **Let … answer my agents** ([Live](agents/live.md)).
+
+### Tool calls in one row
+
+In **Chat**, on Live and in Ranyar's **Ask**, three or more tool calls in a row fold into one row with their count, which opens to each of them ([Chat](dashboard.md#chat)).
+Ranyar now sees what each step of a laptop's reply did, without its results.
+
+### Live and Cursor
+
+- Each conversation of Cursor's agent host and editor shows on Live with its own folder's workspace, and a message sent from its card reaches that conversation.
+- A host's conversation in a folder no workspace takes stays on this device: paired devices no longer see it.
+
+### Redaction
+
+Redaction now catches a credential glued to a word, such as `notes-ghp_…`, and keeps ordinary names with acronyms and versions whole.
+Run `istaryo scrub` once to see how many stored memories hold such a token, then `istaryo scrub --apply` to redact them ([how](redaction.md#data-stored-before-istaryo-scrub)).
+
+### Fixes
+
+- **Timers:** renaming a running timer no longer starts it again at 10 minutes; the editor shows its own length.
+- **Pairing QR:** the code on **Devices and sync** is twice as large.
+- **Sync:** an unreachable relay, or one that closes the connection, is named in plain words, and `istaryo sync join` works again.
+- **Desktop app:** quitting asks first while a Note could not be saved.
+- **Dashboard restart** tells a stuck server apart from none.
+- **Dispatcher:** Codex and Cursor CLI take work only when Istaryo's entry in their settings forwards the session's run; when the client check says it does not, run `istaryo connect codex` or `istaryo connect cursor`. A Grok session gets the time its sign-in leaves.
+
 ## v1.1.0
 
 ### The public relay carries push and remote control

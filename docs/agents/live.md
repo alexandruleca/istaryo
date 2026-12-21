@@ -44,13 +44,29 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Istaryo pairs Cursor sessions with hook records by folder and start time.
   A paired record stays with its session through disconnect and across midnight while it is still in the matching window.
   A guess made before a session's own record arrives can give way to it.
+- **Cursor's agent host and editor** each run one Istaryo server for all their conversations, outside the conversations' folders ([ADR 0549](../adr/0549-live-shows-each-conversation-of-a-cursor-host-that-serves-them-all-from-one-server.md)).
+  Cursor 3 runs every agent in an agent host, a process named `grok-agents` whose server runs in `~/.grok/agent-host-daemon/daemon-cwd`; the editor's server runs in the home folder.
+  Their conversations are found by the hook's records: each one that no session of its own holds, and that was written while the host ran, is the host's.
+  The host's card shows its conversation at work, else the one its hooks named last, else the one written last, in that conversation's folder.
+  Every other one written in the last 15 minutes, or in a turn under way, has a card of its own, with its conversation panel.
+  A host that serves none shows no card, unless it holds a Task.
+  Each card is in the workspace of its conversation's folder, not the server's: a paired device sees it and reads its conversation only when that folder belongs to a workspace shared with that device.
+  A card whose folder no workspace claims, or whose project file asks for a workspace this device has not approved, shows on this device only, until you run `istaryo workspace use <name>` in that folder.
+  A card shows the Task its conversation holds only when that Task is on its own workspace's Board; a host's conversations claim through the host's server, so a Task on the server's workspace's Board shows on a card of that workspace only.
+  Each of those other cards goes by its own conversation, and so does the host's card once Cursor's hooks name conversations to its server ([ADR 0551](../adr/0551-a-message-to-a-cursor-hosts-conversation-names-it-and-waits-for-its-hook.md)).
+  A message to one waits for that conversation, which hears it once the hook has named it to the server, after its next Istaryo call.
+  A paired device can send a message only when the conversation's folder belongs to a workspace shared with that device.
+  Istaryo checks the folder again when you send. If the folder has no clear workspace, you can still write locally, and the message stays out of the Board.
+  A conversation whose hooks never ran takes no message, and the reason says to run `istaryo connect cursor` and restart Cursor.
+  Until the hooks name any, the host's card goes by the server's process, and Message is off there, since a message could reach another conversation.
 - **Grok** and **OpenCode** sessions read the same way from an export of their databases ([ADR 0478](../adr/0478-grok-and-opencode-sessions-are-read-as-exports-that-only-grow.md)).
   A question either asks with its own tool shows with its options; it is answered in the terminal.
   After `/new` in Grok the card and the panel go on with the new conversation, and so does the window's remote-control switch.
   OpenCode has one Istaryo server for all conversations in a folder.
   The card shows the one at work, else the one used last, and others at work or used in the last 15 minutes have a card each.
   A message to one of them waits for that conversation, which hears it once it has called Istaryo.
-  Until one of them has called Istaryo for the first time, while more than one is open, none takes a message, because nothing says yet which would hear it.
+  OpenCode 2 names each call's conversation, so every card takes a message from the start ([ADR 0552](../adr/0552-opencode-2s-conversations-take-messages-before-any-has-called-istaryo.md)).
+  With OpenCode 1, until one of them has called Istaryo for the first time, while more than one is open, none takes a message, because nothing says yet which would hear it.
   OpenCode runs commands without asking unless you set it otherwise, so one that runs long is not shown as waiting for your permission.
   Sessions of OpenCode 1 do not show their steps.
 - A Claude Code permission prompt or question is answered on the card itself ([ADR 0249](../adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md)): **Allow**, **Allow always** (Claude Code's own suggestion, named below the buttons), **Deny** with an optional reason the agent reads; a question's options, several where it allows, or your own typed answer.
@@ -73,6 +89,9 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   The card lists your last messages with how far each got: waiting for its next tool call, delivered (as a peer message, after its next tool call, with its next prompt or on its next Istaryo reply), held, refused or failed.
   A message does not answer a permission prompt or close a choice dialog.
 - **Conversation** opens a side panel with the agent's whole conversation, read from its client's transcript on this device while the panel is open ([ADR 0244](../adr/0244-an-agents-whole-conversation-shows-in-a-side-panel-while-it-is-open.md)): your prompts and its replies in full, each tool call as one line that opens to its input and result (cut at 2,000 characters), what the client added (another session's message, injected context) folded and named, and no thinking; everything redacted.
+  Three or more tool calls in a row fold into one line, such as "40 tool calls · Read 20 · Search 10 · Edit 9 · Shell 1 · +18 −9", which opens to each of them and stays open while the agent works.
+  While the run is the conversation's end, its newest call shows under that line, so you see what the agent does now; a failed call always shows there.
+  Ranyar's Agents and the controller page fold them the same way.
   It shows the end first, **Load earlier** reads further back, and every 2.5 seconds it adds the complete lines written since.
   Your messages appear where you sent them with their state, marked **seen** once their text shows up in the transcript, and a box at the bottom sends another.
   Nothing read is kept, synced or sent to a model.
@@ -116,6 +135,10 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     Turning it off refuses the next start, even one already on its way: the grant for the start's workspace is read again right before anything is made. Sessions started already run on.
     The controller page opens the new session only when this device also lets that peer answer its agents; otherwise it says the session started and names that switch.
     On the device a controller paired with, its **start** permission and passkey are what is checked, with no switch.
+  - **Let `<device>` turn on automode** is a third switch, off by default, for a phone or tablet running Ranyar, which needs the answer switch beside it ([ADR 0554](../adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
+    The phone then turns on automode here for an hour or eight, after Android's own confirmation, and this device allows its agents' permission requests in that workspace by itself, once each, also while the phone is locked.
+    Questions, plans, mode switches and Cursor CLI calls still wait for you, and each answer reads "Answered from `<phone>` (automode)".
+    While it is on, Live says from which phone and until when, with **Turn off**; turning either switch off ends it too.
 - **On other devices** lists, from the Board, the holders whose own device has not shown them: a device that is not linked, offline, still to report, or holding a Task in a workspace the link does not share.
   Each line has the agent's name, client, device (by name when linked), Task and next step, and linked devices that are offline are named with when they were last heard.
   It shows with the active projects.

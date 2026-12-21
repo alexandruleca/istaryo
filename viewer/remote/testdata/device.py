@@ -365,6 +365,24 @@ def main() -> None:
             with transcript.open('a', encoding='utf-8') as handle:
                 handle.write(json.dumps(reply(command['text'], time.time(), said[0])) + '\n')
             return {}
+        if op == 'tools':
+            # Tool calls the session makes while the page watches: each call,
+            # then its result unless it still runs.
+            with transcript.open('a', encoding='utf-8') as handle:
+                for call in command['calls']:
+                    said[0] += 1
+                    at = time.time()
+                    handle.write(json.dumps(claude(
+                        'assistant', at, id=f'm{said[0]}', model='claude-opus-5-5', stop_reason='tool_use',
+                        usage={'input_tokens': 1, 'output_tokens': 1},
+                        content=[{'type': 'tool_use', 'id': call['id'], 'name': call['name'], 'input': call['input']}])) + '\n')
+                    if 'result' in call:
+                        handle.write(json.dumps(claude(
+                            'user', at, role='user',
+                            content=[{'type': 'tool_result', 'tool_use_id': call['id'],
+                                      'content': [{'type': 'text', 'text': call['result']}],
+                                      'is_error': call.get('error', False)}])) + '\n')
+            return {}
         if op == 'state':
             return state()
         if op == 'notifications':

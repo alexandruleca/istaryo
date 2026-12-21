@@ -1,19 +1,23 @@
 ---
 // Istaryo Ranyar, the Android app for phones and tablets (docs/android.md,
-// ADRs 0536 and 0537-0542). The screenshots are the app's dashboard page in
-// Playwright on invented data, at the Lenovo Tab P11 Plus's landscape size
-// and a phone's (Task T-9e9cw).
+// ADRs 0536, 0537-0542 and 0556-0564). The screenshots are the app's dashboard
+// page in Playwright on invented data, at the Lenovo Tab P11 Plus's landscape
+// size, 1500×900, and a phone's, 412×915, both at twice the pixels (Task
+// T-ywpxe). From 768 px most pages are the desktop's own page components.
 import { Image } from 'astro:assets';
 import Icon from './Icon.astro';
 import AndroidApp from './AndroidApp.astro';
 import tabletHome from '../assets/ranyar/tablet-home.png';
-import phoneChat from '../assets/ranyar/phone-chat.png';
+import tabletBoard from '../assets/ranyar/tablet-board.png';
+import tabletNeeds from '../assets/ranyar/tablet-needs.png';
+import tabletArtifacts from '../assets/ranyar/tablet-artifacts.png';
+import phoneHome from '../assets/ranyar/phone-home.png';
 import phoneSession from '../assets/ranyar/phone-session.png';
 
 const phones = [
   {
-    src: phoneChat,
-    alt: 'Ranyar on a phone: a chat named Launch day, with the question in a bubble, the answer from Workstation in plain text, and the message box with its plus menu and microphone',
+    src: phoneHome,
+    alt: 'Ranyar on a phone: the compact Home with the ask box and Needs you, an agent’s request to run npm test -- uploads with Allow and Deny, and the bar at the bottom with Home, Ask, Agents, Notes and More',
   },
   {
     src: phoneSession,
@@ -21,11 +25,29 @@ const phones = [
   },
 ] as const;
 
+const pages = [
+  {
+    src: tabletBoard,
+    caption: 'The Board: the desktop’s columns, filters and Task drawer.',
+    alt: 'Ranyar’s Board on a tablet in landscape: the page header with New Task, search, Filters and Progress, the folded Needs-you strip, and the Backlog, Ready, In progress and Review columns with Task cards, one of them blocked on a Question',
+  },
+  {
+    src: tabletNeeds,
+    caption: 'Needs you: agents’ requests and the Board’s Questions, answered in place.',
+    alt: 'Ranyar’s Needs you on a tablet in landscape: an agent’s request to run npm test -- uploads with Allow and Deny, a Question about the relay’s backoff curve with its recommended option, a Task to review and a comment',
+  },
+  {
+    src: tabletArtifacts,
+    caption: 'Artifacts: the desktop’s library, with thumbnails, kept on the device.',
+    alt: 'Ranyar’s Artifacts on a tablet in landscape: the library’s search and Kind chips above six cards with thumbnails, a diagram, two pages, a deck, a canvas and a document, each with its Version, project and who made it',
+  },
+] as const;
+
 const cards = [
   {
     icon: 'layers',
     title: 'Your Board, offline',
-    body: 'The Board, Artifacts, core memories, skills and personas and reminders are kept on the phone and sync with your laptops. A Task or comment saved without a connection goes at the next exchange.',
+    body: 'The Board, Artifacts, core memories, skills and personas and reminders are kept on the phone and sync with your laptops. Move a Task, comment or answer a Question without a connection, and it goes at the next exchange.',
   },
   {
     icon: 'file',
@@ -87,7 +109,7 @@ const cards = [
         <div class="rounded-[22px] border border-[color:var(--color-border-strong)] bg-[color:var(--color-bg-elevated)] p-1.5 shadow-[0_30px_60px_-34px_rgba(0,0,0,0.28)]">
           <Image
             src={tabletHome}
-            alt="Ranyar on a tablet in landscape: the sidebar with New chat, New session on a device, Search, the pages with their counts and the sessions running on Workstation and MacBook, beside Home with the ask box and the Needs-you cards, one of them a permission request with Allow and Deny"
+            alt="Ranyar’s Home on a tablet in landscape: the sidebar with the pages, their counts and the sessions running on Workstation and MacBook, beside the page header, the ask box, the device cards and Needs you with an agent’s request to allow, and the laptop’s memory with its monthly chart, stat tiles and newest Artifacts"
             widths={[640, 1000, 1500, 2000]}
             sizes="(min-width: 1152px) 740px, 100vw"
             class="block w-full h-auto rounded-2xl border border-[color:var(--color-border)]"
@@ -108,17 +130,37 @@ const cards = [
         </div>
       </div>
       <figcaption class="mt-3 text-center text-xs text-[color:var(--color-text-dim)]">
-        The app on a tablet in landscape and on a phone, shown with sample data.
+        Home on a tablet in landscape, and the compact Home and an agent session on a phone, shown with sample data.
       </figcaption>
     </figure>
 
     <p class="mt-8 max-w-3xl text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">
-      It fits the screen it is on. On a tablet in landscape, a sidebar holds New chat, New session on a device,
-      Search, your pages with their counts, the sessions running on your devices and your chats by day, and folds to
-      icons when you want the room. In portrait, a rail keeps the main pages one tap away and opens the sidebar from its
-      menu. On a phone, a bar at the bottom holds Home, Ask, Agents, Notes and More, and steps aside inside a chat.
-      Home opens on the ask box, what needs you and a card for each paired device.
+      It fits the screen it is on. On a tablet most pages are the desktop dashboard’s own, with its header, width and
+      cards: Home with your laptop’s memory and newest Artifacts beside what needs you, the Board with its columns and
+      Task drawer, Needs you, Search, Notes, Recordings, Reminders, core memories, skills and personas, and Artifacts.
+      They read only what the phone keeps or asks a paired laptop for, and leave what only a laptop does, such as the
+      Dispatcher, on the laptop. In landscape a sidebar holds New chat, New session on a device, Search, your pages
+      with their counts, the sessions running on your devices and your chats by day, and folds to icons when you want
+      the room; in portrait a rail keeps the main pages one tap away. On a phone the pages stay compact, and a bar at
+      the bottom holds Home, Ask, Agents, Notes and More.
     </p>
+
+    <div class="mt-10 grid gap-4 md:grid-cols-3">
+      {pages.map((p) => (
+        <figure>
+          <div class="rounded-[18px] border border-[color:var(--color-border-strong)] bg-[color:var(--color-bg-elevated)] p-1 shadow-[0_24px_48px_-30px_rgba(0,0,0,0.28)]">
+            <Image
+              src={p.src}
+              alt={p.alt}
+              widths={[480, 760, 1000, 1500]}
+              sizes="(min-width: 1152px) 360px, (min-width: 768px) 32vw, 100vw"
+              class="block w-full h-auto rounded-[14px] border border-[color:var(--color-border)]"
+            />
+          </div>
+          <figcaption class="mt-2 text-xs text-[color:var(--color-text-dim)]">{p.caption}</figcaption>
+        </figure>
+      ))}
+    </div>
 
     <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {cards.map((c) => (

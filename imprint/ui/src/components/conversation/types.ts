@@ -2,7 +2,15 @@
 
 export type TextStep = { kind: "text"; text: string };
 /** One of Istaryo's own memory tools, by name; the row says what it did. */
-export type ToolStep = { kind: "tool"; name: string; args: Record<string, unknown>; result?: string };
+export type ToolStep = {
+  kind: "tool"; name: string; args: Record<string, unknown>; result?: string;
+  /** Set for a call that ran on another device, which keeps its result (Ranyar's Ask, ADR 0548). */
+  remote?: RemoteCall;
+};
+/** What a device says of a call it ran and keeps the result of: what it looked
+ * at, how it ended ("running" until then; undefined when it ended without
+ * saying) and the lines an edit changed. Its row does not open. */
+export type RemoteCall = { summary?: string; state?: "running" | "done" | "error"; added?: number; removed?: number };
 /** A question the reply asked the user (ADR 0159). `answer` is undefined while
  * it waits, the user's answer once given, and null when none came in time. */
 export type QuestionStep = {

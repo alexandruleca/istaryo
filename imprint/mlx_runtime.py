@@ -194,6 +194,9 @@ class EmbeddingModel:
             self.backbone, metadata = load_model(path, get_model_classes=lambda config: (Qwen3Model, ModelArgs))
         self.tokenizer = load_tokenizer(path, eos_token_ids=metadata["eos_token_id"])
         self.end = end_token(self.tokenizer)
+        # Right padding is never read (see embed), so any token does; its own
+        # attribute lets a test pad with another and see which one was read.
+        self.pad = self.end
 
     def embed(self, texts):
         import mlx.core as mx
@@ -206,7 +209,7 @@ class EmbeddingModel:
         width = max(map(len, tokens))
         # Causal attention makes right padding invisible at each selected end token.
         with mx.stream(mx.default_stream(self.device)):
-            batch = mx.array([row + [end] * (width - len(row)) for row in tokens])
+            batch = mx.array([row + [self.pad] * (width - len(row)) for row in tokens])
             hidden = self.backbone(batch)
             pooled = hidden[mx.arange(len(tokens)), mx.array([len(row) - 1 for row in tokens])]
             return np.array(pooled.astype(mx.float32))

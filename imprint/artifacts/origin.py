@@ -16,7 +16,10 @@ A Version that is not a page is shown through a viewer page Imprint renders
 (``render.view``) at its entry's address with ``?view``. With ``?pin`` the
 entry page, a Version's own or its viewer page, also carries the pin tool
 (``pin.js``, ADR 0417), which the dashboard asks for when it shows the
-Version. While the person presents the Version through a Public link (ADR
+Version. ``?pin=<key>`` gives the pin tool the key the dashboard drew for
+that open, which it puts in every ``ready``: the dashboard sends pins only to
+a page that answers with it, never to another site opened in the frame. Only
+a key of the fixed form (``PIN_KEY``) is written into the page. While the person presents the Version through a Public link (ADR
 0418), the dashboard's frame opens it under a folder of its own inside the
 Version's, ``<version>/.present-<key>/<path>``, which no file of a Version
 can be named: every file is served there as at its own path, and every HTML
@@ -82,6 +85,9 @@ DEMO_SANDBOX = SANDBOX + ' allow-same-origin'
 # The folder a presented Version's files are served under (ADR 0418): a dot
 # and the dashboard's random key, so it is never a file's path (files.clean_path).
 PRESENTED = re.compile(r'\.present-[A-Za-z0-9_-]{16,64}')
+# The key the dashboard asks the pin tool with (``?pin=<key>``), of the same
+# form: only such a key goes into the page, as an attribute of its script.
+PIN_KEY = re.compile(r'[A-Za-z0-9_-]{16,64}')
 # The Sec-Fetch-Dest values of a navigation: only a page opened so gets
 # Imprint's scripts. A client that sends none is taken as navigating.
 NAVIGATIONS = frozenset({'document', 'iframe', 'frame'})
@@ -201,6 +207,7 @@ def respond(method: str, path: str, query: str, host: str, peer: str | None,
     if not F.MEDIA_TYPE.fullmatch(media):
         media = F.media_type(file_path)
     asked = parse_qs(query, keep_blank_values=True)
+    pin_key = (asked.get('pin') or [''])[0]
     sandbox, ancestors, board = SANDBOX, _state['ancestors'], False
     if found['kind'] == canvas.KIND and file_path != found['entry']:
         ancestors = (*ancestors, f'http://{host}')  # the board's still, below; no Artifact's own page has this origin
@@ -220,18 +227,16 @@ def respond(method: str, path: str, query: str, host: str, peer: str | None,
     entry = file_path == found['entry']
     opened = media == 'text/html' and (dest is None or dest in NAVIGATIONS)
     if opened and not entry and found['kind'] == canvas.KIND and 'prototype' in asked:
-        if _pin['canvas'] is None:
-            _pin['canvas'] = Path(__file__).with_name('canvas.js').read_bytes()
-        data = _before_body(data, b'<script data-imprint-canvas>' + _pin['canvas'] + b'</script>')
+        data = with_canvas_script(data)
     if opened and entry and found['kind'] == D.KIND:
         data = with_deck_script(data)  # before the pin tool, which draws the shown slide's pins
     if opened and presented:
         # Every page the person opens while presenting: Annotations take their spots from the pin tool.
-        data = with_present_tool(with_pin_tool(data, found['kind'] if entry else 'page'))
+        data = with_present_tool(with_pin_tool(data, found['kind'] if entry else 'page', pin_key))
     elif opened and not entry and found['kind'] == canvas.KIND and 'pin' in asked:
-        data = with_pin_tool(data, 'page')
+        data = with_pin_tool(data, 'page', pin_key)
     elif opened and entry and 'pin' in asked and not board:
-        data = with_pin_tool(data, found['kind'])
+        data = with_pin_tool(data, found['kind'], pin_key)
     if media.startswith('text/') or media in ('application/javascript', 'application/json', 'image/svg+xml'):
         media += '; charset=utf-8'
     headers = [('Content-Type', media), ('Content-Security-Policy', policy(own, ancestors, sandbox, board=board)),
@@ -293,16 +298,27 @@ def _before_body(page: bytes, tag: bytes) -> bytes:
     return page + tag if at == -1 else page[:at] + tag + page[at:]
 
 
-def with_pin_tool(page: bytes, kind: str) -> bytes:
+def with_pin_tool(page: bytes, kind: str, key: str = '') -> bytes:
     """A page with the pin tool as an inline script, which the policy's
-    ``'unsafe-inline'`` already lets run."""
-    return _before_body(page, f'<script data-kind="{kind if kind in F.KINDS else "page"}">'.encode('ascii')
+    ``'unsafe-inline'`` already lets run; ``key``, the one the dashboard
+    asked with, goes into its ``data-key`` only when it is of ``PIN_KEY``'s
+    form, so the query never reaches the page's markup otherwise."""
+    keyed = f' data-key="{key}"' if PIN_KEY.fullmatch(key) else ''
+    return _before_body(page, f'<script data-kind="{kind if kind in F.KINDS else "page"}"{keyed}>'.encode('ascii')
                         + pin_script() + b'</script>')
 
 
 def with_deck_script(page: bytes) -> bytes:
     """A deck's entry with the deck script as an inline script (ADR 0457)."""
     return _before_body(page, b'<script data-imprint-deck>' + deck_script() + b'</script>')
+
+
+def with_canvas_script(page: bytes) -> bytes:
+    """A canvas's screen with the script that checks its links and, while
+    it plays, follows them (``canvas.js``), as an inline script."""
+    if _pin['canvas'] is None:
+        _pin['canvas'] = Path(__file__).with_name('canvas.js').read_bytes()
+    return _before_body(page, b'<script data-imprint-canvas>' + _pin['canvas'] + b'</script>')
 
 
 def with_present_tool(page: bytes) -> bytes:

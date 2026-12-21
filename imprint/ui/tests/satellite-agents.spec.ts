@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expectPageFrame, phoneBoard, phoneTask } from './satellite-fixtures';
+import { slack } from './slack';
 
 // Agents in the phone and tablet app (T-yqjw8, ADR 0539): the sessions on every
 // paired device, each opened as a chat with its permission card, Stop,
@@ -83,10 +85,10 @@ async function open(page: Page, viewport: { width: number; height: number }, ext
     ],
     history: [{ id: 'old', fingerprint: 'ws', device: 'Workstation', client: 'codex', name: 'Bo', project: 'harbor',
       title: 'Fix the flaky upload test', hosted: false, task: null, started_at: now - 9000, seen_at: now - 5400 }],
-    needs: [], board: [], notes: { notes: [], total: 0 },
-    task: { id: 'T-rate', project: 'harbor', status: 'in_progress', priority: 'P1', title: 'Rate limits for uploads',
+    needs: [], board: phoneBoard(), notes: { notes: [], total: 0 },
+    task: phoneTask({ id: 'T-rate', project: 'harbor', status: 'in_progress', priority: 'P1', title: 'Rate limits for uploads',
       description: 'Limit uploads per client.', acceptance: [], comments: [],
-      last_checkpoint: { text: 'Bucket in', branch: 'task/rate-limits', files: ['src/upload.ts', 'tests/upload.test.ts'] } },
+      last_checkpoint: { text: 'Bucket in', branch: 'task/rate-limits', files: ['src/upload.ts', 'tests/upload.test.ts'] } }),
     conversation: trail,
     ...extra,
   };
@@ -124,6 +126,76 @@ const session = (page: Page, title: string) => page.getByRole('heading', { name:
 const fromList = (page: Page, title: string) =>
   page.getByRole('region', { name: /^Running ·/ }).getByRole('button', { name: new RegExp(title) }).click();
 
+/** Whether `text` in `row` shows whole: on screen, and cut by no box that clips it, an ellipsis's included. */
+const shownWhole = (row: Locator, text: string) => row.evaluate((element, text) => {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const at = node.textContent!.indexOf(text);
+    if (at < 0) continue;
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + text.length);
+    const word = range.getBoundingClientRect();
+    for (let box = node.parentElement; box && box !== element.parentElement; box = box.parentElement) {
+      if (getComputedStyle(box).overflowX === 'visible') continue;
+      const clip = box.getBoundingClientRect();
+      if (word.left < clip.left - 0.5 || word.right > clip.right + 0.5) return false;
+    }
+    return word.left >= 0 && word.right <= window.innerWidth + 0.5;
+  }
+  return false;
+}, text);
+
+/** What in `row`, itself included, reaches past the right edge of its card, which clips it without an ellipsis. */
+const spills = (row: Locator) => row.evaluate(element => {
+  const edge = Math.min(element.closest('ul')!.getBoundingClientRect().right, window.innerWidth) + 0.5;
+  return [element, ...element.querySelectorAll('*')].filter(part => part.getBoundingClientRect().right > edge)
+    .map(part => `${part.tagName} "${part.textContent!.slice(0, 30)}"`);
+});
+
+/** The Agents page's Running rows, reached as the size reaches it. */
+async function runningRows(page: Page, viewport: { width: number }) {
+  const where = viewport.width >= 1024 ? page.getByRole('complementary')
+    : page.getByRole('navigation', { name: viewport.width >= 768 ? 'Pages' : 'Satellite' });
+  await where.getByRole('button', { name: /^Agents/ }).click();
+  await expect(session(page, 'Agents')).toBeVisible();
+  const rows = page.getByRole('region', { name: /^Running ·/ }).getByRole('button');
+  await expect(rows).toHaveCount(3);
+  return rows;
+}
+
+// The device of each running session always shows, the one that needs you first of all (T-9xpmw).
+test('on a phone the session that needs an answer shows its whole device name, and every row its state, client and project', async ({ page }) => {
+  await open(page, PHONE);
+  const rows = await runningRows(page, PHONE);
+  await expectPageFrame(page, 'Agents', 1280);
+  await expect(rows.nth(0)).toContainText('Needs your answer');
+  for (const part of ['Workstation', 'Needs your answer', 'Claude Code', 'harbor']) expect(await shownWhole(rows.nth(0), part), part).toBe(true);
+  for (const [n, parts] of [[1, ['Working', 'Cursor (hosted)', 'harbor', 'Workstation']], [2, ['Idle', 'Codex', 'atlas', 'MacBook']]] as const)
+    for (const part of parts) expect(await shownWhole(rows.nth(n), part), `row ${n}: ${part}`).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width);
+});
+
+const longProject = 'harbor-payments-gateway-and-upload-rate-limiting-service-for-the-mobile-clients';
+for (const viewport of [PHONE, { width: 900, height: 1500 }, TABLET]) {
+  test(`with a long project name each running row's device still shows whole at ${viewport.width} px`, async ({ page }) => {
+    await open(page, viewport, { live: [
+      { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: [],
+        report: { agents: [{ ...ada, project: longProject }, { ...hosted, project: longProject }] } },
+      { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [],
+        report: { agents: [{ ...docs, project: longProject }] } },
+    ] });
+    const rows = await runningRows(page, viewport);
+    for (const [n, device, state] of [[0, 'Workstation', 'Needs your answer'], [1, 'Workstation', 'Working'], [2, 'MacBook', 'Idle']] as const) {
+      expect(await shownWhole(rows.nth(n), device), `row ${n}'s device`).toBe(true);
+      expect(await shownWhole(rows.nth(n), state), `row ${n}'s state`).toBe(true);
+      expect(await shownWhole(rows.nth(n), longProject.slice(0, 12)), `row ${n}'s project`).toBe(true);
+      expect(await spills(rows.nth(n)), `row ${n}`).toEqual([]);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+  });
+}
+
 test.describe('on a landscape tablet', () => {
   test.use({ viewport: TABLET, hasTouch: true });
 
@@ -142,6 +214,7 @@ test.describe('on a landscape tablet', () => {
     const history = page.getByRole('region', { name: 'History' });
     await expect(history).toContainText('Fix the flaky upload test');
     await expect(history).toContainText(/Ended \d{1,2}:\d{2}/);
+    await expectPageFrame(page, 'Agents', 1280);
     // The sidebar's running rows open the same sessions.
     const sidebar = page.getByRole('region', { name: 'Running', exact: true });
     await sidebar.getByText('Schema move').click();
@@ -258,6 +331,106 @@ test.describe('on a landscape tablet', () => {
 test.describe('on a phone', () => {
   test.use({ viewport: PHONE, hasTouch: true });
 
+  // Automode (ADR 0554): the device keeps it on and allows its agents' requests itself; the phone turns it on and off natively.
+  test('Automode turns on for an hour on a device that lets it, shows until when, and turns off', async ({ page }) => {
+    const until = now + 3600;
+    const payloads = native(page, payload => payload.body.on ? { on: true, since: now, until } : { on: false, since: null, until: null });
+    await open(page, PHONE, { live: [
+      { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], automode_workspaces: ['team'], start_workspaces: [],
+        report: { agents: [ada], automode: { on: false, since: null, until: null } } },
+      { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [], report: { agents: [docs] } },
+    ] });
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: /^Agents/ }).click();
+    const automode = page.getByRole('region', { name: 'Automode' });
+    await expect(automode).toContainText('On MacBook, let this device turn on automode in Devices and sync.');
+    await expect(automode.getByRole('button', { name: /MacBook/ })).toHaveCount(0);
+    await automode.getByRole('button', { name: 'Turn on automode on Workstation for 1 hour' }).click();
+    await expect(automode).toContainText('On until');
+    expect(payloads).toEqual([{ op: 'automode', fingerprint: 'ws', body: { on: true, hours: 1 } }]);
+    await automode.getByRole('button', { name: 'Turn off' }).click();
+    await expect(automode.getByRole('button', { name: 'Turn on automode on Workstation for 8 hours' })).toBeVisible();
+    expect(payloads[1]).toEqual({ op: 'automode', fingerprint: 'ws', body: { on: false } });
+  });
+
+  // The phone's own answer stands only until a report the device read after it arrives (T-fa00z): a report read
+  // before it is outdated, and from then on the device says, its own Turn off or a switch taken back included.
+  test('Automode follows the device once its report overtakes the answer to the phone\'s action', async ({ page }) => {
+    const until = now + 3600;
+    native(page, () => ({ on: true, since: now, until, at: now + 10 }));
+    const workstation = (automode: Record<string, unknown>, automode_workspaces = ['team']) => [{ name: 'Workstation',
+      fingerprint: 'ws', online: true, answer_workspaces: ['team'], automode_workspaces, start_workspaces: [], report: { agents: [ada], automode } }];
+    let shown = workstation({ on: false, since: null, until: null, at: now });
+    let polls = 0;
+    await open(page, PHONE, { live: () => { polls++; return shown; } });
+    const nextPoll = async () => { const after = polls; await expect.poll(() => polls, { timeout: slack(15000) }).toBeGreaterThan(after); };
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: /^Agents/ }).click();
+    const automode = page.getByRole('region', { name: 'Automode' });
+    await automode.getByRole('button', { name: 'Turn on automode on Workstation for 1 hour' }).click();
+    await expect(automode).toContainText('On until');
+    await nextPoll();
+    await nextPoll();
+    await expect(automode, 'a report read before the action does not undo it').toContainText('On until');
+
+    shown = workstation({ on: true, since: now, until, at: now + 20 });
+    await nextPoll();
+    shown = workstation({ on: false, since: null, until: null, at: now + 30 });
+    await expect(automode.getByRole('button', { name: 'Turn on automode on Workstation for 1 hour' }))
+      .toBeVisible({ timeout: slack(15000) });
+    await expect(automode).not.toContainText('On until');
+  });
+
+  test('Automode follows a device that does not say when it read it once a report agrees, and a switch taken back', async ({ page }) => {
+    const until = now + 3600;
+    native(page, () => ({ on: true, since: now, until }));
+    const workstation = (automode: Record<string, unknown>, automode_workspaces = ['team']) => [{ name: 'Workstation',
+      fingerprint: 'ws', online: true, answer_workspaces: ['team'], automode_workspaces, start_workspaces: [], report: { agents: [ada], automode } }];
+    let shown = workstation({ on: false, since: null, until: null });
+    let polls = 0;
+    await open(page, PHONE, { live: () => { polls++; return shown; } });
+    const nextPoll = async () => { const after = polls; await expect.poll(() => polls, { timeout: slack(15000) }).toBeGreaterThan(after); };
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: /^Agents/ }).click();
+    const automode = page.getByRole('region', { name: 'Automode' });
+    await automode.getByRole('button', { name: 'Turn on automode on Workstation for 1 hour' }).click();
+    await expect(automode).toContainText('On until');
+    await nextPoll();
+    await expect(automode, 'until a report agrees, the answer stands').toContainText('On until');
+
+    shown = workstation({ on: true, since: now, until });
+    await nextPoll();
+    shown = workstation({ on: false, since: null, until: null }, []);
+    await expect(automode).toContainText('On Workstation, let this device turn on automode in Devices and sync.', { timeout: slack(15000) });
+    await expect(automode).not.toContainText('On until');
+  });
+
+  // Forty tool calls in a row read as one row (T-macxn): the failed one and the
+  // newest, still running, stay in view under it.
+  test('a run of forty tool calls folds into one 44 px row that opens to each of them (T-macxn)', async ({ page }) => {
+    const change = JSON.stringify({ file_path: 'src/upload.ts', old_string: 'a', new_string: 'b\nc' });
+    const tools = Array.from({ length: 40 }, (_, i) => {
+      const [tool, label, input] = i < 20 ? ['Read', 'Read', '{}'] : i < 30 ? ['Grep', 'Searched', '{}'] : i < 39 ? ['Edit', 'Edited', change]
+        : ['Bash', 'Running', '{"command": "npm test -- uploads"}'];
+      const at = now - 50 + i;
+      const call = { kind: 'tool', id: `60:${i}`, call: `c${i}`, at, tool, label, detail: i === 39 ? 'npm test -- uploads' : `src/file${i}.ts`, input };
+      return i === 39 ? [call] : [call, { kind: 'result', id: `61:${i}`, call: `c${i}`, at, text: i === 12 ? 'No such file' : 'ok', error: i === 12 }];
+    }).flat();
+    await open(page, PHONE, { conversation: { ...trail, entries: [...trail.entries, ...tools] } });
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'Agents', exact: true }).click();
+    await fromList(page, 'Rate limits for uploads');
+    const log = page.getByRole('log', { name: 'Conversation with Ada' });
+    const run = log.getByRole('button', { name: /tool calls:/ });
+    await expect(run).toHaveAccessibleName('40 tool calls: Read 20, Search 10, Edit 9, Shell 1; 18 lines added, 9 removed; 1 failed');
+    expect((await run.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const rows = log.getByRole('button', { name: /src\/file\d+\.ts|npm test/ });
+    // Folded: the failed call and the newest, which still runs.
+    await expect(rows).toHaveCount(2);
+    await expect(log.getByRole('button', { name: /src\/file12\.ts/ })).toContainText('Read');
+    await expect(log.getByRole('button', { name: /npm test -- uploads/ })).toContainText('running');
+    await run.tap();
+    await expect(run).toHaveAttribute('aria-expanded', 'true');
+    await expect(rows).toHaveCount(40);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width);
+  });
+
   test('an open session hides the bottom bar, Back returns, and Deny answers with a reason', async ({ page }) => {
     await open(page, PHONE);
     const payloads = native(page, () => ({ state: 'sent' }));
@@ -322,22 +495,25 @@ test.describe('on a phone', () => {
     const scenario = JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'tests', 'fixtures', 'satellite-needs-you.json'), 'utf8'));
     await open(page, PHONE, {
       live: [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], report: { agents: scenario.agents } }],
-      needs: scenario.rows,
+      // The phone's read/needs answers its own Board, the workspace it calls default.
+      needs: scenario.rows.map((row: object) => ({ ...row, workspace: 'default' })),
     });
     const bar = page.getByRole('navigation', { name: 'Satellite' });
     await expect(bar.getByRole('button', { name: `Home, ${scenario.entries} need you` })).toBeVisible();
-    const needs = page.getByRole('region', { name: /^Needs you/ });
-    await expect(needs.getByRole('article')).toHaveCount(scenario.entries);
-    // Ada's two prompts and her Task's Question are one entry.
-    const rate = needs.getByRole('article').filter({ hasText: 'Ada asks: which backoff?' });
-    await expect(rate.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(2);
-    await expect(needs.getByRole('article').filter({ hasText: 'Which colour should the badge be?' })).toBeVisible();
+    const entries = page.getByRole('region', { name: /^Needs you/ }).getByRole('list', { name: 'What needs you' }).getByRole('listitem');
+    await expect(entries).toHaveCount(scenario.entries);
+    // Ada's prompt and her Task's Question are one entry; it offers her first prompt, as the laptop's list does.
+    const rate = entries.filter({ hasText: 'Rate limits for uploads' });
+    await expect(rate.getByRole('button', { name: 'Allow', exact: true })).toHaveCount(1);
+    await expect(rate.getByRole('button', { name: '1 more' })).toBeVisible();
+    await expect(entries.filter({ hasText: 'Which colour should the badge be?' })).toBeVisible();
     await bar.getByRole('button', { name: 'More', exact: true }).click();
     await expect(page.getByRole('button', { name: `Needs you, ${scenario.entries}` })).toBeVisible();
     await page.getByRole('button', { name: `Needs you, ${scenario.entries}` }).click();
-    await expect(page.getByRole('article')).toHaveCount(scenario.entries);
-    // A card opens the agent's session at its prompt.
-    await page.getByRole('article').filter({ hasText: 'Plan the migration' }).getByRole('button', { name: 'Open session' }).click();
+    const listed = page.getByRole('list', { name: 'What needs you' }).getByRole('listitem');
+    await expect(listed).toHaveCount(scenario.entries);
+    // An entry an agent waits on opens its session at its prompt.
+    await listed.filter({ hasText: 'Plan the migration' }).getByRole('button', { name: 'T-planPlan the migration' }).click();
     await expect(session(page, 'Plan the migration')).toBeVisible();
     await expect(page.locator('[data-focused]')).toContainText('plan.md');
   });

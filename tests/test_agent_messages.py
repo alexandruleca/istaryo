@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from emulation import slack
 from imprint import agent_activity as aa
-from imprint import agent_messages, config, tasks, tasks_tool
+from imprint import agent_messages, agents_live, client_session, config, notices, tasks, tasks_tool
 from test_prompt_notices import SCRIPT, SHELLS
 
 CONVERSATION = '7a1b2c3d-aaaa-bbbb-cccc-444455556666'
@@ -217,6 +217,98 @@ class InboxTests(MessagesCase):
         self.assertEqual(self.sent, [])
         agent_messages.by_inbox('process:1234')  # Not a Claude Code conversation.
         self.assertEqual(self.sent, [])
+
+class HostTests(MessagesCase):
+    """One of the conversations a Cursor host's one server serves, as Live
+    shows it: its own card, ``<host>~<conversation>`` (ADRs 0549, 0551)."""
+
+    def setUp(self):
+        super().setUp()
+        self.host = self.session(board=None, client='Cursor')
+        self.card = f'{self.host}~{CONVERSATION}'
+        shown = patch.dict(agents_live._hosted, {self.host: f'process:{self.host}', self.card: BOARD}, clear=True)
+        shown.start()
+        self.addCleanup(shown.stop)
+        client_session.forget()
+        self.addCleanup(client_session.forget)
+
+    def test_paired_messages_check_the_conversation_folder_for_each_host_card(self):
+        from imprint import live_link, workspace_policy
+        private = self.data / 'private-project'
+        private.mkdir()
+        workspace_policy.use_workspace('private', str(private))
+        # The host last named the main conversation. The further card takes
+        # the fallback route, even when both belong to the same project.
+        aa.set_board('conversation:main')
+        agents_live._hosted[self.host] = 'conversation:main'
+        for card, name in [(self.host, 'main'), (self.card, CONVERSATION)]:
+            with self.subTest(card=card), patch.dict(os.environ, {'IMPRINT_WORKSPACE': 'default'}):
+                aa.record_transcript(name, 'cursor', str(private), '')
+                notices.leave_stamp(name, 'PostToolUse')
+                board = f'conversation:{name}'
+                with patch.object(agent_messages, 'copy_to_task') as copy:
+                    copy.return_value = None
+                    with self.assertRaisesRegex(LookupError, 'not shared'):
+                        live_link.act({'id': card, 'workspace': 'default'}, 'message', {'text': 'Hello'}, 'Tablet')
+                    self.assertEqual(agent_messages.messages(board), [])
+                    copy.assert_not_called()
+                    live_link.act({'id': card, 'workspace': 'private'}, 'message', {'text': 'Hello'}, 'Tablet')
+                    copy.assert_called_once_with(board, 'private', 'From Tablet: Hello')
+                [stored] = agent_messages.messages(board)
+                self.assertEqual((stored['workspace'], stored['board_session']), ('private', board))
+
+    def test_a_paired_message_cannot_assume_a_host_process_or_unknown_folder_is_shared(self):
+        from imprint import live_link
+        notices.leave_stamp(CONVERSATION, 'PostToolUse')
+        for card in (self.host, self.card):
+            with self.subTest(card=card), self.assertRaisesRegex(LookupError, 'not shared'):
+                live_link.act({'id': card, 'workspace': 'default'}, 'message', {'text': 'Hello'}, 'Tablet')
+        self.assertEqual(agent_messages.messages(BOARD), [])
+
+    def test_a_local_host_message_uses_the_folder_even_if_the_card_cache_was_cleared(self):
+        from imprint import workspace_policy
+        folder = self.data / 'project'
+        folder.mkdir()
+        workspace_policy.use_workspace('private', str(folder))
+        aa.record_transcript(CONVERSATION, 'cursor', str(folder), '')
+        aa.set_board(BOARD)
+        aa._write('UPDATE agent_sessions SET directory = ? WHERE id = ?',
+                  (str(self.data / '.grok' / 'agent-host-daemon' / 'daemon-cwd'), self.host))
+        agents_live._hosted.clear()
+        sent = agent_messages.send(BOARD, 'Hello')
+        self.assertEqual(sent['workspace'], 'private')
+        aa.record_transcript(CONVERSATION, 'cursor', str(self.data / 'unassigned'), '')
+        with patch.object(agent_messages, 'copy_to_task') as copy:
+            self.assertIsNone(agent_messages.send(BOARD, 'Just here')['workspace'])
+            copy.assert_not_called()
+        with self.assertRaisesRegex(LookupError, 'not shared'):
+            agent_messages.send(BOARD, 'Hello', expected_workspace='private')
+
+    def test_a_message_from_its_card_waits_for_that_conversation_and_its_server_tells_it_once_the_hook_names_it(self):
+        notices.leave_stamp(CONVERSATION, 'PostToolUse')  # Cursor's hooks run in it
+        self.assertEqual(agent_messages.board_session_of(self.card), BOARD)
+        sent = agent_messages.send(BOARD, 'Rebase on dev first.')
+        self.assertEqual((sent['state'], [m['id'] for m in agent_messages.messages(BOARD)]), ('waiting', [sent['id']]))
+        # Its next Istaryo call: the hook names it to the host's server, which then prepares what it hears.
+        with patch.object(client_session, '_named_by_hook', return_value=CONVERSATION):
+            client_session.begin('cursor', {}, 'search')
+        for conversation in client_session.served():
+            with client_session.acting_as(conversation):
+                tasks_tool.refresh_prompt_notices(client='cursor')
+        self.assertIn('Rebase on dev first.', json.loads(self.prepared().read_text(encoding='utf-8')))
+
+    def test_a_message_to_a_conversation_whose_hooks_never_ran_is_refused_with_the_reason(self):
+        with self.assertRaisesRegex(LookupError, 'istaryo connect cursor'):
+            agent_messages.send(BOARD, 'Hello?')
+        self.assertEqual(agent_messages.messages(BOARD), [])
+        from dashboard_client import dashboard_client
+        from imprint.api import app
+        refused = dashboard_client(app).post(f'/api/agents/{self.card}/messages', json={'text': 'Hello?'})
+        self.assertEqual(refused.status_code, 409)
+        self.assertIn("Cursor's hooks have not named this conversation", refused.json()['error'])
+        # The host's own card goes by its process: whichever conversation calls first hears it.
+        self.assertEqual(agent_messages.send(agent_messages.board_session_of(self.host), 'Anyone?')['state'], 'waiting')
+
 
 class ApiTests(MessagesCase):
     def setUp(self):

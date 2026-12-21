@@ -42,6 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from imprint import text_files
 from imprint import config, extractors, tagger, vectorstore as vs
 from imprint.chunker import chunk_file
 from imprint.config_schema import resolve
@@ -399,6 +400,7 @@ def _print_summary(stats: dict, prefix: str = "") -> None:
 
 
 def main() -> int:
+    text_files.utf8_output()
     args = sys.argv[1:]
     watch = False
     interval = 30

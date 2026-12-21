@@ -189,6 +189,74 @@ class PhoneTests(unittest.TestCase):
         self.assertEqual(found['reason'], 'Laptop could not answer: search failed')
         self.assertEqual([r['kind'] for r in found['results']], ['Task'])
 
+    def test_search_nodes_reach_the_page_bounded_with_the_laptop_that_found_them(self):
+        """ADR 0558: with nodes the page gets the laptop's memory nodes, only
+        their fields and bounded again, and the fingerprint to open one."""
+        node = {'id': 'm1', 'title': 'Launch plan', 'project': 'istaryo', 'type': 'decision', 'source': 'docs/launch.md',
+                'tags': {'lang': 'markdown', 'layer': 'docs', 'kind': '', 'domain': ['release'] * 30, 'topics': 'odd'},
+                'time': 1766300000.0, 'snippet': 'The launch key is ' + TOKEN + ' ' + 's' * 1000, 'score': 0.71234,
+                'match': 'hybrid', 'content': 'the whole memory', 'path_context': {'local_source_path': '/home/x'}}
+        answer = {'nodes': [node, 'not a node', {'title': 'no id'}] + [{**node, 'id': f'n{i}'} for i in range(30)],
+                  'notes': ['Semantic channel unavailable'], 'extra': 'dropped'}
+        with self.online('search', 'memory'), patch.object(live_link, 'home_call', return_value=answer) as call:
+            found = self.ask('search', query='launch plan', nodes=True,
+                             filters={'project': 'istaryo', 'type': 'decision', 'method': 'semantic'})
+        call.assert_called_once_with('search', {'query': 'launch plan', 'limit': satellite_home.SEARCH_NODES, 'nodes': True,
+                                                'project': 'istaryo', 'type': 'decision', 'mode': 'semantic'},
+                                     satellite_home.SEARCH_TIMEOUT, device='fp')
+        self.assertEqual(set(found), {'source', 'device', 'fingerprint', 'nodes', 'notes'})
+        self.assertEqual((found['source'], found['device'], found['fingerprint']), ('home', 'Laptop', 'fp'))
+        self.assertEqual(found['notes'], ['Semantic channel unavailable'])
+        self.assertEqual(len(found['nodes']), satellite_home.SEARCH_NODES)
+        first = found['nodes'][0]
+        self.assertEqual(set(first), {'id', 'title', 'project', 'type', 'source', 'tags', 'time', 'snippet', 'score', 'match'})
+        self.assertEqual((first['id'], first['title'], first['score'], first['match']), ('m1', 'Launch plan', 0.712, 'hybrid'))
+        self.assertEqual(first['tags'], {'lang': 'markdown', 'layer': 'docs', 'kind': '', 'domain': ['release'] * 10,
+                                         'topics': []})
+        self.assertLessEqual(len(first['snippet']), satellite_home.NODE_SNIPPET)
+        self.assertIn('The launch key is [REDACTED:', first['snippet'])
+        for kept in (TOKEN, 'the whole memory', '/home/x', 'dropped', 'no id'):
+            self.assertNotIn(kept, json.dumps(found))
+        for filters in ({'method': 'fuzzy'}, {'project': 7}, {'type': 'x' * 200}):
+            self.ask('search', 400, query='launch', nodes=True, filters=filters)
+        # No laptop: the phone's exact matches, as for text.
+        with self.online(), patch.object(live_link, 'home_call') as call:
+            self.assertEqual(self.ask('search', query='launch', nodes=True)['source'], 'local')
+            call.assert_not_called()
+
+    def test_a_laptop_of_an_earlier_release_answers_text_which_the_page_shows_as_text(self):
+        with self.online('search'), patch.object(live_link, 'home_call', return_value='[1] id:abc launch') as call:
+            found = self.ask('search', query='launch', nodes=True)
+            self.assertEqual(found, {'source': 'home', 'device': 'Laptop', 'text': '[1] id:abc launch'})
+            self.assertTrue(call.call_args.args[1]['nodes'])
+            refused = self.ask('memory', 400, id='abc')
+        self.assertIn('Laptop runs an older Istaryo, which opens no single memory', refused['error'])
+
+    def test_opening_a_node_reads_it_alone_on_the_laptop_that_found_it(self):
+        memory = {'id': 'm1', 'title': 'Launch plan', 'project': 'istaryo', 'type': 'decision', 'source': 'docs/launch.md',
+                  'tags': {}, 'time': 1766300000.0, 'content': 'Key ' + TOKEN + ' ' + 'c' * 40_000, 'length': 40_045,
+                  'truncated': False, 'path_context': {'local_source_path': '/home/x'}}
+        with self.online('search', 'memory'), patch.object(live_link, 'home_call', return_value=memory) as call:
+            opened = self.ask('memory', id='m1', device='fp')
+        call.assert_called_once_with('memory', {'id': 'm1'}, satellite_home.SEARCH_TIMEOUT, device='fp')
+        self.assertEqual(set(opened), {'id', 'title', 'project', 'type', 'source', 'tags', 'time', 'content', 'length',
+                                       'truncated', 'device'})
+        self.assertEqual((opened['id'], opened['device'], opened['truncated'], opened['length']), ('m1', 'Laptop', True, 40_045))
+        self.assertTrue(opened['content'].startswith('Key [REDACTED:'), opened['content'][:40])
+        self.assertEqual(len(opened['content']), satellite_home.MEMORY_CHARS)
+        self.assertNotIn(TOKEN, json.dumps(opened))
+        self.assertNotIn('/home/x', json.dumps(opened))
+        for error, said in ((Refused('That memory is not in the shared workspace'),
+                             'Laptop could not open it: That memory is not in the shared workspace'),
+                            (LinkError('The live link closed'), 'Laptop is not reachable, and it holds this memory')):
+            with self.online('search', 'memory'), patch.object(live_link, 'home_call', side_effect=error):
+                self.assertTrue(self.ask('memory', 400, id='m1', device='fp')['error'].startswith(said))
+        with self.online(), patch.object(live_link, 'home_call') as call:
+            self.assertIn('No paired laptop is reachable', self.ask('memory', 400, id='m1')['error'])
+            for body in ({}, {'id': ''}, {'id': 'x' * 200}, {'id': 'm1', 'device': 7}):
+                self.ask('memory', 400, **body)
+            call.assert_not_called()
+
     # ── Chat ──
 
     def test_chat_streams_the_laptops_reply_with_the_phones_history(self):
@@ -196,7 +264,8 @@ class PhoneTests(unittest.TestCase):
 
         def parts(body, device=''):
             heard.append(body)
-            yield {'type': 'tool_call', 'name': 'search'}
+            yield {'type': 'tool_call', 'name': 'search', 'summary': 'greeting'}
+            yield {'type': 'tool_done', 'name': 'search', 'failed': False}
             yield {'type': 'token', 'text': 'Hello '}
             yield {'type': 'token', 'text': 'there.'}
 
@@ -206,11 +275,33 @@ class PhoneTests(unittest.TestCase):
             events = self.chat('And now?', {'where': 'phone', 'id': chat['id']})
         self.assertEqual(first[0], {'type': 'chat', 'where': 'phone', 'id': chat['id'], 'title': 'Hi'})
         self.assertEqual(events, [{'type': 'source', 'device': 'Laptop'},
-                                  {'type': 'status', 'text': 'Searching your memory…'},
+                                  {'type': 'tool', 'name': 'search', 'summary': 'greeting'},
+                                  {'type': 'tool_done', 'name': 'search', 'failed': False},
                                   {'type': 'token', 'text': 'Hello '}, {'type': 'token', 'text': 'there.'}])
         self.assertEqual(heard[1], {'message': 'And now?', 'history': [
             {'role': 'user', 'content': 'Hi'}, {'role': 'assistant', 'content': 'Hello there.'}]})
         self.assertEqual(self.keys.value, None)
+
+    def test_a_tool_call_reaches_the_page_bounded_and_without_anything_else_the_laptop_sent(self):
+        def parts(body, device=''):
+            yield {'type': 'chat', 'id': 'c1'}
+            # An older laptop names the call only; a newer one says what it looked at and how it ended.
+            yield {'type': 'tool_call', 'name': 'search'}
+            yield {'type': 'tool_call', 'name': 'edit_file' * 20, 'summary': 'p' * 500, 'added': 3, 'removed': -1,
+                   'args': {'query': 'raw'}, 'result': 'memory quote'}
+            yield {'type': 'tool_done', 'name': 'edit_file', 'failed': 'yes', 'result': 'memory quote'}
+            yield {'type': 'tool_result', 'name': 'search', 'result': 'memory quote'}
+            yield {'type': 'token', 'text': 'Done.'}
+
+        with self.online('chat', 'chats'), patch.object(live_link, 'home_chat_parts', side_effect=parts):
+            events = self.chat('Plan?', {'where': 'home', 'id': 'c1', 'device': 'fp'})
+        tools = [e for e in events if e['type'] in ('tool', 'tool_done')]
+        self.assertEqual(tools, [
+            {'type': 'tool', 'name': 'search', 'summary': ''},
+            {'type': 'tool', 'name': ('edit_file' * 20)[:64], 'summary': 'p' * 120, 'added': 3},
+            {'type': 'tool_done', 'name': 'edit_file', 'failed': False}])
+        self.assertNotIn('memory quote', json.dumps(events))
+        self.assertNotIn('raw', json.dumps(events))
 
     def test_a_laptop_error_ends_the_stream_without_the_cloud_key(self):
         self.ask('cloud-save', kind='openai', model='gpt-x', key=KEY)
@@ -437,11 +528,17 @@ class PhoneTests(unittest.TestCase):
 
     def test_chat_open_labels_a_home_reply_and_refuses_an_unknown_place(self):
         answer = {'id': 'c1', 'title': 'Launch', 'messages': [
-            {'role': 'user', 'content': 'When?'}, {'role': 'assistant', 'content': 'Friday.'}]}
+            {'role': 'user', 'content': 'When?'},
+            {'role': 'tool', 'name': 'search', 'summary': 'launch', 'failed': False, 'content': 'memory quote'},
+            {'role': 'tool', 'name': 'get_memory', 'summary': 'm1', 'failed': True},
+            {'role': 'assistant', 'content': 'Friday.'}]}
         with self.online('chats'), patch.object(live_link, 'home_call', return_value=answer) as call:
             opened = self.ask('chat-open', where='home', id='c1', device='fp')
             call.assert_called_once_with('chat_open', {'chat': 'c1'}, satellite_home.SEARCH_TIMEOUT, device='fp')
-        self.assertEqual(opened['messages'][1]['source'], 'From Laptop')
+        self.assertEqual(opened['messages'][1:3], [{'role': 'tool', 'name': 'search', 'summary': 'launch', 'failed': False},
+                                                   {'role': 'tool', 'name': 'get_memory', 'summary': 'm1', 'failed': True}])
+        self.assertEqual(opened['messages'][3]['source'], 'From Laptop')
+        self.assertNotIn('memory quote', json.dumps(opened))
         self.ask('chat-open', 400, where='elsewhere', id='c1')
 
     # ── Notes ──

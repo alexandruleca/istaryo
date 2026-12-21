@@ -14,12 +14,17 @@ const monthName = (month: string, style: "short" | "long" = "short") => {
 
 /** The headline: how many memories, how many arrived this week, and a column
  * per month for the last year. One series, so the title names it and no
- * legend is drawn; the readout above the columns doubles as the tooltip. */
-export function MemoryHero({ summary }: { summary: DashboardSummary }) {
+ * legend is drawn; the readout above the columns doubles as the tooltip.
+ * The count and the columns stand side by side from a 768 px window, or with
+ * `fit`, for a card in a narrower column (Ranyar's Home), from 448 px inside
+ * the card, where the columns give way so the count keeps its line. */
+export function MemoryHero({ summary, fit = false }: { summary: DashboardSummary; fit?: boolean }) {
   return (
-    <Card className="justify-center gap-6 px-5 py-5 sm:px-6">
-      <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
-        <div className="min-w-0 space-y-1">
+    <Card className={cn("justify-center gap-6 px-5 py-5 sm:px-6", fit && "@container/hero")}>
+      <div className={cn("flex flex-col gap-6", fit
+        ? "@md/hero:flex-row @md/hero:items-end @md/hero:justify-between"
+        : "md:flex-row md:items-end md:justify-between")}>
+        <div className={cn("min-w-0 space-y-1", fit && "shrink-0")}>
           <h2 className="text-sm font-medium text-muted-foreground">Memories</h2>
           <p className="text-5xl font-semibold tracking-tight">{summary.total.toLocaleString()}</p>
           <p className="text-sm text-muted-foreground">
@@ -28,13 +33,13 @@ export function MemoryHero({ summary }: { summary: DashboardSummary }) {
               : "None added in the last 7 days"}
           </p>
         </div>
-        <MonthlyColumns timeline={summary.timeline} />
+        <MonthlyColumns timeline={summary.timeline} fit={fit} />
       </div>
     </Card>
   );
 }
 
-function MonthlyColumns({ timeline }: { timeline: DashboardSummary["timeline"] }) {
+function MonthlyColumns({ timeline, fit }: { timeline: DashboardSummary["timeline"]; fit: boolean }) {
   const [active, setActive] = useState<number | null>(null);
   const tableId = useId();
   if (!timeline.length) return null;
@@ -43,7 +48,7 @@ function MonthlyColumns({ timeline }: { timeline: DashboardSummary["timeline"] }
   const shown = active ?? last;
   const point = timeline[shown];
   return (
-    <figure className="w-full md:max-w-sm" aria-describedby={tableId}>
+    <figure className={cn("w-full", fit ? "@md/hero:max-w-sm" : "md:max-w-sm")} aria-describedby={tableId}>
       <figcaption className="mb-2 flex items-baseline justify-between gap-3 text-xs text-muted-foreground">
         <span>Added per month</span>
         <span className="tabular-nums" aria-hidden>

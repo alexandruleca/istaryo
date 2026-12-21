@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import time
 from collections.abc import Iterable
 from pathlib import Path
@@ -38,10 +39,13 @@ MATCH = 300.0             # a transcript's first record comes within this many s
 RESCAN = 30.0             # a session without a transcript is looked for again after this long
 PROBE = 10.0              # Cursor starts its Imprint server once to list its tools and stops it within a second
 ROUNDING = 60.0           # a finished session's evidence may be timed this long after its end: a Cursor prompt's minute, clocks
+HOST_DAYS = 7             # a Cursor host's conversation the hook recorded this many days ago may still go on (ADR 0549)
+HOST_TURN = 3600.0        # a host's conversation whose turn has written nothing for this long is not under way
 _FOLDER = re.compile(r'[^A-Za-z0-9]')
 _projects: dict[str, str] = {}
 _found: dict[str, str] = {}        # session id → its transcript (a Cursor session's is reconsidered on every read)
 _cursor_owners: dict[str, str] = {}  # hook conversation → session id
+_hosted: dict[str, str] = {}       # a Cursor host's card → the Board session it shows (ADRs 0549, 0551)
 _looked: dict[str, float] = {}     # session id → when its transcript was last looked for
 _firsts: dict[str, tuple[float | None, str | None]] = {}  # transcript → its first record's time and folder
 
@@ -218,7 +222,7 @@ def _resolve(sessions: list[dict], recorded: dict[str, dict], hooks: list[dict],
     from .tasks.sessions import conversation_id
     found: dict[str, str] = {}
     taken = set(taken)
-    cursor = [s for s in sessions if _client(s.get('client')) == 'cursor']
+    cursor = [s for s in sessions if _client(s.get('client')) == 'cursor' and not _is_host(s)]
     others = [s for s in sessions if _client(s.get('client')) not in ('cursor', *live_stores.CLIENTS)]
     for session in others:
         conversation = conversation_id(session.get('board_session'))
@@ -257,9 +261,160 @@ def _resolve(sessions: list[dict], recorded: dict[str, dict], hooks: list[dict],
                 _found[session_id] = path
                 _looked.pop(session_id, None)
     if cursor or known:
-        _match_cursor(cursor, [s for s in known if _client(s.get('client')) == 'cursor'], hooks, found, taken, now,
+        _match_cursor(cursor, [s for s in known if _client(s.get('client')) == 'cursor' and not _is_host(s)], hooks, found, taken, now,
                       discover=discover)
     return found
+
+
+def _is_host(session: dict) -> bool:
+    """Whether a Cursor server serves conversations outside its own folder
+    (ADR 0549): the one of the agent host that runs every agent of Cursor 3
+    (``grok-agents``, in ``~/.grok/agent-host-daemon/daemon-cwd``), and the
+    one Cursor's editor starts in the home folder for all its windows
+    (``cursor-vscode``). Its folder is no conversation's, so it is never
+    matched by folder. An editor's server in a project folder is not one."""
+    directory = session.get('directory') or ''
+    if '/agent-host-daemon/' in directory.replace('\\', '/').rstrip('/') + '/':
+        return True
+    if (session.get('client') or '').lower() != 'cursor-vscode':
+        return False
+    home, folder = _home(directory)
+    folder = (folder or '').rstrip('/\\')
+    return bool(home) and (folder == home.rstrip('/\\') or bool(re.fullmatch(r'/home/[^/]+|/root', folder)))
+
+
+def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float) -> tuple[list[dict], set[str]]:
+    """The conversations of Cursor's hosts (:func:`_is_host`, ADR 0549). Cursor
+    tells a host's one server no conversation, so the hook's records say
+    which there are and in which folder. A recorded conversation that no
+    session of its own holds, written while a host ran, is that host's: of
+    several, the one that served Istaryo last. The host's card shows the one
+    at work, else the one its hooks named last, else the one written last,
+    in that conversation's folder. Every other one under way (written in the
+    last :data:`WAITING_MINUTES`, or in a turn that wrote within
+    :data:`HOST_TURN`) has a card of its own, ``<host>~<conversation>``.
+    Adds their transcripts to ``paths`` and returns those cards and the
+    hosts that serve none, which show no card of their own.
+
+    Each other card goes by its conversation's Board session, which a
+    message to it names (ADR 0551). So does the host's own once its hooks
+    name conversations to its server; until then it keeps the server's
+    process, which a message reaches through whichever conversation calls
+    first: then it is marked ``served_by`` when the host shows others.
+
+    Every card, the host's own too, is in its conversation's workspace
+    (:func:`conversation_workspace`), never the server's, which a paired
+    device would otherwise be shown it by (ADR 0251); ``server_workspace``
+    keeps the server's, where its Board names are, and marks the card for
+    :func:`_holding`. A host that serves none keeps the server's workspace."""
+    shows: dict[str, str] = {}
+    hosts = [s for s in sessions if s['connected'] and _client(s.get('client')) == 'cursor' and _is_host(s)]
+    if not hosts:
+        _hosted.clear()
+        return [], set()
+    from .tasks import names
+    from .tasks.sessions import conversation, conversation_id
+    ids = {host['id'] for host in hosts}
+    for key in [k for k in _found if k.partition('~')[0] in ids]:
+        del _found[key]  # chosen again below
+    taken = set(paths.values()) | set(_found.values())  # transcripts other sessions hold
+    served: dict[str, list[tuple[float, str, dict, str]]] = {}
+    for record in agent_activity.transcripts(since=now - HOST_DAYS * 86400):
+        name = record.get('conversation')
+        if record.get('client') != 'cursor' or not name or name in _cursor_owners:
+            continue
+        path = record.get('path') or _cursor_path(record.get('cwd'), name)
+        if not path or path in taken or '/subagents/' in path.replace('\\', '/'):
+            continue
+        try:
+            written = Path(path).stat().st_mtime
+        except OSError:
+            continue
+        running = [host for host in hosts if host['started_at'] - MATCH <= written]
+        if running:
+            host = max(running, key=lambda one: (one.get('last_seen') or 0, one['started_at']))
+            served.setdefault(host['id'], []).append((written, name, record, path))
+    further: list[dict] = []
+    idle: set[str] = set()
+    owners: dict[str | None, str | None] = {}  # folder → its workspace, checked once a read
+
+    def owner(folder: str | None) -> str | None:
+        if folder not in owners:
+            try:
+                owners[folder] = conversation_workspace(folder)
+            except (ValueError, OSError, sqlite3.Error):
+                owners[folder] = None  # it cannot be checked: shown on this device only
+        return owners[folder]
+
+    for host in hosts:
+        mine = served.get(host['id'])
+        if not mine:
+            # It keeps the server's workspace: a Task it holds is its server's own claim, on its own Board. No
+            # conversation's transcript rides on it: _resolve matches no host, and one is set only on its own card.
+            idle.add(host['id'])
+            continue
+        # Only one written within HOST_TURN may be at work: the others' tails are not read.
+        working = {name for written, name, _, path in mine
+                   if now - written <= HOST_TURN and live_transcripts.read(path, 'cursor').turn_running}
+        told = conversation_id(host.get('board_session'))
+        mine.sort(key=lambda one: (one[1] in working, one[1] == told, one[0]), reverse=True)
+        (_, main, record, path), *rest = mine
+        served_in = host['server_workspace'] = host.get('workspace')
+        host['directory'] = record.get('cwd') or host.get('directory')
+        host['workspace'] = owner(record.get('cwd'))
+        paths[host['id']] = _found[host['id']] = path
+        if told:  # its hooks name conversations: the card is the one it shows
+            host['board_session'] = conversation(main)
+            host['agent_name'] = names.name_of(host['board_session'], served_in)
+        shows[host['id']] = host['board_session']
+        before = len(further)
+        for written, name, record, path in rest:
+            if now - written > WAITING_MINUTES * 60 and name not in working:
+                continue
+            own, board = f"{host['id']}~{name}", conversation(name)
+            paths[own] = _found[own] = path
+            shows[own] = board
+            further.append({**host, 'id': own, 'directory': record.get('cwd'), 'workspace': owner(record.get('cwd')),
+                            'board_session': board, 'agent_name': names.name_of(board, served_in), 'calls': 0, 'errors': 0,
+                            'last_tool': None, 'started_at': max(host['started_at'], record['recorded_at']),
+                            'last_seen': written})
+        if not told and len(further) > before:
+            host['served_by'] = host['id']  # a message to its process reaches whichever conversation calls first
+    _hosted.clear()
+    _hosted.update(shows)
+    return further, idle
+
+
+def conversation_workspace(folder: str | None) -> str | None:
+    """The workspace of a conversation a Cursor host serves (ADR 0549), by
+    its own folder: the one a trusted project file or the most specific
+    approved root assigns that folder on this device. None when nothing does
+    (no claim, a project file not approved here, roots that tie) or no
+    absolute folder is known: who owns it is unknown, so no paired device is
+    shown it or may write to it (ADR 0251). The host server's workspace,
+    the ``workspace.unassigned`` default and this process's pin say nothing
+    of who owns it. Raises ValueError, OSError or sqlite3.Error when the
+    folder cannot be checked."""
+    from . import workspace_policy
+    from .wsl_paths import native_path
+    if not folder or not Path(native_path(folder)).is_absolute():
+        return None
+    where = workspace_policy.place(workspace_policy.canonical(folder), git=False)
+    return workspace_policy.workspace_name(where.assigned) if where.assigned else None
+
+
+def host_board(card: str) -> str | None:
+    """The Board session a card of a Cursor host shows (ADRs 0549, 0551), as
+    Live last listed it; None for any other card. Live is read once when it
+    has listed no host's card since this process started."""
+    if not _hosted and '~' in card:
+        live()
+    return _hosted.get(card)
+
+
+def host_boards(host: str) -> set[str]:
+    """The Board sessions of every card Live shows for a Cursor host's server."""
+    return {board for card, board in list(_hosted.items()) if card.partition('~')[0] == host}
 
 
 def _probe(session: dict) -> bool:
@@ -557,6 +712,20 @@ def _runs() -> list[dict]:
 _ROLES = {'work': 'working', 'review': 'reviewing', 'takeover': 'taking-over', 'refine': 'refining'}
 
 
+def _holding(session: dict, boards: dict[str, list[dict]], held: dict[str, dict]) -> dict | None:
+    """The Task a card's session holds (``held``: by holder, from every
+    Board read). A card of a Cursor host's conversation (``server_workspace``)
+    takes one only from its own workspace's Board, and one without a
+    workspace none (ADR 0549): the conversation claims through the host's
+    server, on that server's workspace's Board, while the card is shared by
+    its folder's workspace, so another workspace's Task on it would reach
+    devices paired only for the card's (ADR 0251)."""
+    board = session.get('board_session')
+    if 'server_workspace' not in session:
+        return held.get(board)
+    return next((t for t in boards.get(session.get('workspace')) or [] if t['holder'].get('session') == board), None)
+
+
 def _task(held: dict | None, run: dict | None) -> dict | None:
     if not held:
         return None
@@ -667,6 +836,8 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
     stored = live_stores.find(sessions, now, hooks=hooks, runs=_runs)
     paths.update(stored.paths)
     sessions += stored.further
+    hosted, serving_none = _host_conversations(sessions, paths, now)
+    sessions += hosted
     for session in sessions:
         session['last_call_at'] = calls.get(session['id'])
     workspaces = {s['workspace'] for s in sessions if s.get('workspace')} | {_active_workspace()}
@@ -678,6 +849,8 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
     today = time.strftime('%Y-%m-%d', time.localtime(now))
     agents, day_tokens, counted = [], {}, set()
     for session in sessions:
+        if session['id'] in serving_none and session.get('board_session') not in held:
+            continue  # a Cursor host's server is no agent of its own (ADR 0549)
         client = _client(session.get('client'))
         path = paths.get(session['id'])
         conversation = conversation_id(session.get('board_session'))
@@ -723,7 +896,7 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
             **agent, 'client_version': session.get('client_version'),
             'model': state.model if state else None, 'directory': session.get('directory'),
             'pid': session.get('pid'), 'started_at': session['started_at'], 'last_seen': session['last_seen'],
-            'task': _task(held.get(session.get('board_session')), run),
+            'task': _task(_holding(session, boards, held), run),
             'dispatched': {'run': run['id'], 'role': run.get('role')} if run else None,
             'actions': actions,
             'tokens': state.tokens() if state and client not in TOKENLESS else None, 'transcript': path is not None,
@@ -755,9 +928,11 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
     if answers_only:
         bare = [agent for agent in agents if 'task' not in agent]  # hosted cards come with theirs
         if bare:
-            held = {t['holder'].get('session'): t for tasks_ in _boards(workspaces).values() for t in tasks_}
+            boards = _boards(workspaces)
+            held = {t['holder'].get('session'): t for tasks_ in boards.values() for t in tasks_}
+            cards = {s['id']: s for s in sessions}
             for agent in bare:
-                agent['task'] = _task(held.get(agent.get('board_session')), None)
+                agent['task'] = _task(_holding(cards.get(agent['id'], agent), boards, held), None)
         return {'agents': agents, 'prompts': unmatched}
     from . import remote_control
     remote_control.attach(agents, {s['id']: s['remote_conversation'] for s in sessions if 'remote_conversation' in s})

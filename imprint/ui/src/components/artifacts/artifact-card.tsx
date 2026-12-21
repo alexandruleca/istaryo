@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   FileCode, FileText, Frame, Globe, Image as ImageIcon, LayoutTemplate, MessageSquareText, MonitorPlay, Pin, Presentation, Shapes, Workflow, type LucideIcon,
 } from "lucide-react";
@@ -58,27 +58,79 @@ export function ProjectDot({ name, className }: { name: string | null; className
   );
 }
 
-/** A Version's thumbnail, or a quiet poster of its Kind with the
- * description while it has none (or it would not load). */
-export function ArtifactThumb({ id, version, kind, has, description, workspace, compact = false }: {
-  id: string; version: string; kind: string; has: boolean; description?: string; workspace?: string; compact?: boolean;
-}) {
-  const [failed, setFailed] = useState(false);
+/** Where a Version's thumbnail comes from when the dashboard's thumbnail
+ * address cannot serve it: Ranyar reads it from the phone and answers a data
+ * URL, or null when the Version has none. */
+export type ThumbSource = (id: string, version: string) => Promise<string | null>;
+
+/** A quiet poster of a Kind, with the description unless compact. */
+function KindPoster({ kind, description, compact }: { kind: string; description?: string; compact: boolean }) {
   const { icon: Icon } = kindOf(kind);
-  if (has && !failed) {
-    return (
-      <img src={artifactThumbnailUrl(id, version, workspace)} alt="" loading="lazy" onError={() => setFailed(true)}
-        className="size-full object-cover object-top" />
-    );
-  }
   return (
-    <div className="relative flex size-full flex-col justify-end overflow-hidden bg-gradient-to-br from-muted to-transparent p-3 text-left">
+    <div data-thumb="poster" className="relative flex size-full flex-col justify-end overflow-hidden bg-gradient-to-br from-muted to-transparent p-3 text-left">
       <Icon className={cn("absolute text-foreground/[0.07]", compact ? "-right-2 -bottom-3 size-14" : "-right-4 -bottom-6 size-32")} aria-hidden />
       {!compact && description && (
         <p className="relative line-clamp-3 max-w-[88%] text-xs leading-relaxed text-muted-foreground">{description}</p>
       )}
     </div>
   );
+}
+
+/** The nearest ancestor that scrolls. A column that scrolls by itself clips
+ * what lies below its visible part, whatever margin the window is given, so
+ * "near the screen" is measured against it. */
+function scroller(node: HTMLElement): HTMLElement | null {
+  for (let up = node.parentElement; up; up = up.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(up);
+    if (/auto|scroll/.test(overflowY) || /auto|scroll/.test(overflowX)) return up;
+  }
+  return null;
+}
+
+/** A thumbnail read from `source` once its box comes near the visible part of
+ * what scrolls it; the poster when there is none or it fails. Keyed by its
+ * Version, so a newer Version is read afresh. */
+function SourcedThumb({ id, version, source, poster }: { id: string; version: string; source: ThumbSource; poster: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [src, setSrc] = useState<string>();
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    const node = box.current;
+    if (!node) return;
+    let closed = false;
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      source(id, version).then(
+        (found) => { if (!closed) { if (found) setSrc(found); else setMissing(true); } },
+        () => { if (!closed) setMissing(true); },
+      );
+    }, { root: scroller(node), rootMargin: "200px" });
+    observer.observe(node);
+    return () => { closed = true; observer.disconnect(); };
+  }, [id, version, source]);
+  if (missing) return poster;
+  if (src) return <img src={src} alt="" data-thumb="image" onError={() => setMissing(true)} className="size-full object-cover object-top" />;
+  return <div ref={box} data-thumb="loading" className="size-full" />;
+}
+
+/** A Version's thumbnail, or a quiet poster of its Kind with the
+ * description while it has none (or it would not load). With `source` the
+ * picture is read from there, as it comes into view, instead of from the
+ * dashboard's thumbnail address. */
+export function ArtifactThumb({ id, version, kind, has, description, workspace, compact = false, source }: {
+  id: string; version: string; kind: string; has: boolean; description?: string; workspace?: string; compact?: boolean; source?: ThumbSource;
+}) {
+  const [failed, setFailed] = useState(false);
+  const poster = <KindPoster kind={kind} description={description} compact={compact} />;
+  if (has && source) return <SourcedThumb key={`${id}@${version}`} id={id} version={version} source={source} poster={poster} />;
+  if (has && !failed) {
+    return (
+      <img src={artifactThumbnailUrl(id, version, workspace)} alt="" loading="lazy" onError={() => setFailed(true)}
+        className="size-full object-cover object-top" />
+    );
+  }
+  return poster;
 }
 
 type Signal = { key: string; icon: LucideIcon; count: number; label: string; className?: string };
@@ -116,43 +168,54 @@ export function Signals({ card, className }: { card: Card; className?: string })
 
 /** A card link's name: its title, then whether it is pinned and what waits on
  * it, since a link's label is all assistive technology says of it. */
-function cardName(card: Card) {
+export function cardName(card: Card) {
   return [card.title, card.pinned ? "Pinned" : null, ...signalsOf(card).map((signal) => signal.label)]
     .filter(Boolean).join(", ");
 }
 
 /** "v3 · Darker header": the latest Version and its note, or the Version alone. */
-function latestLine(card: Card) {
+export function latestLine(card: Card) {
   return card.latest_note ? `v${card.number} · ${card.latest_note}` : `v${card.number}`;
 }
 
 /** A library card: the latest Version's picture large, then what it is,
- * where it belongs, its latest Version and who changed it when. */
-export function ArtifactCardLink({ card, now, workspace, className }: { card: Card; now: Date; workspace?: string; className?: string }) {
+ * where it belongs, its latest Version and who changed it when.
+ *
+ * Ranyar, which has no /artifacts/ page, passes `onOpen` (the card is then a
+ * button), `thumbs` to read thumbnails from the phone, and `describe` to show
+ * the description under the title rather than on the poster. */
+export function ArtifactCardLink({ card, now, workspace, className, onOpen, thumbs, describe = false }: {
+  card: Card; now: Date; workspace?: string; className?: string;
+  onOpen?: (id: string) => void; thumbs?: ThumbSource; describe?: boolean;
+}) {
   const overlay = "border-black/5 bg-white/90 text-zinc-700 shadow-xs backdrop-blur dark:border-white/10 dark:bg-zinc-900/85 dark:text-zinc-200";
-  return (
-    <Link href={artifactHref(card.id, undefined, workspace)} aria-label={cardName(card)}
-      className={cn("group flex min-w-0 flex-col gap-3 rounded-2xl p-1.5 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50", className)}>
-      <div className="relative aspect-[16/10] overflow-hidden rounded-xl border border-border bg-muted/40 shadow-xs transition-[box-shadow,translate] duration-200 group-hover:-translate-y-0.5 group-hover:shadow-md">
-        <ArtifactThumb id={card.id} version={card.latest} kind={card.kind} has={card.thumbnail} description={card.description} workspace={workspace} />
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
-          <KindChip kind={card.kind} className={overlay} />
-          <Signals card={card} className={cn("rounded-md border px-1.5 py-0.5", overlay)} />
-        </div>
+  const look = cn("group flex min-w-0 flex-col gap-3 rounded-2xl p-1.5 outline-none transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50", className);
+  const body = <>
+    <div className="relative aspect-[16/10] overflow-hidden rounded-xl border border-border bg-muted/40 shadow-xs transition-[box-shadow,translate] duration-200 group-hover:-translate-y-0.5 group-hover:shadow-md">
+      <ArtifactThumb id={card.id} version={card.latest} kind={card.kind} has={card.thumbnail} description={describe ? undefined : card.description}
+        workspace={workspace} source={thumbs} />
+      <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2">
+        <KindChip kind={card.kind} className={overlay} />
+        <Signals card={card} className={cn("rounded-md border px-1.5 py-0.5", overlay)} />
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-1 px-1 pb-1">
-        <span className="line-clamp-2 text-sm leading-snug font-medium tracking-tight group-hover:underline group-hover:underline-offset-2">{card.title}</span>
-        <span className="truncate text-xs text-muted-foreground" title={card.latest_note || undefined}>{latestLine(card)}</span>
-        <span className="mt-auto flex min-w-0 items-center gap-1.5 pt-1 text-xs text-muted-foreground">
-          <ProjectDot name={card.project} />
-          <span className="min-w-0 truncate">{card.project ?? "No project"}</span>
-          <span aria-hidden>·</span>
-          <span className="min-w-0 truncate">{authorName(card.by)}</span>
-          <Timestamp seconds={card.updated_at} now={now} className="ml-auto shrink-0 pl-1 tabular-nums" />
-        </span>
-      </div>
-    </Link>
-  );
+    </div>
+    <div className="flex min-w-0 flex-1 flex-col gap-1 px-1 pb-1">
+      <span className="line-clamp-2 text-sm leading-snug font-medium tracking-tight group-hover:underline group-hover:underline-offset-2">{card.title}</span>
+      {describe && card.description && <span className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">{card.description}</span>}
+      <span className="truncate text-xs text-muted-foreground" title={card.latest_note || undefined}>{latestLine(card)}</span>
+      <span className="mt-auto flex min-w-0 items-center gap-1.5 pt-1 text-xs text-muted-foreground">
+        <ProjectDot name={card.project} />
+        <span className="min-w-0 truncate">{card.project ?? "No project"}</span>
+        <span aria-hidden>·</span>
+        <span className="min-w-0 truncate">{authorName(card.by)}</span>
+        <Timestamp seconds={card.updated_at} now={now} className="ml-auto shrink-0 pl-1 tabular-nums" />
+      </span>
+    </div>
+  </>;
+  if (onOpen) {
+    return <button type="button" aria-label={cardName(card)} onClick={() => onOpen(card.id)} className={cn(look, "text-left")}>{body}</button>;
+  }
+  return <Link href={artifactHref(card.id, undefined, workspace)} aria-label={cardName(card)} className={look}>{body}</Link>;
 }
 
 /** A library row: the same facts, dense, for scanning many at once. */

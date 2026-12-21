@@ -79,7 +79,7 @@ REQUEST_TIMEOUT = 10.0
 HELLO_WAIT = 30.0        # for the other device's live hello, once the key exchange is done
 AT_ONCE = 8              # requests from one device handled at the same time
 STREAMS = 2              # Chat replies have their own slots
-HOME_OPS = ('search', 'recall', 'chat', 'ingest', 'notes_assist', 'chats', 'chat_open')
+HOME_OPS = ('search', 'recall', 'chat', 'ingest', 'notes_assist', 'chats', 'chat_open', 'summary', 'memory')
 BACKOFF = (1, 2, 5, 10, 30, 60)
 OUTDATED_WAIT = 600.0    # before trying a device that speaks no common version again
 TICK = 2.0               # how often the pairs are read again
@@ -130,11 +130,12 @@ class Scope:
     answers: frozenset[str] = frozenset()      # local grants on sending pairs
     receive_only: tuple[tuple[str, str], ...] = ()  # local names absent from sends, never advertised
     starts: frozenset[str] = frozenset()       # "Let <device> start sessions here" on sending pairs (ADR 0531)
+    autos: frozenset[str] = frozenset()        # "Let <device> turn on automode" beside answers, on sending pairs (ADR 0554)
 
     def told(self) -> dict:
         """What the other device hears of it: the ids only."""
         return {'sends': sorted(pair for pair, _ in self.sends), 'receives': sorted(pair for pair, _ in self.receives),
-                'answers': sorted(self.answers), 'starts': sorted(self.starts)}
+                'answers': sorted(self.answers), 'starts': sorted(self.starts), 'autos': sorted(self.autos)}
 
 
 def _their_pairs(value) -> dict | None:
@@ -142,8 +143,8 @@ def _their_pairs(value) -> dict | None:
     if not isinstance(value, dict):
         return None
     out = {}
-    for key in ('sends', 'receives', 'answers', 'starts'):
-        ids = value.get(key, [] if key in ('answers', 'starts') else None)
+    for key in ('sends', 'receives', 'answers', 'starts', 'autos'):
+        ids = value.get(key, [] if key in ('answers', 'starts', 'autos') else None)  # an older release sends no grants
         if (not isinstance(ids, list) or len(ids) > PAIRS_LIMIT
                 or not all(isinstance(pair, str) and 0 < len(pair) <= 64 for pair in ids)):
             return None
@@ -182,6 +183,8 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
                       frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_answer') is True),
                       starts=frozenset(r['id'] for r, policy in enabled
                                        if policy.send and r.get('lets_peer_start') is True),
+                      autos=frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_answer') is True
+                                      and r.get('lets_peer_automode') is True),
                       receive_only=tuple((r['id'], r['workspace']) for r, policy in enabled
                                          if policy.receive and not policy.send))
         if not scope.sends or not scope.receives:
@@ -393,6 +396,12 @@ async def _search(link: 'Link', body: dict):
     return await asyncio.to_thread(live_home.search, body)
 
 
+@handler('memory')
+async def _memory(link: 'Link', body: dict):
+    from . import live_home
+    return await asyncio.to_thread(live_home.memory, body)
+
+
 @handler('recall')
 async def _recall(link: 'Link', body: dict):
     from . import live_home
@@ -415,6 +424,12 @@ async def _chats(link: 'Link', body: dict):
 async def _chat_open(link: 'Link', body: dict):
     from . import live_home
     return await asyncio.to_thread(live_home.chat_open, body)
+
+
+@handler('summary')
+async def _summary(link: 'Link', body: dict):
+    from . import live_home
+    return await asyncio.to_thread(live_home.summary, body)
 
 
 @handler('ingest')
@@ -566,6 +581,47 @@ async def _prompt(link: 'Link', body: dict):
 @handler('cancel')
 async def _cancel(link: 'Link', body: dict):
     return await _remote_action(link, 'cancel', body)
+
+
+@handler('automode')
+async def _automode(link: 'Link', body: dict):
+    """``{on, hours}``: have this device allow its agents' permission
+    requests for the other device for 1 or 8 hours, or stop (ADR 0554).
+    Turning it on needs both of this device's switches for that device;
+    turning it off needs none."""
+    on = body.get('on')
+    if type(on) is not bool:
+        raise LinkError('Malformed automode request')
+    return await asyncio.to_thread(_set_automode, link, link._channel, on, body.get('hours'))
+
+
+def _set_automode(link: 'Link', channel, on: bool, hours) -> dict:
+    from . import automode, sync_pairs
+    if not on:
+        automode.turn_off(link.plan.fingerprint)
+        return automode.view(link.plan.fingerprint)
+    # As for an answer: the local records at the point of use, not the advertised scope.
+    current = plans(sync_pairs.pairs(), link.identity['fingerprint']).get(link.plan.fingerprint)
+    theirs = link.theirs
+    if not link.online or link._channel is not channel or theirs is None or current is None or current[0] != link.plan:
+        raise LinkError('That pairing is no longer active')
+    scope = current[1]
+    if not any(pair in theirs['receives'] and pair in scope.autos for pair, _ in scope.sends):
+        raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} turn on automode: "
+                        f"switch it on in {device_name()}'s Devices page")
+    try:
+        return automode.turn_on(link.plan.fingerprint, link.plan.hostname, hours)
+    except ValueError as error:
+        raise LinkError(str(error)) from error
+
+
+def _automode_of(fingerprint: str) -> dict | None:
+    """What a paired device's report says of its own automode here."""
+    from . import automode
+    try:
+        return automode.view(fingerprint)
+    except (OSError, ValueError, sqlite3.Error):  # the pairings unreadable a moment: the report goes without it
+        return None
 
 
 async def _remote_action(link: 'Link', op: str, body: dict):
@@ -793,7 +849,8 @@ class Link:
                 'since': self.since, 'seen_at': self.seen_at, 'report': self.report, 'report_at': self.report_at,
                 'watched': self.watched, 'version': self.version, 'error': self.error,
                 'answer_workspaces': sorted(self.answer_workspaces),
-                'start_workspaces': sorted(self.start_workspaces)}
+                'start_workspaces': sorted(self.start_workspaces),
+                'automode_workspaces': sorted(self._granted('autos'))}
 
     @property
     def answer_workspaces(self) -> frozenset:
@@ -1106,7 +1163,7 @@ class Link:
         async with self._send_lock:
             # A pair may be paused while this report waits behind another frame.
             # Scope, serialize and seal without yielding before the socket write.
-            report = shared(message['body'], self.workspaces)
+            report = {**shared(message['body'], self.workspaces), 'automode': _automode_of(self.plan.fingerprint)}
             await self._write_bytes(_compact({**message, 'body': report}).encode())
 
     async def _send_scoped(self, message: dict, workspace: str,

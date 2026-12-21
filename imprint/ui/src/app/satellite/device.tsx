@@ -1,13 +1,26 @@
 import { useEffect, useState } from "react";
+import { Link2, ScanQrCode } from "lucide-react";
 import { toast } from "sonner";
+import { PairedDevices } from "@/components/paired-devices";
 import { Button } from "@/components/ui/button";
-import { change, hint, panel } from "./local";
+import { Input } from "@/components/ui/input";
+import { useApi, type LocalApi } from "@/lib/data-source";
+import type { PairedDevice } from "@/lib/sync-api";
+import { useCached } from "@/lib/use-cached";
+import { change, hint, PhoneSource, readView, Save } from "./local";
+import { PageCard, SatellitePage } from "./frame";
+import { inSyncAt, type Pair } from "./home";
+import { useWidth, type Page } from "./shell";
 
-/** What a tapped notification opens (ADR 0513): an agent's prompt or a Task. */
-export type Opened = { kind: "agent" | "task"; id: string; at: number };
+/** What a tapped notification opens (ADR 0513): an agent's prompt, a Task
+ * or an Artifact. A search result or a card on Home opens an Artifact the
+ * same way; `from`, the page whose card opened it, is where its Back returns. */
+export type Opened = { kind: "agent" | "task" | "artifact"; id: string; at: number; from?: Page };
 
 /** The Android host adds `open=agent:<prompt>` or `open=task:<id>` to the
- * address's fragment, at unlock or later while the page is open. */
+ * address's fragment, at unlock or later while the page is open. The page
+ * also takes `open=artifact:<id>`, which no notification sends yet
+ * (MainActivity passes only agent and task targets). */
 export function useOpened() {
   const [opened, setOpened] = useState<Opened>();
   useEffect(() => {
@@ -15,7 +28,7 @@ export function useOpened() {
       const part = window.location.hash.replace(/^#/, "").split("&").find(p => p.startsWith("open="));
       if (!part) return;
       window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-      const found = /^(agent|task):([A-Za-z0-9._:-]{1,80})$/.exec(decodeURIComponent(part.slice(5)));
+      const found = /^(agent|task|artifact):([A-Za-z0-9._:-]{1,80})$/.exec(decodeURIComponent(part.slice(5)));
       if (found) setOpened({ kind: found[1] as Opened["kind"], id: found[2], at: Date.now() });
     }
     read();
@@ -28,7 +41,7 @@ export function useOpened() {
 const GATEWAY = "push.quentistaryo.com";
 
 export function Notifications({ host }: { host?: string | null }) {
-  return <article className={panel}>
+  return <PageCard role="article">
     <h2 className="font-semibold">Notifications</h2>
     {!host ? <p>
       No push service on this phone, so Istaryo checks with your laptops every 15 minutes or more.
@@ -37,12 +50,12 @@ export function Notifications({ host }: { host?: string | null }) {
       <p>Through {host}, end-to-end encrypted.</p>
       <p className={hint}>On each laptop, run <code>istaryo config set sync.push_hosts {GATEWAY},{host}</code></p>
     </>}
-  </article>;
+  </PageCard>;
 }
 
 type UpdateState = { version: string; status: string; checked: number; ready: string | null };
 
-/** Only the Android host answers; any other browser leaves the panel out. */
+/** Only the Android host answers; any other browser leaves the section out. */
 function native(action: string): UpdateState | null {
   try {
     const reply = window.prompt("update", action);
@@ -62,7 +75,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
     return () => clearInterval(timer);
   }, [hosted]);
   if (!state) return null;
-  return <article className={panel}>
+  return <PageCard role="article">
     <h2 className="font-semibold">Updates</h2>
     <p>Istaryo Ranyar {state.version}</p>
     <label className="grid gap-1">
@@ -81,5 +94,81 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
       {state.ready && <Button className="min-h-11" onClick={() => setState(native("install"))}>Install {state.ready}</Button>}
       <Button className="min-h-11" variant="outline" onClick={() => setState(native("check"))}>Check for updates</Button>
     </div>
-  </article>;
+  </PageCard>;
+}
+
+const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, and its updates. What they exchange is encrypted from end to end.";
+
+/** The phone's pairings in the shape the desktop's /api/sync/peers answers, and its changes to one (ADR 0560). */
+const PAIRINGS: LocalApi = {
+  getPairedDevices: () => readView<PairedDevice[]>("peers"),
+  controlPairedDevice: async (id, action, enabled) => {
+    await change("peer", action === "enabled" ? { id, action, enabled } : { id, action, confirm: true });
+  },
+};
+
+/** A device card's Sync now: an exchange with that pairing at once. */
+const syncPairing = (peer: PairedDevice) => change("peer", { id: peer.id, action: "sync" });
+
+function lastSynced(at: number | null) {
+  return at ? "Last synced " + new Date(at * 1000).toLocaleString() : "Waiting for first sync";
+}
+
+/** Scan a laptop's code, or type it. */
+function PairCard({ done }: { done: () => void }) {
+  return <>
+    <PageCard role="article">
+      <ScanQrCode className="size-9" />
+      <h2 className="text-xl font-semibold tracking-tight">Pair with a laptop</h2>
+      <p>Open Devices and sync on the laptop. Select both directions, enable automatic sync and show a code.</p>
+      <Button className="h-12" onClick={() => window.prompt("scan", "")}>Scan QR code</Button>
+      <details>
+        <summary className="mb-3 cursor-pointer text-center">Enter a code instead</summary>
+        <Save label="Connect" submit={fields => change("pair", fields)} done={done}>
+          <Input name="code" type="password" autoComplete="off" placeholder="Share code" required aria-label="Share code" />
+        </Save>
+      </details>
+    </PageCard>
+    <p className={hint}>You can keep working offline. Changes sync when both devices reconnect.</p>
+  </>;
+}
+
+/** A phone's short list: each laptop syncing with it and when it last did. */
+function PairList({ pairs }: { pairs: Pair[] }) {
+  return pairs.map(pair => <PageCard key={pair.name + pair.workspace} role="article">
+    <strong>{pair.name} · {pair.workspace}</strong>
+    <p>{lastSynced(inSyncAt(pair))}</p>
+    {pair.error && <p role="alert">{pair.error}</p>}
+  </PageCard>);
+}
+
+/** What Devices shows of the phone's read/status. */
+type DeviceStatus = { pairs: Pair[]; push?: string | null; channel?: string };
+
+/** Devices: pairing first while nothing is paired, behind Pair another device once something is. From 768 px each
+ * pairing shows on the desktop's device card, read from the phone's own pairings; a phone keeps its short list. */
+export function Devices(props: { status?: DeviceStatus; refresh: () => void }) {
+  return <PhoneSource api={PAIRINGS}><DevicesPage {...props} /></PhoneSource>;
+}
+
+function DevicesPage({ status, refresh }: { status?: DeviceStatus; refresh: () => void }) {
+  const pairs = status?.pairs ?? [];
+  const tablet = useWidth(768) === true;
+  const { getPairedDevices } = useApi();
+  // The device cards' own list (the same cache entry): a paused pairing, or one being forgotten, counts as paired.
+  const peers = useCached(tablet ? "paired-devices" : null, getPairedDevices, { global: true, revalidateOnJobs: false });
+  const paired = pairs.length > 0 || (tablet && !!peers.data?.length);
+  const [adding, setAdding] = useState(false);
+  const action = paired && <Button variant="outline" aria-expanded={adding} onClick={() => setAdding(open => !open)}>
+    <Link2 /> Pair another device
+  </Button>;
+  // Nothing but the header until the status first answers.
+  return <SatellitePage title="Devices" description={DEVICES} width="narrow" actions={action}>
+    {status && <>
+      {(!paired || adding) && <PairCard done={() => { setAdding(false); refresh(); }} />}
+      {paired && (tablet ? <PairedDevices syncNow={syncPairing} platform grants={false} /> : <PairList pairs={pairs} />)}
+      <Notifications host={status.push} />
+      <Updates channel={status.channel} refresh={refresh} />
+    </>}
+  </SatellitePage>;
 }

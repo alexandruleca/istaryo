@@ -28,6 +28,7 @@ how (``via``: ``reply``, ``tool``, ``prompt`` or ``inbox``) and when.
 from __future__ import annotations
 
 import json
+import sqlite3
 import subprocess
 import sys
 import time
@@ -40,28 +41,69 @@ PREFIX = 'msg'
 TEXT_CHARS = 4000
 HEADING = "From the user, sent from Istaryo's dashboard:"
 STATES = ('waiting', 'inbox', 'delivered', 'held', 'refused', 'failed')
+UNNAMED = ("Cursor's hooks have not named this conversation to Istaryo, so its server cannot tell a message for it "
+           'from one for its other conversations: run `istaryo connect cursor`, restart Cursor, and send it again '
+           'once the agent has taken a step')
 INBOX_WAIT = 30.0     # seconds a message may be out in Claude Code's inbox before the notice path takes it
 HELD_NOTE = ("Claude Code has not taken it in: it may be holding it for your approval in the session, or refusing "
              "messages from other sessions. It hears it on its next Istaryo call instead.")
 
 
 def _running(board_session: str) -> dict | None:
-    """The running session on this device that ``board_session`` names, if any."""
-    from . import live_stores
+    """The running session on this device that ``board_session`` names, if
+    any: also a server that serves it as one of several conversations
+    (OpenCode, and Cursor's hosts, ADR 0551)."""
+    from . import agents_live, live_stores
     for session in agent_activity.connected_sessions():
         if (session.get('board_session') == board_session or f"process:{session['id']}" == board_session
-                or board_session in live_stores.boards_of(session['id'])):
+                or board_session in live_stores.boards_of(session['id'])
+                or board_session in agents_live.host_boards(session['id'])):
             return session
     return None
+
+
+def _addressable(board_session: str, session: dict) -> None:
+    """Refuse a message to one of a Cursor host's conversations whose hooks
+    have never run (ADR 0551): its server hears of a conversation only from
+    them, so the message would wait for ever."""
+    from . import agents_live
+    from .tasks.sessions import conversation_id
+    conversation = conversation_id(board_session)
+    if (conversation and board_session != session.get('board_session')
+            and board_session in agents_live.host_boards(session['id']) and notices.stamp(conversation) is None):
+        raise LookupError(UNNAMED)
+
+
+def _target_workspace(board_session: str, session: dict) -> str | None:
+    """Recheck a Cursor host's conversation at send time, even when it
+    was the last one named on the server. Neither that server's workspace
+    nor the dashboard process's pin establishes which peer may write: the
+    conversation's folder does, as it does for the conversation's Live card."""
+    from . import agents_live
+    from .tasks.sessions import conversation_id
+    if not (agents_live.host_boards(session['id'])
+            or (agents_live._client(session.get('client')) == 'cursor' and agents_live._is_host(session))):
+        return session.get('workspace') or None
+    conversation = conversation_id(board_session)
+    if not conversation:
+        return None  # A process address can reach whichever conversation calls first.
+    records = agent_activity.transcripts([conversation])
+    if not records or records[0]['client'] != 'cursor':
+        return None
+    try:
+        return agents_live.conversation_workspace(records[0]['cwd'])
+    except (ValueError, OSError, sqlite3.Error) as error:
+        raise LookupError("Cannot verify this conversation's workspace") from error
 
 
 def board_session_of(session_id: str, *, running: bool = True) -> str | None:
     """The Board's name for the session with this record id (as Live lists
     it): only a session running on this device, unless ``running`` is False.
     For Grok and OpenCode it is the conversation the session's card shows,
-    where they tell it (ADR 0475)."""
-    from . import live_stores
-    shown = live_stores.board_of(session_id)
+    where they tell it (ADR 0475), and for a Cursor host's card the one
+    Live shows on it (ADR 0551)."""
+    from . import agents_live, live_stores
+    shown = live_stores.board_of(session_id) or agents_live.host_board(session_id)
     if running:
         for session in agent_activity.connected_sessions():
             if shown and session['id'] == session_id.partition('~')[0]:
@@ -118,14 +160,16 @@ def send(board_session: str, text: str, *, remote_device: str | None = None,
     session = _running(board_session)
     if session is None:
         raise LookupError("That agent's session has ended on this device, so it can no longer be told anything")
-    workspace = session.get('workspace') or None
-    if expected_workspace is not None and workspace != expected_workspace:
+    workspace = _target_workspace(board_session, session)
+    if ((expected_workspace is not None and workspace != expected_workspace)
+            or (remote_device is not None and not expected_workspace)):
         raise LookupError('That agent is not shared with this device')
+    _addressable(board_session, session)
     if remote_device:
         text = f'From {remote_device}: {text}'
     message = {'id': uuid.uuid4().hex, 'board_session': board_session, 'text': text, 'sent_at': time.time(),
                'state': 'waiting', 'via': None, 'delivered_at': None, 'seen_at': None, 'note': None,
-               'task': copy_to_task(board_session, workspace, text), 'workspace': workspace}
+               'task': copy_to_task(board_session, workspace, text) if workspace else None, 'workspace': workspace}
     with agent_activity.connection() as conn:
         conn.execute('INSERT INTO agent_messages (id, board_session, text, sent_at, state, task, workspace) '
                      'VALUES (?, ?, ?, ?, ?, ?, ?)',

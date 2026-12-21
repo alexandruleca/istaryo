@@ -13,7 +13,8 @@ import type { ChatSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { QuestionCard } from "./question-card";
 import { SetupProgress } from "./setup-progress";
-import { ActionRow, ToolStepRow } from "./tool-row";
+import { ActionRow, ToolRun, ToolStepRow } from "./tool-row";
+import { groupSteps, toolRunning } from "./tool-runs";
 import type { AssistantTurn, MarkTurn, Setup, Turn, UserTurn } from "./types";
 
 export type Answer = (id: string, answer: string) => Promise<void>;
@@ -68,7 +69,8 @@ function CopyButton({ text }: { text: string }) {
 }
 
 /** A reply as plain text, like a document: Markdown, its tool calls as quiet
- * rows between the paragraphs, a question as a card, a cursor while it is written. */
+ * rows between the paragraphs (a long run of them folded into one), a question
+ * as a card, a cursor while it is written. */
 function Reply({ turn, last, now, onRetry, onAnswer }: {
   turn: AssistantTurn; last: boolean; now?: Date; onRetry?: () => void; onAnswer?: Answer;
 }) {
@@ -76,7 +78,7 @@ function Reply({ turn, last, now, onRetry, onAnswer }: {
   // Between tool calls, and once a question is answered, the model is still
   // working, with nothing on screen.
   const thinking = turn.streaming && !turn.error && !setupRunning(turn.setup)
-    && (!lastStep || (lastStep.kind === "tool" && lastStep.result !== undefined)
+    && (!lastStep || (lastStep.kind === "tool" && !toolRunning(lastStep))
       || (lastStep.kind === "action" && lastStep.state !== "running")
       || (lastStep.kind === "question" && lastStep.answer !== undefined));
   const text = replyText(turn);
@@ -97,7 +99,14 @@ function Reply({ turn, last, now, onRetry, onAnswer }: {
       </Alert>
     ) });
   }
-  turn.steps.forEach((step, i) => {
+  // Three or more tool calls in a row fold into one row; while the reply may
+  // still grow, the newest call shows under it.
+  groupSteps(turn.steps, { live: turn.streaming || last }).forEach((part) => {
+    if (part.kind === "run") {
+      blocks.push({ key: part.key, row: true, node: <ToolRun run={part} now={now} /> });
+      return;
+    }
+    const { step, index: i } = part;
     if (step.kind === "text") {
       // The cursor follows the last words while they are written.
       blocks.push({ key: i, node: (

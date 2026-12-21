@@ -636,7 +636,8 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
            ci_deferred: set[tuple[str, str, str]] | None = None) -> dict | None:
     """Deploy one Task: its run record, or None when it was left for now
     (no folder here, nowhere to push, blocked, Blockers not in the base yet,
-    a push to retry on the next pass).
+    a push to retry on the next pass). Only the returned record carries
+    ``already_landed`` when we found the work on the base without pushing it.
     A device migrated from Shepherd alone may land only approved pull
     requests into non-default branches. A Task in Review it merges moves to Done."""
     task = state['id']
@@ -916,8 +917,11 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
           reviewed=work, landed=pushed)
     if shared:
         feature_trials.check(folder, workspace, remote, into)
-    return _record(run_id, state, workspace, started, 'deployed', f'{how}; {remote}/{into} at {pushed[:12]}',
-                   branch, into)
+    run = _record(run_id, state, workspace, started, 'deployed', f'{how}; {remote}/{into} at {pushed[:12]}',
+                  branch, into)
+    if found:
+        run['already_landed'] = True
+    return run
 
 
 def _task_base_note(folder: dict, workspace: str, base: str, branch: str | None) -> str:

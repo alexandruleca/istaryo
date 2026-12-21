@@ -136,7 +136,9 @@ def list_sessions(workspace: str | None = None, limit: int = 100) -> list[dict]:
         SELECT s.id, s.title, s.created_at, s.updated_at, s.kind,
                (SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id) AS message_count
         FROM chat_sessions s
-        ORDER BY s.updated_at DESC
+        -- Two chats changed in one clock tick (about 15 ms on Windows in
+        -- Python 3.12) share updated_at: the one made later comes first.
+        ORDER BY s.updated_at DESC, s.created_at DESC, s.rowid DESC
         LIMIT ?
         """,
         (limit,),

@@ -35,6 +35,7 @@ Home's row, **Jump to**, has the daily pages: Search, Notes, Projects, Chat, Liv
 On a phone a button at the start of the second row holds Home and the five places, and the pages scroll sideways beside it: the open one is in view, and an arrow on a fading edge shows that more follow.
 
 [Istaryo Ranyar](android.md#what-the-phone-does), the phone and tablet app, shows a subset of these pages in a shell of its own: a sidebar from 1024 px, a rail from 768 px and a bar at the bottom on a phone ([ADR 0537](adr/0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md)).
+On a tablet most of its pages are this dashboard's own page components, under their page header, at their width and on their cards ([ADR 0559](adr/0559-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md)), reading the phone's own views instead of `/api` ([ADR 0556](adr/0556-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)); [Android](android.md#page-by-page) says what each page shows there and what stays on the laptop.
 
 ### Controls
 
@@ -201,6 +202,7 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
 - Replies come from the configured chat model: this computer's, a [model connection](configuration.md#model-connections) or a company's.
   When a connection is away, this computer's model answers and a line under the reply says so ([rules](configuration.md#when-a-connection-is-away)).
   Memory searches and reads it makes show as rows that expand to their results.
+  Three or more in a row fold into one row with their count, the count of each kind and the lines they changed, which opens to each of them and stays open while the reply is written; while the run still grows, its newest call shows under it, and a failed call always does.
   The first message to a local model sets it up and shows the download and load progress.
 - A notice says when the model chats without tools, with a link to the chat settings.
   A reply can be stopped, copied or retried.
@@ -562,6 +564,7 @@ The floating button also acts as a drag handle.
   **Settings → Desktop app → Floating orb** (off by default) adds a small floating button while the dashboard is hidden, and then minimizing hides to the tray as well; the button also appears during a recording, whatever the setting, and goes when it ends ([ADR 0174](adr/0174-the-floating-orb-is-off-unless-the-user-turns-it-on.md)).
   Hidden, the dashboard leaves the taskbar, and on macOS the Dock; the floating button and Echo never show there.
   **Quit Istaryo** (the gear, the tray, or the floating button's menu) stops the app and its background service.
+  With words a Note could not save, it asks first ([Notes](notes.md#writing)).
 - The tray offers what the floating button does, shown or not: **Open Dashboard**, **Open Agents**, **New recording…** (the floating button's panel when it is up, otherwise the Recordings page with its consent box) or **Stop recording**, **Float Echo**, **Turn on “Hey Echo”…** (the explanation first, on the Voice page), a **Floating button** checkbox (the `desktop.floating_orb` setting) and **Quit Istaryo**.
   While “Hey Echo” is on, its first line says whether Istaryo listens, with pause, resume and off.
   The top bar's **Floating Echo** switch shows or hides Echo's window.
@@ -594,6 +597,13 @@ A page shows **Updating…** beside its title while it shows an earlier answer a
 Lists a reader works through (Sources, a project's sources) are fetched again only when opened or on **Refresh**, and a data change offers **Refresh** instead of moving rows.
 Answers that hold settings or conversation titles stay in memory only.
 Core memories and Organize keep reading directly: they reload after every decision they send.
+
+**Where a component's data comes from.** A page component takes its readers and writers from `useApi()` (`imprint/ui/src/lib/data-source.tsx`) rather than importing them from `lib/api.ts`: on the desktop it is `lib/api` itself.
+Ranyar, the phone and tablet app, renders the same components inside a `PhoneSource` that answers the functions a page names from the phone's own views; any other function refuses without a request, and `useCached` there neither asks which workspace is active nor polls the queue or `/api/stream` ([ADR 0556](adr/0556-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)).
+Home, Devices, the Board, Needs you, Search, Shared, Recordings, Reminders, Core memories and Skills and personas read this way ([Android](android.md#page-by-page)); Notes keeps its own store seam ([ADR 0538](adr/0538-the-phone-and-tablet-app-shows-the-desktops-notes-page-over-the-phones-own-store.md)), and Ranyar's Artifacts page builds its library and viewer from the desktop's Artifact components over the phone's own reader.
+Search's body is `components/memory-search.tsx`, which the `/search` page renders as it is; Ranyar renders it with `remote`, where a result's details read the memory from the laptop that found it and the graph, source reader and indexing links are left out.
+**Add to memory** (`components/quick-ingest.tsx`) takes the ways it offers, and on Ranyar sends them through the phone's share outbox.
+Inside a phone source `useUiMode` answers the advanced dashboard without asking `/api`.
 
 **Themes.** Colours are tokens in `imprint/ui/src/app/globals.css`, with dark values under `.dark` on `<html>`; Tailwind's `dark:` variant keys on that class.
 `src/lib/theme.ts` keeps the choice (`imprint.theme` in `localStorage`) and an inline script in `src/app/layout.tsx` applies it before first paint and again when another window changes it.

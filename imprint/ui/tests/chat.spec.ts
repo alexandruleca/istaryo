@@ -140,6 +140,102 @@ test('reopens the chat this browser was last in', async ({ page }) => {
   await expect(page.getByText('Naming Questionnaire General UPDATE.pdf …')).toBeVisible();
 });
 
+// Forty tool calls in a reply read as one row, not forty lines (T-macxn).
+const storedSearch = (query: string) =>
+  ({ role: 'tool', content: `found ${query}`, tool_name: 'search', tool_args: { query } });
+
+test('a stored reply folds its forty tool calls into one row that opens to each of them (T-macxn)', async ({ page }) => {
+  await mockChat(page, {
+    sessions: [{ id: 'long', title: 'Long research', created_at: now, updated_at: now }],
+    messages: {
+      long: [
+        { role: 'user', content: 'Find every mention of the billing port' },
+        ...Array.from({ length: 38 }, (_, i) => storedSearch(`billing ${i}`)),
+        { role: 'tool', content: 'billing.md', tool_name: 'file_chunks', tool_args: { source: 'billing.md' } },
+        { role: 'tool', content: 'ops.md', tool_name: 'file_chunks', tool_args: { source: 'ops.md' } },
+        { role: 'assistant', content: 'Billing runs on port 8101.' },
+        { role: 'user', content: 'And the two places it is set?' },
+        storedSearch('port setting'), storedSearch('port env'),
+        { role: 'assistant', content: 'In billing.md and ops.md.' },
+      ],
+    },
+  });
+  await page.goto('/chat/');
+  await expect(page.getByText('Billing runs on port 8101.')).toBeVisible();
+  const run = page.getByRole('button', { name: /tool calls:/ });
+  await expect(run).toHaveCount(1);
+  await expect(run).toHaveAccessibleName('40 tool calls: Search 38, Read 2');
+  await expect(run).toHaveAttribute('aria-expanded', 'false');
+  await expect(run).toContainText('40 tool calls · Search 38 · Read 2');
+  // Folded, none of its rows show; two calls in a row stay plain rows.
+  await expect(page.getByRole('button', { name: /Searched memory for “billing/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Searched memory for “port/ })).toHaveCount(2);
+  await run.click();
+  await expect(page.getByRole('button', { name: /Searched memory for “billing/ })).toHaveCount(38);
+  await expect(page.getByRole('button', { name: /Read billing\.md/ })).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+});
+
+test('a run folds as it streams: the newest call shows under it, and opened it stays open (T-macxn)', async ({ page }) => {
+  await mockChat(page, { sessions: [{ id: 'chat1', title: 'Research', created_at: now, updated_at: now }] });
+  await page.addInitScript(() => {
+    const original = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (!String(input).endsWith('/api/chat')) return original(input, init);
+      const encoder = new TextEncoder();
+      const body = new ReadableStream({ start(controller) {
+        (window as unknown as { pushChat: (events: object[]) => void }).pushChat = events => controller.enqueue(
+          encoder.encode(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('')));
+        (window as unknown as { endChat: () => void }).endChat = () => controller.close();
+      } });
+      return Promise.resolve(new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }));
+    };
+  });
+  const push = async (...events: object[]) => {
+    await page.waitForFunction(() => 'pushChat' in window);
+    await page.evaluate(list => (window as unknown as { pushChat: (events: object[]) => void }).pushChat(list), events);
+  };
+  const searched = (query: string) => [
+    { type: 'tool_call', name: 'search', args: { query } }, { type: 'tool_result', name: 'search', result: `found ${query}` }];
+  await page.goto('/chat/');
+  await expect(page.getByRole('heading', { name: 'Research', exact: true })).toBeVisible();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Look it up');
+  await page.getByRole('textbox', { name: 'Message' }).press('Enter');
+  const reply = page.getByRole('article', { name: "Istaryo's reply" });
+  const row = (query: string) => reply.getByRole('button', { name: new RegExp(`Searched memory for “${query}”`) });
+  const run = reply.getByRole('button', { name: /tool calls:/ });
+
+  await push(...searched('one'), ...searched('two'));
+  await expect(row('two')).toBeVisible();
+  await expect(row('one')).toBeVisible();
+  await expect(run).toHaveCount(0);
+  // The third call folds the run; the newest, still running, shows under the summary.
+  await push({ type: 'tool_call', name: 'search', args: { query: 'three' } });
+  await expect(run).toHaveAccessibleName('3 tool calls: Search 3');
+  await expect(run).toHaveAttribute('aria-expanded', 'false');
+  await expect(reply.getByText('Searching memory for “three”…')).toBeVisible();
+  await expect(row('one')).toHaveCount(0);
+  // Opened from the keyboard, it shows every row and stays open while more calls come.
+  await run.focus();
+  await page.keyboard.press('Enter');
+  await expect(run).toHaveAttribute('aria-expanded', 'true');
+  await expect(row('one')).toBeVisible();
+  await push({ type: 'tool_result', name: 'search', result: 'found three' }, ...searched('four'), ...searched('five'));
+  await expect(run).toHaveAccessibleName('5 tool calls: Search 5');
+  await expect(run).toHaveAttribute('aria-expanded', 'true');
+  await expect(row('one')).toBeVisible();
+  await expect(row('five')).toHaveCount(1);
+  // Closed, the newest call shows under it until the answer follows the run.
+  await run.press('Enter');
+  await expect(row('one')).toHaveCount(0);
+  await expect(row('five')).toBeVisible();
+  await push({ type: 'token', text: 'Found all five.' }, { type: 'done' });
+  await expect(reply.getByText('Found all five.', { exact: true })).toBeVisible();
+  await expect(row('five')).toHaveCount(0);
+  await expect(run).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('the simple dashboard says what a reply looked up, without the raw result', async ({ page }) => {
   await mockUi(page, { mode: 'simple', tutorials: false });
   await mockChat(page, {
@@ -321,6 +417,20 @@ test('Shift+Enter adds a line, and Enter sends the whole message', async ({ page
 
 test.describe('on a touch screen', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 915 } });
+
+  test('a folded run of tool calls is a 44 px target (T-macxn)', async ({ page }) => {
+    await mockChat(page, {
+      sessions: [{ id: 'long', title: 'Long research', created_at: now, updated_at: now }],
+      messages: { long: [{ role: 'user', content: 'Look it up' }, storedSearch('a'), storedSearch('b'), storedSearch('c'),
+        { role: 'assistant', content: 'Found it.' }] },
+    });
+    await page.goto('/chat/');
+    const run = page.getByRole('button', { name: '3 tool calls: Search 3' });
+    await expect(run).toBeVisible();
+    expect((await run.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await run.tap();
+    await expect(page.getByRole('button', { name: /Searched memory for “c”/ })).toBeVisible();
+  });
 
   // A soft keyboard has no Shift+Enter, so Enter adds a line and only Send sends (T-hh9tz review).
   test('Enter adds a line, and only Send sends', async ({ page }) => {

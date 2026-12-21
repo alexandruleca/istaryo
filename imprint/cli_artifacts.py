@@ -320,11 +320,11 @@ def _run(args, workspace: str, as_json: bool) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    text_files.utf8_output()
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or (argv[0].startswith('-') and argv[0] not in ('-h', '--help')):
         argv.insert(0, 'list')  # a bare `imprint artifacts` lists, with list's options
     args = _parser().parse_args(argv)
-    text_files.utf8_output()
     try:
         workspace = workspace_policy.workspace_name(args.workspace or None)
         _run(args, workspace, args.json)
