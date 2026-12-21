@@ -10,10 +10,12 @@ import type { CoreKind, CoreMemory } from "@/lib/api";
 
 /** Write a guideline: the user's, so active at once. With `covers`, it is
  * made from those recorded core memories and starts as the first one's text
- * and kind. The page remounts it (a new key) to start from other records. */
-export function AddCoreDialog({ open, onOpenChange, projects, maxText, covers = [], onAdd }: {
+ * and kind. The page remounts it (a new key) to start from other records.
+ * `textOnly` (Ranyar) writes the text alone: a preference for every project,
+ * its kind and scope shown read-only. */
+export function AddCoreDialog({ open, onOpenChange, projects, maxText, covers = [], onAdd, textOnly }: {
   open: boolean; onOpenChange: (open: boolean) => void; projects: string[]; maxText: number;
-  covers?: CoreMemory[];
+  covers?: CoreMemory[]; textOnly?: boolean;
   /** Resolves true once added, which closes the dialog. */
   onAdd: (text: string, kind: CoreKind, scope: string, covers: string[]) => Promise<boolean>;
 }) {
@@ -55,7 +57,9 @@ export function AddCoreDialog({ open, onOpenChange, projects, maxText, covers = 
           <Textarea aria-label="New guideline" placeholder="Lead answers with the result, then the reasoning" value={text} autoFocus
             maxLength={maxText} onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) { e.preventDefault(); void add(); } }} />
-          <KindScope kind={kind} scope={scope} projects={projects} label="the new guideline" onKind={setKind} onScope={setScope} />
+          <KindScope kind={kind} scope={scope} projects={projects} label="the new guideline" onKind={setKind} onScope={setScope}
+            disabled={textOnly} />
+          {textOnly && <p className="text-xs text-muted-foreground">Here a guideline is a preference for every project. Change that on your laptop.</p>}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
             <Button type="submit" disabled={!text.trim() || busy}><Plus /> Add guideline</Button>

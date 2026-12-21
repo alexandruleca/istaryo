@@ -3,7 +3,9 @@ import { fakePhone } from './phone-fixtures';
 
 // Ranyar's Search on the desktop Search page's body, over the laptop's memory
 // nodes (ADR 0556), and Shared on the desktop's Add to memory card through the
-// share outbox (T-hn0qf). Nothing on the phone page asks a laptop's /api.
+// share outbox (T-hn0qf); a Close a finger can tap, Back from an Artifact to the
+// same matches, and answers that come late (T-kd96z). Nothing on the phone page
+// asks a laptop's /api.
 
 const now = Math.floor(Date.now() / 1000);
 const OFFLINE = 'No paired laptop is reachable. Open Istaryo on your laptop and keep it online.';
@@ -67,6 +69,29 @@ async function search(page: Page) {
   await expect(page.getByRole('heading', { name: 'Search', level: 1 })).toBeVisible();
 }
 
+/** Home: in the sidebar on a landscape tablet, in the bottom bar on a phone. */
+async function home(page: Page) {
+  const wide = page.viewportSize()!.width >= 1024;
+  const nav = wide ? page.getByRole('complementary') : page.getByRole('navigation', { name: 'Satellite' });
+  await nav.getByRole('button', { name: /^Home(,|$)/ }).first().click();
+  await expect(page.getByRole('heading', { name: wide ? 'Home' : 'Ranyar', level: 1, exact: true })).toBeVisible();
+}
+
+/** The project, memory type and method filters, set to what `filtered` checks. */
+async function filter(page: Page) {
+  await page.getByLabel('Filter by project').fill('harbor');
+  await page.getByRole('combobox', { name: 'Memory type' }).click();
+  await page.getByRole('option', { name: 'decision' }).click();
+  await page.getByRole('combobox', { name: 'Search method' }).click();
+  await page.getByRole('option', { name: 'Semantic only' }).click();
+}
+
+async function filtered(page: Page) {
+  await expect(page.getByLabel('Filter by project')).toHaveValue('harbor');
+  await expect(page.getByRole('combobox', { name: 'Memory type' })).toHaveText('decision');
+  await expect(page.getByRole('combobox', { name: 'Search method' })).toHaveText('Semantic only');
+}
+
 /** Shared: Ask's + menu. */
 async function shared(page: Page) {
   if (page.viewportSize()!.width >= 1024) await page.getByRole('complementary').getByRole('button', { name: 'New chat' }).click();
@@ -94,11 +119,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await search(page);
       // The desktop's query and filters, under the frame's one heading.
       await expect(page.getByRole('heading', { name: 'Search your memory' })).toHaveCount(0);
-      await page.getByLabel('Filter by project').fill('harbor');
-      await page.getByRole('combobox', { name: 'Memory type' }).click();
-      await page.getByRole('option', { name: 'decision' }).click();
-      await page.getByRole('combobox', { name: 'Search method' }).click();
-      await page.getByRole('option', { name: 'Semantic only' }).click();
+      await filter(page);
       await find(page, 'relay retry');
       await expect(page.getByRole('status').filter({ hasText: '3 results for “relay retry”' })).toBeVisible();
       expect(phone.asked.filter(([path]) => path === 'ask/search')).toEqual([['ask/search',
@@ -145,7 +166,16 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       const dialog = page.getByRole('dialog');
       await expect(dialog).toContainText('The whole memory m-ceiling');
       await expect(dialog.getByRole('button', { name: /Read source/ })).toHaveCount(0);
-      await page.keyboard.press('Escape');
+      // It closes with one Close a finger can tap, in place of the desktop's small X (T-kd96z).
+      const close = dialog.getByRole('button', { name: 'Close' });
+      await expect(close).toHaveCount(1);
+      // Measured once the dialog's zoom-in has ended.
+      await dialog.evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(animation => animation.finished)));
+      const box = (await close.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      await close.click();
+      await expect(dialog).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
       expect(phone.laptop).toEqual([]);
     });
@@ -178,7 +208,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       expect(phone.laptop).toEqual([]);
     });
 
-    test('with no laptop reachable it searches the phone\'s own Notes, Board and Artifacts, says so, and an Artifact opens', async ({ page }) => {
+    test('with no laptop reachable it searches the phone\'s own Notes, Board and Artifacts, says so, and an Artifact opens and goes back to them', async ({ page }) => {
       const phone = await open(page, {
         search: { source: 'local', reason: OFFLINE, results: [
           { kind: 'Note', id: 'n-trip', title: 'Relay trip notes', excerpt: 'retry the relay after six tries' },
@@ -189,6 +219,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
           text: '# Relay retry\n\nSix tries, then Needs you.', comments: [], versions: [], discussion: { comments: [] } },
       });
       await search(page);
+      await filter(page);
       await find(page, 'relay retry');
       const local = page.getByRole('region', { name: 'Matches on this device' });
       await expect(local.getByRole('alert')).toHaveText(OFFLINE);
@@ -201,6 +232,25 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(page.getByRole('region', { name: 'Artifact' })).toBeVisible();
       await expect.poll(() => phone.asked.filter(([path]) => path === 'read/artifact').map(([, body]) => (body as { id: string }).id))
         .toEqual(['A-relay']);
+
+      // Its Back returns to Search as it was: the query, the filters and the matches, without searching again (T-kd96z).
+      await page.getByRole('region', { name: 'Artifact' }).getByRole('button', { name: 'Back to Search' }).click();
+      await expect(page.getByRole('heading', { name: 'Search', level: 1 })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Artifact' })).toHaveCount(0);
+      await expect(page.getByLabel('Search query', { exact: true })).toHaveValue('relay retry');
+      await filtered(page);
+      await expect(local.getByRole('alert')).toHaveText(OFFLINE);
+      await expect(local.getByRole('article')).toHaveCount(2);
+      await expect(local.getByRole('article').filter({ hasText: 'Relay trip notes' })).toContainText('Note · n-trip');
+      await expect(local.getByRole('button', { name: /Relay retry diagram/ })).toBeVisible();
+      expect(phone.asked.filter(([path]) => path === 'ask/search')).toHaveLength(1);
+
+      // Search chosen from the menu starts empty, as the desktop's /search does.
+      await home(page);
+      await search(page);
+      await expect(page.getByLabel('Search query', { exact: true })).toHaveValue('');
+      await expect(page.getByLabel('Filter by project')).toHaveValue('');
+      await expect(local).toHaveCount(0);
       expect(phone.laptop).toEqual([]);
     });
 
@@ -242,3 +292,77 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     });
   });
 }
+
+/** A reply the route holds until `release`; `sent` settles once the held reply has reached the page. */
+function held() {
+  let release!: () => void, sent!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const done = new Promise<void>(resolve => { sent = resolve; });
+  return { gate, release, sent, done };
+}
+
+/** Lets the page take a reply that has reached it: its fetch, its JSON and the render after. */
+async function settle(page: Page) {
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 150)));
+}
+
+test.describe('answers that come late', () => {
+  test.use({ viewport: SIZES.landscape, hasTouch: true });
+
+  test('a first search answered after a second one leaves only the second\'s results', async ({ page }) => {
+    const phone = await open(page, { memory: (body: { id: string }) => memory(body.id) });
+    const first = held();
+    await page.route('**/api/satellite/ask/search', async route => {
+      const { query } = route.request().postDataJSON() as { query: string };
+      if (query !== 'relay backoff') return route.fulfill({ json: { ...FOUND, nodes: FOUND.nodes.slice(1) } });
+      await first.gate;
+      await route.fulfill({ json: { ...FOUND, nodes: FOUND.nodes.slice(0, 1) } });
+      first.sent();
+    });
+    await search(page);
+    await find(page, 'relay backoff');
+    const status = page.getByRole('status').filter({ hasText: /Searching for|results? for/ });
+    await expect(status).toHaveText('Searching for “relay backoff”…');
+    // A second search while the first is in flight.
+    const box = page.getByLabel('Search query', { exact: true });
+    await box.fill('retry ceiling');
+    await box.press('Enter');
+    const results = page.getByRole('region', { name: 'Search results' });
+    await expect(status).toHaveText('2 results for “retry ceiling”');
+    await expect(results.getByRole('button')).toHaveCount(2);
+    // The first answer comes now, and changes nothing.
+    first.release();
+    await first.done;
+    await settle(page);
+    await expect(status).toHaveText('2 results for “retry ceiling”');
+    await expect(results.getByRole('button')).toHaveCount(2);
+    await expect(results).not.toContainText('Backoff with jitter');
+    await expect(results.getByRole('button', { name: /1\. Decision: a ceiling of six tries/ })).toBeVisible();
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('a result tapped while another\'s memory is read shows the tapped one', async ({ page }) => {
+    const phone = await open(page, { search: FOUND });
+    const first = held();
+    await page.route('**/api/satellite/ask/memory', async route => {
+      const { id } = route.request().postDataJSON() as { id: string };
+      if (id !== 'm-backoff') return route.fulfill({ json: memory(id) });
+      await first.gate;
+      await route.fulfill({ json: memory(id) });
+      first.sent();
+    });
+    await search(page);
+    await find(page, 'relay retry');
+    // The first result opens beside the list, and its memory is still being read.
+    const details = page.getByRole('region', { name: 'Memory details' });
+    await expect(details.getByRole('status')).toHaveText('Opening this memory…');
+    await page.getByRole('region', { name: 'Search results' }).getByRole('button', { name: /2\. Decision/ }).click();
+    await expect(details.getByText('The whole memory m-ceiling')).toBeVisible();
+    first.release();
+    await first.done;
+    await settle(page);
+    await expect(details.getByText('The whole memory m-ceiling')).toBeVisible();
+    await expect(details).not.toContainText('The whole memory m-backoff');
+    expect(phone.laptop).toEqual([]);
+  });
+});

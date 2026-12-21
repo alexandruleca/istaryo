@@ -2,9 +2,13 @@ import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-import type { CoreMemory, SkillItem } from "@/lib/api";
-import { Back, change, hint, Save, useLocal } from "./local";
+import type { CoreMemories, CoreMemory, SkillItem } from "@/lib/api";
+import type { LocalApi } from "@/lib/data-source";
+import { CoreMemoriesView, type RemoteCore } from "@/components/core/core-memories";
+import { EVERYWHERE } from "@/components/core/core-row";
+import { Back, change, hint, PhoneSource, readView, Save, useLocal } from "./local";
 import { ItemCard, SatellitePage } from "./frame";
+import { useWidth } from "./shell";
 import { ArtifactLibrary, type OpenedFrom } from "./artifacts/library";
 import { ArtifactViewer } from "./artifacts/viewer";
 
@@ -30,8 +34,33 @@ export function Artifacts({ open, from }: { open?: string; from?: OpenedFrom }) 
   </SatellitePage>;
 }
 
-export function Core() {
-  const { data, notice, reload } = useLocal<CoreMemory[]>("core", {}, "sync");
+const TEXT_ONLY = "This device changes only a core memory's text; your laptop changes the rest.";
+
+/** The desktop Core memories page's readers and writers, answered by the
+ * phone's read/core and change/save-core in the desktop functions' shapes
+ * (ADR 0554). The phone writes a guideline's text, a preference for every
+ * project, and edits a core memory's text at the version the page showed, as
+ * it did before; every other change is the laptop's. */
+const CORE_API: LocalApi = {
+  getCoreMemories: () => readView<CoreMemories>("core"),
+  addCoreMemory: async (text, kind, scope, covers) => {
+    if (kind !== "preference" || scope !== EVERYWHERE || covers?.length) throw Error(TEXT_ONLY);
+    return change("save-core", { text });
+  },
+  changeCoreMemory: async (id, { text, updated_at, ...rest }) => {
+    if (text === undefined || updated_at === undefined || Object.keys(rest).length) throw Error(TEXT_ONLY);
+    return change("save-core", { id, text, version: updated_at });
+  },
+};
+
+/** The desktop page in the page frame, its Write a guideline among the header's actions. */
+const CORE_FRAME: RemoteCore = {
+  frame: (actions, body) => <SatellitePage title="Core memories" description={CORE} width="full" actions={actions}>{body}</SatellitePage>,
+};
+
+/** A phone's Core memories: today's list, each opening in its editor on a tap. */
+function CoreList() {
+  const { data, notice, reload } = useLocal<CoreMemories>("core", {}, "sync");
   const [item, setItem] = useState<CoreMemory | "new">();
   const close = () => { setItem(undefined); reload(); };
   const current = item === "new" ? undefined : item;
@@ -45,9 +74,17 @@ export function Core() {
       </Save>
     </> : <>
       {notice}
-      {data?.map(c => <ItemCard key={c.id} open={() => setItem(c)} title={c.text} meta={[c.kind, c.scope, c.state].join(" · ")} />)}
+      {data?.memories.map(c => <ItemCard key={c.id} open={() => setItem(c)} title={c.text} meta={[c.kind, c.scope, c.state].join(" · ")} />)}
     </>}
   </SatellitePage>;
+}
+
+/** Core memories: from 768 px the desktop's page on the phone's synced core
+ * memories (ADR 0554), on a phone today's list (ADR 0557). */
+export function Core() {
+  return useWidth(768) === true
+    ? <PhoneSource api={CORE_API}><CoreMemoriesView remote={CORE_FRAME} /></PhoneSource>
+    : <CoreList />;
 }
 
 function Instructions({ id, close }: Editor) {

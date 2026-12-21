@@ -33,11 +33,21 @@ const MODES = [
 /** What a search answered: memory nodes, and from a device's own data source whatever it says beside them. */
 export type SearchAnswer = Awaited<ReturnType<Api["searchMemories"]>>;
 
+/** What the page shows: the query, the filters and the last search's results. */
+export type KeptSearch = {
+  query: string; project: string; type: string; mode: "hybrid" | "semantic";
+  submitted: string; results: MemoryNode[]; answer: SearchAnswer | null;
+};
+
 /** Searching a memory that is on another device: Ranyar's, a paired laptop's over the live link (ADRs 0549, 0551). */
 export type RemoteSearch = {
   /** Renders an answer that is not memory nodes in place of the results (Ranyar's own exact matches without a
    * laptop, or an older laptop's text); null when the answer is memory nodes. */
   other: (answer: SearchAnswer) => ReactNode;
+  /** What the page showed when the person left it, to show again: Ranyar's Back from an Artifact among the matches. */
+  kept?: KeptSearch;
+  /** Told what the page shows whenever that changes, so it can be given back as `kept`. */
+  keep?: (search: KeptSearch) => void;
 };
 
 /** True from the desktop's lg breakpoint, where the details stand beside the results. */
@@ -54,18 +64,21 @@ const beside = () => window.matchMedia("(min-width: 64rem)").matches;
  *   device that found it (`api.getMemory`) for the details;
  * - below lg a result opens its details as their own page, with Back;
  * - it offers none of that device's own pages: no graph, no source reader,
- *   nothing to index.
+ *   nothing to index;
+ * - it can start from what it showed before the person left it (`kept`);
+ * - the full memory's dialog closes with a Close a finger can tap.
  */
 export function MemorySearch({ remote }: { remote?: RemoteSearch }) {
   const api = useApi();
-  const [query, setQuery] = useState("");
-  const [project, setProject] = useState("");
+  const kept = remote?.kept;
+  const [query, setQuery] = useState(kept?.query ?? "");
+  const [project, setProject] = useState(kept?.project ?? "");
   const [workspace, setWorkspace] = useState("");
-  const [type, setType] = useState("");
-  const [mode, setMode] = useState<"hybrid" | "semantic">("hybrid");
-  const [results, setResults] = useState<MemoryNode[]>([]);
-  const [answer, setAnswer] = useState<SearchAnswer | null>(null);
-  const [submitted, setSubmitted] = useState("");
+  const [type, setType] = useState(kept?.type ?? "");
+  const [mode, setMode] = useState<"hybrid" | "semantic">(kept?.mode ?? "hybrid");
+  const [results, setResults] = useState<MemoryNode[]>(kept?.results ?? []);
+  const [answer, setAnswer] = useState<SearchAnswer | null>(kept?.answer ?? null);
+  const [submitted, setSubmitted] = useState(kept?.submitted ?? "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<MemoryNode | null>(null);
@@ -80,6 +93,11 @@ export function MemorySearch({ remote }: { remote?: RemoteSearch }) {
   const input = useRef<HTMLInputElement>(null);
   const details = useRef<HTMLElement>(null);
   const { simple } = useUiMode();
+
+  const keep = remote?.keep;
+  useEffect(() => {
+    keep?.({ query, project, type, mode, submitted, results, answer });
+  }, [keep, query, project, type, mode, submitted, results, answer]);
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
@@ -298,7 +316,7 @@ export function MemorySearch({ remote }: { remote?: RemoteSearch }) {
         </section>
       </div>
       </>}
-      <ChunkDialog chunk={chunk} onClose={() => setChunk(null)}
+      <ChunkDialog chunk={chunk} onClose={() => setChunk(null)} touch={!!remote}
         onReadSource={remote ? undefined : (c) => { setChunk(null); setReading({ source: c.source!, project: c.project, chunk: c.chunk_index, workspace }); }} />
       <SourceReader target={reading} onClose={() => setReading(null)} />
     </div>

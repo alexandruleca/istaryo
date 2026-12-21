@@ -70,7 +70,7 @@ async def main():
     sys.path.insert(0, os.path.join(sys.argv[-1], 'android', 'app', 'src', 'main', 'python'))
     from satellite_http import change, note, read
     change('create', {'title': 'Made on the phone', 'project': 'istaryo'}, None)
-    phone_task = read('board', {}, None)[0]['id']
+    phone_task = read('board', {}, None)['columns']['backlog'][0]['id']
     change('comment', {'id': phone_task, 'text': 'On the train'}, None)
     offline = note('create', {'title': 'Offline', 'body': 'Written'})
     note('save', {'id': offline['id'], 'revision': offline['revision'], 'body': 'Written offline.'})
@@ -93,7 +93,7 @@ async def main():
         'tasks': sorted(task['title'] for task in tasks.listing(workspace='default')),
         'notes': sorted(person_notes.get(note['id'], 'default')['body'] for note in person_notes.list_notes('default')['notes']),
         'artifact': read('artifact', read('artifacts', {}, None)[0], None)['text'],
-        'core': [item['text'] for item in read('core', {}, None)],
+        'core': [item['text'] for item in read('core', {}, None)['memories']],
         'skills': [item['name'] for item in read('skills', {}, None) if item['origin'] != 'builtin'],
         'applied': 'imprint.registry_files' in sys.modules,
         'reminders': sorted(entry['title'] for entry in schedule.list_entries('upcoming', limit=100)['entries']),
