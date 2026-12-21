@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import { LogoMark } from "@/components/logo-mark";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import type { Area } from "@/lib/pages";
 import { cn } from "@/lib/utils";
 
 /** The name the shell shows: the Android app is Istaryo Ranyar (T-236ps). */
@@ -27,10 +29,18 @@ const LISTED: Page[] = ["Home", "Agents", "Needs you", "Board", "Notes", "Record
   "Core memories", "Skills and personas"];
 // The rail's pages; its menu opens the sidebar for the rest.
 const RAILED: Page[] = ["Home", "Ask", "Agents", "Needs you", "Board", "Notes"];
-// The bottom bar's pages, and what More lists.
+// The bottom bar's pages.
 const BARRED: Page[] = ["Home", "Ask", "Agents", "Notes", "More"];
-export const MORE: Page[] = ["Needs you", "Board", "Search", "Recordings", "Reminders", "Artifacts", "Core memories",
-  "Skills and personas", "Devices"];
+// What More lists, every page the bottom bar leaves out, by the desktop's
+// areas in their order and each area's pages in the desktop's (lib/pages.ts).
+const MORE_AREAS: [Area, Page[]][] = [
+  ["Imprint", ["Search", "Core memories"]],
+  ["Forge", ["Needs you", "Board", "Skills and personas"]],
+  ["Artifacts", ["Artifacts"]],
+  ["Echo", ["Reminders", "Recordings"]],
+  ["Settings", ["Devices"]],
+];
+export const MORE: Page[] = MORE_AREAS.flatMap(([, pages]) => pages);
 
 /** A page that holds an open chat or session: the phone's bottom bar gives
  * it the space and a Back button returns. Ask is immersive only while a chat
@@ -242,12 +252,17 @@ export function BottomBar({ page, go, counts, className }: { page: Page; go: Go;
  * collapsed (`wideSync`). On a phone the actions take the sync chip's room,
  * and Sync now stays.
  *
+ * A `headed` page shows its title in its own header from 768 px (ADR 0552):
+ * the bar keeps it only on phones, and beside the full sidebar, where nothing
+ * else is left to show, the bar steps aside.
+ *
  * The title wins over both chips (T-7jtxn): each shows only while the whole
  * title still fits beside it, and the sync chip gives way first. Devices
  * shows the sync state and Session details the session's device, so neither
  * is lost. */
-export function TopBar({ title, back, sync, go, wideSync, chip, actions }: {
-  title: string; back?: () => void; sync: SyncState; go: Go; wideSync?: boolean; chip?: ReactNode; actions?: ReactNode;
+export function TopBar({ title, headed, back, sync, go, wideSync, chip, actions }: {
+  title: string; headed?: boolean; back?: () => void; sync: SyncState; go: Go; wideSync?: boolean; chip?: ReactNode;
+  actions?: ReactNode;
 }) {
   const bar = useRef<HTMLElement>(null);
   useLayoutEffect(() => { if (bar.current) giveWay(bar.current); });
@@ -259,10 +274,12 @@ export function TopBar({ title, back, sync, go, wideSync, chip, actions }: {
     void document.fonts?.ready.then(() => giveWay(header));
     return () => sizes.disconnect();
   }, []);
-  return <header ref={bar} className="relative flex h-14 shrink-0 items-center gap-1 border-b border-border/70 px-2 md:px-4 lg:border-transparent">
+  return <header ref={bar} className={cn("relative flex h-14 shrink-0 items-center gap-1 border-b border-border/70 px-2 md:px-4 lg:border-transparent",
+    headed && !wideSync && !chip && !actions && "lg:hidden")}>
     {back ? <Button variant="ghost" className="size-11 md:hidden" aria-label="Back" onClick={back}><ArrowLeft className="size-5" /></Button>
       : <span className="flex size-11 shrink-0 items-center justify-center md:hidden"><LogoMark className="size-6" /></span>}
-    <h1 className="min-w-0 flex-1 truncate px-1 text-lg font-semibold tracking-tight"><span data-title>{title}</span></h1>
+    {/* Unseen from 768 px on a headed page, it still holds the room that puts the chips at the end. */}
+    <h1 className={cn("min-w-0 flex-1 truncate px-1 text-lg font-semibold tracking-tight", headed && "md:invisible")}><span data-title>{title}</span></h1>
     {chip && <Beside className="hidden md:flex">{chip}</Beside>}
     {actions && <div className="flex min-w-0 shrink items-center gap-1">{actions}</div>}
     <div className={cn("flex min-w-0 items-center gap-1", !wideSync && "lg:hidden")}>
@@ -286,9 +303,10 @@ function Beside({ className, children }: { className: string; children: ReactNod
 }
 
 /** Folds the `header`'s `Beside`s that, in their order, no longer fit beside
- * its whole title. The outcome does not depend on which of them show: the
- * room the title would have with all folded is its width now plus that of
- * those showing, so a fold never makes one come back. */
+ * its whole title, or in the bar at all where the title is unseen. The
+ * outcome does not depend on which of them show: the room the title would
+ * have with all folded is its width now plus that of those showing, so a
+ * fold never makes one come back. */
 function giveWay(header: HTMLElement) {
   const text = header.querySelector<HTMLElement>("[data-title]"), title = text?.parentElement;
   if (!text || !title) return;
@@ -302,7 +320,7 @@ function giveWay(header: HTMLElement) {
     return { beside, need };
   });
   // A pixel spare, so rounding never cuts the title's last letter.
-  const want = text.getBoundingClientRect().width + 1;
+  const want = pad.visibility === "hidden" ? 0 : text.getBoundingClientRect().width + 1;
   let fits = true;
   for (const { beside, need } of besides) {
     fits = fits && room - need >= want;
@@ -311,18 +329,24 @@ function giveWay(header: HTMLElement) {
   }
 }
 
-/** The phone's More page: every page the bottom bar leaves out. */
+/** The phone's More page: every page the bottom bar leaves out, grouped by
+ * the desktop's areas. */
 export function MoreList({ go, counts }: { go: Go; counts: Counts }) {
-  return <nav aria-label="More pages" className="grid gap-1 rounded-2xl border bg-card p-1.5">
-    {MORE.map(name => {
-      const Icon = ICONS[name];
-      const n = name === "Needs you" ? counts.needs : 0;
-      return <button key={name} type="button" onClick={() => go(name)} aria-label={n ? `${name}, ${n}` : undefined}
-        className="flex h-12 items-center gap-3 rounded-xl px-3 text-left text-sm font-medium active:bg-muted">
-        <Icon className="size-5 text-muted-foreground" aria-hidden /><span className="flex-1">{name}</span>
-        {!!n && <Count n={n} warn />}
-      </button>;
-    })}
+  return <nav aria-label="More pages">
+    <Card className="gap-1 p-1.5">
+      {MORE_AREAS.map(([area, pages]) => <div key={area} role="group" aria-labelledby={"more-" + area} className="grid gap-1">
+        <h2 id={"more-" + area} className="px-3 pt-3 pb-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{area}</h2>
+        {pages.map(name => {
+          const Icon = ICONS[name];
+          const n = name === "Needs you" ? counts.needs : 0;
+          return <button key={name} type="button" onClick={() => go(name)} aria-label={n ? `${name}, ${n}` : undefined}
+            className="flex h-12 items-center gap-3 rounded-xl px-3 text-left text-sm font-medium active:bg-muted">
+            <Icon className="size-5 text-muted-foreground" aria-hidden /><span className="flex-1">{name}</span>
+            {!!n && <Count n={n} warn />}
+          </button>;
+        })}
+      </div>)}
+    </Card>
   </nav>;
 }
 

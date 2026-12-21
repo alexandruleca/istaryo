@@ -3,9 +3,11 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Mic, Square } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Back, change, hint, panel, Row, Save, useLocal } from "./local";
+import { Back, change, hint, Save, useLocal } from "./local";
+import { ItemCard, PageCard, SatellitePage } from "./frame";
 
 type Recording = {
   id: string; title: string; status: string; started_at: number; duration: number; error: string;
@@ -13,6 +15,8 @@ type Recording = {
 };
 type Device = { fingerprint: string; name: string };
 type Detail = Recording & { parts: { speaker: string; start: number; text: string }[]; text: string };
+
+const RECORDINGS = "Meetings recorded on this device. A paired laptop transcribes each one and tells the voices apart.";
 
 function clock(seconds: number) {
   const s = Math.max(0, Math.floor(seconds || 0));
@@ -48,13 +52,13 @@ function Recorder({ active, refresh }: { active?: Recording; refresh: () => void
     try { native(message, payload); setTimeout(refresh, 1500); return true; }
     catch (error) { toast.error((error as Error).message); return false; }
   };
-  if (active) return <section className={panel}>
+  if (active) return <PageCard>
     <strong>{active.title}</strong>
     <p role="status">Recording · {clock(now - active.started_at)}</p>
     <p className={hint}>It keeps recording with the screen off. Stop it here or in the notification.</p>
     <Button className="h-12" variant="destructive" onClick={() => ask("stop-recording")}><Square />Stop recording</Button>
-  </section>;
-  return <section className={panel}>
+  </PageCard>;
+  return <PageCard>
     <form className="grid gap-3" onSubmit={e => {
       e.preventDefault();
       const form = e.currentTarget, fields = new FormData(form);
@@ -72,7 +76,7 @@ function Recorder({ active, refresh }: { active?: Recording; refresh: () => void
       A paired laptop transcribes it and tells the voices apart.</p>
     <p className={hint}>Android does not let apps record calls held in other apps, such as the phone, Meet, Zoom or
       Teams. Record those calls on your laptop.</p>
-  </section>;
+  </PageCard>;
 }
 
 function Transcript({ id, devices, close }: { id: string; devices: Device[]; close: () => void }) {
@@ -91,12 +95,12 @@ function Transcript({ id, devices, close }: { id: string; devices: Device[]; clo
           {devices.map(device => <option key={device.fingerprint} value={device.fingerprint}>{device.name}</option>)}
         </select>
       </Save>}
-      {data.parts.length > 0 && <div className={panel}>
+      {data.parts.length > 0 && <PageCard>
         {data.parts.map((part, i) => <p key={i}>
           <span className={hint}>{clock(part.start)} </span><strong>{part.speaker}:</strong> {part.text}
         </p>)}
-      </div>}
-      {!data.parts.length && data.text && <div className={panel}><Markdown remarkPlugins={[remarkGfm]}>{data.text}</Markdown></div>}
+      </PageCard>}
+      {!data.parts.length && data.text && <PageCard><Markdown remarkPlugins={[remarkGfm]}>{data.text}</Markdown></PageCard>}
     </>}
   </>;
 }
@@ -104,14 +108,15 @@ function Transcript({ id, devices, close }: { id: string; devices: Device[]; clo
 export function Recordings() {
   const [id, setId] = useState("");
   const { data, notice, reload } = useLocal<{ recordings: Recording[]; devices: Device[] }>("recordings", {}, 2000);
-  if (id) return <Transcript id={id} devices={data?.devices || []} close={() => setId("")} />;
   const active = data?.recordings.find(r => r.status === "recording");
-  return <>
-    {data && <Recorder active={active} refresh={reload} />}
-    {notice}
-    {data?.recordings.filter(r => r !== active).map(r => <Row key={r.id} title={r.title} detail={standing(r)}
-      meta={new Date(r.started_at * 1000).toLocaleString() + " · " + clock(r.duration)} open={() => setId(r.id)} />)}
-  </>;
+  return <SatellitePage title="Recordings" count={data?.recordings.length} description={RECORDINGS} width="narrow">
+    {id ? <Transcript id={id} devices={data?.devices || []} close={() => setId("")} /> : <>
+      {data && <Recorder active={active} refresh={reload} />}
+      {notice}
+      {data?.recordings.filter(r => r !== active).map(r => <ItemCard key={r.id} title={r.title} detail={standing(r)}
+        meta={new Date(r.started_at * 1000).toLocaleString() + " · " + clock(r.duration)} open={() => setId(r.id)} />)}
+    </>}
+  </SatellitePage>;
 }
 
 type Alert = { entry: string; kind: string; title: string; message: string; when: string; late: boolean; owned?: boolean; owner_name?: string };
@@ -123,19 +128,21 @@ function ownerOf(item: { kind: string; owned?: boolean; owner_name?: string }) {
   return item.owner_name || "another device";
 }
 
+const REMINDERS = "Reminders and timers from your paired devices ring here at their time, also offline. Done or snoozed here reaches them at the next exchange.";
+
 export function Reminders() {
   const { data, notice, reload } = useLocal<{ alerts: Alert[]; upcoming: Upcoming[] }>("reminders", {}, 5000);
   const act = async (id: string, action: string) => {
     try { await change("reminder", { id, action }); reload(); }
     catch (error) { toast.error((error as Error).message); }
   };
-  return <>
-    <p className={hint}>Reminders and timers from your paired devices ring here at their time, also offline.
-      Done or snoozed here reaches them at the next exchange.</p>
+  // The lead line is the header's description from 768 px.
+  return <SatellitePage title="Reminders" count={data?.upcoming.length} description={REMINDERS} width="narrow">
+    <p className={cn(hint, "md:hidden")}>{REMINDERS}</p>
     {notice}
     {data?.alerts.map(alert => {
       const owner = ownerOf(alert);
-      return <article key={alert.entry} className={panel}>
+      return <PageCard key={alert.entry} role="article">
         <span className={hint}>{alert.late ? "Was due " : "Due "}{alert.when}</span>
         <strong>{alert.title}</strong>
         {alert.message && <p>{alert.message}</p>}
@@ -145,17 +152,17 @@ export function Reminders() {
           {(alert.kind === "reminder" || alert.kind === "timer") &&
             <Button className="h-11 flex-1" variant="outline" onClick={() => act(alert.entry, "snooze")}>Snooze 10 min</Button>}
         </div>
-      </article>;
+      </PageCard>;
     })}
     {data && <h2 className="font-semibold">Coming up</h2>}
     {data?.upcoming.length === 0 && <p>No reminders coming up.</p>}
     {data?.upcoming.map(entry => {
       const owner = ownerOf(entry);
-      return <article key={entry.id} className={panel + " gap-1"}>
+      return <PageCard key={entry.id} role="article" className="gap-1">
         <span className={hint}>{entry.when}{entry.repeat ? " · " + entry.repeat : ""}{owner ? ` · ${entry.kind === "prompt" ? "answered" : "runs"} on ${owner}` : ""}</span>
         <strong>{entry.title}</strong>
         {entry.message && <span className="text-muted-foreground">{entry.message}</span>}
-      </article>;
+      </PageCard>;
     })}
-  </>;
+  </SatellitePage>;
 }
