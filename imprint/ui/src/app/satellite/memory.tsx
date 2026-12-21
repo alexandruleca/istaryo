@@ -21,7 +21,7 @@ type KeptSummary = {
 
 /** The phone's answer in the desktop's shape. Never stale: what the phone
  * kept does not get newer by asking again at once. */
-export async function phoneSummary(): Promise<DashboardSummary> {
+async function phoneSummary(): Promise<DashboardSummary> {
   const answer = await readView<KeptSummary>("summary");
   if (!answer.summary) throw Error(answer.reason || "No laptop has sent its memory summary to this phone yet.");
   const { recent, built_at, ...counts } = answer.summary;
