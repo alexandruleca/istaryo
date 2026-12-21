@@ -79,7 +79,7 @@ REQUEST_TIMEOUT = 10.0
 HELLO_WAIT = 30.0        # for the other device's live hello, once the key exchange is done
 AT_ONCE = 8              # requests from one device handled at the same time
 STREAMS = 2              # Chat replies have their own slots
-HOME_OPS = ('search', 'recall', 'chat', 'ingest', 'notes_assist', 'chats', 'chat_open', 'summary')
+HOME_OPS = ('search', 'recall', 'chat', 'ingest', 'notes_assist', 'chats', 'chat_open', 'summary', 'memory')
 BACKOFF = (1, 2, 5, 10, 30, 60)
 OUTDATED_WAIT = 600.0    # before trying a device that speaks no common version again
 TICK = 2.0               # how often the pairs are read again
@@ -391,6 +391,12 @@ async def read_trail(agent: dict, after: int | None, before: int | None, *, room
 async def _search(link: 'Link', body: dict):
     from . import live_home
     return await asyncio.to_thread(live_home.search, body)
+
+
+@handler('memory')
+async def _memory(link: 'Link', body: dict):
+    from . import live_home
+    return await asyncio.to_thread(live_home.memory, body)
 
 
 @handler('recall')
