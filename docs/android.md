@@ -103,7 +103,7 @@ To write to the new session, answer it or stop it from the phone, the device's *
   Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.
   The project filter and picker use the projects of notes on this phone.
   Tap the microphone under the text to dictate one phrase at the cursor with Android's speech recognizer.
-- **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state and device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
+- **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state, client, project and device, whose line wraps rather than cut the device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   Tap one to open it as a chat: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
