@@ -89,7 +89,7 @@ const NONE = 'No laptop has sent its memory summary to this phone yet.';
 const none = { state: 'none', reason: NONE };
 
 /** Ranyar on a fake phone with these Artifacts; `thumbs` and `details` list the Artifacts whose thumbnail and body were read. */
-async function open(page: Page, { summary = live as unknown, artifacts = CARDS as unknown[], hash = '' } = {}) {
+async function open(page: Page, { summary = live as unknown, artifacts = CARDS as unknown[], hash = '', hold = undefined as Promise<void> | undefined } = {}) {
   const views: Record<string, unknown> = {
     status: { pairs: [{ name: 'Workstation', workspace: 'team', last: now - 120, error: '', active: false }], pairing: {}, push: null },
     live: [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: ['team'],
@@ -109,6 +109,8 @@ async function open(page: Page, { summary = live as unknown, artifacts = CARDS a
     details.push(id);
     await route.fulfill({ json: opened(id) });
   });
+  // `hold` keeps the phone's list of Artifacts back until it settles; the fake phone answers it then.
+  if (hold) await page.route('**/api/satellite/read/artifacts', async route => { await hold; await route.fallback(); });
   // A Version's files, as the phone's server shows them to the viewer's frame (satellite_files.py).
   await page.route('**/artifact/k/**', route => route.fulfill({
     body: '<!doctype html><body style="font:16px sans-serif;padding:24px"><h1>Harbor launch plan</h1><p>Milestones and owners.</p></body>',
@@ -171,6 +173,24 @@ test.describe('on a landscape tablet', () => {
     expect(await columns(page)).toBe(2);
     await expect(row(page).getByRole('link')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES.landscape.width);
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('a card just below the column\'s fold reads its thumbnail without being scrolled to', async ({ page }) => {
+    // The memory column scrolls by itself. With the Artifacts read after the overview has drawn, the row's
+    // second line starts below the column's visible part, and its thumbnail is still read as it is near.
+    let release!: () => void;
+    const phone = await open(page, { hold: new Promise<void>(resolve => { release = resolve; }) });
+    await expect(memory(page).getByRole('region', { name: 'Memory', exact: true })).toBeVisible();
+    release();
+    await expect(row(page).getByRole('listitem')).toHaveCount(4);
+    const checkout = cardOf(row(page), 'Checkout flow, six screens');
+    const column = await box(memory(page));
+    const below = await box(checkout.locator('[data-thumb]'));
+    expect(below.y).toBeGreaterThan(column.y + column.height);
+    expect(below.y).toBeLessThan(column.y + column.height + 200);
+    await expect(checkout.locator('[data-thumb=poster]')).toBeVisible();
+    await expect.poll(() => [...phone.thumbs].sort()).toEqual(['A-d4q1x', 'A-k2v8m', 'A-m7p3c']);
     expect(phone.laptop).toEqual([]);
   });
 
