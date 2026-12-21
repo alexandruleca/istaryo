@@ -90,7 +90,9 @@ An open chat or agent session has no page header: the top bar names it at every 
 On a phone each page keeps its compact layout, with its title in the top bar and its actions at the top of the page.
 
 Once a laptop is paired, the app opens on **Home**: the ask box, what needs you, with agents' prompts to answer there, and a card for each paired device with what runs on it.
-From 768 px the paired laptop's memory follows them: **Your memory**, with the desktop's Memories chart, its stat tiles and **Recently added**.
+From 768 px the paired laptop's memory follows them: **Your memory**, with the desktop's Memories chart, its stat tiles, **Newest Artifacts** and **Recently added**.
+**Newest Artifacts** are the desktop's cards of the four Artifacts on the phone that changed last, with their thumbnails, and they show whether or not a laptop has sent its memory.
+Tap one to open it in **Artifacts**, where its **Back** returns to Home until you open another Artifact there; **All** opens the library.
 From 1024 px, as on a tablet in landscape, Home has two columns that scroll on their own: the ask box, your devices and what needs you on the left, the laptop's memory on the right.
 A phone keeps the short Home, without the memory.
 Home counts what needs you as the laptop's Needs you does: one entry per Task, else one per agent or request ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).

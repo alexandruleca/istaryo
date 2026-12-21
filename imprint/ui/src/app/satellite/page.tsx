@@ -132,15 +132,19 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     setSelected("Agents");
     setMenu(false);
   };
-  // A Task, or a search result's Artifact, opens as a notification would.
-  const openItem = (kind: "task" | "artifact", id: string) => {
+  // A Task, or a search result's Artifact, opens as a notification would. Opened
+  // `from` a page, its Back returns to that page rather than to its own page's list.
+  const openItem = (kind: "task" | "artifact", id: string, from?: Page) => {
     setMenu(false);
     setSession(undefined);
     setDetails(false);
-    setOpened(stamped({ kind, id }));
+    setOpened(stamped({ kind, id, from }));
   };
   const openTask = (id: string) => openItem("task", id);
   const openArtifact = (id: string) => openItem("artifact", id);
+  // An Artifact whose Back returns to the page shown now (Home's Newest Artifacts).
+  const openArtifactHere = (id: string) => openItem("artifact", id, page);
+  const openedFrom = opened?.from;
   // Needs you, on the reason Home's or the Board's list was tapped on, as the desktop's address names it.
   const seeNeeds = (kind?: NeedsKind) => { go("Needs you"); linkReason(kind); };
   const startSession: StartSession = peer => { setMenu(false); setStarting(stamped({ fingerprint: peer.fingerprint })); };
@@ -206,7 +210,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
         <ShellNotices.Provider value={<>{notice}{data && <PairProgress pairing={data.pairing} refresh={reload} />}</>}>
           {page === "Home" && <SatellitePage title="Home" description={HOME} width="full" layout="split">
             <Home pairs={pairs} activity={activity} openTask={openTask} openSession={openSession}
-              ask={() => go("Ask", "composer")} pair={() => go("Devices")} start={startSession} seeNeeds={seeNeeds} />
+              ask={() => go("Ask", "composer")} pair={() => go("Devices")} start={startSession}
+              openArtifact={openArtifactHere} artifacts={() => go("Artifacts")} seeNeeds={seeNeeds} />
           </SatellitePage>}
           {page === "Devices" && <Devices status={data} refresh={reload} />}
           {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} seeAll={seeNeeds} />}
@@ -242,7 +247,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
           </SatellitePage>}
           {page === "Recordings" && <Recordings />}
           {page === "Reminders" && <Reminders />}
-          {page === "Artifacts" && <Artifacts key={opened?.at} open={opened?.kind === "artifact" ? opened.id : undefined} />}
+          {page === "Artifacts" && <Artifacts key={opened?.at} open={opened?.kind === "artifact" ? opened.id : undefined}
+            from={opened?.kind === "artifact" && openedFrom ? { page: openedFrom, go: () => go(openedFrom) } : undefined} />}
           {page === "Core memories" && <Core />}
           {page === "Skills and personas" && <Skills />}
         </ShellNotices.Provider>

@@ -10,11 +10,12 @@ import { useCached } from "@/lib/use-cached";
 import { change, hint, PhoneSource, readView, Save } from "./local";
 import { PageCard, SatellitePage } from "./frame";
 import { inSyncAt, type Pair } from "./home";
-import { useWidth } from "./shell";
+import { useWidth, type Page } from "./shell";
 
 /** What a tapped notification opens (ADR 0513): an agent's prompt, a Task
- * or an Artifact. A search result opens an Artifact the same way. */
-export type Opened = { kind: "agent" | "task" | "artifact"; id: string; at: number };
+ * or an Artifact. A search result or a card on Home opens an Artifact the
+ * same way; `from`, the page whose card opened it, is where its Back returns. */
+export type Opened = { kind: "agent" | "task" | "artifact"; id: string; at: number; from?: Page };
 
 /** The Android host adds `open=agent:<prompt>` or `open=task:<id>` to the
  * address's fragment, at unlock or later while the page is open. The page

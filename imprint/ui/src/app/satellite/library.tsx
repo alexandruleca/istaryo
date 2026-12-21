@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { CoreMemory, SkillItem } from "@/lib/api";
 import { Back, change, hint, Save, useLocal } from "./local";
 import { ItemCard, SatellitePage } from "./frame";
-import { ArtifactLibrary } from "./artifacts/library";
+import { ArtifactLibrary, type OpenedFrom } from "./artifacts/library";
 import { ArtifactViewer } from "./artifacts/viewer";
 
 type Editor = { id: string; close: () => void };
@@ -14,17 +14,19 @@ const ARTIFACTS = "What your agents made for you to look at: pages, documents, d
 const CORE = "The preferences and guidelines Istaryo keeps about you, the same on every paired device.";
 const SKILLS = "Skills and personas you keep once, the same on every paired device. This device keeps them without installing them into any client.";
 
-/** The open Artifact (artifacts/viewer.tsx): it fills the box it is given, its own Back calls `close`. */
-export function Viewer({ id, close }: Editor) {
-  return <ArtifactViewer key={id} id={id} close={close} />;
+/** The open Artifact (artifacts/viewer.tsx): it fills the box it is given,
+ * its own Back, named `back` if not "All Artifacts", calls `close`. */
+export function Viewer({ id, close, back }: Editor & { back?: string }) {
+  return <ArtifactViewer key={id} id={id} close={close} back={back} />;
 }
 
 /** The phone's Artifacts: the library's cards, and the one open in Viewer, in
  * the page frame's editor layout so the library scrolls its own panes.
- * `open` opens one at once, from a notification or a search result. */
-export function Artifacts({ open }: { open?: string }) {
+ * `open` opens one at once, from a notification, a search result or Home;
+ * opened `from` another page, its Back returns there. */
+export function Artifacts({ open, from }: { open?: string; from?: OpenedFrom }) {
   return <SatellitePage title="Artifacts" description={ARTIFACTS} width="full" layout="editor">
-    <ArtifactLibrary initial={open} viewer={(id, close) => <Viewer id={id} close={close} />} />
+    <ArtifactLibrary initial={open} from={from} viewer={(id, close, back) => <Viewer id={id} close={close} back={back} />} />
   </SatellitePage>;
 }
 

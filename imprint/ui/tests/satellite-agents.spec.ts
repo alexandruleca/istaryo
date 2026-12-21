@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { phoneBoard, phoneTask } from './satellite-fixtures';
+import { expectPageFrame, phoneBoard, phoneTask } from './satellite-fixtures';
 
 // Agents in the phone and tablet app (T-yqjw8, ADR 0539): the sessions on every
 // paired device, each opened as a chat with its permission card, Stop,
@@ -167,6 +167,7 @@ async function runningRows(page: Page, viewport: { width: number }) {
 test('on a phone the session that needs an answer shows its whole device name, and every row its state, client and project', async ({ page }) => {
   await open(page, PHONE);
   const rows = await runningRows(page, PHONE);
+  await expectPageFrame(page, 'Agents', 1280);
   await expect(rows.nth(0)).toContainText('Needs your answer');
   for (const part of ['Workstation', 'Needs your answer', 'Claude Code', 'harbor']) expect(await shownWhole(rows.nth(0), part), part).toBe(true);
   for (const [n, parts] of [[1, ['Working', 'Cursor (hosted)', 'harbor', 'Workstation']], [2, ['Idle', 'Codex', 'atlas', 'MacBook']]] as const)
@@ -212,6 +213,7 @@ test.describe('on a landscape tablet', () => {
     const history = page.getByRole('region', { name: 'History' });
     await expect(history).toContainText('Fix the flaky upload test');
     await expect(history).toContainText(/Ended \d{1,2}:\d{2}/);
+    await expectPageFrame(page, 'Agents', 1280);
     // The sidebar's running rows open the same sessions.
     const sidebar = page.getByRole('region', { name: 'Running', exact: true });
     await sidebar.getByText('Schema move').click();
