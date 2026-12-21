@@ -153,8 +153,12 @@ The overview shows the desktop's Memories chart and its Projects, Sources and To
 Each request goes to one **home device**: the laptop named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 A request is never sent to two laptops, and the laptop answers only from the workspace paired with the phone.
 
-- **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, shows the laptop's ranked results, and **Recall facts** its facts.
-  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts; tap an Artifact to open it.
+- **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, is the laptop's **Search** page: the query, the project, memory type and method filters, and up to 20 result cards with their match, project and type ([ADR 0551](adr/0551-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
+  A result carries only a snippet; opening one reads that memory from the laptop that found it, up to 32 000 characters.
+  On a tablet in landscape the first result opens beside the list; in portrait and on a phone a tapped result opens as its own page, with **Back to results**.
+  **Open in graph**, **Read in context** and indexing stay on the laptop, and a laptop of an earlier release answers as text, which the page shows as it is.
+  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts; an Artifact among them opens.
+  Ask a question in **Chat** for facts recalled from memory: the Search page has no **Recall facts**, as on the laptop.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory.
   Each lookup shows as a row, as in the laptop's **Chat**: what it did and to what, such as a search's words or a file's path, and whether it failed; three or more in a row fold into one row that opens to them ([ADR 0548](adr/0548-a-satellite-sees-each-tool-call-of-a-laptops-reply-without-its-result.md)).
   What a lookup found stays on the laptop; only the answer written from it reaches the phone.
@@ -188,7 +192,8 @@ Share a link or some text from another app, choose **Save to Istaryo** and confi
 Any app can start a share, so each one needs that confirmation, and the prompt shows the start of what you share.
 A single link goes to the home device, which fetches it from public addresses only, redacts it and stores it in memory; other text is stored as text.
 The share waits up to 20 seconds for a laptop and says where it went; without one, it waits on the phone and goes at a later sync.
-**Shared**, in Ask's **+** menu, lists your shares, takes a link or text typed there, and offers **Send again** when a laptop refused one or did not confirm it, in which case it may be stored already.
+**Shared**, in Ask's **+** menu, is the laptop's **Add to memory** card with the two ways the share outbox carries, **Web page** (its address) and **Text**, and lists your shares under it.
+It offers **Send again** when a laptop refused one or did not confirm it, in which case it may be stored already.
 
 ## Record a meeting
 
