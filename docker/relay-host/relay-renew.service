@@ -1,0 +1,12 @@
+# /etc/systemd/system/relay-renew.service on the public relay's node (ADR 0544).
+# Runs /root/stacks/relay-renew.py once; relay-renew.timer starts it every day.
+# Read what it did: journalctl -u relay-renew.service
+[Unit]
+Description=Renew the public relay's peer certificates
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /root/stacks/relay-renew.py
+TimeoutStartSec=45min

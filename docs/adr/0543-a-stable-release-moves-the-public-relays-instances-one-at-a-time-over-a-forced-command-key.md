@@ -3,9 +3,10 @@ title: ADR 0543 — A stable release moves the public relay's instances one at a
 description: The deploy-relay job runs one fixed script on the relay's node over SSH, which updates relay-a, relay-b and relay-c in turn and checks each joins the other two, instead of calling a Portainer webhook.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-21
 - Scope: the public relay at `sync.quentistaryo.com` and `image.yml`'s `deploy-relay` job; a self-hosted relay deploys as its owner chooses
+- Amended by: [ADR 0544](0544-the-public-relay-renews-its-peer-certificates-every-day-from-a-ca-kept-on-its-own-node.md) — the peer certificates renew on the node instead of by a manual step on the signing machine, and the deploy key also answers `status`
 - Related: [ADR 0415](0415-relay-instances-find-each-other-and-forward-connections.md), [ADR 0416](0416-relay-instances-drain-on-shutdown-and-free-dead-roles.md), [ADR 0507](0507-relay-peers-require-mutual-tls.md), [ADR 0513](0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md)
 
 ## Context

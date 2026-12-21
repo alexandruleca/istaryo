@@ -500,4 +500,7 @@ That relay is three one-replica services with their own peer keys ([relay peer T
 The job connects over SSH with a key whose only permitted command is the node's deploy script, which updates the instances one at a time.
 Each instance must run the release and see the other two before the next one stops.
 The job then checks that `https://sync.quentistaryo.com/health` answers from all three instances on the new version ([ADR 0543](adr/0543-a-stable-release-moves-the-public-relays-instances-one-at-a-time-over-a-forced-command-key.md)).
+The node renews the instances' peer certificates itself every day, from a CA kept there ([renewal](relay-peer-tls.md#renew-automatically-on-one-swarm-node), [ADR 0544](adr/0544-the-public-relay-renews-its-peer-certificates-every-day-from-a-ca-kept-on-its-own-node.md)).
+Every Monday the `Relay certificates` workflow asks it how they stand over the same key.
+Cloudflare reaches the node in Full (strict) against an Origin CA certificate ([ADR 0545](adr/0545-cloudflare-checks-the-public-relays-origin-certificate-in-full-strict-mode.md)).
 A self-hosted relay deploys however its owner chooses.
