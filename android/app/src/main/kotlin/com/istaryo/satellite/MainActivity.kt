@@ -188,9 +188,11 @@ class MainActivity : ComponentActivity() {
             settings.javaScriptEnabled = true
             settings.setSupportMultipleWindows(false)
             webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+                // The page never navigates; an Artifact's frame moves only between its own files (ADR 0553).
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+                    PageLoads.stops(request.url.toString(), origin, request.isForMainFrame)
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                    if (request.url.toString().startsWith(origin)) return null
+                    if (PageLoads.loads(request.url.toString(), origin)) return null
                     return WebResourceResponse("text/plain", "utf-8", null)
                 }
             }
