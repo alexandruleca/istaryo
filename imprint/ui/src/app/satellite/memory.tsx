@@ -108,7 +108,7 @@ function Memory({ className }: { className?: string }) {
 }
 
 /** The paired laptop's memory, as the desktop Home shows it, from the summary
- * this phone keeps (ADRs 0549, 0550). */
+ * this phone keeps (ADRs 0554, 0555). */
 export function LaptopMemory({ className }: { className?: string }) {
   return <PhoneSource api={SUMMARY}><Memory className={className} /></PhoneSource>;
 }

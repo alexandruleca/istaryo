@@ -1,12 +1,12 @@
 import { useState } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import type { CoreMemory, SkillItem } from "@/lib/api";
 import { Back, change, hint, Save, useLocal } from "./local";
-import { ItemCard, PageCard, SatellitePage } from "./frame";
+import { ItemCard, SatellitePage } from "./frame";
+import { ArtifactLibrary } from "./artifacts/library";
+import { ArtifactViewer } from "./artifacts/viewer";
 
 type Editor = { id: string; close: () => void };
 
@@ -14,48 +14,17 @@ const ARTIFACTS = "What your agents made for you to look at: pages, documents, d
 const CORE = "The preferences and guidelines Istaryo keeps about you, the same on every paired device.";
 const SKILLS = "Skills and personas you keep once, the same on every paired device. This device keeps them without installing them into any client.";
 
-type Artifact = { id: string; kind: string; title: string; description: string };
-type FileView = { title: string; version: string; files: string[]; path: string; type: string;
-  image?: string; text?: string; comments: string[] };
-
-function Viewer({ id, close }: Editor) {
-  const [file, setFile] = useState({});
-  const { data, notice, reload } = useLocal<FileView>("artifact", { id, ...file });
-  return <>
-    <Back close={close} />
-    {notice}
-    {data && <>
-      <h2 className="font-semibold">{data.title}</h2>
-      <select aria-label="File" className="h-11 min-w-0 rounded-lg border bg-card px-2" value={data.path}
-        onChange={e => setFile({ path: e.target.value, version: data.version })}>
-        {data.files.map(path => <option key={path}>{path}</option>)}
-      </select>
-      {data.image ? <img alt={data.title} src={"data:" + data.type + ";base64," + data.image} />
-        : data.text == null ? <p>This file has no text preview.</p>
-        : data.type.startsWith("text/html") ? <iframe className="h-[55vh] w-full rounded-lg bg-white"
-          title={data.title} sandbox="" srcDoc={data.text} />
-        : data.path.endsWith(".md") ? <PageCard><Markdown remarkPlugins={[remarkGfm]}>{data.text}</Markdown></PageCard>
-        : <pre className="overflow-auto text-sm whitespace-pre-wrap">{data.text}</pre>}
-      <PageCard>
-        <h3 className="font-semibold">Comments</h3>
-        {data.comments.map((text, i) => <p key={i}>{text}</p>)}
-        <Save label="Add comment" submit={fields => change("artifact-comment", { id, version: data.version, ...fields })} done={reload}>
-          <Textarea required aria-label="Comment" name="text" placeholder="Comment on this version" />
-        </Save>
-      </PageCard>
-    </>}
-  </>;
+/** The open Artifact (artifacts/viewer.tsx): it fills the box it is given, its own Back calls `close`. */
+export function Viewer({ id, close }: Editor) {
+  return <ArtifactViewer key={id} id={id} close={close} />;
 }
 
-export function Artifacts() {
-  const [id, setId] = useState("");
-  const { data, notice } = useLocal<Artifact[]>("artifacts", {}, "sync");
-  return <SatellitePage title="Artifacts" count={data?.length} description={ARTIFACTS} width="full">
-    {id ? <Viewer id={id} close={() => setId("")} /> : <>
-      {notice}
-      {data?.length === 0 && <p>No Artifacts on this phone yet.</p>}
-      {data?.map(a => <ItemCard key={a.id} meta={a.kind + " · " + a.id} title={a.title} detail={a.description} open={() => setId(a.id)} />)}
-    </>}
+/** The phone's Artifacts: the library's cards, and the one open in Viewer, in
+ * the page frame's editor layout so the library scrolls its own panes.
+ * `open` opens one at once, from a notification or a search result. */
+export function Artifacts({ open }: { open?: string }) {
+  return <SatellitePage title="Artifacts" description={ARTIFACTS} width="full" layout="editor">
+    <ArtifactLibrary initial={open} viewer={(id, close) => <Viewer id={id} close={close} />} />
   </SatellitePage>;
 }
 

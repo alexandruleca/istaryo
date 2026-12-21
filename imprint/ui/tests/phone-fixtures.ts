@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 /**
- * A fake phone for Ranyar's page (ADR 0549). It answers each
+ * A fake phone for Ranyar's page (ADR 0554). It answers each
  * /api/satellite/<kind>/<name> request with `views[name]` (`{}` when absent),
  * keeps the change/* bodies in `writes`, and puts every request for a laptop's
  * /api in `laptop`, which the phone page never makes: a desktop component that
@@ -21,7 +21,7 @@ export async function fakePhone(page: Page, views: Record<string, unknown>) {
     const path = new URL(request.url()).pathname;
     if (!path.startsWith('/api/satellite/')) {
       await route.abort();
-      throw new Error(`The phone page asked a laptop's ${path}: a desktop component fell through the data seam (ADR 0549).`);
+      throw new Error(`The phone page asked a laptop's ${path}: a desktop component fell through the data seam (ADR 0554).`);
     }
     const name = path.split('/').pop()!;
     asked.push(path.slice('/api/satellite/'.length));

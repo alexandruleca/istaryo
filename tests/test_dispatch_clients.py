@@ -70,16 +70,31 @@ CODEX_FEATURES = ('memories                                 experimental       f
                   'use_linux_sandbox_bwrap                  removed            false')
 
 
+def codex_entry(env_vars: str | None = None, **env: str) -> str:
+    """Istaryo's entry in Codex's config.toml, laid out as setup writes it
+    (cmd/setup_codex.go); ``env_vars`` as TOML, extra ``env`` values."""
+    lines = ['[mcp_servers.imprint]', 'command = "/venv/bin/python"', 'args = ["-P", "-m", "imprint"]',
+             *([f'env_vars = {env_vars}'] if env_vars is not None else []),
+             '', '[mcp_servers.imprint.env]', 'IMPRINT_DATA_DIR = "/data"', 'PYTHONPATH = "/app"',
+             *(f'{name} = "{value}"' for name, value in env.items())]
+    return '\n'.join(lines) + '\n'
+
+
+# What setup writes since ADR 0401: env_vars forwards the session's pins through Codex's short list of variables.
+CODEX_ENTRY = codex_entry('["IMPRINT_DISPATCH_DEADLINE", "IMPRINT_DISPATCH_RUN", "IMPRINT_WORKSPACE"]')
+
+
 class ClientsCase(DispatchCase):
     def setUp(self):
         super().setUp()
         self.codex = self.root / 'bin' / 'codex'
         self.write_codex(CODEX_HELP)
         (self.home / '.codex').mkdir()
-        (self.home / '.codex' / 'config.toml').write_text('[mcp_servers.imprint]\ncommand = "imprint"\n')
+        (self.home / '.codex' / 'config.toml').write_text(CODEX_ENTRY)
         env = patch.dict(os.environ, {'IMPRINT_DISPATCH_CODEX_COMMAND': str(self.codex_command)})
         env.start()
         self.addCleanup(env.stop)
+        os.environ.pop('CODEX_HOME', None)  # the tests' own home: patch.dict puts it back
 
     def write_codex(self, help_text, version='0.171.0'):
         self.codex_command = executable(self.codex, FAKE_CODEX.format(python=sys.executable, repo=str(REPO),
@@ -109,6 +124,63 @@ class DetectionTests(ClientsCase):
         codex = next(c for c in clients.detected(refresh=True) if c['client'] == 'codex')
         self.assertFalse(codex['available'])
         self.assertIn('istaryo connect codex', codex['reason'])
+
+    def test_a_codex_entry_that_does_not_forward_the_run_says_to_connect_again(self):
+        # T-xbr4a: Codex starts a stdio server with a short list of variables and those env_vars names
+        # (ADR 0401), so an entry without them leaves a session's server without its workspace and run.
+        def found(text):
+            (self.home / '.codex' / 'config.toml').write_text(text)
+            return next(c for c in clients.detected(refresh=True) if c['client'] == 'codex')
+        stale = {
+            'written before ADR 0401': codex_entry(),
+            'the run is missing': codex_entry('["IMPRINT_WORKSPACE", "IMPRINT_DISPATCH_DEADLINE"]'),
+            'the workspace is missing': codex_entry('["IMPRINT_DISPATCH_RUN"]'),
+            'no names': codex_entry('[]'),
+            # Codex passes env values as written: a reference there reaches the server as its text.
+            'references in env': codex_entry(IMPRINT_WORKSPACE='${IMPRINT_WORKSPACE}',
+                                             IMPRINT_DISPATCH_RUN='${IMPRINT_DISPATCH_RUN}'),
+            'a fixed run in env': codex_entry('["IMPRINT_WORKSPACE"]', IMPRINT_DISPATCH_RUN='r-1'),
+            # Only an executor's remote stdio server takes a remote source.
+            'remote sources': codex_entry('[{name = "IMPRINT_WORKSPACE", source = "remote"}, '
+                                          '{name = "IMPRINT_DISPATCH_RUN", source = "remote"}]'),
+        }
+        for why, text in stale.items():
+            with self.subTest(why):
+                codex = found(text)
+                self.assertFalse(codex['available'])
+                self.assertIn("Istaryo's entry in Codex's config.toml does not forward the session's workspace and run",
+                              codex['reason'])
+                self.assertIn('run `istaryo connect codex`', codex['reason'])
+                self.assertNotIn('codex', clients.allowed())
+        current = {
+            'as setup writes it': CODEX_ENTRY,
+            'as tables': codex_entry('[{name = "IMPRINT_WORKSPACE"}, {name = "IMPRINT_DISPATCH_RUN", source = "local"}]'),
+            'beside names of their own': codex_entry('["MY_SETTING", "IMPRINT_WORKSPACE", "IMPRINT_DISPATCH_RUN"]'),
+        }
+        for why, text in current.items():
+            with self.subTest(why):
+                codex = found(text)
+                self.assertTrue(codex['available'], codex)
+                self.assertIn('codex', clients.allowed())
+
+    def test_the_codex_entry_is_read_where_codex_home_points(self):
+        elsewhere = self.root / 'codex-home'
+        elsewhere.mkdir()
+        (elsewhere / 'config.toml').write_text(codex_entry())
+        with patch.dict(os.environ, {'CODEX_HOME': str(elsewhere)}):
+            codex = next(c for c in clients.detected(refresh=True) if c['client'] == 'codex')
+            self.assertIn('run `istaryo connect codex`', codex['reason'])
+            (elsewhere / 'config.toml').write_text(CODEX_ENTRY)
+            self.assertTrue(next(c for c in clients.detected(refresh=True) if c['client'] == 'codex')['available'])
+
+    def test_a_grok_entry_is_not_checked_for_the_forwarding(self):
+        # A Dispatched Grok session's server is Istaryo's own, started with the run's environment, and the
+        # run's requirements make it the only imprint entry (ADR 0463): the person's entry plays no part.
+        (self.home / '.grok').mkdir()
+        (self.home / '.grok' / 'config.toml').write_text('[mcp_servers.imprint]\ncommand = "/bin/istaryo"\nargs = ["mcp"]\n')
+        with patch.dict(os.environ, {'GROK_HOME': ''}):
+            self.assertTrue(clients.connected(runners.GROK))
+            self.assertIsNone(clients._stale_entry(runners.GROK))
 
     def test_a_missing_client_says_it_is_not_installed(self):
         with patch.dict(os.environ, {'IMPRINT_DISPATCH_CODEX_COMMAND': ''}), \

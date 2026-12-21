@@ -138,7 +138,7 @@ def _filters(filters) -> dict:
 
 def search(query, mode='search', nodes=False, filters=None) -> dict:
     """The home device's results, or this phone's exact-term matches with the
-    reason. With ``nodes`` a search asks for memory nodes (ADR 0551); a laptop
+    reason. With ``nodes`` a search asks for memory nodes (ADR 0556); a laptop
     of an earlier release answers text, which the page shows as text."""
     query = _text(query, 'a search', QUERY_CHARS)
     if mode not in ('search', 'recall'):
@@ -181,7 +181,7 @@ def _search_nodes(query: str, asked: dict) -> dict:
 
 def memory(memory_id, device=None) -> dict:
     """One memory a laptop's search found, read on that laptop (``device``, the
-    answer's ``fingerprint``) and bounded again (ADR 0551)."""
+    answer's ``fingerprint``) and bounded again (ADR 0556)."""
     if not isinstance(memory_id, str) or not memory_id or len(memory_id) > NODE_ID:
         raise ValueError('Name the memory to open')
     if device is None:
@@ -318,7 +318,7 @@ def _keep_summary(fingerprint: str, received_at: float, laptop: dict) -> None:
 
 
 def summary() -> dict:
-    """The home laptop's memory summary (ADR 0550): ``state`` ``live`` with
+    """The home laptop's memory summary (ADR 0555): ``state`` ``live`` with
     the answer just received, ``kept`` with the last one when no laptop
     answers, marked with ``received_at`` and why, or ``none`` with only why
     when no laptop ever answered."""

@@ -70,3 +70,16 @@ def read_file(artifact: str, version: str | None = None, path: str = '',
     if item is None:
         raise LookupError(f'v{found["number"]} of {state["id"]} has no file {target}')
     return state, found, item, get_file(ws, item['sha256'])
+
+
+def read_thumbnail(artifact: str, version: str | None = None, workspace: str | None = None) -> bytes:
+    """A Version's thumbnail, a PNG (ADR 0409): the latest Version's when
+    ``version`` is empty. LookupError when there is no such Artifact or
+    Version, when it has no thumbnail yet, or when sync has not brought its
+    file to this device yet."""
+    ws = workspace_name(workspace)
+    state = get(artifact, ws)
+    found = version_of(state, version)
+    if not found['thumbnail']:
+        raise LookupError(f'v{found["number"]} of {state["id"]} has no thumbnail yet')
+    return get_file(ws, found['thumbnail'])

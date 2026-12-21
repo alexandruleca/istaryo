@@ -18,10 +18,12 @@ from urllib.parse import urlsplit
 
 from imprint import (artifacts, core_memories, live_link, needs_you, person_notes, recordings, registry, schedule,
                      sync_pairs, tasks)
+from imprint.artifacts.store import workspace_name
 from imprint.page_reading import page_reading
 
 import satellite_agents
 import satellite_cloud
+import satellite_files
 import satellite_home
 
 # What the phone shows of a recording (ADR 0514); the audio stays a file.
@@ -64,6 +66,42 @@ def recording(recording_id):
     return {**recording_row(meta, devices()), 'parts': parts, 'text': text}
 
 
+def artifact(body, files=None):
+    """One file of a Version, as the page has read it from the start, with
+    the Artifact's card, its Versions newest first and its Comments placed on
+    the Version read (``discussion``, the desktop's ArtifactComments). Each
+    Version's ``view`` is where this server shows its files to the page's
+    frames, under the unlock's ``files`` secret (satellite_files); None
+    without one or when the Version was pruned."""
+    from imprint.artifacts import demos, shapes
+    from imprint.artifacts.deck import every_file
+    from imprint.artifacts.files import as_text
+    state, version, item, data = artifacts.read_file(body['id'], body.get('version'), body.get('path', ''))
+    workspace, names = workspace_name(None), shapes.device_names()
+    image = item['type'].startswith('image/')
+    return {**shapes.card(state, workspace, names, len(demos.demos_of(state, workspace))),
+            'title': state['title'], 'version': version['id'], 'path': item['path'],
+            'files': [f['path'] for f in every_file(version)], 'type': item['type'],
+            'image': base64.b64encode(data).decode('ascii') if image else None,
+            'text': None if image else as_text(data),
+            'comments': [c['text'] for c in state['comments'] if c['version'] == version['id']],
+            'versions': [{**shapes.version(state, v, workspace, names),
+                          'view': satellite_files.address(files, state['id'], v) if files else None}
+                         for v in reversed(state['versions'])],
+            'discussion': shapes.comments(state, workspace, version, names)}
+
+
+def artifact_thumbnail(artifact_id, version):
+    """A Version's thumbnail PNG, the latest Version's when ``version`` is
+    empty; ``missing`` says why there is none: an unknown Artifact or
+    Version, none made yet, or its file not synced here yet."""
+    try:
+        data = artifacts.read_thumbnail(artifact_id, version)
+    except LookupError as missing:
+        return {'type': None, 'image': None, 'missing': str(missing)}
+    return {'type': 'image/png', 'image': base64.b64encode(data).decode('ascii')}
+
+
 # The desktop BoardView's filters (BoardFilters in imprint/ui/src/lib/api.ts).
 BOARD_FILTERS = {'project', 'feature', 'tag', 'priority', 'assignee', 'holder', 'text', 'archived'}
 
@@ -88,7 +126,7 @@ def progress(body):
     return tasks.progress(workspace='default', **{key: str(value) for key, value in body.items() if value})
 
 
-def read(view, body, pairing):
+def read(view, body, pairing, files=None):
     if view == 'status':
         # last: when data last moved; checked: when an exchange last found both sides equal.
         pairs = [{'name': p['peer']['hostname'], 'workspace': p['remote_workspace'],
@@ -117,17 +155,15 @@ def read(view, body, pairing):
         comments = [e['data']['text'] for e in tasks.history(task['id']) if e['kind'] == 'comment']
         return {**task, 'comments': comments, 'question': tasks.pending_question(task) or tasks.assumption(task)}
     if view == 'artifacts':
-        return [{k: a[k] for k in ('id', 'kind', 'title', 'description')} for a in artifacts.listing()]
+        # The desktop library's cards; each thumbnail loads on its own, through artifact-thumbnail.
+        from imprint.artifacts import shapes
+        listed, workspace = artifacts.listing(), workspace_name(None)
+        names, counts = shapes.device_names(), shapes.demo_counts(listed)
+        return [shapes.card(state, workspace, names, counts.get(state['uid'], 0)) for state in listed]
     if view == 'artifact':
-        state, version, item, data = artifacts.read_file(body['id'], body.get('version'), body.get('path', ''))
-        from imprint.artifacts.deck import every_file
-        from imprint.artifacts.files import as_text
-        image = item['type'].startswith('image/')
-        return {'title': state['title'], 'version': version['id'], 'path': item['path'],
-                'files': [f['path'] for f in every_file(version)], 'type': item['type'],
-                'image': base64.b64encode(data).decode('ascii') if image else None,
-                'text': None if image else as_text(data),
-                'comments': [c['text'] for c in state['comments'] if c['version'] == version['id']]}
+        return artifact(body, files)
+    if view == 'artifact-thumbnail':
+        return artifact_thumbnail(body['id'], body.get('version'))
     if view == 'core':
         return core_memories.list_all()
     if view == 'skills':
@@ -284,7 +320,7 @@ def ask(op, body, server):
         return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud),
                 'keeps': bool(satellite_home.home('chats'))}
     if op == 'search':
-        # With nodes: true, the laptop's results as memory nodes (ADR 0551).
+        # With nodes: true, the laptop's results as memory nodes (ADR 0556).
         return satellite_home.search(body.get('query'), body.get('mode', 'search'), body.get('nodes') is True,
                                      body.get('filters'))
     if op == 'memory':
@@ -322,6 +358,8 @@ class Dashboard(ThreadingHTTPServer):
         self.pairing = pairing
         self.cloud = cloud  # the host's Keystore-wrapped cloud key, read only for a turn
         self.token = secrets.token_hex(32)
+        # What Artifact file addresses are signed with (satellite_files): new each unlock, never sent.
+        self.files = secrets.token_bytes(32)
         self.host = f'127.0.0.1:{self.server_port}'
         self.origin = 'http://' + self.host
         threading.Thread(target=self.serve_forever, args=(.1,), daemon=True).start()
@@ -360,6 +398,16 @@ class Handler(BaseHTTPRequestHandler):
                          "img-src 'self' data:; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
 
+    def send(self, status, data, headers):
+        """A response with its own headers: an Artifact's file keeps the
+        policy satellite_files gives it, not the page's."""
+        self.send_response(status)
+        for name, value in headers:
+            self.send_header(name, value)
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def stream(self, events):
         """One JSON event per line as Chat writes them. The page stopping
         its read closes the events, which stops the reply where it is made."""
@@ -377,9 +425,20 @@ class Handler(BaseHTTPRequestHandler):
             events.close()
 
     def do_GET(self):
-        path = urlsplit(self.path).path
+        address = urlsplit(self.path)
+        path = address.path
         if self.headers.get('Host') != self.server.host:
             return self.reply(403)
+        if path.startswith(satellite_files.PREFIX):
+            # Read only and without the page's token: the address is the key (ADR 0553).
+            try:
+                with page_reading():
+                    answer = satellite_files.respond(self.server.files, self.server.origin, path, address.query,
+                                                     self.headers.get('Sec-Fetch-Dest'))
+            except Exception as error:
+                logging.error('Satellite Artifact file failed (%s)', type(error).__name__)
+                answer = satellite_files.refusal(500, 'Could not open this file. Try again.')
+            return self.send(*answer)
         if path == '/satellite/':
             path += 'index.html'
         elif not re.fullmatch(r'/_next/static/[-a-zA-Z0-9._/]+', path) or '..' in path:
@@ -430,11 +489,11 @@ class Handler(BaseHTTPRequestHandler):
                 # Asks that device what it lets this phone start (ADR 0542); the start is native-only.
                 value = satellite_agents.start_options(body)
             elif route[1] == 'read' and route[2] == 'summary':
-                # Asks the home laptop, or serves the last answer kept here (ADR 0550).
+                # Asks the home laptop, or serves the last answer kept here (ADR 0555).
                 value = satellite_home.summary()
             elif route[1] == 'read':
                 with page_reading():
-                    value = read(route[2], body, server.pairing)
+                    value = read(route[2], body, server.pairing, server.files)
             else:
                 value = change(route[2], body, server.pairing)
             response = None if route[3] else json.dumps(value).encode()

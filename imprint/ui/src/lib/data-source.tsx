@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Where a page component's data comes from (ADR 0549).
+ * Where a page component's data comes from (ADR 0554).
  *
  *   const api = useApi();
  *   const list = useCached("recordings", api.getRecordings);

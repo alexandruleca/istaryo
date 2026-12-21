@@ -5,7 +5,7 @@ import { fakePhone } from './phone-fixtures';
 // act on in one column and the paired laptop's memory in another, each
 // scrolling on its own; from 768 px the same sections stacked; on a phone the
 // short Home. The memory comes from read/summary through the data seam (ADRs
-// 0549, 0550), and nothing on the page asks a laptop's /api.
+// 0554, 0555), and nothing on the page asks a laptop's /api.
 const SIZES = {
   landscape: { width: 1500, height: 900 },
   portrait: { width: 900, height: 1500 },

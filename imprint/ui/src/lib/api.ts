@@ -2069,7 +2069,7 @@ export type DashboardSummary = {
   refreshing: boolean;
   refresh_error?: string;
   /** Only where the summary is a copy another device sent, as on Ranyar (ADR
-   * 0550): that laptop's name, when the copy arrived (epoch seconds), and
+   * 0555): that laptop's name, when the copy arrived (epoch seconds), and
    * `kept` when no laptop answered just now, so this is the last copy kept. */
   from?: { device: string; received_at: number; kept: boolean };
 };

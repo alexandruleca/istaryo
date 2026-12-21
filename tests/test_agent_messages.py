@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from emulation import slack
 from imprint import agent_activity as aa
-from imprint import agent_messages, config, tasks, tasks_tool
+from imprint import agent_messages, agents_live, client_session, config, notices, tasks, tasks_tool
 from test_prompt_notices import SCRIPT, SHELLS
 
 CONVERSATION = '7a1b2c3d-aaaa-bbbb-cccc-444455556666'
@@ -217,6 +217,46 @@ class InboxTests(MessagesCase):
         self.assertEqual(self.sent, [])
         agent_messages.by_inbox('process:1234')  # Not a Claude Code conversation.
         self.assertEqual(self.sent, [])
+
+class HostTests(MessagesCase):
+    """One of the conversations a Cursor host's one server serves, as Live
+    shows it: its own card, ``<host>~<conversation>`` (ADRs 0549, 0551)."""
+
+    def setUp(self):
+        super().setUp()
+        self.host = self.session(board=None, client='Cursor')
+        self.card = f'{self.host}~{CONVERSATION}'
+        shown = patch.dict(agents_live._hosted, {self.host: f'process:{self.host}', self.card: BOARD}, clear=True)
+        shown.start()
+        self.addCleanup(shown.stop)
+        client_session.forget()
+        self.addCleanup(client_session.forget)
+
+    def test_a_message_from_its_card_waits_for_that_conversation_and_its_server_tells_it_once_the_hook_names_it(self):
+        notices.leave_stamp(CONVERSATION, 'PostToolUse')  # Cursor's hooks run in it
+        self.assertEqual(agent_messages.board_session_of(self.card), BOARD)
+        sent = agent_messages.send(BOARD, 'Rebase on dev first.')
+        self.assertEqual((sent['state'], [m['id'] for m in agent_messages.messages(BOARD)]), ('waiting', [sent['id']]))
+        # Its next Istaryo call: the hook names it to the host's server, which then prepares what it hears.
+        with patch.object(client_session, '_named_by_hook', return_value=CONVERSATION):
+            client_session.begin('cursor', {}, 'search')
+        for conversation in client_session.served():
+            with client_session.acting_as(conversation):
+                tasks_tool.refresh_prompt_notices(client='cursor')
+        self.assertIn('Rebase on dev first.', json.loads(self.prepared().read_text(encoding='utf-8')))
+
+    def test_a_message_to_a_conversation_whose_hooks_never_ran_is_refused_with_the_reason(self):
+        with self.assertRaisesRegex(LookupError, 'istaryo connect cursor'):
+            agent_messages.send(BOARD, 'Hello?')
+        self.assertEqual(agent_messages.messages(BOARD), [])
+        from dashboard_client import dashboard_client
+        from imprint.api import app
+        refused = dashboard_client(app).post(f'/api/agents/{self.card}/messages', json={'text': 'Hello?'})
+        self.assertEqual(refused.status_code, 409)
+        self.assertIn("Cursor's hooks have not named this conversation", refused.json()['error'])
+        # The host's own card goes by its process: whichever conversation calls first hears it.
+        self.assertEqual(agent_messages.send(agent_messages.board_session_of(self.host), 'Anyone?')['state'], 'waiting')
+
 
 class ApiTests(MessagesCase):
     def setUp(self):

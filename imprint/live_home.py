@@ -44,7 +44,7 @@ def _text(body: dict, key: str, limit: int | None = None) -> str:
 
 
 def search(body: dict) -> str | dict:
-    """The ranked results as text, or with ``nodes: true`` as memory nodes (ADR 0551)."""
+    """The ranked results as text, or with ``nodes: true`` as memory nodes (ADR 0556)."""
     from . import read_api
     query = _text(body, 'query', 4000)
     if body.get('nodes') is True:
@@ -109,7 +109,7 @@ def _snippet(content: str, query: str) -> str:
 
 def search_nodes(query: str, body: dict) -> dict:
     """The relevant results as memory nodes, as the desktop's Search page lists
-    them: each with a snippet, never its content (ADR 0551). The content is
+    them: each with a snippet, never its content (ADR 0556). The content is
     redacted whole before the snippet is cut from it."""
     from . import read_api, retrieval
     from .cli_viz import search_nodes as ranked
@@ -145,7 +145,7 @@ def search_nodes(query: str, body: dict) -> dict:
 
 def memory(body: dict) -> dict:
     """One memory of the shared workspace, opened from a search result: its
-    content redacted whole, then cut to ``MEMORY_CHARS`` (ADR 0551)."""
+    content redacted whole, then cut to ``MEMORY_CHARS`` (ADR 0556)."""
     from .cli_viz import get_memory
     memory_id = _text(body, 'id', NODE_ID)
     found = get_memory(memory_id, workspace=body['workspace'])
@@ -165,7 +165,7 @@ def recall(body: dict) -> str:
                       body['workspace'], linked=True))
 
 
-SUMMARY_RECENT = 10  # recently added sources a satellite sees (ADR 0550)
+SUMMARY_RECENT = 10  # recently added sources a satellite sees (ADR 0555)
 SUMMARY_TITLE = 120  # characters of a recent source's title
 SUMMARY_NAME = 128  # characters of a project's or this device's name
 SUMMARY_BOUND = 32 << 10  # the most one summary answer takes of its frame
@@ -196,7 +196,7 @@ def _recent_source(item: dict) -> dict:
 
 def summary(body: dict) -> dict:
     """The shared workspace's counts and newest sources, as Home shows them
-    (ADR 0550). The Breakdown's lists, Needs attention and Ingestion
+    (ADR 0555). The Breakdown's lists, Needs attention and Ingestion
     progress stay on this device."""
     from . import dashboard_summary
     from .device import device_name

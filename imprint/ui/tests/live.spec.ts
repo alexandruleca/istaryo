@@ -991,7 +991,7 @@ test('OpenCode conversations that share a server are read, not written to', asyn
   const panel = page.getByRole('dialog', { name: 'OpenCode' });
   await expect(panel.getByRole('article', { name: 'Prompt' })).toContainText('Read the notes');
   await expect(panel.getByLabel('Message to OpenCode')).toBeDisabled();
-  await expect(panel).toContainText('OpenCode has one connection to Istaryo for every conversation in this folder');
+  await expect(panel).toContainText('OpenCode has one connection to Istaryo for several open conversations');
   await page.keyboard.press('Escape');
   await page.route(/\/api\/agents\/o1\/conversation/, route => route.fulfill({ json: { client: 'opencode', conversation: 'ses_one', start: 0,
     next: 400, size: 400, more_before: false, messages: [], transcript: true, entries: [] } }));

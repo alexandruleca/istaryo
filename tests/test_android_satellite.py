@@ -1,6 +1,7 @@
 """The Android host's Python boundary with a disposable data folder."""
 
 import asyncio
+import base64
 import http.client
 import json
 import os
@@ -16,14 +17,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 from imprint import artifacts, config, device, live_link, person_notes_sync, sync_pairs, sync_ws, tasks
+from imprint.artifacts import comments as artifact_comments, sync as artifact_sync
 
 APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
 with patch.object(sys, 'path', [str(APP), *sys.path]):
     import istaryo_satellite as app
     import satellite_agents
+    import satellite_files
     import satellite_http
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures'
+PNG = b'\x89PNG\r\n\x1a\n' + b'\0' * 64
 
 
 class SetupTests(unittest.TestCase):
@@ -69,6 +73,16 @@ class DashboardTests(unittest.TestCase):
         status, response = self.request('/api/satellite/' + path, body)
         self.assertEqual(status, 200, response)
         return json.loads(response)
+
+    def frame(self, path, **headers):
+        """A GET as an Artifact's sandboxed frame makes it: no token, an opaque origin."""
+        client = http.client.HTTPConnection(self.server.host, timeout=5)
+        try:
+            client.request('GET', path, None, {'Sec-Fetch-Dest': 'iframe', **headers})
+            response = client.getresponse()
+            return response.status, dict(response.getheaders()), response.read()
+        finally:
+            client.close()
 
     def test_only_the_phone_and_its_assets_are_served(self):
         self.assertEqual(self.request('/satellite/'), (200, b'phone'))
@@ -330,6 +344,239 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('Draft', view['text'])
         self.api('change/artifact-comment', id=item['id'], version=view['version'], text='One more example')
         self.assertEqual(self.api('read/artifact', id=item['id'])['comments'], ['One more example'])
+
+    def test_the_library_answers_the_desktops_cards_without_thumbnail_bytes(self):
+        ada = tasks.agent('s:ada', name='Ada', client='claude-code')
+        made = artifacts.create(title='Pricing', description='Plans and prices. Compare them.', project_name='harbor',
+                                tags=['pricing'], files={'index.html': '<p>Plans</p>'}, actor=ada)
+        later = artifacts.publish(made['id'], base=made['latest'], files={'index.html': '<p>Lower prices</p>'},
+                                  note='Lower prices', actor=ada)
+        artifacts.set_thumbnail(made['id'], later['latest'], PNG)
+        artifact_comments.add(made['id'], made['latest'], 'Name the plans')
+        artifacts.pin(made['id'], True)
+        plain = artifacts.create(title='Notes', description='Meeting notes. Read them.', files={'notes.md': '# Notes'})
+        status, raw = self.request('/api/satellite/read/artifacts', {})
+        self.assertEqual(status, 200)
+        self.assertNotIn(base64.b64encode(PNG).decode('ascii'), raw.decode('utf-8'))
+        card, other = json.loads(raw)
+        # What lib/api.ts's ArtifactCard holds, and nothing more.
+        self.assertEqual(set(card), {'id', 'title', 'description', 'kind', 'project', 'tags', 'pinned', 'created_at',
+                                     'updated_at', 'number', 'latest', 'by', 'created_by', 'thumbnail', 'link',
+                                     'latest_note', 'comments_open', 'links_live', 'demos'})
+        self.assertEqual({k: card[k] for k in ('id', 'kind', 'title', 'project', 'tags', 'pinned', 'number', 'latest',
+                                                'thumbnail', 'latest_note', 'comments_open', 'links_live', 'demos')},
+                         {'id': made['id'], 'kind': 'page', 'title': 'Pricing', 'project': 'harbor',
+                          'tags': ['pricing'], 'pinned': True, 'number': 2, 'latest': later['latest'],
+                          'thumbnail': True, 'latest_note': 'Lower prices', 'comments_open': 1, 'links_live': 0,
+                          'demos': 0})
+        self.assertEqual({k: card['by'][k] for k in ('kind', 'name', 'client')},
+                         {'kind': 'agent', 'name': 'Ada', 'client': 'claude-code'})
+        self.assertIn('device_name', card['created_by'])
+        self.assertEqual(card['updated_at'], artifacts.get(made['id'])['updated_at'])
+        self.assertEqual((other['id'], other['kind'], other['thumbnail'], other['pinned'], other['by']['kind']),
+                         (plain['id'], 'document', False, False, 'user'))
+
+    def test_a_thumbnail_that_arrived_by_sync_is_served_and_a_missing_one_says_why(self):
+        """The laptop's Artifact and its thumbnail reach the phone as Artifact
+        sync brings them: the events first, then the files' pieces."""
+        config.register_workspace('laptop')
+        made = artifacts.create(title='Pricing', description='Plans and prices. Compare them.',
+                                files={'index.html': '<p>Plans</p>'}, workspace='laptop')
+        later = artifacts.publish(made['id'], base=made['latest'], files={'index.html': '<p>Prices</p>'},
+                                  note='Prices', workspace='laptop')
+        artifacts.set_thumbnail(made['id'], later['latest'], PNG, workspace='laptop')
+        sent = artifact_sync.manifest('laptop')
+        planned = artifact_sync.plan('laptop', list(sent), artifact_sync.manifest('default'))
+        records = [record for chunk in artifact_sync.export('laptop', planned, 200) for record in chunk]
+        events = [record for record in records if record['type'] == 'event']
+        pieces = [record for record in records if record['type'] == 'piece']
+        artifact_sync.import_records(events, 'default')
+        self.assertTrue(self.api('read/artifacts')[0]['thumbnail'])
+        waiting = self.api('read/artifact-thumbnail', id=made['id'], version=later['latest'])
+        self.assertEqual((waiting['type'], waiting['image']), (None, None))
+        self.assertIn('does not hold file', waiting['missing'])
+        # Both Versions' pages and the thumbnail, each whole in one piece.
+        self.assertEqual(artifact_sync.import_records(pieces, 'default')['files'], 3)
+        self.assertEqual(artifact_sync.manifest('default'), sent)
+        served = {'type': 'image/png', 'image': base64.b64encode(PNG).decode('ascii')}
+        self.assertEqual(self.api('read/artifact-thumbnail', id=made['id'], version=later['latest']), served)
+        self.assertEqual(self.api('read/artifact-thumbnail', id=made['id']), served)  # the latest Version's
+        self.assertEqual(self.api('read/artifact-thumbnail', id=made['id'], version='v2'), served)
+        for version, said in ((made['latest'], f'v1 of {made["id"]} has no thumbnail yet'),
+                              ('v7', f'{made["id"]} has no Version v7')):
+            self.assertEqual(self.api('read/artifact-thumbnail', id=made['id'], version=version),
+                             {'type': None, 'image': None, 'missing': said})
+        self.assertEqual(self.api('read/artifact-thumbnail', id='A-zzzzz'),
+                         {'type': None, 'image': None, 'missing': 'No Artifact A-zzzzz'})
+        self.assertEqual(self.request('/api/satellite/read/artifact-thumbnail', {'version': 'v1'})[0], 400)
+
+    def test_an_artifact_lists_its_versions_and_comments_with_author_time_version_and_spot(self):
+        made = artifacts.create(title='Pricing', description='Plans and prices. Compare them.',
+                                files={'index.html': '<p>Plans</p><p>Prices</p>'})
+        first = made['latest']
+        later = artifacts.publish(made['id'], base=first, files={'index.html': '<p>Plans</p><p>Lower prices</p>'},
+                                  note='Lower prices')
+        latest = later['latest']
+        artifacts.keep(made['id'], first)
+        spot = {'type': 'element', 'path': 'p:nth-of-type(1)', 'x': 0.5, 'y': 0.5}
+        _, pinned = artifact_comments.add(made['id'], first, 'Name the plans', spot)
+        self.api('change/artifact-comment', id=made['id'], version=latest, text='Looks right')
+        view = self.api('read/artifact', id=made['id'])
+        # What the page has read from the start stays as it was.
+        self.assertEqual({k: view[k] for k in ('title', 'version', 'path', 'files', 'type', 'image', 'comments')},
+                         {'title': 'Pricing', 'version': latest, 'path': 'index.html', 'files': ['index.html'],
+                          'type': 'text/html', 'image': None, 'comments': ['Looks right']})
+        self.assertIn('Lower prices', view['text'])
+        self.assertEqual((view['id'], view['latest'], view['comments_open']), (made['id'], latest, 2))
+        listed = [{k: v[k] for k in ('id', 'number', 'note', 'kept', 'thumbnail')} for v in view['versions']]
+        self.assertEqual(listed, [
+            {'id': latest, 'number': 2, 'note': 'Lower prices', 'kept': False, 'thumbnail': False},
+            {'id': first, 'number': 1, 'note': '', 'kept': True, 'thumbnail': False}])
+        # Each Version is shown from this server's own address for its files.
+        self.assertEqual([self.frame(v['view'])[2] for v in view['versions']],
+                         [b'<p>Plans</p><p>Lower prices</p>', b'<p>Plans</p><p>Prices</p>'])
+        state = artifacts.get(made['id'])
+        self.assertEqual([v['at'] for v in view['versions']], [v['at'] for v in reversed(state['versions'])])
+        self.assertEqual(view['versions'][0]['files'],
+                         [{'path': 'index.html', 'size': len(b'<p>Plans</p><p>Lower prices</p>'), 'type': 'text/html'}])
+        talk = view['discussion']
+        self.assertEqual((talk['artifact'], talk['version'], talk['number'], talk['open']), (made['id'], latest, 2, 2))
+        self.assertEqual([{k: c[k] for k in ('id', 'text', 'author', 'version', 'number', 'pin', 'where', 'state')}
+                          for c in talk['comments']],
+                         [{'id': pinned['id'], 'text': 'Name the plans', 'author': {'kind': 'person'}, 'version': first,
+                           'number': 1, 'pin': spot, 'where': 'carried', 'state': 'open'},
+                          {'id': talk['comments'][1]['id'], 'text': 'Looks right', 'author': {'kind': 'person'},
+                           'version': latest, 'number': 2, 'pin': None, 'where': 'whole', 'state': 'open'}])
+        self.assertEqual([c['at'] for c in talk['comments']], [c['at'] for c in state['comments']])
+        self.assertEqual(talk['comments'][0]['by']['kind'], 'user')
+        # On the first Version the pinned one is on its own spot; one on the whole Artifact is on every Version.
+        older = self.api('read/artifact', id=made['id'], version=first)['discussion']
+        self.assertEqual((older['version'], [c['where'] for c in older['comments']]), (first, ['own', 'whole']))
+        self.assertEqual(older['comments'][0]['here'], spot)
+
+    def test_a_versions_files_are_served_to_a_sandboxed_frame_that_cannot_reach_the_page_or_its_data(self):
+        made = artifacts.create(title='Pricing', description='Plans and prices. Compare them.', files={
+            'index.html': '<link rel="stylesheet" href="css/site.css"><p>Plans</p>', 'css/site.css': 'p { color: teal }'})
+        view = self.api('read/artifact', id=made['id'])
+        address = view['versions'][0]['view']
+        folder = address.rsplit('/', 1)[0] + '/'
+        self.assertEqual(address, satellite_files.folder(self.server.files, made['id'], made['latest']) + 'index.html')
+        status, headers, body = self.frame(address)
+        self.assertEqual((status, body), (200, b'<link rel="stylesheet" href="css/site.css"><p>Plans</p>'))
+        self.assertEqual(headers['Content-Type'], 'text/html; charset=utf-8')
+        status, headers, body = self.frame(folder + 'css/site.css', **{'Sec-Fetch-Dest': 'style'})
+        self.assertEqual((status, body, headers['Content-Type']), (200, b'p { color: teal }', 'text/css; charset=utf-8'))
+        # Inert as the desktop's origin keeps it: a sandbox without the same origin, framed only by the page,
+        # loading and fetching only its own folder; no cookie, no referrer, no cache.
+        policy = [part.strip() for part in headers['Content-Security-Policy'].split(';')]
+        own = self.server.origin + folder
+        self.assertIn('sandbox allow-scripts', policy)
+        self.assertNotIn('same-origin', headers['Content-Security-Policy'])
+        self.assertIn(f'frame-ancestors {self.server.origin}', policy)
+        self.assertIn(f'connect-src {own}', policy)
+        self.assertIn("default-src 'none'", policy)
+        self.assertIn("form-action 'none'", policy)
+        self.assertEqual((headers['X-Content-Type-Options'], headers['Referrer-Policy'], headers['Cache-Control']),
+                         ('nosniff', 'no-referrer', 'no-store'))
+        self.assertNotIn('Set-Cookie', headers)
+        # What the frame can send to the page's API: an opaque origin, no token. Refused, as is any change.
+        for path, body in (('/api/satellite/read/artifact', {'id': made['id']}),
+                           ('/api/satellite/change/artifact-comment', {'id': made['id'], 'version': made['latest'],
+                                                                     'text': 'from the frame'})):
+            client = http.client.HTTPConnection(self.server.host, timeout=5)
+            try:
+                client.request('POST', path, json.dumps(body), {'Origin': 'null', 'Content-Type': 'application/json'})
+                self.assertEqual(client.getresponse().status, 403)
+            finally:
+                client.close()
+        self.assertEqual(artifacts.get(made['id'])['comments'], [])
+        # Files are read here, never written.
+        client = http.client.HTTPConnection(self.server.host, timeout=5)
+        try:
+            client.request('POST', address, b'<p>Changed</p>', {'Origin': 'null'})
+            self.assertEqual(client.getresponse().status, 403)
+        finally:
+            client.close()
+        self.assertEqual(self.frame(address, Host='example.org')[0], 403)
+
+    def test_a_frame_gets_nothing_outside_its_own_version(self):
+        from imprint.artifacts import deck as artifact_deck
+        made = artifacts.create(title='Pricing deck', description='Plans and prices. Compare them.', kind='deck',
+                                files={'index.html': '<section id="plans"><h1>Plans</h1></section>',
+                                       'notes.json': json.dumps({'plans': 'Say the prices last.'})})
+        later = artifacts.publish(made['id'], base=made['latest'], note='Prices',
+                                  files={'index.html': '<section id="plans"><h1>Prices</h1></section>'})
+        other = artifacts.create(title='Roadmap', description='The plan for spring. Read it.',
+                                 files={'index.html': '<p>Spring</p>'})
+        mine = satellite_files.folder(self.server.files, made['id'], made['latest'])
+        theirs = satellite_files.folder(self.server.files, other['id'], other['latest'])
+        self.assertEqual(self.frame(theirs + 'index.html')[2], b'<p>Spring</p>')
+        key = mine.split('/')[2]
+        refused = [
+            mine + 'notes.json',  # the speaker notes are the Version's, never a frame's
+            mine + '../' + later['latest'] + '/index.html', mine + '..%2Findex.html', mine + '%2E%2E/index.html',
+            mine + 'missing.html', mine + '/etc/passwd', mine[:-1],
+            f'/artifact/{key}/{made["id"]}/{later["latest"]}/index.html',  # its key names one Version only
+            f'/artifact/{key}/{other["id"]}/{other["latest"]}/index.html',  # and one Artifact only
+            f'/artifact/{key}/{other["id"]}/{made["latest"]}/index.html',
+            theirs.replace(other['latest'], '2') + 'index.html',  # by its id, never its number
+            f'/artifact/{"0" * 64}/{made["id"]}/{made["latest"]}/index.html',
+            f'/artifact/{key.upper()}/{made["id"]}/{made["latest"]}/index.html',
+        ]
+        for path in refused:
+            status, headers, body = self.frame(path)
+            self.assertEqual(status, 404, path)
+            self.assertNotIn(b'Plans', body)
+            self.assertNotIn(b'Spring', body)
+            self.assertIn('sandbox', headers['Content-Security-Policy'])
+        # A key from another unlock opens nothing either.
+        other_server = app.open_dashboard(Assets())
+        try:
+            self.assertEqual(self.frame(satellite_files.folder(other_server.files, made['id'], made['latest'])
+                                        + 'index.html')[0], 404)
+        finally:
+            other_server.close()
+        # The deck's frame gets deck.js; a fetch of the same file as data does not.
+        entry = self.frame(mine + 'index.html')[2]
+        self.assertIn(b'<script data-imprint-deck>', entry)
+        self.assertNotIn(b'Say the prices last', entry)
+        self.assertNotIn(b'<script', self.frame(mine + 'index.html', **{'Sec-Fetch-Dest': 'empty'})[2])
+        self.assertEqual(artifact_deck.KIND, self.api('read/artifact', id=made['id'])['kind'])
+
+    def test_a_diagram_drawing_or_canvas_screen_is_served_as_the_desktop_shows_it(self):
+        from imprint.artifacts import render
+        diagram = artifacts.create(title='Flow', description='How a booking moves. Read it.',
+                                   files={'flow.mmd': 'graph TD; A-->B'})
+        drawing = artifacts.create(title='Logo', description='The new logo. Look at it.',
+                                   files={'logo.svg': '<svg xmlns="http://www.w3.org/2000/svg"><script>x()</script></svg>'})
+        board = {'screens': [{'id': 'pay', 'title': 'Pay', 'page': 'Checkout', 'file': 'pay.html', 'x': 0, 'y': 0,
+                              'width': 390, 'height': 844}]}
+        canvas = artifacts.create(title='Checkout', description='Checkout screens. Try them.', kind='canvas',
+                                  files={'board.json': json.dumps(board), 'pay.html': '<body><button>Pay</button></body>'})
+        shown = lambda made: self.api('read/artifact', id=made['id'])['versions'][0]['view']  # noqa: E731
+        status, headers, page = self.frame(shown(diagram) + '?view')
+        self.assertEqual((status, headers['Content-Type']), (200, 'text/html; charset=utf-8'))
+        self.assertIn(render.MERMAID_URL.encode('ascii'), page)
+        self.assertIn(b'graph TD; A--&gt;B', page)
+        self.assertEqual(self.frame(shown(diagram))[2], b'graph TD; A-->B')
+        status, headers, page = self.frame(shown(drawing) + '?view')
+        self.assertIn(b'<img src="logo.svg"', page)
+        self.assertEqual(self.frame(shown(drawing))[1]['Content-Type'], 'image/svg+xml; charset=utf-8')
+        screen = shown(canvas).rsplit('/', 1)[0] + '/pay.html'
+        self.assertIn(b'<script data-imprint-canvas>', self.frame(screen + '?prototype&pin')[2])
+        self.assertEqual(self.frame(screen + '?pin')[2], b'<body><button>Pay</button></body>')
+        # The Mermaid the WebView lets diagrams load is the one render.py pins.
+        kotlin = (APP.parent / 'kotlin/com/istaryo/satellite/PageLoads.kt').read_text(encoding='utf-8')
+        self.assertIn(f'const val MERMAID = "{render.MERMAID_URL}"', kotlin)
+
+    def test_a_file_still_on_its_way_says_so(self):
+        made = artifacts.create(title='Pricing', description='Plans and prices. Compare them.',
+                                files={'index.html': '<p>Plans</p>'})
+        address = self.api('read/artifact', id=made['id'])['versions'][0]['view']
+        with patch.object(artifacts, 'read_file', side_effect=LookupError('This device does not hold file 0 yet')):
+            status, _, body = self.frame(address)
+        self.assertEqual(status, 503)
+        self.assertIn(b'on its way', body)
 
     def test_every_pair_write_uses_the_host_key_and_public_data_contains_neither_form(self):
         class Keys:
@@ -677,7 +924,7 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
 
 
 class LaptopSummaryTests(unittest.TestCase):
-    """read/summary (ADR 0550): the home laptop's memory summary, kept on the
+    """read/summary (ADR 0555): the home laptop's memory summary, kept on the
     phone with its time and served from there when no laptop answers."""
 
     setUp, request, api = DashboardTests.setUp, DashboardTests.request, DashboardTests.api
