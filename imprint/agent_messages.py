@@ -40,28 +40,47 @@ PREFIX = 'msg'
 TEXT_CHARS = 4000
 HEADING = "From the user, sent from Istaryo's dashboard:"
 STATES = ('waiting', 'inbox', 'delivered', 'held', 'refused', 'failed')
+UNNAMED = ("Cursor's hooks have not named this conversation to Istaryo, so its server cannot tell a message for it "
+           'from one for its other conversations: run `istaryo connect cursor`, restart Cursor, and send it again '
+           'once the agent has taken a step')
 INBOX_WAIT = 30.0     # seconds a message may be out in Claude Code's inbox before the notice path takes it
 HELD_NOTE = ("Claude Code has not taken it in: it may be holding it for your approval in the session, or refusing "
              "messages from other sessions. It hears it on its next Istaryo call instead.")
 
 
 def _running(board_session: str) -> dict | None:
-    """The running session on this device that ``board_session`` names, if any."""
-    from . import live_stores
+    """The running session on this device that ``board_session`` names, if
+    any: also a server that serves it as one of several conversations
+    (OpenCode, and Cursor's hosts, ADR 0551)."""
+    from . import agents_live, live_stores
     for session in agent_activity.connected_sessions():
         if (session.get('board_session') == board_session or f"process:{session['id']}" == board_session
-                or board_session in live_stores.boards_of(session['id'])):
+                or board_session in live_stores.boards_of(session['id'])
+                or board_session in agents_live.host_boards(session['id'])):
             return session
     return None
+
+
+def _addressable(board_session: str, session: dict) -> None:
+    """Refuse a message to one of a Cursor host's conversations whose hooks
+    have never run (ADR 0551): its server hears of a conversation only from
+    them, so the message would wait for ever."""
+    from . import agents_live
+    from .tasks.sessions import conversation_id
+    conversation = conversation_id(board_session)
+    if (conversation and board_session != session.get('board_session')
+            and board_session in agents_live.host_boards(session['id']) and notices.stamp(conversation) is None):
+        raise LookupError(UNNAMED)
 
 
 def board_session_of(session_id: str, *, running: bool = True) -> str | None:
     """The Board's name for the session with this record id (as Live lists
     it): only a session running on this device, unless ``running`` is False.
     For Grok and OpenCode it is the conversation the session's card shows,
-    where they tell it (ADR 0475)."""
-    from . import live_stores
-    shown = live_stores.board_of(session_id)
+    where they tell it (ADR 0475), and for a Cursor host's card the one
+    Live shows on it (ADR 0551)."""
+    from . import agents_live, live_stores
+    shown = live_stores.board_of(session_id) or agents_live.host_board(session_id)
     if running:
         for session in agent_activity.connected_sessions():
             if shown and session['id'] == session_id.partition('~')[0]:
@@ -118,6 +137,7 @@ def send(board_session: str, text: str, *, remote_device: str | None = None,
     session = _running(board_session)
     if session is None:
         raise LookupError("That agent's session has ended on this device, so it can no longer be told anything")
+    _addressable(board_session, session)
     workspace = session.get('workspace') or None
     if expected_workspace is not None and workspace != expected_workspace:
         raise LookupError('That agent is not shared with this device')
