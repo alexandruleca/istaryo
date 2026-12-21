@@ -61,7 +61,7 @@ Cursor ignores its own sandbox in this mode, so Istaryo starts the whole session
 In `~/.cursor`, `mcp.json`, `hooks.json`, `rules/`, `skills/`, `agents/`, `commands/` and `imprint-wsl` stay read-only.
 Windows programs do not start from WSL, and even a command you allow fails to write anywhere else.
 Each start checks the sandbox first.
-Where it cannot confine (no helper, no Landlock, a test write that got through), the session runs without it.
+Where it cannot confine (no helper, no Landlock, a test command that did not run, as with Cursor CLI 2026.12.15 in WSL, or a test write that got through), the session runs without it.
 A session from **Work on this in Cursor** also runs without it, because it needs Istaryo's tools to claim its Task.
 Istaryo never passes `--force`.
 A command, an edit, a read outside the project, a web request or an MCP tool outside your Cursor allowlist asks first.
