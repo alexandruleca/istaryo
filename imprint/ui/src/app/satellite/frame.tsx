@@ -35,8 +35,12 @@ export type PageWidth = keyof typeof WIDTHS;
  * - `conversation`, at least the page's height, so a message box at its end
  *   sits at the bottom (Ask, an open chat or agent session);
  * - `editor`, exactly the page's height, with panes that scroll on their own
- *   (Notes); the shell's scroller must not scroll it. */
-export type PageLayout = "page" | "conversation" | "editor";
+ *   (Notes); the shell's scroller must not scroll it;
+ * - `split`, a `page` below 1024 px; from there exactly the page's height,
+ *   its body a column in which a child can take what the header and notices
+ *   leave (`lg:min-h-0 lg:flex-1`) for columns that scroll on their own
+ *   (Home), as the desktop's SplitPage does. */
+export type PageLayout = "page" | "conversation" | "editor" | "split";
 
 /** What the shell shows at the top of whatever page is open: a failed status
  * read, a pairing in progress. */
@@ -56,12 +60,13 @@ export function SatellitePage({ title, count, description, actions, width = "med
   const notices = useContext(ShellNotices);
   const header = !!title && tablet !== false;
   return <div className={cn(TARGETS, "mx-auto flex w-full min-w-0 flex-col", WIDTHS[width],
-    layout === "conversation" && "min-h-full", layout === "editor" && "h-full")}>
+    layout === "conversation" && "min-h-full", layout === "editor" && "h-full", layout === "split" && "lg:h-full")}>
     {header && <PageHeader title={title} count={count} description={description} actions={actions}
       className="shrink-0 max-md:hidden" />}
     <div className={cn("min-w-0", layout === "editor" ? "flex min-h-0 flex-1 flex-col [&_textarea]:min-h-11" : cn(
       "gap-3 p-4", title ? "md:gap-4 md:px-8" : "md:px-6", header && "md:pt-0",
-      layout === "conversation" ? cn("flex flex-1 flex-col", title ? "pb-8" : "pb-2") : "grid grid-cols-1 pb-8 md:pb-10"))}>
+      layout === "conversation" ? cn("flex flex-1 flex-col", title ? "pb-8" : "pb-2") : "grid grid-cols-1 pb-8 md:pb-10",
+      layout === "split" && "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:pb-0"))}>
       {notices}
       {actions && tablet !== true && <div className="grid gap-2 md:hidden">{actions}</div>}
       {children}

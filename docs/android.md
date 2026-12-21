@@ -88,6 +88,9 @@ An open chat or agent session has no page header: the top bar names it at every 
 On a phone each page keeps its compact layout, with its title in the top bar and its actions at the top of the page.
 
 Once a laptop is paired, the app opens on **Home**: the ask box, what needs you, with agents' prompts to answer there, and a card for each paired device with what runs on it.
+From 768 px the paired laptop's memory follows them: **Your memory**, with the desktop's Memories chart, its stat tiles and **Recently added**.
+From 1024 px, as on a tablet in landscape, Home has two columns that scroll on their own: the ask box, your devices and what needs you on the left, the laptop's memory on the right.
+A phone keeps the short Home, without the memory.
 Home counts what needs you as the laptop's Needs you does: one entry per Task, else one per agent or request ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
 Each card's **New session** starts a session on that device, or says why it cannot: the device is not reachable, or it does not let this device start sessions (its **Let … start sessions here** switch, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
 
@@ -133,9 +136,11 @@ To write to the new session, answer it or stop it from the phone, the device's *
 - **Ask** holds your chats, answered by a laptop, and Echo's **Talk**; its **+** menu opens search and **Shared**, what you shared to Istaryo ([below](#ask-a-laptop-search-chat-and-echo)).
 - On a phone, **More** holds the other pages under the desktop's areas: **Imprint** (Search, core memories), **Forge** (Needs you, the Board, skills and personas), **Artifacts**, **Echo** (Reminders, Recordings) and **Settings** (Devices).
 
-Pages built from the desktop's own components, starting with the memory overview at the foot of Home, read only what the phone answers: its own store, or what it asked a paired laptop for over the live link.
+Pages built from the desktop's own components, starting with Home's **Your memory**, read only what the phone answers: its own store, or what it asked a paired laptop for over the live link.
 The page never asks a laptop's dashboard API itself ([ADR 0554](adr/0554-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)).
-The overview shows the desktop's Memories chart and its Projects, Sources and Topics tiles once a laptop has sent its memory summary to the phone.
+**Your memory** shows the desktop's Memories chart, its Projects, Sources, Topics and Languages tiles and the laptop's newest sources, which open nothing on the phone.
+It names the laptop and says when that laptop built the summary; it asks again every minute while Home is open and after each sync.
+While no laptop answers it shows the last summary the phone kept, **as of** when it came and **not refreshed** when asking again failed; until a laptop has sent one, or once the phone has dropped it, it says so and shows no counts ([ADR 0555](adr/0555-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
 
 ### What it does not do
 
@@ -153,8 +158,12 @@ The overview shows the desktop's Memories chart and its Projects, Sources and To
 Each request goes to one **home device**: the laptop named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 A request is never sent to two laptops, and the laptop answers only from the workspace paired with the phone.
 
-- **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, shows the laptop's ranked results, and **Recall facts** its facts.
-  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts; tap an Artifact to open it.
+- **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, is the laptop's **Search** page: the query, the project, memory type and method filters, and up to 20 result cards with their match, project and type ([ADR 0551](adr/0551-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
+  A result carries only a snippet; opening one reads that memory from the laptop that found it, up to 32 000 characters.
+  On a tablet in landscape the first result opens beside the list; in portrait and on a phone a tapped result opens as its own page, with **Back to results**.
+  **Open in graph**, **Read in context** and indexing stay on the laptop, and a laptop of an earlier release answers as text, which the page shows as it is.
+  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts; an Artifact among them opens.
+  Ask a question in **Chat** for facts recalled from memory: the Search page has no **Recall facts**, as on the laptop.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory.
   Each lookup shows as a row, as in the laptop's **Chat**: what it did and to what, such as a search's words or a file's path, and whether it failed; three or more in a row fold into one row that opens to them ([ADR 0548](adr/0548-a-satellite-sees-each-tool-call-of-a-laptops-reply-without-its-result.md)).
   What a lookup found stays on the laptop; only the answer written from it reaches the phone.
@@ -188,7 +197,8 @@ Share a link or some text from another app, choose **Save to Istaryo** and confi
 Any app can start a share, so each one needs that confirmation, and the prompt shows the start of what you share.
 A single link goes to the home device, which fetches it from public addresses only, redacts it and stores it in memory; other text is stored as text.
 The share waits up to 20 seconds for a laptop and says where it went; without one, it waits on the phone and goes at a later sync.
-**Shared**, in Ask's **+** menu, lists your shares, takes a link or text typed there, and offers **Send again** when a laptop refused one or did not confirm it, in which case it may be stored already.
+**Shared**, in Ask's **+** menu, is the laptop's **Add to memory** card with the two ways the share outbox carries, **Web page** (its address) and **Text**, and lists your shares under it.
+It offers **Send again** when a laptop refused one or did not confirm it, in which case it may be stored already.
 
 ## Record a meeting
 
