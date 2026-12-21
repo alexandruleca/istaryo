@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
 import time
 from collections.abc import Iterable
 from pathlib import Path
@@ -299,7 +300,12 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
     message to it names (ADR 0551). So does the host's own once its hooks
     name conversations to its server; until then it keeps the server's
     process, which a message reaches through whichever conversation calls
-    first: then it is marked ``served_by`` when the host shows others."""
+    first: then it is marked ``served_by`` when the host shows others.
+
+    Every card, the host's own too, is in its conversation's workspace
+    (:func:`conversation_workspace`), never the server's, which a paired
+    device would otherwise be shown it by (ADR 0251); ``server_workspace``
+    keeps the server's, where its Board names and claims are."""
     shows: dict[str, str] = {}
     hosts = [s for s in sessions if s['connected'] and _client(s.get('client')) == 'cursor' and _is_host(s)]
     if not hosts:
@@ -329,6 +335,16 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
             served.setdefault(host['id'], []).append((written, name, record, path))
     further: list[dict] = []
     idle: set[str] = set()
+    owners: dict[str | None, str | None] = {}  # folder → its workspace, checked once a read
+
+    def owner(folder: str | None) -> str | None:
+        if folder not in owners:
+            try:
+                owners[folder] = conversation_workspace(folder)
+            except (ValueError, OSError, sqlite3.Error):
+                owners[folder] = None  # it cannot be checked: shown on this device only
+        return owners[folder]
+
     for host in hosts:
         mine = served.get(host['id'])
         if not mine:
@@ -340,11 +356,13 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
         told = conversation_id(host.get('board_session'))
         mine.sort(key=lambda one: (one[1] in working, one[1] == told, one[0]), reverse=True)
         (_, main, record, path), *rest = mine
+        served_in = host['server_workspace'] = host.get('workspace')
         host['directory'] = record.get('cwd') or host.get('directory')
+        host['workspace'] = owner(record.get('cwd'))
         paths[host['id']] = _found[host['id']] = path
         if told:  # its hooks name conversations: the card is the one it shows
             host['board_session'] = conversation(main)
-            host['agent_name'] = names.name_of(host['board_session'], host.get('workspace'))
+            host['agent_name'] = names.name_of(host['board_session'], served_in)
         shows[host['id']] = host['board_session']
         before = len(further)
         for written, name, record, path in rest:
@@ -353,8 +371,8 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
             own, board = f"{host['id']}~{name}", conversation(name)
             paths[own] = _found[own] = path
             shows[own] = board
-            further.append({**host, 'id': own, 'directory': record.get('cwd'), 'board_session': board,
-                            'agent_name': names.name_of(board, host.get('workspace')), 'calls': 0, 'errors': 0,
+            further.append({**host, 'id': own, 'directory': record.get('cwd'), 'workspace': owner(record.get('cwd')),
+                            'board_session': board, 'agent_name': names.name_of(board, served_in), 'calls': 0, 'errors': 0,
                             'last_tool': None, 'started_at': max(host['started_at'], record['recorded_at']),
                             'last_seen': written})
         if not told and len(further) > before:
@@ -362,6 +380,24 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
     _hosted.clear()
     _hosted.update(shows)
     return further, idle
+
+
+def conversation_workspace(folder: str | None) -> str | None:
+    """The workspace of a conversation a Cursor host serves (ADR 0549), by
+    its own folder: the one a trusted project file or the most specific
+    approved root assigns that folder on this device. None when nothing does
+    (no claim, a project file not approved here, roots that tie) or no
+    absolute folder is known: who owns it is unknown, so no paired device is
+    shown it or may write to it (ADR 0251). The host server's workspace,
+    the ``workspace.unassigned`` default and this process's pin say nothing
+    of who owns it. Raises ValueError, OSError or sqlite3.Error when the
+    folder cannot be checked."""
+    from . import workspace_policy
+    from .wsl_paths import native_path
+    if not folder or not Path(native_path(folder)).is_absolute():
+        return None
+    where = workspace_policy.place(workspace_policy.canonical(folder), git=False)
+    return workspace_policy.workspace_name(where.assigned) if where.assigned else None
 
 
 def host_board(card: str) -> str | None:
@@ -787,7 +823,8 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
     sessions += hosted
     for session in sessions:
         session['last_call_at'] = calls.get(session['id'])
-    workspaces = {s['workspace'] for s in sessions if s.get('workspace')} | {_active_workspace()}
+    # A Cursor host's conversations claim through its server, in the server's workspace (ADR 0549).
+    workspaces = {w for s in sessions for w in (s.get('workspace'), s.get('server_workspace')) if w} | {_active_workspace()}
     boards = {} if answers_only else _boards(workspaces)
     held = {t['holder'].get('session'): t for tasks_ in boards.values() for t in tasks_}
     runs = [] if answers_only else _runs()

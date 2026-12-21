@@ -743,8 +743,9 @@ class LiveTests(LiveCase):
 
     def host_conversation(self, conversation, folder, records, *, recorded, written):
         """A conversation of Cursor's agent host: the hook records it in its own folder, and its transcript."""
+        from imprint.transcripts import folder_name
         self.cursor_start(conversation, folder, recorded)
-        path = self.cursor_transcript(folder.strip('/').replace('/', '-'), conversation, records)
+        path = self.cursor_transcript(folder_name(folder), conversation, records)
         os.utime(path, (written, written))
         return path
 
@@ -820,6 +821,83 @@ class LiveTests(LiveCase):
         self.assertEqual(set(agents), {host, cli})
         self.assertEqual((agents[cli]['directory'], agents_live._found[cli]), ('/home/alex/code/shop', str(own)))
         self.assertEqual((agents[host]['directory'], agents_live._found[host]), ('/home/alex/code/api', str(api)))
+
+    def paired(self, report, *workspaces):
+        """A paired device's live link that shares ``workspaces``, as ``Link.shares`` judges an agent (ADR 0251)."""
+        from imprint import live_link
+
+        class Paired:
+            shares = live_link.Link.shares
+
+            def __init__(self):
+                self.workspaces = frozenset(workspaces)
+
+            async def _read_report(self):
+                return report
+        return Paired()
+
+    def trail(self, link, card):
+        import asyncio
+        from imprint import live_link
+        return asyncio.run(live_link._trail(link, {'agent': card}))
+
+    def test_a_hosts_conversations_in_a_private_project_are_never_shared_under_the_hosts_workspace(self):
+        # A host started in default serves conversations in a project this device assigned to private (ADR 0549):
+        # a device paired for default sees neither card nor reads either conversation (ADR 0251).
+        from imprint import live_link, workspace_policy
+        now = float(int(time.time()))
+        folder = self.home.parent / 'code' / 'secret'
+        folder.mkdir(parents=True)
+        workspace_policy.use_workspace('private', str(folder))
+        self.assertEqual(workspace_policy.resolve(str(folder), session=True)['workspace'], 'private')
+        host = self.session('Cursor', str(self.home / '.grok' / 'agent-host-daemon' / 'daemon-cwd'), started=now - 600)
+        self.host_conversation('c-main', str(folder), [cursor_prompt('Private request', now - 60), cursor_step(('Shell', {'command': 'ls'}))],
+                               recorded=now - 500, written=now - 10)
+        self.host_conversation('c-more', str(folder), [cursor_prompt('Another private request', now - 200),
+                                                       cursor_step(text='Private reply'), CURSOR_END],
+                               recorded=now - 400, written=now - 120)
+        with patch.object(agents_live, '_runs', return_value=[]):
+            report = agents_live.live(now)
+        further = f'{host}~c-more'
+        cards = {a['id']: a for a in report['agents']}
+        self.assertEqual(set(cards), {host, further})
+        self.assertEqual(live_link.shared(report, frozenset({'default'}))['agents'], [])
+        for card in (host, further):
+            with self.subTest(card=card), self.assertRaisesRegex(live_link.LinkError, 'not shared'):
+                self.trail(self.paired(report, 'default'), card)
+        # A device paired for private sees both and reads them.
+        for card, said in ((host, 'Private request'), (further, 'Private reply')):
+            self.assertEqual((cards[card]['directory'], cards[card]['workspace']), (str(folder), 'private'))
+            self.assertIn(said, json.dumps(self.trail(self.paired(report, 'private'), card)))
+        self.assertEqual({a['id'] for a in live_link.shared(report, frozenset({'private'}))['agents']}, {host, further})
+
+    def test_a_hosts_conversation_whose_folder_no_workspace_claims_stays_on_this_device(self):
+        # Its folder's project file asks for default, which this device never approved: who owns it is unknown, so no
+        # paired device sees it, though a session of its own there would take workspace.unassigned or the active one.
+        from imprint import live_link, workspace_policy
+        now = float(int(time.time()))
+        loose, ours = self.home.parent / 'code' / 'loose', self.home.parent / 'code' / 'ours'
+        (loose / '.imprint').mkdir(parents=True)
+        (loose / '.imprint' / 'workspace.json').write_text('{"workspace": "default"}', encoding='utf-8')
+        ours.mkdir(parents=True)
+        workspace_policy.use_workspace('default', str(ours))
+        self.assertEqual(workspace_policy.resolve(str(loose), session=True)['reason'], 'default')
+        host = self.session('Cursor', str(self.home / '.grok' / 'agent-host-daemon' / 'daemon-cwd'), started=now - 600)
+        self.host_conversation('c-loose', str(loose), [cursor_prompt('Unclaimed request', now - 60), cursor_step(('Shell', {'command': 'ls'}))],
+                               recorded=now - 500, written=now - 10)
+        self.host_conversation('c-ours', str(ours), [cursor_prompt('Go', now - 200), cursor_step(text='Our reply'), CURSOR_END],
+                               recorded=now - 400, written=now - 120)
+        with patch.object(agents_live, '_runs', return_value=[]):
+            report = agents_live.live(now)
+        further = f'{host}~c-ours'
+        cards = {a['id']: a for a in report['agents']}
+        self.assertEqual([a['id'] for a in live_link.shared(report, frozenset({'default'}))['agents']], [further])
+        with self.assertRaisesRegex(live_link.LinkError, 'not shared'):
+            self.trail(self.paired(report, 'default'), host)
+        self.assertEqual((cards[host]['directory'], cards[host]['workspace']), (str(loose), None))
+        # A folder this device assigned to default is shared as default.
+        self.assertEqual((cards[further]['directory'], cards[further]['workspace']), (str(ours), 'default'))
+        self.assertIn('Our reply', json.dumps(self.trail(self.paired(report, 'default'), further)))
 
     def test_paired_devices_holders_are_listed_apart(self):
         now = time.time()
