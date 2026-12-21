@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
 
 // Ranyar's Search on the desktop Search page's body, over the laptop's memory
-// nodes (ADR 0551), and Shared on the desktop's Add to memory card through the
+// nodes (ADR 0556), and Shared on the desktop's Add to memory card through the
 // share outbox (T-hn0qf). Nothing on the phone page asks a laptop's /api.
 
 const now = Math.floor(Date.now() / 1000);

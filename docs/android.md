@@ -134,6 +134,10 @@ To write to the new session, answer it or stop it from the phone, the device's *
   To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each action needs a fresh biometric or screen-lock confirmation and a live connection.
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
+- From 768 px the **Board** is the desktop's: its columns, cards, search, filters, grouping, **Progress** and what needs you, from the Board on the phone ([ADR 0559](adr/0559-ranyars-tablet-board-is-the-desktops-boardview-and-taskdrawer-without-what-only-a-laptop-does.md)).
+  A card opens the desktop's Task drawer: move the Task, comment on it, to its holder or whom you name, and answer its Question, offline too; each change syncs at the next exchange.
+  Editing a Task's fields, tags, assignees and links, deleting it, and the Dispatcher stay on your laptop, so the drawer leaves them out.
+  On a phone the Board keeps its list, a status at a time, and a Task opens as a page.
 - **Needs you** has the same cards as Home, with **Dismiss** on the Board's requests.
 - **Ask** holds your chats, answered by a laptop, and Echo's **Talk**; its **+** menu opens search and **Shared**, what you shared to Istaryo ([below](#ask-a-laptop-search-chat-and-echo)).
 - **Devices** opens on pairing while nothing is paired, then keeps it behind **Pair another device** ([ADR 0558](adr/0558-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md)).
@@ -166,7 +170,7 @@ While no laptop answers it shows the last summary the phone kept, **as of** when
 Each request goes to one **home device**: the laptop named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 A request is never sent to two laptops, and the laptop answers only from the workspace paired with the phone.
 
-- **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, is the laptop's **Search** page: the query, the project, memory type and method filters, and up to 20 result cards with their match, project and type ([ADR 0551](adr/0551-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
+- **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, is the laptop's **Search** page: the query, the project, memory type and method filters, and up to 20 result cards with their match, project and type ([ADR 0556](adr/0556-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
   A result carries only a snippet; opening one reads that memory from the laptop that found it, up to 32 000 characters.
   On a tablet in landscape the first result opens beside the list; in portrait and on a phone a tapped result opens as its own page, with **Back to results**.
   **Open in graph**, **Read in context** and indexing stay on the laptop, and a laptop of an earlier release answers as text, which the page shows as it is.

@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 /**
  * A fake phone for Ranyar's page (ADR 0554). It answers each
  * /api/satellite/<kind>/<name> request with `views[name]` (`{}` when absent),
+ * or with what `views[name](body)` returns when it is a function,
  * keeps the change/* bodies in `writes`, and puts every request for a laptop's
  * /api in `laptop`, which the phone page never makes: a desktop component that
  * falls through the data seam shows up there, so end a test with
@@ -26,7 +27,8 @@ export async function fakePhone(page: Page, views: Record<string, unknown>) {
     const name = path.split('/').pop()!;
     asked.push(path.slice('/api/satellite/'.length));
     if (path.includes('/change/')) writes.push([name, request.postDataJSON()]);
-    await route.fulfill({ json: views[name] ?? {} });
+    const view = views[name];
+    await route.fulfill({ json: (typeof view === 'function' ? view(request.postDataJSON() ?? {}) : view) ?? {} });
   });
   return { laptop, writes, asked };
 }

@@ -206,7 +206,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
               ask={() => go("Ask", "composer")} pair={() => go("Devices")} start={startSession} />
           </SatellitePage>}
           {page === "Devices" && <Devices status={data} refresh={reload} />}
-          {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} />}
+          {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} seeAll={() => go("Needs you")} />}
           {/* An answer, a stop, a message or a dismissal there brings the shell's counts up to date at once. */}
           {page === "Needs you" && <Needs activity={activity} openSession={openSession} />}
           {/* A conversation fills the page as a column, so its message box sits at the bottom however short it is. */}

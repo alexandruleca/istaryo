@@ -20,6 +20,14 @@ function subscribeTask(notify: () => void) {
   return () => { window.removeEventListener("popstate", notify); window.removeEventListener(TASK_EVENT, notify); };
 }
 
+/** Name a Task in the address, or none, which opens or closes its drawer. */
+export function linkTask(id: string | null) {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set("task", id); else url.searchParams.delete("task");
+  window.history.replaceState(null, "", url);
+  window.dispatchEvent(new Event(TASK_EVENT));
+}
+
 /** The Task the address names, and the way to open another, remembering
  * the Tasks the drawer came through so it can go back. */
 export function useLinkedTask() {
@@ -27,10 +35,7 @@ export function useLinkedTask() {
   const [trail, setTrail] = useState<string[]>([]);
 
   function open(id: string | null) {
-    const url = new URL(window.location.href);
-    if (id) url.searchParams.set("task", id); else url.searchParams.delete("task");
-    window.history.replaceState(null, "", url);
-    window.dispatchEvent(new Event(TASK_EVENT));
+    linkTask(id);
     if (!id) setTrail([]);
   }
 
@@ -50,14 +55,16 @@ export function useLinkedTask() {
 }
 
 /** The drawer of the Task the address names. */
-export function TaskSheet({ linked, options, known, now, simple, onChanged }: {
+export function TaskSheet({ linked, options, known, now, simple, onChanged, container }: {
   linked: ReturnType<typeof useLinkedTask>; options: BoardOptions; known: BoardTask[]; now: Date; simple: boolean;
   onChanged: () => void;
+  /** Where the drawer is put in the page; the document's body by default. */
+  container?: HTMLElement | null;
 }) {
   const { openTask, open, openLinked, back, backTo } = linked;
   return (
     <Sheet open={!!openTask} onOpenChange={(o) => { if (!o) open(null); }}>
-      <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+      <SheetContent container={container} className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
         {openTask && <TaskDrawer key={openTask} taskId={openTask} options={options} known={known} now={now} simple={simple}
           backTo={backTo} onOpenTask={openLinked} onBack={back}
           onChanged={onChanged} onClose={() => open(null)} />}

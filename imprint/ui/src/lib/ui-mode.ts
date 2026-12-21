@@ -111,7 +111,7 @@ function subscribe(listener: () => void) {
   };
 }
 
-// A device's own data source (Ranyar, ADR 0549) has no dashboard settings to
+// A device's own data source (Ranyar, ADR 0554) has no dashboard settings to
 // read: the desktop components on it show the advanced dashboard, and no
 // laptop's /api is asked for the mode.
 const LOCAL: UiState = { mode: "advanced", tutorials: false, board: true, known: true, settled: true };

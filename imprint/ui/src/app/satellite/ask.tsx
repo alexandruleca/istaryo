@@ -314,7 +314,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
 const SEARCH = "Find something you worked on or talked about in a paired laptop's memory. With no laptop reachable, it finds exact matches in this device's Notes, Board and Artifacts.";
 const SHARED = "Share a link or text to Istaryo from any app, or add it here. It goes into your memory on your laptop.";
 
-// ask/search with nodes: true and ask/memory (ADR 0551).
+// ask/search with nodes: true and ask/memory (ADR 0556).
 type Found = { id: string; title: string; project: string; type: string; source: string; tags: Tags; time: number | null };
 type FoundNode = Found & { snippet: string; score: number; match: "semantic" | "lexical" | "hybrid" };
 type FoundMemory = Found & { content: string; length: number; truncated: boolean; device: string };
