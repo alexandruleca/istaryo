@@ -3,8 +3,9 @@ title: ADR 0546 — The Dispatcher starts Cursor CLI only when Istaryo's entry f
 description: On this system the Dispatcher treats Cursor CLI as unavailable, and says to run istaryo connect cursor, while the Istaryo entry in Cursor's mcp.json does not forward IMPRINT_WORKSPACE and IMPRINT_DISPATCH_RUN to the server.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-21
+- Amended by: [ADR 0550](0550-the-dispatcher-checks-codexs-istaryo-entry-for-the-sessions-run-and-not-groks.md) — which clients' entries are checked: Codex's too, and not Grok's
 - Related: [ADR 0264](0264-cursors-imprint-entry-forwards-the-sessions-workspace-and-dispatcher-run.md) (the forwarding this record checks), [ADR 0222](0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md) (when a client is available), [ADR 0269](0269-the-dispatcher-starts-cursor-cli-on-macos-where-its-sandbox-runs.md) (Cursor CLI on macOS), [ADR 0313](0313-a-mending-asks-for-one-of-five-repairs-and-imprint-performs-it-only-when-its-own-check-holds.md) (the gate of `mend_repair`)
 
 ## Context
