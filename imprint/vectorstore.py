@@ -475,17 +475,22 @@ def _take_peer_vectors(client, collection: str, answered: dict[str, dict], ident
             if r.get("embedding_identity") == identity and r.get("vector") is not None}
     if ours:
         ids = [_point_uuid(mid) for mid in ours]
-        result = client.update_vectors(
-            collection, [qm.PointVectors(id=pid, vector={config.QDRANT_VECTOR_NAME: vector})
-                         for pid, vector in zip(ids, ours.values(), strict=True)],
-            wait=True, ordering=qm.WriteOrdering.STRONG)
-        if result.status != qm.UpdateStatus.COMPLETED:
-            raise RuntimeError(f"Qdrant did not finish writing received vectors for {collection}: {result.status}")
-        # After the vector: a stop between the two writes only asks again.
-        result = client.delete_payload(collection, PROVISIONAL_FIELDS, ids, wait=True,
-                                       ordering=qm.WriteOrdering.STRONG)
-        if result.status != qm.UpdateStatus.COMPLETED:
-            raise RuntimeError(f"Qdrant did not finish clearing vector markers for {collection}: {result.status}")
+        # One request, in an order where any part of it Qdrant applied is safe
+        # to stop at. The label goes first: the peer's vector under the label
+        # of the vector it replaces would be saved by upkeep as that runtime's
+        # (received_vector) and sent on to its devices as theirs. Stopped
+        # before the markers go, the point waits as REEMBEDDING: upkeep
+        # embeds it here, or the next sync answers vector_from_peer again.
+        operations = [
+            qm.SetPayloadOperation(set_payload=qm.SetPayload(points=ids, payload={"vector_identity": REEMBEDDING})),
+            qm.UpdateVectorsOperation(update_vectors=qm.UpdateVectors(points=[
+                qm.PointVectors(id=pid, vector={config.QDRANT_VECTOR_NAME: vector})
+                for pid, vector in zip(ids, ours.values(), strict=True)])),
+            qm.DeletePayloadOperation(delete_payload=qm.DeletePayload(keys=PROVISIONAL_FIELDS, points=ids)),
+        ]
+        results = client.batch_update_points(collection, operations, wait=True, ordering=qm.WriteOrdering.STRONG)
+        if len(results) != len(operations) or any(r.status != qm.UpdateStatus.COMPLETED for r in results):
+            raise RuntimeError(f"Qdrant did not finish writing received vectors for {collection}")
     rest = [_point_uuid(mid) for mid in answered if mid not in ours]
     if rest:
         result = client.delete_payload(collection, ["vector_from_peer"], rest, wait=True,
