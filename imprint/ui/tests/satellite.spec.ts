@@ -3,6 +3,8 @@ import { NotesApi } from './notes-fixtures';
 
 test.use({ viewport: { width: 360, height: 740 } });
 
+const PREVIEW = '<p>Local preview</p><script>parent.document.title="ran"</script>';
+
 async function phone(page: Page, grant = true, opened = '', extra: Record<string, unknown> = {}) {
   const calls: string[] = [];
   const writes: unknown[] = [];
@@ -16,9 +18,15 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
       acceptance: [], comments: [] },
     needs: [],
     live: [{ name: 'Laptop', fingerprint: 'fp', online: true, answer_workspaces: grant ? ['team'] : [], report: { agents: [agent] } }],
-    artifacts: [{ id: 'paper', title: 'Brief', kind: 'page' }],
-    artifact: { title: 'Brief', version: 'v', type: 'text/html', path: 'index.html', files: ['index.html'],
-      text: '<p>Local preview</p><script>parent.document.title="ran"</script>', comments: [] },
+    // read/artifacts answers the desktop's ArtifactCard (T-q28an).
+    artifacts: [{ id: 'paper', title: 'Brief', kind: 'page', description: '', project: null, tags: [], pinned: false, created_at: 1797700000,
+      updated_at: 1797700000, number: 1, latest: 'v', by: { kind: 'user' }, created_by: { kind: 'user' }, thumbnail: false, link: '' }],
+    artifact: { id: 'paper', title: 'Brief', kind: 'page', tags: [], latest: 'v', number: 1, version: 'v', type: 'text/html',
+      path: 'index.html', files: ['index.html'], text: PREVIEW, comments: [],
+      versions: [{ id: 'v', number: 1, kind: 'page', entry: 'index.html', note: '', at: 0, by: { kind: 'agent', name: 'Ada' },
+        files: [{ path: 'index.html', size: PREVIEW.length, type: 'text/html' }], size: PREVIEW.length, pruned: false, kept: false,
+        view: '/artifact/k/paper/v/index.html' }],
+      discussion: { artifact: 'paper', version: 'v', number: 1, open: 0, comments: [] } },
     conversation: { client: 'claude', entries: [], start: 0, next: 0, size: 0, more_before: false, messages: [], transcript: true },
     history: [],
     ...extra,
@@ -33,6 +41,9 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
     if (path.includes('/change/')) writes.push([path.split('/').pop(), req.postDataJSON()]);
     await route.fulfill({ json: data[path.split('/').pop()!] ?? {} });
   });
+  // A Version's files, as the phone's server shows them to the viewer's frame (satellite_files.py).
+  await page.route('**/artifact/k/paper/v/index.html', route => route.fulfill({ body: PREVIEW, headers: {
+    'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; sandbox allow-scripts" } }));
   await page.goto('/satellite/#dashboard=unlock' + opened);
   // A notification opens an agent's session at its prompt, or a Task on the Board (ADR 0539).
   const heading = opened.startsWith('&open=agent:') ? 'Field agent' : opened.startsWith('&open=task:') ? 'Board' : 'Ranyar';
@@ -78,7 +89,7 @@ test('the phone shows portable pages and writes Tasks and Notes to the local bac
   await page.getByRole('button', { name: 'Artifacts' }).click();
   await page.getByText('Brief').click();
   await expect(page.frameLocator('iframe').getByText('Local preview')).toBeVisible();
-  await expect(page.locator('iframe')).toHaveAttribute('sandbox', '');
+  await expect(page.locator('iframe')).toHaveAttribute('sandbox', 'allow-scripts');
   expect(await page.title()).not.toBe('ran');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
   expect(calls.every(path => path.startsWith('/api/satellite/'))).toBe(true);

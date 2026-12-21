@@ -3,9 +3,10 @@ title: ADR 0549 — Live shows each conversation of a Cursor host that serves th
 description: The Istaryo server that Cursor 3's agent host or Cursor's editor starts outside any project folder is never matched by folder; each conversation the hook recorded that no session of its own holds, and that was written while the host ran, is that host's, so the host's card shows its conversation at work and every other one under way gets a card of its own.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-21
 - Amends: [ADR 0262](0262-live-reads-cursor-transcripts-by-when-their-steps-were-written.md) — its "One Cursor session, one conversation": a host's server shows several, found by the hook's records rather than by folder
+- Amended by: [ADR 0551](0551-a-message-to-a-cursor-hosts-conversation-names-it-and-waits-for-its-hook.md) — its "Which card shows what" and "Messages": each card goes by the conversation it shows, and a message names it
 - Related: [ADR 0233](0233-live-reads-running-agents-from-local-records-and-transcripts-without-a-model.md) (Live), [ADR 0440](0440-cursor-cli-is-told-from-other-programs-that-take-its-name.md) (Grok's agent host beside Cursor), [ADR 0478](0478-grok-and-opencode-sessions-are-read-as-exports-that-only-grow.md) (OpenCode's one server for many conversations), [ADR 0475](0475-the-hook-after-a-tool-call-tells-what-waits-and-replies-stay-clean.md) (hooks that name a call's conversation)
 
 ## Context
