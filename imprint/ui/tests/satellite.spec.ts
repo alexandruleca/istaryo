@@ -41,7 +41,9 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
     if (path === '/api/satellite/note/create') writes.push(['note/create', req.postDataJSON()]);
     if (path.startsWith('/api/satellite/note/')) return notes.answerSatellite(route);
     if (path.includes('/change/')) writes.push([path.split('/').pop(), req.postDataJSON()]);
-    await route.fulfill({ json: data[path.split('/').pop()!] ?? {} });
+    // A view may answer by what it is asked, as read/schedule does by its view.
+    const view = data[path.split('/').pop()!];
+    await route.fulfill({ json: (typeof view === 'function' ? view(req.postDataJSON() ?? {}) : view) ?? {} });
   });
   // A Version's files, as the phone's server shows them to the viewer's frame (satellite_files.py).
   await page.route('**/artifact/k/paper/v/index.html', route => route.fulfill({ body: PREVIEW, headers: {
@@ -209,11 +211,27 @@ test('a meeting is recorded natively and its transcript shows who spoke', async 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
+/** The phone's schedule as read/schedule and read/schedule-alerts answer it: the desktop's shapes (T-q9ke4). */
+function phoneSchedule(alerts: object[], upcoming: object[]) {
+  const due = Math.floor(Date.now() / 1000);
+  return {
+    'schedule-alerts': { alerts: alerts.map(alert => ({ id: 'f1', entry_id: 'e1', kind: 'reminder', message: '', occurrence_at: due,
+      fired_at: due, alerted_at: due, late: false, missed: false, ring: 1, repeats: false, when: 'today 10:00', outcome: {}, ...alert })),
+      snooze_minutes: [5, 10, 30] },
+    schedule: ({ view }: { view: string }) => {
+      const entries = view === 'past' ? [] : upcoming.map(entry => ({ id: 'e2', kind: 'reminder', message: '', due_at: due + 3600,
+        timezone: 'UTC', recurrence: null, repeat: '', when: 'today 11:00', workspace: 'default', payload: {}, status: 'scheduled',
+        created_by: 'dashboard', created_at: due, updated_at: due, last_fired_at: null, snoozed_until: null, ended_at: null, alert: null,
+        ...entry }));
+      return { entries, next: null, total: entries.length };
+    },
+  };
+}
+
 test('a recording in progress stops natively and reminders are marked done locally', async ({ page }) => {
   const { writes } = await phone(page, true, '', {
     recordings: { recordings: [{ ...meeting, status: 'recording', transcript: false, speakers: [] }], devices: [] },
-    reminders: { alerts: [{ entry: 'e1', kind: 'reminder', title: 'Call the bank', message: '', when: 'today 10:00',
-      late: false }], upcoming: [{ id: 'e2', kind: 'timer', title: 'Tea', message: '', when: 'today 11:00', repeat: '' }] },
+    ...phoneSchedule([{ title: 'Call the bank' }], [{ kind: 'timer', title: 'Tea', payload: { seconds: 3600 } }]),
   });
   const asked: string[] = [];
   page.on('dialog', dialog => { asked.push(dialog.message()); void dialog.accept(''); });
@@ -221,22 +239,21 @@ test('a recording in progress stops natively and reminders are marked done local
   await page.getByRole('button', { name: 'Stop recording' }).click();
   expect(asked).toEqual(['stop-recording']);
   await more(page, 'Reminders');
-  await expect(page.getByText('Tea')).toBeVisible();
-  await page.getByRole('button', { name: 'Snooze 10 min' }).click();
+  await expect(page.getByRole('listitem', { name: 'Tea' })).toBeVisible();
+  await page.getByRole('button', { name: 'Snooze Call the bank 10 minutes' }).click();
   await page.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect.poll(() => writes).toEqual([['reminder', { id: 'e1', action: 'snooze' }], ['reminder', { id: 'e1', action: 'done' }]]);
+  await expect.poll(() => writes).toEqual([['reminder', { action: 'snooze', id: 'e1', minutes: 10 }], ['reminder', { action: 'done', id: 'e1' }]]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
 
 test('reminders name the device that runs a synced job or question', async ({ page }) => {
-  await phone(page, true, '', {
-    reminders: {
-      alerts: [{ entry: 'e1', kind: 'prompt', title: 'What did I do?', message: '', when: 'today 10:00',
-        late: false, owned: false, owner_name: 'northrend' }],
-      upcoming: [{ id: 'e2', kind: 'job', title: 'Learn', message: '', when: 'today 11:00', repeat: '',
-        owned: false, owner_name: 'northrend' }],
-    },
-  });
+  await phone(page, true, '', phoneSchedule(
+    [{ kind: 'prompt', title: 'What did I do?', owned: false, owner_name: 'northrend', outcome: { chat: 'c1' } }],
+    [{ kind: 'job', title: 'Learn', payload: { command: 'learn' }, owned: false, owner_name: 'northrend' }],
+  ));
   await more(page, 'Reminders');
-  await expect(page.getByText('Answered in chat on northrend.')).toBeVisible();
-  await expect(page.getByText('runs on northrend')).toBeVisible();
+  const question = page.getByRole('listitem', { name: 'What did I do?' });
+  await expect(question).toContainText('Answered in chat on northrend.');
+  await expect(question.getByRole('button', { name: 'Open chat' })).toHaveCount(0);
+  await expect(page.getByRole('listitem', { name: 'Learn' })).toContainText('runs on northrend');
 });

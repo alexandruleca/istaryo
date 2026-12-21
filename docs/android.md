@@ -255,7 +255,10 @@ Reminders and timers set on any paired device ring on the phone at their time, o
 Each alert is a notification with **Done** and **Snooze** (ten minutes), whose text shows only while the phone is unlocked.
 An alert due while Ranyar's notifications or its Reminders channel are off keeps waiting, and is notified once you allow them: at once from the app's prompt, otherwise by the next unlock.
 Done or snoozed on the phone reaches your other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
-**Reminders** (under **More** on a phone) lists the alerts waiting and the reminders to come.
+**Reminders** (under **More** on a phone) is the laptop's Reminders page on the phone's own schedule ([ADR 0562](adr/0562-ranyars-reminders-page-is-the-desktops-and-sets-reminders-and-timers-on-the-phones-own-schedule.md)).
+**Now** holds the alerts waiting, with **Done** and **Snooze** for 5, 10 or 30 minutes; **Upcoming** groups what is to come by day, and **Past** keeps what rang, was done or was cancelled, each with its kind and, for a job or question a laptop runs, that laptop's name.
+**New** sets a reminder or a timer, and the pencil changes one, in the laptop's editor; the phone rings it with its own alarm and sends it to your laptops at the next exchange.
+Scheduled jobs and questions for Istaryo are set on a laptop, since only a laptop runs a job or answers a question; on the phone you can change a laptop's question and cancel its job.
 The app uses exact alarms, which an APK installed directly may use, and sets them again after the phone restarts.
 
 ## Push notifications

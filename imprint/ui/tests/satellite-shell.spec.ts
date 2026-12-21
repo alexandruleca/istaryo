@@ -40,7 +40,9 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
     board: phoneBoard([{ id: 'T-test', project: 'harbor', status: 'backlog', title: 'Plans', priority: 'P2' }]),
     task: phoneTask({ id: 'T-test', project: 'harbor', status: 'backlog', priority: 'P2', title: 'Plans', description: 'Check the plans',
       acceptance: [], comments: Array.from({ length: 12 }, (_, i) => `Comment ${i}: ` + 'the plans need another look. '.repeat(6)) }),
-    artifacts: [], core: { memories: [], budget: 3000, used: 0, kinds: ['preference', 'instruction', 'fact'], max_text: 600 }, skills: [], recordings: { recordings: [], devices: [] }, reminders: { alerts: [], upcoming: [] },
+    artifacts: [], core: { memories: [], budget: 3000, used: 0, kinds: ['preference', 'instruction', 'fact'], max_text: 600 }, skills: [],
+    recordings: { recordings: [], devices: [] },
+    schedule: { entries: [], next: null, total: 0 }, 'schedule-alerts': { alerts: [], snooze_minutes: [5, 10, 30] },
     home: { device: 'Workstation', cloud: null, keeps: true }, shares: [], history: [],
     conversation: { client: 'claude', entries: [], start: 0, next: 0, size: 0, more_before: false, messages: [], transcript: true },
     chats: { device: 'Workstation', home: [
