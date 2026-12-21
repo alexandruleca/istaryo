@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { expectPageFrame } from './satellite-fixtures';
 import { ended, openedTurns, reply, settled, toolStep, withText } from '../src/app/satellite/ask-turns';
 
 // The phone's Ask page, answered by a mocked loopback host (T-w8s8s); its Notes are satellite-notes.spec.ts's.
@@ -173,6 +174,7 @@ for (const [width, height] of [[412, 915], [900, 1500], [1500, 900]]) {
     const gap = () => note.evaluate(el =>
       document.getElementById('satellite-page')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom);
     await expect.poll(gap, { message: `empty Ask at ${width}×${height}` }).toBeLessThan(48);
+    await expectPageFrame(page, 'Ask', 768);
     await page.getByLabel('Message', { exact: true }).fill('When is the launch?');
     await page.getByRole('button', { name: 'Send' }).click();
     await expect(page.getByText('On Friday.')).toBeVisible();

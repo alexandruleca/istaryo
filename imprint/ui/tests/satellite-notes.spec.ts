@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NotesApi, NOTES, NOW, stored } from './notes-fixtures';
+import { expectPageFrame } from './satellite-fixtures';
 
 test.use({ locale: 'en-GB', timezoneId: 'Europe/Bucharest', hasTouch: true, viewport: { width: 1500, height: 900 } });
 
@@ -30,8 +31,12 @@ async function open(page: Page, api = new NotesApi(NOTES())) {
   await page.clock.install({ time: NOW });
   await page.goto('/satellite/#dashboard=unlock');
   await button(page, 'Notes').tap();
-  await expect(page.getByRole('heading', { name: 'Notes', level: 1, exact: true })).toBeVisible();
   await expect(list(page)).toBeVisible();
+  await expectPageFrame(page, 'Notes', Infinity);
+  // The list and editor scroll inside the space left by the header.
+  await expect.poll(() => list(page).evaluate(el => Math.abs(
+    document.getElementById('satellite-page')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
+  ))).toBeLessThan(2);
   return { api, pair, sent: (op: string) => calls.filter(c => c.op === op).map(c => c.body) };
 }
 
