@@ -6,6 +6,7 @@ description: Ranyar's Needs you page and Home render the desktop's Needs-you lis
 - Status: Accepted
 - Date: 2026-12-21
 - Scope: Checked in Playwright on the exported page with a fake phone at 1500×900 and 412×915 (screenshots also at 900×1500); not run on the APK or the test tablet, which T-ywpxe checks.
+- Amends: [ADR 0537](0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md) — Home's Needs-you cards become the desktop's Needs-you list, at every width, with an agent's prompt still answered through the native confirmation
 - Related: [ADR 0556](0556-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md) (the data seam), [ADR 0559](0559-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md) (the page frame), [ADR 0561](0561-ranyars-tablet-board-is-the-desktops-boardview-and-taskdrawer-without-what-only-a-laptop-does.md) (the Board and its Needs-you strip), [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md) (agent sessions on the phone), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (answering a device's agents), [ADR 0248](0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md) (one entry per Task), [Android](../android.md#what-the-phone-does)
 
 ## Context

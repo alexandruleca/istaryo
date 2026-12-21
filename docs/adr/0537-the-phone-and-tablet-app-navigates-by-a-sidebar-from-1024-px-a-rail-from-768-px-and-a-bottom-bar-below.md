@@ -9,6 +9,7 @@ description: The satellite dashboard shows layout B's ChatGPT sidebar on a lands
 - Amended by:
   - [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md) — a tapped agent notification opens its session instead of Needs you, and Home counts Needs you as the laptop does
   - [ADR 0559](0559-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md) — from 768 px a page's title is in its own header at the desktop page's width instead of the top bar and one centred column, and More groups its pages by the desktop's areas
+  - [ADR 0563](0563-ranyars-needs-you-is-the-desktops-list-over-the-phones-board-and-the-live-link-with-prompts-confirmed-natively.md) — Home's Needs-you cards become the desktop's Needs-you list, at every width
 - Related: [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md), [ADR 0519](0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md), [ADR 0531](0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md), [Android](../android.md#what-the-phone-does)
 
 ## Context
