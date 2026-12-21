@@ -400,6 +400,9 @@ class Handler(BaseHTTPRequestHandler):
             elif route[1] == 'read' and route[2] == 'start-options':
                 # Asks that device what it lets this phone start (ADR 0542); the start is native-only.
                 value = satellite_agents.start_options(body)
+            elif route[1] == 'read' and route[2] == 'summary':
+                # Asks the home laptop, or serves the last answer kept here (ADR 0549).
+                value = satellite_home.summary()
             elif route[1] == 'read':
                 with page_reading():
                     value = read(route[2], body, server.pairing)

@@ -20,7 +20,7 @@ import threading
 import time
 from concurrent.futures import Future
 
-from imprint import artifacts, config, live_link, person_notes, tasks
+from imprint import artifacts, config, live_link, person_notes, sync_pairs, tasks
 from imprint.redaction import redact
 
 import satellite_cloud
@@ -118,6 +118,114 @@ def local_search(query: str) -> list[dict]:
     found += [{'kind': 'Artifact', 'id': item['id'], 'title': item['title'],
                'excerpt': _around(item.get('description') or '', term)} for item in shown[:LOCAL_LIMIT]]
     return found
+
+
+# ── The laptop's memory summary ──────────────────────────────
+
+SUMMARY = 'laptop-summary.json'  # beside the share outbox; no sync dataset reads it
+SUMMARY_RECENT, SUMMARY_TITLE, SUMMARY_NAME = 10, 120, 128  # live_home's bounds
+SUMMARY_COUNTS = ('total', 'added_7d', 'project_count', 'source_count', 'topic_count', 'lang_count')
+SUMMARY_MONTHS = 12
+NO_SUMMARY = 'No laptop has sent its memory summary to this phone yet.'
+
+_summary_lock = threading.Lock()
+
+
+def _summary_path():
+    return config.get_data_dir() / SUMMARY
+
+
+def _count(value) -> int:
+    return value if type(value) is int and value >= 0 else 0
+
+
+def _short(value, limit: int) -> str:
+    return ' '.join(redact(str(value or '')).split())[:limit]
+
+
+def _when(value) -> float | None:
+    return float(value) if type(value) in (int, float) and value >= 0 else None
+
+
+def _laptop_summary(answer, name: str) -> dict:
+    """A laptop's summary as the page shows it, bounded again: a laptop of
+    another release may send more, and only this shape is kept."""
+    if not isinstance(answer, dict) or type(answer.get('total')) is not int:
+        raise ValueError('it sent no summary')
+    timeline = answer.get('timeline') if isinstance(answer.get('timeline'), list) else []
+    recent = answer.get('recent') if isinstance(answer.get('recent'), list) else []
+    return {
+        'device': _short(answer.get('device'), SUMMARY_NAME) or name,
+        'built_at': _when(answer.get('built_at')),
+        'stale': answer.get('stale') is True,
+        **{key: _count(answer.get(key)) for key in SUMMARY_COUNTS},
+        'timeline': [{'month': str(month.get('month'))[:7], 'count': _count(month.get('count'))}
+                     for month in timeline[:SUMMARY_MONTHS] if isinstance(month, dict)],
+        'recent': [{'title': _short(item.get('title'), SUMMARY_TITLE), 'project': _short(item.get('project'), SUMMARY_NAME),
+                    'kind': 'conversation' if item.get('kind') == 'conversation' else 'document',
+                    'time': _when(item.get('time')), 'memories': _count(item.get('memories'))}
+                   for item in recent[:SUMMARY_RECENT] if isinstance(item, dict)],
+    }
+
+
+def _paired(fingerprint) -> bool:
+    """Whether that laptop is still paired here, active and on."""
+    return any(pair['enabled'] and pair['state'] == 'active' and (pair.get('peer') or {}).get('fingerprint') == fingerprint
+               for pair in sync_pairs.pairs(public=True))
+
+
+def _kept_summary() -> dict | None:
+    """The last summary a laptop sent, while that laptop is still paired; one
+    from a laptop paused, forgotten or removed since is dropped."""
+    with _summary_lock:
+        try:
+            kept = json.loads(_summary_path().read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            return None
+        except ValueError:
+            kept = None
+        if (isinstance(kept, dict) and isinstance(kept.get('summary'), dict) and _when(kept.get('received_at'))
+                and _paired(kept.get('fingerprint'))):
+            return kept
+        _summary_path().unlink(missing_ok=True)
+        return None
+
+
+def _keep_summary(fingerprint: str, received_at: float, laptop: dict) -> None:
+    path = _summary_path()
+    with _summary_lock:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix('.tmp')
+        temporary.write_text(json.dumps({'fingerprint': fingerprint, 'received_at': received_at, 'summary': laptop}),
+                             encoding='utf-8')
+        os.replace(temporary, path)
+
+
+def summary() -> dict:
+    """The home laptop's memory summary (ADR 0549): ``state`` ``live`` with
+    the answer just received, ``kept`` with the last one when no laptop
+    answers, marked with ``received_at`` and why, or ``none`` with only why
+    when no laptop ever answered."""
+    found = _home_of('summary')
+    if found:
+        fingerprint, name = found
+        try:
+            answer = live_link.home_call('summary', {}, SEARCH_TIMEOUT, device=fingerprint)
+            laptop = _laptop_summary(answer, name)
+        except (live_link.LinkError, TimeoutError, ValueError) as error:
+            reason = f'{name} could not answer: {error}'
+        else:
+            received_at = time.time()
+            _keep_summary(fingerprint, received_at, laptop)
+            return {'state': 'live', 'received_at': received_at, 'summary': laptop}
+    elif (older := home('search')):
+        reason = f'{older} runs an older Istaryo, which sends no memory summary. Update it to see one here.'
+    else:
+        reason = OFFLINE
+    kept = _kept_summary()
+    if kept is None:
+        return {'state': 'none', 'reason': reason + ' ' + NO_SUMMARY}
+    return {'state': 'kept', 'received_at': kept['received_at'], 'reason': reason, 'summary': kept['summary']}
 
 
 # ── A Note's Title, Summarize and Tidy ───────────────────────
