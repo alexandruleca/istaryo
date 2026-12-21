@@ -22,12 +22,13 @@ from imprint.artifacts.store import workspace_name
 from imprint.page_reading import page_reading
 
 import satellite_agents
+import satellite_audio
 import satellite_cloud
 import satellite_files
 import satellite_home
 
-# What the phone shows of a recording (ADR 0514); the audio stays a file.
-RECORDING = ('id', 'title', 'status', 'started_at', 'duration', 'error', 'audio_bytes', 'transcript')
+# What the phone shows of a recording (ADR 0514); the audio stays a file, served at its own address (ADR 0560).
+RECORDING = ('id', 'title', 'project', 'status', 'started_at', 'duration', 'error', 'audio_bytes', 'transcript')
 
 
 def devices():
@@ -45,12 +46,33 @@ def devices():
     return found
 
 
-def recording_row(meta, known):
+def recording_row(meta, known, files=None):
     """A recording with the device that transcribes it, and whether that
-    device takes recordings, so the phone can say when it never will."""
+    device takes recordings, so the phone can say when it never will; with
+    the unlock's ``files`` secret, ``audio`` is where Listen and Download
+    read its audio (satellite_audio), empty when it has none to play."""
     device = known.get(meta.get('transcribe_on') or '')
     return {**{key: meta.get(key) for key in RECORDING}, 'speakers': sorted((meta.get('speakers') or {}).values()),
-            'transcriber': device['name'] if device else '', 'takes_recordings': bool(device and device['recordings'])}
+            'transcriber': device['name'] if device else '', 'takes_recordings': bool(device and device['recordings']),
+            'audio': satellite_audio.address(files, meta) if files else ''}
+
+
+def transcribe_again(recording_id, fingerprint=None):
+    """Name the paired device that transcribes a recording that waits: the
+    one chosen, or the one a stop would name (the most recently seen device
+    that syncs recordings), refusing when there is none (ADR 0514)."""
+    meta = recordings.get(recording_id)
+    if not fingerprint and not recordings.default_transcriber(meta.get('workspace'))[0]:
+        raise ValueError('No paired laptop syncs recordings yet: turn it on there in Devices and sync.')
+    recordings.leave_waiting(meta['id'], fingerprint or None)
+
+
+def delete_audio(recording_id):
+    """Delete a transcribed recording's audio and keep its transcript. A
+    paired device that syncs recordings deletes its copy too (ADR 0177)."""
+    if not recordings.get(recording_id)['transcript']:
+        raise ValueError('Only a transcribed recording\'s audio can be deleted: its transcript has to stay.')
+    recordings.remove_audio(recording_id)
 
 
 def recording(recording_id):
@@ -227,7 +249,7 @@ def read(view, body, pairing, files=None):
         return registry.get(body['id'])
     if view == 'recordings':
         known = devices()
-        return {'recordings': [recording_row(meta, known) for meta in recordings.list_all()[:100]],
+        return {'recordings': [recording_row(meta, known, files) for meta in recordings.list_all()[:100]],
                 'devices': [device for device in known.values() if device['recordings']]}
     if view == 'recording':
         return recording(body['id'])
@@ -302,7 +324,9 @@ def change(action, body, pairing):
         config_schema.set_value('ui.satellite_sidebar', body['sidebar'])
         return
     elif action == 'transcriber':
-        recordings.leave_waiting(body['id'], body['fingerprint'])
+        transcribe_again(body['id'], body.get('fingerprint'))
+    elif action == 'delete-audio':
+        delete_audio(body['id'])
     elif action == 'reminder':
         if body.get('action') == 'done':
             schedule.done(body['id'])
@@ -460,7 +484,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; "
                          "style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; "
-                         "img-src 'self' data:; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+                         "img-src 'self' data:; media-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+                         "form-action 'none'")
         self.end_headers()
 
     def send(self, status, data, headers):
@@ -472,6 +497,23 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def audio(self, path, query):
+        """A recording's audio, read only, at the address only the page knows
+        (satellite_audio, ADR 0560). A player that seeks or stops closes the
+        connection while the file is still being sent."""
+        try:
+            answer = satellite_audio.respond(self.server.files, path, query, self.headers.get('Range'))
+        except Exception as error:
+            logging.error('Satellite recording audio failed (%s)', type(error).__name__)
+            answer = satellite_audio.refusal(500)
+        with answer:
+            self.send_response(answer.status)
+            for name, value in answer.headers:
+                self.send_header(name, value)
+            self.end_headers()
+            with contextlib.suppress(OSError):
+                answer.copy(self.wfile)
 
     def stream(self, events):
         """One JSON event per line as Chat writes them. The page stopping
@@ -494,6 +536,8 @@ class Handler(BaseHTTPRequestHandler):
         path = address.path
         if self.headers.get('Host') != self.server.host:
             return self.reply(403)
+        if path.startswith(satellite_audio.PREFIX):
+            return self.audio(path, address.query)
         if path.startswith(satellite_files.PREFIX):
             # Read only and without the page's token: the address is the key (ADR 0553).
             try:

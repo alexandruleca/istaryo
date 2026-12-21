@@ -220,14 +220,20 @@ It offers **Send again** when a laptop refused one or did not confirm it, in whi
 The phone records a meeting in the room, and a paired laptop transcribes it and tells the voices apart ([ADR 0514](adr/0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
 The laptop needs `sync.recordings` on (**Share recordings between my devices** in Settings, or `istaryo config set sync.recordings true`); the phone turns it on for itself.
 
-1. In **Recordings** (under **More** on a phone), give the meeting a title and confirm that everyone in the room knows it is being recorded.
-2. Tap **Record** and allow the microphone the first time.
+1. In **Recordings** (under **More** on a phone), give the meeting a title in **New recording** and confirm that everyone in the room knows it is being recorded.
+2. Tap **Start recording** and allow the microphone the first time.
    A notification shows that the microphone is in use, with a **Stop** button, and the recording goes on with the screen off, the phone locked or the app closed ([ADR 0523](adr/0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md)).
 3. Stop it on the page or in the notification.
    The phone sends the audio to the laptop that transcribes it as soon as a network is there, and resumes after a dropped connection.
 4. The transcript, by speaker, appears on the phone after the next exchange.
 
-The recording's page names the laptop that transcribes it, warns when that laptop does not take recordings, and lets you choose another while it waits.
+**Recordings** is the laptop's Recordings page on the phone's own recordings: each one with its title, state, length and project.
+Its **Transcript** opens the laptop's transcript dialog, by speaker; renaming speakers stays on the laptop, and so does the count of memories a recording made.
+**Listen** plays the phone's own audio and **Download** saves it in Downloads, named after the meeting; the phone's server serves it only to its page, at an address made for each recording at each unlock ([ADR 0560](adr/0560-the-phone-serves-a-recordings-audio-to-its-page-under-a-per-recording-key-and-saves-a-download-in-downloads.md)).
+A recording that waits says which laptop transcribes it and warns when that laptop does not take recordings.
+**Transcribe again** then names the laptop a stop would choose, the most recently seen one that syncs recordings; with two or more such laptops, **Transcribe on** chooses another.
+**Delete audio**, for a transcribed recording, asks first and keeps the transcript; as on a laptop, the laptops that sync recordings delete their copy at the next exchange.
+A whole recording, with its memories, is deleted on the laptop.
 The audio is mono WebM/Opus, about 14 MB an hour, and stays on the phone.
 The phone holds no memories of the transcript, and a laptop's own meetings are not sent to it ([ADR 0522](adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).
 

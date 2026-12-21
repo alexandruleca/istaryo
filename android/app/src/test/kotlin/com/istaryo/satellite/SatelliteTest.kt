@@ -32,6 +32,25 @@ class SatelliteTest {
         assertFalse(PageLoads.stops(file, origin.trimEnd('/'), mainFrame = false))
     }
 
+    @Test fun onlyARecordingsAudioFromThePagesOriginIsSavedUnderTheNameTheDashboardGives() {
+        val origin = "http://127.0.0.1:41234/"
+        val audio = "recording-audio/" + "0".repeat(64) + "/" + "a".repeat(32)
+        assertTrue(Downloads.saves(origin + audio + "?download=1", origin))
+        assertTrue(Downloads.saves(origin + audio + "?download=1", origin.trimEnd('/')))
+        assertFalse(Downloads.saves(origin + audio, origin))  // Listen's address: played, not saved
+        assertFalse(Downloads.saves("http://127.0.0.1:41235/" + audio + "?download=1", origin))
+        assertFalse(Downloads.saves(origin + "artifact/" + "0".repeat(64) + "/A-abcde/vabcdefghij/index.html", origin))
+        assertFalse(Downloads.saves(origin + audio + "/../meta.json?download=1", origin))
+        assertFalse(Downloads.saves("blob:" + origin + "x", origin))
+        // As satellite_audio names "Standup: 09:58 café".
+        val disposition = "attachment; filename=\"Standup- 09-58 caf_.webm\"; filename*=UTF-8''Standup-%2009-58%20caf%C3%A9.webm"
+        assertEquals("Standup- 09-58 café.webm", Downloads.name(disposition, "x.webm"))
+        assertEquals("Standup.webm", Downloads.name("attachment; filename=\"Standup.webm\"", "x.webm"))
+        assertEquals("passwd", Downloads.name("attachment; filename*=UTF-8''..%2F..%2Fetc%2Fpasswd", "x.webm"))
+        assertEquals("x.webm", Downloads.name("attachment; filename*=UTF-8''..", "x.webm"))
+        assertEquals("x.webm", Downloads.name(null, "x.webm"))
+    }
+
     @Test fun eachConfirmationAuthorizesOnlyOneAction() {
         val gate = Confirmation()
         val sent = mutableListOf<String>()
