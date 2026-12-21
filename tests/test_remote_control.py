@@ -379,7 +379,7 @@ class RemoteControlTests(unittest.TestCase):
         from imprint import cli_skills, registry, registry_files
         clients = [{'name': name, 'connected': True, 'skills': [str(Path(self.folder) / name)]}
                    for name in ('claude-code', 'codex', 'cursor', 'grok', 'opencode', 'copilot')]
-        with patch.object(registry_files, '_clients', return_value=clients), patch.object(cli_skills, '_utf8_output'):
+        with patch.object(registry_files, '_clients', return_value=clients), patch.object(cli_skills.text_files, 'utf8_output'):
             for _ in range(2):
                 self.assertEqual(cli_skills.main(['apply', '--quiet', '--if-needed']), 0)
         self.assertEqual(registry.find('istaryo-rc')['origin'], 'builtin')

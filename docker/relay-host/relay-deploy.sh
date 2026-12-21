@@ -35,7 +35,7 @@ health() { # service: the /health of its running task, from inside it
   [ -n "$c" ] && docker exec "$c" wget -qO- -T 3 http://127.0.0.1:8430/health 2>/dev/null
 }
 ready() { # service [version]: it answers ok, sees the other two and runs that version
-  health "$1" | python3 -c '
+  health "$1" | python3 -I -c '
 import json, sys
 h = json.load(sys.stdin)
 want = sys.argv[1] if len(sys.argv) > 1 else h.get("version")
@@ -46,7 +46,7 @@ wait_ready() { # service [version]: up to two minutes
   for _ in $(seq 60); do ready "$@" && return 0; sleep 2; done
   return 1
 }
-describe() { health "$1" | python3 -c '
+describe() { health "$1" | python3 -I -c '
 import json, sys
 h = json.load(sys.stdin)
 print("version", h.get("version"), "peers", h.get("peers"), h.get("status"))' 2>/dev/null || echo "no answer"; }
