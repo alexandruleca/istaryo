@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ActionButton, RowError, type RowContext, type RowParts } from "@/components/review/review-list";
 import type { CoreKind, CoreMemory } from "@/lib/api";
 import { ago } from "@/lib/queue";
+import { cn } from "@/lib/utils";
 
 export const KINDS: { value: CoreKind; label: string }[] = [
   { value: "preference", label: "Preference" },
@@ -66,43 +67,73 @@ export function originText(memory: CoreMemory) {
   return memory.origin === "organize" ? `From Organize${project ? ` · ${project}` : ""}` : `From an agent${project ? ` · ${project}` : ""}`;
 }
 
-/** Kind and scope, as native selects so they stay small inside a row. */
-export function KindScope({ kind, scope, projects, onKind, onScope, label, tabIndex }: {
-  kind: CoreKind; scope: string; projects: string[]; label: string; tabIndex?: number;
+/** What a control that only the laptop changes says on a device that changes only the text (Ranyar). */
+export const ON_YOUR_LAPTOP = "Changes on your laptop";
+/** Such a control, shown disabled: a focusable disabled button has `data-disabled`, not `:disabled`. */
+export const LAPTOP_ONLY = { disabled: true, hint: ON_YOUR_LAPTOP, className: "data-disabled:opacity-50" } as const;
+
+const READ_ONLY = "cursor-not-allowed bg-muted text-muted-foreground";
+/** Above a draft whose core memory another device changed meanwhile. */
+const NEWER = "It changed on another device while you edited it: Save puts your text in its place.";
+
+/** Kind and scope, as native selects so they stay small inside a row.
+ * `disabled` shows them read-only, where only the laptop changes them. */
+export function KindScope({ kind, scope, projects, onKind, onScope, label, tabIndex, disabled }: {
+  kind: CoreKind; scope: string; projects: string[]; label: string; tabIndex?: number; disabled?: boolean;
   onKind: (kind: CoreKind) => void; onScope: (scope: string) => void;
 }) {
   const scopes = [EVERYWHERE, ...projects, ...(scope !== EVERYWHERE && !projects.includes(scope) ? [scope] : [])];
+  const title = disabled ? ON_YOUR_LAPTOP : undefined;
   return (
     <div className="flex flex-wrap gap-1.5 text-xs">
-      <select aria-label={`Kind of ${label}`} value={kind} tabIndex={tabIndex} onChange={(e) => onKind(e.target.value as CoreKind)}
-        className="h-7 rounded-md border border-input bg-card px-1.5 text-foreground">
+      <select aria-label={`Kind of ${label}`} value={kind} tabIndex={tabIndex} disabled={disabled} title={title}
+        onChange={(e) => onKind(e.target.value as CoreKind)}
+        className={cn("h-7 rounded-md border border-input bg-card px-1.5 text-foreground", disabled && READ_ONLY)}>
         {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
       </select>
-      <select aria-label={`Where ${label} applies`} value={scope} tabIndex={tabIndex} onChange={(e) => onScope(e.target.value)}
-        className="h-7 max-w-40 rounded-md border border-input bg-card px-1.5 text-foreground">
+      <select aria-label={`Where ${label} applies`} value={scope} tabIndex={tabIndex} disabled={disabled} title={title}
+        onChange={(e) => onScope(e.target.value)}
+        className={cn("h-7 max-w-40 rounded-md border border-input bg-card px-1.5 text-foreground", disabled && READ_ONLY)}>
         {scopes.map((s) => <option key={s} value={s}>{scopeLabel(s)}</option>)}
       </select>
     </div>
   );
 }
 
-/** The inline editor: Escape cancels, ⌘/Ctrl+Enter saves. */
-export function CoreEditor({ memory, maxText, onSave, onCancel }: {
-  memory: CoreMemory; maxText: number; onSave: (text: string) => void; onCancel: () => void;
+/** The inline editor: Escape cancels, ⌘/Ctrl+Enter saves. An `onSave` that
+ * returns a promise keeps Save off until it settles. With `showsNewer`, a text
+ * that changes under the draft (another device's copy read again) shows above it. */
+export function CoreEditor({ memory, maxText, onSave, onCancel, showsNewer }: {
+  memory: CoreMemory; maxText: number; onSave: (text: string) => void | Promise<unknown>; onCancel: () => void;
+  showsNewer?: boolean;
 }) {
   const [draft, setDraft] = useState(memory.text);
-  const changed = draft.trim() !== "" && draft !== memory.text;
+  const [opened] = useState(memory.text);
+  const [saving, setSaving] = useState(false);
+  const changed = draft.trim() !== "" && draft !== memory.text && !saving;
+  const save = () => {
+    const pending = onSave(draft);
+    if (!pending) return;
+    setSaving(true);
+    void pending.finally(() => setSaving(false));
+  };
   return (
     <div className="space-y-2" data-row-details="">
+      {showsNewer && memory.text !== opened && memory.text !== draft && (
+        <p role="status" className="rounded-r-md border-l-2 border-warning/60 bg-muted/60 px-2 py-1 text-xs leading-relaxed">
+          <span className="font-medium text-foreground">{NEWER}</span>{" "}
+          <span className="text-muted-foreground">It now reads: {memory.text}</span>
+        </p>
+      )}
       <Textarea aria-label="Core memory text" value={draft} maxLength={maxText} autoFocus
         onChange={(e) => setDraft(e.target.value)}
         onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
         onKeyDown={(e) => {
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onCancel(); }
-          else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && changed) { e.preventDefault(); onSave(draft); }
+          else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && changed) { e.preventDefault(); save(); }
         }} />
       <div className="flex gap-2">
-        <Button size="sm" disabled={!changed} onClick={() => onSave(draft)}><Check /> Save <Kbd className="bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd></Button>
+        <Button size="sm" disabled={!changed} onClick={save}><Check /> Save <Kbd className="bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd></Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </div>
@@ -124,7 +155,8 @@ export interface CoreRowOptions {
   error?: string;
   onState: (state: CoreState) => void;
   onEdit: (on: boolean) => void;
-  onSave: (text: string) => void;
+  /** A promise keeps the editor's Save off until it settles. */
+  onSave: (text: string) => void | Promise<unknown>;
   onKind: (kind: CoreKind) => void;
   onScope: (scope: string) => void;
   onRetry: () => void;
@@ -132,7 +164,11 @@ export interface CoreRowOptions {
   onExpand: () => void;
   /** A record's "Make a guideline". */
   onGuideline: () => void;
-  onRead: () => void;
+  /** Absent where the sources are another device's: no "Read where it came from". */
+  onRead?: () => void;
+  /** Only the text changes here (Ranyar's synced copy, ADR 0554): every other
+   * control is shown disabled, its hint saying the laptop changes it. */
+  textOnly?: boolean;
 }
 
 /** What approving a proposal adds to the sessions it applies to: its cost,
@@ -186,22 +222,25 @@ export function coreRow(memory: CoreMemory, ctx: RowContext, o: CoreRowOptions):
     <ActionButton key="edit" icon={<Pencil />} label="Edit" hint="Edit (E)" variant="ghost" tabIndex={ctx.tabIndex}
       onClick={() => o.onEdit(true)} className="[&>span]:sr-only px-1.5" />
   );
+  // What only the laptop changes, shown disabled where only the text changes.
+  const decides = (hint: string) => (o.textOnly ? LAPTOP_ONLY : { hint });
   const actions = memory.state === "proposed" ? (
     <>
-      <ActionButton icon={<Check />} label="Approve" hint="Approve (A)" variant="default" tabIndex={ctx.tabIndex} onClick={() => o.onState("active")} />
-      <ActionButton icon={<X />} label="Reject" hint="Reject (R)" tabIndex={ctx.tabIndex} onClick={() => o.onState("retired")} />
+      <ActionButton icon={<Check />} label="Approve" {...decides("Approve (A)")} variant="default" tabIndex={ctx.tabIndex} onClick={() => o.onState("active")} />
+      <ActionButton icon={<X />} label="Reject" {...decides("Reject (R)")} tabIndex={ctx.tabIndex} onClick={() => o.onState("retired")} />
       {edit}
     </>
   ) : memory.state === "active" ? (
     <>
       {edit}
       {record && (
-        <ActionButton icon={<Sparkles />} label="Make a guideline" hint="Make a guideline from it (G)" tabIndex={ctx.tabIndex} onClick={o.onGuideline} />
+        <ActionButton icon={<Sparkles />} label="Make a guideline" {...decides("Make a guideline from it (G)")} tabIndex={ctx.tabIndex} onClick={o.onGuideline} />
       )}
-      <ActionButton icon={<X />} label="Retire" hint="Retire (R)" tabIndex={ctx.tabIndex} onClick={() => o.onState("retired")} />
+      <ActionButton icon={<X />} label="Retire" {...decides("Retire (R)")} tabIndex={ctx.tabIndex} onClick={() => o.onState("retired")} />
     </>
-  ) : <ActionButton icon={<RotateCcw />} label="Restore" hint="Restore (A)" tabIndex={ctx.tabIndex} onClick={() => o.onState("active")} />;
-  const details = ctx.expanded && !o.editing && (covers.length > 0 || source) ? (
+  ) : <ActionButton icon={<RotateCcw />} label="Restore" {...decides("Restore (A)")} tabIndex={ctx.tabIndex} onClick={() => o.onState("active")} />;
+  const readable = source && o.onRead;
+  const details = ctx.expanded && !o.editing && (covers.length > 0 || readable) ? (
     <div className="mt-1 space-y-2 rounded-lg border border-border bg-background p-3 text-sm">
       {covers.length > 0 && (
         <div role="group" aria-label="Recorded core memories it generalises" className="space-y-1">
@@ -213,7 +252,7 @@ export function coreRow(memory: CoreMemory, ctx: RowContext, o: CoreRowOptions):
           ))}
         </div>
       )}
-      {source && (
+      {readable && (
         <Button variant="outline" size="sm" tabIndex={ctx.tabIndex} onClick={o.onRead}>
           <BookOpenText /> Read where it came from <Kbd>O</Kbd>
         </Button>
@@ -224,7 +263,7 @@ export function coreRow(memory: CoreMemory, ctx: RowContext, o: CoreRowOptions):
     body: (
       <>
         {o.editing
-          ? <CoreEditor memory={memory} maxText={o.maxText} onSave={o.onSave} onCancel={() => o.onEdit(false)} />
+          ? <CoreEditor memory={memory} maxText={o.maxText} onSave={o.onSave} onCancel={() => o.onEdit(false)} showsNewer={o.textOnly} />
           : <p className={ctx.expanded ? "text-sm leading-relaxed" : "line-clamp-2 text-sm leading-relaxed"}>{memory.text}</p>}
         {replaces && (
           <div role="group" aria-label="Replaces" className="mt-1.5 rounded-r-md border-l-2 border-warning/60 bg-muted/60 px-2 py-1 text-xs leading-relaxed">
@@ -260,7 +299,7 @@ export function coreRow(memory: CoreMemory, ctx: RowContext, o: CoreRowOptions):
     ),
     meta: memory.state !== "retired" ? (
       <KindScope kind={memory.kind} scope={memory.scope} projects={o.projects} label={label} tabIndex={ctx.tabIndex}
-        onKind={o.onKind} onScope={o.onScope} />
+        onKind={o.onKind} onScope={o.onScope} disabled={o.textOnly} />
     ) : undefined,
     actions,
     details,

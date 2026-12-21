@@ -124,6 +124,28 @@ def artifact_thumbnail(artifact_id, version):
     return {'type': 'image/png', 'image': base64.b64encode(data).decode('ascii')}
 
 
+def core(body):
+    """Every core memory and the session budget, as the desktop's GET
+    /api/core answers, for its Core memories page (ADR 0554)."""
+    if body:
+        raise ValueError(f'Unknown fields: {", ".join(sorted(body))}')
+    return {'memories': core_memories.list_all(), 'budget': core_memories.SESSION_BUDGET,
+            'used': core_memories.used_budget(), 'kinds': list(core_memories.KINDS),
+            'max_text': core_memories.MAX_TEXT}
+
+
+def save_core(body):
+    """Write a guideline's text, a preference for every project, or edit a
+    core memory's text at the version the page showed (ADR 0382). Returns the
+    core memory, as the desktop's POST and PATCH /api/core do."""
+    try:
+        if body.get('id'):
+            return core_memories.update(body['id'], text=body['text'], version=body['version'])
+        return core_memories.add(body['text'])
+    except core_memories.Changed as changed:
+        raise ValueError(str(changed)) from None
+
+
 # The desktop BoardView's filters (BoardFilters in imprint/ui/src/lib/api.ts).
 BOARD_FILTERS = {'project', 'feature', 'tag', 'priority', 'assignee', 'holder', 'text', 'archived'}
 
@@ -285,7 +307,7 @@ def read(view, body, pairing, files=None):
     if view == 'artifact-thumbnail':
         return artifact_thumbnail(body['id'], body.get('version'))
     if view == 'core':
-        return core_memories.list_all()
+        return core(body)
     if view == 'skills':
         return registry.list_all()
     if view == 'skill':
@@ -341,10 +363,9 @@ def change(action, body, pairing):
         from imprint.artifacts import comments
         comments.add(body['id'], body['version'], body['text'])
     elif action == 'save-core':
-        if body.get('id'):
-            core_memories.update(body['id'], text=body['text'], version=body['version'])
-        else:
-            core_memories.add(body['text'])
+        saved = save_core(body)
+        sync_pairs.request_exchange()
+        return saved
     elif action == 'save-skill':
         if body.get('id'):
             item = registry.get(body['id'])
