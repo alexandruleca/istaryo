@@ -73,6 +73,9 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   The card lists your last messages with how far each got: waiting for its next tool call, delivered (as a peer message, after its next tool call, with its next prompt or on its next Istaryo reply), held, refused or failed.
   A message does not answer a permission prompt or close a choice dialog.
 - **Conversation** opens a side panel with the agent's whole conversation, read from its client's transcript on this device while the panel is open ([ADR 0244](../adr/0244-an-agents-whole-conversation-shows-in-a-side-panel-while-it-is-open.md)): your prompts and its replies in full, each tool call as one line that opens to its input and result (cut at 2,000 characters), what the client added (another session's message, injected context) folded and named, and no thinking; everything redacted.
+  Three or more tool calls in a row fold into one line, such as "40 tool calls · Read 20 · Search 10 · Edit 9 · Shell 1 · +18 −9", which opens to each of them and stays open while the agent works.
+  While the run is the conversation's end, its newest call shows under that line, so you see what the agent does now; a failed call always shows there.
+  Ranyar's Agents and the controller page fold them the same way.
   It shows the end first, **Load earlier** reads further back, and every 2.5 seconds it adds the complete lines written since.
   Your messages appear where you sent them with their state, marked **seen** once their text shows up in the transcript, and a box at the bottom sends another.
   Nothing read is kept, synced or sent to a model.

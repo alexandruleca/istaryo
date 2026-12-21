@@ -458,6 +458,53 @@ test('a hosted session takes the message box as a prompt, its next turn, and Sto
   await back();
 });
 
+test('a run of tool calls folds into one row that stays open while the session works (T-macxn)', async () => {
+  await openCard('grimforge');
+  const log = page.locator('#log');
+  const run = log.locator('[data-testid=run]');
+  const summary = run.locator('summary').first();
+  // The rows kept in view under the folded run.
+  const kept = page.locator('#log > [data-testid=run] ~ [data-testid=row][data-kind=tool]');
+  const inside = run.locator('.run-body [data-testid=row]');
+  const read = (id, file, extra = {}) => ({id, name: 'Read', input: {file_path: file}, result: 'ok', ...extra});
+  await device.call('tools', {calls: [read('r1', 'cmd/relay.go'), read('r2', 'cmd/missing.go', {result: 'No such file', error: true}),
+    {id: 'r3', name: 'Grep', input: {pattern: 'peerTLS'}, result: 'cmd/relay.go'}]});
+  await run.waitFor({timeout: 15000 * SCALE});
+  assert.equal(await summary.getAttribute('aria-label'), '3 tool calls: Read 2, Search 1; 1 failed');
+  assert.ok((await summary.boundingBox()).height >= 44, 'the summary is a 44 px target');
+  // Folded, the failed call and the newest stay in view under it.
+  assert.equal(await kept.count(), 2);
+  assert.match(await kept.first().textContent(), /missing\.go/);
+  assert.match(await kept.last().textContent(), /peerTLS|Grep|Search/);
+  // Opened from the keyboard, it stays open through each poll's redraw while more calls come, the newest still running.
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  await inside.nth(2).waitFor();
+  const edit = {id: 'r4', name: 'Edit', input: {file_path: 'cmd/relay.go', old_string: 'a', new_string: 'b\nc'}, result: 'ok'};
+  await device.call('tools', {calls: [edit, {id: 'r5', name: 'Bash', input: {command: 'go test ./cmd/...'}}]});
+  await until(async () => await summary.getAttribute('aria-label') === '5 tool calls: Read 2, Search 1, Edit 1, Shell 1; 2 lines added, 1 removed; 1 failed',
+    'the grown summary');
+  await page.waitForTimeout(3000);  // more than a poll
+  assert.equal(await run.getAttribute('open'), '');
+  assert.equal(await inside.count(), 5);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), await summary.getAttribute('id'));
+  assert.equal(await kept.count(), 0);
+  if (process.env.REMOTE_SCREENSHOTS) {
+    mkdirSync(process.env.REMOTE_SCREENSHOTS, {recursive: true});
+    await page.screenshot({path: join(process.env.REMOTE_SCREENSHOTS, 'run-open.png'), fullPage: true});
+  }
+  // Closed again, the failed call and the newest show, until a reply follows the run.
+  await page.keyboard.press('Enter');
+  await until(async () => await kept.count() === 2, 'the kept rows');
+  assert.match(await kept.last().textContent(), /running/);
+  if (process.env.REMOTE_SCREENSHOTS) await page.screenshot({path: join(process.env.REMOTE_SCREENSHOTS, 'run-folded.png'), fullPage: true});
+  await device.call('say', {text: 'The relay builds; the tests run.'});
+  await log.getByText('The relay builds; the tests run.').waitFor({timeout: 15000 * SCALE});
+  assert.equal(await kept.count(), 1);
+  assert.match(await kept.first().textContent(), /missing\.go/);
+  await back();
+});
+
 test('it looks right from 360 to 430 px, light and dark', async () => {
   const keep = process.env.REMOTE_SCREENSHOTS;
   if (keep) mkdirSync(keep, {recursive: true});
