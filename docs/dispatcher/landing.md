@@ -44,6 +44,12 @@ The CLI accepts the old `deploy` and `shepherd` names with a migration note for 
 Each pass resolves a project's folder and remote once; an open pull request is re-checked about every five minutes, and a merged, closed or missing one is not asked again until the Task changes; a lasting refusal (a Task's branch as base, no upstream remote, or a default branch not allowed) is not retried until the Task changes or you list the base for Land ([ADR 0280](../adr/0280-deploy-skips-settled-prs-and-lasting-refusals-until-the-task-changes.md)).
 Until then a Task whose pull request is merged, closed or missing is left out of the pass before its Blockers, holds or git are checked, so Done Tasks landed by hand, or on a host without pull requests, cost a pass nothing.
 
+Land checks the oldest waiting Tasks first.
+When the fetched base already contains a Task's work, Land records it as deployed and continues down the list.
+After the first such record, Land has 15 seconds to start further checks in that pass (`LAND_EXTRA_SECONDS`).
+A check already under way can finish.
+A push to the base, a failed deployment or the start of a landing session ends the pass immediately.
+
 ## Tasks on a Feature branch
 
 With [Feature branches](worktrees.md#feature-branches) enabled, Land merges a reviewed Task into its Feature’s shared branch in the same repository.
