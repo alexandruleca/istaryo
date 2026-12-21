@@ -15,7 +15,7 @@ The sign-in itself is shown read-only and never copied, except on a Mac,
 where Grok reads it only in the folders its profile grants. Renewed by a
 session it would be lost to the person, so no session outlasts it: one that
 starts gets what it leaves, when that is less than its time limit and still
-half an hour (ADR 0554).
+half an hour (ADR 0555).
 
 An action nobody can approve ends a ``grok -p`` without a result. ``ROUNDS``
 goes on with the same session then, and says what was not done.
@@ -336,7 +336,7 @@ def lay_out(person: Person, cwd: str, tmp: str, where: str | None = None, git_di
 def fits(person: Person, minutes: float | None = None, spare: int = TO_SPARE) -> float:
     """The minutes a session that starts now may last: ``minutes``, by default
     dispatch.session_minutes, or the whole minutes its sign-in leaves less
-    ``spare`` seconds, when those are fewer (ADR 0554)."""
+    ``spare`` seconds, when those are fewer (ADR 0555)."""
     from . import guards
     minutes = guards.limit('dispatch.session_minutes') if minutes is None else minutes
     if person.ends is None:
@@ -388,7 +388,7 @@ def prepare(context: dict, call, where: str | None = None) -> None:
     """Before a session starts: its sign-in, the sandbox tried with exactly
     the folders it gets, and its Grok home. A sign-in that ends before the
     session's time limit lowers ``context['minutes']`` to what it leaves, and
-    ``context['shortened']`` says so (ADR 0554)."""
+    ``context['shortened']`` says so (ADR 0555)."""
     person, cwd, tmp, asked = context['grok'], context['cwd'], context['tmp_dir'], context.get('minutes')
     if why := outlasted(person, asked):
         raise Unready(why)

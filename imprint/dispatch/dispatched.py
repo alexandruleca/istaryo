@@ -640,7 +640,7 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
 
 def time_limit(run: dict, minutes: float | None = None) -> float:
     """A run's time limit in seconds: the fewer minutes its client gave it as
-    it started, recorded with it (a sign-in that ends sooner, ADR 0554), else
+    it started, recorded with it (a sign-in that ends sooner, ADR 0555), else
     ``minutes``, else dispatch.session_minutes, read now."""
     own = run.get('minutes')
     return 60 * float(own if own is not None else minutes if minutes is not None
@@ -1495,7 +1495,7 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
         shortened = None
         if context.get('shortened'):
             # Grok's sign-in ends before the time limit: the session gets what it leaves, and every
-            # check of the limit, the session's own server's too, keeps to that (ADR 0554).
+            # check of the limit, the session's own server's too, keeps to that (ADR 0555).
             shortened = run['minutes'] = context['minutes']
             store.update(run_id, minutes=shortened)
             print(f"[imprint] dispatcher: {state.get('id') or role}: {context['shortened']}", file=sys.stderr, flush=True)

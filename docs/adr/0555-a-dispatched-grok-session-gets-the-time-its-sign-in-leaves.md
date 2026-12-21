@@ -1,5 +1,5 @@
 ---
-title: ADR 0554 — A Dispatched Grok session gets the time its sign-in leaves
+title: ADR 0555 — A Dispatched Grok session gets the time its sign-in leaves
 description: When Grok's sign-in ends before a session's time limit would, the Dispatcher still starts Grok, with a limit of what the sign-in leaves less ten minutes, down to half an hour, and every check of the limit keeps to it.
 ---
 

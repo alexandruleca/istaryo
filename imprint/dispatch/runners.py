@@ -147,7 +147,7 @@ class Runner:
         WSL distribution the client runs in, or None. It may lower the
         session's time limit, ``context['minutes']`` (None:
         dispatch.session_minutes), and say why in ``context['shortened']``,
-        as Grok does for a sign-in that ends sooner (ADR 0554). Nothing by default."""
+        as Grok does for a sign-in that ends sooner (ADR 0555). Nothing by default."""
         return {}
 
     def unsupported(self, where: str | None = None) -> str | None:
