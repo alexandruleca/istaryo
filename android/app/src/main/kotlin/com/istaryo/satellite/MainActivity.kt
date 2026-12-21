@@ -227,6 +227,7 @@ class MainActivity : ComponentActivity() {
 
     private fun confirmAction(view: WebView, payload: String, result: JsPromptResult) {
         val op = runCatching { JSONObject(payload).getString("op") }.getOrNull()
+        val body = runCatching { JSONObject(payload).getJSONObject("body") }.getOrNull()
         val title = when (op) {
             "answer" -> "Send this answer?"
             "message" -> "Send this message?"
@@ -234,6 +235,9 @@ class MainActivity : ComponentActivity() {
             "stop" -> "Stop this run?"
             "cancel" -> "Stop this turn?"
             "start" -> "Start this session?"
+            // The device keeps it on for the hours given, also while this phone is locked (ADR 0553).
+            "automode" -> if (body?.optBoolean("on") == true)
+                "Allow its agents' requests without asking for ${body.optInt("hours")} h?" else "Turn off automode?"
             else -> return result.cancel()
         }
         authenticate(title, {

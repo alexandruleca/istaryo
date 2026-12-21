@@ -1311,6 +1311,7 @@ def hosted_permission(where: dict, call: dict, options: list[dict], now: float |
         'preview': _short(preview, PREVIEW_CHARS),
         'suggestions': [always or (label if entries else ALWAYS_UNAVAILABLE)] if always_offered else [],
         'allowlist': entries, 'always': always,
+        'switches_mode': kind == 'switch_mode',  # a plan to approve, which automode leaves to the person (ADR 0553)
         'options': [{'name': _short(o.get('name') or o['optionId'], 120), 'kind': str(o.get('kind') or '')} for o in chosen],
         'digest': _digest({'title': title, 'kind': kind, 'content': texts + diffs}),
     })
