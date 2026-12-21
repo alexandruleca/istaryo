@@ -7,15 +7,27 @@ const { PassThrough } = require('node:stream');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { DesktopService, RESTART_EXIT_CODE } = require('./service');
+const { DesktopService, RESTART_EXIT_CODE, LOG_LIMIT, LOG_KEEP, trimLog } = require('./service');
 
-function fixture(t, spawnProcess) {
+function fixture(t, spawnProcess, options = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'imprint desktop '));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   return new DesktopService({
     python: '/runtime with spaces/python', projectDir: root,
-    dataDir: path.join(root, 'data'), port: 18420, spawnProcess,
+    dataDir: path.join(root, 'data'), port: 18420, spawnProcess, ...options,
   });
+}
+
+// Lines of ten bytes each: "line 0000\n", "line 0001\n", ...
+function numberedLog(file, count) {
+  const text = Array.from({ length: count }, (_, i) => `line ${String(i).padStart(4, '0')}\n`).join('');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+  return text;
+}
+
+function stagedCopies(dir) {
+  return fs.readdirSync(dir).filter(name => name.endsWith('.part'));
 }
 
 function child() {
@@ -153,4 +165,62 @@ test('spawn and runtime failures become actionable errors', async t => {
     assert.match(failures[0], event === 'error' ? /Python was removed/ : /exit 1/);
     await service.stop();
   }
+});
+
+test('the log keeps its newest megabyte, from a whole line, past ten megabytes', () => {
+  assert.equal(LOG_LIMIT, 10 * 1024 * 1024);
+  assert.equal(LOG_KEEP, 1024 * 1024);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'imprint log '));
+  try {
+    const file = path.join(dir, 'imprint_ui.log');
+    numberedLog(file, 20); // 200 bytes
+    trimLog(file, 100, 35); // the last 35 bytes start inside line 16
+    assert.equal(fs.readFileSync(file, 'utf8'), 'line 0017\nline 0018\nline 0019\n');
+    numberedLog(file, 20);
+    trimLog(file, 100, 30); // the last 30 bytes start exactly at line 17
+    assert.equal(fs.readFileSync(file, 'utf8'), 'line 0017\nline 0018\nline 0019\n');
+    assert.deepEqual(stagedCopies(dir), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a start trims a log over the limit before the service writes to it', async t => {
+  const options = { logLimit: 100, logKeep: 35 };
+  for (const [name, lines, kept] of [
+    ['over the limit', 20, 'line 0017\nline 0018\nline 0019\n'],
+    ['under the limit', 5, 'line 0000\nline 0001\nline 0002\nline 0003\nline 0004\n'],
+    ['missing', 0, ''],
+  ]) {
+    const proc = child();
+    const service = fixture(t, () => proc, options);
+    if (lines) numberedLog(service.logPath, lines);
+    service.start(message => assert.fail(message));
+    const log = fs.readFileSync(service.logPath, 'utf8');
+    assert.ok(log.startsWith(`${kept}\n--- Istaryo desktop start @ `), `${name}: ${JSON.stringify(log)}`);
+    assert.deepEqual(stagedCopies(service.dataDir), [], name);
+    const stopped = service.stop();
+    proc.emit('exit', 0);
+    await stopped;
+  }
+});
+
+test('a log that cannot be replaced stays whole and the service still starts', async t => {
+  const warnings = [];
+  t.mock.method(console, 'warn', (...args) => warnings.push(args.join(' ')));
+  t.mock.method(fs, 'renameSync', () => {
+    throw Object.assign(new Error('EBUSY: resource busy or locked, rename'), { code: 'EBUSY' });
+  });
+  const proc = child();
+  let spawned = 0;
+  const service = fixture(t, () => { spawned++; return proc; }, { logLimit: 100, logKeep: 35 });
+  const whole = numberedLog(service.logPath, 20);
+  service.start(message => assert.fail(message));
+  assert.equal(spawned, 1);
+  assert.ok(fs.readFileSync(service.logPath, 'utf8').startsWith(`${whole}\n--- Istaryo desktop start @ `));
+  assert.deepEqual(stagedCopies(service.dataDir), []);
+  assert.match(warnings.join('\n'), /could not be trimmed: EBUSY/);
+  const stopped = service.stop();
+  proc.emit('exit', 0);
+  await stopped;
 });

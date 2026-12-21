@@ -305,7 +305,7 @@ time { white-space: nowrap; }
 .diff .added { color: var(--success); }
 .diff .removed { color: var(--destructive); }
 .tool .chevron { transition: transform 0.15s; }
-.tool[open] .chevron { transform: rotate(90deg); }
+.tool[open] > summary .chevron { transform: rotate(90deg); }
 .running { color: var(--warning-text); font-size: 0.7rem; margin-left: auto; flex: none; }
 .tool-time { margin-left: auto; font-size: 0.7rem; flex: none; padding-left: 0.4rem; }
 .running + .tool-time, .error.tiny + .tool-time { margin-left: 0.4rem; }
@@ -320,6 +320,17 @@ time { white-space: nowrap; }
   background: color-mix(in oklch, var(--muted) 40%, transparent);
 }
 .tool-body pre { background: none; padding: 0; max-height: 14rem; }
+/* A run of tool calls folded into one row (T-macxn); opened, its rows hang from a quiet rule. */
+.run-count { flex: none; font-weight: 600; color: var(--foreground); opacity: 0.8; }
+.run-kinds { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0.1rem 0 0.2rem 0.45rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--border);
+}
 .tool-head { font-size: 0.7rem; font-weight: 600; color: var(--muted-foreground); }
 
 /* Between turns: a turn's end as a quiet rule, notices and answers as small lines. */
