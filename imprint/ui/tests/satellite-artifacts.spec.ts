@@ -114,9 +114,9 @@ for (const [size, viewport] of Object.entries(SIZES) as [Size, typeof SIZES[Size
     test('the library shows the desktop cards with their thumbnails or posters, in the chosen columns', async ({ page }) => {
       const reads = await open(page, size);
       expect(await columns(page)).toBe(COLUMNS[size]);
-      await expect(page.getByRole('heading', { name: 'Pinned', level: 2 })).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'This week', level: 2 })).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Earlier', level: 2 })).toBeAttached();
+      // One grid, pinned first and then the newest, as the desktop's gallery.
+      await expect(page.locator('[data-density=gallery]')).toHaveCount(1);
+      await expect(page.locator('[data-density=gallery] > li').first()).toContainText('Weekly metrics');
 
       // Kind, title, description, when it changed and its Comments.
       const deck = cardOf(page, 'Tidewater Q1 roadmap review');
@@ -144,6 +144,10 @@ for (const [size, viewport] of Object.entries(SIZES) as [Size, typeof SIZES[Size
       await page.getByRole('button', { name: 'List', exact: true }).click();
       await expect(page.locator('[data-density=list]').first()).toBeVisible();
       await expect(page.locator('[data-density=gallery]')).toHaveCount(0);
+      // Rows come grouped by when they changed.
+      await expect(page.getByRole('region', { name: 'Pinned' }).getByRole('button')).toHaveText([/^Weekly metrics/]);
+      await expect(page.getByRole('region', { name: 'This week' }).getByRole('button')).toHaveCount(4);
+      await expect(page.getByRole('region', { name: 'Earlier' }).getByRole('button')).toHaveCount(10);
       const row = cardOf(page, 'Tidewater Q1 roadmap review');
       await expect(row.locator('img[data-thumb=image]')).toBeVisible();
       await expect(row.getByText('Eight slides for the product review on 14 January.')).toBeVisible();

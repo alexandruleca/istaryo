@@ -1,7 +1,8 @@
 // Ranyar's Artifacts library (T-kmp10), after the mix Alex chose from the
 // T-crd1q prototypes (Artifact A-zkqe5): the desktop's own cards in a grid
-// (layout A), C's compact rows as the list option, and on a landscape tablet
-// B's list pane on the left of the open Artifact. The open Artifact itself is
+// (layout A), C's compact rows grouped by when they changed as the list
+// option, and on a landscape tablet B's list pane on the left of the open
+// Artifact. The open Artifact itself is
 // satellite/library.tsx's Viewer, passed in as `viewer`.
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { LayoutGrid, Rows3, Search } from "lucide-react";
@@ -127,13 +128,13 @@ function Row({ card, now, open, selected = false }: { card: ArtifactCard; now: D
   </button>;
 }
 
-/** One group's heading and its Artifacts, as cards or rows. */
-function Section({ group, heading, children }: { group: Group; heading: boolean; children: (cards: ArtifactCard[], label: string) => ReactNode }) {
+/** One group's heading and its rows; the rows alone when there is one group. */
+function Section({ label, heading, children }: { label: string; heading: boolean; children: ReactNode }) {
   const id = useId();
-  if (!heading) return children(group.cards, "Artifacts");
+  if (!heading) return children;
   return <section aria-labelledby={id} className="space-y-2">
-    <h2 id={id} className="px-1 text-xs font-medium text-muted-foreground">{group.label}</h2>
-    {children(group.cards, group.label)}
+    <h2 id={id} className="px-1 text-xs font-medium text-muted-foreground">{label}</h2>
+    {children}
   </section>;
 }
 
@@ -172,9 +173,12 @@ export function ArtifactLibrary({ initial, viewer }: { initial?: string; viewer:
     <KindChips kinds={kinds} total={found.length} value={kind} onChange={setKind} counts={counts} className={className} />;
   const empty = data && (all.length ? !shown.length && <p role="status" className="px-1 text-sm text-muted-foreground">
     No Artifact matches. Try other words or another Kind.</p> : <p>No Artifacts on this phone yet.</p>);
-  const rows = (cards: ArtifactCard[], label: string, className: string) => <ul aria-label={label} data-density="list" className={className}>
-    {cards.map((card) => <li key={card.id} className="min-w-0"><Row card={card} now={now} open={show} selected={card.id === open} /></li>)}
-  </ul>;
+  // Rows come in groups, as in B's list pane and C's list; the gallery is one grid, as on the desktop.
+  const rows = (className: string) => groups.map((group) => <Section key={group.label} label={group.label} heading={heading}>
+    <ul aria-label={heading ? undefined : "Artifacts"} data-density="list" className={className}>
+      {group.cards.map((card) => <li key={card.id} className="min-w-0"><Row card={card} now={now} open={show} selected={card.id === open} /></li>)}
+    </ul>
+  </Section>);
   const viewed = (className: string) => <div key={open} className={cn("mx-auto grid w-full min-w-0 grid-cols-1 gap-3 p-4 pb-8 md:px-6", className)}>
     {viewer(open, close)}
   </div>;
@@ -189,9 +193,7 @@ export function ArtifactLibrary({ initial, viewer }: { initial?: string; viewer:
         <div className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 pt-2 pb-3">
           {notice}
           {empty}
-          {groups.map((group) => <Section key={group.label} group={group} heading={heading}>
-            {(cards, label) => rows(cards, label, "space-y-0.5")}
-          </Section>)}
+          {rows("space-y-0.5")}
         </div>
       </aside>
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">{viewed("max-w-4xl")}</div>
@@ -199,7 +201,7 @@ export function ArtifactLibrary({ initial, viewer }: { initial?: string; viewer:
   }
   if (open) return <div className="h-full overflow-y-auto">{viewed("max-w-3xl")}</div>;
   return <div ref={scroller} className="h-full overflow-y-auto" data-layout={density}>
-    <div className="mx-auto w-full max-w-6xl min-w-0 space-y-4 p-4 pb-8 md:px-6">
+    <div className={cn("mx-auto w-full min-w-0 space-y-4 p-4 pb-8 md:px-6", density === "list" ? "max-w-4xl" : "max-w-6xl")}>
       {notice}
       {all.length > 0 && <div className="flex flex-wrap items-center gap-2">
         <SearchBox value={query} onChange={setQuery} className="min-w-0 flex-1 lg:w-72 lg:flex-none" />
@@ -207,15 +209,13 @@ export function ArtifactLibrary({ initial, viewer }: { initial?: string; viewer:
         <DensitySwitch value={density} onChange={setDensity} />
       </div>}
       {empty}
-      {groups.map((group) => <Section key={group.label} group={group} heading={heading}>
-        {(cards, label) => density === "list"
-          ? rows(cards, label, "divide-y divide-border/70 rounded-2xl border border-border bg-card p-1")
-          : <ul aria-label={label} data-density="gallery" className="grid grid-cols-1 gap-x-4 gap-y-5 min-[440px]:grid-cols-2 lg:grid-cols-3">
-            {cards.map((card) => <li key={card.id} className="flex min-w-0">
-              <ArtifactCardLink card={card} now={now} className="w-full" onOpen={show} thumbs={readThumbnail} describe />
-            </li>)}
-          </ul>}
-      </Section>)}
+      {density === "list" ? rows("divide-y divide-border/70 rounded-2xl border border-border bg-card p-1")
+        : shown.length > 0 && <ul aria-label="Artifacts" data-density="gallery"
+          className="grid grid-cols-1 gap-x-4 gap-y-5 min-[440px]:grid-cols-2 lg:grid-cols-3">
+          {shown.map((card) => <li key={card.id} className="flex min-w-0">
+            <ArtifactCardLink card={card} now={now} className="w-full" onOpen={show} thumbs={readThumbnail} describe />
+          </li>)}
+        </ul>}
     </div>
   </div>;
 }
