@@ -19,6 +19,7 @@ from typing import Callable
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from imprint import text_files
 from imprint import tagger, vectorstore as vs, extractors
 from imprint.chunker import chunk_file
 from imprint.extractors import url as url_ext
@@ -210,6 +211,7 @@ def ingest_one(url: str, project: str, known: dict, force: bool = False,
 
 
 def main():
+    text_files.utf8_output()
     urls, project, force, follow, no_follow, follow_depth_override = _parse_args(sys.argv[1:])
     if not urls:
         print(
