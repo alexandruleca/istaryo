@@ -8,15 +8,15 @@ const now = Math.floor(Date.now() / 1000);
 const DAY = 86400;
 
 /** read/peers as the phone answers it: sync_pairs.pairs(public=True), the desktop's PairedDevice. */
-const pairing = (id: string, hostname: string, remote: string, extra: Record<string, unknown> = {}) => ({
-  id, peer: { hostname, fingerprint: `${id}9f3c2a71`, os: 'Windows', user: 'ada' }, workspace: 'default',
+const pairing = (id: string, hostname: string, os: string, remote: string, extra: Record<string, unknown> = {}) => ({
+  id, peer: { hostname, fingerprint: `${id}9f3c2a71`, os, user: 'ada' }, workspace: 'default',
   remote_workspace: remote, relay: 'wss://relay.example.org', direction: 'both', enabled: true,
   lets_peer_answer: false, lets_peer_start: false, state: 'active', created_at: now - 40 * DAY, last_seen: now - 60,
   last_sync: now - 300, last_error: '', last_result: { received: { tasks: 4, notes: 2 }, sent: { notes: 1 } },
   ...extra,
 });
-const STUDIO = pairing('p1', 'Studio PC', 'team');
-const TRAVEL = pairing('p2', 'Travel laptop', 'home', { last_sync: now - 2 * 3600, last_result: null, last_checked: now - 120 });
+const STUDIO = pairing('p1', 'Studio PC', 'windows', 'team');
+const TRAVEL = pairing('p2', 'Travel laptop', 'darwin', 'home', { last_sync: now - 2 * 3600, last_result: null, last_checked: now - 120 });
 
 /** read/status's syncing pairs for the same pairings. */
 const pair = (name: string, workspace: string, last: number) => ({ name, workspace, last, error: '', active: false });
@@ -57,9 +57,11 @@ test.describe('on a landscape tablet', () => {
     await expect(list).toHaveCount(2);
     const studio = list.filter({ hasText: 'Studio PC' });
     await expect(studio).toContainText('p19f3c2a71');
+    await expect(studio).toContainText('Windows');
     await expect(studio).toContainText('Active');
     await expect(studio).toContainText('last sync 5 min ago: received 4 tasks, 2 notes; sent 1 notes');
     await expect(studio).toContainText('relay.example.org');
+    await expect(list.filter({ hasText: 'Travel laptop' })).toContainText('macOS');
     await expect(list.filter({ hasText: 'Travel laptop' })).toContainText('up to date, checked 2 min ago');
     await expect(cards(page).getByLabel('Pairings')).toHaveText('2 pairings · 2 devices');
     // The phone runs no agents: no switch letting a laptop answer or start them.

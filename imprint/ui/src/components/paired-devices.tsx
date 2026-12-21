@@ -190,10 +190,15 @@ function State({ peer }: { peer: PairedDevice }) {
 
 const NO_PEERS: PairedDevice[] = [];
 
+/** A device's platform by name, from the `os` it reports (Python's platform.system(), lower case). */
+const PLATFORMS: Record<string, string> = { windows: "Windows", linux: "Linux", darwin: "macOS", android: "Android" };
+const platformName = (os: string) => PLATFORMS[os] ?? os;
+
 /** This installation's pairings. `onPair` adds Pair a device. On a phone (ADR 0553), `syncNow` adds Sync now to
- * each pairing's actions, and `grants={false}` leaves out the agent access switches of a device that runs no agents. */
-export function PairedDevices({ onPair, syncNow, grants = true }: {
-  onPair?: () => void; syncNow?: (peer: PairedDevice) => Promise<unknown>; grants?: boolean;
+ * each pairing's actions, `platform` names each device's platform, and `grants={false}` leaves out the agent
+ * access switches of a device that runs no agents. */
+export function PairedDevices({ onPair, syncNow, platform = false, grants = true }: {
+  onPair?: () => void; syncNow?: (peer: PairedDevice) => Promise<unknown>; platform?: boolean; grants?: boolean;
 } = {}) {
   // Read through the data source: the laptop's /api here, the phone's own views in Ranyar (ADR 0549).
   const { getPairedDevices, controlPairedDevice } = useApi();
@@ -371,6 +376,7 @@ export function PairedDevices({ onPair, syncNow, grants = true }: {
                   <p className="flex flex-wrap items-center gap-2">
                     <span className="font-semibold">{peer.peer.hostname}</span>
                     <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">{peer.peer.fingerprint}</span>
+                    {platform && peer.peer.os && <span className="text-xs text-muted-foreground">{platformName(peer.peer.os)}</span>}
                     <State peer={peer} />
                     {stale && (
                       <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium ${WARN}`}>

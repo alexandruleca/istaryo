@@ -162,7 +162,7 @@ function DevicesPage({ status, refresh }: { status?: DeviceStatus; refresh: () =
   return <SatellitePage title="Devices" description={DEVICES} width="narrow" actions={action}>
     {status && <>
       {(!paired || adding) && <PairCard done={() => { setAdding(false); refresh(); }} />}
-      {paired && (tablet ? <PairedDevices syncNow={syncPairing} grants={false} /> : <PairList pairs={pairs} />)}
+      {paired && (tablet ? <PairedDevices syncNow={syncPairing} platform grants={false} /> : <PairList pairs={pairs} />)}
       <Notifications host={status.push} />
       <Updates channel={status.channel} refresh={refresh} />
     </>}

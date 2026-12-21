@@ -24,7 +24,7 @@ type StatusPair = { name: string; workspace: string; last?: number | null; check
 export function phonePeers(pairs: StatusPair[] = []) {
   const now = Math.floor(Date.now() / 1000);
   return pairs.map((pair, i) => ({
-    id: `pair-${i}`, peer: { hostname: pair.name, fingerprint: `fp${i}`, os: 'Windows', user: 'ada' },
+    id: `pair-${i}`, peer: { hostname: pair.name, fingerprint: `fp${i}`, os: 'windows', user: 'ada' },
     workspace: 'default', remote_workspace: pair.workspace, relay: 'wss://relay.example.org', direction: 'both',
     enabled: true, lets_peer_answer: false, lets_peer_start: false, state: 'active', created_at: now,
     last_seen: pair.last ?? now, last_sync: pair.last ?? null, last_checked: pair.checked ?? null, last_error: pair.error ?? '',
