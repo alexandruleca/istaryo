@@ -78,6 +78,8 @@ test.describe('on a landscape tablet', () => {
     // A new persona, written as the phone did, opens beside the list.
     await page.getByRole('button', { name: 'New persona' }).click();
     const dialog = page.getByRole('dialog', { name: 'New persona' });
+    // Measured once it has zoomed in to its size.
+    await dialog.evaluate(element => Promise.all(element.getAnimations({ subtree: true }).map(animation => animation.finished)));
     expect(await small(page, dialog)).toEqual([]);
     await dialog.getByLabel('Name').fill('Trip Planner');
     await dialog.getByLabel('Description').fill('Plans trips by train.');
