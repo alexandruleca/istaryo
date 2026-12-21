@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
 
-// Ranyar's Devices page (T-6r6ht, ADR 0558): from 768 px each pairing on the
+// Ranyar's Devices page (T-6r6ht, ADR 0560): from 768 px each pairing on the
 // desktop's device card, read from and changed through the phone's own views;
 // pairing first only while nothing is paired; a phone keeps its short list.
 const now = Math.floor(Date.now() / 1000);

@@ -123,7 +123,8 @@ class DashboardTests(unittest.TestCase):
     def test_only_the_native_path_sends_confirmed_actions(self):
         with patch.object(live_link, 'call', return_value={'state': 'delivered'}) as send:
             # A hosted session's prompt and its turn's stop too (ADRs 0530, 0539), and a new session (ADR 0542).
-            for op in ('answer', 'message', 'stop', 'prompt', 'cancel', 'start'):
+            # Automode too, which the device keeps on for the hours given (ADR 0554).
+            for op in ('answer', 'message', 'stop', 'prompt', 'cancel', 'start', 'automode'):
                 payload = {'op': op, 'fingerprint': 'laptop', 'body': {'agent': 'a', 'prompt': 'p'}}
                 # change/cancel is the pairing's Cancel, which reaches no agent.
                 self.assertEqual(self.request('/api/satellite/change/' + op, payload)[0], 200 if op == 'cancel' else 400)
@@ -761,7 +762,13 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), 'https://push.quentistaryo.com/v1/sealed')
 
+    def _as_phone_owner(self):
+        # DashboardTests.setUp patches the environment and restores both pins at cleanup.
+        os.environ.pop('IMPRINT_DISPATCH_RUN', None)
+        os.environ.pop('IMPRINT_WORKSPACE', None)
+
     def test_the_update_channel_is_the_phones_own_setting(self):
+        self._as_phone_owner()
         self.assertEqual(self.api('read/status')['channel'], 'stable')
         self.assertIsNone(self.api('change/update-channel', channel='dev'))
         self.assertEqual(app.update_channel(), 'dev')
@@ -778,6 +785,7 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual((shown['last'], shown['checked']), (1000.0, 2000.0))
 
     def test_the_sidebars_fold_is_kept_on_the_phone_without_an_exchange(self):
+        self._as_phone_owner()
         self.assertEqual(self.api('read/status')['sidebar'], 'expanded')
         with patch.object(sync_pairs, 'request_exchange') as exchange:
             self.assertIsNone(self.api('change/sidebar', sidebar='collapsed'))
@@ -787,7 +795,7 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual(self.api('read/status')['sidebar'], 'collapsed')
 
     def test_the_devices_page_reads_and_changes_the_phones_own_pairings(self):
-        """read/peers and change/peer answer the desktop's Paired devices card (ADR 0558)."""
+        """read/peers and change/peer answer the desktop's Paired devices card (ADR 0560)."""
         policy = sync_ws.SyncPolicy.parse('both')
         studio = sync_pairs.offer('default', {'fingerprint': 'studio', 'hostname': 'Studio PC', 'os': 'Windows', 'user': 'a'},
                                   policy, 'team', 'wss://relay.example.org')
@@ -1141,7 +1149,7 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
 
 
 class LaptopSummaryTests(unittest.TestCase):
-    """read/summary (ADR 0555): the home laptop's memory summary, kept on the
+    """read/summary (ADR 0557): the home laptop's memory summary, kept on the
     phone with its time and served from there when no laptop answers."""
 
     setUp, request, api = DashboardTests.setUp, DashboardTests.request, DashboardTests.api
@@ -1391,7 +1399,7 @@ class PhoneRecordingTests(unittest.TestCase):
             client.close()
 
     def test_listen_and_download_read_the_recordings_own_audio_at_an_address_only_the_page_knows(self):
-        """ADR 0560: the list gives each recording its project and the address
+        """ADR 0562: the list gives each recording its project and the address
         of its audio, which plays without the page's token, in parts as a
         player seeks, and downloads named after its title; nothing else does."""
         from imprint import recordings

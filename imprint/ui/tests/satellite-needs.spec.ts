@@ -3,7 +3,7 @@ import { fakePhone } from './phone-fixtures';
 import { phoneBoard, phonePeers, phoneTask } from './satellite-fixtures';
 
 // Ranyar's Needs you (T-qh2jr): the desktop's Needs-you list on its own page
-// and on Home, read from the phone's views through the data seam (ADR 0554).
+// and on Home, read from the phone's views through the data seam (ADR 0556).
 // The Board's requests and Questions come from read/needs and are answered or
 // dismissed through change/*, also with no laptop reachable; agents waiting for
 // an answer come from read/live, and a prompt is answered through Android's own

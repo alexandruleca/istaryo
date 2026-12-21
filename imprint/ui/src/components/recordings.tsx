@@ -39,7 +39,7 @@ const STATUS: Record<Recording["status"], { label: string; variant: "default" | 
 const POLL_MS = 4000;
 
 /** Recordings kept on another device and recorded there: Ranyar's, which
- * answers the readers from its own views (ADR 0554) and has its own recorder. */
+ * answers the readers from its own views (ADR 0556) and has its own recorder. */
 export type DeviceRecordings = {
   /** The card that records there, in place of this computer's recorder. */
   start: (recordings: Recording[], refresh: () => Promise<void>) => ReactNode;

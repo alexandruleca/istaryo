@@ -52,7 +52,7 @@ function rememberShow(show: Show) {
   window.history.replaceState(null, "", url);
 }
 
-/** Opens an entry where this device acts on it (Ranyar, ADR 0554); without one, its Task on the Board tab. */
+/** Opens an entry where this device acts on it (Ranyar, ADR 0556); without one, its Task on the Board tab. */
 type OpenEntry = ((entry: NeedsYouEntry) => void) | undefined;
 /** What a tap on an entry's title does. */
 const opening = (entry: NeedsYouEntry, onOpenEntry: OpenEntry) =>
@@ -106,7 +106,7 @@ type List = ReturnType<typeof useNeedsYou>;
 
 /** What Mend looks at before it waits for the person: theirs to settle at once all the same. */
 function Looking({ list, now, onOpenEntry }: { list: List; now: Date; onOpenEntry: OpenEntry }) {
-  // A device that answers from its own data (Ranyar, ADR 0554) has no Ready for pickup.
+  // A device that answers from its own data (Ranyar, ADR 0556) has no Ready for pickup.
   const local = useLocalData() !== null;
   if (!list.looking.length) {
     return (

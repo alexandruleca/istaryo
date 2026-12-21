@@ -194,13 +194,13 @@ const NO_PEERS: PairedDevice[] = [];
 const PLATFORMS: Record<string, string> = { windows: "Windows", linux: "Linux", darwin: "macOS", android: "Android" };
 const platformName = (os: string) => PLATFORMS[os] ?? os;
 
-/** This installation's pairings. `onPair` adds Pair a device. On a phone (ADR 0558), `syncNow` adds Sync now to
+/** This installation's pairings. `onPair` adds Pair a device. On a phone (ADR 0560), `syncNow` adds Sync now to
  * each pairing's actions, `platform` names each device's platform, and `grants={false}` leaves out the agent
  * access switches of a device that runs no agents. */
 export function PairedDevices({ onPair, syncNow, platform = false, grants = true }: {
   onPair?: () => void; syncNow?: (peer: PairedDevice) => Promise<unknown>; platform?: boolean; grants?: boolean;
 } = {}) {
-  // Read through the data source: the laptop's /api here, the phone's own views in Ranyar (ADR 0554).
+  // Read through the data source: the laptop's /api here, the phone's own views in Ranyar (ADR 0556).
   const { getPairedDevices, controlPairedDevice } = useApi();
   // Pairings are this installation's, in every workspace. The last list shows
   // at once while it is read again (ADR 0152).

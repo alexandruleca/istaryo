@@ -28,6 +28,7 @@ how (``via``: ``reply``, ``tool``, ``prompt`` or ``inbox``) and when.
 from __future__ import annotations
 
 import json
+import sqlite3
 import subprocess
 import sys
 import time
@@ -71,6 +72,28 @@ def _addressable(board_session: str, session: dict) -> None:
     if (conversation and board_session != session.get('board_session')
             and board_session in agents_live.host_boards(session['id']) and notices.stamp(conversation) is None):
         raise LookupError(UNNAMED)
+
+
+def _target_workspace(board_session: str, session: dict) -> str | None:
+    """Recheck a Cursor host's conversation at send time, even when it
+    was the last one named on the server. Neither that server's workspace
+    nor the dashboard process's pin establishes which peer may write: the
+    conversation's folder does, as it does for the conversation's Live card."""
+    from . import agents_live
+    from .tasks.sessions import conversation_id
+    if not (agents_live.host_boards(session['id'])
+            or (agents_live._client(session.get('client')) == 'cursor' and agents_live._is_host(session))):
+        return session.get('workspace') or None
+    conversation = conversation_id(board_session)
+    if not conversation:
+        return None  # A process address can reach whichever conversation calls first.
+    records = agent_activity.transcripts([conversation])
+    if not records or records[0]['client'] != 'cursor':
+        return None
+    try:
+        return agents_live.conversation_workspace(records[0]['cwd'])
+    except (ValueError, OSError, sqlite3.Error) as error:
+        raise LookupError("Cannot verify this conversation's workspace") from error
 
 
 def board_session_of(session_id: str, *, running: bool = True) -> str | None:
@@ -137,15 +160,16 @@ def send(board_session: str, text: str, *, remote_device: str | None = None,
     session = _running(board_session)
     if session is None:
         raise LookupError("That agent's session has ended on this device, so it can no longer be told anything")
-    _addressable(board_session, session)
-    workspace = session.get('workspace') or None
-    if expected_workspace is not None and workspace != expected_workspace:
+    workspace = _target_workspace(board_session, session)
+    if ((expected_workspace is not None and workspace != expected_workspace)
+            or (remote_device is not None and not expected_workspace)):
         raise LookupError('That agent is not shared with this device')
+    _addressable(board_session, session)
     if remote_device:
         text = f'From {remote_device}: {text}'
     message = {'id': uuid.uuid4().hex, 'board_session': board_session, 'text': text, 'sent_at': time.time(),
                'state': 'waiting', 'via': None, 'delivered_at': None, 'seen_at': None, 'note': None,
-               'task': copy_to_task(board_session, workspace, text), 'workspace': workspace}
+               'task': copy_to_task(board_session, workspace, text) if workspace else None, 'workspace': workspace}
     with agent_activity.connection() as conn:
         conn.execute('INSERT INTO agent_messages (id, board_session, text, sent_at, state, task, workspace) '
                      'VALUES (?, ?, ?, ?, ?, ?, ?)',

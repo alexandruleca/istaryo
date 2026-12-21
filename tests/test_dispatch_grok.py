@@ -80,7 +80,7 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(self.read({}, where='Ubuntu').server, '')
         self.assertTrue(self.read({'/home/me/.grok/config.toml': entry}).server.endswith('-P -m imprint'))
 
-    def test_a_sign_in_that_could_end_during_a_session_starts_none(self):
+    def test_the_end_of_a_sign_in_is_read_from_its_kind_and_its_date(self):
         def said(minutes=None, spare=600, **signed):
             lines = ''.join(f'"{name}": "{value}"\n' for name, value in signed.items())
             return grok.outlasted(self.read({}, signed='signed\n' + lines), minutes, spare)
@@ -91,11 +91,7 @@ class ReadingTests(unittest.TestCase):
         self.assertRegex(said(auth_mode='oidc', expires_at=in_(minutes=5)), '^its sign-in ends on .* run `grok login`')
         self.assertRegex(said(auth_mode='oidc', expires_at=in_(days=-1)), '^its sign-in has to be renewed')
         self.assertIsNone(grok.outlasted(self.read({})))
-        # The default limit is an hour. A longer one counts, and so does the hour until the next check.
-        self.assertIsNone(said(expires_at=in_(hours=2)))
-        self.assertIn('could be during a session', said(minutes=600, expires_at=in_(hours=2)))
-        self.assertIn('could be during a session', said(spare=grok.BETWEEN, expires_at=in_(hours=2)))
-        self.assertIsNone(said(minutes=10, expires_at=in_(minutes=25)))
+        self.assertIsNone(said(minutes=10, expires_at=in_(minutes=25)))  # a session shorter than half an hour is not shortened
 
     def test_no_session_starts_on_a_sign_in_that_ran_short_since_the_last_check(self):
         soon = replace(ME, ends=datetime.now(timezone.utc) + timedelta(minutes=40))
@@ -117,6 +113,91 @@ class ReadingTests(unittest.TestCase):
                 auth.write_text(text)
                 said = subprocess.run(['sh', '-c', grok.LOOK, 'sh', temp, str(Path(temp) / 'link')], capture_output=True, text=True, check=True).stdout
                 self.assertEqual(said.splitlines()[1:], [str(home.resolve()), 'signed', '"auth_mode": "oidc"', '"expires_at": "2027-02-04T11:39:28Z"'])
+
+
+def signed(**left) -> grok.Person:
+    """ME, with a sign-in that ends that long from now."""
+    return replace(ME, ends=datetime.now(timezone.utc) + timedelta(**left))
+
+
+class SessionLengthTests(unittest.TestCase):
+    """What a session gets of the time Grok's sign-in leaves, with dispatch.session_minutes at 360 as on Outland
+    (T-b8hdz): the client list offers Grok while a session of half an hour fits, and a session that starts gets what
+    is left, less the ten minutes to spare, when that is shorter than the setting."""
+
+    def setUp(self):
+        setting = patch.dict(os.environ, {'IMPRINT_DISPATCH_SESSION_MINUTES': '360'})
+        setting.start()
+        self.addCleanup(setting.stop)
+
+    def prepared(self, person, **context):
+        """The context ``prepare`` leaves once the sign-in has let the session start: the sandbox check that follows stops it."""
+        context = {**CONTEXT, 'grok': person, **context}
+        with patch.object(sandbox, 'check', return_value='tried'), patch.object(grok.sys, 'platform', 'linux'), \
+                self.assertRaisesRegex(grok.Unready, '^tried$'):
+            grok.prepare(context, None)
+        return context
+
+    def refused(self, person, **context):
+        with patch.object(sandbox, 'check', return_value='tried'), patch.object(grok.sys, 'platform', 'linux'), \
+                self.assertRaises(grok.Unready) as raised:
+            grok.prepare({**CONTEXT, 'grok': person, **context}, None)
+        return str(raised.exception)
+
+    def test_a_sign_in_that_outlasts_the_setting_gives_a_full_session(self):
+        person = signed(hours=7)  # beyond the six hours and the ten minutes, if not the hour and a half on top
+        self.assertIsNone(grok.outlasted(person, spare=grok.BETWEEN))
+
+        context = self.prepared(person)
+        self.assertNotIn('shortened', context)
+        self.assertIsNone(context.get('minutes'))  # dispatch.session_minutes
+        self.assertEqual(runners.GROK.heading(context), '')
+
+    def test_a_sign_in_shorter_than_the_setting_gives_what_it_leaves_and_the_run_says_so(self):
+        person = signed(hours=3)
+        self.assertIsNone(grok.outlasted(person, spare=grok.BETWEEN))
+
+        context = self.prepared(person)
+        self.assertEqual(context['minutes'], 169)  # three hours less the ten minutes to spare, in whole minutes
+        self.assertRegex(context['shortened'], r"^Grok's sign-in ends on \d{4}-\d\d-\d\d at \d\d:\d\d, so this session has "
+                                               r'169 minutes, not the 360 of dispatch\.session_minutes$')
+        self.assertEqual(json.loads(runners.GROK.heading(context)),
+                         {'type': 'istaryo_session', 'client': 'grok', 'minutes': 169, 'note': context['shortened']})
+        # A session given a limit of its own is shortened the same way, and the setting is not named.
+        context = self.prepared(person, minutes=240)
+        self.assertEqual(context['minutes'], 169)
+        self.assertTrue(context['shortened'].endswith('so this session has 169 minutes, not 240'), context['shortened'])
+        self.assertNotIn('shortened', self.prepared(person, minutes=120))
+
+    def test_half_an_hour_left_but_not_before_the_next_check_takes_grok_off_the_list_and_a_start_still_gets_it(self):
+        person = signed(minutes=100)
+        why = grok.outlasted(person, spare=grok.BETWEEN)
+        self.assertRegex(why, r'^its sign-in ends on \S+ at \d\d:\d\d, too soon for a 30-minute session that starts '
+                              'before the next check')
+        self.assertNotIn('grok login', why)  # a sign-in that does not end soon needs no new one yet
+        self.assertNotIn('session_minutes', why)  # nor would a shorter setting help
+        self.assertEqual(self.prepared(person)['minutes'], 89)
+
+    def test_a_sign_in_with_under_half_an_hour_left_starts_none_and_says_to_sign_in_again(self):
+        person = signed(minutes=25)
+        for why in (grok.outlasted(person, spare=grok.BETWEEN), grok.outlasted(person), self.refused(person)):
+            self.assertRegex(why, r'^its sign-in ends on \S+ at \d\d:\d\d, too soon for a 30-minute session: '
+                                  r'run `grok login`, or open Grok once it has ended$')
+
+    def test_a_sign_in_that_has_ended_starts_none_and_says_to_sign_in_again(self):
+        person = signed(minutes=-5)
+        for why in (grok.outlasted(person, spare=grok.BETWEEN), grok.outlasted(person), self.refused(person)):
+            self.assertEqual(why, 'its sign-in has to be renewed: open Grok once and send a message, or run `grok login`')
+
+    def test_a_setting_under_half_an_hour_is_the_shortest_session_and_is_named(self):
+        with patch.dict(os.environ, {'IMPRINT_DISPATCH_SESSION_MINUTES': '20'}):
+            self.assertIsNone(grok.outlasted(signed(minutes=115), spare=grok.BETWEEN))
+            self.assertIn('too soon for a 20-minute session (dispatch.session_minutes) that starts before the next check',
+                          grok.outlasted(signed(minutes=105), spare=grok.BETWEEN))
+            self.assertIsNone(self.prepared(signed(minutes=35)).get('minutes'))  # never shortened below the setting
+            self.assertIn('too soon for a 20-minute session (dispatch.session_minutes): run `grok login`',
+                          self.refused(signed(minutes=25)))
+            self.assertIn('too soon for a 20-minute session: run', self.refused(signed(minutes=25), minutes=20))
 
 
 class SettingsTests(unittest.TestCase):
@@ -490,6 +571,21 @@ class RunTests(DispatchCase):
         self.assertEqual(len(temps), 2)
         self.assertEqual({path: path.read_bytes() for path in self.grok.rglob('*') if path.is_file()}, before)
 
+    def test_a_sign_in_shorter_than_the_setting_gives_a_session_what_it_leaves_and_its_log_says_so(self):
+        self.sign_in(hours=3)
+        with patch.dict(os.environ, {'IMPRINT_DISPATCH_SESSION_MINUTES': '360'}):
+            self.assertTrue(self.detected()['available'], self.detected()['reason'])
+            run = dispatched.run(self.task, client='grok')
+
+        log = Path(store.log_path(run['id'])).read_text()
+        minutes = store.get(run['id'])['minutes']
+        self.assertEqual(run['outcome'], 'review', log)
+        self.assertIn(minutes, (168, 169), log)  # three hours less the ten to spare, and the minute the checks may take
+        heading = json.loads(log.splitlines()[0])
+        self.assertEqual((heading['type'], heading['minutes']), ('istaryo_session', minutes))
+        self.assertRegex(heading['note'], f"^Grok's sign-in ends on .*, so this session has {minutes:g} minutes, not the 360 of "
+                                          r'dispatch\.session_minutes$')
+
     def claimed(self, run):
         """Once the session has taken the claim over and waits."""
         end = time.monotonic() + 60
@@ -526,7 +622,7 @@ class RunTests(DispatchCase):
 
     def test_what_keeps_it_from_working_is_said_before_a_task_is_taken(self):
         self.sign_in(minutes=5)
-        self.assertIn('which could be during a session', self.detected()['reason'])
+        self.assertIn('too soon for a 30-minute session: run `grok login`', self.detected()['reason'])
         (self.grok / 'auth.json').unlink()
         self.assertEqual(self.detected()['reason'], 'it is not signed in here: run `grok login`')
         self.sign_in(days=30)

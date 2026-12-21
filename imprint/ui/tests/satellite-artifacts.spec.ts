@@ -69,7 +69,7 @@ async function open(page: Page, size: Size, hash = '', extra: Record<string, (bo
   await page.goto('about:blank');
   await page.goto('/satellite/#dashboard=unlock' + hash);
   if (!hash) {
-    // A phone names Home in its top bar; from 768 px the page frame's header does (ADR 0557).
+    // A phone names Home in its top bar; from 768 px the page frame's header does (ADR 0559).
     await expect(page.getByRole('heading', { name: /^(Ranyar|Home)$/, level: 1 })).toBeVisible();
     await reach(page, size);
   }

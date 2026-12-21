@@ -39,7 +39,7 @@ export function WhyYou({ why, className }: { why: string; className?: string }) 
 
 /** What Mend settled for the person, newest first, a page at a time; the first page also says how many there are. */
 export function useMendDecisions(offset = 0) {
-  // A device that answers from its own data (Ranyar, ADR 0554) has no Mend: its source refuses without a request.
+  // A device that answers from its own data (Ranyar, ADR 0556) has no Mend: its source refuses without a request.
   const api = useApi();
   return useCached<MendDecisions>(`mend-decisions-${offset}`, () => api.getMendDecisions(offset, PAGE), { refreshInterval: 30_000, persist: false });
 }

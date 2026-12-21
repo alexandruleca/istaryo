@@ -1,4 +1,4 @@
-// The page frame every Ranyar page renders through (ADR 0557): layout B's
+// The page frame every Ranyar page renders through (ADR 0559): layout B's
 // shell (shell.tsx) around layout A's page frame from the T-akyn0 prototypes
 // (Artifact A-dbdje). From 768 px a page has the desktop's PageHeader, the
 // desktop's page width and the desktop Card; on a phone it keeps the compact

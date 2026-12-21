@@ -133,7 +133,7 @@ function Memory({ className, openArtifact, artifacts }: { className?: string } &
 }
 
 /** The paired laptop's memory, as the desktop Home shows it, from the summary
- * this phone keeps (ADRs 0554, 0555), with this phone's Newest Artifacts. */
+ * this phone keeps (ADRs 0556, 0557), with this phone's Newest Artifacts. */
 export function LaptopMemory(props: { className?: string } & ArtifactLinks) {
   return <PhoneSource api={COLUMN_READS}><Memory {...props} /></PhoneSource>;
 }

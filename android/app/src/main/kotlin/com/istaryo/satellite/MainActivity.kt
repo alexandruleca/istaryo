@@ -225,7 +225,7 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
             }
-            // Download on Recordings: a recording's audio, the only file the page saves (ADR 0560).
+            // Download on Recordings: a recording's audio, the only file the page saves (ADR 0562).
             setDownloadListener { address, _, disposition, mime, _ ->
                 if (web === this && Downloads.saves(address, origin))
                     saveDownload(address, Downloads.name(disposition, URLUtil.guessFileName(address, disposition, mime)), mime)
@@ -244,6 +244,7 @@ class MainActivity : ComponentActivity() {
 
     private fun confirmAction(view: WebView, payload: String, result: JsPromptResult) {
         val op = runCatching { JSONObject(payload).getString("op") }.getOrNull()
+        val body = runCatching { JSONObject(payload).getJSONObject("body") }.getOrNull()
         val title = when (op) {
             "answer" -> "Send this answer?"
             "message" -> "Send this message?"
@@ -251,6 +252,9 @@ class MainActivity : ComponentActivity() {
             "stop" -> "Stop this run?"
             "cancel" -> "Stop this turn?"
             "start" -> "Start this session?"
+            // The device keeps it on for the hours given, also while this phone is locked (ADR 0554).
+            "automode" -> body?.takeIf { it.optBoolean("on") }
+                ?.let { "Allow its agents' requests without asking for ${it.optInt("hours")} h?" } ?: "Turn off automode?"
             else -> return result.cancel()
         }
         authenticate(title, {

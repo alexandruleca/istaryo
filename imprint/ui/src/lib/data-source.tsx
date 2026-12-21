@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Where a page component's data comes from (ADR 0554).
+ * Where a page component's data comes from (ADR 0556).
  *
  *   const api = useApi();
  *   const list = useCached("recordings", api.getRecordings);
@@ -21,8 +21,8 @@
  *   the source reports changed data.
  *
  * Only the functions of lib/api, lib/sync-api and lib/schedule that return a
- * promise are in the seam (lib/sync-api's since ADR 0558, lib/schedule's since
- * ADR 0562). URL builders and streams
+ * promise are in the seam (lib/sync-api's since ADR 0560, lib/schedule's since
+ * ADR 0564). URL builders and streams
  * (recordingAudioUrl, connectSSE) are not: a component that needs one on the
  * phone takes the phone's URL or stream as a prop.
  */
@@ -32,8 +32,8 @@ import * as api from "@/lib/api";
 import * as schedule from "@/lib/schedule";
 import * as sync from "@/lib/sync-api";
 
-/** The desktop's readers and writers: lib/api, lib/sync-api's for pairings (ADR 0558) and lib/schedule's for
- * reminders (ADR 0562). */
+/** The desktop's readers and writers: lib/api, lib/sync-api's for pairings (ADR 0560) and lib/schedule's for
+ * reminders (ADR 0564). */
 const desktop = { ...api, ...sync, ...schedule };
 
 type Readers<M> = { [K in keyof M as M[K] extends (...args: never[]) => Promise<unknown> ? K : never]: M[K] };

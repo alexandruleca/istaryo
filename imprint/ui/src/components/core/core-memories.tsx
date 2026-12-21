@@ -307,7 +307,7 @@ function CoreTab({ tab, memories, data, projects, byId, covered, state, onState,
   );
 }
 
-/** Core memories that are another device's synced copy (Ranyar, ADR 0554). */
+/** Core memories that are another device's synced copy (Ranyar, ADR 0556). */
 export type RemoteCore = {
   /** That device's page frame: its header, holding `actions`, around `body`. */
   frame: (actions: ReactNode, body: ReactNode) => ReactNode;

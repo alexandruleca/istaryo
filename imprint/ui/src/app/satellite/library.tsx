@@ -41,7 +41,7 @@ const TEXT_ONLY = "This device changes only a core memory's text; your laptop ch
 
 /** The desktop Core memories page's readers and writers, answered by the
  * phone's read/core and change/save-core in the desktop functions' shapes
- * (ADR 0554). The phone writes a guideline's text, a preference for every
+ * (ADR 0556). The phone writes a guideline's text, a preference for every
  * project, and edits a core memory's text at the version the page showed, as
  * it did before; every other change is the laptop's. */
 const CORE_API: LocalApi = {
@@ -83,7 +83,7 @@ function CoreList() {
 }
 
 /** Core memories: from 768 px the desktop's page on the phone's synced core
- * memories (ADR 0554), on a phone today's list (ADR 0557). */
+ * memories (ADR 0556), on a phone today's list (ADR 0559). */
 export function Core() {
   return useWidth(768) === true
     ? <PhoneSource api={CORE_API}><CoreMemoriesView remote={CORE_FRAME} /></PhoneSource>

@@ -144,7 +144,10 @@ class Runner:
         """Write what the run needs before its client starts into ``folder``
         (``context['client_dir']`` as this runtime writes it), and return the
         variables the client gets beside the Dispatcher's. ``where`` is the
-        WSL distribution the client runs in, or None. Nothing by default."""
+        WSL distribution the client runs in, or None. It may lower the
+        session's time limit, ``context['minutes']`` (None:
+        dispatch.session_minutes), and say why in ``context['shortened']``,
+        as Grok does for a sign-in that ends sooner (ADR 0555). Nothing by default."""
         return {}
 
     def unsupported(self, where: str | None = None) -> str | None:
@@ -507,6 +510,12 @@ class Grok(Runner):
         from .clients import _call  # nothing goes into ``folder``, as for OpenCode
         grok.prepare(context, lambda argv: _call(argv, where), where)
         return {}
+
+    def heading(self, context: dict) -> str:
+        if not context.get('shortened'):
+            return ''
+        return json.dumps({'type': 'istaryo_session', 'client': self.client, 'minutes': context['minutes'],
+                           'note': context['shortened']}) + '\n'
 
     def refused(self, argv: list[str]) -> str | None:
         return grok.refused(argv)

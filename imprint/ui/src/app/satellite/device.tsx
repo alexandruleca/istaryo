@@ -99,7 +99,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
 
 const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, and its updates. What they exchange is encrypted from end to end.";
 
-/** The phone's pairings in the shape the desktop's /api/sync/peers answers, and its changes to one (ADR 0558). */
+/** The phone's pairings in the shape the desktop's /api/sync/peers answers, and its changes to one (ADR 0560). */
 const PAIRINGS: LocalApi = {
   getPairedDevices: () => readView<PairedDevice[]>("peers"),
   controlPairedDevice: async (id, action, enabled) => {

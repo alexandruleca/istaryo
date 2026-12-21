@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
 
 // Ranyar's Core memories (T-k8fzr): from 768 px the desktop's Core memories
-// page on the phone's synced core memories, through the data seam (ADR 0554).
+// page on the phone's synced core memories, through the data seam (ADR 0556).
 // The phone writes a guideline's text and edits a core memory's text, as it
 // did before; what only the laptop changes is shown disabled, and the page
 // says so. A phone keeps today's list. Nothing asks a laptop's /api.

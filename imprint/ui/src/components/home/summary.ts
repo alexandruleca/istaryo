@@ -7,7 +7,7 @@ import { useCached } from "@/lib/use-cached";
 const list = (value: unknown): [string, number][] =>
   Array.isArray(value) ? value.filter((row): row is [string, number] => Array.isArray(row) && typeof row[1] === "number") : [];
 const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
-/** Where a copied summary came from, when it says so in full (ADR 0555); the laptop's own never does. */
+/** Where a copied summary came from, when it says so in full (ADR 0557); the laptop's own never does. */
 const copied = (from: DashboardSummary["from"]) =>
   from && typeof from.device === "string" && typeof from.received_at === "number"
     ? { device: from.device, received_at: from.received_at, kept: from.kept === true } : undefined;
@@ -28,7 +28,7 @@ export function normalize(raw: Partial<DashboardSummary>): DashboardSummary {
   };
 }
 
-/** The memory summary Home shows, from its data source (ADR 0554): the
+/** The memory summary Home shows, from its data source (ADR 0556): the
  * laptop's /api on the desktop, the phone's kept summary in Ranyar. */
 export function useDashboardSummary() {
   const { getDashboard } = useApi();

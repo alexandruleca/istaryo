@@ -476,7 +476,10 @@ It carries another device's agents for the Agents page, claims and requests from
   A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
 - **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start`, and the asking device's own, need **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+  `automode`, `{on, hours}`, turns on for 1 or 8 hours, or off, the asking device's automode here: on needs **Let `<device>` answer my agents** and **Let `<device>` turn on automode** on a pair both devices have on, read from this device's records at the request; off needs neither ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
+  Each report this device sends carries `automode`, `{on, since, until, at}`, for the device it goes to, and no other device's; `at` is when this device read it, and the op's answer has the same shape, so the phone tells an outdated report from a newer one.
   The hello's and each pairs frame's `pairs` carries `starts` beside `answers`: the ids of sending pairs that grant starting sessions, missing from a device of an earlier release and then counted as off.
+  `autos` lists the sending pairs with both automode switches on, and is likewise missing from an earlier release.
   It refuses any other op as unknown (`unknown op '<op>'`) and the link stays, so a device of an earlier release refuses `prompt` and `cancel` that way, and the dashboard says that device needs an update.
 - **A paired device's own start.** Ops `start_options` (`{}`) and `start` (`{request}`) are the asking device's own, with no controller ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
   The receiving device checks them against **Let `<device>` start sessions here** as it checks a forwarded start, in every workspace that grant covers, with no controller scope: read at the request and again for the request's workspace right before anything is made.
@@ -517,7 +520,7 @@ The home device records the time, operation, workspace and asking device's name 
 The request text and reply stay out of this log.
 
 - `search` takes the [MCP search arguments](mcp.md#search--retrieval) and returns ranked, redacted results.
-  With `nodes: true` it takes `query`, `limit` (1 to 30), `project`, `type`, `domain` and `mode` instead and answers `{nodes, notes}` as the desktop's Search page lists them ([ADR 0556](adr/0556-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
+  With `nodes: true` it takes `query`, `limit` (1 to 30), `project`, `type`, `domain` and `mode` instead and answers `{nodes, notes}` as the desktop's Search page lists them ([ADR 0558](adr/0558-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
   Each node is `{id, title, project, type, source, tags, time, snippet, score, match}`, only for results that pass the [relevance cut-off](adr/0364-a-search-result-is-shown-only-when-it-is-similar-enough-or-an-exact-match.md).
   The snippet is the stretch of the redacted content around the query's words, cut to 300 characters; the title, source, project, type and tags are redacted and cut too, and the answer stays within 256 KiB.
   A node's content never comes in the list.
@@ -544,7 +547,7 @@ The request text and reply stay out of this log.
 - `notes_assist` takes a `note` (text or a Note with a `body`) and an `action` of `title`, `summarize` or `tidy`.
   The [Notes model](notes.md#the-local-model) returns a `suggestion` for the satellite to apply.
   The home device leaves its Notes unchanged.
-- `summary` takes nothing and returns the shared workspace's memory summary as Home shows it, from its [snapshot](adr/0152-dashboard-summaries-are-served-stale-while-they-refresh.md): `device` (its name), `built_at`, `stale`, the counts `total`, `added_7d`, `project_count`, `source_count`, `topic_count` and `lang_count`, `timeline` (the last 12 months' counts) and `recent` ([ADR 0555](adr/0555-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
+- `summary` takes nothing and returns the shared workspace's memory summary as Home shows it, from its [snapshot](adr/0152-dashboard-summaries-are-served-stale-while-they-refresh.md): `device` (its name), `built_at`, `stale`, the counts `total`, `added_7d`, `project_count`, `source_count`, `topic_count` and `lang_count`, `timeline` (the last 12 months' counts) and `recent` ([ADR 0557](adr/0557-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
   `recent` lists up to 10 sources, newest first, as `{title, project, kind, time, memories}`: the title is a conversation's title or the last part of the source's key, never its path, redacted and cut to 120 characters; `kind` is `conversation` or `document`.
   The answer stays within 32 KiB.
   The Breakdown's lists, Needs attention, Ingestion progress and a rebuild's error stay on the home device.

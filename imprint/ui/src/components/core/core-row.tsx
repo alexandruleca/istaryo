@@ -166,7 +166,7 @@ export interface CoreRowOptions {
   onGuideline: () => void;
   /** Absent where the sources are another device's: no "Read where it came from". */
   onRead?: () => void;
-  /** Only the text changes here (Ranyar's synced copy, ADR 0554): every other
+  /** Only the text changes here (Ranyar's synced copy, ADR 0556): every other
    * control is shown disabled, its hint saying the laptop changes it. */
   textOnly?: boolean;
 }

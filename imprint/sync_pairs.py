@@ -89,7 +89,7 @@ def pairs(*, public=False):
     from . import sqlite_rows
     with _database() as conn:
         rows = sqlite_rows.fetch(conn, 'SELECT body FROM pairs ORDER BY id')
-    return [{'lets_peer_answer': False, 'lets_peer_start': False,
+    return [{'lets_peer_answer': False, 'lets_peer_start': False, 'lets_peer_automode': False,
              **{k: v for k, v in _loaded(row['body'], public=True).items()
                 if k not in {'room', 'local_digest', 'remote_digest', 'peer_push'}}}
             for row in rows]
@@ -224,6 +224,13 @@ def set_lets_peer_start(pair_id, allowed):
     _set_grant(pair_id, 'lets_peer_start', allowed)
 
 
+def set_lets_peer_automode(pair_id, allowed):
+    """"Let <device> turn on automode" (ADR 0554): local consent, as
+    :func:`set_lets_peer_answer`, which it needs beside it. Turning it off
+    ends an automode that device turned on."""
+    _set_grant(pair_id, 'lets_peer_automode', allowed)
+
+
 def _set_grant(pair_id, grant, allowed):
     if type(allowed) is not bool:
         raise ValueError(f'{grant} must be a boolean')
@@ -237,7 +244,8 @@ def _set_grant(pair_id, grant, allowed):
             raise ValueError('A forgotten device must be paired again with a new code')
         record[grant] = allowed
         _put(conn, record)
-    from . import live_link
+    from . import automode, live_link
+    automode.recheck()  # no automatic answer is written after a switch turned off returns (ADR 0554)
     live_link.recheck()
 
 
@@ -509,7 +517,8 @@ def cancel_peer(fingerprint):
     for task, peer_id in list(_running.values()):
         if peer_id == fingerprint and task is not current:
             task.cancel()
-    from . import live_link
+    from . import automode, live_link
+    automode.recheck()  # nor after a pair paused, ended or forgotten (ADR 0554)
     live_link.recheck()  # its live link closes now too (ADR 0251)
 
 

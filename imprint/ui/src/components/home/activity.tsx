@@ -178,7 +178,7 @@ function clock(at: number) {
 }
 
 /** "Updated 2 min ago" or "Updating…", and a button that asks for an up-to-date summary.
- * Where the summary is a copy another device sent (Ranyar, ADR 0555), `device`
+ * Where the summary is a copy another device sent (Ranyar, ADR 0557), `device`
  * names that laptop, and `asOf`, when a kept copy arrived, takes the place of
  * when it was built: "As of 14:05", and "As of 14:05 · Not refreshed" once
  * asking again failed. */

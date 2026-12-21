@@ -1,13 +1,13 @@
 ---
-title: ADR 0562 — Ranyar's Reminders page is the desktop's, and sets reminders and timers on the phone's own schedule
+title: ADR 0564 — Ranyar's Reminders page is the desktop's, and sets reminders and timers on the phone's own schedule
 description: Ranyar renders the desktop Reminders page's Now section, day groups, badges and editor over the phone's own schedule, read through read/schedule and read/schedule-alerts in the desktop's shapes and written through change/reminder, through the data seam that now also covers lib/schedule; the phone sets reminders and timers, changes all but a laptop's jobs, and its alarm rings what is set there.
 ---
 
 - Status: Accepted
 - Date: 2026-12-21
 - Scope: Checked in Python on the phone's host and in Playwright with a fake phone at 1500×900 and 412×915; not run on the APK or the test tablet (Task T-ywpxe does that).
-- Amends: [ADR 0554](0554-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md) — the seam covers lib/schedule's functions that return a promise as well as lib/api's and lib/sync-api's
-- Related: [ADR 0158](0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md) (reminders, timers, jobs and questions), [ADR 0515](0515-reminders-sync-between-paired-devices.md) (reminders sync, and a job or question runs only where it was made), [ADR 0524](0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md) (the phone's exact alarm), [ADR 0557](0557-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md) (the page frame), [ADR 0558](0558-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md) (the seam's first widening), [Android](../android.md#reminders); Feature T-2mgej, Task T-q9ke4, Artifact A-dbdje
+- Amends: [ADR 0556](0556-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md) — the seam covers lib/schedule's functions that return a promise as well as lib/api's and lib/sync-api's
+- Related: [ADR 0158](0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md) (reminders, timers, jobs and questions), [ADR 0515](0515-reminders-sync-between-paired-devices.md) (reminders sync, and a job or question runs only where it was made), [ADR 0524](0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md) (the phone's exact alarm), [ADR 0559](0559-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md) (the page frame), [ADR 0560](0560-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md) (the seam's first widening), [Android](../android.md#reminders); Feature T-2mgej, Task T-q9ke4, Artifact A-dbdje
 
 ## Context
 
@@ -18,7 +18,7 @@ It offered Done and a ten-minute Snooze, and nothing could be set or changed on 
 The phone already holds the whole schedule: `imprint.schedule` keeps it in its own `schedule.sqlite3`, syncs it with the laptops ([ADR 0515](0515-reminders-sync-between-paired-devices.md)), and every change wakes the Android host, which sets its one exact alarm again ([ADR 0524](0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
 
 The desktop page reads and writes through `lib/schedule.ts` (`getSchedule`, `createEntry`, `updateEntry`, `snoozeEntry`, `doneEntry`, `cancelEntry`), not `lib/api.ts`, and its alerts come from one poll of `/api/schedule/alerts` that the toasts on every desktop page share.
-[ADR 0554](0554-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)'s seam covers only `lib/api` and, since [ADR 0558](0558-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md), `lib/sync-api`, so inside Ranyar those calls and that poll would have gone to a laptop's `/api`, which the phone page never calls.
+[ADR 0556](0556-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)'s seam covers only `lib/api` and, since [ADR 0560](0560-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md), `lib/sync-api`, so inside Ranyar those calls and that poll would have gone to a laptop's `/api`, which the phone page never calls.
 
 Not every kind can be set on a phone:
 
@@ -56,7 +56,7 @@ Edit shows for reminders, timers and a laptop's questions, which that laptop sti
 
 ## Rejected alternatives
 
-- **Re-exporting the schedule functions from `lib/api`.** `lib/schedule` imports `lib/api`'s `ApiError`, so the re-export makes a module cycle, as it would have for `lib/sync-api` ([ADR 0558](0558-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md)).
+- **Re-exporting the schedule functions from `lib/api`.** `lib/schedule` imports `lib/api`'s `ApiError`, so the re-export makes a module cycle, as it would have for `lib/sync-api` ([ADR 0560](0560-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md)).
 - **A seam-aware `useAlerts`,** as `useUiMode` answers inside a phone source. `lib/schedule` would import `lib/data-source`, which imports `lib/schedule`: a cycle evaluated while `data-source` builds its function table. Splitting the body into a desktop part that takes the shared poll and a device part that reads through the seam keeps the toasts' poll untouched.
 - **Translating today's `read/reminders` rows.** They carry no due time, recurrence, payload, status or owner, which the day groups, badges, countdown and editor need; the desktop's own entry shape costs the phone nothing, since it holds the same schedule.
 - **Offering questions on the phone.** Nothing would answer one: the phone has no chat for its scheduler, and the question would never move to a laptop.
@@ -75,7 +75,7 @@ Edit shows for reminders, timers and a laptop's questions, which that laptop sti
 
 - If the phone ever answers questions itself, for example with its own cloud key ([ADR 0525](0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)), then Question returns to its New and `change/reminder` takes it, in a record that amends this one.
 - If a job may run on another device than the one that made it, then changing a laptop's job on the phone is reconsidered.
-- If schedule functions move into `lib/api`, the seam's merge goes and the Amends link to ADR 0554 stays as history.
+- If schedule functions move into `lib/api`, the seam's merge goes and the Amends link to ADR 0556 stays as history.
 
 ## Validation
 

@@ -1,6 +1,6 @@
 // Needs you in the phone and tablet app (T-qh2jr): the desktop's Needs-you
 // list on Home and on its own page, read from the phone's views through the
-// data seam (ADR 0554). Board requests and Questions come from read/needs, the
+// data seam (ADR 0556). Board requests and Questions come from read/needs, the
 // phone's synced Board, and are answered or dismissed through change/*, also
 // offline; agents waiting for an answer come from read/live, each paired
 // device's live report, and their prompts are answered through Android's own
@@ -111,7 +111,7 @@ const LIST_KEY = "tasks-needs-you";
 function NeedsSource({ activity, children }: { activity: Activity; children: ReactNode }) {
   const { reload } = activity;
   // The desktop Needs you's readers and writers, each answered by the phone's
-  // own views in the desktop function's shape (ADR 0554).
+  // own views in the desktop function's shape (ADR 0556).
   const api = useMemo<LocalApi>(() => {
     const counted = <A extends unknown[], R>(write: (...args: A) => Promise<R>) =>
       (...args: A) => write(...args).finally(reload);

@@ -340,7 +340,7 @@ export function NeedsYou({ className, onOpen, onOpenEntry, onSeeAll, foldable = 
   dense?: boolean;
 }) {
   const { ready, entries, looking, here, dismiss, pickup, refresh, error, retrying } = useNeedsYou();
-  // A device that answers from its own data (Ranyar, ADR 0554) has no Ready for pickup.
+  // A device that answers from its own data (Ranyar, ADR 0556) has no Ready for pickup.
   const local = useLocalData() !== null;
   const navigate = useOpenTask();
   const router = useRouter();

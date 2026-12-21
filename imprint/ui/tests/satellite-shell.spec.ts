@@ -17,7 +17,7 @@ const prompt = { id: 'perm', kind: 'permission', tool: 'Bash', preview: 'npm tes
 const agent = (id: string, title: string, state: string, prompts: unknown[] = []) =>
   ({ id, client: 'claude-code', name: 'Field agent', project: 'harbor', workspace: 'team', state, title, task: null, prompts });
 
-/** A page's level-1 heading: Home's is Ranyar in a phone's top bar and Home in its page header from 768 px (ADR 0557). */
+/** A page's level-1 heading: Home's is Ranyar in a phone's top bar and Home in its page header from 768 px (ADR 0559). */
 const titled = (page: Page, name: string) => name === 'Ranyar' && page.viewportSize()!.width >= 768 ? 'Home' : name;
 /** The page's level-1 heading, whose name ends in the page's count where the page header shows one (Recordings 0, read as Recordings0). */
 const named = (page: Page, name: string) =>
@@ -55,7 +55,7 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
       messages: [{ role: 'user', content: 'When?' }, { role: 'assistant', content: 'Friday.', source: 'From Workstation' }] },
     ...extra,
   };
-  // The device cards from 768 px read the same pairings (ADR 0558).
+  // The device cards from 768 px read the same pairings (ADR 0560).
   data.peers ??= phonePeers((data.status as { pairs?: [] } | undefined)?.pairs);
   await page.route('**/api/**', async route => {
     const req = route.request();
@@ -543,7 +543,7 @@ test('below 1024 px a collapsed sidebar changes nothing: the rail and its menu, 
   await expect(page.getByRole('complementary')).toHaveCount(0);
 });
 
-// Every page has the desktop's page frame from 768 px, and a phone keeps its compact pages (ADR 0557).
+// Every page has the desktop's page frame from 768 px, and a phone keeps its compact pages (ADR 0559).
 const pageHeader = (page: Page) => page.locator('[data-tour="page-header"]');
 // The shell's own bar, not the page header nor the headers of the Board's columns (T-3ndz4).
 const topBar = (page: Page) => page.locator('header:not([data-tour="page-header"]):not(#satellite-page header)');
