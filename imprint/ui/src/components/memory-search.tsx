@@ -48,7 +48,8 @@ const beside = () => window.matchMedia("(min-width: 64rem)").matches;
  * of the selected one. The desktop's /search page is this, as it is.
  *
  * With `remote` (Ranyar) the memory searched is another device's:
- * - the page frame around it gives the header and the width;
+ * - the page frame around it gives the header and the width, and the query
+ *   box waits for a tap, since a phone's keyboard would cover the page;
  * - a result carries a snippet, so selecting one reads the memory from the
  *   device that found it (`api.getMemory`) for the details;
  * - below lg a result opens its details as their own page, with Back;
@@ -210,7 +211,7 @@ export function MemorySearch({ remote }: { remote?: RemoteSearch }) {
         <div className="flex gap-2" data-tour="search-box">
           <label className="sr-only" htmlFor="memory-query">Search query</label>
           <Input id="memory-query" ref={input} value={query} onChange={(event) => setQuery(event.target.value)} maxLength={4000}
-            placeholder={simple ? "e.g. what we decided about the launch date" : "e.g. why we chose Qdrant, or replace_source"} autoFocus className="flex-1" />
+            placeholder={simple ? "e.g. what we decided about the launch date" : "e.g. why we chose Qdrant, or replace_source"} autoFocus={!remote} className="flex-1" />
           <Button type="submit" disabled={!query.trim()}>{loading && <Spinner className="w-4 h-4" />} {loading ? "Search again" : "Search"}</Button>
         </div>
         <div className="flex flex-wrap gap-3 text-xs" data-tour="search-filters">

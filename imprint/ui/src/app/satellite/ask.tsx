@@ -394,7 +394,7 @@ const stateText = (s: Shared) => s.state === "sent" ? "Saved to " + s.device
 const WEB_PAGE = INGEST_ACTIONS.find(action => action.id === "ingest-url")!;
 /** The desktop's Add to memory ways the share outbox can carry: a web page's address, or some text. */
 const ADD: IngestAction[] = [
-  { ...WEB_PAGE, fields: WEB_PAGE.fields.filter(field => field.key === "url"), required: ["url"] },
+  { ...WEB_PAGE, fields: WEB_PAGE.fields.filter(field => field.key === "url") },
   { id: "share-text", command: "share-text", label: "Text", desc: "A note, a quote or a message", icon: Type,
     fields: [{ key: "text", label: "Text", type: "textarea", placeholder: "Something to remember" }], required: ["text"] },
 ];
