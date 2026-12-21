@@ -76,6 +76,19 @@ function KindPoster({ kind, description, compact }: { kind: string; description?
   );
 }
 
+/** The nearest box around `node` that scrolls, or null for the page. The
+ * observer's margin reaches past only its root's edge, so a card just under
+ * the fold of a column that scrolls on its own would wait for a scroll. A
+ * box whose content fits it, as one that only hides what is wider, clips
+ * nothing below and is passed over. */
+function scroller(node: HTMLElement): HTMLElement | null {
+  for (let box = node.parentElement; box; box = box.parentElement) {
+    const { overflowY } = getComputedStyle(box);
+    if ((overflowY === "auto" || overflowY === "scroll") && box.scrollHeight > box.clientHeight) return box;
+  }
+  return null;
+}
+
 /** A thumbnail read from `source` once its box comes near the screen; the
  * poster when there is none or it fails. Keyed by its Version, so a newer
  * Version is read afresh. */
@@ -87,16 +100,26 @@ function SourcedThumb({ id, version, source, poster }: { id: string; version: st
     const node = box.current;
     if (!node) return;
     let closed = false;
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((entry) => entry.isIntersecting)) return;
-      observer.disconnect();
-      source(id, version).then(
-        (found) => { if (!closed) { if (found) setSrc(found); else setMissing(true); } },
-        () => { if (!closed) setMissing(true); },
-      );
-    }, { rootMargin: "200px" });
-    observer.observe(node);
-    return () => { closed = true; observer.disconnect(); };
+    let observer: IntersectionObserver | undefined;
+    const watch = (root: HTMLElement | null) => {
+      observer?.disconnect();
+      observer = new IntersectionObserver((entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) {
+          // What loaded beside the card since it came may have made its column scroll: watch from there.
+          const around = scroller(node);
+          if (around !== root) watch(around);
+          return;
+        }
+        observer?.disconnect();
+        source(id, version).then(
+          (found) => { if (!closed) { if (found) setSrc(found); else setMissing(true); } },
+          () => { if (!closed) setMissing(true); },
+        );
+      }, { root, rootMargin: "200px" });
+      observer.observe(node);
+    };
+    watch(scroller(node));
+    return () => { closed = true; observer?.disconnect(); };
   }, [id, version, source]);
   if (missing) return poster;
   if (src) return <img src={src} alt="" data-thumb="image" onError={() => setMissing(true)} className="size-full object-cover object-top" />;
