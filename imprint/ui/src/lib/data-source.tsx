@@ -7,7 +7,7 @@
  *   const list = useCached("recordings", api.getRecordings);
  *   await api.deleteRecording(id);
  *
- * - On the desktop `useApi()` is lib/api itself, with lib/sync-api: every call
+ * - On the desktop `useApi()` is lib/api itself, with lib/sync-api and lib/schedule: every call
  *   reads or writes the laptop's /api exactly as an import of that function
  *   would.
  * - Ranyar, the Android satellite, renders the same components inside a local
@@ -20,22 +20,25 @@
  *   active, does not poll the queue or open /api/stream, and reads again when
  *   the source reports changed data.
  *
- * Only the functions of lib/api and lib/sync-api that return a promise are in
- * the seam (lib/sync-api's since ADR 0558). URL builders and streams
+ * Only the functions of lib/api, lib/sync-api and lib/schedule that return a
+ * promise are in the seam (lib/sync-api's since ADR 0558, lib/schedule's since
+ * ADR 0561). URL builders and streams
  * (recordingAudioUrl, connectSSE) are not: a component that needs one on the
  * phone takes the phone's URL or stream as a prop.
  */
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import * as api from "@/lib/api";
+import * as schedule from "@/lib/schedule";
 import * as sync from "@/lib/sync-api";
 
-/** The desktop's readers and writers: lib/api, and lib/sync-api's for pairings (ADR 0558). */
-const desktop = { ...api, ...sync };
+/** The desktop's readers and writers: lib/api, lib/sync-api's for pairings (ADR 0558) and lib/schedule's for
+ * reminders (ADR 0561). */
+const desktop = { ...api, ...sync, ...schedule };
 
 type Readers<M> = { [K in keyof M as M[K] extends (...args: never[]) => Promise<unknown> ? K : never]: M[K] };
 
-/** Every lib/api and lib/sync-api function that reads or writes through a request, by name. */
+/** Every lib/api, lib/sync-api and lib/schedule function that reads or writes through a request, by name. */
 export type Api = Readers<typeof desktop>;
 
 /** The functions a local source answers itself; every other one refuses. */
@@ -70,7 +73,7 @@ export class NotOnThisDevice extends Error {
   }
 }
 
-/** The readers and writers of the components below: lib/api and lib/sync-api on the desktop. */
+/** The readers and writers of the components below: lib/api, lib/sync-api and lib/schedule on the desktop. */
 export function useApi(): Api {
   return useContext(Context).api;
 }

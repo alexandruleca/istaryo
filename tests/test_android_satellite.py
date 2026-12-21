@@ -1552,10 +1552,16 @@ class PhoneAlarmTests(unittest.TestCase):
             [alert] = json.loads(app.alarms())['alerts']
         self.assertEqual(alert['text'], 'Answered in chat on laptopfingerprint')
 
-    def test_the_reminders_page_names_the_device_that_owns_another_devices_job_or_question(self):
-        from imprint import schedule
+    def page(self):
+        """The phone's dashboard, whose Reminders page reads and writes through these views."""
         server = app.open_dashboard(Assets())
         self.addCleanup(server.close)
+        return lambda kind, name, body=None: (satellite_http.read if kind == 'read' else satellite_http.change)(
+            name, body or {}, server.pairing)
+
+    def test_the_reminders_page_names_the_device_that_owns_another_devices_job_or_question(self):
+        from imprint import schedule
+        call = self.page()
         job = self.from_laptop(kind='job', title='Refresh links')
         prompt = self.from_laptop(kind='prompt', due=self.now - 5, title='What did I do?',
                                   payload={'question': 'What did I do?'})
@@ -1566,21 +1572,131 @@ class PhoneAlarmTests(unittest.TestCase):
         }])['inserted'], 1)
         for names, owner in (({'laptopfingerprint': 'northrend'}, 'northrend'), ({}, 'laptopfingerprint')):
             with self.subTest(owner=owner), patch.object(schedule, 'device_names', return_value=names):
-                listed = satellite_http.read('reminders', {}, server.pairing)
-                [alert] = listed['alerts']
-                self.assertEqual((alert['entry'], alert['owned'], alert['owner_name']), (prompt['id'], False, owner))
-                upcoming = {entry['id']: entry for entry in listed['upcoming']}
+                [alert] = call('read', 'schedule-alerts')['alerts']
+                self.assertEqual((alert['entry_id'], alert['owned'], alert['owner_name']), (prompt['id'], False, owner))
+                upcoming = {entry['id']: entry for entry in call('read', 'schedule')['entries']}
                 self.assertEqual((upcoming[job['id']]['owned'], upcoming[job['id']]['owner_name']), (False, owner))
 
-    def test_the_reminders_page_lists_alerts_and_marks_them_done(self):
-        server = app.open_dashboard(Assets())
-        self.addCleanup(server.close)
+    def test_the_reminders_page_reads_the_desktops_pages_and_alerts(self):
+        """read/schedule and read/schedule-alerts answer as the desktop's
+        GET /api/schedule and /api/schedule/alerts do, so its page reads them."""
+        from imprint import schedule
+        call = self.page()
+        later = self.from_laptop(title='Water the plants', due=self.now + 7200)
+        rang = self.from_laptop(due=self.now - 5)
+        app.alarms(fire=True)
+        self.assertEqual(call('read', 'schedule'), schedule.list_entries('upcoming', 25))
+        self.assertEqual([e['id'] for e in call('read', 'schedule')['entries']], [later['id']])
+        self.assertEqual([e['id'] for e in call('read', 'schedule', {'view': 'past'})['entries']], [rang['id']])
+        self.assertEqual(call('read', 'schedule-alerts'), {'alerts': schedule.alerts(), 'snooze_minutes': [5, 10, 30]})
+        self.assertEqual([a['entry_id'] for a in call('read', 'schedule-alerts')['alerts']], [rang['id']])
+        # A page at a time, by the cursor the last page gave.
+        second = self.from_laptop(title='Pay rent', due=self.now + 9000)
+        first = call('read', 'schedule', {'limit': 1})
+        self.assertEqual(([e['id'] for e in first['entries']], first['total']), ([later['id']], 2))
+        self.assertEqual([e['id'] for e in call('read', 'schedule', {'before': first['next']})['entries']], [second['id']])
+        for body in ({'view': 'all'}, {'what': 1}, {'before': 'nonsense'}):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                call('read', 'schedule', body)
+
+    def test_a_reminder_set_on_the_page_rings_on_the_phone_and_travels_to_the_laptop(self):
+        from imprint import schedule
+        host = unittest.mock.Mock()
+        schedule.attach(app._Alarms(host))
+        call = self.page()
+        saved = call('change', 'reminder', {'action': 'create', 'entry': {
+            'kind': 'reminder', 'title': '', 'message': 'Water the plants', 'in': '10m', 'recurrence': 'none',
+            'timezone': 'UTC'}})
+        # The page gets the desktop's entry back, for its toast.
+        self.assertEqual((saved['kind'], saved['title'], saved['status'], saved['created_by'], saved['owned']),
+                         ('reminder', 'Water the plants', 'scheduled', 'dashboard', True))
+        self.assertEqual(saved['due_at'], self.now + 600)
+        host.changed.assert_called()                  # the alarm is set again
+        sync_pairs.request_exchange.assert_called()   # and the laptops are asked for an exchange
+        self.assertEqual(json.loads(app.alarms())['next'], int((self.now + 600) * 1000))
+        # The laptop gets it as the phone's, so it rings there too.
+        [record] = [r for r in schedule.export(schedule.manifest()) if r.get('id') == saved['id']]
+        self.assertEqual((record['created_on'], record['message'], record['due_at']),
+                         ('phonefingerprint', 'Water the plants', self.now + 600))
+        self.now += 601
+        state = json.loads(app.alarms(fire=True))
+        self.assertEqual([(a['entry'], a['title'], a['snooze'], a['new']) for a in state['alerts']],
+                         [(saved['id'], 'Water the plants', True, True)])
+        # A timer too; it says how long, as on a laptop.
+        timer = call('change', 'reminder', {'action': 'create', 'entry': {'kind': 'timer', 'title': '', 'in': '25m'}})
+        self.assertEqual((timer['title'], timer['payload']), ('Timer 25m', {'seconds': 1500}))
+
+    def test_a_reminder_changed_on_the_page_moves_its_alarm_and_reaches_the_laptop(self):
+        from imprint import schedule
+        host = unittest.mock.Mock()
+        schedule.attach(app._Alarms(host))
+        call = self.page()
+        entry = self.from_laptop(due=self.now + 600)
+        before = schedule.manifest()[schedule.entry_key(entry['id'])]
+        host.changed.reset_mock()
+        changed = call('change', 'reminder', {'action': 'update', 'id': entry['id'], 'changes': {
+            'title': 'Call the bank', 'message': 'About the card', 'in': '2h', 'recurrence': 'daily', 'timezone': 'UTC'}})
+        self.assertEqual((changed['message'], changed['due_at'], changed['recurrence']['every']),
+                         ('About the card', self.now + 7200, 'daily'))
+        host.changed.assert_called()
+        sync_pairs.request_exchange.assert_called()
+        self.assertEqual(json.loads(app.alarms())['next'], int((self.now + 7200) * 1000))
+        # A newer stamp, so the laptop takes the change; it stays the laptop's entry.
+        self.assertGreater(schedule.manifest()[schedule.entry_key(entry['id'])], before)
+        [record] = [r for r in schedule.export(schedule.manifest()) if r.get('id') == entry['id']]
+        self.assertEqual((record['created_on'], record['message'], record['due_at']),
+                         ('laptopfingerprint', 'About the card', self.now + 7200))
+        # The old time no longer rings; the new one does, and then every day.
+        self.now += 601
+        self.assertEqual(json.loads(app.alarms(fire=True))['alerts'], [])
+        self.now += 7200
+        self.assertEqual([a['entry'] for a in json.loads(app.alarms(fire=True))['alerts']], [entry['id']])
+        self.assertEqual(schedule.get(entry['id'])['status'], 'scheduled')
+
+    def test_the_reminders_page_snoozes_finishes_and_cancels_on_the_phone(self):
+        from imprint import schedule
+        call = self.page()
         entry = self.from_laptop(due=self.now - 5)
         app.alarms(fire=True)
-        listed = satellite_http.read('reminders', {}, server.pairing)
-        self.assertEqual([a['entry'] for a in listed['alerts']], [entry['id']])
-        self.assertEqual((listed['alerts'][0]['owned'], listed['alerts'][0]['owner_name']), (True, ''))
-        satellite_http.change('reminder', {'id': entry['id'], 'action': 'done'}, server.pairing)
-        self.assertEqual(satellite_http.read('reminders', {}, server.pairing)['alerts'], [])
+        snoozed = call('change', 'reminder', {'action': 'snooze', 'id': entry['id'], 'minutes': 30})
+        self.assertEqual(snoozed['alert']['snoozed_until'], self.now + 1800)
+        self.assertEqual(json.loads(app.alarms())['next'], int((self.now + 1800) * 1000))
+        self.now += 1800
+        app.alarms(fire=True)
+        done = call('change', 'reminder', {'action': 'done', 'id': entry['id']})
+        self.assertEqual(done['status'], 'done')
+        self.assertEqual(call('read', 'schedule-alerts')['alerts'], [])
+        [alert] = [r for r in schedule.export(schedule.manifest()) if r.get('entry_id') == entry['id']]
+        self.assertEqual(alert['state'], 'done')
+        later = self.from_laptop(title='Pay rent', due=self.now + 600)
+        self.assertEqual(call('change', 'reminder', {'action': 'cancel', 'id': later['id']})['status'], 'cancelled')
+        self.assertIsNone(json.loads(app.alarms())['next'])
         with self.assertRaises(LookupError):
-            satellite_http.change('reminder', {'id': entry['id'], 'action': 'later'}, server.pairing)
+            call('change', 'reminder', {'action': 'later', 'id': entry['id']})
+        with self.assertRaisesRegex(LookupError, 'no longer on this phone'):
+            call('change', 'reminder', {'action': 'done', 'id': 'f' * 32})
+
+    def test_the_phone_sets_only_reminders_and_timers_and_leaves_jobs_to_a_laptop(self):
+        from imprint import schedule
+        call = self.page()
+        for kind, entry in (('job', {'kind': 'job', 'in': '1h', 'payload': {'command': 'learn'}}),
+                            ('prompt', {'kind': 'prompt', 'in': '1h', 'payload': {'question': 'What did I do?'}}),
+                            ('unknown field', {'kind': 'reminder', 'message': 'Hi', 'in': '1h', 'created_by': 'voice'})):
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                call('change', 'reminder', {'action': 'create', 'entry': entry})
+        self.assertEqual(call('read', 'schedule')['entries'], [])
+        job = self.from_laptop(kind='job', title='Refresh links')
+        with self.assertRaisesRegex(ValueError, 'changed on a laptop'):
+            call('change', 'reminder', {'action': 'update', 'id': job['id'], 'changes': {'in': '2h'}})
+        # A laptop's question can be moved: that laptop still answers it.
+        prompt = self.from_laptop(kind='prompt', title='What did I do?', payload={'question': 'What did I do?'})
+        moved = call('change', 'reminder', {'action': 'update', 'id': prompt['id'], 'changes': {
+            'title': 'What did I do?', 'in': '3h', 'payload': {'question': 'What did I do today?'}}})
+        self.assertEqual((moved['payload'], moved['owned'], moved['due_at']),
+                         ({'question': 'What did I do today?'}, False, self.now + 3 * 3600))
+        # The schedule's own checks answer as on a laptop.
+        with self.assertRaisesRegex(ValueError, 'Snooze for 1 to 1440 minutes'):
+            call('change', 'reminder', {'action': 'snooze', 'id': prompt['id'], 'minutes': 0})
+        with self.assertRaisesRegex(ValueError, 'Say when'):
+            call('change', 'reminder', {'action': 'create', 'entry': {'kind': 'reminder', 'message': 'Hi'}})
+        self.assertEqual(schedule.get(job['id'])['due_at'], job['due_at'])

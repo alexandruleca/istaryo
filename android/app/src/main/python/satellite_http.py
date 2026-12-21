@@ -194,6 +194,49 @@ def task_details(task_id):
             'question': needs_you.task_question(state, 'default')}
 
 
+# What the Reminders page sets on the phone itself. A job needs the queue and a
+# question needs a laptop's chat, and each runs only on the device that made it.
+PHONE_KINDS = ('reminder', 'timer')
+REMINDER_ACTIONS = ('create', 'update', 'snooze', 'done', 'cancel')
+NEW_REMINDER = {'kind', 'title', 'message', 'at', 'in', 'recurrence', 'payload', 'timezone'}
+
+
+def reminder(body):
+    """Set, change, snooze, finish or cancel one of the phone's reminders as
+    the desktop's /api/schedule does, and answer the entry. The schedule
+    tells the alarm host of every change, so what is set or changed here
+    rings on the phone, and the next exchange takes it to the other devices
+    (ADRs 0515, 0524)."""
+    action = body.get('action')
+    if action not in REMINDER_ACTIONS:
+        raise LookupError('Unknown reminder action')
+    if action == 'create':
+        entry = body.get('entry')
+        if not isinstance(entry, dict):
+            raise ValueError('entry must be an object')
+        if unknown := set(entry) - NEW_REMINDER:
+            raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
+        if entry.get('kind') not in PHONE_KINDS:
+            raise ValueError('This phone sets reminders and timers: schedule a job or a question on a laptop.')
+        return schedule.create(entry['kind'], title=entry.get('title', ''), message=entry.get('message', ''),
+                               at=entry.get('at'), in_=entry.get('in'), recurrence=entry.get('recurrence'),
+                               payload=entry.get('payload'), timezone_name=entry.get('timezone'),
+                               created_by='dashboard')
+    try:
+        current = schedule.get(str(body.get('id')))
+        if action == 'update':
+            if current['kind'] == 'job':
+                raise ValueError('A scheduled job is changed on a laptop.')
+            if not isinstance(body.get('changes'), dict):
+                raise ValueError('changes must be an object')
+            return schedule.update(current['id'], body['changes'])
+        if action == 'snooze':
+            return schedule.snooze(current['id'], body.get('minutes'))
+        return schedule.done(current['id']) if action == 'done' else schedule.cancel(current['id'])
+    except schedule.NotFound:
+        raise LookupError('This reminder is no longer on this phone.') from None
+
+
 def addresses(body):
     """Whom a comment is for: a list of names, or nobody named."""
     to = body.get('to', [])
@@ -253,13 +296,14 @@ def read(view, body, pairing, files=None):
                 'devices': [device for device in known.values() if device['recordings']]}
     if view == 'recording':
         return recording(body['id'])
-    if view == 'reminders':
-        alerts = [{'entry': a['entry_id'], 'kind': a['kind'], 'title': a['title'], 'message': a['message'],
-                   'when': a['when'], 'late': a['late'], 'owned': a['owned'], 'owner_name': a['owner_name']}
-                  for a in schedule.alerts()]
-        upcoming = [{key: e[key] for key in ('id', 'kind', 'title', 'message', 'when', 'repeat', 'owned', 'owner_name')}
-                    for e in schedule.list_entries('upcoming', 50)['entries']]
-        return {'alerts': alerts, 'upcoming': upcoming}
+    if view == 'schedule':
+        # A page of upcoming or past entries, as the desktop's GET /api/schedule answers.
+        if unknown := set(body) - {'view', 'before', 'limit'}:
+            raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
+        return schedule.list_entries(body.get('view', 'upcoming'), int(body.get('limit') or 25), body.get('before'))
+    if view == 'schedule-alerts':
+        # What rang and waits for the person, as the desktop's GET /api/schedule/alerts answers.
+        return {'alerts': schedule.alerts(), 'snooze_minutes': list(schedule.SNOOZE_MINUTES)}
     raise LookupError('Unknown view')
 
 
@@ -328,12 +372,7 @@ def change(action, body, pairing):
     elif action == 'delete-audio':
         delete_audio(body['id'])
     elif action == 'reminder':
-        if body.get('action') == 'done':
-            schedule.done(body['id'])
-        elif body.get('action') == 'snooze':
-            schedule.snooze(body['id'], 10)
-        else:
-            raise LookupError('Unknown reminder action')
+        answer = reminder(body)
     elif action != 'sync':
         raise LookupError('Unknown action')
     sync_pairs.request_exchange()
