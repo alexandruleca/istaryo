@@ -180,7 +180,8 @@ function clock(at: number) {
 /** "Updated 2 min ago" or "Updating…", and a button that asks for an up-to-date summary.
  * Where the summary is a copy another device sent (Ranyar, ADR 0555), `device`
  * names that laptop, and `asOf`, when a kept copy arrived, takes the place of
- * when it was built: "As of 14:05". */
+ * when it was built: "As of 14:05", and "As of 14:05 · Not refreshed" once
+ * asking again failed. */
 export function Freshness({ builtAt, updating, failed, onRefresh, device, asOf }: {
   builtAt: number | null; updating: boolean; failed: boolean; onRefresh: () => void; device?: string; asOf?: number;
 }) {
@@ -198,7 +199,9 @@ export function Freshness({ builtAt, updating, failed, onRefresh, device, asOf }
         {updating ? (
           <><span className="size-1.5 rounded-full bg-foreground/60 motion-safe:animate-pulse" aria-hidden />Updating…</>
         ) : asOf ? (
-          <>As of {clock(asOf)}</>
+          failed
+            ? <><CircleAlert className="size-3.5" aria-hidden />As of {clock(asOf)} · Not refreshed</>
+            : <>As of {clock(asOf)}</>
         ) : failed ? (
           <><CircleAlert className="size-3.5" aria-hidden />Not refreshed{builtAt ? ` · from ${ago(builtAt)}` : ""}</>
         ) : builtAt ? (

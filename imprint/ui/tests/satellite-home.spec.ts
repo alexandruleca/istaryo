@@ -65,6 +65,17 @@ async function open(page: Page, summary: unknown, needs = 2) {
   return { ...phone, views, summaries: () => phone.asked.filter(path => path === 'read/summary').length };
 }
 
+/** While `on`, read/summary fails as an ordinary read does (not the phone's "none"); `reads` counts those reads. */
+async function failSummary(page: Page) {
+  const failing = { on: false, reads: 0 };
+  await page.route('**/api/satellite/read/summary', async route => {
+    if (!failing.on) return route.fallback();
+    failing.reads += 1;
+    await route.fulfill({ status: 500, json: { error: 'Could not read this device.' } });
+  });
+  return failing;
+}
+
 const memory = (page: Page) => page.getByRole('region', { name: 'Your memory' });
 const top = async (locator: Locator) => (await locator.boundingBox())!.y;
 /** A section's heading; Needs you's ends in its count. */
@@ -168,6 +179,52 @@ test.describe('on a landscape tablet', () => {
     await expect(column.getByText(NONE)).toBeVisible();
     await expect(column.getByRole('region', { name: 'Memory', exact: true })).toHaveCount(0);
     await expect(column).not.toContainText(/\d/);
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('a kept summary whose refresh fails says so beside its time', async ({ page }) => {
+    const phone = await open(page, kept);
+    const failing = await failSummary(page);
+    const column = memory(page);
+    await expect(column.getByText(/^As of .*\d{1,2}:\d{2}(?!.*Not refreshed)/)).toBeVisible();
+    failing.on = true;
+    phone.views.status = status(now);
+    await expect(column.getByText(/^As of .*\d{1,2}:\d{2}.* · Not refreshed$/)).toBeVisible();
+    await expect(column.getByText('48,213', { exact: true })).toBeVisible();
+    // The next read answers again.
+    failing.on = false;
+    phone.views.status = status(now + 60);
+    await expect(column.getByText(/^As of .*\d{1,2}:\d{2}(?!.*Not refreshed)/)).toBeVisible();
+    await expect(column.getByText(/Not refreshed/)).toHaveCount(0);
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('a summary the phone dropped stays dropped through a failed read and a reload', async ({ page }) => {
+    const phone = await open(page, live);
+    const failing = await failSummary(page);
+    const column = memory(page);
+    await expect(column.getByText('48,213', { exact: true })).toBeVisible();
+    // The laptop's pair goes: the phone answers none at the next exchange.
+    phone.views.summary = none;
+    phone.views.status = status(now);
+    await expect(column.getByText(NONE)).toBeVisible();
+    // The read after the next exchange fails: what the phone said last still stands.
+    failing.on = true;
+    phone.views.status = status(now + 60);
+    await expect.poll(() => failing.reads).toBe(1);
+    await page.waitForTimeout(300);
+    const dropped = async () => {
+      await expect(column.getByText(NONE)).toBeVisible();
+      await expect(column.getByText(/Memory on|Not refreshed|As of|Updated/)).toHaveCount(0);
+      await expect(column).not.toContainText(/\d/);
+    };
+    await dropped();
+    // Reloaded, the copy kept for the tab is that none, and a first read that fails leaves it.
+    await page.reload();
+    await expect(page.getByRole('region', { name: 'Your devices' }).getByRole('article')).toHaveCount(2);
+    await expect.poll(() => failing.reads).toBe(2);
+    await page.waitForTimeout(300);
+    await dropped();
     expect(phone.laptop).toEqual([]);
   });
 

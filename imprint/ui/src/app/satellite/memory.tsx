@@ -3,7 +3,7 @@ import { Code, FileCode, FolderOpen, Tags } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Freshness, RecentSources } from "@/components/home/activity";
 import { MemoryHero, StatTile } from "@/components/home/overview";
-import { useDashboardSummary } from "@/components/home/summary";
+import { normalize, useDashboardSummary } from "@/components/home/summary";
 import type { DashboardSummary } from "@/lib/api";
 import type { LocalApi } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
@@ -25,19 +25,19 @@ type SummaryView = { state: "live" | "kept" | "none"; received_at?: number; reas
 /** The phone's own words for "none" (satellite_home.NO_SUMMARY), which end its reason. */
 const NONE = "No laptop has sent its memory summary to this phone yet.";
 
-/** read/summary says no laptop has sent this phone a summary, or the one kept
- * went with its laptop's pair: there are no counts to show, not even zeros. */
-class NoSummaryYet extends Error {
-  name = "NoSummaryYet";
-}
-
 /** The phone's answer in the fields the desktop's /api/dashboard uses, with
  * the laptop it came from and when. Never stale: what the phone kept does not
- * get newer by asking again at once. */
+ * get newer by asking again at once.
+ *
+ * "none" (no laptop has sent this phone a summary, or the one kept went with
+ * its laptop's pair) is an answer too, not a failure: a summary that names no
+ * laptop, counts nothing and gives the phone's reason as its `refresh_error`.
+ * The cache then keeps it in place of the summary it replaces, through later
+ * failed reads and a reload, until the phone answers otherwise. */
 async function phoneSummary(): Promise<DashboardSummary> {
   const answer = await readView<SummaryView>("summary");
   const laptop = answer.summary;
-  if (!laptop || typeof answer.received_at !== "number") throw new NoSummaryYet(answer.reason || NONE);
+  if (!laptop || typeof answer.received_at !== "number") return normalize({ refresh_error: answer.reason || NONE });
   return {
     workspace: "", total: laptop.total, added_7d: laptop.added_7d, project_count: laptop.project_count,
     source_count: laptop.source_count, topic_count: laptop.topic_count, lang_count: laptop.lang_count,
@@ -75,9 +75,10 @@ function Overview({ summary }: { summary: DashboardSummary }) {
  * reads its own. */
 function Memory({ className }: { className?: string }) {
   const { data, error, refreshing, refresh } = useDashboardSummary();
-  // A summary the phone no longer keeps leaves the page, though its last answer is cached.
-  const none = error instanceof NoSummaryYet;
-  const summary = none ? undefined : data;
+  // The phone's last answer stands until it answers again; a failed read since only marks it not refreshed.
+  // Every summary the phone sends names its laptop, so one that names none is its "none", with the reason.
+  const summary = data?.from ? data : undefined;
+  const none = data && !data.from ? data.refresh_error || NONE : undefined;
   const from = summary?.from;
   let body: ReactNode;
   if (summary?.total) body = <>
@@ -87,7 +88,7 @@ function Memory({ className }: { className?: string }) {
   else if (summary) body = <p className={hint}>{from?.device ?? "Your laptop"} has no memories yet.</p>;
   else if (none) body = <div className="grid gap-1 rounded-3xl bg-muted/70 p-4 text-sm">
     <p>{NONE}</p>
-    {error.message !== NONE && <p className={hint}>{error.message.replace(NONE, "").trim()}</p>}
+    {none !== NONE && <p className={hint}>{none.replace(NONE, "").trim()}</p>}
   </div>;
   else if (error) body = <div role="alert" className="grid justify-items-start gap-3 rounded-3xl bg-muted/70 p-4 text-sm">
     <p>{error.message}</p>

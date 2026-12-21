@@ -140,7 +140,7 @@ Pages built from the desktop's own components, starting with Home's **Your memor
 The page never asks a laptop's dashboard API itself ([ADR 0554](adr/0554-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)).
 **Your memory** shows the desktop's Memories chart, its Projects, Sources, Topics and Languages tiles and the laptop's newest sources, which open nothing on the phone.
 It names the laptop and says when that laptop built the summary; it asks again every minute while Home is open and after each sync.
-While no laptop answers it shows the last summary the phone kept, **as of** when it came, and until a laptop has sent one it says so and shows no counts ([ADR 0555](adr/0555-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
+While no laptop answers it shows the last summary the phone kept, **as of** when it came and **not refreshed** when asking again failed; until a laptop has sent one, or once the phone has dropped it, it says so and shows no counts ([ADR 0555](adr/0555-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
 
 ### What it does not do
 
