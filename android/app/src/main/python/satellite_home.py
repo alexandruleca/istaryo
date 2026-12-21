@@ -324,9 +324,15 @@ def chat_open(where, chat_id, device=None) -> dict:
         except live_link.LinkError as error:
             raise ValueError(f'{name} is not reachable, and it keeps this chat: {error}') from None
         answer = answer if isinstance(answer, dict) else {}
-        messages = [{'role': m['role'], 'content': m['content'], **({'source': 'From ' + name} if m['role'] == 'assistant' else {})}
-                    for m in answer.get('messages') or [] if isinstance(m, dict) and m.get('role') in ('user', 'assistant')
-                    and isinstance(m.get('content'), str)]
+        messages = []
+        for m in answer.get('messages') or []:
+            if not isinstance(m, dict):
+                continue
+            if m.get('role') == 'tool':
+                messages.append({'role': 'tool', **_tool(m), 'failed': m.get('failed') is True})
+            elif m.get('role') in ('user', 'assistant') and isinstance(m.get('content'), str):
+                messages.append({'role': m['role'], 'content': m['content'],
+                                 **({'source': 'From ' + name} if m['role'] == 'assistant' else {})})
         return {'where': 'home', 'id': chat_id, 'title': str(answer.get('title') or ''), 'device': device, 'device_name': name,
                 'messages': messages}
     if where == 'phone':
@@ -341,20 +347,36 @@ def chat_open(where, chat_id, device=None) -> dict:
 
 def chat(message, keys, chat=None, retry=False):
     """Check the turn, then return its events: a ``source``, ``status`` and
-    ``notice`` lines, the reply's ``token`` parts, or one ``error``.
+    ``notice`` lines, the reply's ``token`` parts and its ``tool`` calls,
+    each followed by a ``tool_done``, or one ``error``.
     ``retry`` asks again the question whose reply failed, which the chat
     then keeps once."""
     message = _text(message, 'a message', QUERY_CHARS * 4)
     return _chat(message, _chat_ref(chat), keys, retry is True)
 
 
-_PROGRESS = {'tool_call': 'Searching your memory…', 'analysis': 'Thinking…'}
+_PROGRESS = {'analysis': 'Thinking…'}
+TOOL_NAME, TOOL_SUMMARY = 64, 120  # live_home's bounds
+
+
+def _tool(part: dict) -> dict:
+    """A laptop's tool call as the page shows it (ADR 0548): its name, what it
+    looked at and the lines an edit changed. The laptop keeps its result."""
+    row = {'name': str(part.get('name') or 'tool')[:TOOL_NAME], 'summary': str(part.get('summary') or '')[:TOOL_SUMMARY]}
+    for key in ('added', 'removed'):
+        if type(part.get(key)) is int and part[key] > 0:
+            row[key] = part[key]
+    return row
 
 
 def _map_home(part: dict, name: str):
     kind = part.get('type')
     if kind == 'token':
         yield {'type': 'token', 'text': str(part.get('text') or '')}
+    elif kind == 'tool_call':
+        yield {'type': 'tool', **_tool(part)}
+    elif kind == 'tool_done':
+        yield {'type': 'tool_done', 'name': str(part.get('name') or 'tool')[:TOOL_NAME], 'failed': part.get('failed') is True}
     elif kind in ('notice', 'fallback'):
         yield {'type': 'notice', 'text': str(part.get('text') or '')}
     elif kind in _PROGRESS:
