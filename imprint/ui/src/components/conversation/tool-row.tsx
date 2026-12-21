@@ -18,10 +18,15 @@ type Describe = (args: Record<string, unknown>) => [running: string, done: strin
 
 const quoted = (value: unknown) => (typeof value === "string" && value ? ` “${value}”` : "");
 const named = (value: unknown) => (typeof value === "string" && value ? ` ${value}` : "");
+const quotedFor = (value: unknown) => (typeof value === "string" && value ? ` for${quoted(value)}` : "");
 
 /** Istaryo's own memory tools, as Chat's replies call them. */
 const MEMORY_TOOLS: Record<string, { icon: LucideIcon; describe: Describe }> = {
-  search: { icon: Search, describe: (a) => [`Searching memory for${quoted(a.query)}`, `Searched memory for${quoted(a.query)}`] },
+  search: { icon: Search, describe: (a) => [`Searching memory${quotedFor(a.query)}`, `Searched memory${quotedFor(a.query)}`] },
+  get_memory: { icon: BookOpen, describe: (a) => [`Reading memory${named(a.memory_id ?? a.id)}`, `Read memory${named(a.memory_id ?? a.id)}`] },
+  neighbors: { icon: Search, describe: () => ["Finding related memories", "Found related memories"] },
+  graph_scope: { icon: Library, describe: (a) => [`Browsing${named(a.scope) || " memory"}`, `Browsed${named(a.scope) || " memory"}`] },
+  read_source: { icon: FileText, describe: (a) => [`Reading${named(a.source)}`, `Read${named(a.source)}`] },
   kg_query: { icon: Database, describe: () => ["Querying the knowledge graph", "Queried the knowledge graph"] },
   status: { icon: Library, describe: () => ["Checking memory status", "Checked memory status"] },
   wake_up: { icon: Sparkles, describe: () => ["Loading context", "Loaded context"] },
@@ -32,6 +37,8 @@ const MEMORY_TOOLS: Record<string, { icon: LucideIcon; describe: Describe }> = {
   kg_add: { icon: Database, describe: () => ["Recording a fact", "Recorded a fact"] },
   kg_invalidate: { icon: Database, describe: () => ["Ending a fact", "Ended a fact"] },
   ingest_url: { icon: Globe, describe: (a) => [`Fetching${named(a.url)}`, `Fetched${named(a.url)}`] },
+  // Desktop Chat shows this one as the question it asked; a stored chat opened on the phone lists it as a call.
+  ask_user: { icon: MessageSquareText, describe: () => ["Asking you", "Asked you"] },
   // Looking back in this chat, including what its summary stands in for (ADR 0141).
   conversation_history: { icon: History, describe: (a) =>
     typeof a.message === "number"
@@ -122,11 +129,19 @@ export function ToolRow({ icon: Icon, label, detail, added, removed, state, tagg
 }
 
 /** One of Istaryo's memory tools in a Chat reply: a spinner while it runs,
- * then a row that opens to the result the model received. */
+ * then a row that opens to the result the model received. A call another
+ * device ran (`remote`) says what it looked at and how it ended, and does not
+ * open: that device keeps the result. */
 export function ToolStepRow({ step }: { step: ToolStep }) {
   const tool = MEMORY_TOOLS[step.name] ?? { icon: Wrench, describe: () => [`Running ${step.name}`, `Ran ${step.name}`] };
   const [running, done] = tool.describe(step.args);
   const { simple } = useUiMode();
+
+  if (step.remote) {
+    const { summary, state, added, removed } = step.remote;
+    return <ToolRow icon={tool.icon} label={state === "running" ? `${running}…` : done} detail={summary || undefined}
+      added={added} removed={removed} state={state} />;
+  }
 
   if (step.result === undefined) return <ToolRow icon={tool.icon} label={`${running}…`} state="running" />;
   // The simple dashboard (ADR 0182) says what was looked up, without the raw result.

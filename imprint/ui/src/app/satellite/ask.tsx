@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { personHeaders } from "@/lib/api";
 import { groupByTime } from "@/lib/time-groups";
+import { ended, openedTurns, reply as newReply, settled, toolStep, withText, type HomeTool, type OpenedRow, type Turn } from "./ask-turns";
 import { hint, panel, request, Save } from "./local";
 import { useWidth } from "./shell";
 
@@ -22,14 +23,13 @@ const errorText = (error: unknown) => error instanceof Error ? error.message : S
 
 type Cloud = { kind: string; title: string; model: string; host: string; key: boolean };
 type Home = { device: string | null; cloud: Cloud | null; keeps?: boolean };
-type Turn = { role: "user" | "assistant"; content: string; source?: string; notes: string[]; error?: string; stopped?: boolean };
 type ChatEvent = { type: "source"; device?: string; cloud?: string } | { type: "status" | "notice" | "token"; text: string }
-  | { type: "error"; error: string }
+  | { type: "error"; error: string } | ({ type: "tool" } & HomeTool) | { type: "tool_done"; name: string; failed?: boolean }
   | { type: "chat"; where: "home" | "phone"; id: string; device?: string; device_name?: string; title?: string };
 export type ChatRef = { where: "home" | "phone"; id: string; device?: string; deviceName?: string; title?: string };
 type ChatRow = { id: string; title: string; updated_at: number; kind?: string; device?: string };
 export type ChatList = { device: string | null; home: ChatRow[]; phone: ChatRow[]; note?: string };
-type Opened = { where: string; id: string; title: string; messages: { role: string; content: string; source?: string }[] };
+type Opened = { where: string; id: string; title: string; messages: OpenedRow[] };
 
 /** What text-to-speech should read: the words, without Markdown marks. */
 export function spoken(text: string) {
@@ -177,11 +177,9 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
     setLoading(true);
     ask<Opened>("chat-open", { where: chat.where, id: chat.id, device: chat.device }).then(opened => {
       if (reading.current !== mine) return;
-      setTurns(opened.messages.filter(m => m.role === "user" || m.role === "assistant").map(m => ({
-        role: m.role as "user" | "assistant", content: m.content, source: m.source, notes: [],
-      })));
+      setTurns(openedTurns(opened.messages));
     }).catch(error => {
-      if (reading.current === mine) setTurns([{ role: "assistant", content: "", notes: [], error: errorText(error) }]);
+      if (reading.current === mine) setTurns([{ ...newReply(), error: errorText(error) }]);
     }).finally(() => { if (reading.current === mine) setLoading(false); });
   }, [chat, attempt]);
 
@@ -194,7 +192,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
     // What the person asks, typed or spoken, goes to the latest turn.
     view.current?.follow();
     const hold = kept.current;
-    setTurns(all => [...all, { role: "user", content: message, notes: [] }, { role: "assistant", content: "", notes: [] }]);
+    setTurns(all => [...all, { role: "user", content: message, steps: [], notes: [] }, newReply()]);
     setDraft("");
     setBusy(true);
     setStatus("Asking…");
@@ -237,8 +235,12 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
           else if (event.type === "token") {
             reply += event.text;
             setStatus("");
-            update(t => ({ ...t, content: t.content + event.text }));
-          } else if (event.type === "error") update(t => ({ ...t, error: event.error }));
+            update(t => ({ ...t, steps: withText(t.steps, event.text) }));
+          } else if (event.type === "tool") {
+            setStatus("");
+            update(t => ({ ...t, steps: [...t.steps, toolStep(event, "running")] }));
+          } else if (event.type === "tool_done") update(t => ({ ...t, steps: ended(t.steps, event.name, event.failed === true) }));
+          else if (event.type === "error") update(t => ({ ...t, error: event.error }));
         }
         if (done) break;
       }
@@ -246,6 +248,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
       if (!controller.signal.aborted) update(t => ({ ...t, error: errorText(error) }));
       else update(t => ({ ...t, stopped: true }));
     } finally {
+      update(t => ({ ...t, steps: settled(t.steps) }));
       if (stop.current === controller) stop.current = null;
       setBusy(false);
       setStatus("");
@@ -280,12 +283,13 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
     await send(heard.text, true);
   }
 
-  // The chat as the shared conversation view shows it: replies as Markdown,
+  // The chat as the shared conversation view shows it: replies as Markdown
+  // with their tool calls as rows (three or more in a row fold into one),
   // where each came from, and a cursor while one is written.
   const shown: Shown[] = turns.map((turn, i) => turn.role === "user" ? { role: "user", text: turn.content } : {
-    role: "assistant", steps: turn.content ? [{ kind: "text", text: turn.content }] : [], streaming: busy && i === turns.length - 1,
+    role: "assistant", steps: turn.steps, streaming: busy && i === turns.length - 1,
     source: turn.source, note: turn.notes.join(" ") || undefined, error: turn.error, stopped: turn.stopped,
-    analysis: busy && i === turns.length - 1 && !turn.content ? status || "Writing…" : undefined,
+    analysis: busy && i === turns.length - 1 && !turn.steps.length ? status || "Writing…" : undefined,
   });
   const fresh = !chat && !turns.length;
   const before = listing ? <>{history}<CloudKey cloud={home?.cloud ?? null} changed={refresh} /></>

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { agentTurns, type TrailRow } from '../src/components/conversation/agent-turns';
-import { agentToolKind, groupSteps, stepKind, type Run, type StepPart } from '../src/components/conversation/tool-runs';
+import { agentToolKind, groupSteps, stepKind, toolRunning, type Run, type StepPart } from '../src/components/conversation/tool-runs';
 import type { ActionStep, AssistantTurn, QuestionStep, Step, ToolStep } from '../src/components/conversation/types';
 
 // A run of tool calls folds into one row (T-macxn): the rules the conversation
@@ -111,4 +111,23 @@ test("an agent's trail of forty tool calls between two replies is one run", () =
   const [run] = runs(parts);
   expect(run.summary.kinds).toEqual([{ kind: 'Read', count: 30 }, { kind: 'Search', count: 10 }]);
   expect(run.shown.map(item => item.index)).toEqual([17]);
+});
+
+// A call the laptop ran for Ranyar's Ask keeps its result there (T-btq8e, ADR 0548):
+// it folds and counts like any memory tool, with its end state and lines from `remote`.
+test("a laptop's calls without their results fold, count their failures and lines, and run until it says they ended", () => {
+  const remote = (name: string, state?: 'running' | 'done' | 'error', lines: { added?: number; removed?: number } = {}): ToolStep =>
+    ({ kind: 'tool', name, args: {}, remote: { summary: name, state, ...lines } });
+  const steps: Step[] = [remote('search', 'done'), remote('get_memory', 'error'), remote('read_source', 'done', { added: 3, removed: 1 }),
+    remote('kg_query', 'done'), text('Friday.')];
+  const [run] = runs(groupSteps(steps));
+  expect(run.summary).toEqual({
+    count: 4, kinds: [{ kind: 'Read', count: 2 }, { kind: 'Search', count: 1 }, { kind: 'Facts', count: 1 }], added: 3, removed: 1, failed: 1,
+  });
+  expect(run.shown.map(item => item.index)).toEqual([1]);
+  expect(toolRunning(remote('search', 'running'))).toBe(true);
+  // Done, failed, or ended without saying: no longer running, though none has a result.
+  for (const state of ['done', 'error', undefined] as const) expect(toolRunning(remote('search', state))).toBe(false);
+  expect(toolRunning(search('x'))).toBe(true);
+  expect(toolRunning(search('x', ''))).toBe(false);
 });

@@ -523,7 +523,8 @@ The request text and reply stay out of this log.
   With a `chat`, the home device reads the history and running summary from the session, stores the message redacted and the reply as its own Chat does, registers the reply under the session so it is never written from two places at once, and sends `{type: "chat", id}` as the first part.
   Its own `/chat` can follow that reply as it is written. A turn that arrives while the session's reply is still ending, as after a Stop, waits up to 5 seconds for it, and `retry: true` asks again a question whose reply failed without storing it twice.
   The model can look up memories and facts in the shared workspace with read tools only.
-  `home_chat` yields Chat events: `token` events with the reply text, and a `tool_call` with only the tool's name while the model looks something up.
+  `home_chat` yields Chat events: `token` events with the reply text, and for each lookup a `tool_call` with the tool's `name`, a `summary` of what it looked at (its query, path or id, redacted and cut to 120 characters) and an edit's `added` and `removed` lines, then a `tool_done` that says whether it `failed`.
+  A tool's result never leaves the home device ([ADR 0548](adr/0548-a-satellite-sees-each-tool-call-of-a-laptops-reply-without-its-result.md)).
   Each part has its own frame with `more: true`, followed by a final answer or refusal.
   The first part has the usual 10 seconds, then each part renews the 120-second inactivity limit shared with Echo.
   Closing the iterator or cancelling a pending read sends `cancel` with the request id and stops generation.
@@ -533,7 +534,7 @@ The request text and reply stay out of this log.
   It uses its own fetch, extraction, redaction and embedding paths and returns the status, source, project, workspace and count of new chunks.
   A URL, and each redirect it follows, must resolve only to public addresses, so a phone cannot reach the home device's router, local services or cloud metadata.
 - `chats` lists the shared workspace's Chat sessions that have messages, newest first, at most 100: `id`, redacted `title`, `updated_at` and `kind`.
-- `chat_open` takes a session's `chat` id and returns its `user` and `assistant` messages, redacted, as many of the newest as fit in 3 MiB, with `earlier` counting those left out; tool calls and their results stay on the home device.
+- `chat_open` takes a session's `chat` id and returns its `user` and `assistant` messages, redacted, and its tool calls in their place as `tool` rows of the same shape as `tool_call` with `failed`, as many of the newest as fit in 3 MiB, with `earlier` counting those left out; the tools' results stay on the home device.
 - `notes_assist` takes a `note` (text or a Note with a `body`) and an `action` of `title`, `summarize` or `tidy`.
   The [Notes model](notes.md#the-local-model) returns a `suggestion` for the satellite to apply.
   The home device leaves its Notes unchanged.
