@@ -61,6 +61,8 @@ With an older one, the phone stops before anything is sent and says which device
 4. Keep both apps open through the first exchange.
    **Devices** shows when each laptop last synced, and **Sync now** asks for another exchange.
 
+To pair another laptop later, tap **Pair another device** on **Devices**: once anything is paired, the scanner and the code field wait behind it.
+
 If the laptop already lists the phone as `localhost`, update both apps and open them together.
 The laptop replaces `localhost` when the live link connects.
 
@@ -131,6 +133,12 @@ To write to the new session, answer it or stop it from the phone, the device's *
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
 - **Needs you** has the same cards as Home, with **Dismiss** on the Board's requests.
 - **Ask** holds your chats, answered by a laptop, and Echo's **Talk**; its **+** menu opens search and **Shared**, what you shared to Istaryo ([below](#ask-a-laptop-search-chat-and-echo)).
+- **Devices** opens on pairing while nothing is paired, then keeps it behind **Pair another device** ([ADR 0558](adr/0558-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md)).
+  From 768 px each pairing shows on the desktop's device card: the laptop's name, fingerprint and platform, its state, the workspaces, the relay, and its last sync with what moved.
+  Its actions menu has **Sync now**, **Pause automatic sync**, **Stop syncing this workspace**, **Forget on both devices** and **Remove from this device**, each acting on the phone's own pairing as the laptop's would; use the last for a laptop that was reset or sold.
+  The phone runs no agents, so the switches that let a device answer or start its agents are left out.
+  On a phone the page keeps its short list of laptops and when each last synced.
+  **Notifications** and **Updates** follow.
 - On a phone, **More** holds the other pages under the desktop's areas: **Imprint** (Search, core memories), **Forge** (Needs you, the Board, skills and personas), **Artifacts**, **Echo** (Reminders, Recordings) and **Settings** (Devices).
 
 Pages built from the desktop's own components, starting with the memory overview at the foot of Home, read only what the phone answers: its own store, or what it asked a paired laptop for over the live link.
