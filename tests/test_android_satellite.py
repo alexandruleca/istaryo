@@ -648,7 +648,13 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), 'https://push.quentistaryo.com/v1/sealed')
 
+    def _as_phone_owner(self):
+        # DashboardTests.setUp patches the environment and restores both pins at cleanup.
+        os.environ.pop('IMPRINT_DISPATCH_RUN', None)
+        os.environ.pop('IMPRINT_WORKSPACE', None)
+
     def test_the_update_channel_is_the_phones_own_setting(self):
+        self._as_phone_owner()
         self.assertEqual(self.api('read/status')['channel'], 'stable')
         self.assertIsNone(self.api('change/update-channel', channel='dev'))
         self.assertEqual(app.update_channel(), 'dev')
@@ -665,6 +671,7 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual((shown['last'], shown['checked']), (1000.0, 2000.0))
 
     def test_the_sidebars_fold_is_kept_on_the_phone_without_an_exchange(self):
+        self._as_phone_owner()
         self.assertEqual(self.api('read/status')['sidebar'], 'expanded')
         with patch.object(sync_pairs, 'request_exchange') as exchange:
             self.assertIsNone(self.api('change/sidebar', sidebar='collapsed'))
