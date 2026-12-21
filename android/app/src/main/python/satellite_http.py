@@ -484,7 +484,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-inline'; "
                          "style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; "
-                         "img-src 'self' data:; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+                         "img-src 'self' data:; media-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+                         "form-action 'none'")
         self.end_headers()
 
     def send(self, status, data, headers):

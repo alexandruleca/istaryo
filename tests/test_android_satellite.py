@@ -85,6 +85,23 @@ class DashboardTests(unittest.TestCase):
         finally:
             client.close()
 
+    def test_the_page_may_play_the_phones_own_audio(self):
+        """The page's policy lets an <audio> element load from its own origin,
+        so Listen plays a recording through the audio route (T-w5ck9); the
+        rest stays as strict as before."""
+        client = http.client.HTTPConnection(self.server.host, timeout=5)
+        try:
+            client.request('GET', '/satellite/')
+            response = client.getresponse()
+            response.read()
+            policy = [part.strip() for part in response.getheader('Content-Security-Policy').split(';')]
+        finally:
+            client.close()
+        self.assertEqual(response.status, 200)
+        self.assertIn("media-src 'self'", policy)
+        self.assertIn("default-src 'none'", policy)
+        self.assertIn("frame-ancestors 'none'", policy)
+
     def test_only_the_phone_and_its_assets_are_served(self):
         self.assertEqual(self.request('/satellite/'), (200, b'phone'))
         self.assertEqual(self.request('/_next/static/a.js'), (200, b'code'))
