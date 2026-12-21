@@ -5,7 +5,7 @@ safety flags its runner passes (an older version is refused rather than
 run with less safety), nothing else keeps it from running there (Cursor
 CLI's sandbox, ADR 0247), and Imprint is connected to it, so the session
 can take its claim over; Cursor CLI's and Codex's entries must also forward
-the session's workspace and run to the server (ADR 0546, ADR 0548). Every available client is
+the session's workspace and run to the server (ADR 0546, ADR 0550). Every available client is
 allowed until the person unticks it (``dispatch.excluded_clients``). A Task assigned to no client
 goes to the next allowed client in this device's Rotation for the
 workspace and place, in the runners' order, unless a role pins a client or
@@ -230,7 +230,7 @@ _FORWARDING = {
 def _stale_entry(runner: runners.Runner) -> str | None:
     """Why this system's Istaryo entry for the client cannot serve a
     Dispatched session, or None. Only Cursor CLI's and Codex's are checked
-    (ADR 0546, ADR 0548), and only on this system: in a WSL distribution
+    (ADR 0546, ADR 0550), and only on this system: in a WSL distribution
     Cursor's Windows server takes both variables from the wsl.exe that
     started the session (ADR 0264)."""
     if runner.client not in _FORWARDING:

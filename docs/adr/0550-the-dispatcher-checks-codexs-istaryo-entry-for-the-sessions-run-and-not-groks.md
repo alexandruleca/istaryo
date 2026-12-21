@@ -1,5 +1,5 @@
 ---
-title: ADR 0548 — The Dispatcher checks Codex's Istaryo entry for the session's run, and not Grok's
+title: ADR 0550 — The Dispatcher checks Codex's Istaryo entry for the session's run, and not Grok's
 description: On this system the Dispatcher treats Codex as unavailable, and says to run istaryo connect codex, while the imprint entry of its config.toml does not name IMPRINT_WORKSPACE and IMPRINT_DISPATCH_RUN in env_vars; Grok's entry is not checked, because a Dispatched Grok session's server never comes from it.
 ---
 
