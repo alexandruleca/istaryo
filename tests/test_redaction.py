@@ -113,6 +113,7 @@ GLUED_AFTER = [
     ("whsec_" + A[:32] + "_old", R("stripe-key", "whsec_" + A[:32]) + "_old"),
     (f"backup-{SECRETS['github-token']}-2026.txt", f"backup-{R('github-token', SECRETS['github-token'])}-2026.txt"),
     (f"env_{SECRETS['openai-key']}", f"env_{R('openai-key', SECRETS['openai-key'])}"),
+    (f"a.b-eyJ.c_{SECRETS['jwt']}.d", f"a.b-eyJ.c_{R('jwt', SECRETS['jwt'])}.d"),
 ]
 # Words, identifiers and paths with a short prefix inside a word, each long
 # enough for its rule but made of words: a glued token must look random.
@@ -214,7 +215,11 @@ class RuleTests(unittest.TestCase):
         lines = "\n".join(("TUlJRXZRSUJBREFOQmdrcWhraUc5dzBCQVFFRkFBU0NCS2N3Z2dTakFnRUFBb0lCQVFD" for _ in range(5000)))
         end = "-----END " + "PRIVATE KEY-----"
         for text in (blob, lines, lines + "\n" + end, "-----BEGIN " + "PRIVATE KEY-----\n" + lines + " !", "a" * 200000,
-                     "task-admin-" * 20000, "laughs_" * 30000, "inboxapp-1-" * 20000):
+                     "task-admin-" * 20000, "laughs_" * 30000, "inboxapp-1-" * 20000,
+                     # A prefix repeated through one run of its alphabet: each start must not read the run again.
+                     *(prefix * (600000 // len(prefix)) for prefix in (
+                         "eyJ", "eyJa", "eyJaaaaaaaaa.", "glpat-", "AKIA", "AIza", "GOCSPX-", "SG.", "github_pat_",
+                         "whsec_", "pypi-AgEIcHlwaS5vcmc", "sk-ant-api03-", "ghp_", "hf_", "npm_", "sk_live_"))):
             started = time.perf_counter()
             redaction.rule_spans(text)
             self.assertLess(time.perf_counter() - started, limit)
