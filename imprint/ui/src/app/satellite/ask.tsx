@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Composer, ConversationView, type ConversationViewHandle, type Turn as Shown } from "@/components/conversation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MemorySearch, type SearchAnswer } from "@/components/memory-search";
+import { MemorySearch, type KeptSearch, type SearchAnswer } from "@/components/memory-search";
 import { INGEST_ACTIONS, QuickIngest, type IngestAction } from "@/components/quick-ingest";
 import { personHeaders } from "@/lib/api";
 import type { LocalApi } from "@/lib/data-source";
@@ -373,14 +373,18 @@ function Other({ found, openArtifact }: { found: Elsewhere; openArtifact?: (id: 
 }
 
 /** Search: the desktop Search page's body over the laptop's memory nodes, from
- * the home device or, without one, this phone; a local Artifact result opens the Artifact. */
-export function Find({ openArtifact }: { openArtifact?: (id: string) => void }) {
+ * the home device or, without one, this phone; a local Artifact result opens the Artifact.
+ * It tells `keep` what it shows, and starts from `kept` when given it (the Artifact's Back). */
+export function Find({ openArtifact, kept, keep }: {
+  openArtifact?: (id: string) => void; kept?: KeptSearch; keep?: (search: KeptSearch) => void;
+}) {
   const remote = useMemo(() => ({
     other: (answer: SearchAnswer) => {
       const found = (answer as PhoneAnswer).elsewhere;
       return found ? <Other found={found} openArtifact={openArtifact} /> : null;
     },
-  }), [openArtifact]);
+    kept, keep,
+  }), [openArtifact, kept, keep]);
   return <SatellitePage title="Search" description={SEARCH} width="wide">
     <PhoneSource api={SEARCH_API}><MemorySearch remote={remote} /></PhoneSource>
   </SatellitePage>;
