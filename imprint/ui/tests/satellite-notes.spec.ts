@@ -33,11 +33,16 @@ async function open(page: Page, api = new NotesApi(NOTES())) {
   await button(page, 'Notes').tap();
   await expect(list(page)).toBeVisible();
   await expectPageFrame(page, 'Notes', Infinity);
-  // The list and editor scroll inside the space left by the header.
-  await expect.poll(() => list(page).evaluate(el => Math.abs(
+  // Measure the whole pane, including the Trash row below the scrolling list.
+  await fillsPage(page, 'notes-list');
+  return { api, pair, sent: (op: string) => calls.filter(c => c.op === op).map(c => c.body) };
+}
+
+async function fillsPage(page: Page, part: 'notes-list' | 'note-bar') {
+  const pane = page.locator(`[data-tour="${part}"]`);
+  await expect.poll(() => pane.evaluate(el => Math.abs(
     document.getElementById('satellite-page')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
   ))).toBeLessThan(2);
-  return { api, pair, sent: (op: string) => calls.filter(c => c.op === op).map(c => c.body) };
 }
 
 async function fits(page: Page) {
@@ -54,6 +59,7 @@ test('landscape opens the newest note beside the searchable, filterable list and
   const { api, sent } = await open(page);
   await expect(text(page)).toHaveValue(api.get('tour').body);
   const left = (await list(page).boundingBox())!;
+  await fillsPage(page, 'note-bar');
   expect(left.x + left.width).toBeLessThanOrEqual((await text(page).boundingBox())!.x);
   await fits(page);
   await text(page).fill('Ask about the spare belts');
@@ -128,6 +134,7 @@ for (const viewport of [{ width: 900, height: 1500 }, { width: 412, height: 915 
       await fits(page);
       await row.tap();
       await expect(text(page)).toHaveValue(api.get('tour').body);
+      await fillsPage(page, 'note-bar');
       await expect(list(page)).toBeHidden();
       await fits(page);
       await button(page, 'Back to the list').tap();
