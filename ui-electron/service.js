@@ -10,9 +10,52 @@ const { spawn } = require('node:child_process');
 // serves the installed code under the same owner (ADR 0050). EX_TEMPFAIL.
 const RESTART_EXIT_CODE = 75;
 
+// The service's log keeps its newest part, as qdrant.log does (ADR 0204):
+// past LOG_LIMIT at a start, only its last LOG_KEEP bytes stay, from the
+// first whole line among them.
+const LOG_LIMIT = 10 * 1024 * 1024;
+const LOG_KEEP = 1024 * 1024;
+
+// Keeps only the last `keep` bytes of a log larger than `limit`, from the
+// first whole line among them. It writes them beside the log and renames that
+// over it, so a log it cannot replace (held open, or locked on Windows) stays
+// whole. A missing log stays missing.
+function trimLog(logPath, limit = LOG_LIMIT, keep = LOG_KEEP) {
+  let fd;
+  try { fd = fs.openSync(logPath, 'r'); } catch (err) {
+    if (err.code === 'ENOENT') return;
+    throw err;
+  }
+  let tail;
+  let mode;
+  try {
+    const stat = fs.fstatSync(fd);
+    if (stat.size <= limit) return;
+    mode = stat.mode & 0o777;
+    // The byte before the kept part says whether that part starts a line.
+    tail = Buffer.alloc(keep + 1);
+    tail = tail.subarray(0, fs.readSync(fd, tail, 0, keep + 1, stat.size - keep - 1));
+  } finally {
+    fs.closeSync(fd);
+  }
+  const newline = tail.indexOf(0x0a);
+  // One line longer than keep leaves no whole line to keep.
+  tail = newline >= 0 ? tail.subarray(newline + 1) : Buffer.alloc(0);
+  const staged = `${logPath}.${process.pid}.part`;
+  try {
+    fs.writeFileSync(staged, tail, { mode });
+    fs.renameSync(staged, logPath);
+  } catch (err) {
+    try { fs.unlinkSync(staged); } catch { /* never written */ }
+    throw err;
+  }
+}
+
 class DesktopService {
-  constructor({ python, projectDir, dataDir, port, secret, spawnProcess = spawn }) {
-    Object.assign(this, { python, projectDir, dataDir, port, spawnProcess });
+  constructor({
+    python, projectDir, dataDir, port, secret, spawnProcess = spawn, logLimit = LOG_LIMIT, logKeep = LOG_KEEP,
+  }) {
+    Object.assign(this, { python, projectDir, dataDir, port, spawnProcess, logLimit, logKeep });
     // The desktop app holds the person-acting secret (ADR 0320); never on HTTP.
     this.secret = secret || crypto.randomBytes(32).toString('base64url');
     this.logPath = path.join(dataDir, 'imprint_ui.log');
@@ -40,6 +83,12 @@ class DesktopService {
       return;
     }
     fs.mkdirSync(this.dataDir, { recursive: true });
+    // No server writes to the log here: the app stops one it finds before it
+    // starts its own, and a restart or a wait for setup follows the exit of
+    // this service's own child.
+    try { trimLog(this.logPath, this.logLimit, this.logKeep); } catch (err) {
+      console.warn('Kept the whole service log, which could not be trimmed:', err.code || err.message);
+    }
     const log = fs.openSync(this.logPath, 'a', 0o600);
     const secretFile = path.join(this.dataDir, `dashboard-secret.${process.pid}.${Date.now()}`);
     fs.writeFileSync(secretFile, this.secret, { mode: 0o600 });
@@ -117,4 +166,4 @@ class DesktopService {
   }
 }
 
-module.exports = { DesktopService, RESTART_EXIT_CODE };
+module.exports = { DesktopService, RESTART_EXIT_CODE, LOG_LIMIT, LOG_KEEP, trimLog };
