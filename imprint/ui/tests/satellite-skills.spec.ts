@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { ID, NOW, STATUS, openPhone, skillsPage, skillsView } from './satellite-skills-fixtures';
 
 // Ranyar's Skills and personas (T-n75c2): from 768 px the desktop's Skills page
-// on the phone's synced skills and personas, through the data seam (ADR 0554).
+// on the phone's synced skills and personas, through the data seam (ADR 0556).
 // On a landscape tablet the list sits beside the open one; in portrait the list
 // is the page and an item opens as a page with Back. The phone writes a new one
 // and edits an item's instructions at the version it showed, as it did before;

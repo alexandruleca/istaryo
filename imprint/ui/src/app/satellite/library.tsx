@@ -94,7 +94,7 @@ const INSTRUCTIONS_ONLY = "This device writes a skill or persona and edits its i
 
 /** The desktop Skills page's readers and writers, answered by the phone's
  * read/skills, read/skill and change/save-skill in the desktop functions'
- * shapes (ADR 0554). The phone writes a new skill or persona and edits an
+ * shapes (ADR 0556). The phone writes a new skill or persona and edits an
  * item's instructions at the version the page showed, as it did before; its
  * other files, a state, an earlier version, a fork and a reset are the
  * laptop's, and so is every client's folder. */
@@ -160,8 +160,8 @@ function SkillList() {
 }
 
 /** Skills and personas: from 768 px the desktop's page on the phone's synced
- * skills and personas (ADR 0554), the list beside the open one from 1024 px
- * and an item as a page with Back below; on a phone today's list (ADR 0557). */
+ * skills and personas (ADR 0556), the list beside the open one from 1024 px
+ * and an item as a page with Back below; on a phone today's list (ADR 0559). */
 export function Skills() {
   const tablet = useWidth(768), wide = useWidth(1024);
   return tablet === true

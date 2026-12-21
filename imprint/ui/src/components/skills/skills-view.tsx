@@ -52,7 +52,7 @@ function reportOutcome(report: SkillReport | undefined) {
 const INSTRUCTIONS_ONLY_NOTE = "Here you can write a skill or persona and edit its instructions. Its other files, enabling, disabling, "
   + "removing and restoring it, its earlier versions, and forking or resetting a built-in change on your laptop, which syncs them here.";
 
-/** Skills and personas that are another device's synced copy (Ranyar, ADR 0554). */
+/** Skills and personas that are another device's synced copy (Ranyar, ADR 0556). */
 export type RemoteSkills = {
   /** That device's page frame: its header, with the `count` and the `actions`, around `body`. */
   frame: (actions: ReactNode, body: ReactNode, count?: number) => ReactNode;

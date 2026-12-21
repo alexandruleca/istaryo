@@ -148,7 +148,7 @@ def save_core(body):
 
 def skills(body):
     """Every skill and persona without their files, as the desktop's GET
-    /api/skills answers, for its Skills page (ADR 0554). The phone writes
+    /api/skills answers, for its Skills page (ADR 0556). The phone writes
     into no client's folders, so there is no report of a write."""
     if body:
         raise ValueError(f'Unknown fields: {", ".join(sorted(body))}')
