@@ -60,7 +60,8 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   OpenCode has one Istaryo server for all conversations in a folder.
   The card shows the one at work, else the one used last, and others at work or used in the last 15 minutes have a card each.
   A message to one of them waits for that conversation, which hears it once it has called Istaryo.
-  Until one of them has called Istaryo for the first time, while more than one is open, none takes a message, because nothing says yet which would hear it.
+  OpenCode 2 names each call's conversation, so every card takes a message from the start ([ADR 0552](../adr/0552-opencode-2s-conversations-take-messages-before-any-has-called-istaryo.md)).
+  With OpenCode 1, until one of them has called Istaryo for the first time, while more than one is open, none takes a message, because nothing says yet which would hear it.
   OpenCode runs commands without asking unless you set it otherwise, so one that runs long is not shown as waiting for your permission.
   Sessions of OpenCode 1 do not show their steps.
 - A Claude Code permission prompt or question is answered on the card itself ([ADR 0249](../adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md)): **Allow**, **Allow always** (Claude Code's own suggestion, named below the buttons), **Deny** with an optional reason the agent reads; a question's options, several where it allows, or your own typed answer.
