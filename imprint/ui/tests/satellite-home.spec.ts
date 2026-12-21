@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
+import { phonePeers } from './satellite-fixtures';
 
 // Ranyar's Home by width (T-yczsy, the mix of A-dbdje): from 1024 px what to
 // act on in one column and the paired laptop's memory in another, each
@@ -56,6 +57,8 @@ async function open(page: Page, summary: unknown, needs = 2) {
     ],
     needs: Array.from({ length: needs }, (_, i) => row(i + 1)),
     summary,
+    // The Devices page this spec moves to reads the phone's pairings from 768 px (ADR 0558).
+    peers: phonePeers(status().pairs),
   };
   const phone = await fakePhone(page, views);
   await page.goto('/satellite/#dashboard=unlock');
