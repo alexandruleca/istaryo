@@ -88,6 +88,30 @@ def progress(body):
     return tasks.progress(workspace='default', **{key: str(value) for key, value in body.items() if value})
 
 
+def task_details(task_id):
+    """One Task of the phone's synced Board in the shape the desktop's
+    TaskDrawer reads (TaskDetails, as /api/tasks/{id} answers): the Task with
+    its Generation, its history, its handoff and the Tasks it links to. Beside
+    them the Question the person can answer, as Needs you offers it, which the
+    drawer answers on the phone. No landing state of a Done Task and no
+    platform note: only a laptop knows them."""
+    state = tasks.get(task_id, workspace='default')
+    found = state['id']
+    return {'task': {**state, 'generation': tasks.generation(found, workspace='default')},
+            'history': tasks.history(found, workspace='default'),
+            'handoff': tasks.handoff(found, workspace='default'),
+            'related': tasks.related(found, workspace='default'),
+            'question': needs_you.task_question(state, 'default')}
+
+
+def addresses(body):
+    """Whom a comment is for: a list of names, or nobody named."""
+    to = body.get('to', [])
+    if not isinstance(to, list) or not all(isinstance(name, str) for name in to):
+        raise ValueError('to must be a list of names')
+    return to
+
+
 def read(view, body, pairing):
     if view == 'status':
         # last: when data last moved; checked: when an exchange last found both sides equal.
@@ -113,9 +137,7 @@ def read(view, body, pairing):
     if view == 'needs':
         return needs_you.portable_rows('default')
     if view == 'task':
-        task = tasks.get(body['id'])
-        comments = [e['data']['text'] for e in tasks.history(task['id']) if e['kind'] == 'comment']
-        return {**task, 'comments': comments, 'question': tasks.pending_question(task) or tasks.assumption(task)}
+        return task_details(body['id'])
     if view == 'artifacts':
         return [{k: a[k] for k in ('id', 'kind', 'title', 'description')} for a in artifacts.listing()]
     if view == 'artifact':
@@ -160,15 +182,20 @@ def change(action, body, pairing):
     if action == 'cancel':
         pairing.cancel()
         return
+    answer = None
     if action == 'create':
         tasks.create(body['title'], project=body['project'], description=body.get('description', ''))
     elif action == 'comment':
-        tasks.comment(body['id'], body['text'])
+        tasks.comment(body['id'], body['text'], to=addresses(body))
         tasks.mark_user_read([c['id'] for c in tasks.user_inbox(mark=False) if c['task'] == body['id']])
     elif action == 'move':
-        tasks.move(body['id'], tasks.status_ref(body['status']))
+        # A position too, for a card dragged within its column on the tablet's Board.
+        position = body.get('position')
+        tasks.move(body['id'], tasks.status_ref(body['status']), position=None if position is None else float(position))
     elif action == 'question':
-        tasks.answer(body['id'], body['text'], question=body['question'])
+        # One of its options by its number from 1, or the person's own words.
+        done = tasks.answer(body['id'], body.get('text', ''), option=body.get('option'), question=body['question'])
+        answer = {'reopened': done['reopened'], 'follow_up': done['follow_up']}
     elif action == 'dismiss':
         needs_you.dismiss(body['id'])
     elif action == 'artifact-comment':
@@ -213,6 +240,7 @@ def change(action, body, pairing):
     elif action != 'sync':
         raise LookupError('Unknown action')
     sync_pairs.request_exchange()
+    return answer
 
 
 NOTE_FIELDS = {

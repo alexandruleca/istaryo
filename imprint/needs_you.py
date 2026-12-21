@@ -152,6 +152,14 @@ def _question_rows(open_states: list[dict], workspace: str) -> list[dict]:
     return found
 
 
+def task_question(state: dict, workspace: str) -> dict | None:
+    """The Question on one Task as the list offers it to answer (ADR 0256):
+    one waiting, else one Imprint assumed that the person has not answered,
+    or None. Ranyar's Task drawer answers it there (``read/task``)."""
+    rows = _question_rows([state], workspace)
+    return rows[0]['question'] if rows else None
+
+
 def portable_rows(workspace: str) -> list[dict]:
     """Synced reasons only, without consulting a local Dispatcher or git."""
     with page_reading():
