@@ -63,8 +63,7 @@ Use a fresh install for testing if you previously ran the development spike, whi
    These actions need a live connection.
 
 **More** holds Recordings, Reminders, Artifacts, core memories, skills and personas, and Devices.
-Artifact previews show static files and accept comments on the version being read.
-Scripts in an HTML preview do not run.
+Artifacts shows the desktop's cards with their thumbnails, plays decks and canvases, runs pages in a sandboxed frame and takes Comments on the Version being read ([what the page does](../docs/android.md#what-the-phone-does)).
 Skills and personas sync as registry entries and are never installed into client folders on the phone.
 
 ## Ask: search, Chat and Echo

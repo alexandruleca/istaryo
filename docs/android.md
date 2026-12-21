@@ -101,10 +101,10 @@ To write to the new session, answer it or stop it from the phone, the device's *
   Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.
   The project filter and picker use the projects of notes on this phone.
   Tap the microphone under the text to dictate one phrase at the cursor with Android's speech recognizer.
-- **[Artifacts](artifacts.md)** shows the desktop's cards: each Artifact's latest thumbnail, or the poster of its Kind when it has none or sync has not brought it yet, with its Kind, title, description, when it changed and its open Comments.
+- **[Artifacts](artifacts.md)** shows the desktop's cards: each Artifact's latest thumbnail, or the poster of its Kind when it has none or sync has not brought it yet, with its Kind, title, description, latest Version and its note, Project, who made it, when it changed and its open Comments.
   Thumbnails load as their cards scroll into view.
-  Search and the Kind chips narrow the library, and **List** shows compact rows instead of cards.
-  At 1024 px and wider an opened Artifact shows beside the list; on narrower screens it takes the page and **Back** returns to the library.
+  Search and the Kind chips, each with its count, narrow the library, and **List** shows compact rows instead of the **Gallery**'s cards, one column on a phone, two on a tablet in portrait and three in landscape.
+  At 1024 px and wider an opened Artifact shows beside the list, which groups the Artifacts under **Pinned**, **This week** and **Earlier**; on narrower screens it takes the page and **Back** returns to the library.
   An open Artifact plays as on the desktop.
   A deck plays one slide at a time with its slide list, speaker notes, **Previous** and **Next** and a swipe; a canvas shows its screens on the board, opens one alone and plays them; a page, drawing, picture or diagram runs in a sandboxed frame; documents and code are rendered on the phone.
   **Full screen** shows the Artifact alone.
