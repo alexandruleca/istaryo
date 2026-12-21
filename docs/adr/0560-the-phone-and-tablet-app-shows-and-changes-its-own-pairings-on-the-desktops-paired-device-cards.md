@@ -1,13 +1,13 @@
 ---
-title: ADR 0558 — The phone and tablet app shows and changes its own pairings on the desktop's paired-device cards
+title: ADR 0560 — The phone and tablet app shows and changes its own pairings on the desktop's paired-device cards
 description: From 768 px Ranyar's Devices page renders the desktop's Paired devices card over the phone's own pairings, read through a new read/peers view and changed through change/peer with the desktop's pause, end, forget and remove plus Sync now, through the data seam that now also covers lib/sync-api; the phone gives no agent grants, a phone keeps its short list, and pairing comes first only while nothing is paired.
 ---
 
 - Status: Accepted
 - Date: 2026-12-21
 - Scope: Checked in Python on the phone's host and in Playwright with a fake phone at 1500×900 and 412×915; not run on the APK or the test tablet (Task T-ywpxe does that).
-- Amends: [ADR 0554](0554-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md) — the seam covers lib/sync-api's functions that return a promise as well as lib/api's
-- Related: [ADR 0557](0557-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md) (the page frame), [ADR 0020](0020-explicit-pairing-and-automatic-workspace-sync.md) and [ADR 0073](0073-remove-a-pairing-from-one-device.md) (pause, forget and one-sided removal), [ADR 0500](0500-one-workspaces-pairing-can-end-without-the-others.md) (ending one workspace), [ADR 0224](0224-a-dispatched-session-starts-only-after-its-claim-has-reached-the-paired-devices.md) (an exchange asked for now), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) and [ADR 0531](0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md) (the agent grants), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the phone's server), [Android](../android.md#what-the-phone-does); Feature T-2mgej, Task T-6r6ht, Artifact A-dbdje
+- Amends: [ADR 0556](0556-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md) — the seam covers lib/sync-api's functions that return a promise as well as lib/api's
+- Related: [ADR 0559](0559-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md) (the page frame), [ADR 0020](0020-explicit-pairing-and-automatic-workspace-sync.md) and [ADR 0073](0073-remove-a-pairing-from-one-device.md) (pause, forget and one-sided removal), [ADR 0500](0500-one-workspaces-pairing-can-end-without-the-others.md) (ending one workspace), [ADR 0224](0224-a-dispatched-session-starts-only-after-its-claim-has-reached-the-paired-devices.md) (an exchange asked for now), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) and [ADR 0531](0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md) (the agent grants), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the phone's server), [Android](../android.md#what-the-phone-does); Feature T-2mgej, Task T-6r6ht, Artifact A-dbdje
 
 ## Context
 
@@ -18,7 +18,7 @@ Before this change the Devices page listed only what `read/status` gives: each e
 The phone had no view of its pairings in the desktop's shape and no way to pause, end, forget or remove one; only the laptop could, so a laptop sold or reset stayed paired on the phone for good.
 
 The desktop's card (`components/paired-devices.tsx`) reads and writes through `getPairedDevices` and `controlPairedDevice` in `lib/sync-api.ts`, not `lib/api.ts`.
-ADR 0554's seam covers only `lib/api`, so inside Ranyar those calls would have gone to a laptop's `/api/sync/peers`, which the phone page never calls.
+ADR 0556's seam covers only `lib/api`, so inside Ranyar those calls would have gone to a laptop's `/api/sync/peers`, which the phone page never calls.
 The phone's Python already holds the same `sync_pairs` module the desktop uses, with every pause, end, forget and remove and their confirmations.
 
 ## Decision
@@ -46,7 +46,7 @@ On a tablet a pairing counts if `read/peers` lists it, so a paused pairing or on
 
 ## Rejected alternatives
 
-- **Passing the card its reader and writer as props.** It is ADR 0554's rejected store-per-component again; the grant switch writes through the same function, and the Agents page's Live reads the same list.
+- **Passing the card its reader and writer as props.** It is ADR 0556's rejected store-per-component again; the grant switch writes through the same function, and the Agents page's Live reads the same list.
 - **Re-exporting the pairing functions from `lib/api`.** `lib/sync-api` imports `lib/api`, so the re-export would make a module cycle.
 - **Only Sync now and Forget on the phone,** as the Task named them. The desktop's menu would then offer actions that fail; the phone already holds each one with its confirmation, and Remove from this device is the only way off a laptop that is gone for good.
 - **Agent switches shown read-only,** as A-dbdje's mix listed them. On the phone those switches would govern the phone's own agents and sessions, which it has none of; a disabled switch suggests a setting that does not exist. What a laptop lets the phone do is set on the laptop, and the start sheet says when it is off.
@@ -65,7 +65,7 @@ On a tablet a pairing counts if `read/peers` lists it, so a paused pairing or on
 
 - If the phone ever runs agents or hosted sessions, the grant switches return to its card and `change/peer` takes the grants, in a record that amends this one.
 - If phones get the desktop's card, the short list goes and this record is amended.
-- If pairings move out of `lib/sync-api` into `lib/api`, the seam's merge goes and the Amends link to ADR 0554 stays as history.
+- If pairings move out of `lib/sync-api` into `lib/api`, the seam's merge goes and the Amends link to ADR 0556 stays as history.
 
 ## Validation
 

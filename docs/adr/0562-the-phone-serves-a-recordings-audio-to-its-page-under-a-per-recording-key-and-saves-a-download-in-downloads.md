@@ -1,12 +1,12 @@
 ---
-title: ADR 0560 — The phone serves a recording's audio to its page under a per-recording key, and saves a download in Downloads
+title: ADR 0562 — The phone serves a recording's audio to its page under a per-recording key, and saves a download in Downloads
 description: Ranyar's loopback dashboard serves a recording's own audio file read only at an address holding an HMAC of its id under the unlock's secret, with ranges for seeking and as an attachment for Download, answering 404 for anything else; the Android host saves such a download in Downloads through MediaStore.
 ---
 
 - Status: Accepted
 - Date: 2026-12-21
 - Scope: Checked by the phone's Python server in `tests/test_android_satellite.py`, by the satellite page in Playwright with a fake phone, and by the app's JVM unit test of which downloads it saves; the WebView's playback and the save into Downloads on a device wait for the tablet check (Task T-ywpxe).
-- Related: [ADR 0177](0177-recordings-travel-between-devices-that-both-turned-it-on.md) (audio deleted on one device is deleted on the other), [ADR 0514](0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md) (the phone's recordings and who transcribes them), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the phone's loopback dashboard), [ADR 0523](0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md) (the recorder that writes the audio), [ADR 0553](0553-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md) (the per-Version key this follows), [ADR 0554](0554-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md) (the data seam), [Android](../android.md#record-a-meeting)
+- Related: [ADR 0177](0177-recordings-travel-between-devices-that-both-turned-it-on.md) (audio deleted on one device is deleted on the other), [ADR 0514](0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md) (the phone's recordings and who transcribes them), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the phone's loopback dashboard), [ADR 0523](0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md) (the recorder that writes the audio), [ADR 0553](0553-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md) (the per-Version key this follows), [ADR 0556](0556-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md) (the data seam), [Android](../android.md#record-a-meeting)
 
 ## Context
 

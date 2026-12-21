@@ -109,7 +109,7 @@ function useExchanges() {
 }
 
 /**
- * The desktop's page components below read this phone's own views (ADR 0554).
+ * The desktop's page components below read this phone's own views (ADR 0556).
  * `api` names the lib/api functions this part of Ranyar answers, each from a
  * read/*, ask/* or change/* view, in the shape the desktop function returns.
  * Every other function refuses without a request, so a desktop component here

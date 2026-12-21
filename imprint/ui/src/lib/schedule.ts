@@ -160,7 +160,7 @@ function changed<T>(value: T): T {
 }
 const scheduleListeners = new Set<() => void>();
 /** Tells the lists that the schedule changed. The writers above do; so do a
- * device's own (Ranyar's, ADR 0554), whose alerts are not this poll's. */
+ * device's own (Ranyar's, ADR 0556), whose alerts are not this poll's. */
 export function scheduleChanged() {
   scheduleListeners.forEach((listener) => listener());
 }

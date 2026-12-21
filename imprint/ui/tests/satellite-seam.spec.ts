@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
 
-// The data seam (ADR 0554): the desktop's own page components render in
+// The data seam (ADR 0556): the desktop's own page components render in
 // Ranyar on the phone's views, and nothing on the phone page asks a laptop's /api.
 test.use({ viewport: { width: 1500, height: 900 } });
 

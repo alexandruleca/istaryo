@@ -108,7 +108,7 @@ type Status =
 /**
  * The Add to memory card. The desktop's Home offers every way to add.
  * - `actions`: the ways this card offers.
- * - `outbox` (Ranyar, ADR 0554): what is added goes to the phone's share
+ * - `outbox` (Ranyar, ADR 0556): what is added goes to the phone's share
  *   outbox, which sends it to a paired laptop. The card says `description`
  *   and, once something is added, `kept`, where it would speak of the queue,
  *   and links to none of the laptop's own pages.

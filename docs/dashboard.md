@@ -598,7 +598,7 @@ Answers that hold settings or conversation titles stay in memory only.
 Core memories and Organize keep reading directly: they reload after every decision they send.
 
 **Where a component's data comes from.** A page component takes its readers and writers from `useApi()` (`imprint/ui/src/lib/data-source.tsx`) rather than importing them from `lib/api.ts`: on the desktop it is `lib/api` itself.
-Ranyar, the phone and tablet app, renders the same components inside a `PhoneSource` that answers the functions a page names from the phone's own views; any other function refuses without a request, and `useCached` there neither asks which workspace is active nor polls the queue or `/api/stream` ([ADR 0554](adr/0554-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)).
+Ranyar, the phone and tablet app, renders the same components inside a `PhoneSource` that answers the functions a page names from the phone's own views; any other function refuses without a request, and `useCached` there neither asks which workspace is active nor polls the queue or `/api/stream` ([ADR 0556](adr/0556-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)).
 Home, the Board, Search and Recordings read this way; the other pages move as Ranyar takes them.
 Search's body is `components/memory-search.tsx`, which the `/search` page renders as it is; Ranyar renders it with `remote`, where a result's details read the memory from the laptop that found it and the graph, source reader and indexing links are left out.
 **Add to memory** (`components/quick-ingest.tsx`) takes the ways it offers, and on Ranyar sends them through the phone's share outbox.

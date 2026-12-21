@@ -38,7 +38,7 @@ export const NEEDS_WRITES: Pick<Api, "answerQuestion" | "dismissNeedsYou" | "dis
 };
 
 /** The desktop Board's readers and writers, each answered by the phone's own
- * views in the desktop function's shape (ADR 0554). The drawer's moves and
+ * views in the desktop function's shape (ADR 0556). The drawer's moves and
  * comments are the phone's change/* views too; every other change to a Task
  * is the laptop's. */
 const BOARD_API: LocalApi = {
@@ -126,7 +126,7 @@ function DesktopBoard({ task, seeAll }: { task?: string; seeAll: SeeNeeds }) {
   </PhoneSource>;
 }
 
-/** The Board: from 768 px the desktop's (ADR 0554), on a phone today's list (ADR 0557). */
+/** The Board: from 768 px the desktop's (ADR 0556), on a phone today's list (ADR 0559). */
 export function Board({ task, seeAll }: { task?: string; seeAll: SeeNeeds }) {
   const tablet = useWidth(768) === true;
   // "new", the Task a phone shows, or the one a notification opened.

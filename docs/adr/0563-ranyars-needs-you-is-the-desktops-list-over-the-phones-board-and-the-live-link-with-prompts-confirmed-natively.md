@@ -1,12 +1,12 @@
 ---
-title: ADR 0561 — Ranyar's Needs you is the desktop's list over the phone's Board and the live link, with prompts confirmed natively
+title: ADR 0563 — Ranyar's Needs you is the desktop's list over the phone's Board and the live link, with prompts confirmed natively
 description: Ranyar's Needs you page and Home render the desktop's Needs-you list at every width over read/needs and rows built from read/live in the laptop's shape; a Question is answered in place through change/question, an agent's prompt through the data seam's answerAgentPrompt, which Ranyar answers with Android's confirmation, and the shell counts the same rows as the list.
 ---
 
 - Status: Accepted
 - Date: 2026-12-21
 - Scope: Checked in Playwright on the exported page with a fake phone at 1500×900 and 412×915 (screenshots also at 900×1500); not run on the APK or the test tablet, which T-ywpxe checks.
-- Related: [ADR 0554](0554-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md) (the data seam), [ADR 0557](0557-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md) (the page frame), [ADR 0559](0559-ranyars-tablet-board-is-the-desktops-boardview-and-taskdrawer-without-what-only-a-laptop-does.md) (the Board and its Needs-you strip), [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md) (agent sessions on the phone), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (answering a device's agents), [ADR 0248](0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md) (one entry per Task), [Android](../android.md#what-the-phone-does)
+- Related: [ADR 0556](0556-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md) (the data seam), [ADR 0559](0559-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md) (the page frame), [ADR 0561](0561-ranyars-tablet-board-is-the-desktops-boardview-and-taskdrawer-without-what-only-a-laptop-does.md) (the Board and its Needs-you strip), [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md) (agent sessions on the phone), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (answering a device's agents), [ADR 0248](0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md) (one entry per Task), [Android](../android.md#what-the-phone-does)
 
 ## Context
 
@@ -28,7 +28,7 @@ The desktop's list differs in four ways that matter on the phone:
 On a phone the card's entries wrap their title and reason (`dense={false}`), since one line left three words of a title; the desktop keeps its one-line entries.
 Its `getNeedsYou` answers the phone's rows in the desktop's shape: one `answer` row for each agent that needs an answer on an online device, built from `read/live` as `needs_you._answers` builds the laptop's (its title, "*name* on *device* asks: …", its client's first prompt, its Task), then the Board's requests and Questions from `read/needs`.
 Every row belongs to the phone's one workspace, so each is answered here.
-A Question is answered in place with the desktop's `QuestionAnswer` through `change/question`, written to the phone's Board at once, offline too, and synced at the next exchange, as the Board's drawer answers it (ADR 0559).
+A Question is answered in place with the desktop's `QuestionAnswer` through `change/question`, written to the phone's Board at once, offline too, and synced at the next exchange, as the Board's drawer answers it (ADR 0561).
 
 **An agent's prompt is answered through the data seam, which Ranyar answers with Android's confirmation.**
 `PromptAnswer` reads `answerAgentPrompt` from `useApi()`; on the desktop that is `lib/api`'s function as before.
@@ -45,13 +45,13 @@ Ranyar opens the session of an agent that waits, at its prompt, as the shell's R
 Home's reason chips and the Board strip's open Needs you on that reason through the `?needs=` address the desktop list reads, which the page takes out when it closes.
 
 **On a device's own data the list leaves out what the phone cannot do.**
-`NeedsYouView` offers no Ready for pickup there, as `NeedsYou` already did (ADR 0559), and `useMendDecisions` reads through the seam, which refuses without a request, so the Mend switch never shows.
+`NeedsYouView` offers no Ready for pickup there, as `NeedsYou` already did (ADR 0561), and `useMendDecisions` reads through the seam, which refuses without a request, so the Mend switch never shows.
 Dismissing a Board request is the phone's `change/dismiss`; dismissing an agent's row puts it away on the phone alone, until the agent asks again (a new `since` in its row's id) or Ranyar locks.
 
 ## Rejected alternatives
 
 - **Keep Ranyar's cards and add the Question controls to them:** two Needs-you lists to keep apart from each other, and the mix asks for the desktop's.
-- **A phone keeps today's cards, as the Board keeps its list (ADR 0559):** the desktop list is already one column of compact rows, the page frame's 44 px targets apply to it, and Search shows the desktop's body on phones too.
+- **A phone keeps today's cards, as the Board keeps its list (ADR 0561):** the desktop list is already one column of compact rows, the page frame's 44 px targets apply to it, and Search shows the desktop's body on phones too.
 - **Thread Ranyar's `confirmAnswer` through `NeedsYou`, `NeedsYouView` and `NeedsYouItem`:** three components would carry a phone-only prop, while the seam already says the phone answers this function; `PromptAnswer` keeps `confirmAnswer` for Ranyar's agent session.
 - **Name the asking device and agent on the row for `answerAgentPrompt`'s `remote`:** `NeedsYouItem` would have to pass it; looking the prompt up in `read/live` needs nothing from the desktop components and refuses a prompt that no longer waits.
 - **Offer every prompt of an agent, as Ranyar's cards did:** the laptop's list offers the first; the next shows once it is answered.
@@ -63,7 +63,7 @@ Dismissing a Board request is the phone's `change/dismiss`; dismissing an agent'
 - A Question no longer needs its Task opened to be answered; an agent's request is answered from the list with the same confirmation as in its session.
 - An entry with a waiting agent opens its session, where the desktop opens the Task; the Task is one tap further, in the session's details.
 - Dismissed agents come back after Ranyar locks, as the page's origin, and with it any storage, changes at each unlock.
-- The Board's Needs-you strip (ADR 0559) still lists only the Board's requests and Questions; Needs you and Home list the agents too.
+- The Board's Needs-you strip (ADR 0561) still lists only the Board's requests and Questions; Needs you and Home list the agents too.
 - On the desktop nothing changes: `PromptAnswer` and `useMendDecisions` call the same `lib/api` functions through `useApi()`, and `onOpenEntry` is absent there.
 
 ## Invalidation conditions

@@ -517,7 +517,7 @@ The home device records the time, operation, workspace and asking device's name 
 The request text and reply stay out of this log.
 
 - `search` takes the [MCP search arguments](mcp.md#search--retrieval) and returns ranked, redacted results.
-  With `nodes: true` it takes `query`, `limit` (1 to 30), `project`, `type`, `domain` and `mode` instead and answers `{nodes, notes}` as the desktop's Search page lists them ([ADR 0556](adr/0556-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
+  With `nodes: true` it takes `query`, `limit` (1 to 30), `project`, `type`, `domain` and `mode` instead and answers `{nodes, notes}` as the desktop's Search page lists them ([ADR 0558](adr/0558-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
   Each node is `{id, title, project, type, source, tags, time, snippet, score, match}`, only for results that pass the [relevance cut-off](adr/0364-a-search-result-is-shown-only-when-it-is-similar-enough-or-an-exact-match.md).
   The snippet is the stretch of the redacted content around the query's words, cut to 300 characters; the title, source, project, type and tags are redacted and cut too, and the answer stays within 256 KiB.
   A node's content never comes in the list.
@@ -544,7 +544,7 @@ The request text and reply stay out of this log.
 - `notes_assist` takes a `note` (text or a Note with a `body`) and an `action` of `title`, `summarize` or `tidy`.
   The [Notes model](notes.md#the-local-model) returns a `suggestion` for the satellite to apply.
   The home device leaves its Notes unchanged.
-- `summary` takes nothing and returns the shared workspace's memory summary as Home shows it, from its [snapshot](adr/0152-dashboard-summaries-are-served-stale-while-they-refresh.md): `device` (its name), `built_at`, `stale`, the counts `total`, `added_7d`, `project_count`, `source_count`, `topic_count` and `lang_count`, `timeline` (the last 12 months' counts) and `recent` ([ADR 0555](adr/0555-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
+- `summary` takes nothing and returns the shared workspace's memory summary as Home shows it, from its [snapshot](adr/0152-dashboard-summaries-are-served-stale-while-they-refresh.md): `device` (its name), `built_at`, `stale`, the counts `total`, `added_7d`, `project_count`, `source_count`, `topic_count` and `lang_count`, `timeline` (the last 12 months' counts) and `recent` ([ADR 0557](adr/0557-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
   `recent` lists up to 10 sources, newest first, as `{title, project, kind, time, memories}`: the title is a conversation's title or the last part of the source's key, never its path, redacted and cut to 120 characters; `kind` is `conversation` or `document`.
   The answer stays within 32 KiB.
   The Breakdown's lists, Needs attention, Ingestion progress and a rebuild's error stay on the home device.

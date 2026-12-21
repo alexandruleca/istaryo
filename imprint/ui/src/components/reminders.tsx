@@ -32,7 +32,7 @@ const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 const SELECT = "h-8 w-full rounded-md border border-input bg-background px-2 text-sm";
 
 /** Reminders kept on another device and set there: Ranyar's, which answers lib/schedule's readers and writers
- * from its own views (ADRs 0554, 0562). */
+ * from its own views (ADRs 0556, 0564). */
 export type DeviceReminders = {
   /** The page frame around the sections, with the count of what is coming up and New, in place of the
    * desktop's header and width. A module constant, so the page is not mounted again on every render. */

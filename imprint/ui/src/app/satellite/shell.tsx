@@ -252,7 +252,7 @@ export function BottomBar({ page, go, counts, className }: { page: Page; go: Go;
  * collapsed (`wideSync`). On a phone the actions take the sync chip's room,
  * and Sync now stays.
  *
- * A `headed` page shows its title in its own header from 768 px (ADR 0557):
+ * A `headed` page shows its title in its own header from 768 px (ADR 0559):
  * the bar keeps it only on phones, and beside the full sidebar, where nothing
  * else is left to show, the bar steps aside.
  *

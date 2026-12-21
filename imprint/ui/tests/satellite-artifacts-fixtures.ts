@@ -124,7 +124,7 @@ export async function phoneArtifacts(page: Page, artifacts: FakeArtifact[]) {
   });
   await page.goto('about:blank');
   await page.goto('/satellite/#dashboard=unlock');
-  // A phone names Home in its top bar; from 768 px the page frame's header does (ADR 0557).
+  // A phone names Home in its top bar; from 768 px the page frame's header does (ADR 0559).
   await expect(page.getByRole('heading', { name: /^(Ranyar|Home)$/, level: 1 })).toBeVisible();
   return { writes, reads, served };
 }

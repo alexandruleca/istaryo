@@ -78,7 +78,7 @@ async function open(page: Page, viewport: { width: number; height: number }, ext
   });
   await page.goto('about:blank');
   await page.goto('/satellite/#dashboard=unlock');
-  // Home is titled in its page header from 768 px, and Ranyar in the top bar on a phone (ADR 0557).
+  // Home is titled in its page header from 768 px, and Ranyar in the top bar on a phone (ADR 0559).
   await expect(page.getByRole('heading', { name: viewport.width >= 768 ? 'Home' : 'Ranyar', level: 1 })).toBeVisible();
   return { asked, writes, data };
 }

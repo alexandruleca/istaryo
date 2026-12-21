@@ -16,7 +16,7 @@ import { useCached } from "@/lib/use-cached";
 import { change, hint, PhoneSource, readView } from "./local";
 import { SatellitePage } from "./frame";
 
-/** A recording as read/recordings lists it (ADR 0514): `audio` is where its audio is served (ADR 0560). */
+/** A recording as read/recordings lists it (ADR 0514): `audio` is where its audio is served (ADR 0562). */
 type Row = {
   id: string; title: string; project: string; status: RecordingStatus; started_at: number; duration: number; error: string;
   audio_bytes: number; transcript: boolean; speakers: string[]; transcriber: string; takes_recordings: boolean; audio: string;
@@ -41,7 +41,7 @@ function at(seconds: number) {
   return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map(n => String(n).padStart(2, "0")).join(":");
 }
 
-/** The desktop Recordings page's readers and writers, answered by the phone's own views (ADR 0554). */
+/** The desktop Recordings page's readers and writers, answered by the phone's own views (ADR 0556). */
 const RECORDINGS_API: LocalApi = {
   async getRecordings() {
     return { recordings: await listed(), default_project: "meetings" };
@@ -182,7 +182,7 @@ async function written(saved: Promise<ScheduleEntry>) {
   return entry;
 }
 
-/** The desktop Reminders page's readers and writers, answered by the phone's own schedule (ADRs 0554, 0562). It
+/** The desktop Reminders page's readers and writers, answered by the phone's own schedule (ADRs 0556, 0564). It
  * rings what is set or changed here with its own alarm, and sends it to the other devices at the next exchange. */
 const REMINDERS_API: LocalApi = {
   getSchedule: (view, before, limit = 25) => readView<SchedulePage>("schedule", { view, before: before ?? null, limit }),

@@ -27,7 +27,7 @@ import satellite_cloud
 import satellite_files
 import satellite_home
 
-# What the phone shows of a recording (ADR 0514); the audio stays a file, served at its own address (ADR 0560).
+# What the phone shows of a recording (ADR 0514); the audio stays a file, served at its own address (ADR 0562).
 RECORDING = ('id', 'title', 'project', 'status', 'started_at', 'duration', 'error', 'audio_bytes', 'transcript')
 
 
@@ -126,7 +126,7 @@ def artifact_thumbnail(artifact_id, version):
 
 def core(body):
     """Every core memory and the session budget, as the desktop's GET
-    /api/core answers, for its Core memories page (ADR 0554)."""
+    /api/core answers, for its Core memories page (ADR 0556)."""
     if body:
         raise ValueError(f'Unknown fields: {", ".join(sorted(body))}')
     return {'memories': core_memories.list_all(), 'budget': core_memories.SESSION_BUDGET,
@@ -170,7 +170,7 @@ def progress(body):
     return tasks.progress(workspace='default', **{key: str(value) for key, value in body.items() if value})
 
 
-# What the Devices page does to one of the phone's pairings (ADR 0558): the
+# What the Devices page does to one of the phone's pairings (ADR 0560): the
 # desktop's Paired devices actions, and Sync now. The phone runs no agents, so
 # it gives a laptop no grant to answer or start them.
 PEER_ACTIONS = ('sync', 'enabled', 'end', 'end_here', 'forget', 'remove')
@@ -279,7 +279,7 @@ def read(view, body, pairing, files=None):
         return {'pairs': pairs, 'pairing': pairing.state, 'push': istaryo_satellite.push_host(),
                 'channel': istaryo_satellite.update_channel(), 'sidebar': resolve('ui.satellite_sidebar')[0]}
     if view == 'peers':
-        # Every pairing in the shape the desktop's Paired devices card reads (ADR 0558).
+        # Every pairing in the shape the desktop's Paired devices card reads (ADR 0560).
         return sync_pairs.pairs(public=True)
     if view == 'live':
         live_link.want()
@@ -472,7 +472,7 @@ def ask(op, body, server):
         return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud),
                 'keeps': bool(satellite_home.home('chats'))}
     if op == 'search':
-        # With nodes: true, the laptop's results as memory nodes (ADR 0556).
+        # With nodes: true, the laptop's results as memory nodes (ADR 0558).
         return satellite_home.search(body.get('query'), body.get('mode', 'search'), body.get('nodes') is True,
                                      body.get('filters'))
     if op == 'memory':
@@ -563,7 +563,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def audio(self, path, query):
         """A recording's audio, read only, at the address only the page knows
-        (satellite_audio, ADR 0560). A player that seeks or stops closes the
+        (satellite_audio, ADR 0562). A player that seeks or stops closes the
         connection while the file is still being sent."""
         try:
             answer = satellite_audio.respond(self.server.files, path, query, self.headers.get('Range'))
@@ -661,7 +661,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Asks that device what it lets this phone start (ADR 0542); the start is native-only.
                 value = satellite_agents.start_options(body)
             elif route[1] == 'read' and route[2] == 'summary':
-                # Asks the home laptop, or serves the last answer kept here (ADR 0555).
+                # Asks the home laptop, or serves the last answer kept here (ADR 0557).
                 value = satellite_home.summary()
             elif route[1] == 'read':
                 with page_reading():

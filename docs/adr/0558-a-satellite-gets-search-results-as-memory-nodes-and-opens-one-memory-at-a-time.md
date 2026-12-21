@@ -1,5 +1,5 @@
 ---
-title: ADR 0556 — A satellite gets search results as memory nodes and opens one memory at a time
+title: ADR 0558 — A satellite gets search results as memory nodes and opens one memory at a time
 description: Asked for nodes, the live-link search op answers the relevant results as memory nodes (id, title, project, type, source, tags, time, a 300-character snippet cut from the redacted content, score and match) within 256 KiB, a new home op `memory` opens one node's content redacted and cut to 32 000 characters, and Ranyar's ask/search passes the nodes through when its page asks for them while a laptop of an earlier release still answers text.
 ---
 

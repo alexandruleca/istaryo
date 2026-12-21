@@ -35,7 +35,7 @@ WAIT = 0.3           # how long a read waits for a rebuild before answering stal
 MIN_INTERVAL = 2.0   # seconds between background rebuilds of one workspace
 RECENT_SCAN = 400    # newest memories read to list recently added sources
 RECENT_SOURCES = 6   # recently added sources the Home page lists
-RECENT_KEPT = 10     # those a snapshot keeps: a satellite's summary lists up to 10 (ADR 0555)
+RECENT_KEPT = 10     # those a snapshot keeps: a satellite's summary lists up to 10 (ADR 0557)
 TOP = 10
 MONTHS = 12
 

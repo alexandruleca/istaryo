@@ -57,7 +57,7 @@ async function open(page: Page, summary: unknown, needs = 2) {
     ],
     needs: Array.from({ length: needs }, (_, i) => row(i + 1)),
     summary,
-    // The Devices page this spec moves to reads the phone's pairings from 768 px (ADR 0558).
+    // The Devices page this spec moves to reads the phone's pairings from 768 px (ADR 0560).
     peers: phonePeers(status().pairs),
   };
   const phone = await fakePhone(page, views);

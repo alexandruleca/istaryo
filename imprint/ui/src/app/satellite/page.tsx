@@ -71,7 +71,7 @@ export default function Satellite() {
   // person folded does not open wide first on every unlock (T-6yd9w).
   if (status.loading) return <div className="h-full bg-background" aria-busy="true" />;
   // A finished exchange refreshes the lists that wait for one, the shell's Needs-you count among them.
-  // Desktop components anywhere in Ranyar read only the phone's views (ADR 0554).
+  // Desktop components anywhere in Ranyar read only the phone's views (ADR 0556).
   return <LastExchange.Provider value={(status.data?.pairs || []).map(pair => pair.last).join(",")}>
     <PhoneSource><App {...status} /></PhoneSource>
   </LastExchange.Provider>;
