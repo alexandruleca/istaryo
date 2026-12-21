@@ -179,7 +179,7 @@ export function Board({ k, at, pins, className }: { k: number; at: { x: number; 
         const picked = s.id === PICKED_SCREEN;
         return <div key={s.id} className="absolute" style={{ left: s.x, top: s.y, width: SCREEN_W, height: SCREEN_H }}>
           <p className={cn("absolute bottom-full left-0 origin-bottom-left truncate pb-1.5 text-xs font-medium", picked ? "text-sky-600" : "text-muted-foreground")}
-            style={{ transform: `scale(${1 / k})` }}>{s.title}</p>
+            style={{ transform: `scale(${1 / k})`, maxWidth: SCREEN_W * k }}>{s.title}</p>
           <div className="size-full overflow-hidden bg-white" style={{
             borderRadius: 8 / k, boxShadow: `0 0 0 ${1 / k}px var(--border), 0 ${6 / k}px ${22 / k}px ${-6 / k}px rgb(0 0 0 / .25)`,
             outline: picked ? `${2.5 / k}px solid #0284c7` : undefined, outlineOffset: 4 / k,

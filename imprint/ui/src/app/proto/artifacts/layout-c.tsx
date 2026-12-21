@@ -26,9 +26,9 @@ import type { Screen } from "./page";
 
 const GROUPS: { label: string; ids: string[] }[] = [
   { label: "Pinned", ids: ["A-w3e7r"] },
-  { label: "Today", ids: ["A-r7k2m", "A-c4n8p"] },
+  { label: "Today", ids: ["A-r7k2m", "A-n9u2f", "A-c4n8p"] },
   { label: "This week", ids: ["A-p2q9w", "A-g5v1x", "A-d6t3h", "A-i8z4c"] },
-  { label: "Earlier", ids: ["A-n9u2f", "A-s1y6b"] },
+  { label: "Earlier", ids: ["A-s1y6b"] },
 ];
 const byId = (id: string) => CARDS.find((c) => c.id === id)!;
 

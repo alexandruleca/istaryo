@@ -16,7 +16,7 @@ import { Timestamp, useNow } from "@/components/timestamp";
 import { authorName, KindChip, ProjectDot, Signals } from "@/components/artifacts/artifact-card";
 import type { ArtifactCard } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { CANVAS, CARDS, DECK, DECK_COMMENTS, DECK_VERSIONS, PAGE, PAGE_COMMENTS, SHOWN_SLIDE, SLIDES, type Comment } from "./_data";
+import { CANVAS, CANVAS_COMMENTS, CARDS, DECK, DECK_COMMENTS, DECK_VERSIONS, PAGE, PAGE_COMMENTS, SHOWN_SLIDE, SLIDES, type Comment } from "./_data";
 import {
   AboutList, BoardControls, Board, CommentBox, CommentsList, KindChips, PageFrame, Pins, ScreenList, SearchField, Slide, SlideStrip, Thumb,
   VersionChip, VersionsList,
@@ -28,8 +28,8 @@ type Tab = "comments" | "versions" | "about";
 
 const GROUPS: { label: string; ids: string[] }[] = [
   { label: "Pinned", ids: ["A-w3e7r"] },
-  { label: "This week", ids: ["A-r7k2m", "A-c4n8p", "A-p2q9w", "A-g5v1x", "A-d6t3h", "A-i8z4c"] },
-  { label: "Earlier", ids: ["A-n9u2f", "A-s1y6b"] },
+  { label: "This week", ids: ["A-r7k2m", "A-n9u2f", "A-c4n8p", "A-p2q9w", "A-g5v1x", "A-d6t3h", "A-i8z4c"] },
+  { label: "Earlier", ids: ["A-s1y6b"] },
 ];
 const byId = (id: string) => CARDS.find((c) => c.id === id)!;
 
@@ -140,16 +140,16 @@ function ArtifactView({ card, device }: { card: ArtifactCard; device: Device }) 
 }
 
 /** The open Artifact shrunk while Comments or Versions are read. */
-function MiniPlayer({ comments }: { comments: Comment[] }) {
+function MiniPlayer({ comments, phone }: { comments: Comment[]; phone?: boolean }) {
   return <div className="flex items-center gap-3 rounded-2xl border border-border bg-card p-2 shadow-sm">
-    <span className="relative block aspect-video w-44 shrink-0 overflow-hidden rounded-lg"><Slide /><Pins comments={comments} small /></span>
+    <span className={cn("relative block aspect-video shrink-0 overflow-hidden rounded-lg", phone ? "w-28" : "w-44")}><Slide /><Pins comments={comments} small /></span>
     <span className="min-w-0 flex-1">
       <span className="block text-xs text-muted-foreground">Slide {SHOWN_SLIDE} of {SLIDES.length}</span>
       <span className="block truncate text-sm font-medium">{SLIDES[SHOWN_SLIDE - 1]}</span>
     </span>
     <Button variant="outline" size="icon-lg" aria-label="Previous slide"><ChevronLeft /></Button>
     <Button variant="outline" size="icon-lg" aria-label="Next slide"><ChevronRight /></Button>
-    <Button variant="ghost" size="icon-lg" aria-label="Show the Artifact"><Maximize2 /></Button>
+    {!phone && <Button variant="ghost" size="icon-lg" aria-label="Show the Artifact"><Maximize2 /></Button>}
   </div>;
 }
 
@@ -169,7 +169,7 @@ function Detail({ card, device, tab, mini, composing, back }: {
   card: ArtifactCard; device: Device; tab: Tab; mini: boolean; composing?: boolean; back?: boolean;
 }) {
   const now = useNow();
-  const comments = card.id === PAGE.id ? PAGE_COMMENTS : card.id === DECK.id ? DECK_COMMENTS : [];
+  const comments = card.id === PAGE.id ? PAGE_COMMENTS : card.id === DECK.id ? DECK_COMMENTS : card.id === CANVAS.id ? CANVAS_COMMENTS : [];
   const open = comments.filter((c) => c.state === "open").length;
   const phone = device === "phone";
   const tabs: { key: Tab; label: string; count?: number; content: ReactNode }[] = [
@@ -192,7 +192,7 @@ function Detail({ card, device, tab, mini, composing, back }: {
     </header>}
     <div className="min-h-0 flex-1 overflow-hidden">
       <div className={cn("mx-auto space-y-4", phone ? "p-3" : "p-4", device === "land" ? "max-w-5xl" : "")}>
-        {mini ? <MiniPlayer comments={comments} /> : <ArtifactView card={card} device={device} />}
+        {mini ? <MiniPlayer comments={comments} phone={phone} /> : <ArtifactView card={card} device={device} />}
         {!mini && <div className="space-y-1.5 px-1">
           {phone && <div className="flex items-center gap-2"><KindChip kind={card.kind} className="border-transparent bg-muted" /><VersionChip number={card.number} /></div>}
                     <p className="text-sm leading-relaxed text-muted-foreground">{card.description}</p>

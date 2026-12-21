@@ -22,6 +22,9 @@ export const CARDS: ArtifactCard[] = [
   card({ id: "A-r7k2m", kind: "deck", title: "Tidewater Q1 roadmap review", number: 4, updated_at: ago(2 * H), comments_open: 3, links_live: 1,
     latest_note: "Funnel slide with December numbers", project: "tidewater-web",
     description: "Eight slides for the product review on 14 January: Q4 numbers, the funnel, three bets, timeline and risks." }),
+  card({ id: "A-n9u2f", kind: "deck", title: "Onboarding interviews: what we heard", number: 1, updated_at: ago(4 * H), thumbnail: false, latest_note: "",
+    project: "fieldnotes-android",
+    description: "Twelve interviews with new Fieldnotes users, grouped into five themes with quotes. Use it to pick the next onboarding fixes." }),
   card({ id: "A-c4n8p", kind: "canvas", title: "Checkout redesign: six screens", number: 3, updated_at: ago(5 * H), comments_open: 2,
     latest_note: "Apple Pay on the review screen", project: "tidewater-app", by: agent("Pixelsmith"),
     description: "The two-step checkout on a phone: stay, guest and payment, review, booked and a declined card. Play it from Your stay." }),
@@ -37,17 +40,15 @@ export const CARDS: ArtifactCard[] = [
   card({ id: "A-i8z4c", kind: "image", title: "App icon explorations", number: 2, updated_at: ago(4 * D + 2 * H),
     latest_note: "Six directions, larger", project: "fieldnotes-android", by: you, created_by: you,
     description: "Six directions for the Fieldnotes icon: leaf, notebook, loop, letter, lines and drops." }),
-  card({ id: "A-n9u2f", kind: "deck", title: "Onboarding interviews: what we heard", number: 1, updated_at: ago(6 * D), thumbnail: false,
-    project: "fieldnotes-android",
-    description: "Twelve interviews with new Fieldnotes users, grouped into five themes with quotes. Use it to pick the next onboarding fixes." }),
   card({ id: "A-s1y6b", kind: "document", title: "API style guide", number: 3, updated_at: ago(9 * D), thumbnail: false,
     latest_note: "Errors section", project: "orchard-api", by: agent("Mapwright"),
     description: "How Orchard's public endpoints name resources, page through lists and report errors, with examples to copy." }),
 ];
 
-export const DECK = CARDS[1];
-export const CANVAS = CARDS[2];
-export const PAGE = CARDS[3];
+const find = (id: string) => CARDS.find((c) => c.id === id)!;
+export const DECK = find("A-r7k2m");
+export const CANVAS = find("A-c4n8p");
+export const PAGE = find("A-p2q9w");
 
 export const KIND_FILTERS: { kind: string; label: string }[] = [
   { kind: "", label: "All" }, { kind: "deck", label: "Decks" }, { kind: "canvas", label: "Canvases" }, { kind: "page", label: "Pages" },
@@ -109,11 +110,11 @@ export type Screen = { id: string; title: string; x: number; y: number };
 export const SCREENS: Screen[] = [
   { id: "cart", title: "Your stay", x: 0, y: 0 }, { id: "details", title: "Guest and payment", x: 470, y: 0 },
   { id: "payment", title: "Card details", x: 940, y: 0 }, { id: "review", title: "Review and pay", x: 1410, y: 0 },
-  { id: "done", title: "Booked", x: 1880, y: 0 }, { id: "declined", title: "Card declined", x: 1410, y: 1100 },
+  { id: "done", title: "Booked", x: 1880, y: 0 }, { id: "declined", title: "Card declined", x: 1410, y: 1200 },
 ];
 export const SCREEN_W = 390, SCREEN_H = 844;
 export const PICKED_SCREEN = "review";
-export const BOARD_NOTE = { x: 1880, y: 1100, text: "Ask Mara whether guests can skip the phone number on the hotel's side." };
+export const BOARD_NOTE = { x: 1880, y: 1200, text: "Ask Mara whether guests can skip the phone number on the hotel's side." };
 
 /** The sidebar's running sessions, invented. */
 export const RUNNING = [
