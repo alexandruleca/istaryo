@@ -305,7 +305,8 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
     Every card, the host's own too, is in its conversation's workspace
     (:func:`conversation_workspace`), never the server's, which a paired
     device would otherwise be shown it by (ADR 0251); ``server_workspace``
-    keeps the server's, where its Board names and claims are."""
+    keeps the server's, where its Board names are, and marks the card for
+    :func:`_holding`. A host that serves none keeps the server's workspace."""
     shows: dict[str, str] = {}
     hosts = [s for s in sessions if s['connected'] and _client(s.get('client')) == 'cursor' and _is_host(s)]
     if not hosts:
@@ -348,6 +349,8 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
     for host in hosts:
         mine = served.get(host['id'])
         if not mine:
+            # It keeps the server's workspace: a Task it holds is its server's own claim, on its own Board. No
+            # conversation's transcript rides on it: _resolve matches no host, and one is set only on its own card.
             idle.add(host['id'])
             continue
         # Only one written within HOST_TURN may be at work: the others' tails are not read.
@@ -709,6 +712,20 @@ def _runs() -> list[dict]:
 _ROLES = {'work': 'working', 'review': 'reviewing', 'takeover': 'taking-over', 'refine': 'refining'}
 
 
+def _holding(session: dict, boards: dict[str, list[dict]], held: dict[str, dict]) -> dict | None:
+    """The Task a card's session holds (``held``: by holder, from every
+    Board read). A card of a Cursor host's conversation (``server_workspace``)
+    takes one only from its own workspace's Board, and one without a
+    workspace none (ADR 0549): the conversation claims through the host's
+    server, on that server's workspace's Board, while the card is shared by
+    its folder's workspace, so another workspace's Task on it would reach
+    devices paired only for the card's (ADR 0251)."""
+    board = session.get('board_session')
+    if 'server_workspace' not in session:
+        return held.get(board)
+    return next((t for t in boards.get(session.get('workspace')) or [] if t['holder'].get('session') == board), None)
+
+
 def _task(held: dict | None, run: dict | None) -> dict | None:
     if not held:
         return None
@@ -823,8 +840,7 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
     sessions += hosted
     for session in sessions:
         session['last_call_at'] = calls.get(session['id'])
-    # A Cursor host's conversations claim through its server, in the server's workspace (ADR 0549).
-    workspaces = {w for s in sessions for w in (s.get('workspace'), s.get('server_workspace')) if w} | {_active_workspace()}
+    workspaces = {s['workspace'] for s in sessions if s.get('workspace')} | {_active_workspace()}
     boards = {} if answers_only else _boards(workspaces)
     held = {t['holder'].get('session'): t for tasks_ in boards.values() for t in tasks_}
     runs = [] if answers_only else _runs()
@@ -880,7 +896,7 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
             **agent, 'client_version': session.get('client_version'),
             'model': state.model if state else None, 'directory': session.get('directory'),
             'pid': session.get('pid'), 'started_at': session['started_at'], 'last_seen': session['last_seen'],
-            'task': _task(held.get(session.get('board_session')), run),
+            'task': _task(_holding(session, boards, held), run),
             'dispatched': {'run': run['id'], 'role': run.get('role')} if run else None,
             'actions': actions,
             'tokens': state.tokens() if state and client not in TOKENLESS else None, 'transcript': path is not None,
@@ -912,9 +928,11 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
     if answers_only:
         bare = [agent for agent in agents if 'task' not in agent]  # hosted cards come with theirs
         if bare:
-            held = {t['holder'].get('session'): t for tasks_ in _boards(workspaces).values() for t in tasks_}
+            boards = _boards(workspaces)
+            held = {t['holder'].get('session'): t for tasks_ in boards.values() for t in tasks_}
+            cards = {s['id']: s for s in sessions}
             for agent in bare:
-                agent['task'] = _task(held.get(agent.get('board_session')), None)
+                agent['task'] = _task(_holding(cards.get(agent['id'], agent), boards, held), None)
         return {'agents': agents, 'prompts': unmatched}
     from . import remote_control
     remote_control.attach(agents, {s['id']: s['remote_conversation'] for s in sessions if 'remote_conversation' in s})

@@ -49,7 +49,9 @@ Live finds the conversations of a Cursor **host** by the hook's records, not by 
    Where nothing assigns the folder (no claim, a project file this device has not approved, roots of two workspaces that tie), no folder is known or it cannot be checked, the card has no workspace and shows on this device only.
    The `workspace.unassigned` default and the active workspace, which a session of its own in that folder would take, are not used: they say nothing of who owns the conversation.
    A message's check of the conversation's workspace ([ADR 0551](0551-a-message-to-a-cursor-hosts-conversation-names-it-and-waits-for-its-hook.md)) uses the same rule.
-   The Board names and Tasks of a host's conversations are still read in the server's workspace, where it claims and names them.
+   The Board names of a host's conversations are still read in the server's workspace, where it names them.
+   A card shows a Task only from its own workspace's Board: a conversation claims through the host's server, on the Board of the server's workspace, and that Task's title and next step on a card shared by another workspace would reach devices paired only for that one; a card without a workspace shows none.
+   A host that serves no conversation but holds a Task keeps the server's workspace, since that Task is the server's own claim on its own Board, and no conversation's transcript is read for it.
 
 ## Rejected alternatives
 
@@ -67,6 +69,7 @@ Live finds the conversations of a Cursor **host** by the hook's records, not by 
 - A message from a card other than the host's own is refused as from a session that has ended, since no server runs under its Board session unless the hooks named it last.
   Delivering it is a follow-up, Task T-25r4r.
 - A conversation of a host in a folder no workspace claims shows on this device but on no paired device, where a session of its own in that folder would show under `workspace.unassigned` or the active workspace.
+- A Task a host's conversation claimed through a server of another workspace, or holds in a folder no workspace claims, is not on its card; the Board still shows who holds it.
   Approving the folder for a workspace (`istaryo workspace use <name>` there) shows it to the devices paired for that workspace.
 - History still lists the host's server, not its conversations.
 - A conversation the hook did not record, as where the hooks are not installed, still shows nowhere.
@@ -88,4 +91,6 @@ Live finds the conversations of a Cursor **host** by the hook's records, not by 
   One serves two conversations in a folder assigned to `private`: neither the host's card nor the other card is in what `live_link.shared` gives a device paired for `default`, and its `trail` refuses both, while a device paired for `private` sees and reads both.
   The other serves one conversation in a folder whose project file asks for `default` unapproved, which has no workspace and is refused, and one in a folder assigned to `default`, which is shared and read.
   Both failed on the first build, where `shared` listed the `private` cards for a device paired for `default`, and a probe of the same records had `trail` hand that device both conversations, the prompts and the reply; they pass after.
+  A third test gives a host started in `default` two conversations in a `private` folder that each hold a Task on `default`'s Board: neither card carries its Task, in Live or in the answers for Needs you, and what a device paired for `private` is shown holds no Task's id, title or next step; it failed while cards took a Task from any Board.
+  A fourth pins that a host serving no conversation but holding a Task shows in the server's workspace with that Task and without the transcript of a `private` conversation recorded before it started.
   The Live, message and live-link suites pass on WSL (Linux); the desktop app and a real Cursor host were not run.

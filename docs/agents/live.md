@@ -52,6 +52,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   A host that serves none shows no card, unless it holds a Task.
   Each card is in the workspace of its conversation's folder, not the server's: a paired device sees it and reads its conversation only when that folder belongs to a workspace shared with that device.
   A card whose folder no workspace claims, or whose project file asks for a workspace this device has not approved, shows on this device only, until you run `istaryo workspace use <name>` in that folder.
+  A card shows the Task its conversation holds only when that Task is on its own workspace's Board; a host's conversations claim through the host's server, so a Task on the server's workspace's Board shows on a card of that workspace only.
   Each of those other cards goes by its own conversation, and so does the host's card once Cursor's hooks name conversations to its server ([ADR 0551](../adr/0551-a-message-to-a-cursor-hosts-conversation-names-it-and-waits-for-its-hook.md)).
   A message to one waits for that conversation, which hears it once the hook has named it to the server, after its next Istaryo call.
   A paired device can send a message only when the conversation's folder belongs to a workspace shared with that device.
