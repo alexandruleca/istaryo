@@ -41,6 +41,8 @@ The person chose the first, with a switch of the laptop's own for each phone, of
    It answers each permission request once with Allow, through the same path as an answer from the dashboard, never with Allow always.
    A question, a plan (`ExitPlanMode`), a hosted session's switch of mode, a Cursor CLI call, which takes Allow only in its terminal ([ADR 0277](0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md)), and a hosted request that offers no "allow once" still wait for the person.
    Messages, prompts and stops are not automode's: each still needs its own confirmation.
+   A hosted request recorded before this release, which does not say whether it switches mode, waits too.
+   A prompt whose hook has gone is not looked at, and one it cannot take (another workspace, no agent's) is looked at again after 10 seconds, so the agents are not read every second for it.
 4. **Every answer names its phone.** An answer automode gave reads "Answered from `<phone>` (automode)" in the agent's trail and on its prompt, as a remote answer names its device.
 5. **Both ends show it and turn it off.** The phone's Agents page has an **Automode** section: per online device **1 h** and **8 h**, then "On until …" with **Turn off**, each confirmed by Android as every action is.
    The device's report to that phone carries only that phone's own automode.
@@ -69,6 +71,7 @@ The person chose the first, with a switch of the laptop's own for each phone, of
 ## Validation
 
 - `tests/test_automode.py`: on for its hours and off by itself; either switch, a pause or a receive-only pair ends it; Allow once with "(automode)" for Claude Code, Codex and a hosted request; a question, a plan, a mode switch, a Cursor CLI call and an always-only hosted request wait; nothing outside the pair's workspaces; the op refused without the switch and taken with it, and its state in the phone's report, between two linked devices over a test relay.
+- An independent review found the agents read every second while a prompt it could not take waited, and an older hosted record taken for allowable; both are fixed and tested, and an unreadable pairing database leaves Live and the report without automode rather than failing them.
 - `tests.test_live_link`, `tests.test_android_satellite`, `tests.test_permission_prompts`, `tests.test_remote_forwarding` and the hosted session tests pass with it.
 - Playwright: the laptop's switch, which waits for answering, and Live's banner with **Turn off**; the phone's Automode section, which sends the op natively and says where a device does not let it; the Live, satellite and sync specs, 132 tests, pass.
 - Not run: the Android build with the new confirmation title, and a real phone.

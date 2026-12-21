@@ -3,6 +3,7 @@ requests for a while (ADR 0553)."""
 
 import asyncio
 import os
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -107,10 +108,41 @@ class AllowTests(StateCase):
 
     def test_a_hosted_request_and_a_codex_one_take_allow_once(self):
         automode.turn_on(B, 'Pixel', 1, NOW)
-        hosted = self.prompt(hosted=True, options=[{'name': 'Allow', 'kind': 'allow_once'}, {'name': 'Always', 'kind': 'allow_always'}])
+        hosted = self.prompt(hosted=True, switches_mode=False,
+                             options=[{'name': 'Allow', 'kind': 'allow_once'}, {'name': 'Always', 'kind': 'allow_always'}])
         codex = self.prompt(client='codex')
         self.assertEqual(sorted(self.tick(hosted, codex)), sorted([hosted['id'], codex['id']]))
         self.assertEqual([self.given(r)['decision'] for r in (hosted, codex)], ['allow', 'allow'])
+
+
+    def test_a_hosted_request_recorded_before_this_release_waits_since_it_may_be_a_plan(self):
+        automode.turn_on(B, 'Pixel', 1, NOW)
+        older = self.prompt(hosted=True, options=[{'name': 'Yes', 'kind': 'allow_once'}])  # no switches_mode
+        self.assertEqual(self.tick(older), [])
+        self.assertIsNone(self.given(older))
+
+    def test_a_prompt_it_cannot_answer_is_looked_at_again_only_after_a_while(self):
+        automode.turn_on(B, 'Pixel', 1, NOW)
+        record = self.prompt()
+        elsewhere = [{'id': 'a1', 'workspace': 'private', 'prompts': [{'id': record['id']}]}]
+        with patch('imprint.agents_live.answer_report', return_value={'agents': elsewhere}) as report:
+            for second in range(5):
+                automode.tick(NOW + 60 + second)
+            self.assertEqual(report.call_count, 1, 'one look, not one a second')
+            automode.tick(NOW + 60 + automode.UNMATCHED + 1)
+            self.assertEqual(report.call_count, 2)
+
+    def test_a_prompt_whose_hook_has_gone_is_not_looked_at(self):
+        automode.turn_on(B, 'Pixel', 1, NOW)
+        record = self.prompt(pid=2 ** 22 + 12345)
+        with patch('imprint.processes.is_alive', return_value=False), \
+                patch('imprint.agents_live.answer_report', side_effect=AssertionError('looked')):
+            self.assertEqual(automode.tick(NOW + 60), [])
+
+    def test_a_pairing_database_that_cannot_be_read_leaves_reports_without_automode(self):
+        automode.turn_on(B, 'Pixel', 1)
+        with patch.object(automode, 'granted', side_effect=sqlite3.OperationalError('database is locked')):
+            self.assertIsNone(live_link._automode_of(B))
 
 
 class LinkOpTests(LinkHarness):

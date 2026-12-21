@@ -1666,12 +1666,14 @@ def api_agents_live():
     (ADR 0251). Only the Agents page asks for this, so each request asks the
     linked devices to push for the next WATCH_LEASE seconds: they stop within
     seconds of the page closing."""
+    import sqlite3
     from . import agents_live, automode, live_link, shared_reads
     live_link.want(live_link.WATCH_LEASE)
     report = agents_live.with_devices(shared_reads.shared("live", agents_live.live))
     try:  # which paired phones have automode on here (ADR 0553)
         return {**report, "automode": automode.public()}
-    except OSError:
+    except (OSError, ValueError, sqlite3.Error) as error:  # Live shows the agents without it rather than nothing
+        print(f"[imprint] could not read automode: {error}", file=sys.stderr, flush=True)
         return {**report, "automode": []}
 
 

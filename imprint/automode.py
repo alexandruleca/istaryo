@@ -30,9 +30,10 @@ FILE = 'automode.json'
 HOURS = (1, 8)          # how long it may be on, as the phone offers it
 TICK = 1.0              # seconds between looks at the pending prompts
 RETRY = 30.0            # a prompt it could not answer is tried again after this
+UNMATCHED = 10.0        # and one of an agent it does not cover, or none, looked at again after this
 PLANS = ('ExitPlanMode',)
 _lock = threading.Lock()
-_tried: dict[str, float] = {}
+_tried: dict[str, float] = {}   # prompt id -> when it may be looked at again
 
 
 def label(device: str) -> str:
@@ -140,25 +141,26 @@ def allowing(record: dict) -> dict | None:
     if record.get('terminal_allow') or record.get('switches_mode'):
         return None
     if record.get('hosted'):
+        # A record from before switches_mode was kept may be a plan: it waits.
         offered = {option.get('kind') for option in record.get('options') or [] if isinstance(option, dict)}
-        return {'decision': 'allow'} if 'allow_once' in offered else None
+        return {'decision': 'allow'} if 'allow_once' in offered and record.get('switches_mode') is False else None
     return {'decision': 'allow'}
 
 
 def tick(now: float | None = None) -> list[str]:
     """Allow what waits in the workspaces automode covers now; the ids of
     the prompts it answered."""
-    from . import agents_live, config, permission_prompts
+    from . import agents_live, config, permission_prompts, processes
     now = time.time() if now is None else now
     allowed = granted()
     on = entries(now, allowed)
     for prompt_id, at in list(_tried.items()):
-        if at < now - RETRY:
+        if at <= now:
             del _tried[prompt_id]
     if not on:
         return []
     data_dir = config.get_data_dir()
-    waiting = {record['id']: record for record in permission_prompts.pending(data_dir, now)
+    waiting = {record['id']: record for record in permission_prompts.pending(data_dir, now, alive=processes.is_alive)
                if record['id'] not in _tried and allowing(record)}
     if not waiting:
         return []
@@ -166,6 +168,9 @@ def tick(now: float | None = None) -> list[str]:
     for fingerprint, entry in on.items():  # the first phone to turn it on names the answers in a workspace
         for workspace in allowed.get(fingerprint, ()):
             by_workspace.setdefault(workspace, entry['device'])
+    # Reading every agent is not done each second for prompts it cannot take.
+    for prompt_id in waiting:
+        _tried[prompt_id] = now + UNMATCHED
     answered = []
     for agent in agents_live.answer_report(now).get('agents') or []:
         device = by_workspace.get(agent.get('workspace'))
@@ -175,7 +180,7 @@ def tick(now: float | None = None) -> list[str]:
             record = waiting.get(prompt.get('id'))
             if record is None:
                 continue
-            _tried[record['id']] = now
+            _tried[record['id']] = now + RETRY
             try:
                 permission_prompts.answer(data_dir, record['id'], allowing(record), now, settle=0,
                                           remote_device=label(device), remote_agent=agent['id'])

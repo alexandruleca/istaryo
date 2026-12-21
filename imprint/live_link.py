@@ -608,7 +608,7 @@ def _automode_of(fingerprint: str) -> dict | None:
     from . import automode
     try:
         return automode.view(fingerprint)
-    except OSError:
+    except (OSError, ValueError, sqlite3.Error):  # the pairings unreadable a moment: the report goes without it
         return None
 
 
