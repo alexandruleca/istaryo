@@ -3,10 +3,11 @@ title: ADR 0539 — The phone and tablet app opens each agent session as a chat 
 description: The satellite Agents page lists the sessions running on every paired device and opens one as a conversation read on its own device over the live link, with the permission request inline at its end, Stop and a message box behind Android's confirmation; Home counts Needs you as the laptop does, and an agent's notification opens its session.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-20
 - Scope: Checked in Playwright on mocked phone-host replies at 1500×900, 900×1500 and 412×915, light and dark, in Python against the phone's host and over a relay between two devices; on the Lenovo tablet the WebView and the biometric prompt passed against a stand-in laptop (Task T-9e9cw), so not with a real laptop's counts.
 - Amends: [ADR 0537](0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md) — a tapped agent notification opens its session instead of Needs you, and Home counts Needs you as the laptop does
+- Amended by: [ADR 0553](0553-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md) — its actions, each confirmed by Android: one confirmation turns on automode on a device, which then answers its agents' permission requests without the phone
 - Related: [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md), [ADR 0530](0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md), [ADR 0248](0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md), [ADR 0519](0519-the-phone-decrypts-push-itself-with-one-keystore-wrapped-key-set-for-fcm-and-unifiedpush.md), [ADR 0540](0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md), [Android](../android.md#what-the-phone-does)
 
 ## Context
