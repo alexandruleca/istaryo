@@ -5,6 +5,7 @@ import contextvars
 import io
 import json
 import os
+import socket
 import tempfile
 import time
 import unittest
@@ -497,6 +498,21 @@ class PairedSyncTests(unittest.TestCase):
                         return closed
                     self.assertEqual(await asyncio.create_task(session()), noted, code)
         asyncio.run(run())
+
+    def test_a_relay_that_cannot_be_reached_is_recorded_in_plain_words_naming_it(self):
+        """T-k6g9x: the phone's Check sync showed Python's "Connect call failed"."""
+        with socket.socket() as probe:  # a port where nothing listens
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
+        relay = sync_ws.Relay('ws', f'127.0.0.1:{port}')
+        # 'a' < 'b': a serves the pair's room and b joins it, and either may be the phone.
+        for side, peer in (('a', 'b'), ('b', 'a')):
+            async def worker(side=side, peer=peer):
+                record = sync_pairs.offer('from-' + side, self.identities[peer], sync_ws.SyncPolicy(), 'from-' + peer, relay)
+                sync_pairs.save(record)
+                return await self.worker_until(lambda: sync_pairs.get(record['id'])['last_error'])
+            self.assertEqual(asyncio.run(self.at(side, worker)),
+                             f'This device could not reach the relay at ws://127.0.0.1:{port}: the connection was refused', side)
 
     def test_forget_covers_all_workspaces_with_the_same_device(self):
         one = sync_pairs.offer('from-a', self.identities['b'], sync_ws.SyncPolicy(), 'from-b', sync_ws.parse_relay(None))

@@ -37,6 +37,8 @@ import platform
 import random
 import re
 import secrets
+import socket
+import ssl
 import tempfile
 import threading
 from dataclasses import dataclass
@@ -45,6 +47,7 @@ from typing import AsyncGenerator, Callable
 
 import websockets
 from websockets.asyncio.client import connect as ws_connect
+from websockets.frames import CloseCode
 
 from . import config
 from .sync_crypto import PROTOCOL, Cipher, FrameError, KeyExchange, KeyExchangeError
@@ -87,6 +90,11 @@ UNFINISHED = "The other device disconnected before the sync finished; it runs ag
 STOPPED_ANSWERING = "The other device stopped answering"
 TAMPERED = ("Sync stopped: a frame failed authentication (altered, dropped or replayed between the machines); "
             "nothing from it was stored")
+# A relay connection closed with 1009, message too big, by the relay or by
+# this device (T-k6g9x). The public relay takes 80 MiB and a sync frame at
+# most MAX_FRAME_BYTES, so only a relay or proxy with a lower limit does it.
+RELAY_TOO_BIG = "The relay closed the connection because a message was over its size limit"
+HERE_TOO_BIG = "This device closed the connection because a message from the other device was over its size limit"
 
 
 class HandshakeError(Exception):
@@ -458,6 +466,51 @@ class _Channel:
         return msg
 
 
+class RelayUnreachable(ConnectionError):
+    """This device could not open its connection to the relay. The message
+    names the relay and why in plain words, for the paired-device list and
+    the phone's Check sync, instead of the socket's own text."""
+
+
+def _unreachable(relay: Relay, error: OSError) -> RelayUnreachable:
+    """``error``, met while opening the connection to ``relay``, in words."""
+    if isinstance(error, ConnectionRefusedError):
+        why = "the connection was refused"
+    elif isinstance(error, TimeoutError):
+        why = "it did not answer in time"
+    elif isinstance(error, socket.gaierror):
+        why = "its address could not be found"
+    elif isinstance(error, ssl.SSLCertVerificationError):
+        why = "its certificate could not be verified"
+    else:  # a network that is down, or every address of a name refused
+        why = "check that it runs and that this device is online"
+    return RelayUnreachable(f"This device could not reach the relay at {relay}: {why}")
+
+
+def _over_limit(error: websockets.exceptions.ConnectionClosed) -> str:
+    """The words for a relay connection closed with 1009 by whichever side
+    closed it first; empty for any other close."""
+    if error.sent is not None and error.sent.code == CloseCode.MESSAGE_TOO_BIG and not error.rcvd_then_sent:
+        return HERE_TOO_BIG
+    if error.rcvd is not None and error.rcvd.code == CloseCode.MESSAGE_TOO_BIG:
+        return RELAY_TOO_BIG
+    return ""
+
+
+def _relay_closed(error: websockets.exceptions.ConnectionClosed) -> str:
+    """Why this device's relay connection closed before the sync finished,
+    in words for the paired-device list and the phone's Check sync."""
+    if over := _over_limit(error):
+        return over
+    close = error.rcvd
+    if close is None:
+        return "The connection to the relay dropped before the sync finished"
+    if close.code == CloseCode.GOING_AWAY and close.reason == "peer disconnected":  # cmd/relay.go, as the other side leaves
+        return "The relay closed the connection because the other device disconnected before the sync finished"
+    reason = _printable(close.reason, 120)
+    return "The relay closed the connection before the sync finished" + (f": {reason}" if reason else "")
+
+
 @contextlib.asynccontextmanager
 async def _connect(relay: Relay, room_id: str, role: str):
     # max_queue bounds what a fast sender can make this side buffer. A session
@@ -468,6 +521,10 @@ async def _connect(relay: Relay, room_id: str, role: str):
         async with ws_connect(relay.url(room_id, role), max_size=MAX_FRAME_BYTES, max_queue=2,
                               close_timeout=2) as ws:
             yield ws
+    except OSError as e:  # TimeoutError too: the relay did not open the connection in time
+        if ws is not None:
+            raise
+        raise _unreachable(relay, e) from e
     finally:
         closed = _restarts.get()
         if closed is not None and relay_restarted(ws):
@@ -1231,7 +1288,10 @@ async def serve_session(
                 except asyncio.TimeoutError:
                     yield {"type": "error", "message": "Peer timed out"}
                     return
-                except websockets.exceptions.ConnectionClosed:
+                except websockets.exceptions.ConnectionClosed as e:
+                    if over := _over_limit(e):
+                        yield {"type": "error", "message": over}
+                        return
                     if unfinished:
                         yield {"type": "error", "message": UNFINISHED}
                         return
@@ -1340,8 +1400,10 @@ async def serve_session(
         if not cancel.is_set():
             raise  # the task was cancelled (a time limit, the paired worker, shutdown): its owner decides
         yield {"type": "cancelled"}
-    except websockets.exceptions.ConnectionClosed:
-        if pairing and pairing.get("_delta") and unfinished:
+    except websockets.exceptions.ConnectionClosed as e:
+        if over := _over_limit(e):
+            yield {"type": "error", "message": over}
+        elif pairing and pairing.get("_delta") and unfinished:
             yield {"type": "error", "message": UNFINISHED}
         else:
             yield {"type": "done"}
@@ -1570,8 +1632,10 @@ async def receive_session(
                 # Wait for the provider to store it.
                 try:
                     ack = await channel.recv(timeout=300)
-                except (asyncio.TimeoutError, websockets.exceptions.ConnectionClosed) as e:
-                    yield {"type": "warning", "message": f"Push ack failed: {str(e) or 'timed out'}"}
+                except asyncio.TimeoutError:
+                    yield {"type": "warning", "message": "Push ack failed: timed out"}
+                except websockets.exceptions.ConnectionClosed as e:
+                    yield {"type": "warning", "message": _relay_closed(e)}
                 else:
                     body = ack.get("body")
                     if ack.get("status") == 200:
@@ -1587,8 +1651,8 @@ async def receive_session(
         if not cancel.is_set():
             raise  # the task was cancelled (a time limit, the paired worker, shutdown): its owner decides
         yield {"type": "cancelled"}
-    except websockets.exceptions.ConnectionClosed:
-        yield {"type": "error", "message": "Connection closed unexpectedly"}
+    except websockets.exceptions.ConnectionClosed as e:
+        yield {"type": "error", "message": _relay_closed(e)}
     except (FrameError, PeerNotice):
         yield {"type": "error", "message": TAMPERED}
     except asyncio.TimeoutError:
