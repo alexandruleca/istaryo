@@ -1,5 +1,5 @@
 ---
-title: ADR 0549 — The phone and tablet app frames every page with the desktop's page header, width and cards from 768 px
+title: ADR 0552 — The phone and tablet app frames every page with the desktop's page header, width and cards from 768 px
 description: Ranyar keeps its sidebar, rail and bottom bar, and every page renders through one frame that, from 768 px, opens with the desktop's PageHeader, takes the desktop page's width and draws its sections on the desktop Card, while a phone keeps its compact pages with the title in the top bar.
 ---
 
