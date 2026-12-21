@@ -124,6 +124,75 @@ const session = (page: Page, title: string) => page.getByRole('heading', { name:
 const fromList = (page: Page, title: string) =>
   page.getByRole('region', { name: /^Running ·/ }).getByRole('button', { name: new RegExp(title) }).click();
 
+/** Whether `text` in `row` shows whole: on screen, and cut by no box that clips it, an ellipsis's included. */
+const shownWhole = (row: Locator, text: string) => row.evaluate((element, text) => {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const at = node.textContent!.indexOf(text);
+    if (at < 0) continue;
+    const range = document.createRange();
+    range.setStart(node, at);
+    range.setEnd(node, at + text.length);
+    const word = range.getBoundingClientRect();
+    for (let box = node.parentElement; box && box !== element.parentElement; box = box.parentElement) {
+      if (getComputedStyle(box).overflowX === 'visible') continue;
+      const clip = box.getBoundingClientRect();
+      if (word.left < clip.left - 0.5 || word.right > clip.right + 0.5) return false;
+    }
+    return word.left >= 0 && word.right <= window.innerWidth + 0.5;
+  }
+  return false;
+}, text);
+
+/** What in `row`, itself included, reaches past the right edge of its card, which clips it without an ellipsis. */
+const spills = (row: Locator) => row.evaluate(element => {
+  const edge = Math.min(element.closest('ul')!.getBoundingClientRect().right, window.innerWidth) + 0.5;
+  return [element, ...element.querySelectorAll('*')].filter(part => part.getBoundingClientRect().right > edge)
+    .map(part => `${part.tagName} "${part.textContent!.slice(0, 30)}"`);
+});
+
+/** The Agents page's Running rows, reached as the size reaches it. */
+async function runningRows(page: Page, viewport: { width: number }) {
+  const where = viewport.width >= 1024 ? page.getByRole('complementary')
+    : page.getByRole('navigation', { name: viewport.width >= 768 ? 'Pages' : 'Satellite' });
+  await where.getByRole('button', { name: /^Agents/ }).click();
+  await expect(session(page, 'Agents')).toBeVisible();
+  const rows = page.getByRole('region', { name: /^Running ·/ }).getByRole('button');
+  await expect(rows).toHaveCount(3);
+  return rows;
+}
+
+// The device of each running session always shows, the one that needs you first of all (T-9xpmw).
+test('on a phone the session that needs an answer shows its whole device name, and every row its state, client and project', async ({ page }) => {
+  await open(page, PHONE);
+  const rows = await runningRows(page, PHONE);
+  await expect(rows.nth(0)).toContainText('Needs your answer');
+  for (const part of ['Workstation', 'Needs your answer', 'Claude Code', 'harbor']) expect(await shownWhole(rows.nth(0), part), part).toBe(true);
+  for (const [n, parts] of [[1, ['Working', 'Cursor (hosted)', 'harbor', 'Workstation']], [2, ['Idle', 'Codex', 'atlas', 'MacBook']]] as const)
+    for (const part of parts) expect(await shownWhole(rows.nth(n), part), `row ${n}: ${part}`).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width);
+});
+
+const longProject = 'harbor-payments-gateway-and-upload-rate-limiting-service-for-the-mobile-clients';
+for (const viewport of [PHONE, { width: 900, height: 1500 }, TABLET]) {
+  test(`with a long project name each running row's device still shows whole at ${viewport.width} px`, async ({ page }) => {
+    await open(page, viewport, { live: [
+      { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: [],
+        report: { agents: [{ ...ada, project: longProject }, { ...hosted, project: longProject }] } },
+      { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [],
+        report: { agents: [{ ...docs, project: longProject }] } },
+    ] });
+    const rows = await runningRows(page, viewport);
+    for (const [n, device, state] of [[0, 'Workstation', 'Needs your answer'], [1, 'Workstation', 'Working'], [2, 'MacBook', 'Idle']] as const) {
+      expect(await shownWhole(rows.nth(n), device), `row ${n}'s device`).toBe(true);
+      expect(await shownWhole(rows.nth(n), state), `row ${n}'s state`).toBe(true);
+      expect(await shownWhole(rows.nth(n), longProject.slice(0, 12)), `row ${n}'s project`).toBe(true);
+      expect(await spills(rows.nth(n)), `row ${n}`).toEqual([]);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+  });
+}
+
 test.describe('on a landscape tablet', () => {
   test.use({ viewport: TABLET, hasTouch: true });
 
