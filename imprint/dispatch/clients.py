@@ -4,8 +4,8 @@ A client is available when its binary is found, its ``--help`` lists the
 safety flags its runner passes (an older version is refused rather than
 run with less safety), nothing else keeps it from running there (Cursor
 CLI's sandbox, ADR 0247), and Imprint is connected to it, so the session
-can take its claim over; Cursor CLI's entry must also forward the session's
-workspace and run to the server (ADR 0546). Every available client is
+can take its claim over; Cursor CLI's and Codex's entries must also forward
+the session's workspace and run to the server (ADR 0546, ADR 0550). Every available client is
 allowed until the person unticks it (``dispatch.excluded_clients``). A Task assigned to no client
 goes to the next allowed client in this device's Rotation for the
 workspace and place, in the runners' order, unless a role pins a client or
@@ -140,7 +140,7 @@ def connected(runner: runners.Runner, where: str | None = None) -> bool:
                         return True
             return False
         if runner.client == 'codex':
-            path = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex') / 'config.toml'
+            path = _codex_config()
             return path.is_file() and 'imprint' in (tomllib.loads(path.read_text(encoding='utf-8')).get('mcp_servers') or {})
         if runner.client == 'cursor':
             path = _cursor_mcp_json()
@@ -190,20 +190,59 @@ def _cursor_forwards(text: str | None) -> bool:
         for name in session_env.FORWARDED)
 
 
+def _codex_config() -> Path:
+    """Codex's ``config.toml``, in CODEX_HOME when that is set."""
+    return Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex') / 'config.toml'
+
+
+def _codex_forwards(text: str | None) -> bool:
+    """Whether Codex's Istaryo entry forwards the session's workspace and
+    Dispatcher run to the server: its ``env_vars`` names both, as setup
+    writes them, or as tables whose source is local. Codex starts stdio
+    servers with a short list of variables and passes ``env`` values as
+    written, so only ``env_vars`` forwards one (ADR 0401); an entry written
+    before that record has none."""
+    try:
+        found = tomllib.loads(text or '')
+    except tomllib.TOMLDecodeError:
+        return False
+    servers = found.get('mcp_servers')
+    entry = servers.get('imprint') if isinstance(servers, dict) else None
+    listed = entry.get('env_vars') if isinstance(entry, dict) else None
+    if not isinstance(listed, list):
+        return False
+    names = {item for item in listed if isinstance(item, str)}
+    names |= {item.get('name') for item in listed if isinstance(item, dict) and item.get('source', 'local') == 'local'}
+    return all(name in names for name in session_env.FORWARDED)
+
+
+# The clients whose entry on this system must forward the session's
+# workspace and run: the file, the check, and how the reason names it.
+# Grok is not among them: a Dispatched Grok session's server is Istaryo's
+# own, started with the run's environment, and the run's requirements make it
+# the only ``imprint`` entry, so the person's entry plays no part (ADR 0463).
+_FORWARDING = {
+    'cursor': (_cursor_mcp_json, _cursor_forwards, "Cursor's mcp.json"),
+    'codex': (_codex_config, _codex_forwards, "Codex's config.toml"),
+}
+
+
 def _stale_entry(runner: runners.Runner) -> str | None:
     """Why this system's Istaryo entry for the client cannot serve a
-    Dispatched session, or None. Only Cursor CLI's is checked: in a WSL
-    distribution its Windows server takes both variables from the wsl.exe
-    that started the session (ADR 0264)."""
-    if runner.client != 'cursor':
+    Dispatched session, or None. Only Cursor CLI's and Codex's are checked
+    (ADR 0546, ADR 0550), and only on this system: in a WSL distribution
+    Cursor's Windows server takes both variables from the wsl.exe that
+    started the session (ADR 0264)."""
+    if runner.client not in _FORWARDING:
         return None
+    path, forwards, named = _FORWARDING[runner.client]
     try:
-        text = _cursor_mcp_json().read_text(encoding='utf-8')
+        text = path().read_text(encoding='utf-8')
     except OSError:
         text = None
-    if _cursor_forwards(text):
+    if forwards(text):
         return None
-    return (f"Istaryo's entry in Cursor's mcp.json does not forward the session's workspace and run, so a Dispatched "
+    return (f"Istaryo's entry in {named} does not forward the session's workspace and run, so a Dispatched "
             f"session's server could not tell which run it serves: run `istaryo connect {runner.client}`")
 
 

@@ -3,13 +3,14 @@ title: ADR 0478 — Grok's and OpenCode's sessions are read as exports that only
 description: Both clients keep conversations in SQLite databases, so Istaryo exports each session to a file it only appends to, and learning, Live, the conversation panel and History read that file as they read Claude Code's and Codex's transcripts.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-16
 - Amends:
   - [ADR 0124](0124-opencode-sessions-are-exported-from-its-database.md) — its export, written anew for every change: it only grows, with a record per thing said or done, and Live, the panel and History read it as well as learning
   - [ADR 0233](0233-live-reads-running-agents-from-local-records-and-transcripts-without-a-model.md) — its clients: Live shows Grok's and OpenCode's sessions too
   - [ADR 0244](0244-an-agents-whole-conversation-shows-in-a-side-panel-while-it-is-open.md) — its clients: both have the panel, which starts over when a session goes on with another conversation
   - [ADR 0446](0446-grok-is-a-client-of-its-own-and-acts-once-beside-claude-code-and-cursor.md) — its known gap: Grok's stored sessions are learned, and its card shows its steps
+- Amended by: [ADR 0552](0552-opencode-2s-conversations-take-messages-before-any-has-called-istaryo.md) — its "A card goes by the conversation it shows": an OpenCode 2 server's cards go by their conversations before any has called
 - Related: [ADR 0037](0037-learn-every-integrated-client-store.md) (learning every client's store), [ADR 0262](0262-live-reads-cursor-transcripts-by-when-their-steps-were-written.md) (a client without a transcript of its own kind on Live), [ADR 0324](0324-each-dispatched-run-gets-a-temp-folder-of-its-own-on-disk.md) (the run's temp folder), [ADR 0447](0447-an-ended-opencode-session-reaches-the-learner-from-wsl-too.md) (a database on a Windows share), [ADR 0455](0455-dispatched-opencode-works-on-copies-with-a-model-the-person-set.md) and [ADR 0463](0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md) (the Dispatched runs of both clients), [ADR 0475](0475-the-hook-after-a-tool-call-tells-what-waits-and-replies-stay-clean.md) (how a server learns its conversation)
 
 ## Context
@@ -51,6 +52,7 @@ Both clients tell Istaryo's server whose call it answers ([ADR 0475](0475-the-ho
 The conversation on screen can be another that has not called yet, after `/new` or beside an older one.
 So the card has that conversation's name and Task, and a message to it waits for that conversation, which hears it once it has called Istaryo.
 Before the first call in a folder nothing says whose the server is: while more than one OpenCode conversation is open then, the message box of each says so and is off.
+Since [ADR 0552](0552-opencode-2s-conversations-take-messages-before-any-has-called-istaryo.md), this holds only for OpenCode 1: OpenCode 2 names each call's conversation, so its cards take messages from the start.
 
 **An unchanged session costs one `stat`,** and all sessions are looked at at the same time, because across the WSL share each `stat` takes about 3 ms.
 A changed one is read on another thread. A request waits for it 0.15 seconds at most and shows it at the next request otherwise; after a read that took long, the next one waits ten times as long.

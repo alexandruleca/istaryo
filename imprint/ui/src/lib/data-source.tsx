@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Where a page component's data comes from (ADR 0549).
+ * Where a page component's data comes from (ADR 0554).
  *
  *   const api = useApi();
  *   const list = useCached("recordings", api.getRecordings);
@@ -21,7 +21,7 @@
  *   the source reports changed data.
  *
  * Only the functions of lib/api and lib/sync-api that return a promise are in
- * the seam (lib/sync-api's since ADR 0553). URL builders and streams
+ * the seam (lib/sync-api's since ADR 0558). URL builders and streams
  * (recordingAudioUrl, connectSSE) are not: a component that needs one on the
  * phone takes the phone's URL or stream as a prop.
  */
@@ -30,7 +30,7 @@ import { createContext, useContext, useMemo, type ReactNode } from "react";
 import * as api from "@/lib/api";
 import * as sync from "@/lib/sync-api";
 
-/** The desktop's readers and writers: lib/api, and lib/sync-api's for pairings (ADR 0553). */
+/** The desktop's readers and writers: lib/api, and lib/sync-api's for pairings (ADR 0558). */
 const desktop = { ...api, ...sync };
 
 type Readers<M> = { [K in keyof M as M[K] extends (...args: never[]) => Promise<unknown> ? K : never]: M[K] };

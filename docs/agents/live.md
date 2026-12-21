@@ -44,13 +44,24 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Istaryo pairs Cursor sessions with hook records by folder and start time.
   A paired record stays with its session through disconnect and across midnight while it is still in the matching window.
   A guess made before a session's own record arrives can give way to it.
+- **Cursor's agent host and editor** each run one Istaryo server for all their conversations, outside the conversations' folders ([ADR 0549](../adr/0549-live-shows-each-conversation-of-a-cursor-host-that-serves-them-all-from-one-server.md)).
+  Cursor 3 runs every agent in an agent host, a process named `grok-agents` whose server runs in `~/.grok/agent-host-daemon/daemon-cwd`; the editor's server runs in the home folder.
+  Their conversations are found by the hook's records: each one that no session of its own holds, and that was written while the host ran, is the host's.
+  The host's card shows its conversation at work, else the one its hooks named last, else the one written last, in that conversation's folder.
+  Every other one written in the last 15 minutes, or in a turn under way, has a card of its own, with its conversation panel.
+  A host that serves none shows no card, unless it holds a Task.
+  Each of those other cards goes by its own conversation, and so does the host's card once Cursor's hooks name conversations to its server ([ADR 0551](../adr/0551-a-message-to-a-cursor-hosts-conversation-names-it-and-waits-for-its-hook.md)).
+  A message to one waits for that conversation, which hears it once the hook has named it to the server, after its next Istaryo call.
+  A conversation whose hooks never ran takes no message, and the reason says to run `istaryo connect cursor` and restart Cursor.
+  Until the hooks name any, the host's card goes by the server's process, and Message is off there, since a message could reach another conversation.
 - **Grok** and **OpenCode** sessions read the same way from an export of their databases ([ADR 0478](../adr/0478-grok-and-opencode-sessions-are-read-as-exports-that-only-grow.md)).
   A question either asks with its own tool shows with its options; it is answered in the terminal.
   After `/new` in Grok the card and the panel go on with the new conversation, and so does the window's remote-control switch.
   OpenCode has one Istaryo server for all conversations in a folder.
   The card shows the one at work, else the one used last, and others at work or used in the last 15 minutes have a card each.
   A message to one of them waits for that conversation, which hears it once it has called Istaryo.
-  Until one of them has called Istaryo for the first time, while more than one is open, none takes a message, because nothing says yet which would hear it.
+  OpenCode 2 names each call's conversation, so every card takes a message from the start ([ADR 0552](../adr/0552-opencode-2s-conversations-take-messages-before-any-has-called-istaryo.md)).
+  With OpenCode 1, until one of them has called Istaryo for the first time, while more than one is open, none takes a message, because nothing says yet which would hear it.
   OpenCode runs commands without asking unless you set it otherwise, so one that runs long is not shown as waiting for your permission.
   Sessions of OpenCode 1 do not show their steps.
 - A Claude Code permission prompt or question is answered on the card itself ([ADR 0249](../adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md)): **Allow**, **Allow always** (Claude Code's own suggestion, named below the buttons), **Deny** with an optional reason the agent reads; a question's options, several where it allows, or your own typed answer.

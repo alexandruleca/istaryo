@@ -24,7 +24,7 @@ export function normalize(raw: Partial<DashboardSummary>): DashboardSummary {
   };
 }
 
-/** The memory summary Home shows, from its data source (ADR 0549): the
+/** The memory summary Home shows, from its data source (ADR 0554): the
  * laptop's /api on the desktop, the phone's kept summary in Ranyar. */
 export function useDashboardSummary() {
   const { getDashboard } = useApi();

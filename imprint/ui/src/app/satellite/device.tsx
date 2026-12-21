@@ -12,11 +12,14 @@ import { PageCard, SatellitePage } from "./frame";
 import { inSyncAt, type Pair } from "./home";
 import { useWidth } from "./shell";
 
-/** What a tapped notification opens (ADR 0513): an agent's prompt or a Task. */
-export type Opened = { kind: "agent" | "task"; id: string; at: number };
+/** What a tapped notification opens (ADR 0513): an agent's prompt, a Task
+ * or an Artifact. A search result opens an Artifact the same way. */
+export type Opened = { kind: "agent" | "task" | "artifact"; id: string; at: number };
 
 /** The Android host adds `open=agent:<prompt>` or `open=task:<id>` to the
- * address's fragment, at unlock or later while the page is open. */
+ * address's fragment, at unlock or later while the page is open. The page
+ * also takes `open=artifact:<id>`, which no notification sends yet
+ * (MainActivity passes only agent and task targets). */
 export function useOpened() {
   const [opened, setOpened] = useState<Opened>();
   useEffect(() => {
@@ -24,7 +27,7 @@ export function useOpened() {
       const part = window.location.hash.replace(/^#/, "").split("&").find(p => p.startsWith("open="));
       if (!part) return;
       window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-      const found = /^(agent|task):([A-Za-z0-9._:-]{1,80})$/.exec(decodeURIComponent(part.slice(5)));
+      const found = /^(agent|task|artifact):([A-Za-z0-9._:-]{1,80})$/.exec(decodeURIComponent(part.slice(5)));
       if (found) setOpened({ kind: found[1] as Opened["kind"], id: found[2], at: Date.now() });
     }
     read();
@@ -95,7 +98,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
 
 const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, and its updates. What they exchange is encrypted from end to end.";
 
-/** The phone's pairings in the shape the desktop's /api/sync/peers answers, and its changes to one (ADR 0553). */
+/** The phone's pairings in the shape the desktop's /api/sync/peers answers, and its changes to one (ADR 0558). */
 const PAIRINGS: LocalApi = {
   getPairedDevices: () => readView<PairedDevice[]>("peers"),
   controlPairedDevice: async (id, action, enabled) => {

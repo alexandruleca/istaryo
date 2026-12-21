@@ -20,7 +20,7 @@ export function phoneBoard(tasks: Card[] = [], features: Card[] = []) {
 type StatusPair = { name: string; workspace: string; last?: number | null; checked?: number | null; error?: string };
 
 /** read/peers for the same pairs, as the phone's Python answers it: sync_pairs.pairs(public=True), the desktop's
- * PairedDevice that the tablet's device cards read (ADR 0553). */
+ * PairedDevice that the tablet's device cards read (ADR 0558). */
 export function phonePeers(pairs: StatusPair[] = []) {
   const now = Math.floor(Date.now() / 1000);
   return pairs.map((pair, i) => ({

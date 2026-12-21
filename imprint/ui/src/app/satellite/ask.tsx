@@ -10,7 +10,7 @@ import { groupByTime } from "@/lib/time-groups";
 import { ended, openedTurns, reply as newReply, settled, toolStep, withText, type HomeTool, type OpenedRow, type Turn } from "./ask-turns";
 import { cn } from "@/lib/utils";
 import { hint, request, Save } from "./local";
-import { PageCard, SatellitePage } from "./frame";
+import { ItemCard, PageCard, SatellitePage } from "./frame";
 import { useWidth } from "./shell";
 
 // Search, Chat, Echo and shares go to the home device: the paired laptop
@@ -315,7 +315,8 @@ const SHARED = "Share a link or text to Istaryo from any app, or add it here. It
 type Result = { kind: string; id: string; title: string; excerpt: string };
 type Found = { source: "home"; device: string; text: string } | { source: "local"; reason: string; results: Result[] };
 
-export function Find() {
+/** Search, from the home device or this phone; a local Artifact result opens the Artifact. */
+export function Find({ openArtifact }: { openArtifact?: (id: string) => void }) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<Found>();
   const [busy, setBusy] = useState(false);
@@ -344,11 +345,14 @@ export function Find() {
       <p role="alert" className="text-sm">{found.reason}</p>
       <p className={hint}>Exact matches in this phone&apos;s Notes, Board and Artifacts</p>
       {!found.results.length && <p>No exact matches on this phone.</p>}
-      {found.results.map(r => <PageCard key={r.kind + r.id} role="article" className="gap-1">
-        <span className={hint}>{r.kind} · {r.id}</span>
-        <strong>{r.title}</strong>
-        {r.excerpt && <span className="line-clamp-3 text-muted-foreground">{r.excerpt}</span>}
-      </PageCard>)}
+      {found.results.map(r => r.kind === "Artifact" && openArtifact
+        ? <ItemCard key={r.kind + r.id} meta={`${r.kind} · ${r.id}`} title={r.title} detail={r.excerpt || undefined}
+          open={() => openArtifact(r.id)} />
+        : <PageCard key={r.kind + r.id} role="article" className="gap-1">
+          <span className={hint}>{r.kind} · {r.id}</span>
+          <strong>{r.title}</strong>
+          {r.excerpt && <span className="line-clamp-3 text-muted-foreground">{r.excerpt}</span>}
+        </PageCard>)}
     </>}
   </SatellitePage>;
 }

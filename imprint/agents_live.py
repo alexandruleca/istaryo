@@ -38,10 +38,13 @@ MATCH = 300.0             # a transcript's first record comes within this many s
 RESCAN = 30.0             # a session without a transcript is looked for again after this long
 PROBE = 10.0              # Cursor starts its Imprint server once to list its tools and stops it within a second
 ROUNDING = 60.0           # a finished session's evidence may be timed this long after its end: a Cursor prompt's minute, clocks
+HOST_DAYS = 7             # a Cursor host's conversation the hook recorded this many days ago may still go on (ADR 0549)
+HOST_TURN = 3600.0        # a host's conversation whose turn has written nothing for this long is not under way
 _FOLDER = re.compile(r'[^A-Za-z0-9]')
 _projects: dict[str, str] = {}
 _found: dict[str, str] = {}        # session id → its transcript (a Cursor session's is reconsidered on every read)
 _cursor_owners: dict[str, str] = {}  # hook conversation → session id
+_hosted: dict[str, str] = {}       # a Cursor host's card → the Board session it shows (ADRs 0549, 0551)
 _looked: dict[str, float] = {}     # session id → when its transcript was last looked for
 _firsts: dict[str, tuple[float | None, str | None]] = {}  # transcript → its first record's time and folder
 
@@ -218,7 +221,7 @@ def _resolve(sessions: list[dict], recorded: dict[str, dict], hooks: list[dict],
     from .tasks.sessions import conversation_id
     found: dict[str, str] = {}
     taken = set(taken)
-    cursor = [s for s in sessions if _client(s.get('client')) == 'cursor']
+    cursor = [s for s in sessions if _client(s.get('client')) == 'cursor' and not _is_host(s)]
     others = [s for s in sessions if _client(s.get('client')) not in ('cursor', *live_stores.CLIENTS)]
     for session in others:
         conversation = conversation_id(session.get('board_session'))
@@ -257,9 +260,122 @@ def _resolve(sessions: list[dict], recorded: dict[str, dict], hooks: list[dict],
                 _found[session_id] = path
                 _looked.pop(session_id, None)
     if cursor or known:
-        _match_cursor(cursor, [s for s in known if _client(s.get('client')) == 'cursor'], hooks, found, taken, now,
+        _match_cursor(cursor, [s for s in known if _client(s.get('client')) == 'cursor' and not _is_host(s)], hooks, found, taken, now,
                       discover=discover)
     return found
+
+
+def _is_host(session: dict) -> bool:
+    """Whether a Cursor server serves conversations outside its own folder
+    (ADR 0549): the one of the agent host that runs every agent of Cursor 3
+    (``grok-agents``, in ``~/.grok/agent-host-daemon/daemon-cwd``), and the
+    one Cursor's editor starts in the home folder for all its windows
+    (``cursor-vscode``). Its folder is no conversation's, so it is never
+    matched by folder. An editor's server in a project folder is not one."""
+    directory = session.get('directory') or ''
+    if '/agent-host-daemon/' in directory.replace('\\', '/').rstrip('/') + '/':
+        return True
+    if (session.get('client') or '').lower() != 'cursor-vscode':
+        return False
+    home, folder = _home(directory)
+    folder = (folder or '').rstrip('/\\')
+    return bool(home) and (folder == home.rstrip('/\\') or bool(re.fullmatch(r'/home/[^/]+|/root', folder)))
+
+
+def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float) -> tuple[list[dict], set[str]]:
+    """The conversations of Cursor's hosts (:func:`_is_host`, ADR 0549). Cursor
+    tells a host's one server no conversation, so the hook's records say
+    which there are and in which folder. A recorded conversation that no
+    session of its own holds, written while a host ran, is that host's: of
+    several, the one that served Istaryo last. The host's card shows the one
+    at work, else the one its hooks named last, else the one written last,
+    in that conversation's folder. Every other one under way (written in the
+    last :data:`WAITING_MINUTES`, or in a turn that wrote within
+    :data:`HOST_TURN`) has a card of its own, ``<host>~<conversation>``.
+    Adds their transcripts to ``paths`` and returns those cards and the
+    hosts that serve none, which show no card of their own.
+
+    Each other card goes by its conversation's Board session, which a
+    message to it names (ADR 0551). So does the host's own once its hooks
+    name conversations to its server; until then it keeps the server's
+    process, which a message reaches through whichever conversation calls
+    first: then it is marked ``served_by`` when the host shows others."""
+    shows: dict[str, str] = {}
+    hosts = [s for s in sessions if s['connected'] and _client(s.get('client')) == 'cursor' and _is_host(s)]
+    if not hosts:
+        _hosted.clear()
+        return [], set()
+    from .tasks import names
+    from .tasks.sessions import conversation, conversation_id
+    ids = {host['id'] for host in hosts}
+    for key in [k for k in _found if k.partition('~')[0] in ids]:
+        del _found[key]  # chosen again below
+    taken = set(paths.values()) | set(_found.values())  # transcripts other sessions hold
+    served: dict[str, list[tuple[float, str, dict, str]]] = {}
+    for record in agent_activity.transcripts(since=now - HOST_DAYS * 86400):
+        name = record.get('conversation')
+        if record.get('client') != 'cursor' or not name or name in _cursor_owners:
+            continue
+        path = record.get('path') or _cursor_path(record.get('cwd'), name)
+        if not path or path in taken or '/subagents/' in path.replace('\\', '/'):
+            continue
+        try:
+            written = Path(path).stat().st_mtime
+        except OSError:
+            continue
+        running = [host for host in hosts if host['started_at'] - MATCH <= written]
+        if running:
+            host = max(running, key=lambda one: (one.get('last_seen') or 0, one['started_at']))
+            served.setdefault(host['id'], []).append((written, name, record, path))
+    further: list[dict] = []
+    idle: set[str] = set()
+    for host in hosts:
+        mine = served.get(host['id'])
+        if not mine:
+            idle.add(host['id'])
+            continue
+        # Only one written within HOST_TURN may be at work: the others' tails are not read.
+        working = {name for written, name, _, path in mine
+                   if now - written <= HOST_TURN and live_transcripts.read(path, 'cursor').turn_running}
+        told = conversation_id(host.get('board_session'))
+        mine.sort(key=lambda one: (one[1] in working, one[1] == told, one[0]), reverse=True)
+        (_, main, record, path), *rest = mine
+        host['directory'] = record.get('cwd') or host.get('directory')
+        paths[host['id']] = _found[host['id']] = path
+        if told:  # its hooks name conversations: the card is the one it shows
+            host['board_session'] = conversation(main)
+            host['agent_name'] = names.name_of(host['board_session'], host.get('workspace'))
+        shows[host['id']] = host['board_session']
+        before = len(further)
+        for written, name, record, path in rest:
+            if now - written > WAITING_MINUTES * 60 and name not in working:
+                continue
+            own, board = f"{host['id']}~{name}", conversation(name)
+            paths[own] = _found[own] = path
+            shows[own] = board
+            further.append({**host, 'id': own, 'directory': record.get('cwd'), 'board_session': board,
+                            'agent_name': names.name_of(board, host.get('workspace')), 'calls': 0, 'errors': 0,
+                            'last_tool': None, 'started_at': max(host['started_at'], record['recorded_at']),
+                            'last_seen': written})
+        if not told and len(further) > before:
+            host['served_by'] = host['id']  # a message to its process reaches whichever conversation calls first
+    _hosted.clear()
+    _hosted.update(shows)
+    return further, idle
+
+
+def host_board(card: str) -> str | None:
+    """The Board session a card of a Cursor host shows (ADRs 0549, 0551), as
+    Live last listed it; None for any other card. Live is read once when it
+    has listed no host's card since this process started."""
+    if not _hosted and '~' in card:
+        live()
+    return _hosted.get(card)
+
+
+def host_boards(host: str) -> set[str]:
+    """The Board sessions of every card Live shows for a Cursor host's server."""
+    return {board for card, board in list(_hosted.items()) if card.partition('~')[0] == host}
 
 
 def _probe(session: dict) -> bool:
@@ -667,6 +783,8 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
     stored = live_stores.find(sessions, now, hooks=hooks, runs=_runs)
     paths.update(stored.paths)
     sessions += stored.further
+    hosted, serving_none = _host_conversations(sessions, paths, now)
+    sessions += hosted
     for session in sessions:
         session['last_call_at'] = calls.get(session['id'])
     workspaces = {s['workspace'] for s in sessions if s.get('workspace')} | {_active_workspace()}
@@ -678,6 +796,8 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
     today = time.strftime('%Y-%m-%d', time.localtime(now))
     agents, day_tokens, counted = [], {}, set()
     for session in sessions:
+        if session['id'] in serving_none and session.get('board_session') not in held:
+            continue  # a Cursor host's server is no agent of its own (ADR 0549)
         client = _client(session.get('client'))
         path = paths.get(session['id'])
         conversation = conversation_id(session.get('board_session'))

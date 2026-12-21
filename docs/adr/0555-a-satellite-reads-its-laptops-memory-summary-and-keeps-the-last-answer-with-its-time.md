@@ -1,5 +1,5 @@
 ---
-title: ADR 0550 — A satellite reads its laptop's memory summary and keeps the last answer with its time
+title: ADR 0555 — A satellite reads its laptop's memory summary and keeps the last answer with its time
 description: A home op `summary` sends a satellite the shared workspace's memory, project, source, topic and language counts, the monthly timeline, the ten newest sources by redacted title, project, kind and time, the snapshot's time and the laptop's name, within 32 KiB; the phone serves it as read/summary, keeps the last answer with when it came and serves that, marked, when no laptop answers, and drops it once that laptop is no longer paired.
 ---
 

@@ -1,5 +1,5 @@
 ---
-title: ADR 0549 — The desktop's page components read a data source that on the phone answers from its own views
+title: ADR 0554 — The desktop's page components read a data source that on the phone answers from its own views
 description: Desktop page components take their lib/api readers and writers from a React context, which is lib/api itself on the desktop; inside Ranyar a PhoneSource answers the functions each page names from the phone's read, ask and change views, every other function refuses without a request, and useCached there neither resolves a workspace nor polls the queue or the change stream.
 ---
 

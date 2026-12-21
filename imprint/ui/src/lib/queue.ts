@@ -34,7 +34,7 @@ function subscribe(listener: () => void) {
 const subscribeNothing = () => () => {};
 
 /** The queue: the running job, the waiting ones and the latest thirty that ended.
- * `enabled` false neither polls nor answers: a page without the laptop's queue (ADR 0549). */
+ * `enabled` false neither polls nor answers: a page without the laptop's queue (ADR 0554). */
 export function useQueue(enabled = true): QueueResponse | null {
   return useSyncExternalStore(enabled ? subscribe : subscribeNothing, () => (enabled ? snapshot : null), () => null);
 }

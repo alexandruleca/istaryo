@@ -54,7 +54,7 @@ function Overview() {
 }
 
 /** The paired laptop's memory, as the desktop Home shows it, from the summary
- * this phone keeps (ADR 0549). Nothing until a laptop has sent one. */
+ * this phone keeps (ADR 0554). Nothing until a laptop has sent one. */
 export function LaptopMemory() {
   return <PhoneSource api={SUMMARY}><Overview /></PhoneSource>;
 }

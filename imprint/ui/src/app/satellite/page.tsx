@@ -53,6 +53,10 @@ const MORE_TEXT = "Every page the bottom bar leaves out, by the desktop's areas.
 
 type Focus = "composer";
 
+// On a phone an open Artifact (artifacts/viewer.tsx) fills the screen: its bar stands in for the shell's top bar, and
+// the bottom bar steps aside as in a chat. Tailwind finds classes as written, so each is spelled out whole.
+const VIEWER_FILLS_PHONE = "max-md:has-[[data-artifact-viewer]]:[&>header]:hidden max-md:has-[[data-artifact-viewer]]:[&>nav]:hidden";
+
 // What a card, a running session or a notification opens, told apart by when.
 const stamped = <T extends object>(target: T) => ({ ...target, at: Date.now() });
 
@@ -65,7 +69,7 @@ export default function Satellite() {
   // person folded does not open wide first on every unlock (T-6yd9w).
   if (status.loading) return <div className="h-full bg-background" aria-busy="true" />;
   // A finished exchange refreshes the lists that wait for one, the shell's Needs-you count among them.
-  // Desktop components anywhere in Ranyar read only the phone's views (ADR 0549).
+  // Desktop components anywhere in Ranyar read only the phone's views (ADR 0554).
   return <LastExchange.Provider value={(status.data?.pairs || []).map(pair => pair.last).join(",")}>
     <PhoneSource><App {...status} /></PhoneSource>
   </LastExchange.Provider>;
@@ -93,7 +97,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   // The start sheet, on the device it was opened for, if any (ADR 0542).
   const [starting, setStarting] = useState<StartTarget>();
   const pairs = data?.pairs || [];
-  const page: Page = opened ? (opened.kind === "agent" ? "Agents" : "Board")
+  const page: Page = opened ? (opened.kind === "agent" ? "Agents" : opened.kind === "artifact" ? "Artifacts" : "Board")
     : selected || (data && !pairs.length ? "Devices" : "Home");
   const target: SessionTarget | undefined = page !== "Agents" ? undefined
     : opened?.kind === "agent" ? { prompt: opened.id, at: opened.at } : session;
@@ -106,6 +110,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const immersive = IMMERSIVE.includes(page) || !!target || (page === "Ask" && asking.open);
   // An open session or chat is a conversation, named in the top bar; every other page has its own header from 768 px.
   const conversation = !!open || (page === "Ask" && asking.open);
+  // Pages that fill the page's height and scroll their own panes.
+  const fills = page === "Notes" || page === "Artifacts";
   const go = (name: Page, then?: Focus) => {
     if (IMMERSIVE.includes(name) && !immersive) setBack(page);
     if (name === "Ask") { setAsking({ chat: null, open: false }); chats.reload(); }
@@ -125,12 +131,15 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     setSelected("Agents");
     setMenu(false);
   };
-  const openTask = (id: string) => {
+  // A Task, or a search result's Artifact, opens as a notification would.
+  const openItem = (kind: "task" | "artifact", id: string) => {
     setMenu(false);
     setSession(undefined);
     setDetails(false);
-    setOpened(stamped({ kind: "task" as const, id }));
+    setOpened(stamped({ kind, id }));
   };
+  const openTask = (id: string) => openItem("task", id);
+  const openArtifact = (id: string) => openItem("artifact", id);
   const startSession: StartSession = peer => { setMenu(false); setStarting(stamped({ fingerprint: peer.fingerprint })); };
   const newSession = () => { setMenu(false); setStarting(stamped({})); };
   const openChat = (chat: ChatRef | null) => { go("Ask", chat ? undefined : "composer"); setAsking({ chat, open: true }); };
@@ -181,14 +190,15 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       : sidebar("hidden lg:flex", undefined, () => fold(true)))}
     {tablet !== false && wide !== true && <Rail page={page} go={go} counts={counts} openMenu={() => setMenu(true)}
       menuRef={menuButton} inert={menu} className="hidden md:flex lg:hidden" />}
-    {/* While the menu is open only it takes the focus and the taps. */}
-    <div ref={main} inert={menu} className="flex min-w-0 flex-1 flex-col">
+    {/* While the menu is open only it takes the focus and the taps. An open Artifact (data-artifact-viewer)
+        has its own bar with Back, so on a phone it takes the shell's bars' room too. */}
+    <div ref={main} inert={menu} className={cn("flex min-w-0 flex-1 flex-col", VIEWER_FILLS_PHONE)}>
       <TopBar headed={!conversation} title={page === "Home" ? APP_NAME : open ? agentTitle(open.agent)
         : page === "Ask" && asking.open && asking.chat?.title ? asking.chat.title : page}
         back={immersive ? () => page === "Ask" ? setAsking({ chat: null, open: false }) : go(opened?.kind === "agent" ? "Agents" : back) : undefined}
         sync={sync} go={go} wideSync={collapsed} chip={open && <SessionChip peer={open.peer} agent={open.agent} />}
         actions={open && <SessionActions peer={open.peer} openDetails={() => setDetails(true)} newSession={() => startSession(open.peer)} />} />
-      <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", page === "Notes" ? "overflow-hidden" : "overflow-y-auto")}>
+      <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", fills ? "overflow-hidden" : "overflow-y-auto")}>
         {/* Each page renders through the frame (frame.tsx), which shows these under its header. */}
         <ShellNotices.Provider value={<>{notice}{data && <PairProgress pairing={data.pairing} refresh={reload} />}</>}>
           {page === "Home" && <SatellitePage title="Home" description={HOME} width="full">
@@ -219,7 +229,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
               onKept={chat => setAsking(a => ({ ...a, chat }))} onChanged={chats.reload} go={go}
               history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} />
           </SatellitePage>}
-          {page === "Search" && <Find />}
+          {page === "Search" && <Find openArtifact={openArtifact} />}
           {page === "Shared" && <Shares />}
           {page === "Notes" && <SatellitePage title="Notes" description={NOTES} width="full" layout="editor">
             <div className="min-h-0 flex-1"><Notes /></div>
@@ -229,7 +239,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
           </SatellitePage>}
           {page === "Recordings" && <Recordings />}
           {page === "Reminders" && <Reminders />}
-          {page === "Artifacts" && <Artifacts />}
+          {page === "Artifacts" && <Artifacts key={opened?.at} open={opened?.kind === "artifact" ? opened.id : undefined} />}
           {page === "Core memories" && <Core />}
           {page === "Skills and personas" && <Skills />}
         </ShellNotices.Provider>

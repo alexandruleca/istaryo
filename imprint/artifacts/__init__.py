@@ -10,7 +10,9 @@ The package is split by reason to change: ``files`` (what a Version may
 hold and how its files come in, ADR 0410), ``store`` (events, projection,
 files on disk), ``state`` (folding events into an Artifact's state),
 ``changes`` (what agents and the person do) and ``view`` (reading them and
-their links). Callers use the names below.
+their links). Callers use the names below. ``shapes`` gives an Artifact's
+card, Versions and Comments the forms the desktop's and the phone's
+dashboards read.
 
 ``comments`` keeps the person's and visitors' Comments on Versions, and
 ``anchors`` the spots they are pinned to (ADR 0417).
@@ -31,8 +33,9 @@ from .state import KEEP_VERSIONS, version_of
 from .store import artifact_ref
 from .changes import Conflict, create, publish, edit, rename, describe, move, tag, pin, keep, restore, delete, \
     set_thumbnail
-from .view import get, listing, read_file, link
+from .view import get, listing, read_file, read_thumbnail, link
 
 __all__ = ['CDNS', 'KINDS', 'MAX_FILE', 'MAX_FILES', 'MAX_VERSION', 'RESERVED_KINDS', 'SHOWN_KINDS', 'session_roots', 'KEEP_VERSIONS',
            'version_of', 'artifact_ref', 'Conflict', 'create', 'publish', 'edit', 'rename', 'describe', 'move',
-           'tag', 'pin', 'keep', 'restore', 'delete', 'set_thumbnail', 'get', 'listing', 'read_file', 'link']
+           'tag', 'pin', 'keep', 'restore', 'delete', 'set_thumbnail', 'get', 'listing', 'read_file', 'read_thumbnail',
+           'link']
