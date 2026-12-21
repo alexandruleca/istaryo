@@ -16,7 +16,7 @@ import unittest.mock
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import artifacts, config, device, live_link, person_notes_sync, sync_pairs, sync_ws, tasks
+from imprint import agent_activity, artifacts, config, device, live_link, person_notes_sync, sync_pairs, sync_ws, tasks
 from imprint.artifacts import comments as artifact_comments, sync as artifact_sync
 
 APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
@@ -56,6 +56,10 @@ class DashboardTests(unittest.TestCase):
                         patch.dict(os.environ, IMPRINT_WORKSPACE='default', IMPRINT_SYNC_SATELLITE='true')):
             setting.start()
             self.addCleanup(setting.stop)
+        # Reading a Task's details opens agent_activity's database in this data folder; close it
+        # once the server has stopped, before the folder goes, or Windows refuses to delete it.
+        agent_activity.close()
+        self.addCleanup(agent_activity.close)
         self.server = app.open_dashboard(Assets())
         self.addCleanup(self.server.close)
 
