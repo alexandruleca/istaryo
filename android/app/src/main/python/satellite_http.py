@@ -401,7 +401,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get('Host') != self.server.host:
             return self.reply(403)
         if path.startswith(satellite_files.PREFIX):
-            # Read only and without the page's token: the address is the key (ADR 0549).
+            # Read only and without the page's token: the address is the key (ADR 0547).
             try:
                 with page_reading():
                     answer = satellite_files.respond(self.server.files, self.server.origin, path, address.query,

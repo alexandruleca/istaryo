@@ -7,7 +7,7 @@ answer with these forms, so the phone's page reads what the desktop's
 Artifact components read (lib/api.ts: ArtifactCard, ArtifactVersion,
 ArtifactComments). Each adds a Version's ``view`` itself: the desktop the
 Artifact origin's address, the phone the address its own server shows the
-Version's files at (satellite_files.py, ADR 0549).
+Version's files at (satellite_files.py, ADR 0547).
 """
 
 from __future__ import annotations

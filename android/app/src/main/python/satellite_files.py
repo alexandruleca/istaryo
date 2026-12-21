@@ -1,4 +1,4 @@
-"""A Version's files for the sandboxed frames of Ranyar's page (ADR 0549).
+"""A Version's files for the sandboxed frames of Ranyar's page (ADR 0547).
 
 The phone has no Artifact origin (ADR 0407): its WebView loads nothing but
 its own loopback dashboard. So that dashboard serves each Version's files

@@ -95,8 +95,16 @@ To write to the new session, answer it or stop it from the phone, the device's *
 
 - **Board**, **Notes**, **Artifacts**, **core memories**, **skills and personas** and **reminders** are kept on the phone and sync with your laptops.
   You can create Tasks, comment, move and approve them on the Board.
-  Artifact previews show static files and take comments on the Version you read; scripts in an HTML preview do not run.
   Skills and personas are kept as registry entries and never installed into a client's folders on the phone.
+- **[Artifacts](artifacts.md)** open as on the desktop.
+  A deck plays one slide at a time with its slide list, speaker notes, **Previous** and **Next** and a swipe; a canvas shows its screens on the board, opens one alone and plays them; a page, drawing, picture or diagram runs in a sandboxed frame; documents and code are rendered on the phone.
+  **Full screen** shows the Artifact alone.
+  At 1024 px and wider the Artifact sits above its **Comments**, **Versions** and **About** tabs, and while you read them a bar keeps a deck's slide in reach.
+  On narrower screens a bar under the Artifact shows the newest open Comment and opens the Comments, Versions and About in a sheet.
+  Each Comment shows who wrote it, on which Version and when, and the box at the bottom adds one to the Version you read, offline too; it syncs at the next exchange.
+  Open an older Version from **Versions** or the version menu by the title.
+  Pinning a Comment to a spot, resolving it and sharing stay on the laptop, a Demo plays only there, and a diagram needs the network to draw.
+  The phone's own server shows each Version's files to the viewer at an address only the page knows, in a sandbox that cannot reach the page or its data ([ADR 0547](adr/0547-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md)).
 - **[Notes](notes.md)** has the desktop's search, project filter, editor and Trash.
   At 1024 px and wider the note opens beside the list, and on narrower screens **Back** returns to the list ([ADR 0538](adr/0538-the-phone-and-tablet-app-shows-the-desktops-notes-page-over-the-phones-own-store.md)).
   Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.

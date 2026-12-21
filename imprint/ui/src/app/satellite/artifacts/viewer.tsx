@@ -27,7 +27,7 @@ import {
 // Comment box stays pinned at the bottom in both.
 //
 // Its frames load the Version's files from the phone's own server
-// (satellite_files.py, ADR 0549), in a sandbox with scripts and without the
+// (satellite_files.py, ADR 0547), in a sandbox with scripts and without the
 // same origin: an Artifact cannot reach the page or its data.
 
 /** The frames' sandbox: the page's scripts run, at an opaque origin, and nothing else. */
