@@ -348,6 +348,16 @@ so the message names both. Stopping an attempt on purpose (pause, forget,
 remove, closing Istaryo) records nothing. See
 [ADR 0073](adr/0073-remove-a-pairing-from-one-device.md).
 
+An attempt the relay stops is recorded the same way, in plain words that name
+the relay. A relay this device cannot reach reads *This device could not reach
+the relay at ws://127.0.0.1:8430: the connection was refused*, or that it did
+not answer in time, that its address could not be found or that its certificate
+could not be verified. A relay that closes the connection with 1009 because a
+message was over its size limit says so; the public relay takes 80 MiB and a
+sync message is at most 64 MiB, so only a relay or proxy with a lower limit does
+that. Any other close on the joining side says that the relay closed the
+connection, and why when the relay gave a reason or the other device left.
+
 Pause/forget control frames run before opening either index, so revocation also
 works after a workspace is removed or embedding settings become incompatible.
 Automatic data transfer never recreates a deleted workspace implicitly.
