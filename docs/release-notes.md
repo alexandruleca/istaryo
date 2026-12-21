@@ -3,6 +3,21 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.1.0
+
+### The public relay carries push and remote control
+
+The public relay at `sync.quentistaryo.com` now runs the push gateway and remote control that 1.0 brought: phones are woken through `push.quentistaryo.com`, and a paired browser can drive a session over it ([remote control](agents/live.md)).
+Its three instances check each other over mutual TLS and renew their certificates by themselves.
+
+### Fixes
+
+- **Update dialog:** a long line in the updater's log, such as a Windows path, no longer pushes the log, the status and the buttons past the dialog's right edge.
+
+### For relay operators
+
+- A relay cluster on one Swarm node can renew its own peer certificates with `docker/relay-host/relay-renew.py` ([how](relay-peer-tls.md#renew-automatically-on-one-swarm-node)).
+
 ## v1.0.1
 
 ### Istaryo Ranyar opens again
