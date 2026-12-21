@@ -2,11 +2,13 @@ import type { ReactNode } from "react";
 import { Code, FileCode, FolderOpen, Tags } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Freshness, RecentSources } from "@/components/home/activity";
+import { ArtifactsRow } from "@/components/home/artifacts-row";
 import { MemoryHero, StatTile } from "@/components/home/overview";
 import { normalize, useDashboardSummary } from "@/components/home/summary";
-import type { DashboardSummary } from "@/lib/api";
+import type { ArtifactCard, ArtifactLibrary, DashboardSummary } from "@/lib/api";
 import type { LocalApi } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
+import { readThumbnail } from "./artifacts/thumbnails";
 import { hint, PhoneSource, readView } from "./local";
 
 /** The laptop's summary as the phone keeps it (satellite_home._laptop_summary):
@@ -53,7 +55,24 @@ async function phoneSummary(): Promise<DashboardSummary> {
   };
 }
 
-const SUMMARY: LocalApi = { getDashboard: phoneSummary };
+/** This phone's own Artifacts (read/artifacts, the desktop's cards) in the
+ * fields the desktop's /api/artifacts uses. The phone has no memory search,
+ * filters or Artifact origin to name. */
+async function phoneArtifacts(): Promise<ArtifactLibrary> {
+  const cards = await readView<ArtifactCard[]>("artifacts");
+  const artifacts = Array.isArray(cards) ? cards : [];
+  return {
+    workspace: "", artifacts, total: artifacts.length, search: "",
+    options: { projects: [], kinds: [], tags: [], clients: [], agents: [], devices: [] },
+    origin: { port: 0, url: null, error: null },
+  };
+}
+
+/** What the column reads: the laptop's summary as the phone keeps it, and the phone's own Artifacts. */
+const COLUMN_READS: LocalApi = { getDashboard: phoneSummary, getArtifacts: phoneArtifacts };
+
+/** The Newest Artifacts' grid by the column's width, as the stat tiles above it: two, then four from 768 px. */
+const ARTIFACT_COLUMNS = "@sm/memory:grid-cols-2 @3xl/memory:grid-cols-4";
 
 /** The desktop Home's overview, without the details the laptop keeps to
  * itself: the largest project, the most common topic and the languages' names. */
@@ -69,22 +88,26 @@ function Overview({ summary }: { summary: DashboardSummary }) {
   </section>;
 }
 
+/** Where a card of the Newest Artifacts goes: `openArtifact` opens one, `artifacts` the whole library. */
+type ArtifactLinks = { openArtifact: (id: string) => void; artifacts: () => void };
+
 /** What the phone knows of the laptop's memory: its summary, which laptop
  * sent it and when, or why there is none. Read on opening, every 60 s while
  * Home is open and after each finished sync exchange, as the desktop Home
- * reads its own. */
-function Memory({ className }: { className?: string }) {
+ * reads its own. Between the overview and Recently added, or under the reason
+ * there is none, the desktop's Newest Artifacts from this phone's own. */
+function Memory({ className, openArtifact, artifacts }: { className?: string } & ArtifactLinks) {
   const { data, error, refreshing, refresh } = useDashboardSummary();
   // The phone's last answer stands until it answers again; a failed read since only marks it not refreshed.
   // Every summary the phone sends names its laptop, so one that names none is its "none", with the reason.
   const summary = data?.from ? data : undefined;
   const none = data && !data.from ? data.refresh_error || NONE : undefined;
   const from = summary?.from;
+  // The Artifacts are this phone's, so they show whether or not a laptop has answered.
+  const newest = <ArtifactsRow onOpen={openArtifact} onAll={artifacts} thumbs={readThumbnail} columns={ARTIFACT_COLUMNS} />;
+  // The row keeps one place among the column's parts, so a change of state does not mount it again.
   let body: ReactNode;
-  if (summary?.total) body = <>
-    <Overview summary={summary} />
-    <RecentSources recent={summary.recent} links={false} />
-  </>;
+  if (summary?.total) body = <Overview summary={summary} />;
   else if (summary) body = <p className={hint}>{from?.device ?? "Your laptop"} has no memories yet.</p>;
   else if (none) body = <div className="grid gap-1 rounded-3xl bg-muted/70 p-4 text-sm">
     <p>{NONE}</p>
@@ -95,6 +118,7 @@ function Memory({ className }: { className?: string }) {
     <Button variant="outline" className="h-11 rounded-full bg-card px-5" onClick={() => void refresh()}>Try again</Button>
   </div>;
   else body = <p role="status" className={hint}>Asking your laptop for its memory…</p>;
+  body = <>{body}{newest}{summary?.total ? <RecentSources recent={summary.recent} links={false} /> : null}</>;
   return <section aria-labelledby="satellite-memory-title"
     className={cn("@container/memory grid min-w-0 content-start gap-4", className)}>
     <div className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
@@ -109,7 +133,7 @@ function Memory({ className }: { className?: string }) {
 }
 
 /** The paired laptop's memory, as the desktop Home shows it, from the summary
- * this phone keeps (ADRs 0554, 0555). */
-export function LaptopMemory({ className }: { className?: string }) {
-  return <PhoneSource api={SUMMARY}><Memory className={className} /></PhoneSource>;
+ * this phone keeps (ADRs 0554, 0555), with this phone's Newest Artifacts. */
+export function LaptopMemory(props: { className?: string } & ArtifactLinks) {
+  return <PhoneSource api={COLUMN_READS}><Memory {...props} /></PhoneSource>;
 }

@@ -138,12 +138,20 @@ function Section({ label, heading, children }: { label: string; heading: boolean
   </section>;
 }
 
+/** The page an Artifact was opened from, by its name, and how to go back to it. */
+export type OpenedFrom = { page: string; go: () => void };
+
 /** The library and the open Artifact: a full-width grid or list, and on a
  * landscape tablet the list pane beside the open Artifact; elsewhere the open
- * Artifact takes the page. `initial` opens one at once (a notification or a
- * search result). */
-export function ArtifactLibrary({ initial, viewer }: { initial?: string; viewer: (id: string, close: () => void) => ReactNode }) {
+ * Artifact takes the page. `initial` opens one at once (a notification, a
+ * search result or a card on Home). Opened `from` another page, its Back
+ * returns to that page until the person opens another Artifact here; `viewer`
+ * gets the Back button's name then. */
+export function ArtifactLibrary({ initial, from, viewer }: {
+  initial?: string; from?: OpenedFrom; viewer: (id: string, close: () => void, back?: string) => ReactNode;
+}) {
   const [open, setOpen] = useState(initial ?? "");
+  const [returning, setReturning] = useState(!!initial && !!from);
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
   const [stored, setDensity] = useStoredString(DENSITY_KEY);
@@ -154,8 +162,12 @@ export function ArtifactLibrary({ initial, viewer }: { initial?: string; viewer:
   // Back from an Artifact returns to where the library was scrolled.
   const scroller = useRef<HTMLDivElement>(null);
   const scrolled = useRef(0);
-  const show = (id: string) => { if (!open) scrolled.current = scroller.current?.scrollTop ?? 0; setOpen(id); };
-  const close = () => setOpen("");
+  const show = (id: string) => {
+    if (!open) scrolled.current = scroller.current?.scrollTop ?? 0;
+    if (id !== open) setReturning(false);
+    setOpen(id);
+  };
+  const close = () => { if (returning && from) from.go(); else setOpen(""); };
   useLayoutEffect(() => {
     if (!open && scroller.current) scroller.current.scrollTop = scrolled.current;
   }, [open]);
@@ -181,7 +193,7 @@ export function ArtifactLibrary({ initial, viewer }: { initial?: string; viewer:
   </Section>);
   // The open Artifact fills its box edge to edge and scrolls its own parts (artifacts/viewer.tsx).
   const viewed = (className: string) => <div key={open} className={cn("flex min-h-0 min-w-0 flex-col", className)}>
-    {viewer(open, close)}
+    {viewer(open, close, returning && from ? `Back to ${from.page}` : undefined)}
   </div>;
 
   if (open && wide) {
