@@ -96,20 +96,24 @@ To write to the new session, answer it or stop it from the phone, the device's *
 - **Board**, **Notes**, **Artifacts**, **core memories**, **skills and personas** and **reminders** are kept on the phone and sync with your laptops.
   You can create Tasks, comment, move and approve them on the Board.
   Skills and personas are kept as registry entries and never installed into a client's folders on the phone.
-- **[Artifacts](artifacts.md)** open as on the desktop.
-  A deck plays one slide at a time with its slide list, speaker notes, **Previous** and **Next** and a swipe; a canvas shows its screens on the board, opens one alone and plays them; a page, drawing, picture or diagram runs in a sandboxed frame; documents and code are rendered on the phone.
-  **Full screen** shows the Artifact alone.
-  At 1024 px and wider the Artifact sits above its **Comments**, **Versions** and **About** tabs, and while you read them a bar keeps a deck's slide in reach.
-  On narrower screens a bar under the Artifact shows the newest open Comment and opens the Comments, Versions and About in a sheet.
-  Each Comment shows who wrote it, on which Version and when, and the box at the bottom adds one to the Version you read, offline too; it syncs at the next exchange.
-  Open an older Version from **Versions** or the version menu by the title.
-  Pinning a Comment to a spot, resolving it and sharing stay on the laptop, a Demo plays only there, and a diagram needs the network to draw.
-  The phone's own server shows each Version's files to the viewer at an address only the page knows, in a sandbox that cannot reach the page or its data ([ADR 0547](adr/0547-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md)).
 - **[Notes](notes.md)** has the desktop's search, project filter, editor and Trash.
   At 1024 px and wider the note opens beside the list, and on narrower screens **Back** returns to the list ([ADR 0538](adr/0538-the-phone-and-tablet-app-shows-the-desktops-notes-page-over-the-phones-own-store.md)).
   Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.
   The project filter and picker use the projects of notes on this phone.
   Tap the microphone under the text to dictate one phrase at the cursor with Android's speech recognizer.
+- **[Artifacts](artifacts.md)** shows the desktop's cards: each Artifact's latest thumbnail, or the poster of its Kind when it has none or sync has not brought it yet, with its Kind, title, description, when it changed and its open Comments.
+  Thumbnails load as their cards scroll into view.
+  Search and the Kind chips narrow the library, and **List** shows compact rows instead of cards.
+  At 1024 px and wider an opened Artifact shows beside the list; on narrower screens it takes the page and **Back** returns to the library.
+  An open Artifact plays as on the desktop.
+  A deck plays one slide at a time with its slide list, speaker notes, **Previous** and **Next** and a swipe; a canvas shows its screens on the board, opens one alone and plays them; a page, drawing, picture or diagram runs in a sandboxed frame; documents and code are rendered on the phone.
+  **Full screen** shows the Artifact alone.
+  At 1024 px and wider, beside the list, the Artifact sits above its **Comments**, **Versions** and **About** tabs, and while you read them a bar keeps a deck's slide in reach.
+  On narrower screens a bar under the Artifact shows the newest open Comment and opens the Comments, Versions and About in a sheet.
+  Each Comment shows who wrote it, on which Version and when, and the box at the bottom adds one to the Version you read, offline too; it syncs at the next exchange.
+  Open an older Version from **Versions** or the version menu by the title.
+  Pinning a Comment to a spot, resolving it and sharing stay on the laptop, a Demo plays only there, and a diagram needs the network to draw.
+  The phone's own server shows each Version's files to the viewer at an address only the page knows, in a sandbox that cannot reach the page or its data ([ADR 0547](adr/0547-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md)).
 - **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state and device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   Tap one to open it as a chat: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
@@ -137,7 +141,7 @@ Each request goes to one **home device**: the laptop named in `sync.home_device`
 A request is never sent to two laptops, and the laptop answers only from the workspace paired with the phone.
 
 - **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, shows the laptop's ranked results, and **Recall facts** its facts.
-  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts.
+  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts; tap an Artifact to open it.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory.
   **Stop** stops the reply on the laptop, and after an error **Retry** asks again.
 - **Your chats** are listed by day, in the sidebar on a tablet (in portrait, the rail's **Menu** opens it) and on the **Ask** page on a phone: open one to continue it, or start one with **New chat**, or on a phone by asking from the list ([ADR 0541](adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).

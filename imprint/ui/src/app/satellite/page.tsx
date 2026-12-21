@@ -80,13 +80,8 @@ const TARGETS = "[&_button]:min-h-11 [&_button]:min-w-11 [&_select]:min-h-11 [&_
 
 type Focus = "composer";
 
-// An open Artifact fills the page edge to edge, its stage and Comment box in view without scrolling the page, whoever
-// renders it (library.tsx's Viewer): the scroller stops, and its column loses its padding and width.
-// Tailwind finds classes as written, so each is spelled out whole.
-const VIEWER_FILLS_PAGE = ["has-[[data-artifact-viewer]]:overflow-hidden",
-  "has-[[data-artifact-viewer]]:flex has-[[data-artifact-viewer]]:h-full has-[[data-artifact-viewer]]:max-w-none "
-  + "has-[[data-artifact-viewer]]:flex-col has-[[data-artifact-viewer]]:p-0"] as const;
-// On a phone the open Artifact's bar stands in for the shell's top bar, and its bottom bar steps aside as in a chat.
+// On a phone an open Artifact (artifacts/viewer.tsx) fills the screen: its bar stands in for the shell's top bar, and
+// the bottom bar steps aside as in a chat. Tailwind finds classes as written, so each is spelled out whole.
 const VIEWER_FILLS_PHONE = "max-md:has-[[data-artifact-viewer]]:[&>header]:hidden max-md:has-[[data-artifact-viewer]]:[&>nav]:hidden";
 
 // What a card, a running session or a notification opens, told apart by when.
@@ -128,7 +123,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   // The start sheet, on the device it was opened for, if any (ADR 0542).
   const [starting, setStarting] = useState<StartTarget>();
   const pairs = data?.pairs || [];
-  const page: Page = opened ? (opened.kind === "agent" ? "Agents" : "Board")
+  const page: Page = opened ? (opened.kind === "agent" ? "Agents" : opened.kind === "artifact" ? "Artifacts" : "Board")
     : selected || (data && !pairs.length ? "Devices" : "Home");
   const target: SessionTarget | undefined = page !== "Agents" ? undefined
     : opened?.kind === "agent" ? { prompt: opened.id, at: opened.at } : session;
@@ -141,6 +136,8 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
   const immersive = IMMERSIVE.includes(page) || !!target || (page === "Ask" && asking.open);
   // Ask and an open session show a conversation with its message box.
   const talking = page === "Ask" || (page === "Agents" && !!open);
+  // Pages that fill the page's height and scroll their own panes.
+  const fills = page === "Notes" || page === "Artifacts";
   const go = (name: Page, then?: Focus) => {
     if (IMMERSIVE.includes(name) && !immersive) setBack(page);
     if (name === "Ask") { setAsking({ chat: null, open: false }); chats.reload(); }
@@ -160,12 +157,15 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     setSelected("Agents");
     setMenu(false);
   };
-  const openTask = (id: string) => {
+  // A Task, or a search result's Artifact, opens as a notification would.
+  const openItem = (kind: "task" | "artifact", id: string) => {
     setMenu(false);
     setSession(undefined);
     setDetails(false);
-    setOpened(stamped({ kind: "task" as const, id }));
+    setOpened(stamped({ kind, id }));
   };
+  const openTask = (id: string) => openItem("task", id);
+  const openArtifact = (id: string) => openItem("artifact", id);
   const startSession: StartSession = peer => { setMenu(false); setStarting(stamped({ fingerprint: peer.fingerprint })); };
   const newSession = () => { setMenu(false); setStarting(stamped({})); };
   const openChat = (chat: ChatRef | null) => { go("Ask", chat ? undefined : "composer"); setAsking({ chat, open: true }); };
@@ -224,12 +224,12 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
         back={immersive ? () => page === "Ask" ? setAsking({ chat: null, open: false }) : go(opened?.kind === "agent" ? "Agents" : back) : undefined}
         sync={sync} go={go} wideSync={collapsed} actions={open && <SessionActions peer={open.peer} agent={open.agent} openDetails={() => setDetails(true)}
           newSession={() => startSession(open.peer)} />} />
-      <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", page === "Notes" ? "overflow-hidden" : "overflow-y-auto",
-        VIEWER_FILLS_PAGE[0])}>
-        {/* A conversation fills the page as a column, so its message box sits at the bottom however short it is. */}
-        <div className={cn(TARGETS, page === "Notes" ? "flex h-full flex-col [&_textarea]:min-h-11"
+      <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", fills ? "overflow-hidden" : "overflow-y-auto")}>
+        {/* A conversation fills the page as a column, so its message box sits at the bottom however short it is.
+            Notes and Artifacts fill it too, and scroll their own panes. */}
+        <div className={cn(TARGETS, fills ? cn("flex h-full flex-col", page === "Notes" && "[&_textarea]:min-h-11")
           : cn("mx-auto w-full min-w-0 gap-3 p-4 md:px-6", talking ? "flex min-h-full flex-col" : "grid grid-cols-1",
-            open ? "pb-2" : "pb-8", page === "Home" ? "max-w-5xl" : "max-w-3xl", VIEWER_FILLS_PAGE[1]))}>
+            open ? "pb-2" : "pb-8", page === "Home" ? "max-w-5xl" : "max-w-3xl"))}>
           {notice}
           {data && <PairProgress pairing={data.pairing} refresh={reload} />}
           {page === "Home" && <Home pairs={pairs} activity={activity} openTask={openTask} openSession={openSession}
@@ -256,13 +256,15 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
           {page === "Ask" && <Chat chat={asking.chat} open={asking.open} onOpen={chat => setAsking({ chat, open: true })}
             onKept={chat => setAsking(a => ({ ...a, chat }))} onChanged={chats.reload} go={go}
             history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} />}
-          {page === "Search" && <Find />}
+          {page === "Search" && <Find openArtifact={openArtifact} />}
           {page === "Shared" && <Shares />}
           {page === "Notes" && <div className="min-h-0 flex-1"><Notes /></div>}
           {page === "More" && <MoreList go={go} counts={counts} />}
           {page === "Recordings" && <Recordings />}
           {page === "Reminders" && <Reminders />}
-          {page === "Artifacts" && <Artifacts />}
+          {page === "Artifacts" && <div className="min-h-0 flex-1">
+            <Artifacts key={opened?.at} open={opened?.kind === "artifact" ? opened.id : undefined} />
+          </div>}
           {page === "Core memories" && <Core />}
           {page === "Skills and personas" && <Skills />}
         </div>
