@@ -603,8 +603,11 @@ export function addSkill(body: { kind: SkillKind; name: string; description: str
   return fetchAPI<SkillItem & { report: SkillReport }>("/api/skills", { method: "POST", body: JSON.stringify(body) });
 }
 
-/** Edit its files, change its state, or restore a version from this device's history. */
-export function changeSkill(id: string, change: { files?: Record<string, string>; state?: SkillState; restore?: string }) {
+/** Edit its files, change its state, or restore a version from this device's history.
+ * `hash`, the version the page showed, is for a device that refuses an edit
+ * to any other version (Ranyar's change/save-skill); this server takes the
+ * edit as it comes, and the desktop page never sends it. */
+export function changeSkill(id: string, change: { files?: Record<string, string>; state?: SkillState; restore?: string; hash?: string }) {
   return fetchAPI<SkillItem & { report: SkillReport }>(`/api/skills/${encodeURIComponent(id)}`,
     { method: "PATCH", body: JSON.stringify(change) });
 }

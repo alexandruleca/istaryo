@@ -94,7 +94,7 @@ async def main():
         'notes': sorted(person_notes.get(note['id'], 'default')['body'] for note in person_notes.list_notes('default')['notes']),
         'artifact': read('artifact', read('artifacts', {}, None)[0], None)['text'],
         'core': [item['text'] for item in read('core', {}, None)['memories']],
-        'skills': [item['name'] for item in read('skills', {}, None) if item['origin'] != 'builtin'],
+        'skills': [item['name'] for item in read('skills', {}, None)['items'] if item['origin'] != 'builtin'],
         'applied': 'imprint.registry_files' in sys.modules,
         'reminders': sorted(entry['title'] for entry in schedule.list_entries('upcoming', limit=100)['entries']),
         'held': {dataset: len(keys) for dataset, keys in held.items()},

@@ -312,8 +312,56 @@ class DashboardTests(unittest.TestCase):
         self.api('change/save-core', id=core['id'], version=core['updated_at'], text='Write short paragraphs.')
         self.assertEqual(self.api('read/core')['memories'][0]['text'], 'Write short paragraphs.')
         self.api('change/save-skill', kind='persona', name='reader', description='A reader', text='Read carefully.')
-        item = next(i for i in self.api('read/skills') if i['name'] == 'reader')
+        item = next(i for i in self.api('read/skills')['items'] if i['name'] == 'reader')
         self.assertIn('Read carefully.', self.api('read/skill', id=item['id'])['files']['PERSONA.md'])
+
+    def test_skills_answer_the_desktop_shape_and_edit_only_the_instructions_at_the_version_shown(self):
+        """read/skills and read/skill answer the desktop's /api/skills shapes,
+        and change/save-skill returns the item. An edit changes only SKILL.md
+        or PERSONA.md, at the hash the page showed (T-n75c2)."""
+        from imprint import registry
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            written = self.api('change/save-skill', kind='skill', name='cut-a-release', description='Cut a release',
+                               text='Bump, tag, write notes.')
+            exchange.assert_called_once_with()
+        self.assertEqual((written['name'], written['kind'], written['state'], written['origin']),
+                         ('cut-a-release', 'skill', 'active', 'user'))
+        listed = self.api('read/skills')
+        self.assertEqual({key: value for key, value in listed.items() if key != 'items'},
+                         {'report': None, 'kinds': ['skill', 'persona'], 'main': {'skill': 'SKILL.md', 'persona': 'PERSONA.md'},
+                          'max_name': registry.MAX_NAME, 'max_description': registry.MAX_DESCRIPTION,
+                          'max_file': registry.MAX_FILE, 'max_total': registry.MAX_TOTAL})
+        self.assertIn(written['id'], [item['id'] for item in listed['items']])
+        self.assertNotIn('files', next(item for item in listed['items'] if item['id'] == written['id']))
+        registry.update(written['id'], files={**written['files'], 'scripts/tag.sh': 'git tag "$1"\n'})
+        opened = self.api('read/skill', id=written['id'])
+        self.assertEqual((opened['history'][0]['paths'], opened['difference']), (['SKILL.md'], ''))
+        self.assertNotIn('files', opened['history'][0])
+        main = opened['files']['SKILL.md'].replace('Bump, tag, write notes.', 'Bump, tag, write the notes.')
+        edited = self.api('change/save-skill', id=written['id'], hash=opened['hash'], files={**opened['files'], 'SKILL.md': main})
+        self.assertEqual((edited['files']['SKILL.md'], edited['files']['scripts/tag.sh']), (main, 'git tag "$1"\n'))
+        refusals = [
+            ({'hash': opened['hash'], 'files': {**opened['files'], 'SKILL.md': 'Stale'}},
+             'This item is read-only or has changed. Open it again.'),
+            ({'hash': edited['hash'], 'files': {**edited['files'], 'scripts/tag.sh': 'git tag -s "$1"\n'}},
+             'This device edits only SKILL.md; your laptop changes its other files.'),
+            ({'hash': edited['hash'], 'files': {'SKILL.md': main}},
+             'This device edits only SKILL.md; your laptop changes its other files.'),
+        ]
+        for fields, error in refusals:
+            status, answer = self.request('/api/satellite/change/save-skill', {'id': written['id'], **fields})
+            self.assertEqual((status, json.loads(answer)['error']), (400, error))
+        self.assertEqual(registry.get(written['id'])['hash'], edited['hash'])
+        builtin = next((item for item in listed['items'] if item['origin'] == 'builtin'), None)
+        if builtin:
+            shipped = self.api('read/skill', id=builtin['id'])
+            status, answer = self.request('/api/satellite/change/save-skill',
+                                          {'id': builtin['id'], 'hash': shipped['hash'], 'files': shipped['files']})
+            self.assertEqual((status, json.loads(answer)['error']), (400, 'This item is read-only or has changed. Open it again.'))
+        status, answer = self.request('/api/satellite/read/skill', {'id': 'f' * 32})
+        self.assertEqual((status, json.loads(answer)['error']), (400, 'This skill or persona is not on this device'))
+        status, answer = self.request('/api/satellite/read/skills', {'kind': 'skill'})
+        self.assertEqual((status, json.loads(answer)['error']), (400, 'Unknown fields: kind'))
 
     def test_core_memories_answer_the_desktop_shape_and_refuse_a_stale_text_edit(self):
         from imprint import core_memories

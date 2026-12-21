@@ -146,6 +146,49 @@ def save_core(body):
         raise ValueError(str(changed)) from None
 
 
+def skills(body):
+    """Every skill and persona without their files, as the desktop's GET
+    /api/skills answers, for its Skills page (ADR 0554). The phone writes
+    into no client's folders, so there is no report of a write."""
+    if body:
+        raise ValueError(f'Unknown fields: {", ".join(sorted(body))}')
+    return {'items': registry.list_all(), 'report': None, 'kinds': list(registry.KINDS), 'main': registry.MAIN,
+            'max_name': registry.MAX_NAME, 'max_description': registry.MAX_DESCRIPTION,
+            'max_file': registry.MAX_FILE, 'max_total': registry.MAX_TOTAL}
+
+
+def skill(body):
+    """One item with its files and this device's history of it, and a fork
+    with its difference from the release's built-in, as the desktop's GET
+    /api/skills/{id} answers."""
+    item = registry.get(body['id'])
+    if item is None:
+        raise LookupError('This skill or persona is not on this device')
+    return {**item, 'history': [{**{k: v for k, v in version.items() if k != 'files'}, 'paths': list(version['files'])}
+                                for version in registry.history(item['id'])],
+            'difference': registry.difference(item['id']) if item['fork_of'] else ''}
+
+
+def save_skill(body):
+    """Write a new skill or persona, or edit an item's instructions at the
+    version the page showed: ``files`` are all its files, of which only its
+    SKILL.md or PERSONA.md may differ. Returns the item, as the desktop's POST
+    and PATCH /api/skills do. Its other files, its state, earlier versions,
+    forks and resets are the laptop's."""
+    if not body.get('id'):
+        kind = body['kind']
+        return registry.create(kind, registry.compose(kind, body['name'], body['description'], body['text']))
+    item = registry.get(body['id'])
+    if not item or item['origin'] == registry.BUILTIN or item['hash'] != body['hash']:
+        raise ValueError('This item is read-only or has changed. Open it again.')
+    files, main = body['files'], registry.MAIN[item['kind']]
+    if not isinstance(files, dict) or main not in files or (
+            {path: text for path, text in files.items() if path != main}
+            != {path: text for path, text in item['files'].items() if path != main}):
+        raise ValueError(f'This device edits only {main}; your laptop changes its other files.')
+    return registry.update(item['id'], files=files)
+
+
 # The desktop BoardView's filters (BoardFilters in imprint/ui/src/lib/api.ts).
 BOARD_FILTERS = {'project', 'feature', 'tag', 'priority', 'assignee', 'holder', 'text', 'archived'}
 
@@ -266,9 +309,9 @@ def read(view, body, pairing, files=None):
     if view == 'core':
         return core(body)
     if view == 'skills':
-        return registry.list_all()
+        return skills(body)
     if view == 'skill':
-        return registry.get(body['id'])
+        return skill(body)
     if view == 'recordings':
         known = devices()
         return {'recordings': [recording_row(meta, known, files) for meta in recordings.list_all()[:100]],
@@ -323,14 +366,7 @@ def change(action, body, pairing):
         sync_pairs.request_exchange()
         return saved
     elif action == 'save-skill':
-        if body.get('id'):
-            item = registry.get(body['id'])
-            if not item or item['origin'] == 'builtin' or item['hash'] != body['hash']:
-                raise ValueError('This item is read-only or has changed. Open it again.')
-            registry.update(item['id'], files={**item['files'], registry.MAIN[item['kind']]: body['text']})
-        else:
-            kind = body['kind']
-            registry.create(kind, registry.compose(kind, body['name'], body['description'], body['text']))
+        answer = save_skill(body)
     elif action == 'update-channel':
         if body.get('channel') not in ('stable', 'dev'):
             raise ValueError('Choose the stable or dev channel')

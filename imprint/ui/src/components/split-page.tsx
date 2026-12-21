@@ -41,8 +41,16 @@ export function PageHeader({ title, count, description, actions, className, upda
  * between the same top and bottom edges, so neither drags the other out of
  * line. Narrower screens stack them and the page scrolls; the list is capped
  * there so the details stay reachable. */
-export function SplitPage({ header, list, filter, listFooter, children, listWidth = "18rem", fill = false }: {
-  header: React.ReactNode;
+export function SplitPage({ header, ...panes }: Omit<SplitPanesProps, "className"> & { header: React.ReactNode }) {
+  return (
+    <div className="flex min-h-full flex-col lg:h-full">
+      {header}
+      <SplitPanes {...panes} className="flex-1 px-4 pb-4 sm:px-8 sm:pb-6" />
+    </div>
+  );
+}
+
+type SplitPanesProps = {
   list: React.ReactNode;
   /** Above the list, outside its scroll pane. */
   filter?: React.ReactNode;
@@ -53,29 +61,32 @@ export function SplitPage({ header, list, filter, listFooter, children, listWidt
   /** The details lay themselves out in the pane's full height (a log that
    * takes the rest of it) instead of scrolling as one column. */
   fill?: boolean;
-}) {
+  /** Where the panes sit in the page: SplitPage's padding, or a frame's (Ranyar's). */
+  className?: string;
+};
+
+/** SplitPage's list and details without its header, for a page whose own
+ * frame gives the header and the padding (Ranyar's page frame). */
+export function SplitPanes({ list, filter, listFooter, children, listWidth = "18rem", fill = false, className }: SplitPanesProps) {
   return (
-    <div className="flex min-h-full flex-col lg:h-full">
-      {header}
-      <div
-        style={{ "--list-width": listWidth } as React.CSSProperties}
-        className="grid flex-1 gap-4 px-4 pb-4 sm:px-8 sm:pb-6 lg:min-h-0 lg:grid-cols-[var(--list-width)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-6"
-      >
-        <div className="flex min-w-0 flex-col gap-2 lg:min-h-0">
-          {filter}
-          <ScrollArea className="max-h-72 rounded-xl bg-card ring-1 ring-foreground/10 lg:max-h-none lg:min-h-0 lg:flex-1">
-            <div className="p-1.5">{list}</div>
-          </ScrollArea>
-          {listFooter}
-        </div>
-        {fill ? (
-          <div className="flex min-w-0 flex-col gap-4 lg:min-h-0">{children}</div>
-        ) : (
-          <ScrollArea className="min-w-0 lg:min-h-0">
-            <div className="space-y-4 lg:pr-3">{children}</div>
-          </ScrollArea>
-        )}
+    <div
+      style={{ "--list-width": listWidth } as React.CSSProperties}
+      className={cn("grid gap-4 lg:min-h-0 lg:grid-cols-[var(--list-width)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-6", className)}
+    >
+      <div className="flex min-w-0 flex-col gap-2 lg:min-h-0">
+        {filter}
+        <ScrollArea className="max-h-72 rounded-xl bg-card ring-1 ring-foreground/10 lg:max-h-none lg:min-h-0 lg:flex-1">
+          <div className="p-1.5">{list}</div>
+        </ScrollArea>
+        {listFooter}
       </div>
+      {fill ? (
+        <div className="flex min-w-0 flex-col gap-4 lg:min-h-0">{children}</div>
+      ) : (
+        <ScrollArea className="min-w-0 lg:min-h-0">
+          <div className="space-y-4 lg:pr-3">{children}</div>
+        </ScrollArea>
+      )}
     </div>
   );
 }
