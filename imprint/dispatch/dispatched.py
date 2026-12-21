@@ -638,6 +638,15 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
     ]) + '\n'
 
 
+def time_limit(run: dict, minutes: float | None = None) -> float:
+    """A run's time limit in seconds: the fewer minutes its client gave it as
+    it started, recorded with it (a sign-in that ends sooner, ADR 0554), else
+    ``minutes``, else dispatch.session_minutes, read now."""
+    own = run.get('minutes')
+    return 60 * float(own if own is not None else minutes if minutes is not None
+                      else guards.limit('dispatch.session_minutes'))
+
+
 def _env(workspace: str, run_id: str, distro: str | None = None, *, minutes: float | None = None) -> dict:
     env = {key: value for key, value in os.environ.items() if key not in _DROPPED_ENV
            and not key.startswith('IMPRINT_WSL_')}
@@ -1482,10 +1491,17 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
                 raise Cancelled('the pass-over no longer applies')
         log = store.log_path(run_id)
         log.parent.mkdir(parents=True, exist_ok=True)
-        env = _env(workspace, run_id, distro)
+        own = runner.prepare(client_dir_path(run_id), context, distro)  # Cursor CLI: the run's own settings
+        shortened = None
+        if context.get('shortened'):
+            # Grok's sign-in ends before the time limit: the session gets what it leaves, and every
+            # check of the limit, the session's own server's too, keeps to that (ADR 0554).
+            shortened = run['minutes'] = context['minutes']
+            store.update(run_id, minutes=shortened)
+            print(f"[imprint] dispatcher: {state.get('id') or role}: {context['shortened']}", file=sys.stderr, flush=True)
+        env = _env(workspace, run_id, distro, minutes=shortened)
         if not distro:
             env.update(run_temp.variables(tmp_dir))  # inside a distribution, wsl.launch sets them there
-        own = runner.prepare(client_dir_path(run_id), context, distro)  # Cursor CLI: the run's own settings
         env.update(own)
         if distro:
             env = wsl.launch_env(env, carry=tuple(own))  # wsl.exe starts the client in its worktree inside the distribution
@@ -1579,7 +1595,7 @@ class Session:
 
     def __init__(self, run: dict, proc: subprocess.Popen | None = None, *, minutes: float | None = None):
         self.run, self.proc, self.pid = run, proc, run['pid']
-        self.limit = 60 * float(minutes if minutes is not None else guards.limit('dispatch.session_minutes'))
+        self.limit = time_limit(run, minutes)
         self.renewed, self.reason, self.stopped, self.lost = time.monotonic(), None, False, None
         self.checked = time.monotonic()
         # The session ended its claim by moving the Task on (claimcheck.FINISHED), and
@@ -1721,14 +1737,13 @@ def request_stop(run_id: str, reason: str = 'was stopped by the person') -> dict
 def stop_past_deadline() -> list[str]:
     """Stop unfinished runs whose wall-clock session limit has passed, even
     when no watcher is alive (T-ytc4j). Returns the run ids stopped."""
-    limit = 60 * float(guards.limit('dispatch.session_minutes'))
     now = time.time()
     stopped = []
     for run in store.unfinished():
         if (run.get('role') or '') not in store._SESSION_ROLES:
             continue
         started = float(run.get('started_at') or 0)
-        if not started or now < started + limit:
+        if not started or now < started + time_limit(run):
             continue
         if not alive(run):
             continue

@@ -13,7 +13,9 @@ no other. It holds the settings that say which model answers, what leaves the
 computer and what is refused; those that allow or start something stay behind.
 The sign-in itself is shown read-only and never copied, except on a Mac,
 where Grok reads it only in the folders its profile grants. Renewed by a
-session it would be lost to the person, so none starts that could outlast it.
+session it would be lost to the person, so no session outlasts it: one that
+starts gets what it leaves, when that is less than its time limit and still
+half an hour (ADR 0554).
 
 An action nobody can approve ends a ``grok -p`` without a result. ``ROUNDS``
 goes on with the same session then, and says what was not done.
@@ -22,6 +24,7 @@ goes on with the same session then, and says what was not done.
 from __future__ import annotations
 
 import json
+import math
 import os
 import posixpath
 import shlex
@@ -75,6 +78,7 @@ LOOK = ('readlink -f -- "$1" && readlink -f -- "$2" || exit; [ ! -e "$2/auth.jso
         """grep -oE '"(auth_mode|expires_at)": *"[^"]*"' -- "$2/auth.json" || true; }""")
 TO_SPARE = 600             # seconds a sign-in must last beyond a session that starts now
 BETWEEN = 5400             # and beyond that, when the next check is an hour away and a claim is shared before a start
+SHORTEST = 30              # minutes: the shortest session worth starting on a sign-in that ends before the time limit
 # ``sh -c ROUNDS sh <folder> <session> <most rounds> <Grok> <flag>...``, with the prompt on standard input.
 ROUNDS = '''dir=$1 session=$2 most=$3 round=1 how=--session-id; shift 3
 mkdir -p -- "$dir" && cat >"$dir/prompt" || exit
@@ -329,17 +333,37 @@ def lay_out(person: Person, cwd: str, tmp: str, where: str | None = None, git_di
         _run(where, ['sh', '-c', STORE, 'sh', posixpath.join(own, name)], tomltext.document(made))
 
 
-def outlasted(person: Person, minutes: float | None = None, spare: int = TO_SPARE) -> str | None:
-    """Why the sign-in does not last for a session of ``minutes``, by default
-    the longest there is, that starts now; None when it does."""
+def fits(person: Person, minutes: float | None = None, spare: int = TO_SPARE) -> float:
+    """The minutes a session that starts now may last: ``minutes``, by default
+    dispatch.session_minutes, or the whole minutes its sign-in leaves less
+    ``spare`` seconds, when those are fewer (ADR 0554)."""
     from . import guards
     minutes = guards.limit('dispatch.session_minutes') if minutes is None else minutes
-    if person.ends is None or person.ends.timestamp() > time.time() + 60 * minutes + spare:
+    if person.ends is None:
+        return minutes
+    left = (person.ends.timestamp() - time.time() - spare) / 60
+    return minutes if left >= minutes else max(0, math.floor(left))
+
+
+def outlasted(person: Person, minutes: float | None = None, spare: int = TO_SPARE) -> str | None:
+    """Why no session worth starting fits before the sign-in ends: one of
+    ``minutes``, by default dispatch.session_minutes, or of SHORTEST when that
+    is less, that starts now and leaves ``spare`` seconds; None when one does."""
+    from . import guards
+    limit = guards.limit('dispatch.session_minutes') if minutes is None else minutes
+    shortest = min(limit, SHORTEST)
+    if fits(person, limit, spare) >= shortest:
         return None
-    if person.ends.timestamp() <= time.time():
+    left = person.ends.timestamp() - time.time()
+    if left <= 0:
         return 'its sign-in has to be renewed: open Grok once and send a message, or run `grok login`'
-    return (f'its sign-in ends on {person.ends:%Y-%m-%d at %H:%M}, which could be during a session, and renewed there it would be '
-            'lost to you: run `grok login`, or open Grok once it has ended')
+    # The setting is named only where it is what the session needs, below half an hour: a shorter one would fit.
+    session = f'a {shortest:g}-minute session' + (' (dispatch.session_minutes)' if minutes is None and limit < SHORTEST else '')
+    if left < 60 * SHORTEST:  # only a new sign-in helps
+        return f'its sign-in ends on {person.ends:%Y-%m-%d at %H:%M}, too soon for {session}: run `grok login`, or open Grok once it has ended'
+    later = ' that starts before the next check' if spare > TO_SPARE else ''
+    return (f'its sign-in ends on {person.ends:%Y-%m-%d at %H:%M}, too soon for {session}{later}: once it has ended, '
+            'open Grok once and send a message to renew it')
 
 
 def check(person: Person, call, *, cwd: str, tmp: str, git_dir: str = '', where: str | None = None) -> str | None:
@@ -361,10 +385,19 @@ def check(person: Person, call, *, cwd: str, tmp: str, git_dir: str = '', where:
 
 
 def prepare(context: dict, call, where: str | None = None) -> None:
-    """Before a session starts: its sign-in, the sandbox tried with exactly the folders it gets, and its Grok home."""
-    person, cwd, tmp = context['grok'], context['cwd'], context['tmp_dir']
-    if why := outlasted(person, context.get('minutes')):
+    """Before a session starts: its sign-in, the sandbox tried with exactly
+    the folders it gets, and its Grok home. A sign-in that ends before the
+    session's time limit lowers ``context['minutes']`` to what it leaves, and
+    ``context['shortened']`` says so (ADR 0554)."""
+    person, cwd, tmp, asked = context['grok'], context['cwd'], context['tmp_dir'], context.get('minutes')
+    if why := outlasted(person, asked):
         raise Unready(why)
+    from . import guards
+    limit = guards.limit('dispatch.session_minutes') if asked is None else asked
+    if (minutes := fits(person, limit)) < limit:
+        context['minutes'] = minutes
+        context['shortened'] = (f"Grok's sign-in ends on {person.ends:%Y-%m-%d at %H:%M}, so this session has {minutes} minutes, not "
+                                + (f'the {limit:g} of dispatch.session_minutes' if asked is None else f'{limit:g}'))
     git_dir = context.get('git_dir') or ''
     if alone(where):  # its sandbox needs its home
         lay_out(person, cwd, tmp, where, git_dir)

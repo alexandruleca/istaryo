@@ -8,7 +8,9 @@ description: The Dispatcher starts Grok inside Istaryo's sandbox with a Grok hom
 - Scope: Dispatched sessions on Linux and in WSL. Hosted Grok sessions (T-533de), learning a Dispatched session's conversation (T-9mb7s) and macOS (T-g6hp6) are not decided here.
 - Amends:
   - [ADR 0222](0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md) — its "Runners" and its refused flags: Grok has a runner, and `--always-approve` and `--sandbox off` are refused for every client
-- Amended by: [ADR 0510](0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md) — its "Two sandboxes and a check of each action" and its sign-in shown read-only: on a Mac Grok runs in its own sandbox alone, and the run's home holds a copy of the sign-in
+- Amended by:
+  - [ADR 0510](0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md) — its "Two sandboxes and a check of each action" and its sign-in shown read-only: on a Mac Grok runs in its own sandbox alone, and the run's home holds a copy of the sign-in
+  - [ADR 0554](0554-a-dispatched-grok-session-gets-the-time-its-sign-in-leaves.md) — its sign-in shown read-only: a session that would outlast the sign-in is shortened to what it leaves instead of not started, and Grok is unavailable only when not even half an hour fits
 - Related: [ADR 0448](0448-a-client-without-a-full-sandbox-runs-inside-istaryos.md) (Istaryo's sandbox), [ADR 0449](0449-istaryo-starts-grok-and-opencode-only-where-its-sandbox-holds.md) (where Grok is started at all), [ADR 0455](0455-dispatched-opencode-works-on-copies-with-a-model-the-person-set.md) (OpenCode's runner, whose shared parts this one uses), [ADR 0446](0446-grok-is-a-client-of-its-own-and-acts-once-beside-claude-code-and-cursor.md) (Grok as a client), [ADR 0261](0261-the-dispatcher-hands-new-work-to-its-clients-in-turn.md) (the clients in turn)
 
 ## Context
