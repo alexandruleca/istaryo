@@ -1,5 +1,7 @@
 package com.istaryo.satellite
 
+import android.app.NotificationManager.IMPORTANCE_HIGH
+import android.app.NotificationManager.IMPORTANCE_NONE
 import javax.crypto.AEADBadTagException
 import javax.crypto.KeyGenerator
 import org.json.JSONObject
@@ -80,17 +82,47 @@ class SatelliteTest {
     @Test fun anAlertCountsAsShownOnlyAfterItsNotificationIsPosted() {
         val plan = AlarmPlan.of(state(null, alert("a", true, ring = 2), alert("b", true)), emptySet())
         val events = mutableListOf<String>()
-        plan.postEach(notify = { events.add("post ${it.id}") }, shown = { events.add("shown $it") })
+        plan.postEach(true, IMPORTANCE_HIGH, notify = { events.add("post ${it.id}") }, shown = { events.add("shown $it") })
         assertEquals(listOf("post a", "post b", "shown {a=2, b=1}"), events)
+    }
+
+    @Test fun anAlertAndroidWouldDropStaysNewUntilNotificationsAreAllowed() {
+        val plan = AlarmPlan.of(state(null, alert("a", true)), emptySet())
+        val events = mutableListOf<String>()
+        fun post(enabled: Boolean, importance: Int?) =
+            plan.postEach(enabled, importance, notify = { events.add("post ${it.id}") }, shown = { events.add("shown $it") })
+        post(enabled = false, importance = IMPORTANCE_HIGH)  // POST_NOTIFICATIONS denied or notifications off
+        post(enabled = true, importance = IMPORTANCE_NONE)  // the Reminders channel blocked
+        post(enabled = true, importance = null)  // no Reminders channel
+        assertEquals(emptyList<String>(), events)
+        post(enabled = true, importance = IMPORTANCE_HIGH)
+        assertEquals(listOf("post a", "shown {a=1}"), events)
     }
 
     @Test fun anAlertWhosePostFailedStaysNewForTheNextRead() {
         val plan = AlarmPlan.of(state(null, alert("a", true), alert("b", true), alert("c", true)), emptySet())
         val shown = mutableListOf<Map<String, Long>>()
         assertThrows(SecurityException::class.java) {
-            plan.postEach(notify = { if (it.id == "b") throw SecurityException("no notifications") }, shown = { shown.add(it) })
+            plan.postEach(true, IMPORTANCE_HIGH, notify = { if (it.id == "b") throw SecurityException("no notifications") },
+                shown = { shown.add(it) })
         }
         assertEquals(listOf(mapOf("a" to 1L)), shown)
+    }
+
+    @Test fun eachMicrophoneWaiterHearsTheAnswerEvenWhenAnotherThrows() {
+        val waiting = Waiters<Boolean>()
+        val heard = mutableListOf<String>()
+        val failed = mutableListOf<String>()
+        waiting += { heard.add("echo $it") }
+        waiting += { throw IllegalStateException("page gone") }
+        waiting += { heard.add("recording $it") }
+        waiting.answer(true) { failed.add(it.message.orEmpty()) }
+        assertEquals(listOf("echo true", "recording true"), heard)
+        assertEquals(listOf("page gone"), failed)
+        // Each hears it once; the next request has its own waiters.
+        waiting.answer(false) { failed.add(it.message.orEmpty()) }
+        assertEquals(2, heard.size)
+        assertEquals(1, failed.size)
     }
 
     @Test fun theRecorderWritesMonoOpusSmallEnoughForAnHourOnAPhone() {
