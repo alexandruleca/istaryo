@@ -5,7 +5,7 @@ description: Asked for nodes, the live-link search op answers the relevant resul
 
 - Status: Accepted
 - Date: 2026-12-21
-- Scope: Checked in Python against a home device through a stand-in relay and on the phone's host with a stubbed live link, and in Playwright on Ranyar's Search page (Task T-hn0qf) with a fake phone; it was not run on the APK against a laptop of this release or through the public relay.
+- Scope: Checked in Python against a home device through a stand-in relay and on the phone's host with a stubbed live link, and in Playwright on Ranyar's Search page (Task T-hn0qf) with a fake phone; on 2026-12-21 Task T-ywpxe's run of the APK on the test tablet (Lenovo TB-J616F, Android 12), paired with a laptop on this Feature's code through a local stand-in relay, searched real memories (20 cards) and opened one; it was not run through the public relay.
 - Related: [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (the `search` op), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (a satellite holds no memories), [ADR 0364](0364-a-search-result-is-shown-only-when-it-is-similar-enough-or-an-exact-match.md) (the relevance cut-off), [ADR 0548](0548-a-satellite-sees-each-tool-call-of-a-laptops-reply-without-its-result.md) (redacting before cutting what reaches the phone), [ADR 0060](0060-redact-secrets-before-memories-are-stored.md) (redaction), [sync](../sync.md#requests-from-a-satellite)
 
 ## Context

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
+import { expectTouchTargets } from './satellite-fixtures';
 
 // Ranyar's Devices page (T-6r6ht, ADR 0560): from 768 px each pairing on the
 // desktop's device card, read from and changed through the phone's own views;
@@ -73,10 +74,13 @@ test.describe('on a landscape tablet', () => {
     await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
 
     await page.getByRole('button', { name: 'Actions for Studio PC' }).click();
+    // The menu and the confirmation open in a portal, with the page's 44 px controls (ADR 0559).
+    await expectTouchTargets(page.getByRole('menu'));
     await page.getByRole('menuitem', { name: 'Sync now' }).click();
     await expect(page.getByText('Sync with Studio PC requested')).toBeVisible();
     await page.getByRole('button', { name: 'Actions for Studio PC' }).click();
     await page.getByRole('menuitem', { name: 'Forget on both devices…' }).click();
+    await expectTouchTargets(page.getByRole('alertdialog'));
     await page.getByRole('alertdialog').getByRole('button', { name: 'Forget device' }).click();
     await expect(page.getByText('Forgot Studio PC on this device')).toBeVisible();
     await page.getByRole('button', { name: 'Actions for Travel laptop' }).click();

@@ -5,7 +5,7 @@ description: Ranyar's loopback dashboard serves a recording's own audio file rea
 
 - Status: Accepted
 - Date: 2026-12-21
-- Scope: Checked by the phone's Python server in `tests/test_android_satellite.py`, by the satellite page in Playwright with a fake phone, and by the app's JVM unit test of which downloads it saves; the WebView's playback and the save into Downloads on a device wait for the tablet check (Task T-ywpxe).
+- Scope: Checked by the phone's Python server in `tests/test_android_satellite.py`, by the satellite page in Playwright with a fake phone, and by the app's JVM unit test of which downloads it saves; on 2026-12-21 Task T-ywpxe ran the APK on the test tablet (Lenovo TB-J616F, Android 12) paired with a laptop on this Feature's code through a local stand-in relay, over a copy of real data: a recording played and its download was saved into Downloads, but seeking failed, as Android's WebM has one cue for a missing track (Task T-a0wtn).
 - Related: [ADR 0177](0177-recordings-travel-between-devices-that-both-turned-it-on.md) (audio deleted on one device is deleted on the other), [ADR 0514](0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md) (the phone's recordings and who transcribes them), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the phone's loopback dashboard), [ADR 0523](0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md) (the recorder that writes the audio), [ADR 0553](0553-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md) (the per-Version key this follows), [ADR 0556](0556-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md) (the data seam), [Android](../android.md#record-a-meeting)
 
 ## Context
@@ -61,4 +61,4 @@ It reads the address itself on a thread of its own and writes the file to Downlo
 - `imprint/ui/tests/satellite-recordings.spec.ts` checks that Listen plays and Download starts a download from the address the list gives, at 1500×900 and 412×915, with no request to a laptop's `/api`.
 - `SatelliteTest.kt` checks which downloads the app saves and the name it gives them; `./gradlew :app:testArm64DebugUnitTest` compiled the app with the listener and passed on Linux (WSL).
 - On 2026-12-21, at the Feature's tip 90383b8a, every satellite spec passed with one worker (177 tests in 19 specs).
-- Not yet run on a device: the WebView's playback and seeking of the route, and the save into Downloads; that is Task T-ywpxe's device run, still to come.
+- On the test tablet (Task T-ywpxe, 2026-12-21) the WebView played the route and saved the download into Downloads; seeking failed, because the recorder's WebM names a missing track in its single cue and pads its header, which a remux fixes (Task T-a0wtn).

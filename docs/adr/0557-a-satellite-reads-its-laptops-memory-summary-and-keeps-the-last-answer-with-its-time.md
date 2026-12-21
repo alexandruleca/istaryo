@@ -5,7 +5,7 @@ description: A home op `summary` sends a satellite the shared workspace's memory
 
 - Status: Accepted
 - Date: 2026-12-21
-- Scope: Checked in Python against a home device through a stand-in relay and on the phone's host with a stubbed live link; Home shows it from 768 px (Task T-yczsy), checked in Playwright with a fake phone; it was not run on the APK against a laptop of this release or through the public relay.
+- Scope: Checked in Python against a home device through a stand-in relay and on the phone's host with a stubbed live link; Home shows it from 768 px (Task T-yczsy), checked in Playwright with a fake phone; on 2026-12-21 Task T-ywpxe's run of the APK on the test tablet (Lenovo TB-J616F, Android 12), paired with a laptop on this Feature's code through a local stand-in relay, showed that laptop's real summary on Home; it was not run through the public relay.
 - Related: [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (home ops), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (a satellite holds no memories), [ADR 0152](0152-dashboard-summaries-are-served-stale-while-they-refresh.md) (the summary's snapshot), [ADR 0548](0548-a-satellite-sees-each-tool-call-of-a-laptops-reply-without-its-result.md) (bounding and redacting what reaches the phone), [ADR 0060](0060-redact-secrets-before-memories-are-stored.md) (redaction), [sync](../sync.md#requests-from-a-satellite)
 
 ## Context

@@ -67,6 +67,13 @@ const TOAST_TOP = 64;
 
 export default function Satellite() {
   const status = useLocal<Status>("status", {}, 2000);
+  // Dialogs, popovers, menus and select lists open in a portal on the body,
+  // outside the page frame's 44 px rule; globals.css gives them the same
+  // sizes while Ranyar is open (ADR 0559).
+  useEffect(() => {
+    document.documentElement.dataset.satellite = "";
+    return () => { delete document.documentElement.dataset.satellite; };
+  }, []);
   // The shell waits for the phone's first answer, a local read, so a sidebar the
   // person folded does not open wide first on every unlock (T-6yd9w).
   if (status.loading) return <div className="h-full bg-background" aria-busy="true" />;

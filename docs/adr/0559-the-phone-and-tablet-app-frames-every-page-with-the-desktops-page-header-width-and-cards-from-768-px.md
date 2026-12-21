@@ -5,7 +5,7 @@ description: Ranyar keeps its sidebar, rail and bottom bar, and every page rende
 
 - Status: Accepted
 - Date: 2026-12-21
-- Scope: Checked in Playwright on the exported page with a fake phone at 1500×900, 900×1500, 800×1293, 900×400 and 412×915; not run on the APK or the test tablet, which Task T-ywpxe's device run checks.
+- Scope: Checked in Playwright on the exported page with a fake phone at 1500×900, 900×1500, 800×1293, 900×400 and 412×915; on 2026-12-21 Task T-ywpxe ran the APK on the test tablet (Lenovo TB-J616F, Android 12) paired with a laptop on this Feature's code through a local stand-in relay, over a copy of real data, at 1333×760, 1024×728, 800×1293 and 412×875, which found the portalled dialogs and menus below 44 px.
 - Amends: [ADR 0537](0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md) — from 768 px a page's title moves from the top bar into the page's own header, the top bar steps aside beside the full sidebar, the one centred column gives way to the desktop page widths, and More groups its pages by the desktop's areas
 - Related: [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md) (an open agent session), [ADR 0541](0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md) (an open chat), [ADR 0442](0442-the-dashboard-navigates-by-a-top-row-of-tabs-with-no-sidebar.md) (the desktop's areas), [Android](../android.md#what-the-phone-does); Feature T-2mgej, Task T-zqbe9, Artifact A-dbdje
 
@@ -36,6 +36,7 @@ Every page of `/satellite` renders through one frame, `SatellitePage` in `imprin
 - **More groups its pages by the desktop's areas,** in the desktop's order ([ADR 0442](0442-the-dashboard-navigates-by-a-top-row-of-tabs-with-no-sidebar.md)): Imprint (Search, Core memories), Forge (Needs you, Board, Skills and personas), Artifacts, Echo (Reminders, Recordings) and Settings (Devices).
 
 The frame shows the shell's notices, a failed status read and a pairing in progress, under the header of whatever page is open, and makes every control in it at least 44 px.
+Dialogs, popovers, menus and select lists open in a portal outside the frame; while Ranyar is open its root carries `data-satellite`, and a rule in globals.css gives their controls the same 44 px, which the tablet check of T-ywpxe found missing (the Reminders editor, the device actions menu).
 What each page shows and does stays the same; the page Tasks of Feature T-2mgej swap its body for the desktop's.
 
 ## Rejected alternatives

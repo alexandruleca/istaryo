@@ -1,4 +1,23 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
+
+/** Every control in `scope` (a dialog, popover or menu, which open in a portal
+ * outside the page frame) is at least 44 px tall, and a dialog's buttons as
+ * wide, as the frame makes a page's (ADR 0559). Checkboxes take their label's size. */
+export async function expectTouchTargets(scope: Locator) {
+  await expect(scope).toBeVisible();
+  const small = await scope.evaluate(root => {
+    const dialog = /dialog/.test(root.getAttribute('role') || '');
+    const controls = root.querySelectorAll('button, select, summary, [role=menuitem], [role=option], input:not([type=checkbox]):not([type=radio])');
+    return [...controls].flatMap(el => {
+      // Layout size: a menu or dialog opens with a zoom, which a bounding box would include.
+      const { offsetWidth: width, offsetHeight: height } = el as HTMLElement;
+      if (!width || !height) return [];
+      const narrow = dialog && el.tagName === 'BUTTON' && width < 43.5;
+      return height < 43.5 || narrow ? [`${(el.getAttribute('aria-label') || el.textContent || el.tagName).trim()} ${Math.round(width)}x${Math.round(height)}`] : [];
+    });
+  });
+  expect(small).toEqual([]);
+}
 
 /** A tablet gives the page its own heading and the desktop width. A phone
  * keeps its one title in the top bar. */

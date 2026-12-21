@@ -5,7 +5,7 @@ description: Desktop page components take their lib/api readers and writers from
 
 - Status: Amended
 - Date: 2026-12-21
-- Scope: Checked in Playwright on the exported page with a fake phone (`tests/phone-fixtures.ts`) at 1500×900 and with the desktop specs for Home, Board, Search and Recordings; the page Tasks of Feature T-2mgej moved the other pages onto it, each checked the same way at 1500×900 and 412×915. Not run on the APK or the test tablet, which Task T-ywpxe's device run checks.
+- Scope: Checked in Playwright on the exported page with a fake phone (`tests/phone-fixtures.ts`) at 1500×900 and with the desktop specs for Home, Board, Search and Recordings; the page Tasks of Feature T-2mgej moved the other pages onto it, each checked the same way at 1500×900 and 412×915. On 2026-12-21 Task T-ywpxe ran the APK on the test tablet (Lenovo TB-J616F, Android 12) paired with a laptop on this Feature's code through a local stand-in relay, over a copy of real data: every page drew from the phone's own views at 1333×760, 800×1293 and 412×875.
 - Amended by:
   - [ADR 0560](0560-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md) — the seam covers lib/sync-api's functions that return a promise as well as lib/api's
   - [ADR 0564](0564-ranyars-reminders-page-is-the-desktops-and-sets-reminders-and-timers-on-the-phones-own-schedule.md) — the seam covers lib/schedule's functions that return a promise as well

@@ -5,7 +5,7 @@ description: Ranyar renders the desktop Reminders page's Now section, day groups
 
 - Status: Accepted
 - Date: 2026-12-21
-- Scope: Checked in Python on the phone's host and in Playwright with a fake phone at 1500×900 and 412×915; not run on the APK or the test tablet (Task T-ywpxe does that).
+- Scope: Checked in Python on the phone's host and in Playwright with a fake phone at 1500×900 and 412×915; on 2026-12-21 Task T-ywpxe ran the APK on the test tablet (Lenovo TB-J616F, Android 12) paired with a laptop on this Feature's code through a local stand-in relay, over a copy of real data: New set a reminder that Upcoming listed; its alarm ringing was not checked there.
 - Amends: [ADR 0556](0556-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md) — the seam covers lib/schedule's functions that return a promise as well as lib/api's and lib/sync-api's
 - Related: [ADR 0158](0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md) (reminders, timers, jobs and questions), [ADR 0515](0515-reminders-sync-between-paired-devices.md) (reminders sync, and a job or question runs only where it was made), [ADR 0524](0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md) (the phone's exact alarm), [ADR 0559](0559-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md) (the page frame), [ADR 0560](0560-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md) (the seam's first widening), [Android](../android.md#reminders); Feature T-2mgej, Task T-q9ke4, Artifact A-dbdje
 

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
+import { expectTouchTargets } from './satellite-fixtures';
 
 // Ranyar's Reminders on the desktop Reminders page's body (T-q9ke4): the
 // desktop's Now section, day groups, kind and status badges and its editor over
@@ -150,12 +151,15 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       const phone = await open(page);
       await page.getByRole('button', { name: 'New', exact: true }).click();
       const dialog = page.getByRole('dialog', { name: 'New reminder' });
+      // The editor opens in a portal outside the page frame, with the frame's 44 px controls (ADR 0559).
+      await expectTouchTargets(dialog);
       // A job needs the queue and a question a laptop's chat: the phone sets reminders and timers.
       await expect(dialog.getByRole('combobox', { name: 'Kind' }).getByRole('option')).toHaveText(['Reminder', 'Timer']);
       await dialog.getByRole('textbox', { name: 'Message' }).fill('Book the dentist');
       await dialog.getByRole('combobox', { name: 'When' }).selectOption('at');
       await dialog.getByLabel('Date and time').fill('2026-12-22T18:00');
       await dialog.getByRole('combobox', { name: 'Repeat' }).selectOption('weekly');
+      await expectTouchTargets(dialog);
       await dialog.getByRole('button', { name: 'Mon' }).click();
       await dialog.getByRole('button', { name: 'Thu' }).click();
       await dialog.getByRole('button', { name: 'Set', exact: true }).click();

@@ -5,7 +5,7 @@ description: From 768 px Ranyar's Board renders the desktop's BoardView and Task
 
 - Status: Accepted
 - Date: 2026-12-21
-- Scope: Checked in Playwright on the exported page with a fake phone at 1500×900 and 412×915, and in `tests/test_android_satellite.py`; not run on the APK or the test tablet, which T-ywpxe checks.
+- Scope: Checked in Playwright on the exported page with a fake phone at 1500×900 and 412×915, and in `tests/test_android_satellite.py`; on 2026-12-21 Task T-ywpxe ran the APK on the test tablet (Lenovo TB-J616F, Android 12) paired with a laptop on this Feature's code through a local stand-in relay, over a copy of real data: its popovers, drawer and status list fit at 1333×760 and 800×1293; answering a Question in the drawer was not run there.
 - Related: [ADR 0556](0556-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md) (the data seam this Board reads through), [ADR 0559](0559-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md) (the page frame, and phones keeping their compact pages), [ADR 0256](0256-a-question-to-the-person-carries-a-recommendation-that-is-assumed-once-its-wait-is-over.md) (Questions), [ADR 0208](0208-agents-track-work-as-tasks-on-a-board-in-each-workspace.md) (the Board), [Android](../android.md#what-the-phone-does)
 
 ## Context
