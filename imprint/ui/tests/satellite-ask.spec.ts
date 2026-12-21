@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ended, openedTurns, reply, settled, toolStep, withText } from '../src/app/satellite/ask-turns';
 
 // The phone's Ask page, answered by a mocked loopback host (T-w8s8s); its Notes are satellite-notes.spec.ts's.
 test.use({ viewport: { width: 360, height: 740 } });
@@ -310,4 +311,75 @@ test('on a tablet the sidebar lists chats, opening one and New chat start over',
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText('Here.')).toBeVisible();
   expect(asked.filter(([op]) => op === 'chat')).toEqual([['chat', { message: 'A new question' }]]);
+});
+
+// A laptop's reply carries its tool calls without their results (T-btq8e, ADR 0548).
+const calls = [
+  ['search', 'launch venue', false], ['get_memory', 'm-41', false], ['file_chunks', 'docs/launch/plan.md', false],
+  ['search', 'Heron hall booking', false], ['read_source', 'notes/venues/heron-hall.md', true], ['kg_query', 'Launch', false],
+  ['neighbors', 'm-41', false],
+] as const;
+const live = calls.flatMap(([name, summary, failed]) => [event({ type: 'tool', name, summary }), event({ type: 'tool_done', name, failed })]);
+const stored = calls.map(([name, summary, failed]) => ({ role: 'tool', name, summary, failed }));
+
+test('a reply shows its tool calls as rows, three or more folded into one, live and in an opened chat', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  const today = Math.floor(Date.now() / 1000);
+  await phone(page, {
+    home: { device: 'Laptop', cloud: null, keeps: true },
+    chats: { device: 'Laptop', home: [{ id: 'c-venue', title: 'Where is the launch?', updated_at: today, kind: 'chat', device: 'fp' }], phone: [] },
+    'chat-open': { where: 'home', id: 'c-venue', title: 'Where is the launch?', messages: [
+      { role: 'user', content: 'Where is the launch?' }, ...stored,
+      { role: 'assistant', content: 'At **Heron hall**, on Friday.', source: 'From Laptop' }] },
+  }, [[event({ type: 'source', device: 'Laptop' }), event(kept), ...live.slice(0, 4),
+    event({ type: 'token', text: 'Let me check the venue. ' }), ...live.slice(4),
+    event({ type: 'token', text: 'The launch is at **Heron hall**.' })]]);
+  await page.getByLabel('Message', { exact: true }).fill('When is the launch?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const answer = page.getByRole('article', { name: "Istaryo's reply" });
+  await expect(answer.getByText('The launch is at Heron hall.')).toBeVisible();
+  // Two calls before the first words stay rows of their own, with what each looked at; they do not open.
+  await expect(answer.getByText('Searched memory', { exact: true })).toBeVisible();
+  await expect(answer.getByText('launch venue', { exact: true })).toBeVisible();
+  await expect(answer.getByText('m-41', { exact: true }).first()).toBeVisible();
+  await expect(answer.getByRole('button', { name: /Searched memory/ })).toHaveCount(0);
+  // The five after them fold into one row; the failed call stays in view under it.
+  const run = answer.getByRole('button', { name: '5 tool calls: Read 2, Search 2, Facts 1; 1 failed' });
+  await expect(run).toBeVisible();
+  await expect(answer.getByLabel('Failed', { exact: true })).toHaveCount(1);
+  await expect(answer.getByText('notes/venues/heron-hall.md')).toBeVisible();
+  await expect(answer.getByText('Heron hall booking')).toHaveCount(0);
+  await run.click();
+  await expect(answer.getByText('Heron hall booking')).toBeVisible();
+  await expect(answer.getByText('Queried the knowledge graph')).toBeVisible();
+  await expect(answer.getByText('Found related memories')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(412);
+
+  // The stored chat opens with its calls in their place, folded the same way.
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: 'Where is the launch?' }).click();
+  const opened = page.getByRole('article', { name: "Istaryo's reply" });
+  await expect(opened.getByText('At Heron hall, on Friday.')).toBeVisible();
+  await expect(opened.getByRole('button', { name: '7 tool calls: Search 3, Read 3, Facts 1; 1 failed' })).toBeVisible();
+  await expect(opened.getByText('From Laptop', { exact: true })).toBeVisible();
+});
+
+test("Ask's turns: calls end by name, a reply's words gather, and an opened chat's calls join the reply after them", () => {
+  let steps = withText(withText([], 'Let me '), 'look.');
+  steps = [...steps, toolStep({ name: 'search', summary: 'launch' }, 'running'), toolStep({ name: 'search', summary: 'venue' }, 'running')];
+  steps = ended(steps, 'search', true);
+  expect(steps.map(step => step.kind === 'tool' ? step.remote : step)).toEqual([
+    { kind: 'text', text: 'Let me look.' }, { summary: 'launch', state: 'running' }, { summary: 'venue', state: 'error' }]);
+  expect(ended(steps, 'kg_query', false)).toBe(steps);
+  // An older laptop never says a call ended: once the reply is over, it no longer runs.
+  expect(settled(steps).map(step => step.kind === 'tool' && step.remote?.state)).toEqual([false, undefined, 'error']);
+  const turns = openedTurns([
+    { role: 'user', content: 'When?' }, { role: 'tool', name: 'search', summary: 'launch', failed: false },
+    { role: 'assistant', content: 'Friday.', source: 'From Laptop' }, { role: 'assistant', content: 'Also Monday.' },
+    { role: 'system', content: 'never shown' }, { role: 'user', content: 'Thanks' },
+  ]);
+  expect(turns.map(turn => [turn.role, turn.role === 'user' ? turn.content : turn.steps.map(step => step.kind)])).toEqual([
+    ['user', 'When?'], ['assistant', ['tool', 'text']], ['assistant', ['text']], ['user', 'Thanks']]);
+  expect(turns[1].source).toBe('From Laptop');
+  expect(reply()).toEqual({ role: 'assistant', content: '', steps: [], notes: [] });
 });

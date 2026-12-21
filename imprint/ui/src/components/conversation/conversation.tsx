@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 import { QuestionCard } from "./question-card";
 import { SetupProgress } from "./setup-progress";
 import { ActionRow, ToolRun, ToolStepRow } from "./tool-row";
-import { groupSteps } from "./tool-runs";
+import { groupSteps, toolRunning } from "./tool-runs";
 import type { AssistantTurn, MarkTurn, Setup, Turn, UserTurn } from "./types";
 
 export type Answer = (id: string, answer: string) => Promise<void>;
@@ -78,7 +78,7 @@ function Reply({ turn, last, now, onRetry, onAnswer }: {
   // Between tool calls, and once a question is answered, the model is still
   // working, with nothing on screen.
   const thinking = turn.streaming && !turn.error && !setupRunning(turn.setup)
-    && (!lastStep || (lastStep.kind === "tool" && lastStep.result !== undefined)
+    && (!lastStep || (lastStep.kind === "tool" && !toolRunning(lastStep))
       || (lastStep.kind === "action" && lastStep.state !== "running")
       || (lastStep.kind === "question" && lastStep.answer !== undefined));
   const text = replyText(turn);

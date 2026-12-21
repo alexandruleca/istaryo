@@ -158,8 +158,79 @@ def chats(body: dict) -> dict:
     return {'chats': listed}
 
 
+TOOL_NAME = 64  # characters of a tool's name the phone sees
+TOOL_SUMMARY = 120  # characters of what a tool call looked at (ADR 0548)
+# The argument that says what a call looked at, first found first: a search's
+# query, a file, an address, a command, a memory or fact.
+_SUMMARY_KEYS = ('query', 'question', 'source', 'path', 'file_path', 'url', 'command', 'pattern', 'scope', 'subject',
+                 'predicate', 'memory_id', 'id', 'message', 'title', 'name')
+_PATCH = '*** Begin Patch'
+_WRITES = re.compile(r'write|write_file|create_file', re.I)
+
+
+def _line(value: str, limit: int) -> str:
+    """``value`` redacted whole, then on one line and cut to ``limit``
+    characters: a secret is never cut before redaction can see all of it."""
+    text = ' '.join(redact(value).split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + '…'
+
+
+def _summary(args) -> str:
+    if not isinstance(args, dict):
+        return ''
+    for key in _SUMMARY_KEYS:
+        value = args.get(key)
+        if (isinstance(value, str) and value.strip()) or type(value) is int:
+            return _line(str(value), TOOL_SUMMARY)
+    return ''
+
+
+def _lines(value) -> int:
+    return len(value.split('\n')) if isinstance(value, str) and value else 0
+
+
+def _changed(name: str, args) -> dict:
+    """The lines an edit adds and removes, read from its arguments as the
+    dashboard reads an agent's (``diffCounts``); nothing for any other call."""
+    if not isinstance(args, dict):
+        return {}
+    patch = next((v for v in (args.get('input'), args.get('patch')) if isinstance(v, str) and v.startswith(_PATCH)), None)
+    if patch:
+        lines = patch.split('\n')
+        added = sum(line.startswith('+') and not line.startswith('+++') for line in lines)
+        removed = sum(line.startswith('-') and not line.startswith('---') for line in lines)
+    elif any(key in args for key in ('old_string', 'new_string', 'old_str', 'new_str')):
+        added = _lines(args.get('new_string', args.get('new_str')))
+        removed = _lines(args.get('old_string', args.get('old_str')))
+    elif isinstance(args.get('edits'), list):
+        edits = [edit for edit in args['edits'] if isinstance(edit, dict)]
+        added = sum(_lines(edit.get('new_string')) for edit in edits)
+        removed = sum(_lines(edit.get('old_string')) for edit in edits)
+    elif _WRITES.fullmatch(name):
+        added, removed = _lines(args.get('content', args.get('contents', args.get('file_text')))), 0
+    else:
+        return {}
+    return {key: count for key, count in (('added', added), ('removed', removed)) if count}
+
+
+def _tool_name(name) -> str:
+    return _line(str(name or 'tool'), TOOL_NAME) or 'tool'
+
+
+def _tool_call(name, args) -> dict:
+    """A tool call as the phone sees it (ADR 0548): its name, what it looked
+    at and the lines an edit changed. Its result stays here: it quotes memory."""
+    name = _tool_name(name)
+    return {'name': name, 'summary': _summary(args), **_changed(name, args)}
+
+
+def _failed(result) -> bool:
+    from .chat_research import failed
+    return failed(str(result or ''))
+
+
 def chat_open(body: dict) -> dict:
-    """One session's words. Tool calls stay here: their results quote memory."""
+    """One session's words, and its tool calls as the phone sees them, in order."""
     from . import chat_store
     sid = _chat_id(body.get('chat'))
     session = chat_store.get_session(sid, body['workspace'])
@@ -167,6 +238,10 @@ def chat_open(body: dict) -> dict:
         raise LinkError('That chat is not on this device')
     messages = []
     for message in chat_store.get_messages(sid, body['workspace']):
+        if message['role'] == 'tool':
+            messages.append({'role': 'tool', **_tool_call(message.get('tool_name'), message.get('tool_args')),
+                             'failed': _failed(message.get('content'))})
+            continue
         if message['role'] not in ('user', 'assistant') or not str(message.get('content') or '').strip():
             continue
         row = {'role': message['role'], 'content': redact(message['content'])}
@@ -206,8 +281,10 @@ def _wire(event: dict) -> dict | None:
     if kind in ('token', 'notice', 'analysis', 'fallback'):
         return {'type': kind, 'text': event['text']}
     if kind == 'tool_call':
-        # Progress only: its arguments may quote memory.
-        return {'type': kind, 'name': event['name']}
+        return {'type': kind, **_tool_call(event.get('name'), event.get('args'))}
+    if kind == 'tool_result':
+        # Only how it ended: the result quotes memory.
+        return {'type': 'tool_done', 'name': _tool_name(event.get('name')), 'failed': _failed(event.get('result'))}
     if kind in ('download_start', 'download_progress', 'load_start'):
         return {'type': kind}
     if kind == 'error':

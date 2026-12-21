@@ -48,8 +48,8 @@ export function agentToolKind(tool: string): string | undefined {
 /** Istaryo's memory tools, as Chat's replies call them, to a kind. */
 const MEMORY_KINDS: Record<string, string> = {
   search: "Search", conversation_history: "History", kg_query: "Facts", kg_add: "Facts", kg_invalidate: "Facts",
-  file_summary: "Read", file_chunks: "Read", list_sources: "Sources", status: "Status", wake_up: "Context", store: "Save",
-  ingest_url: "Web",
+  file_summary: "Read", file_chunks: "Read", read_source: "Read", get_memory: "Read", neighbors: "Search", graph_scope: "Sources",
+  list_sources: "Sources", status: "Status", wake_up: "Context", store: "Save", ingest_url: "Web", ask_user: "Question",
 };
 
 /** The kind a summary counts a step under: Read, Edit, Shell, Search…, or the
@@ -61,7 +61,11 @@ export function stepKind(step: RunStep): string {
 }
 
 const isTool = (step: Step): step is RunStep => step.kind === "tool" || step.kind === "action";
-const failed = (step: RunStep) => step.kind === "action" && step.state === "error";
+const failed = (step: RunStep) => (step.kind === "action" ? step.state : step.remote?.state) === "error";
+
+/** Whether a memory tool's call still runs: until its result comes, or for
+ * one another device ran (ToolStep.remote), until that device says it ended. */
+export const toolRunning = (step: ToolStep) => (step.remote ? step.remote.state === "running" : step.result === undefined);
 
 export function summarize(steps: RunStep[]): RunSummary {
   const kinds = new Map<string, number>();
@@ -70,10 +74,9 @@ export function summarize(steps: RunStep[]): RunSummary {
   for (const step of steps) {
     const kind = stepKind(step);
     kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
-    if (step.kind === "action") {
-      added += step.added ?? 0;
-      removed += step.removed ?? 0;
-    }
+    const lines = step.kind === "action" ? step : step.remote;
+    added += lines?.added ?? 0;
+    removed += lines?.removed ?? 0;
   }
   return {
     count: steps.length,

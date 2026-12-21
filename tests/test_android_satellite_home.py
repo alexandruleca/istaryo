@@ -196,7 +196,8 @@ class PhoneTests(unittest.TestCase):
 
         def parts(body, device=''):
             heard.append(body)
-            yield {'type': 'tool_call', 'name': 'search'}
+            yield {'type': 'tool_call', 'name': 'search', 'summary': 'greeting'}
+            yield {'type': 'tool_done', 'name': 'search', 'failed': False}
             yield {'type': 'token', 'text': 'Hello '}
             yield {'type': 'token', 'text': 'there.'}
 
@@ -206,11 +207,33 @@ class PhoneTests(unittest.TestCase):
             events = self.chat('And now?', {'where': 'phone', 'id': chat['id']})
         self.assertEqual(first[0], {'type': 'chat', 'where': 'phone', 'id': chat['id'], 'title': 'Hi'})
         self.assertEqual(events, [{'type': 'source', 'device': 'Laptop'},
-                                  {'type': 'status', 'text': 'Searching your memory…'},
+                                  {'type': 'tool', 'name': 'search', 'summary': 'greeting'},
+                                  {'type': 'tool_done', 'name': 'search', 'failed': False},
                                   {'type': 'token', 'text': 'Hello '}, {'type': 'token', 'text': 'there.'}])
         self.assertEqual(heard[1], {'message': 'And now?', 'history': [
             {'role': 'user', 'content': 'Hi'}, {'role': 'assistant', 'content': 'Hello there.'}]})
         self.assertEqual(self.keys.value, None)
+
+    def test_a_tool_call_reaches_the_page_bounded_and_without_anything_else_the_laptop_sent(self):
+        def parts(body, device=''):
+            yield {'type': 'chat', 'id': 'c1'}
+            # An older laptop names the call only; a newer one says what it looked at and how it ended.
+            yield {'type': 'tool_call', 'name': 'search'}
+            yield {'type': 'tool_call', 'name': 'edit_file' * 20, 'summary': 'p' * 500, 'added': 3, 'removed': -1,
+                   'args': {'query': 'raw'}, 'result': 'memory quote'}
+            yield {'type': 'tool_done', 'name': 'edit_file', 'failed': 'yes', 'result': 'memory quote'}
+            yield {'type': 'tool_result', 'name': 'search', 'result': 'memory quote'}
+            yield {'type': 'token', 'text': 'Done.'}
+
+        with self.online('chat', 'chats'), patch.object(live_link, 'home_chat_parts', side_effect=parts):
+            events = self.chat('Plan?', {'where': 'home', 'id': 'c1', 'device': 'fp'})
+        tools = [e for e in events if e['type'] in ('tool', 'tool_done')]
+        self.assertEqual(tools, [
+            {'type': 'tool', 'name': 'search', 'summary': ''},
+            {'type': 'tool', 'name': ('edit_file' * 20)[:64], 'summary': 'p' * 120, 'added': 3},
+            {'type': 'tool_done', 'name': 'edit_file', 'failed': False}])
+        self.assertNotIn('memory quote', json.dumps(events))
+        self.assertNotIn('raw', json.dumps(events))
 
     def test_a_laptop_error_ends_the_stream_without_the_cloud_key(self):
         self.ask('cloud-save', kind='openai', model='gpt-x', key=KEY)
@@ -437,11 +460,17 @@ class PhoneTests(unittest.TestCase):
 
     def test_chat_open_labels_a_home_reply_and_refuses_an_unknown_place(self):
         answer = {'id': 'c1', 'title': 'Launch', 'messages': [
-            {'role': 'user', 'content': 'When?'}, {'role': 'assistant', 'content': 'Friday.'}]}
+            {'role': 'user', 'content': 'When?'},
+            {'role': 'tool', 'name': 'search', 'summary': 'launch', 'failed': False, 'content': 'memory quote'},
+            {'role': 'tool', 'name': 'get_memory', 'summary': 'm1', 'failed': True},
+            {'role': 'assistant', 'content': 'Friday.'}]}
         with self.online('chats'), patch.object(live_link, 'home_call', return_value=answer) as call:
             opened = self.ask('chat-open', where='home', id='c1', device='fp')
             call.assert_called_once_with('chat_open', {'chat': 'c1'}, satellite_home.SEARCH_TIMEOUT, device='fp')
-        self.assertEqual(opened['messages'][1]['source'], 'From Laptop')
+        self.assertEqual(opened['messages'][1:3], [{'role': 'tool', 'name': 'search', 'summary': 'launch', 'failed': False},
+                                                   {'role': 'tool', 'name': 'get_memory', 'summary': 'm1', 'failed': True}])
+        self.assertEqual(opened['messages'][3]['source'], 'From Laptop')
+        self.assertNotIn('memory quote', json.dumps(opened))
         self.ask('chat-open', 400, where='elsewhere', id='c1')
 
     # ── Notes ──

@@ -25,7 +25,8 @@
  * Turns (./types): a UserTurn is a bubble on the right, with an optional
  * accessible name and a meta line (how far a message got). An AssistantTurn
  * is plain Markdown with its steps in order: text, Istaryo's memory tools
- * (ToolStep), an agent's tool calls with diff counts (ActionStep, see
+ * (ToolStep; with `remote`, a call whose result stays on the laptop that ran
+ * it, as Ranyar's Ask shows it), an agent's tool calls with diff counts (ActionStep, see
  * agentTurns for Live's trail) and questions (QuestionStep); `streaming`
  * shows a cursor after the last words and thinking dots between steps.
  * Three or more tool steps in a row fold into one summary row (groupSteps):
@@ -46,9 +47,11 @@ export { useFollowLatest } from "./follow";
 export { Conversation, replyText, type Answer } from "./conversation";
 export { Composer, coarsePointer, useCoarsePointer, type ComposerAction, type ComposerProps } from "./composer";
 export { ActionRow, ToolRow, ToolRun, ToolStepRow, agentToolIcon } from "./tool-row";
-export { RUN_FOLDS_AT, agentToolKind, groupSteps, stepKind, summarize, type Run, type RunSummary, type StepPart } from "./tool-runs";
+export {
+  RUN_FOLDS_AT, agentToolKind, groupSteps, stepKind, summarize, toolRunning, type Run, type RunSummary, type StepPart,
+} from "./tool-runs";
 export { QuestionCard } from "./question-card";
 export { agentTurns, diffCounts, type TrailRow } from "./agent-turns";
 export type {
-  ActionStep, AssistantTurn, MarkTurn, QuestionStep, Setup, Step, TextStep, ToolStep, Turn, UserTurn,
+  ActionStep, AssistantTurn, MarkTurn, QuestionStep, RemoteCall, Setup, Step, TextStep, ToolStep, Turn, UserTurn,
 } from "./types";
