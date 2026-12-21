@@ -53,7 +53,6 @@ export function useLocal<T>(view: string, fields: object = {}, refresh: number |
   return { data, notice, reload, loading };
 }
 
-export const panel = "grid min-w-0 gap-3 rounded-2xl border bg-card p-4 text-sm";
 export const hint = "text-xs leading-relaxed text-muted-foreground";
 
 export function Save({ children, submit, label, done, success }: {
@@ -78,16 +77,6 @@ export function Save({ children, submit, label, done, success }: {
     {children}
     <Button className="min-h-11 whitespace-normal" disabled={busy} type="submit">{busy ? "Working…" : label}</Button>
   </form>;
-}
-
-export function Row({ title, meta, detail, open }: {
-  title: string; meta?: string; detail?: string; open: () => void;
-}) {
-  return <button type="button" className={panel + " w-full gap-1 text-left active:bg-muted"} onClick={open}>
-    {meta && <span className={hint}>{meta}</span>}
-    <strong className="font-semibold">{title}</strong>
-    {detail && <span className="line-clamp-3 text-muted-foreground">{detail}</span>}
-  </button>;
 }
 
 export function Back({ close }: { close: () => void }) {

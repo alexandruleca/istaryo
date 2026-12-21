@@ -16,6 +16,12 @@ const prompt = { id: 'perm', kind: 'permission', tool: 'Bash', preview: 'npm tes
 const agent = (id: string, title: string, state: string, prompts: unknown[] = []) =>
   ({ id, client: 'claude-code', name: 'Field agent', project: 'harbor', workspace: 'team', state, title, task: null, prompts });
 
+/** A page's level-1 heading: Home's is Ranyar in a phone's top bar and Home in its page header from 768 px (ADR 0549). */
+const titled = (page: Page, name: string) => name === 'Ranyar' && page.viewportSize()!.width >= 768 ? 'Home' : name;
+/** The page's level-1 heading, whose name ends in the page's count where the page header shows one (Recordings 0, read as Recordings0). */
+const named = (page: Page, name: string) =>
+  page.getByRole('heading', { name: new RegExp(`^${titled(page, name)} ?[\\d,]*$`), level: 1 });
+
 async function open(page: Page, extra: Record<string, unknown> = {}) {
   const writes: unknown[] = [];
   const notes = new NotesApi([stored({ id: 'n1', title: 'Trip', body: 'Tickets' })]);
@@ -55,7 +61,8 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
   });
   await page.goto('about:blank');
   await page.goto('/satellite/#dashboard=unlock');
-  await expect(page.getByRole('heading', { name: data.status && (data.status as { pairs: [] }).pairs.length ? 'Ranyar' : 'Devices', level: 1 })).toBeVisible();
+  const home = data.status && (data.status as { pairs: [] }).pairs.length;
+  await expect(page.getByRole('heading', { name: home ? titled(page, 'Ranyar') : 'Devices', level: 1 })).toBeVisible();
   return { writes, data };
 }
 
@@ -106,7 +113,7 @@ for (const [size, viewport] of Object.entries(SIZES) as [Size, typeof SIZES[Size
       for (const name of PAGES) {
         await open(page);
         await reach(page, size, name);
-        await expect(page.getByRole('heading', { name, level: 1, exact: true })).toBeVisible();
+        await expect(named(page, name)).toBeVisible();
         await page.waitForTimeout(150);  // the page's first read
         const small = await page.locator('button, select, summary, textarea, input:not([type=checkbox]):not([type=radio]):not([aria-hidden=true]), [role=tab]')
           .evaluateAll(elements => elements.flatMap(element => {
@@ -463,7 +470,7 @@ for (const viewport of [SIZES.landscape, { width: 1024, height: 1366 }]) {
       for (const name of PAGES) {
         const label = ({ Ranyar: 'Home', Ask: 'New chat' } as Record<string, string>)[name] ?? name;
         await side.getByRole('button', { name: exact(label) }).click();
-        await expect(page.getByRole('heading', { name, level: 1, exact: true })).toBeVisible();
+        await expect(named(page, name)).toBeVisible();
         await expect(expand).toBeVisible();
       }
       await start.click();
@@ -524,4 +531,69 @@ test('below 1024 px a collapsed sidebar changes nothing: the rail and its menu, 
   await page.setViewportSize(SIZES.phone);
   await expect(page.getByRole('navigation', { name: 'Satellite' })).toBeVisible();
   await expect(page.getByRole('complementary')).toHaveCount(0);
+});
+
+// Every page has the desktop's page frame from 768 px, and a phone keeps its compact pages (ADR 0549).
+const pageHeader = (page: Page) => page.locator('[data-tour="page-header"]');
+const topBar = (page: Page) => page.locator('header:not([data-tour="page-header"])');
+/** Pages and their desktop counterparts' widest: the Board's is the window's, Recordings' max-w-4xl, Search's max-w-7xl, Needs you's max-w-5xl. */
+const FRAMES: [string, number][] = [['Board', Infinity], ['Recordings', 896], ['Search', 1280], ['Needs you', 1024]];
+
+for (const [size, viewport] of Object.entries(SIZES) as [Size, typeof SIZES[Size]][]) {
+  test.describe(`the page frame at ${size} size`, () => {
+    test.use({ viewport, hasTouch: true });
+    const tablet = size !== 'phone';
+
+    test('a page names itself once, in the desktop\'s page header from 768 px and in the top bar on a phone, at its desktop width', async ({ page }) => {
+      await open(page);
+      for (const [name, widest] of FRAMES) {
+        await reach(page, size, name);
+        await expect(named(page, name)).toHaveCount(1);
+        await expect(pageHeader(page)).toBeVisible({ visible: tablet });
+        await expect((tablet ? pageHeader(page) : topBar(page)).getByRole('heading', { level: 1 })).toHaveText(new RegExp(`^${name}`));
+        // The count shows where the desktop page shows one, in the page header.
+        if (tablet && name === 'Recordings') await expect(pageHeader(page).getByRole('heading', { level: 1 })).toHaveText('Recordings0');
+        // Beside the expanded sidebar the top bar has nothing left to show; beside the rail it keeps the sync state.
+        if (size === 'landscape') await expect(topBar(page)).toBeHidden();
+        if (size === 'portrait') await expect(topBar(page).getByRole('button', { name: /^Synced/ })).toBeVisible();
+        // The desktop page's width where there is room for it, and never the old 768 px column on a tablet.
+        const room = await page.locator('#satellite-page').evaluate(scroller => scroller.clientWidth);
+        const width = (await page.locator('#satellite-page > div').boundingBox())!.width;
+        expect(width, name).toBe(Math.min(widest, room));
+        if (tablet) expect(width, name).toBeGreaterThan(768);
+      }
+    });
+
+    test('sections and list items are the desktop\'s cards, and a page\'s actions head it', async ({ page }) => {
+      await open(page);
+      await reach(page, size, 'Board');
+      await expect(page.locator('[data-slot="card"]').filter({ hasText: 'Plans' })).toBeVisible();
+      const action = page.getByRole('button', { name: 'New Task', exact: true });
+      await expect(action).toHaveCount(1);
+      await expect(pageHeader(page).getByRole('button', { name: 'New Task' })).toHaveCount(tablet ? 1 : 0);
+      await action.click();
+      await expect(page.getByLabel('Task title')).toBeVisible();
+      await expect(action).toHaveCount(0);  // only on the list
+      await page.getByRole('button', { name: '← Back' }).click();
+      await page.getByText('Plans').click();
+      await expect(page.locator('[data-slot="card"]').filter({ has: page.getByRole('heading', { name: 'Comments' }) })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Board', level: 1, exact: true })).toBeVisible();
+    });
+  });
+}
+
+test.describe('More on a phone', () => {
+  test.use({ viewport: SIZES.phone, hasTouch: true });
+
+  test('groups its pages by the desktop\'s areas, in the desktop\'s order', async ({ page }) => {
+    await open(page);
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'More', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'More', level: 1 })).toBeVisible();
+    const groups = page.getByRole('navigation', { name: 'More pages' }).getByRole('group');
+    const listed = await groups.evaluateAll(all => all.map(group => [group.getAttribute('aria-labelledby') && group.querySelector('h2')!.textContent,
+      [...group.querySelectorAll('button')].map(button => button.textContent!.replace(/\d+$/, '').trim())]));
+    expect(listed).toEqual([['Imprint', ['Search', 'Core memories']], ['Forge', ['Needs you', 'Board', 'Skills and personas']],
+      ['Artifacts', ['Artifacts']], ['Echo', ['Reminders', 'Recordings']], ['Settings', ['Devices']]]);
+    await expect(page.getByRole('group', { name: 'Forge' }).getByRole('button', { name: 'Needs you, 2' })).toBeVisible();
+  });
 });
