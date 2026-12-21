@@ -347,6 +347,13 @@ class DashboardTests(unittest.TestCase):
              'This device edits only SKILL.md; your laptop changes its other files.'),
             ({'hash': edited['hash'], 'files': {'SKILL.md': main}},
              'This device edits only SKILL.md; your laptop changes its other files.'),
+            # A path out of the item's folder is another file, and an edit names the version it was shown at.
+            ({'hash': edited['hash'], 'files': {**edited['files'], '../x.md': 'escaped'}},
+             'This device edits only SKILL.md; your laptop changes its other files.'),
+            ({'hash': edited['hash'], 'files': {**edited['files'], 'SKILL.md': main, 'scripts/../../x.md': 'escaped'}},
+             'This device edits only SKILL.md; your laptop changes its other files.'),
+            ({'files': {**edited['files'], 'SKILL.md': 'No version'}}, 'This item is read-only or has changed. Open it again.'),
+            ({'hash': edited['hash']}, 'This device edits only SKILL.md; your laptop changes its other files.'),
         ]
         for fields, error in refusals:
             status, answer = self.request('/api/satellite/change/save-skill', {'id': written['id'], **fields})

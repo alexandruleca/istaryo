@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { LAPTOP_ONLY, ON_YOUR_LAPTOP } from "@/components/core/core-row";
 import { ListSkeleton } from "@/components/loaders";
-import { PageHeader, PaneHeading, PaneItem, SplitPage, SplitPanes } from "@/components/split-page";
+import { PageHeader, PaneHeading, PaneItem, SplitPage } from "@/components/split-page";
 import { Timestamp, useNow } from "@/components/timestamp";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -171,7 +171,8 @@ export function SkillsView({ remote }: { remote?: RemoteSkills }) {
   }), [local, reload]);
 
   // Stacked, an item opens at the top of the page with the focus on Back, and
-  // Back returns to where the list was, on the item it opened.
+  // Back returns to where the list was, on the item it opened. Turning the
+  // tablet moves neither the page nor the focus.
   const top = useRef<HTMLDivElement>(null);
   const listed = useRef(0);
   const opened = useRef("");
@@ -181,7 +182,10 @@ export function SkillsView({ remote }: { remote?: RemoteSkills }) {
     setSelected(next);
   };
   const shown = selected && "item" in selected ? selected.item : selected?.found;
+  const wasShown = useRef(shown);
   useLayoutEffect(() => {
+    if (wasShown.current === shown) return;
+    wasShown.current = shown;
     if (!stacked) return;
     const scroller = scrollerOf(top.current);
     if (scroller) scroller.scrollTop = shown ? 0 : listed.current;
@@ -219,8 +223,12 @@ export function SkillsView({ remote }: { remote?: RemoteSkills }) {
   if (!data) {
     const skeleton = <Skeleton className="h-64 w-full rounded-xl" />;
     if (!remote) return <SplitPage header={header} list={<ListSkeleton count={8} />} listWidth="16rem">{skeleton}</SplitPage>;
-    return remote.frame(actions, stacked ? <ListSkeleton count={8} />
-      : <SplitPanes list={<ListSkeleton count={8} />} listWidth="16rem" className={BESIDE}>{skeleton}</SplitPanes>);
+    return remote.frame(actions, (
+      <div className={cn("grid min-w-0 gap-4", !stacked && BESIDE)}>
+        <div className={cn(LIST_PANE, "p-1.5")}><ListSkeleton count={8} /></div>
+        {!stacked && skeleton}
+      </div>
+    ));
   }
 
   const isItem = (id: string) => selected !== null && "item" in selected && selected.item === id;
@@ -327,32 +335,29 @@ export function SkillsView({ remote }: { remote?: RemoteSkills }) {
   return remote.frame(actions, (
     <>
       <p role="note" className="text-xs leading-relaxed text-muted-foreground">{INSTRUCTIONS_ONLY_NOTE}</p>
-      {!stacked ? (
-        <SplitPanes list={list} listWidth="16rem" className={BESIDE}>{details ?? overview}</SplitPanes>
-      ) : (
-        <div ref={top} className="grid min-w-0 gap-4">
-          {details ? (
-            <>
-              <Button data-back variant="ghost" className="-ml-2 justify-self-start text-muted-foreground" onClick={() => select(null)}>
-                <ArrowLeft aria-hidden /> All skills and personas
-              </Button>
-              {details}
-            </>
-          ) : (
-            <>
-              <div className="rounded-xl bg-card p-1.5 ring-1 ring-foreground/10">{list}</div>
-              {overview}
-            </>
+      {/* One tree in both layouts, the open item in the same place, so turning the tablet keeps its draft. */}
+      <div ref={top} className={cn("grid min-w-0 gap-4", !stacked && BESIDE)}>
+        {(!stacked || !details) && <div className={cn(LIST_PANE, "p-1.5")}>{list}</div>}
+        <div className={cn("min-w-0 space-y-4", !stacked && "lg:min-h-0 lg:overflow-y-auto lg:pr-3")}>
+          {stacked && details && (
+            <Button data-back variant="ghost" className="-ml-2 text-muted-foreground" onClick={() => select(null)}>
+              <ArrowLeft aria-hidden /> All skills and personas
+            </Button>
           )}
+          {details ?? overview}
         </div>
-      )}
+      </div>
       {dialog}
     </>
   ), count);
 }
 
-// Beside the list in another device's frame, the panes take the height its header and note leave.
-const BESIDE = "lg:min-h-0 lg:flex-1 lg:pb-6";
+// Beside the list in another device's frame (from lg, as the desktop's
+// SplitPage), the list and the open item take the height its header and note
+// leave, and each scrolls on its own.
+const BESIDE = "lg:min-h-0 lg:flex-1 lg:grid-cols-[16rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-6 lg:pb-6";
+// The desktop SplitPage's list pane.
+const LIST_PANE = "min-w-0 rounded-xl bg-card ring-1 ring-foreground/10 lg:min-h-0 lg:overflow-y-auto";
 
 /** Whether a reported path is this item's folder or file in a client. */
 function pathNames(path: string, item: SkillItem) {

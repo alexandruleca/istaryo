@@ -132,6 +132,45 @@ test.describe('on a landscape tablet', () => {
   });
 });
 
+test.describe('on a tablet that turns', () => {
+  test.use({ viewport: { width: 1500, height: 900 }, hasTouch: true });
+
+  test('an unsaved edit stays open across the turn both ways, and saves at the version it was shown at', async ({ page }) => {
+    const phone = await openPhone(page);
+    await skillsPage(page);
+    await list(page).getByRole('button', { name: 'cut-a-release' }).click();
+    const text = await instructions(page).inputValue();
+    const tag = 'git tag -s "v$1" -m "Release $1"\n';
+    // Typed in landscape, turned to portrait: the draft stays, with the keyboard's focus, and Save saves it.
+    const portrait = text.replace('write the release notes', 'write the notes, typed in landscape');
+    await instructions(page).fill(portrait);
+    await page.setViewportSize({ width: 900, height: 1500 });
+    await expect(back(page)).toBeVisible();
+    await expect(list(page)).toHaveCount(0);
+    await expect(instructions(page)).toHaveValue(portrait);
+    await expect(instructions(page)).toBeFocused();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Saved cut-a-release')).toBeVisible();
+    // Typed in portrait, turned back to landscape: the same.
+    const landscape = portrait.replace('typed in landscape', 'typed in portrait');
+    await instructions(page).fill(landscape);
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await expect(list(page)).toBeVisible();
+    await expect(back(page)).toHaveCount(0);
+    await expect(instructions(page)).toHaveValue(landscape);
+    await expect(instructions(page)).toBeFocused();
+    await page.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText('Saved cut-a-release')).toHaveCount(2);
+    const first = `h-${ID.release.slice(0, 4)}-1`;
+    expect(phone.saves).toEqual([
+      { id: ID.release, hash: first, files: { 'SKILL.md': portrait, 'scripts/tag.sh': tag } },
+      { id: ID.release, hash: `${first}-2`, files: { 'SKILL.md': landscape, 'scripts/tag.sh': tag } },
+    ]);
+    await expect(instructions(page)).toHaveValue(landscape);
+    expect(phone.laptop).toEqual([]);
+  });
+});
+
 test.describe('on a portrait tablet', () => {
   test.use({ viewport: { width: 900, height: 1500 }, hasTouch: true });
 

@@ -179,9 +179,9 @@ def save_skill(body):
         kind = body['kind']
         return registry.create(kind, registry.compose(kind, body['name'], body['description'], body['text']))
     item = registry.get(body['id'])
-    if not item or item['origin'] == registry.BUILTIN or item['hash'] != body['hash']:
+    if not item or item['origin'] == registry.BUILTIN or item['hash'] != body.get('hash'):
         raise ValueError('This item is read-only or has changed. Open it again.')
-    files, main = body['files'], registry.MAIN[item['kind']]
+    files, main = body.get('files'), registry.MAIN[item['kind']]
     if not isinstance(files, dict) or main not in files or (
             {path: text for path, text in files.items() if path != main}
             != {path: text for path, text in item['files'].items() if path != main}):
