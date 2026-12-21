@@ -20,10 +20,12 @@ function harness({ alreadyUp = false, failSpawn = false, trayAvailable = true, d
   runtimeArgs = RUNTIME_ARGS, cli = () => [new Error('spawn ENOENT'), ''], platform = 'darwin',
   mediaStatus = 'granted', consent = async () => true, activity = null, servicePending = false, messageBox = async () => ({ response: 1 }),
   wakeFile = null, onBattery = false, themeFile = null, floatingOrb = true, waiting = () => ({ count: 0, agents: [] }), notifyWaiting = false,
-  stubborn = false, claim = () => ({ job: null, next_poll: 20 }), leave = () => false, startRequest = () => ({ request: null }) } = {}) {
+  stubborn = false, claim = () => ({ job: null, next_poll: 20 }), leave = () => false, startRequest = () => ({ request: null }),
+  pageAnswer = () => false } = {}) {
   // The orb tests run with the floating orb turned on; Imprint's default is off (ADR 0174), tested on its own.
   // `alreadyUp`: a server this window did not start answers, registered in imprint_ui.json as pid 4242;
   // `stubborn` keeps it answering after it is killed.
+  // `pageAnswer(window, script)`: what a page's script returns, such as whether it would ask to stay.
   let daemonUp = alreadyUp;
   const windows = [];
   const services = [];
@@ -57,6 +59,7 @@ function harness({ alreadyUp = false, failSpawn = false, trayAvailable = true, d
       this.webContents.reload = () => { this.reloaded = (this.reloaded || 0) + 1; };
       this.webContents.getZoomFactor = () => 1;
       this.webContents.setBackgroundThrottling = allowed => { this.throttled = allowed; };
+      this.webContents.executeJavaScript = async script => { (this.scripts ||= []).push(script); return pageAnswer(this, script); };
       this.visible = false;
       this.destroyed = false;
       windows.push(this);
@@ -1095,9 +1098,58 @@ test('the page is told that this shell asks before leaving', () => {
 
 test('a page with words it could not save never holds up quitting', async () => {
   const h = harness({ alreadyUp: true }); await settle();
-  h.app.quit();
+  h.app.quit(); await settle();
   assert.equal(refuseUnload(h.windows[1]), true);
   assert.equal(h.calls.some(call => call[0] === 'dialog'), false);
+});
+
+// A page holds words it could not save when its beforeunload listener cancels the event.
+const WOULD_ASK = /dispatchEvent\(new Event\('beforeunload', \{ cancelable: true \}\)\)/;
+
+test('quitting while a page holds words it could not save asks first, before the service stops; Cancel keeps both', async () => {
+  const answers = [1, 0];
+  const h = harness({ alreadyUp: true, messageBox: async () => ({ response: answers.shift() }),
+    pageAnswer: (window, script) => window === h.windows[1] && WOULD_ASK.test(script) }); await settle();
+  const dashboard = h.windows[1];
+  h.emit('win-close', dashboard);
+  const asked = () => h.calls.filter(call => call[0] === 'dialog' && call[1] === 'Quit without saving?').length;
+  h.app.quit(); await settle();
+  assert.equal(asked(), 1);
+  assert.equal(h.calls.includes('quit'), false, 'Cancel keeps Istaryo running');
+  assert.equal(h.services[0].stopped, undefined, 'and its service');
+  assert.ok(h.shortcuts.size > 0, 'nothing was taken down');
+  assert.equal(dashboard.visible, true, 'Cancel shows the page, which says why');
+  assert.equal(refuseUnload(dashboard), false, 'a reload still asks');
+  h.app.quit(); await settle();
+  assert.equal(asked(), 2, 'a quit called off asks again');
+  assert.ok(h.calls.findLastIndex(call => call[1] === 'Quit without saving?') < h.calls.indexOf('stop'), 'asked while the service ran');
+  assert.equal(h.services[0].stopped, true);
+  assert.ok(h.calls.includes('quit'));
+  const reloadQuestions = h.calls.filter(call => call[1] === 'Leave without saving?').length;
+  assert.equal(refuseUnload(dashboard), true, 'the page is let go');
+  assert.equal(h.calls.filter(call => call[1] === 'Leave without saving?').length, reloadQuestions, 'without a second question');
+});
+
+test('the Agents page holding words it could not save asks before quitting too', async () => {
+  const h = harness({ alreadyUp: true, pageAnswer: (window, script) => window === h.windows.at(-1) && WOULD_ASK.test(script) }); await settle();
+  h.calls.menu.find(item => item.label === 'Open Agents').click(); await settle();
+  const agents = h.windows.at(-1);
+  agents.hide();
+  h.app.quit(); await settle();
+  assert.deepEqual(h.calls.filter(call => call[0] === 'dialog'), [['dialog', 'Quit without saving?']]);
+  assert.equal(h.calls.includes('quit'), false);
+  assert.equal(agents.visible, true, 'Cancel shows the page that holds the words');
+});
+
+test('a page that does not answer the unsaved-words check within a second does not hold up quitting', async () => {
+  const h = harness({ alreadyUp: true, pageAnswer: () => new Promise(() => {}) }); await settle();
+  h.app.quit(); await settle();
+  assert.ok((h.windows[1].scripts || []).some(script => WOULD_ASK.test(script)), 'the page was asked');
+  assert.equal(h.calls.includes('quit'), false, 'for up to a second');
+  await new Promise(resolve => setTimeout(resolve, 1100)); await settle();
+  assert.equal(h.calls.some(call => call[0] === 'dialog'), false);
+  assert.equal(h.services[0].stopped, true);
+  assert.ok(h.calls.includes('quit'));
 });
 
 test('staying on a page whose link was opened keeps the dashboard; a load that failed does not', async () => {

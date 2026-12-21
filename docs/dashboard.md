@@ -562,6 +562,7 @@ The floating button also acts as a drag handle.
   **Settings → Desktop app → Floating orb** (off by default) adds a small floating button while the dashboard is hidden, and then minimizing hides to the tray as well; the button also appears during a recording, whatever the setting, and goes when it ends ([ADR 0174](adr/0174-the-floating-orb-is-off-unless-the-user-turns-it-on.md)).
   Hidden, the dashboard leaves the taskbar, and on macOS the Dock; the floating button and Echo never show there.
   **Quit Istaryo** (the gear, the tray, or the floating button's menu) stops the app and its background service.
+  With words a Note could not save, it asks first ([Notes](notes.md#writing)).
 - The tray offers what the floating button does, shown or not: **Open Dashboard**, **Open Agents**, **New recording…** (the floating button's panel when it is up, otherwise the Recordings page with its consent box) or **Stop recording**, **Float Echo**, **Turn on “Hey Echo”…** (the explanation first, on the Voice page), a **Floating button** checkbox (the `desktop.floating_orb` setting) and **Quit Istaryo**.
   While “Hey Echo” is on, its first line says whether Istaryo listens, with pause, resume and off.
   The top bar's **Floating Echo** switch shows or hides Echo's window.
