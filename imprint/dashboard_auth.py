@@ -38,6 +38,8 @@ _PERSON_ACTIONS = (
     # The person's message to a running session on this device (ADR 0245).
     ("POST", re.compile(r"^/api/agents/[^/]+/messages$")),
     ("POST", re.compile(r"^/api/agents/remote-control$")),
+    # Ending the automode a paired phone turned on here (ADR 0554).
+    ("POST", re.compile(r"^/api/agents/automode/off$")),
     # Controllers (ADR 0528): only the person lists, pairs, changes, revokes
     # and forgets one, and a pairing's state shows the code to compare.
     (_WRITES, re.compile(r"^/api/remote(/.*)?$")),
