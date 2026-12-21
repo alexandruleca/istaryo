@@ -1,0 +1,159 @@
+import { expect, test, type Page } from '@playwright/test';
+import { fakePhone } from './phone-fixtures';
+
+// Ranyar's Devices page (T-6r6ht, ADR 0558): from 768 px each pairing on the
+// desktop's device card, read from and changed through the phone's own views;
+// pairing first only while nothing is paired; a phone keeps its short list.
+const now = Math.floor(Date.now() / 1000);
+const DAY = 86400;
+
+/** read/peers as the phone answers it: sync_pairs.pairs(public=True), the desktop's PairedDevice. */
+const pairing = (id: string, hostname: string, os: string, remote: string, extra: Record<string, unknown> = {}) => ({
+  id, peer: { hostname, fingerprint: `${id}9f3c2a71`, os, user: 'ada' }, workspace: 'default',
+  remote_workspace: remote, relay: 'wss://relay.example.org', direction: 'both', enabled: true,
+  lets_peer_answer: false, lets_peer_start: false, state: 'active', created_at: now - 40 * DAY, last_seen: now - 60,
+  last_sync: now - 300, last_error: '', last_result: { received: { tasks: 4, notes: 2 }, sent: { notes: 1 } },
+  ...extra,
+});
+const STUDIO = pairing('p1', 'Studio PC', 'windows', 'team');
+const TRAVEL = pairing('p2', 'Travel laptop', 'darwin', 'home', { last_sync: now - 2 * 3600, last_result: null, last_checked: now - 120 });
+
+/** read/status's syncing pairs for the same pairings. */
+const pair = (name: string, workspace: string, last: number) => ({ name, workspace, last, error: '', active: false });
+const PAIRED = { pairs: [pair('Studio PC', 'team', now - 300), pair('Travel laptop', 'home', now - 2 * 3600)], pairing: {}, push: null };
+const UNPAIRED = { pairs: [], pairing: {}, push: null };
+
+async function open(page: Page, status: unknown, peers: unknown[]) {
+  const phone = await fakePhone(page, { status, peers, live: [], needs: [], history: [] });
+  // Only the Android host answers the update and scan prompts.
+  page.on('dialog', dialog => dialog.dismiss());
+  await page.goto('/satellite/#dashboard=unlock');
+  return phone;
+}
+
+/** Devices from the sidebar (landscape), the rail (portrait) or More (phone). */
+async function devices(page: Page) {
+  const width = page.viewportSize()!.width;
+  if (width >= 1024) await page.getByRole('complementary').getByRole('button', { name: /^Devices/ }).first().click();
+  else if (width >= 768) await page.getByRole('button', { name: 'Devices', exact: true }).click();
+  else {
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('navigation', { name: 'More pages' }).getByRole('button', { name: /^Devices/ }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible();
+}
+
+const scan = (page: Page) => page.getByRole('button', { name: 'Scan QR code' });
+const another = (page: Page) => page.getByRole('button', { name: 'Pair another device' });
+const cards = (page: Page) => page.getByRole('region', { name: 'Paired devices' });
+
+test.describe('on a landscape tablet', () => {
+  test.use({ viewport: { width: 1500, height: 900 }, hasTouch: true });
+
+  test('each pairing shows on the desktop device card, and its actions go through the phone', async ({ page }) => {
+    const phone = await open(page, PAIRED, [STUDIO, TRAVEL]);
+    await devices(page);
+    const list = cards(page).getByRole('listitem');
+    await expect(list).toHaveCount(2);
+    const studio = list.filter({ hasText: 'Studio PC' });
+    await expect(studio).toContainText('p19f3c2a71');
+    await expect(studio).toContainText('Windows');
+    await expect(studio).toContainText('Active');
+    await expect(studio).toContainText('last sync 5 min ago: received 4 tasks, 2 notes; sent 1 notes');
+    await expect(studio).toContainText('relay.example.org');
+    await expect(list.filter({ hasText: 'Travel laptop' })).toContainText('macOS');
+    await expect(list.filter({ hasText: 'Travel laptop' })).toContainText('up to date, checked 2 min ago');
+    await expect(cards(page).getByLabel('Pairings')).toHaveText('2 pairings · 2 devices');
+    // The phone runs no agents: no switch letting a laptop answer or start them.
+    await expect(cards(page).getByRole('switch')).toHaveCount(0);
+    // Paired, so pairing waits behind its action in the page header.
+    await expect(scan(page)).toHaveCount(0);
+    await expect(another(page)).toBeVisible();
+    await expect(another(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Actions for Studio PC' }).click();
+    await page.getByRole('menuitem', { name: 'Sync now' }).click();
+    await expect(page.getByText('Sync with Studio PC requested')).toBeVisible();
+    await page.getByRole('button', { name: 'Actions for Studio PC' }).click();
+    await page.getByRole('menuitem', { name: 'Forget on both devices…' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Forget device' }).click();
+    await expect(page.getByText('Forgot Studio PC on this device')).toBeVisible();
+    await page.getByRole('button', { name: 'Actions for Travel laptop' }).click();
+    await page.getByRole('menuitem', { name: 'Pause automatic sync' }).click();
+    await expect.poll(() => phone.writes).toEqual([
+      ['peer', { id: 'p1', action: 'sync' }],
+      ['peer', { id: 'p1', action: 'forget', confirm: true }],
+      ['peer', { id: 'p2', action: 'enabled', enabled: false }],
+    ]);
+
+    await another(page).click();
+    await expect(another(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(scan(page)).toBeVisible();
+    await page.getByText('Enter a code instead').click();
+    await page.getByLabel('Share code').fill('code-123');
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await expect.poll(() => phone.writes.at(-1)).toEqual(['pair', { code: 'code-123' }]);
+    await expect(scan(page)).toHaveCount(0);
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('a paused pairing alone still shows its card, with Resume, and pairing behind its action', async ({ page }) => {
+    const phone = await open(page, UNPAIRED, [{ ...STUDIO, enabled: false }]);
+    await devices(page);
+    const studio = cards(page).getByRole('listitem');
+    await expect(studio).toContainText('Paused');
+    await expect(scan(page)).toHaveCount(0);
+    await expect(another(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Actions for Studio PC' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Sync now' })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: 'Resume automatic sync' }).click();
+    await expect.poll(() => phone.writes).toEqual([['peer', { id: 'p1', action: 'enabled', enabled: true }]]);
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('with nothing paired the app opens on pairing, without device cards', async ({ page }) => {
+    const phone = await open(page, UNPAIRED, []);
+    await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible();
+    await expect(scan(page)).toBeVisible();
+    await expect(page.getByText('Enter a code instead')).toBeVisible();
+    await expect(another(page)).toHaveCount(0);
+    await expect(cards(page)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+    expect(phone.laptop).toEqual([]);
+  });
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true });
+
+  test('paired, the page keeps its short list and pairing waits behind its action', async ({ page }) => {
+    const phone = await open(page, PAIRED, [STUDIO, TRAVEL]);
+    await devices(page);
+    const short = page.getByRole('article').filter({ hasText: /^Studio PC · team/ });
+    await expect(short).toContainText('Last synced');
+    await expect(page.getByRole('article').filter({ hasText: /^Travel laptop · home/ })).toBeVisible();
+    await expect(cards(page)).toHaveCount(0);
+    await expect(scan(page)).toHaveCount(0);
+    await another(page).click();
+    await expect(scan(page)).toBeVisible();
+    await page.getByText('Enter a code instead').click();
+    await expect(page.getByLabel('Share code')).toBeVisible();
+    // A phone does not read the device cards' list.
+    expect(phone.asked).not.toContain('read/peers');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(412);
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('with nothing paired the app opens on pairing', async ({ page }) => {
+    const phone = await open(page, UNPAIRED, []);
+    await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible();
+    await expect(scan(page)).toBeVisible();
+    await expect(another(page)).toHaveCount(0);
+    await page.getByText('Enter a code instead').click();
+    await page.getByLabel('Share code').fill('code-456');
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await expect.poll(() => phone.writes).toEqual([['pair', { code: 'code-456' }]]);
+    expect(phone.laptop).toEqual([]);
+  });
+});

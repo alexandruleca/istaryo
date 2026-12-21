@@ -1,10 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScanQrCode } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { Board, Needs } from "./work";
@@ -13,9 +10,9 @@ import { Chat, ChatHistory, Find, Shares, useChats, type ChatRef } from "./ask";
 import { Artifacts, Core, Skills } from "./library";
 import { Notes } from "./notes";
 import { Recordings, Reminders } from "./meetings";
-import { change, hint, LastExchange, PhoneSource, Save, useLocal } from "./local";
+import { change, LastExchange, PhoneSource, Save, useLocal } from "./local";
 import { PageCard, SatellitePage, ShellNotices } from "./frame";
-import { Notifications, Updates, useOpened } from "./device";
+import { Devices, useOpened } from "./device";
 import { StartSheet, type StartTarget } from "./start";
 import { Home, inSyncAt, syncedAt, useActivity, type OpenSessionAt, type Pair, type StartSession } from "./home";
 import {
@@ -25,33 +22,6 @@ import {
 type Pairing = { stage?: string; session?: string; name?: string; fingerprint?: string; error?: string };
 // `sidebar`: the phone's ui.satellite_sidebar setting, which the page's own origin could not keep (a new port each unlock).
 type Status = { pairs: Pair[]; pairing: Pairing; push?: string | null; channel?: string; sidebar?: "expanded" | "collapsed" };
-
-function lastSynced(at: number | null) {
-  return at ? "Last synced " + new Date(at * 1000).toLocaleString() : "Waiting for first sync";
-}
-
-function Connect({ pairs, refresh }: { pairs: Pair[]; refresh: () => void }) {
-  return <>
-    {pairs.map(pair => <PageCard key={pair.name + pair.workspace} role="article">
-      <strong>{pair.name} · {pair.workspace}</strong>
-      <p>{lastSynced(inSyncAt(pair))}</p>
-      {pair.error && <p role="alert">{pair.error}</p>}
-    </PageCard>)}
-    <PageCard role="article">
-      <ScanQrCode className="size-9" />
-      <h2 className="text-xl font-semibold tracking-tight">Pair with a laptop</h2>
-      <p>Open Devices and sync on the laptop. Select both directions, enable automatic sync and show a code.</p>
-      <Button className="h-12" onClick={() => window.prompt("scan", "")}>Scan QR code</Button>
-      <details>
-        <summary className="mb-3 cursor-pointer text-center">Enter a code instead</summary>
-        <Save label="Connect" submit={fields => change("pair", fields)} done={refresh}>
-          <Input name="code" type="password" autoComplete="off" placeholder="Share code" required aria-label="Share code" />
-        </Save>
-      </details>
-    </PageCard>
-    <p className={hint}>You can keep working offline. Changes sync when both devices reconnect.</p>
-  </>;
-}
 
 function PairProgress({ pairing, refresh }: { pairing: Pairing; refresh: () => void }) {
   if (pairing.error) return <p role="alert" className="text-sm text-destructive">{pairing.error}</p>;
@@ -76,7 +46,6 @@ function syncText(pairs: Pair[]) {
 
 // What the pages page.tsx frames are for, in their headers from 768 px.
 const HOME = "Ask Istaryo, answer what waits for you, start sessions and see what your laptop remembers.";
-const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, and its updates. What they exchange is encrypted from end to end.";
 const AGENTS = "The sessions running on your paired devices, those waiting for you first, and the ones this app saw end.";
 const ASK = "Chat with Istaryo: a paired laptop answers from your memory. Talk asks aloud and reads the answer.";
 const NOTES = "Your notes, kept on this device and synced with your laptops. They save as you type, also offline.";
@@ -236,13 +205,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
             <Home pairs={pairs} activity={activity} openTask={openTask} openSession={openSession}
               ask={() => go("Ask", "composer")} pair={() => go("Devices")} start={startSession} />
           </SatellitePage>}
-          {page === "Devices" && <SatellitePage title="Devices" description={DEVICES} width="narrow">
-            {data && <>
-              <Connect pairs={pairs} refresh={reload} />
-              <Notifications host={data.push} />
-              <Updates channel={data.channel} refresh={reload} />
-            </>}
-          </SatellitePage>}
+          {page === "Devices" && <Devices status={data} refresh={reload} />}
           {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} />}
           {/* An answer, a stop, a message or a dismissal there brings the shell's counts up to date at once. */}
           {page === "Needs you" && <Needs activity={activity} openSession={openSession} />}

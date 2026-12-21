@@ -126,6 +126,36 @@ def progress(body):
     return tasks.progress(workspace='default', **{key: str(value) for key, value in body.items() if value})
 
 
+# What the Devices page does to one of the phone's pairings (ADR 0558): the
+# desktop's Paired devices actions, and Sync now. The phone runs no agents, so
+# it gives a laptop no grant to answer or start them.
+PEER_ACTIONS = ('sync', 'enabled', 'end', 'end_here', 'forget', 'remove')
+
+
+def peer(body):
+    """Change one of the phone's pairings as the desktop's
+    POST /api/sync/peers/{id} does, or ask it for an exchange now."""
+    action = body.get('action')
+    if action not in PEER_ACTIONS:
+        raise ValueError(f'action must be {", ".join(PEER_ACTIONS[:-1])} or {PEER_ACTIONS[-1]}')
+    record = next((p for p in sync_pairs.pairs(public=True) if p['id'] == body.get('id')), None)
+    if record is None:
+        raise ValueError('Unknown pairing')
+    confirmed = body.get('confirm') is True
+    if action == 'sync':
+        if not (record['enabled'] and record['state'] == 'active'):
+            raise ValueError('Resume automatic sync with this device first')
+        sync_pairs.request_exchange([record['id']])
+    elif action == 'enabled':
+        sync_pairs.set_enabled(record['id'], body.get('enabled'))
+    elif action == 'forget':
+        sync_pairs.forget(record['id'], confirmed=confirmed)
+    elif action == 'remove':
+        sync_pairs.remove(record['id'], confirmed=confirmed)
+    else:
+        sync_pairs.end(record['id'], confirmed=confirmed, here=action == 'end_here')
+
+
 def read(view, body, pairing, files=None):
     if view == 'status':
         # last: when data last moved; checked: when an exchange last found both sides equal.
@@ -137,6 +167,9 @@ def read(view, body, pairing, files=None):
         from imprint.config_schema import resolve
         return {'pairs': pairs, 'pairing': pairing.state, 'push': istaryo_satellite.push_host(),
                 'channel': istaryo_satellite.update_channel(), 'sidebar': resolve('ui.satellite_sidebar')[0]}
+    if view == 'peers':
+        # Every pairing in the shape the desktop's Paired devices card reads (ADR 0558).
+        return sync_pairs.pairs(public=True)
     if view == 'live':
         live_link.want()
         peers = live_link.peers()
@@ -195,6 +228,10 @@ def change(action, body, pairing):
         return
     if action == 'cancel':
         pairing.cancel()
+        return
+    if action == 'peer':
+        # A pause or an end restarts that pair's attempt on its own; Sync now asks for it.
+        peer(body)
         return
     if action == 'create':
         tasks.create(body['title'], project=body['project'], description=body.get('description', ''))
