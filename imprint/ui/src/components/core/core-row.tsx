@@ -73,6 +73,8 @@ export const ON_YOUR_LAPTOP = "Changes on your laptop";
 export const LAPTOP_ONLY = { disabled: true, hint: ON_YOUR_LAPTOP, className: "data-disabled:opacity-50" } as const;
 
 const READ_ONLY = "cursor-not-allowed bg-muted text-muted-foreground";
+/** Above a draft whose core memory another device changed meanwhile. */
+const NEWER = "It changed on another device while you edited it: Save puts your text in its place.";
 
 /** Kind and scope, as native selects so they stay small inside a row.
  * `disabled` shows them read-only, where only the laptop changes them. */
@@ -98,23 +100,40 @@ export function KindScope({ kind, scope, projects, onKind, onScope, label, tabIn
   );
 }
 
-/** The inline editor: Escape cancels, ⌘/Ctrl+Enter saves. */
-export function CoreEditor({ memory, maxText, onSave, onCancel }: {
-  memory: CoreMemory; maxText: number; onSave: (text: string) => void; onCancel: () => void;
+/** The inline editor: Escape cancels, ⌘/Ctrl+Enter saves. An `onSave` that
+ * returns a promise keeps Save off until it settles. With `showsNewer`, a text
+ * that changes under the draft (another device's copy read again) shows above it. */
+export function CoreEditor({ memory, maxText, onSave, onCancel, showsNewer }: {
+  memory: CoreMemory; maxText: number; onSave: (text: string) => void | Promise<unknown>; onCancel: () => void;
+  showsNewer?: boolean;
 }) {
   const [draft, setDraft] = useState(memory.text);
-  const changed = draft.trim() !== "" && draft !== memory.text;
+  const [opened] = useState(memory.text);
+  const [saving, setSaving] = useState(false);
+  const changed = draft.trim() !== "" && draft !== memory.text && !saving;
+  const save = () => {
+    const pending = onSave(draft);
+    if (!pending) return;
+    setSaving(true);
+    void pending.finally(() => setSaving(false));
+  };
   return (
     <div className="space-y-2" data-row-details="">
+      {showsNewer && memory.text !== opened && memory.text !== draft && (
+        <p role="status" className="rounded-r-md border-l-2 border-warning/60 bg-muted/60 px-2 py-1 text-xs leading-relaxed">
+          <span className="font-medium text-foreground">{NEWER}</span>{" "}
+          <span className="text-muted-foreground">It now reads: {memory.text}</span>
+        </p>
+      )}
       <Textarea aria-label="Core memory text" value={draft} maxLength={maxText} autoFocus
         onChange={(e) => setDraft(e.target.value)}
         onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
         onKeyDown={(e) => {
           if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onCancel(); }
-          else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && changed) { e.preventDefault(); onSave(draft); }
+          else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && changed) { e.preventDefault(); save(); }
         }} />
       <div className="flex gap-2">
-        <Button size="sm" disabled={!changed} onClick={() => onSave(draft)}><Check /> Save <Kbd className="bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd></Button>
+        <Button size="sm" disabled={!changed} onClick={save}><Check /> Save <Kbd className="bg-primary-foreground/15 text-primary-foreground">⌘↵</Kbd></Button>
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
       </div>
     </div>
@@ -136,7 +155,8 @@ export interface CoreRowOptions {
   error?: string;
   onState: (state: CoreState) => void;
   onEdit: (on: boolean) => void;
-  onSave: (text: string) => void;
+  /** A promise keeps the editor's Save off until it settles. */
+  onSave: (text: string) => void | Promise<unknown>;
   onKind: (kind: CoreKind) => void;
   onScope: (scope: string) => void;
   onRetry: () => void;
@@ -243,7 +263,7 @@ export function coreRow(memory: CoreMemory, ctx: RowContext, o: CoreRowOptions):
     body: (
       <>
         {o.editing
-          ? <CoreEditor memory={memory} maxText={o.maxText} onSave={o.onSave} onCancel={() => o.onEdit(false)} />
+          ? <CoreEditor memory={memory} maxText={o.maxText} onSave={o.onSave} onCancel={() => o.onEdit(false)} showsNewer={o.textOnly} />
           : <p className={ctx.expanded ? "text-sm leading-relaxed" : "line-clamp-2 text-sm leading-relaxed"}>{memory.text}</p>}
         {replaces && (
           <div role="group" aria-label="Replaces" className="mt-1.5 rounded-r-md border-l-2 border-warning/60 bg-muted/60 px-2 py-1 text-xs leading-relaxed">

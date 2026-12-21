@@ -136,7 +136,8 @@ function CoreTab({ tab, memories, data, projects, byId, covered, state, onState,
   root: React.RefObject<HTMLElement | null>; saving: number; errors: ReadonlyMap<string, { error: string }>;
   editing: string | null; onEdit: (id: string | null) => void;
   decide: (to: Decision, ids: string[]) => void; retry: (id: string) => void;
-  change: (memory: CoreMemory, values: Partial<Pick<CoreMemory, "text" | "kind" | "scope">>) => void;
+  /** Resolves true once the change is taken. */
+  change: (memory: CoreMemory, values: Partial<Pick<CoreMemory, "text" | "kind" | "scope">>) => Promise<boolean>;
   /** Absent where the sources are another device's. */
   read?: (memory: CoreMemory) => void;
   /** Open the dialog to write a guideline, made from these records when any. */
@@ -292,9 +293,11 @@ function CoreTab({ tab, memories, data, projects, byId, covered, state, onState,
           byId, covered, error: errors.get(m.id)?.error, textOnly,
           onState: (to) => act(to, [m.id]),
           onEdit: (on) => onEdit(on ? m.id : null),
-          onSave: (text) => { change(m, { text }); onEdit(null); },
-          onKind: (kind) => change(m, { kind }),
-          onScope: (next) => change(m, { scope: next }),
+          // Another device's copy keeps the editor, and the draft, until the save is taken: a stale version is refused.
+          onSave: textOnly ? (text) => change(m, { text }).then((saved) => { if (saved) onEdit(null); })
+            : (text) => { void change(m, { text }); onEdit(null); },
+          onKind: (kind) => void change(m, { kind }),
+          onScope: (next) => void change(m, { scope: next }),
           onRetry: () => retry(m.id),
           onExpand: () => nav.expand(m.id),
           onGuideline: () => onWrite([m]),
@@ -482,15 +485,23 @@ export function CoreMemoriesView({ remote }: { remote?: RemoteCore }) {
     toast(note, { id: UNDO_TOAST, duration: 8000, action: { label: "Undo", onClick: () => undo() }, description });
   }
 
-  async function change(memory: CoreMemory, values: Partial<Pick<CoreMemory, "text" | "kind" | "scope">>) {
+  async function change(memory: CoreMemory, values: Partial<Pick<CoreMemory, "text" | "kind" | "scope">>): Promise<boolean> {
     try {
       // Another device's copy is edited at the version the page showed (ADR 0382), as Ranyar always did.
       await api.changeCoreMemory(memory.id, remote ? { ...values, updated_at: memory.updated_at } : values);
       toast(values.text ? "Saved" : values.kind ? "Kind changed" : "Where it applies changed", { id: "core-change" });
       await load();
+      return true;
     } catch (e) {
       toast.error(values.text ? "Could not save the core memory" : values.kind ? "Could not change the kind" : "Could not change where it applies",
                   { description: message(e) });
+      // Another device's copy may have changed since it was shown: read it now, and an open editor shows
+      // the newer text above the draft it keeps, ready to save at the newer version.
+      if (remote) {
+        unread.current = false;
+        await load();
+      }
+      return false;
     }
   }
 
@@ -601,7 +612,7 @@ export function CoreMemoriesView({ remote }: { remote?: RemoteCore }) {
                     if (m && kind === "active") shownAt.current.set(id, m.updated_at);
                     if (m) engine.retry(id, kind && isSettlement(kind) ? "open" : m.state);
                   }}
-                  change={(m, values) => void change(m, values)} read={remote ? undefined : read} onWrite={write} textOnly={textOnly} />
+                  change={change} read={remote ? undefined : read} onWrite={write} textOnly={textOnly} />
               </TabsContent>
             ))}
           </Tabs>

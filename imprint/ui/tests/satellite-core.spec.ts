@@ -191,7 +191,7 @@ test.describe('on a landscape tablet', () => {
     expect(phone.laptop).toEqual([]);
   });
 
-  test('a finished exchange reads the core memories again once no text is being edited, and a stale edit is refused', async ({ page }) => {
+  test('a finished exchange reads the core memories again once no text is being edited, and a stale edit is refused and keeps the draft', async ({ page }) => {
     const phone = await open(page);
     await coreMemories(page);
     await page.getByRole('tab', { name: 'Guidelines, 4' }).click();
@@ -208,17 +208,28 @@ test.describe('on a landscape tablet', () => {
     await page.waitForTimeout(2600);  // past the status poll
     expect(phone.reads()).toBe(read);
     await expect(commit.getByRole('textbox', { name: 'Core memory text' })).toHaveValue('Commit when I say so');
-    // Saved at the version it opened at, the edit is refused, and the page reads what the laptop wrote.
+    // Saved at the version it opened at, the edit is refused. The editor stays open with the draft, and
+    // the page reads what the laptop wrote and shows it above the draft.
     await commit.getByRole('button', { name: /^Save/ }).click();
     await expect(page.getByText('It changed after it was shown: read it again before you decide')).toBeVisible();
     expect(phone.saves).toEqual([{ id: 'g2', text: 'Commit when I say so', version: opened }]);
-    await expect(page.getByRole('listitem', { name: 'Commit only when I ask, and never amend' })).toBeVisible();
+    const newer = page.getByRole('listitem', { name: 'Commit only when I ask, and never amend' });
+    await expect(newer.getByRole('textbox', { name: 'Core memory text' })).toHaveValue('Commit when I say so');
+    await expect(newer.getByRole('status')).toContainText('It now reads: Commit only when I ask, and never amend');
     expect(phone.reads()).toBe(read + 1);
+    // Saved again, at the version now shown, the draft takes its place and the editor closes.
+    await newer.getByRole('button', { name: /^Save/ }).click();
+    await expect(page.getByRole('listitem', { name: 'Commit when I say so' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Core memory text' })).toHaveCount(0);
+    expect(phone.saves).toEqual([{ id: 'g2', text: 'Commit when I say so', version: opened },
+      { id: 'g2', text: 'Commit when I say so', version: opened + 5 }]);
+    expect(phone.reads()).toBe(read + 2);
     // With no editor open, the next exchange is read at once.
-    Object.assign(g2, { text: 'Commit when I ask', updated_at: opened + 9 });
+    Object.assign(g2, { text: 'Commit when I ask', updated_at: g2.updated_at + 9 });
     phone.views.core = view(phone.store);
     phone.views.status = STATUS(now + 60);
     await expect(page.getByRole('listitem', { name: 'Commit when I ask' })).toBeVisible();
+    expect(phone.reads()).toBe(read + 3);
     expect(phone.laptop).toEqual([]);
   });
 });
@@ -260,6 +271,22 @@ test.describe('on a phone', () => {
     await expect(page.getByRole('button', { name: /Name files in lower case/ })).toBeVisible();
     expect(phone.saves).toEqual([{ id: 'g2', version: g2, text: 'Commit when I say so' }, { text: 'Name files in lower case' }]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(412);
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('a stale edit is refused and keeps the draft', async ({ page }) => {
+    const phone = await open(page);
+    await coreMemories(page);
+    const g2 = phone.store.find(m => m.id === 'g2')!;
+    const opened = g2.updated_at;
+    await page.locator('#satellite-page').getByRole('button', { name: /Commit only when I ask/ }).click();
+    await page.getByRole('textbox', { name: 'Core memory' }).fill('Commit when I say so');
+    // The laptop changed the same core memory, and an exchange brought it to the phone's store.
+    Object.assign(g2, { text: 'Commit only when I ask, and never amend', updated_at: opened + 5 });
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByText('It changed after it was shown: read it again before you decide')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Core memory' })).toHaveValue('Commit when I say so');
+    expect(phone.saves).toEqual([{ id: 'g2', version: opened, text: 'Commit when I say so' }]);
     expect(phone.laptop).toEqual([]);
   });
 });
