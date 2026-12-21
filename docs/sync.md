@@ -517,6 +517,12 @@ The home device records the time, operation, workspace and asking device's name 
 The request text and reply stay out of this log.
 
 - `search` takes the [MCP search arguments](mcp.md#search--retrieval) and returns ranked, redacted results.
+  With `nodes: true` it takes `query`, `limit` (1 to 30), `project`, `type`, `domain` and `mode` instead and answers `{nodes, notes}` as the desktop's Search page lists them ([ADR 0549](adr/0549-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
+  Each node is `{id, title, project, type, source, tags, time, snippet, score, match}`, only for results that pass the [relevance cut-off](adr/0364-a-search-result-is-shown-only-when-it-is-similar-enough-or-an-exact-match.md).
+  The snippet is the stretch of the redacted content around the query's words, cut to 300 characters; the title, source, project, type and tags are redacted and cut too, and the answer stays within 256 KiB.
+  A node's content never comes in the list.
+  A home device of an earlier release ignores `nodes` and answers text.
+- `memory` takes one node's `id` and returns that memory alone, as the node's fields with its `content` redacted whole and then cut to 32,000 characters, its `length` and whether it was `truncated`; a memory outside the shared workspace is refused.
 - `recall` takes a question and an optional [recall plan](mcp.md#recall-several-reads-in-one-call), including `kg_query` for facts.
   Every step uses the same workspace.
 - `chat` takes a `message` for one turn with the home device's Chat model and fallback settings, and either the conversation's earlier turns in `history` (at most 200 `user` and `assistant` messages, redacted on arrival), when the phone keeps the conversation, or a `chat`: an empty string starts one of the home device's Chat sessions and an id continues one ([ADR 0541](adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
