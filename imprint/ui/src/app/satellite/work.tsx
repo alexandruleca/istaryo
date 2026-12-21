@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { TASK_STATUSES, type BoardTask, type TaskQuestion } from "@/lib/api";
+import { TASK_STATUSES, type BoardData, type BoardTask, type TaskQuestion } from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,8 @@ import { NeedsCard, type Activity, type OpenSessionAt } from "./home";
 import { Back, change, hint, panel, Row, Save, useLocal } from "./local";
 
 type Task = Omit<BoardTask, "comments"> & { comments: string[]; question?: TaskQuestion };
+/** read/board: the desktop's BoardData from the phone's synced Board, with its Features beside the columns. */
+export type PhoneBoard = BoardData & { features: BoardTask[] };
 const statusLabel = (status: string) => status.replace("_", " ");
 
 function Detail({ id, close }: { id: string; close: () => void }) {
@@ -51,7 +53,7 @@ function Detail({ id, close }: { id: string; close: () => void }) {
 export function Board({ task }: { task?: string }) {
   const [open, setOpen] = useState(task ?? "");
   const [query, setQuery] = useState("");
-  const { data, notice, reload } = useLocal<BoardTask[]>("board", {}, "sync");
+  const { data: board, notice, reload } = useLocal<PhoneBoard>("board", {}, "sync");
   const close = () => { setOpen(""); reload(); };
   if (open === "new") return <>
     <Back close={close} />
@@ -64,6 +66,7 @@ export function Board({ task }: { task?: string }) {
     </div>
   </>;
   if (open) return <Detail id={open} close={close} />;
+  const data = board && [...TASK_STATUSES.flatMap(status => board.columns[status]), ...board.features];
   return <>
     <Button className="h-11" onClick={() => setOpen("new")}>New Task</Button>
     <Input type="search" aria-label="Find Tasks" placeholder="Find Tasks or projects" value={query} onChange={e => setQuery(e.target.value)} />
