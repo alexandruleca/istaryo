@@ -69,7 +69,8 @@ async function open(page: Page, size: Size, hash = '', extra: Record<string, (bo
   await page.goto('about:blank');
   await page.goto('/satellite/#dashboard=unlock' + hash);
   if (!hash) {
-    await expect(page.getByRole('heading', { name: 'Ranyar', level: 1 })).toBeVisible();
+    // A phone names Home in its top bar; from 768 px the page frame's header does (ADR 0557).
+    await expect(page.getByRole('heading', { name: /^(Ranyar|Home)$/, level: 1 })).toBeVisible();
     await reach(page, size);
   }
   // An Artifact opened at once fills a phone, its own bar in place of the page's header (T-x3qvx).
