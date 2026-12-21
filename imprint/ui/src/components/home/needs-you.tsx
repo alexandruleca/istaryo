@@ -10,7 +10,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Timestamp } from "@/components/timestamp";
 import { useNow } from "@/components/home/activity";
 import type { NeedsYouList, NeedsYouRow } from "@/lib/api";
-import { useApi } from "@/lib/data-source";
+import { useApi, useLocalData } from "@/lib/data-source";
 import { PromptAnswer } from "@/components/agents/prompt-answer";
 import { QuestionAnswer } from "@/components/agents/question-answer";
 import { WorkspaceApproval } from "@/components/agents/workspace-approval";
@@ -336,6 +336,8 @@ export function NeedsYou({ className, onOpen, onSeeAll, foldable = false, limit 
   limit?: number;
 }) {
   const { ready, entries, looking, here, dismiss, pickup, refresh, error, retrying } = useNeedsYou();
+  // A device that answers from its own data (Ranyar, ADR 0549) has no Ready for pickup.
+  const local = useLocalData() !== null;
   const navigate = useOpenTask();
   const router = useRouter();
   const openTask = (id: string | null) => (id && onOpen ? onOpen(id) : navigate(id));
@@ -401,7 +403,7 @@ export function NeedsYou({ className, onOpen, onSeeAll, foldable = false, limit 
             <ul className="divide-y divide-border overflow-hidden rounded-lg border bg-card" aria-label="What needs you">
               {shown.map((entry) => (
                 <NeedsYouItem key={entry.key} entry={entry} here={here} now={now} showProject={projects.size > 1} dense
-                  onOpen={openTask} onDismiss={(rows) => void dismiss(rows)} onPickup={(e) => void pickup(e)}
+                  onOpen={openTask} onDismiss={(rows) => void dismiss(rows)} onPickup={local ? undefined : (e) => void pickup(e)}
                   onAnswered={() => void refresh()} />
               ))}
             </ul>

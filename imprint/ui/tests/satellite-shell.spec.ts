@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NotesApi, stored } from './notes-fixtures';
-import { phoneBoard } from './satellite-fixtures';
+import { phoneBoard, phoneTask } from './satellite-fixtures';
 
 // The phone and tablet app's shell (T-adgbt): B's sidebar on a landscape
 // tablet, A's rail in portrait, C's bottom bar on a phone, and Home.
@@ -35,10 +35,11 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
         report: { agents: [agent('a1', 'Rate limits', 'needs_answer', [prompt]), agent('a2', 'Schema move', 'working')] } },
       { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [], report: { agents: [] } },
     ],
-    needs: [{ kind: 'question', id: 'q1', task: 'T-test', project: 'harbor', title: 'Which backoff?', reason: 'Ada asks', workspace: 'team' }],
+    needs: [{ kind: 'question', id: 'q1', task: 'T-test', project: 'harbor', title: 'Which backoff?', reason: 'Ada asks', workspace: 'team',
+      since: now - 600 }],
     board: phoneBoard([{ id: 'T-test', project: 'harbor', status: 'backlog', title: 'Plans', priority: 'P2' }]),
-    task: { id: 'T-test', project: 'harbor', status: 'backlog', priority: 'P2', title: 'Plans', description: 'Check the plans',
-      acceptance: [], comments: Array.from({ length: 12 }, (_, i) => `Comment ${i}: ` + 'the plans need another look. '.repeat(6)) },
+    task: phoneTask({ id: 'T-test', project: 'harbor', status: 'backlog', priority: 'P2', title: 'Plans', description: 'Check the plans',
+      acceptance: [], comments: Array.from({ length: 12 }, (_, i) => `Comment ${i}: ` + 'the plans need another look. '.repeat(6)) }),
     artifacts: [], core: [], skills: [], recordings: { recordings: [], devices: [] }, reminders: { alerts: [], upcoming: [] },
     home: { device: 'Workstation', cloud: null, keeps: true }, shares: [], history: [],
     conversation: { client: 'claude', entries: [], start: 0, next: 0, size: 0, more_before: false, messages: [], transcript: true },
@@ -536,7 +537,8 @@ test('below 1024 px a collapsed sidebar changes nothing: the rail and its menu, 
 
 // Every page has the desktop's page frame from 768 px, and a phone keeps its compact pages (ADR 0552).
 const pageHeader = (page: Page) => page.locator('[data-tour="page-header"]');
-const topBar = (page: Page) => page.locator('header:not([data-tour="page-header"])');
+// The shell's own bar, not the page header nor the headers of the Board's columns (T-3ndz4).
+const topBar = (page: Page) => page.locator('header:not([data-tour="page-header"]):not(#satellite-page header)');
 /** Pages and their desktop counterparts' widest: the Board's is the window's, Recordings' max-w-4xl, Search's max-w-7xl, Needs you's max-w-5xl. */
 const FRAMES: [string, number][] = [['Board', Infinity], ['Recordings', 896], ['Search', 1280], ['Needs you', 1024]];
 
@@ -568,7 +570,8 @@ for (const [size, viewport] of Object.entries(SIZES) as [Size, typeof SIZES[Size
     test('sections and list items are the desktop\'s cards, and a page\'s actions head it', async ({ page }) => {
       await open(page);
       await reach(page, size, 'Board');
-      await expect(page.locator('[data-slot="card"]').filter({ hasText: 'Plans' })).toBeVisible();
+      // From 768 px the Board is the desktop's, with its Task cards and its drawer (T-3ndz4).
+      await expect(page.locator(tablet ? '[data-task]' : '[data-slot="card"]').filter({ hasText: 'Plans' })).toBeVisible();
       const action = page.getByRole('button', { name: 'New Task', exact: true });
       await expect(action).toHaveCount(1);
       await expect(pageHeader(page).getByRole('button', { name: 'New Task' })).toHaveCount(tablet ? 1 : 0);
@@ -577,8 +580,9 @@ for (const [size, viewport] of Object.entries(SIZES) as [Size, typeof SIZES[Size
       await expect(action).toHaveCount(0);  // only on the list
       await page.getByRole('button', { name: '← Back' }).click();
       await page.getByText('Plans').click();
-      await expect(page.locator('[data-slot="card"]').filter({ has: page.getByRole('heading', { name: 'Comments' }) })).toBeVisible();
-      await expect(page.getByRole('heading', { name: 'Board', level: 1, exact: true })).toBeVisible();
+      await expect(page.locator(tablet ? '[role="dialog"]' : '[data-slot="card"]').filter({ has: page.getByRole('heading', { name: 'Comments' }) })).toBeVisible();
+      // The drawer is modal, so the page behind it is hidden from the accessibility tree while it is open.
+      await expect(tablet ? pageHeader(page).locator('h1') : page.getByRole('heading', { name: 'Board', level: 1, exact: true })).toHaveText(/^Board/);
     });
   });
 }
