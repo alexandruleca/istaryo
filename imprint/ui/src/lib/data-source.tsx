@@ -7,8 +7,9 @@
  *   const list = useCached("recordings", api.getRecordings);
  *   await api.deleteRecording(id);
  *
- * - On the desktop `useApi()` is lib/api itself: every call reads or writes
- *   the laptop's /api exactly as an import of that function would.
+ * - On the desktop `useApi()` is lib/api itself, with lib/sync-api: every call
+ *   reads or writes the laptop's /api exactly as an import of that function
+ *   would.
  * - Ranyar, the Android satellite, renders the same components inside a local
  *   source (app/satellite/local.tsx `PhoneSource`). The functions it names
  *   answer from the phone's own views (read/*, ask/*, change/*). Any other
@@ -19,17 +20,22 @@
  *   active, does not poll the queue or open /api/stream, and reads again when
  *   the source reports changed data.
  *
- * Only lib/api's functions that return a promise are in the seam. URL builders
- * and streams (recordingAudioUrl, connectSSE) are not: a component that needs
- * one on the phone takes the phone's URL or stream as a prop.
+ * Only the functions of lib/api and lib/sync-api that return a promise are in
+ * the seam (lib/sync-api's since ADR 0558). URL builders and streams
+ * (recordingAudioUrl, connectSSE) are not: a component that needs one on the
+ * phone takes the phone's URL or stream as a prop.
  */
 
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import * as desktop from "@/lib/api";
+import * as api from "@/lib/api";
+import * as sync from "@/lib/sync-api";
+
+/** The desktop's readers and writers: lib/api, and lib/sync-api's for pairings (ADR 0558). */
+const desktop = { ...api, ...sync };
 
 type Readers<M> = { [K in keyof M as M[K] extends (...args: never[]) => Promise<unknown> ? K : never]: M[K] };
 
-/** Every lib/api function that reads or writes through a request, by name. */
+/** Every lib/api and lib/sync-api function that reads or writes through a request, by name. */
 export type Api = Readers<typeof desktop>;
 
 /** The functions a local source answers itself; every other one refuses. */
@@ -64,7 +70,7 @@ export class NotOnThisDevice extends Error {
   }
 }
 
-/** The readers and writers of the components below: lib/api on the desktop. */
+/** The readers and writers of the components below: lib/api and lib/sync-api on the desktop. */
 export function useApi(): Api {
   return useContext(Context).api;
 }
@@ -83,7 +89,7 @@ function refusing(answers: LocalApi): Api {
       if (typeof name !== "string") return undefined;
       const answer = (target as Record<string, unknown>)[name];
       if (answer !== undefined) return answer;
-      // Only lib/api's names refuse; anything else (`then`, `toJSON`) is absent.
+      // Only the desktop's names refuse; anything else (`then`, `toJSON`) is absent.
       if (typeof (desktop as Record<string, unknown>)[name] !== "function") return undefined;
       let refusal = refusals.get(name);
       if (!refusal) {

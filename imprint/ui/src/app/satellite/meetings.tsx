@@ -14,7 +14,7 @@ import { useCached } from "@/lib/use-cached";
 import { change, hint, PhoneSource, readView, useLocal } from "./local";
 import { PageCard, SatellitePage } from "./frame";
 
-/** A recording as read/recordings lists it (ADR 0514): `audio` is where its audio is served (ADR 0558). */
+/** A recording as read/recordings lists it (ADR 0514): `audio` is where its audio is served (ADR 0560). */
 type Row = {
   id: string; title: string; project: string; status: RecordingStatus; started_at: number; duration: number; error: string;
   audio_bytes: number; transcript: boolean; speakers: string[]; transcriber: string; takes_recordings: boolean; audio: string;

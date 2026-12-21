@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NotesApi } from './notes-fixtures';
-import { phoneBoard } from './satellite-fixtures';
+import { phoneBoard, phoneTask } from './satellite-fixtures';
 
 test.use({ viewport: { width: 360, height: 740 } });
 
@@ -16,8 +16,8 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
     status: { pairs: [{ name: 'Laptop', workspace: 'team' }], pairing: {}, push: 'ntfy.example.org', channel: 'stable' },
     board: phoneBoard([{ id: 'T-test', project: 'field', status: 'backlog', title: 'Plans', priority: 'P2' }],
       [{ id: 'T-feat', project: 'field', status: 'in_progress', title: 'Field launch', priority: 'P1' }]),
-    task: { id: 'T-test', project: 'field', status: 'review', priority: 'P2', title: 'Plans', description: 'Check the plans',
-      acceptance: [], comments: [] },
+    task: phoneTask({ id: 'T-test', project: 'field', status: 'review', priority: 'P2', title: 'Plans', description: 'Check the plans',
+      acceptance: [], comments: [] }),
     needs: [],
     live: [{ name: 'Laptop', fingerprint: 'fp', online: true, answer_workspaces: grant ? ['team'] : [], report: { agents: [agent] } }],
     // read/artifacts answers the desktop's ArtifactCard (T-q28an).

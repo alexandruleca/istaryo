@@ -15,7 +15,7 @@ import { clientName } from "@/components/agents/format";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { absoluteTime, clockTime, useNow } from "@/components/timestamp";
-import type { BoardTask, ConversationPart, LiveAgent, LiveDevice } from "@/lib/api";
+import type { BoardTask, ConversationPart, LiveAgent, LiveDevice, TaskDetails } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { hint, request, useLocal } from "./local";
 import type { Activity } from "./home";
@@ -202,7 +202,7 @@ function useTask(id: string | undefined) {
   useEffect(() => {
     if (!id) return;
     let alive = true;
-    request("read/task", JSON.stringify({ id })).then(found => { if (alive) setTask(found); }, () => {});
+    request("read/task", JSON.stringify({ id })).then((found: TaskDetails) => { if (alive) setTask(found.task); }, () => {});
     return () => { alive = false; };
   }, [id]);
   return id && task?.id === id ? task : undefined;

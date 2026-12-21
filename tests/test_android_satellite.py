@@ -260,12 +260,28 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.api('read/needs')[0]['task'], task)
         self.api('change/comment', id=task, text='Yes')
         self.assertEqual(self.api('read/needs'), [])
-        self.assertEqual(self.api('read/task', id=task)['comments'], ['Need help', 'Yes'])
+        self.assertEqual([c['text'] for c in self.api('read/task', id=task)['task']['comments']], ['Need help', 'Yes'])
         tasks.block(task, 'Which title?', actor=agent, options=['Short', 'Long'], recommendation='Short',
                     category='decision')
         question = self.api('read/needs')[0]['question']
+        self.assertEqual(self.api('read/task', id=task)['question'], question)
         self.api('change/question', id=task, question=question['id'], text='Long')
-        self.assertIsNone(self.api('read/task', id=task)['blocked'])
+        details = self.api('read/task', id=task)
+        self.assertIsNone(details['task']['blocked'])
+        self.assertIsNone(details['question'])
+
+    def test_the_drawer_offers_no_question_on_a_cancelled_task(self):
+        """As Needs you does, the drawer offers no Question on a Cancelled
+        Task (the review of T-3ndz4)."""
+        self.api('change/create', title='Pick a name', project='field')
+        task = self.api('read/board')['columns']['backlog'][0]['id']
+        agent = tasks.agent('s:test', name='Ada')
+        tasks.block(task, 'Which name?', actor=agent, options=['Short', 'Long'], recommendation='Short',
+                    category='decision')
+        self.assertIsNotNone(self.api('read/task', id=task)['question'])
+        self.api('change/move', id=task, status='cancelled')
+        self.assertEqual([row for row in self.api('read/needs') if row.get('task') == task], [])
+        self.assertIsNone(self.api('read/task', id=task)['question'])
 
     def test_local_editors_and_stale_note_rejection(self):
         note = self.api('note/create', title='Shopping', body='Oats')
@@ -674,6 +690,49 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual(self.request('/api/satellite/change/sidebar', {'sidebar': 'hidden'})[0], 400)
         self.assertEqual(self.api('read/status')['sidebar'], 'collapsed')
 
+    def test_the_devices_page_reads_and_changes_the_phones_own_pairings(self):
+        """read/peers and change/peer answer the desktop's Paired devices card (ADR 0558)."""
+        policy = sync_ws.SyncPolicy.parse('both')
+        studio = sync_pairs.offer('default', {'fingerprint': 'studio', 'hostname': 'Studio PC', 'os': 'Windows', 'user': 'a'},
+                                  policy, 'team', 'wss://relay.example.org')
+        old = sync_pairs.offer('default', {'fingerprint': 'old', 'hostname': 'Old box', 'os': 'Linux', 'user': 'a'},
+                               policy, 'home', 'wss://relay.example.org')
+        for pair in (studio, old):
+            sync_pairs.save(pair)
+        peers = {p['peer']['hostname']: p for p in self.api('read/peers')}
+        self.assertEqual(set(peers), {'Studio PC', 'Old box'})
+        self.assertEqual((peers['Studio PC']['id'], peers['Studio PC']['remote_workspace'], peers['Studio PC']['state'],
+                          peers['Studio PC']['lets_peer_answer']), (studio['id'], 'team', 'active', False))
+        self.assertNotIn(studio['secret'], json.dumps(peers))
+        self.assertNotIn(studio['room'], json.dumps(peers))
+
+        def refused(**body):
+            status, response = self.request('/api/satellite/change/peer', body)
+            self.assertEqual(status, 400, response)
+            return json.loads(response)['error']
+
+        with patch.object(sync_pairs, 'request_exchange') as exchange, patch.object(live_link, 'recheck'):
+            # Sync now asks for an exchange with that pairing alone.
+            self.assertIsNone(self.api('change/peer', id=studio['id'], action='sync'))
+            exchange.assert_called_once_with([studio['id']])
+            # A pause leaves the pairing listed and out of the status's syncing pairs, and Sync now waits for a resume.
+            self.api('change/peer', id=studio['id'], action='enabled', enabled=False)
+            self.assertFalse(next(p for p in self.api('read/peers') if p['id'] == studio['id'])['enabled'])
+            self.assertEqual([p['name'] for p in self.api('read/status')['pairs']], ['Old box'])
+            self.assertEqual(refused(id=studio['id'], action='sync'), 'Resume automatic sync with this device first')
+            self.api('change/peer', id=studio['id'], action='enabled', enabled=True)
+            # Forgetting and removing need the card's confirmation, as on the desktop.
+            self.assertIn('confirmation', refused(id=studio['id'], action='forget'))
+            self.api('change/peer', id=studio['id'], action='forget', confirm=True)
+            self.assertEqual(next(p for p in self.api('read/peers') if p['id'] == studio['id'])['state'], 'forget_pending')
+            self.assertIn('confirmation', refused(id=old['id'], action='remove'))
+            self.api('change/peer', id=old['id'], action='remove', confirm=True)
+            self.assertEqual([p['id'] for p in self.api('read/peers')], [studio['id']])
+            # The phone runs no agents: it gives a laptop no grant to answer or start them.
+            self.assertIn('action must be', refused(id=studio['id'], action='lets_peer_answer', enabled=True))
+            self.assertEqual(refused(id='missing', action='sync'), 'Unknown pairing')
+            exchange.assert_called_once_with([studio['id']])
+
 
 def _call_arguments(source, opening):
     """The argument text of each call that starts with `opening`, across lines."""
@@ -782,6 +841,67 @@ class PhoneBoardTests(unittest.TestCase):
         self.assertEqual(self.api('read/progress', feature=feature), {'projects': [], 'features': [group]})
         self.assertEqual([p['name'] for p in self.api('read/progress', project='notes')['projects']], ['notes'])
         self.assertEqual(self.request('/api/satellite/read/progress', {'workspace': 'laptop'})[0], 400)
+
+    def test_a_task_is_the_desktops_task_details_without_what_only_a_laptop_knows(self):
+        """read/task answers what the desktop's /api/tasks/{id} answers, so
+        the tablet opens the desktop's TaskDrawer on it (T-3ndz4)."""
+        from imprint import tasks_api
+        feature, held, waiting, done = self.synced_board()
+        desktop = {task: tasks_api.details(task) for task in (held, done)}
+        self.laptop_only()
+        details = self.api('read/task', id=held)
+        self.assertEqual(set(details), {'task', 'history', 'handoff', 'related', 'question'})
+        self.assertEqual({key: details[key] for key in ('task', 'history', 'handoff', 'related')}, desktop[held])
+        self.assertEqual((details['task']['generation'], details['task']['acceptance'], details['question']),
+                         (0, ['Tax included'], None))
+        self.assertEqual(details['handoff']['previous_holder']['name'], 'ada')
+        self.assertEqual(set(details['related']), {feature, waiting})
+        self.assertEqual(details['related'][waiting]['status'], 'backlog')
+        self.assertEqual([event['kind'] for event in details['history']][:2], ['created', 'claimed'])
+        # A Done Task's landing is left out: only a laptop knows whether its work landed.
+        old = self.api('read/task', id=done)
+        self.assertNotIn('landing', old['task'])
+        self.assertEqual(old['task'], {k: v for k, v in desktop[done]['task'].items() if k != 'landing'})
+        status, error = self.request('/api/satellite/read/task', {'id': 'T-zzzzz'})
+        self.assertEqual(status, 400, error)
+
+    def test_the_drawers_comment_move_and_answer_change_the_local_board_offline_and_sync(self):
+        """The TaskDrawer's changes go through the phone's change/* views with
+        the fields the desktop sends, need no laptop, and offer the change for
+        the next exchange as every change does."""
+        feature, held, waiting, done = self.synced_board()
+        self.laptop_only()
+        ada = tasks.agent('conversation:c1', name='ada', client='claude-code')
+        with patch.object(sync_pairs, 'request_exchange') as exchange, \
+                patch.object(live_link, 'call', side_effect=AssertionError('the live link')):
+            self.assertIsNone(self.api('change/comment', id=held, text='Use the gross total', to=['ada']))
+            [comment] = self.api('read/task', id=held)['task']['comments']
+            self.assertEqual((comment['text'], comment['to'], comment['by']['kind']), ('Use the gross total', ['ada'], 'user'))
+            self.api('change/comment', id=waiting, text='Later')
+            self.assertEqual(self.api('read/task', id=waiting)['task']['comments'][0]['to'], [])
+            status, error = self.request('/api/satellite/change/comment', {'id': held, 'text': 'x', 'to': 'ada'})
+            self.assertEqual(status, 400, error)
+
+            # A move, and a card dragged above another in its column.
+            first = tasks.create('Coupons', project='shop', status='ready', acceptance=['Codes work'])['id']
+            second = tasks.create('Gift cards', project='shop', acceptance=['Balance shown'])['id']
+            self.api('change/move', id=second, status='ready')
+            self.assertEqual([t['id'] for t in self.api('read/board')['columns']['ready']], [first, second])
+            self.api('change/move', id=second, status='ready', position=-1)
+            self.assertEqual([t['id'] for t in self.api('read/board')['columns']['ready']], [second, first])
+
+            # A Question answered by its option's number; the answer says whether work went back.
+            tasks.block(waiting, 'Which search?', actor=ada, options=['Prefix', 'Fuzzy'], recommendation='Prefix',
+                        category='decision')
+            question = self.api('read/task', id=waiting)['question']
+            self.assertEqual((question['text'], question['options'], question['recommendation'], question['assumed']),
+                             ('Which search?', ['Prefix', 'Fuzzy'], 0, None))
+            self.assertEqual(self.api('change/question', id=waiting, question=question['id'], option=2),
+                             {'reopened': False, 'follow_up': None})
+            answered = self.api('read/task', id=waiting)
+            self.assertEqual((answered['task']['blocked'], answered['question']), (None, None))
+            self.assertEqual(answered['task']['comments'][-1]['text'], 'Answer to the Question "Which search?": Fuzzy')
+        self.assertEqual(exchange.call_count, 5)
 
     def test_an_unsynced_phone_has_an_empty_board_and_no_progress(self):
         self.assertEqual(self.api('read/progress'), {'projects': [], 'features': []})
@@ -1175,7 +1295,7 @@ class PhoneRecordingTests(unittest.TestCase):
             client.close()
 
     def test_listen_and_download_read_the_recordings_own_audio_at_an_address_only_the_page_knows(self):
-        """ADR 0558: the list gives each recording its project and the address
+        """ADR 0560: the list gives each recording its project and the address
         of its audio, which plays without the page's token, in parts as a
         player seeks, and downloads named after its title; nothing else does."""
         from imprint import recordings

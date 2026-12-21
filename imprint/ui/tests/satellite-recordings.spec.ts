@@ -4,7 +4,7 @@ import { fakePhone } from './phone-fixtures';
 // Ranyar's Recordings on the desktop Recordings page's body (T-w5ck9): the
 // desktop's list and transcript dialog over the phone's own recordings, the
 // phone's recorder, and Listen and Download from the audio route that serves a
-// recording's own file (ADR 0558). Nothing on the phone page asks a laptop's /api.
+// recording's own file (ADR 0560). Nothing on the phone page asks a laptop's /api.
 
 const SIZES = { landscape: { width: 1500, height: 900 }, phone: { width: 412, height: 915 } } as const;
 const started = Math.floor(new Date('2026-12-18T09:30:00').getTime() / 1000);

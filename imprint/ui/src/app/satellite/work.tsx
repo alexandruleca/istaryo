@@ -1,14 +1,19 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { TASK_STATUSES, type BoardData, type BoardTask, type TaskQuestion } from "@/lib/api";
+import {
+  TASK_STATUSES, type BoardData, type BoardTask, type NeedsYouRow, type TaskDetails, type TaskProgress,
+} from "@/lib/api";
+import type { LocalApi } from "@/lib/data-source";
+import { BoardView } from "@/components/agents/board/board";
+import { linkTask } from "@/components/agents/board/task-sheet";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { NeedsCard, type Activity, type OpenSessionAt } from "./home";
-import { Back, change, hint, Save, useLocal } from "./local";
+import { Back, change, hint, PhoneSource, readView, Save, useLocal } from "./local";
 import { ItemCard, PageCard, SatellitePage } from "./frame";
+import { useWidth } from "./shell";
 
-type Task = Omit<BoardTask, "comments"> & { comments: string[]; question?: TaskQuestion };
 /** read/board: the desktop's BoardData from the phone's synced Board, with its Features beside the columns. */
 export type PhoneBoard = BoardData & { features: BoardTask[] };
 const statusLabel = (status: string) => status.replace("_", " ");
@@ -16,9 +21,39 @@ const statusLabel = (status: string) => status.replace("_", " ");
 const BOARD = "The workspace's Tasks, shared by every connected agent and kept on this device: what is ready, who is working on what, and what is stuck or waiting for you.";
 const NEEDS = "What your agents and the Board wait on you for, one entry per Task: agents waiting for an answer, and the Board's requests to you.";
 
+const task = (id: string) => readView<TaskDetails>("task", { id });
+
+/** The desktop Board's readers and writers, each answered by the phone's own
+ * views in the desktop function's shape (ADR 0554). The drawer's moves and
+ * comments, a Question's answer and a dismissal are the phone's change/*
+ * views: written to the phone's Board at once, offline too, and synced at the
+ * next exchange. Every other change to a Task is the laptop's. */
+const BOARD_API: LocalApi = {
+  getBoard: filters => readView<PhoneBoard>("board", filters),
+  getProgress: filters => readView<TaskProgress>("progress", filters),
+  getTask: task,
+  changeTask: async (id, action, body = {}) => {
+    if (action !== "move" && action !== "comment") throw Error(`This device does not ${action} a Task; a laptop's dashboard does.`);
+    await change(action, { id, ...body });
+    return { task: (await task(id)).task };
+  },
+  answerQuestion: async (id, { option, text, question }) => {
+    const done: { reopened: boolean; follow_up: string | null } = await change("question", { id, question, option, text });
+    return { task: (await task(id)).task, ...done };
+  },
+  getNeedsYou: async () => ({ workspace: "default", rows: await readView<NeedsYouRow[]>("needs") }),
+  dismissNeedsYou: async row => { await change("dismiss", { id: row.id }); return { dismissed: true }; },
+  dismissNeedsYouRows: async rows => {
+    for (const row of rows) await change("dismiss", { id: row.id });
+    return { dismissed: rows.length };
+  },
+};
+
+/** One Task on a phone: its details, its Question, a move and its comments. */
 function Detail({ id, close }: { id: string; close: () => void }) {
-  const { data: task, notice, reload } = useLocal<Task>("task", { id });
-  const question = task?.question;
+  const { data, notice, reload } = useLocal<TaskDetails>("task", { id });
+  const task = data?.task;
+  const question = data?.question;
   return <>
     <Back close={close} />
     {notice}
@@ -45,7 +80,7 @@ function Detail({ id, close }: { id: string; close: () => void }) {
       </PageCard>}
       <PageCard>
         <h2 className="font-semibold">Comments</h2>
-        {task.comments.map((text, i) => <p className="border-t pt-3 whitespace-pre-wrap" key={i}>{text}</p>)}
+        {task.comments.map(comment => <p className="border-t pt-3 whitespace-pre-wrap" key={comment.id}>{comment.text}</p>)}
         <Save label="Add comment" submit={fields => change("comment", { id, ...fields })} done={reload}>
           <Textarea required name="text" aria-label="Comment" placeholder="Reply to this Task" />
         </Save>
@@ -54,14 +89,46 @@ function Detail({ id, close }: { id: string; close: () => void }) {
   </>;
 }
 
-export function Board({ task }: { task?: string }) {
-  const [open, setOpen] = useState(task ?? "");
+/** A phone's Board: today's list, a status at a time, each Task opening on a tap. */
+function TaskList({ open }: { open: (id: string) => void }) {
   const [query, setQuery] = useState("");
-  const { data: board, notice, reload } = useLocal<PhoneBoard>("board", {}, "sync");
-  const close = () => { setOpen(""); reload(); };
+  const { data: board, notice } = useLocal<PhoneBoard>("board", {}, "sync");
   const data = board && [...TASK_STATUSES.flatMap(status => board.columns[status]), ...board.features];
+  return <>
+    <Input type="search" aria-label="Find Tasks" placeholder="Find Tasks or projects" value={query} onChange={e => setQuery(e.target.value)} />
+    {notice}
+    {data?.length === 0 && <p>No Tasks on this phone yet.</p>}
+    {TASK_STATUSES.map(status => {
+      const tasks = data?.filter(t => t.status === status && [t.project, t.id, t.title].join(" ").toLowerCase().includes(query.toLowerCase()));
+      return tasks?.length ? <section key={status} className="grid gap-2">
+        <h2 className="mt-2 text-sm font-medium capitalize">{statusLabel(status)} · {tasks.length}</h2>
+        {tasks.map(t => <ItemCard key={t.id} title={t.title} meta={[t.priority, t.id, t.project].join(" · ")} open={() => open(t.id)} />)}
+      </section> : null;
+    })}
+  </>;
+}
+
+/** A tablet's Board: the desktop's BoardView on the phone's Board, its drawer
+ * put in this page so it takes the page's touch targets and keyboard room. */
+function DesktopBoard({ task, seeAll }: { task?: string; seeAll: () => void }) {
+  const [drawer, setDrawer] = useState<HTMLElement | null>(null);
+  // A notification's Task opens in the drawer; leaving the page closes it.
+  useEffect(() => { linkTask(task ?? null); return () => linkTask(null); }, [task]);
+  return <PhoneSource api={BOARD_API}>
+    {/* The desktop Board pads its own rows to the page's edge. */}
+    <div className="-mx-8 text-sm"><BoardView onSeeAll={seeAll} drawerContainer={drawer} /></div>
+    <div ref={setDrawer} />
+  </PhoneSource>;
+}
+
+/** The Board: from 768 px the desktop's (ADR 0554), on a phone today's list (ADR 0557). */
+export function Board({ task, seeAll }: { task?: string; seeAll: () => void }) {
+  const tablet = useWidth(768) === true;
+  // "new", the Task a phone shows, or the one a notification opened.
+  const [open, setOpen] = useState(task ?? "");
+  const close = () => setOpen("");
   return <SatellitePage title="Board" description={BOARD} width="full"
-    actions={!open && <Button className="h-11" onClick={() => setOpen("new")}>New Task</Button>}>
+    actions={open !== "new" && (tablet || !open) && <Button className="h-11" onClick={() => setOpen("new")}>New Task</Button>}>
     {open === "new" ? <>
       <Back close={close} />
       <PageCard>
@@ -71,18 +138,8 @@ export function Board({ task }: { task?: string }) {
           <Textarea name="description" placeholder="Description" aria-label="Description" />
         </Save>
       </PageCard>
-    </> : open ? <Detail id={open} close={close} /> : <>
-      <Input type="search" aria-label="Find Tasks" placeholder="Find Tasks or projects" value={query} onChange={e => setQuery(e.target.value)} />
-      {notice}
-      {data?.length === 0 && <p>No Tasks on this phone yet.</p>}
-      {TASK_STATUSES.map(status => {
-        const tasks = data?.filter(t => t.status === status && [t.project, t.id, t.title].join(" ").toLowerCase().includes(query.toLowerCase()));
-        return tasks?.length ? <section key={status} className="grid gap-2">
-          <h2 className="mt-2 text-sm font-medium capitalize">{statusLabel(status)} · {tasks.length}</h2>
-          {tasks.map(t => <ItemCard key={t.id} title={t.title} meta={[t.priority, t.id, t.project].join(" · ")} open={() => setOpen(t.id)} />)}
-        </section> : null;
-      })}
-    </>}
+    </> : tablet ? <DesktopBoard task={open || undefined} seeAll={seeAll} />
+      : open ? <Detail id={open} close={close} /> : <TaskList open={setOpen} />}
   </SatellitePage>;
 }
 

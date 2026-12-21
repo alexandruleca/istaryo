@@ -9,7 +9,7 @@ import java.net.URL
 import java.net.URLDecoder
 
 /**
- * Download on the Recordings page: a recording's audio saved in Downloads (ADR 0558).
+ * Download on the Recordings page: a recording's audio saved in Downloads (ADR 0560).
  * The page's loopback dashboard serves it at an address only the page knows
  * (satellite_audio.py); the WebView hands the download to the app, which reads it
  * from there and writes it through MediaStore, which needs no storage permission.

@@ -27,7 +27,7 @@ import satellite_cloud
 import satellite_files
 import satellite_home
 
-# What the phone shows of a recording (ADR 0514); the audio stays a file, served at its own address (ADR 0558).
+# What the phone shows of a recording (ADR 0514); the audio stays a file, served at its own address (ADR 0560).
 RECORDING = ('id', 'title', 'project', 'status', 'started_at', 'duration', 'error', 'audio_bytes', 'transcript')
 
 
@@ -148,6 +148,60 @@ def progress(body):
     return tasks.progress(workspace='default', **{key: str(value) for key, value in body.items() if value})
 
 
+# What the Devices page does to one of the phone's pairings (ADR 0558): the
+# desktop's Paired devices actions, and Sync now. The phone runs no agents, so
+# it gives a laptop no grant to answer or start them.
+PEER_ACTIONS = ('sync', 'enabled', 'end', 'end_here', 'forget', 'remove')
+
+
+def peer(body):
+    """Change one of the phone's pairings as the desktop's
+    POST /api/sync/peers/{id} does, or ask it for an exchange now."""
+    action = body.get('action')
+    if action not in PEER_ACTIONS:
+        raise ValueError(f'action must be {", ".join(PEER_ACTIONS[:-1])} or {PEER_ACTIONS[-1]}')
+    record = next((p for p in sync_pairs.pairs(public=True) if p['id'] == body.get('id')), None)
+    if record is None:
+        raise ValueError('Unknown pairing')
+    confirmed = body.get('confirm') is True
+    if action == 'sync':
+        if not (record['enabled'] and record['state'] == 'active'):
+            raise ValueError('Resume automatic sync with this device first')
+        sync_pairs.request_exchange([record['id']])
+    elif action == 'enabled':
+        sync_pairs.set_enabled(record['id'], body.get('enabled'))
+    elif action == 'forget':
+        sync_pairs.forget(record['id'], confirmed=confirmed)
+    elif action == 'remove':
+        sync_pairs.remove(record['id'], confirmed=confirmed)
+    else:
+        sync_pairs.end(record['id'], confirmed=confirmed, here=action == 'end_here')
+
+
+def task_details(task_id):
+    """One Task of the phone's synced Board in the shape the desktop's
+    TaskDrawer reads (TaskDetails, as /api/tasks/{id} answers): the Task with
+    its Generation, its history, its handoff and the Tasks it links to. Beside
+    them the Question the person can answer, as Needs you offers it, which the
+    drawer answers on the phone. No landing state of a Done Task and no
+    platform note: only a laptop knows them."""
+    state = tasks.get(task_id, workspace='default')
+    found = state['id']
+    return {'task': {**state, 'generation': tasks.generation(found, workspace='default')},
+            'history': tasks.history(found, workspace='default'),
+            'handoff': tasks.handoff(found, workspace='default'),
+            'related': tasks.related(found, workspace='default'),
+            'question': needs_you.task_question(state, 'default')}
+
+
+def addresses(body):
+    """Whom a comment is for: a list of names, or nobody named."""
+    to = body.get('to', [])
+    if not isinstance(to, list) or not all(isinstance(name, str) for name in to):
+        raise ValueError('to must be a list of names')
+    return to
+
+
 def read(view, body, pairing, files=None):
     if view == 'status':
         # last: when data last moved; checked: when an exchange last found both sides equal.
@@ -159,6 +213,9 @@ def read(view, body, pairing, files=None):
         from imprint.config_schema import resolve
         return {'pairs': pairs, 'pairing': pairing.state, 'push': istaryo_satellite.push_host(),
                 'channel': istaryo_satellite.update_channel(), 'sidebar': resolve('ui.satellite_sidebar')[0]}
+    if view == 'peers':
+        # Every pairing in the shape the desktop's Paired devices card reads (ADR 0558).
+        return sync_pairs.pairs(public=True)
     if view == 'live':
         live_link.want()
         peers = live_link.peers()
@@ -173,9 +230,7 @@ def read(view, body, pairing, files=None):
     if view == 'needs':
         return needs_you.portable_rows('default')
     if view == 'task':
-        task = tasks.get(body['id'])
-        comments = [e['data']['text'] for e in tasks.history(task['id']) if e['kind'] == 'comment']
-        return {**task, 'comments': comments, 'question': tasks.pending_question(task) or tasks.assumption(task)}
+        return task_details(body['id'])
     if view == 'artifacts':
         # The desktop library's cards; each thumbnail loads on its own, through artifact-thumbnail.
         from imprint.artifacts import shapes
@@ -218,15 +273,24 @@ def change(action, body, pairing):
     if action == 'cancel':
         pairing.cancel()
         return
+    if action == 'peer':
+        # A pause or an end restarts that pair's attempt on its own; Sync now asks for it.
+        peer(body)
+        return
+    answer = None
     if action == 'create':
         tasks.create(body['title'], project=body['project'], description=body.get('description', ''))
     elif action == 'comment':
-        tasks.comment(body['id'], body['text'])
+        tasks.comment(body['id'], body['text'], to=addresses(body))
         tasks.mark_user_read([c['id'] for c in tasks.user_inbox(mark=False) if c['task'] == body['id']])
     elif action == 'move':
-        tasks.move(body['id'], tasks.status_ref(body['status']))
+        # A position too, for a card dragged within its column on the tablet's Board.
+        position = body.get('position')
+        tasks.move(body['id'], tasks.status_ref(body['status']), position=None if position is None else float(position))
     elif action == 'question':
-        tasks.answer(body['id'], body['text'], question=body['question'])
+        # One of its options by its number from 1, or the person's own words.
+        done = tasks.answer(body['id'], body.get('text', ''), option=body.get('option'), question=body['question'])
+        answer = {'reopened': done['reopened'], 'follow_up': done['follow_up']}
     elif action == 'dismiss':
         needs_you.dismiss(body['id'])
     elif action == 'artifact-comment':
@@ -273,6 +337,7 @@ def change(action, body, pairing):
     elif action != 'sync':
         raise LookupError('Unknown action')
     sync_pairs.request_exchange()
+    return answer
 
 
 NOTE_FIELDS = {
@@ -434,7 +499,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def audio(self, path, query):
         """A recording's audio, read only, at the address only the page knows
-        (satellite_audio, ADR 0558). A player that seeks or stops closes the
+        (satellite_audio, ADR 0560). A player that seeks or stops closes the
         connection while the file is still being sent."""
         try:
             answer = satellite_audio.respond(self.server.files, path, query, self.headers.get('Range'))

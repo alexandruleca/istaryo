@@ -1,5 +1,5 @@
 ---
-title: ADR 0558 — The phone serves a recording's audio to its page under a per-recording key, and saves a download in Downloads
+title: ADR 0560 — The phone serves a recording's audio to its page under a per-recording key, and saves a download in Downloads
 description: Ranyar's loopback dashboard serves a recording's own audio file read only at an address holding an HMAC of its id under the unlock's secret, with ranges for seeking and as an attachment for Download, answering 404 for anything else; the Android host saves such a download in Downloads through MediaStore.
 ---
 
