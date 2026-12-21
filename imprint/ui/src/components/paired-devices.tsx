@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowLeft, ArrowLeftRight, ArrowRight, CircleStop, Link2, MonitorSmartphone, MoreHorizontal, Pause, Play, Search, Trash2, Unlink } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowLeftRight, ArrowRight, CircleStop, Link2, MonitorSmartphone, MoreHorizontal, Pause, Play, RefreshCw, Search, Trash2, Unlink } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -28,7 +28,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Pager } from "@/components/review/pager";
 import { Spinner } from "@/components/loaders";
 import { AgentAccessSwitches } from "@/components/agent-access-switch";
-import { getPairedDevices, controlPairedDevice, type PairedDevice, type PairedDeviceAction } from "@/lib/sync-api";
+import { useApi } from "@/lib/data-source";
+import type { PairedDevice, PairedDeviceAction } from "@/lib/sync-api";
 import { useCached } from "@/lib/use-cached";
 
 /** How this device's workspace relates to the peer's, from this side. */
@@ -189,7 +190,13 @@ function State({ peer }: { peer: PairedDevice }) {
 
 const NO_PEERS: PairedDevice[] = [];
 
-export function PairedDevices({ onPair }: { onPair?: () => void } = {}) {
+/** This installation's pairings. `onPair` adds Pair a device. On a phone (ADR 0553), `syncNow` adds Sync now to
+ * each pairing's actions, and `grants={false}` leaves out the agent access switches of a device that runs no agents. */
+export function PairedDevices({ onPair, syncNow, grants = true }: {
+  onPair?: () => void; syncNow?: (peer: PairedDevice) => Promise<unknown>; grants?: boolean;
+} = {}) {
+  // Read through the data source: the laptop's /api here, the phone's own views in Ranyar (ADR 0549).
+  const { getPairedDevices, controlPairedDevice } = useApi();
   // Pairings are this installation's, in every workspace. The last list shows
   // at once while it is read again (ADR 0152).
   const list = useCached("paired-devices", getPairedDevices, { global: true, revalidateOnJobs: false });
@@ -199,7 +206,7 @@ export function PairedDevices({ onPair }: { onPair?: () => void } = {}) {
   const [actionError, setError] = useState("");
   const error = actionError || (list.error ? list.error.message : "");
   // The change under way, so its button shows progress and the others wait.
-  const [pending, setPending] = useState<{ id: string; action: PairedDeviceAction } | null>(null);
+  const [pending, setPending] = useState<{ id: string; action: PairedDeviceAction | "sync" } | null>(null);
   // The question the confirmation dialog asks, kept while it animates closed.
   const [confirm, setConfirm] = useState<{ peer: PairedDevice; action: keyof typeof CONFIRM } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -233,6 +240,17 @@ export function PairedDevices({ onPair }: { onPair?: () => void } = {}) {
         : action === "remove" ? `Removed ${host} from this device`
         : action === "end" || action === "end_here" ? `${peer.workspace} no longer syncs with ${host}`
           : peer.enabled ? `Paused automatic sync with ${host}` : `Resumed automatic sync with ${host}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally { setPending(null); }
+  }
+
+  async function sync(peer: PairedDevice, request: (peer: PairedDevice) => Promise<unknown>) {
+    setPending({ id: peer.id, action: "sync" }); setError("");
+    try {
+      await request(peer);
+      toast.success(`Sync with ${peer.peer.hostname} requested`);
+      void refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally { setPending(null); }
@@ -375,7 +393,7 @@ export function PairedDevices({ onPair }: { onPair?: () => void } = {}) {
                       : peer.enabled ? "Automatic sync enabled" : "Automatic sync paused on this device"}
                     {!removing && !ending && syncSummary(peer)}
                   </p>
-                  <AgentAccessSwitches peer={peer} onChanged={refresh} />
+                  {grants && <AgentAccessSwitches peer={peer} onChanged={refresh} />}
                   <SyncProgress peer={peer} />
                   {peer.last_error && <p className="text-xs text-muted-foreground">Last connection: {peer.last_error}</p>}
                   {gone && (
@@ -392,6 +410,10 @@ export function PairedDevices({ onPair }: { onPair?: () => void } = {}) {
                     {pending?.id === peer.id ? <Spinner className="size-3.5" /> : <MoreHorizontal />}
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-60">
+                    {syncNow && peer.enabled && peer.state === "active" && (<>
+                      <DropdownMenuItem onClick={() => void sync(peer, syncNow)}><RefreshCw /> Sync now</DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                    </>)}
                     {!removing && (<>
                       {ending ? (
                         <DropdownMenuItem variant="destructive" onClick={() => ask(peer, "end_here")}>

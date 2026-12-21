@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NotesApi, stored } from './notes-fixtures';
-import { phoneBoard } from './satellite-fixtures';
+import { phoneBoard, phonePeers } from './satellite-fixtures';
 
 // The phone and tablet app's shell (T-adgbt): B's sidebar on a landscape
 // tablet, A's rail in portrait, C's bottom bar on a phone, and Home.
@@ -50,6 +50,8 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
       messages: [{ role: 'user', content: 'When?' }, { role: 'assistant', content: 'Friday.', source: 'From Workstation' }] },
     ...extra,
   };
+  // The device cards from 768 px read the same pairings (ADR 0553).
+  data.peers ??= phonePeers((data.status as { pairs?: [] } | undefined)?.pairs);
   await page.route('**/api/**', async route => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -229,6 +231,8 @@ test.describe('on a phone', () => {
     await expect(page.getByText('Sync requested')).toBeVisible();
     await page.getByRole('button', { name: /^Synced \d+ min ago/ }).click();
     await expect(page.getByRole('heading', { name: 'Devices', level: 1 })).toBeVisible();
+    // Paired already, so pairing waits behind its action (T-6r6ht).
+    await page.getByRole('button', { name: 'Pair another device' }).click();
     await page.getByText('Enter a code instead').click();
     await page.getByLabel('Share code').fill('code-123');
     await page.getByRole('button', { name: 'Connect' }).click();
