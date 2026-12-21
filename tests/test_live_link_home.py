@@ -109,7 +109,7 @@ class SatelliteTests(LinkHarness, SourceFixture):
         return vectorstore.replace_source(self.rows(text, source=source, size=8000), source, 'project', workspace)
 
     async def test_search_nodes_carry_a_redacted_snippet_and_opening_one_reads_it_alone(self):
-        """ADR 0549: with ``nodes`` the search op answers memory nodes with a
+        """ADR 0551: with ``nodes`` the search op answers memory nodes with a
         snippet cut from the redacted content; ``memory`` opens one node's
         content, redacted, from the shared workspace only."""
         phone, _ = await self.satellite()

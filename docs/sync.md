@@ -517,7 +517,7 @@ The home device records the time, operation, workspace and asking device's name 
 The request text and reply stay out of this log.
 
 - `search` takes the [MCP search arguments](mcp.md#search--retrieval) and returns ranked, redacted results.
-  With `nodes: true` it takes `query`, `limit` (1 to 30), `project`, `type`, `domain` and `mode` instead and answers `{nodes, notes}` as the desktop's Search page lists them ([ADR 0549](adr/0549-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
+  With `nodes: true` it takes `query`, `limit` (1 to 30), `project`, `type`, `domain` and `mode` instead and answers `{nodes, notes}` as the desktop's Search page lists them ([ADR 0551](adr/0551-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
   Each node is `{id, title, project, type, source, tags, time, snippet, score, match}`, only for results that pass the [relevance cut-off](adr/0364-a-search-result-is-shown-only-when-it-is-similar-enough-or-an-exact-match.md).
   The snippet is the stretch of the redacted content around the query's words, cut to 300 characters; the title, source, project, type and tags are redacted and cut too, and the answer stays within 256 KiB.
   A node's content never comes in the list.

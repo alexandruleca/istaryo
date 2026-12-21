@@ -44,7 +44,7 @@ def _text(body: dict, key: str, limit: int | None = None) -> str:
 
 
 def search(body: dict) -> str | dict:
-    """The ranked results as text, or with ``nodes: true`` as memory nodes (ADR 0549)."""
+    """The ranked results as text, or with ``nodes: true`` as memory nodes (ADR 0551)."""
     from . import read_api
     query = _text(body, 'query', 4000)
     if body.get('nodes') is True:
@@ -109,7 +109,7 @@ def _snippet(content: str, query: str) -> str:
 
 def search_nodes(query: str, body: dict) -> dict:
     """The relevant results as memory nodes, as the desktop's Search page lists
-    them: each with a snippet, never its content (ADR 0549). The content is
+    them: each with a snippet, never its content (ADR 0551). The content is
     redacted whole before the snippet is cut from it."""
     from . import read_api, retrieval
     from .cli_viz import search_nodes as ranked
@@ -145,7 +145,7 @@ def search_nodes(query: str, body: dict) -> dict:
 
 def memory(body: dict) -> dict:
     """One memory of the shared workspace, opened from a search result: its
-    content redacted whole, then cut to ``MEMORY_CHARS`` (ADR 0549)."""
+    content redacted whole, then cut to ``MEMORY_CHARS`` (ADR 0551)."""
     from .cli_viz import get_memory
     memory_id = _text(body, 'id', NODE_ID)
     found = get_memory(memory_id, workspace=body['workspace'])
