@@ -37,9 +37,10 @@ def placeholder(kind: str, length: int) -> str:
 
 
 # ── Known credential formats ────────────────────────────────────
-# A token never starts or ends inside a longer run of its own alphabet.
-_START = r"(?<![A-Za-z0-9_-])"
+# A token never ends inside a longer run of its own alphabet: letters and
+# digits (_END_ALNUM), or those with '_' and '-' (_END).
 _END = r"(?![A-Za-z0-9_-])"
+_END_ALNUM = r"(?![A-Za-z0-9])"
 _PEM_LABEL = r"(?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?"
 # Key bodies wrap with newlines, or with escaped newlines inside JSON and
 # .env strings. Runs are possessive and separated by gaps, so matching stays
@@ -67,23 +68,79 @@ def _private_key_spans(text: str):
             yield end.start() - tail.end(), end.end(), "private-key"
 
 
-TOKEN_RULES: tuple[tuple[str, str], ...] = (
-    ("aws-access-key", r"(?<![A-Za-z0-9])(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16}(?![A-Za-z0-9])"),
-    ("github-token", rf"{_START}(?:gh[pousr]_[A-Za-z0-9]{{36,251}}|github_pat_[A-Za-z0-9_]{{82}}){_END}"),
-    ("gitlab-token", rf"{_START}gl(?:pat|dt|ptt|rt|cbt|imt|soat|oas)-[A-Za-z0-9_-]{{20,}}(?:\.[A-Za-z0-9_-]+)*{_END}"),
-    ("anthropic-key", rf"{_START}sk-ant-[a-z]{{2,8}}\d{{2}}-[A-Za-z0-9_-]{{40,}}{_END}"),
-    ("openai-key", rf"{_START}(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{{20,}}|sk-[A-Za-z0-9]{{20}}T3BlbkFJ[A-Za-z0-9]{{20}}){_END}"),
-    ("huggingface-token", rf"{_START}(?:hf_|api_org_)[A-Za-z0-9]{{34}}{_END}"),
-    ("slack-token", rf"{_START}(?:xoxe\.)?(?:xox[abposer]|xapp)-\d[A-Za-z0-9-]{{8,}}{_END}"),
-    ("slack-webhook", r"https://hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{20,}"),
-    ("stripe-key", rf"{_START}(?:(?:sk|rk)_(?:test|live|prod)_[A-Za-z0-9]{{10,99}}|whsec_[A-Za-z0-9]{{24,}}){_END}"),
-    ("google-api-key", rf"{_START}AIza[A-Za-z0-9_-]{{35}}{_END}"),
-    ("google-oauth-secret", rf"{_START}GOCSPX-[A-Za-z0-9_-]{{28}}{_END}"),
-    ("npm-token", rf"{_START}npm_[A-Za-z0-9]{{36}}{_END}"),
-    ("pypi-token", rf"{_START}pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{{50,}}{_END}"),
-    ("sendgrid-key", rf"{_START}SG\.[A-Za-z0-9_-]{{22}}\.[A-Za-z0-9_-]{{43}}{_END}"),
-    ("jwt", rf"{_START}eyJ[A-Za-z0-9_-]{{8,}}\.eyJ[A-Za-z0-9_-]{{8,}}\.[A-Za-z0-9_-]{{8,}}{_END}"),
+# Each format begins with a prefix of its own, so a token is found wherever
+# it starts, also glued to the word before or after it: ``backup-ghp_…``,
+# ``notes_sk-proj-…``, ``keyAKIA…``. Where the prefix also occurs inside
+# ordinary words ("sk-" in "task-", "ghs_" in "laughs_", "xapp-" in
+# "inboxapp-", "npm_" in "run_npm_"), the third field is True: check the
+# "body" group for an ordinary identifier when the prefix is part of a word.
+TOKEN_RULES: tuple[tuple[str, str, bool], ...] = (
+    ("aws-access-key", rf"(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{{16}}{_END_ALNUM}", False),
+    ("github-token", rf"gh[pour]_[A-Za-z0-9]{{36,251}}{_END_ALNUM}", False),
+    ("github-token", rf"ghs_(?P<body>[A-Za-z0-9]{{36,251}}){_END_ALNUM}", True),
+    ("github-token", r"github_pat_[A-Za-z0-9_]{82}(?![A-Za-z0-9_])", False),
+    ("gitlab-token", rf"gl(?:pat|dt|ptt|rt|cbt|imt|soat|oas)-[A-Za-z0-9_-]{{20,}}(?:\.[A-Za-z0-9_-]+)*{_END}", False),
+    ("anthropic-key", rf"sk-ant-[a-z]{{2,8}}\d{{2}}-(?P<body>[A-Za-z0-9_-]{{40,}}){_END}", True),
+    ("openai-key", rf"sk-(?:proj|svcacct|admin)-(?P<body>[A-Za-z0-9_-]{{20,}}){_END}", True),
+    ("openai-key", rf"sk-[A-Za-z0-9]{{20}}T3BlbkFJ[A-Za-z0-9]{{20}}{_END_ALNUM}", False),
+    ("huggingface-token", rf"(?:hf_|api_org_)(?P<body>[A-Za-z0-9]{{34}}){_END_ALNUM}", True),
+    ("slack-token", r"(?:xoxe\.)?(?:xox[abposer]|xapp)-(?P<body>\d[A-Za-z0-9-]{8,})(?![A-Za-z0-9-])", True),
+    ("slack-webhook", r"https://hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{20,}", False),
+    ("stripe-key", rf"(?:sk|rk)_(?:test|live|prod)_(?P<body>[A-Za-z0-9]{{10,99}}){_END_ALNUM}", True),
+    ("stripe-key", rf"whsec_[A-Za-z0-9]{{24,}}{_END_ALNUM}", False),
+    ("google-api-key", rf"AIza[A-Za-z0-9_-]{{35}}{_END}", False),
+    ("google-oauth-secret", rf"GOCSPX-[A-Za-z0-9_-]{{28}}{_END}", False),
+    ("npm-token", rf"npm_(?P<body>[A-Za-z0-9]{{36}}){_END_ALNUM}", True),
+    ("pypi-token", rf"pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{{50,}}{_END}", False),
+    ("sendgrid-key", rf"SG\.[A-Za-z0-9_-]{{22}}\.[A-Za-z0-9_-]{{43}}{_END}", False),
 )
+# A JWT, also glued to the word before it, is the rest of a run of its
+# alphabet from the run's first "eyJ", followed by ".eyJ…" and ".…". A match
+# starts only where the run starts and takes it whole, so each run is read
+# once: starting at every "eyJ" inside a long run would read it again from
+# each, quadratic in its length.
+_JWT = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{11,}+"
+                  r"(?=(?P<rest>\.eyJ[A-Za-z0-9_-]{8,}+\.[A-Za-z0-9_-]{8,}+))")
+# Split camelCase names at word boundaries, including HTTP in getHTTPResponse.
+# The body groups contain only these parts and the separators '-' and '_'.
+_NAME_PART = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]++|[A-Z]++|[0-9]++")
+
+
+def _inside_name(text: str, match: re.Match[str]) -> bool:
+    """Keep identifier lookalikes without requiring a token to have digits."""
+    start = match.start()
+    if not start or not (text[start - 1].isalpha() or text[start - 1] == "_"):
+        return False
+    body = match.group("body")
+    # Allow one short version number, one acronym and a single initial.
+    # Repeated changes between those shapes suggest a key, even when some
+    # pieces read like ordinary words. Err on the side of hiding it.
+    number = acronym = initial = False
+    words = short = 0
+    for part in _NAME_PART.finditer(body):
+        value = part.group()
+        if value.isdigit():
+            if number or len(value) > 4:
+                return False
+            number = True
+        elif len(value) == 1:
+            if initial:
+                return False
+            initial = True
+        elif value.isupper():
+            if acronym or len(value) > 6:
+                return False
+            acronym = True
+        elif len(value) >= 20:
+            return False
+        elif len(value) == 2:
+            short += 1
+            if short > 2:
+                return False
+        else:
+            words += len(value)
+    return words * 2 > len(body)
+
 
 # ── Credentials by position ─────────────────────────────────────
 # The redacted span is the group named "s"; candidates pass a shape check.
@@ -146,13 +203,24 @@ def _positional_spans(text: str):
     yield from _assignment_spans(text)
 
 
-_TOKENS = tuple((kind, re.compile(pattern)) for kind, pattern in TOKEN_RULES)
+_TOKENS = tuple((kind, re.compile(pattern), checked) for kind, pattern, checked in TOKEN_RULES)
+
+
+def _token_spans(text: str):
+    for kind, pattern, checked in _TOKENS:
+        for m in pattern.finditer(text):
+            if not checked or not _inside_name(text, m):
+                yield m.start(), m.end(), kind
+    for m in _JWT.finditer(text):
+        start = text.find("eyJ", m.start(), m.end() - 8)
+        if start >= 0:
+            yield start, m.end("rest"), "jwt"
 
 
 def rule_spans(text: str) -> list[tuple[int, int, str]]:
     """``(start, end, kind)`` of every credential the rules find."""
     spans = list(_private_key_spans(text))
-    spans.extend((m.start(), m.end(), kind) for kind, pattern in _TOKENS for m in pattern.finditer(text))
+    spans.extend(_token_spans(text))
     spans.extend(_positional_spans(text))
     return spans
 

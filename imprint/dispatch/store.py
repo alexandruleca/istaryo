@@ -36,7 +36,7 @@ REMOTE_STOP_PREFIX = 'was stopped by the person from '
 COLUMNS = ('id', 'workspace', 'task', 'title', 'project', 'client', 'role', 'session', 'conversation', 'claim',
            'pid', 'worktree', 'branch', 'base', 'started_at', 'ended_at', 'exit_code', 'outcome', 'detail',
            'watcher', 'stop_reason', 'distro', 'cleaned', 'pid_started', 'watcher_started', 'refs', 'handback',
-           'guard', 'task_uid')
+           'guard', 'task_uid', 'minutes')
 # Columns later Tasks of the Dispatcher added to a store that existed before them. ``pid_started``
 # and ``watcher_started`` identify the processes behind ``pid`` and ``watcher`` (processes.started),
 # so a pid the system gave to another process later is never taken for them. ``refs``: where a failed
@@ -45,8 +45,11 @@ COLUMNS = ('id', 'workspace', 'task', 'title', 'project', 'client', 'role', 'ses
 # until its end compares them; lists of runs leave it out (``_LISTED``).
 # ``task_uid``: the Board Task's stable identity so a sync id collision that keeps the old public
 # id on another Task cannot retarget this run (ADR 0376 / T-ytc4j).
+# ``minutes``: the fewer minutes a run's client gave it as it started, where its sign-in ends before the
+# time limit (ADR 0555); None keeps to the limit the run was given or dispatch.session_minutes.
 _ADDED = {'watcher': 'INTEGER', 'stop_reason': 'TEXT', 'distro': 'TEXT', 'cleaned': 'REAL', 'pid_started': 'TEXT',
-          'watcher_started': 'TEXT', 'refs': 'TEXT', 'handback': 'INTEGER', 'guard': 'TEXT', 'task_uid': 'TEXT'}
+          'watcher_started': 'TEXT', 'refs': 'TEXT', 'handback': 'INTEGER', 'guard': 'TEXT', 'task_uid': 'TEXT',
+          'minutes': 'REAL'}
 # The columns a list of runs reads: every one but ``guard``, which only the run's own end needs
 # and which may hold thousands of refs.
 _LISTED = ', '.join(column for column in COLUMNS if column != 'guard')

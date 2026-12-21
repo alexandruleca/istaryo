@@ -256,6 +256,9 @@ async def _start_queue_dispatcher():
     # A live link with each paired device, for its agents on the Agents page (ADR 0251).
     from . import live_link
     app.state.live_links = asyncio.create_task(live_link.run())
+    # A paired phone's automode allows this device's agents' requests from here (ADR 0554).
+    from . import automode
+    app.state.automode = asyncio.create_task(automode.run())
     # This device answers for the person's Public links through its relay (ADR 0412).
     from .artifacts import share_provider
     app.state.share_provider = asyncio.create_task(share_provider.run())
@@ -1663,9 +1666,26 @@ def api_agents_live():
     (ADR 0251). Only the Agents page asks for this, so each request asks the
     linked devices to push for the next WATCH_LEASE seconds: they stop within
     seconds of the page closing."""
-    from . import agents_live, live_link, shared_reads
+    import sqlite3
+    from . import agents_live, automode, live_link, shared_reads
     live_link.want(live_link.WATCH_LEASE)
-    return agents_live.with_devices(shared_reads.shared("live", agents_live.live))
+    report = agents_live.with_devices(shared_reads.shared("live", agents_live.live))
+    try:  # which paired phones have automode on here (ADR 0554)
+        return {**report, "automode": automode.public()}
+    except (OSError, ValueError, sqlite3.Error) as error:  # Live shows the agents without it rather than nothing
+        print(f"[imprint] could not read automode: {error}", file=sys.stderr, flush=True)
+        return {**report, "automode": []}
+
+
+@app.post("/api/agents/automode/off")
+def api_automode_off(body: dict):
+    """End the automode a paired phone turned on here, or every one (ADR 0554)."""
+    from . import automode
+    fingerprint = body.get("fingerprint")
+    if body.keys() - {"fingerprint"} or not (fingerprint is None or isinstance(fingerprint, str) and fingerprint):
+        return JSONResponse({"error": "Give the paired device's fingerprint, or nothing to end every automode"}, status_code=400)
+    automode.turn_off(fingerprint)
+    return {"automode": automode.public()}
 
 
 @app.get("/api/agents/remote-control")
@@ -2561,7 +2581,8 @@ async def api_sync_peers():
 
 @app.post('/api/sync/peers/{pair_id}')
 async def api_sync_peer_control(pair_id: str, request: Request):
-    from .sync_pairs import end, forget, remove, set_enabled, set_lets_peer_answer, set_lets_peer_start, pairs
+    from .sync_pairs import (end, forget, remove, set_enabled, set_lets_peer_answer, set_lets_peer_automode,
+                             set_lets_peer_start, pairs)
     try:
         body = await request.json()
         if not isinstance(body, dict):
@@ -2578,8 +2599,11 @@ async def api_sync_peer_control(pair_id: str, request: Request):
             set_lets_peer_answer(pair_id, body.get('enabled'))
         elif body.get('action') == 'lets_peer_start':
             set_lets_peer_start(pair_id, body.get('enabled'))
+        elif body.get('action') == 'lets_peer_automode':
+            set_lets_peer_automode(pair_id, body.get('enabled'))
         else:
-            raise ValueError('action must be enabled, lets_peer_answer, lets_peer_start, end, end_here, forget or remove')
+            raise ValueError('action must be enabled, lets_peer_answer, lets_peer_start, lets_peer_automode, end, end_here, '
+                             'forget or remove')
         return {'peers': pairs(public=True)}
     except ValueError as exc:
         return JSONResponse({'error': str(exc)}, status_code=400)

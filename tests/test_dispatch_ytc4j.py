@@ -1,5 +1,6 @@
 """Dispatcher concurrency, session deadline and renamed-Task lookup (T-ytc4j)."""
 
+import json
 import os
 import time
 import unittest
@@ -8,12 +9,12 @@ from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from imprint import tasks
-from imprint.dispatch import guards, store, dispatched
+from imprint.dispatch import guards, runners, store, dispatched
 from imprint.tasks.actors import SYSTEM, _actor
 from imprint.tasks.merge import _rename_collisions
 from imprint.tasks.store import _append, _project, _uid, _writing
 
-from test_dispatch_loop import LoopCase
+from test_dispatch_loop import LoopCase, _until
 
 
 class FormerIdTests(LoopCase):
@@ -149,6 +150,41 @@ class DeadlineRenewTests(LoopCase):
              patch('imprint.dispatch.loop.os.path.exists', return_value=True):
             self.assertEqual(loop.cleanup(), 0)
         self.assertIsNone(store.get('busy-clean')['cleaned'])
+
+
+class OwnTimeLimitTests(LoopCase):
+    """A run whose client gave it fewer minutes than dispatch.session_minutes,
+    as Grok does when its sign-in ends sooner, keeps to them wherever the
+    limit is kept (T-b8hdz)."""
+
+    def shortened(self, minutes):
+        def prepare(runner, folder, context, where=None):
+            context.update(minutes=minutes, shortened=f'its sign-in ends soon, so this session has {minutes} minutes, not 60')
+            return {}
+        return patch.object(runners.ClaudeCode, 'prepare', prepare)
+
+    def test_the_watcher_an_adopting_dispatcher_and_the_sessions_server_keep_the_shorter_limit(self):
+        with self.shortened(0.05), patch.dict(os.environ, {'FAKE_MODE': 'hang'}):
+            started, proc = dispatched.start(self.task)
+            self.addCleanup(lambda: proc.poll() is None and dispatched.kill(proc.pid, proc))
+            self.assertEqual(store.get(started['id'])['minutes'], 0.05)
+            self.assertEqual(dispatched.Session(started, proc).limit, 3)
+            self.assertEqual(dispatched.Session(store.get(started['id'])).limit, 3)  # taken on after a restart
+            self.assertTrue(_until(self.record.exists))
+            self.assertLess(float(json.loads(self.record.read_text())['deadline']) - started['started_at'], 3)
+            run = dispatched.watch(started, proc)
+
+        self.assertEqual(run['outcome'], 'failed')
+        self.assertIn('ran past its 0.05-minute limit', run['detail'])
+
+    def test_an_unwatched_run_is_stopped_past_its_own_limit_and_not_before_the_settings(self):
+        for name, minutes in (('short-run', 1), ('usual-run', None)):
+            store.add({'id': name, 'workspace': 'default', 'task': self.task, 'title': 'x', 'project': 'shop',
+                       'client': 'grok', 'role': 'work', 'pid': os.getpid(), 'pid_started': 'test',
+                       'started_at': time.time() - 120, 'minutes': minutes})
+        with patch.object(dispatched, 'alive', return_value=True), patch.object(dispatched, 'request_stop') as stop:
+            self.assertEqual(dispatched.stop_past_deadline(), ['short-run'])
+        stop.assert_called_once_with('short-run', reason='reached its session time limit')
 
 
 if __name__ == '__main__':
