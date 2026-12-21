@@ -327,6 +327,35 @@ test.describe('on a landscape tablet', () => {
 test.describe('on a phone', () => {
   test.use({ viewport: PHONE, hasTouch: true });
 
+  // Forty tool calls in a row read as one row (T-macxn): the failed one and the
+  // newest, still running, stay in view under it.
+  test('a run of forty tool calls folds into one 44 px row that opens to each of them (T-macxn)', async ({ page }) => {
+    const change = JSON.stringify({ file_path: 'src/upload.ts', old_string: 'a', new_string: 'b\nc' });
+    const tools = Array.from({ length: 40 }, (_, i) => {
+      const [tool, label, input] = i < 20 ? ['Read', 'Read', '{}'] : i < 30 ? ['Grep', 'Searched', '{}'] : i < 39 ? ['Edit', 'Edited', change]
+        : ['Bash', 'Running', '{"command": "npm test -- uploads"}'];
+      const at = now - 50 + i;
+      const call = { kind: 'tool', id: `60:${i}`, call: `c${i}`, at, tool, label, detail: i === 39 ? 'npm test -- uploads' : `src/file${i}.ts`, input };
+      return i === 39 ? [call] : [call, { kind: 'result', id: `61:${i}`, call: `c${i}`, at, text: i === 12 ? 'No such file' : 'ok', error: i === 12 }];
+    }).flat();
+    await open(page, PHONE, { conversation: { ...trail, entries: [...trail.entries, ...tools] } });
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'Agents', exact: true }).click();
+    await fromList(page, 'Rate limits for uploads');
+    const log = page.getByRole('log', { name: 'Conversation with Ada' });
+    const run = log.getByRole('button', { name: /tool calls:/ });
+    await expect(run).toHaveAccessibleName('40 tool calls: Read 20, Search 10, Edit 9, Shell 1; 18 lines added, 9 removed; 1 failed');
+    expect((await run.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    const rows = log.getByRole('button', { name: /src\/file\d+\.ts|npm test/ });
+    // Folded: the failed call and the newest, which still runs.
+    await expect(rows).toHaveCount(2);
+    await expect(log.getByRole('button', { name: /src\/file12\.ts/ })).toContainText('Read');
+    await expect(log.getByRole('button', { name: /npm test -- uploads/ })).toContainText('running');
+    await run.tap();
+    await expect(run).toHaveAttribute('aria-expanded', 'true');
+    await expect(rows).toHaveCount(40);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width);
+  });
+
   test('an open session hides the bottom bar, Back returns, and Deny answers with a reason', async ({ page }) => {
     await open(page, PHONE);
     const payloads = native(page, () => ({ state: 'sent' }));

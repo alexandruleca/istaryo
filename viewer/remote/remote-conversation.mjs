@@ -89,6 +89,9 @@ export const ICONS = {
     ['rect', {x: '3', y: '4', width: '6', height: '6', rx: '1'}]],
   context: [['path', {d: 'M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z'}],
     ['path', {d: 'M7 11h10'}], ['path', {d: 'M7 15h6'}], ['path', {d: 'M7 7h8'}]],
+  layers: [['path', {d: 'M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z'}],
+    ['path', {d: 'M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12'}],
+    ['path', {d: 'M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17'}]],
   chevron: [['path', {d: 'm9 18 6-6-6-6'}]],
   up: [['path', {d: 'm5 12 7-7 7 7'}], ['path', {d: 'M12 19V5'}]],
   shield: [['path', {d: 'M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z'}],
@@ -147,4 +150,77 @@ export function diffCounts(tool, input) {
   }
   if (/^(write|write_file|create_file)$/i.test(tool)) return {added: lineCount(args.content ?? args.contents ?? args.file_text)};
   return {};
+}
+
+// ── A run of tool calls folded into one row (T-macxn), by the dashboard's
+// rules (imprint/ui/src/components/conversation/tool-runs.ts) ──
+
+/** The fewest tool calls in a row that fold into one summary; fewer stay plain rows. */
+export const RUN_FOLDS_AT = 3;
+
+/** The kind a summary counts a call under (as the dashboard's stepKind): what
+ * the tool does, or the tool's own name (an MCP tool's last part). */
+export function toolKind(tool) {
+  if (!tool) return 'Context';
+  const kind = {todo: 'Todo', file: 'Read', edit: 'Edit', terminal: 'Shell', search: 'Search', globe: 'Web', bot: 'Agent'}[toolIcon(tool)];
+  return kind ?? tool.split('__').pop() ?? tool;
+}
+
+const isToolRow = row => row.type === 'entry' && (row.entry.kind === 'tool' || row.entry.kind === 'context');
+const failedRow = row => row.entry.kind === 'tool' && !row.entry.no_result && !!row.result?.error;
+
+/** What a folded run says: its calls, how many of each kind (most first), the lines they changed and how many failed. */
+export function summarize(run) {
+  const kinds = new Map();
+  let added = 0;
+  let removed = 0;
+  for (const {entry} of run) {
+    const kind = toolKind(entry.kind === 'context' ? undefined : entry.tool);
+    kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
+    if (entry.kind === 'tool') {
+      const counts = diffCounts(entry.tool, entry.input);
+      added += counts.added ?? 0;
+      removed += counts.removed ?? 0;
+    }
+  }
+  return {count: run.length, kinds: [...kinds].map(([kind, count]) => ({kind, count})).sort((a, b) => b.count - a.count),
+    added, removed, failed: run.filter(failedRow).length};
+}
+
+/** The rows as the page shows them: each run of RUN_FOLDS_AT or more tool
+ * calls with nothing between them as one {type: 'run'}, the rest as they are.
+ * A run keeps its first call's key while it grows; `shown` are the calls that
+ * stay in view while it is folded: every failed one, and the newest while the
+ * run ends the conversation, so it still grows. */
+export function groupRows(shown) {
+  const parts = [];
+  let i = 0;
+  while (i < shown.length) {
+    if (!isToolRow(shown[i])) {
+      parts.push({type: 'row', row: shown[i]});
+      i += 1;
+      continue;
+    }
+    const start = i;
+    while (i < shown.length && isToolRow(shown[i])) i += 1;
+    const run = shown.slice(start, i);
+    if (run.length < RUN_FOLDS_AT) {
+      for (const row of run) parts.push({type: 'row', row});
+      continue;
+    }
+    const growing = i === shown.length;
+    parts.push({type: 'run', key: `run-${run[0].entry.id}`, rows: run, summary: summarize(run),
+      shown: run.filter((row, k) => failedRow(row) || (growing && k === run.length - 1))});
+  }
+  return parts;
+}
+
+/** "40 tool calls", "1 tool call". */
+export const callCount = count => `${count} tool call${count === 1 ? '' : 's'}`;
+
+/** The run's accessible name: "40 tool calls: Read 12, Search 9; 120 lines added, 30 removed; 1 failed". */
+export function runLabel({count, kinds, added, removed, failed}) {
+  return [`${callCount(count)}: ${kinds.map(k => `${k.kind} ${k.count}`).join(', ')}`,
+    added || removed ? `${added} ${added === 1 ? 'line' : 'lines'} added, ${removed} removed` : '',
+    failed ? `${failed} failed` : ''].filter(Boolean).join('; ');
 }

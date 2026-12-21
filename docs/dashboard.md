@@ -201,6 +201,7 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
 - Replies come from the configured chat model: this computer's, a [model connection](configuration.md#model-connections) or a company's.
   When a connection is away, this computer's model answers and a line under the reply says so ([rules](configuration.md#when-a-connection-is-away)).
   Memory searches and reads it makes show as rows that expand to their results.
+  Three or more in a row fold into one row with their count, the count of each kind and the lines they changed, which opens to each of them and stays open while the reply is written; while the run still grows, its newest call shows under it, and a failed call always does.
   The first message to a local model sets it up and shows the download and load progress.
 - A notice says when the model chats without tools, with a link to the chat settings.
   A reply can be stopped, copied or retried.
