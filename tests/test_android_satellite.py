@@ -426,6 +426,49 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual(self.request('/api/satellite/change/sidebar', {'sidebar': 'hidden'})[0], 400)
         self.assertEqual(self.api('read/status')['sidebar'], 'collapsed')
 
+    def test_the_devices_page_reads_and_changes_the_phones_own_pairings(self):
+        """read/peers and change/peer answer the desktop's Paired devices card (ADR 0553)."""
+        policy = sync_ws.SyncPolicy.parse('both')
+        studio = sync_pairs.offer('default', {'fingerprint': 'studio', 'hostname': 'Studio PC', 'os': 'Windows', 'user': 'a'},
+                                  policy, 'team', 'wss://relay.example.org')
+        old = sync_pairs.offer('default', {'fingerprint': 'old', 'hostname': 'Old box', 'os': 'Linux', 'user': 'a'},
+                               policy, 'home', 'wss://relay.example.org')
+        for pair in (studio, old):
+            sync_pairs.save(pair)
+        peers = {p['peer']['hostname']: p for p in self.api('read/peers')}
+        self.assertEqual(set(peers), {'Studio PC', 'Old box'})
+        self.assertEqual((peers['Studio PC']['id'], peers['Studio PC']['remote_workspace'], peers['Studio PC']['state'],
+                          peers['Studio PC']['lets_peer_answer']), (studio['id'], 'team', 'active', False))
+        self.assertNotIn(studio['secret'], json.dumps(peers))
+        self.assertNotIn(studio['room'], json.dumps(peers))
+
+        def refused(**body):
+            status, response = self.request('/api/satellite/change/peer', body)
+            self.assertEqual(status, 400, response)
+            return json.loads(response)['error']
+
+        with patch.object(sync_pairs, 'request_exchange') as exchange, patch.object(live_link, 'recheck'):
+            # Sync now asks for an exchange with that pairing alone.
+            self.assertIsNone(self.api('change/peer', id=studio['id'], action='sync'))
+            exchange.assert_called_once_with([studio['id']])
+            # A pause leaves the pairing listed and out of the status's syncing pairs, and Sync now waits for a resume.
+            self.api('change/peer', id=studio['id'], action='enabled', enabled=False)
+            self.assertFalse(next(p for p in self.api('read/peers') if p['id'] == studio['id'])['enabled'])
+            self.assertEqual([p['name'] for p in self.api('read/status')['pairs']], ['Old box'])
+            self.assertEqual(refused(id=studio['id'], action='sync'), 'Resume automatic sync with this device first')
+            self.api('change/peer', id=studio['id'], action='enabled', enabled=True)
+            # Forgetting and removing need the card's confirmation, as on the desktop.
+            self.assertIn('confirmation', refused(id=studio['id'], action='forget'))
+            self.api('change/peer', id=studio['id'], action='forget', confirm=True)
+            self.assertEqual(next(p for p in self.api('read/peers') if p['id'] == studio['id'])['state'], 'forget_pending')
+            self.assertIn('confirmation', refused(id=old['id'], action='remove'))
+            self.api('change/peer', id=old['id'], action='remove', confirm=True)
+            self.assertEqual([p['id'] for p in self.api('read/peers')], [studio['id']])
+            # The phone runs no agents: it gives a laptop no grant to answer or start them.
+            self.assertIn('action must be', refused(id=studio['id'], action='lets_peer_answer', enabled=True))
+            self.assertEqual(refused(id='missing', action='sync'), 'Unknown pairing')
+            exchange.assert_called_once_with([studio['id']])
+
 
 def _call_arguments(source, opening):
     """The argument text of each call that starts with `opening`, across lines."""
