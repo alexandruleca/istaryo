@@ -90,6 +90,34 @@ test('a reminder is created on the page with the viewer’s time zone, and cance
   await expect(row).toHaveCount(0);
 });
 
+test('renaming a timer keeps its deadline, and a new duration starts it again', async ({ page }) => {
+  const timer = entry({ id: ID('1'), kind: 'timer', title: 'tea', message: '', due_at: now + 1200, payload: { seconds: 5400 } });
+  await mockSchedule(page, { upcoming: [timer] });
+  const changes: unknown[] = [];
+  await page.route(/\/api\/schedule\/[a-f0-9]{32}$/, async route => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    const body = route.request().postDataJSON();
+    changes.push(body);
+    await route.fulfill({ json: { ...timer, title: body.title } });
+  });
+  const timezone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  await page.goto('/reminders/');
+  await page.getByRole('button', { name: 'Edit tea' }).click();
+  let dialog = page.getByRole('dialog', { name: 'Edit timer' });
+  // The editor shows the timer's own length, not New's 10m.
+  await expect(dialog.getByRole('textbox', { name: 'Duration' })).toHaveValue('1h30m');
+  await dialog.getByRole('textbox', { name: 'Title' }).fill('green tea');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  // No `in`: sending one would start the timer again from now.
+  await expect.poll(() => changes).toEqual([{ title: 'green tea', timezone }]);
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('button', { name: 'Edit tea' }).click();
+  dialog = page.getByRole('dialog', { name: 'Edit timer' });
+  await dialog.getByRole('textbox', { name: 'Duration' }).fill('40m');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(() => changes).toEqual([{ title: 'green tea', timezone }, { title: 'tea', in: '40m', timezone }]);
+});
+
 test('a refused job shows why and keeps the form open', async ({ page }) => {
   await mockSchedule(page);
   await page.route('**/api/schedule', route => route.fulfill({ status: 400, json: { error: '/elsewhere is not an approved folder of workspace \'default\'' } }));
