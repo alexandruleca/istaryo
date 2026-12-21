@@ -21,9 +21,13 @@ import { hint, request, useLocal } from "./local";
 import type { Activity } from "./home";
 import { useWidth } from "./shell";
 
+/** A device's automode for this phone, as its report says (ADR 0553). */
+export type AutomodeState = { on: boolean; since: number | null; until: number | null };
+
 /** A linked device as the phone's live link reports it, with the workspaces
- * where it lets this device answer its agents (ADR 0252) and start sessions (ADR 0531). */
-export type Peer = LiveDevice & { report?: { agents: LiveAgent[] }; start_workspaces?: string[] };
+ * where it lets this device answer its agents (ADR 0252), start sessions (ADR 0531)
+ * and turn on its automode (ADR 0553). */
+export type Peer = LiveDevice & { report?: { agents: LiveAgent[]; automode?: AutomodeState | null }; start_workspaces?: string[] };
 
 /** A session the phone saw run that its device no longer reports (ADR 0540). */
 export type Seen = {
@@ -94,6 +98,56 @@ export function useOpenSession(target: SessionTarget | undefined, peers: Peer[])
   return { searching: true };
 }
 
+/** Automode on each online device (ADR 0553): that device allows its agents' permission requests without asking,
+ * for an hour or eight, also while this phone is locked. It needs the device's own switch for this phone; turning it
+ * on and off is confirmed by Android, as every action is. */
+function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
+  const [told, setTold] = useState<Record<string, AutomodeState>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  if (!peers.length) return null;
+  async function change(peer: Peer, body: { on: boolean; hours?: number }) {
+    setBusy(peer.fingerprint);
+    try {
+      const state = await nativeAction(peer.fingerprint, "automode", body) as AutomodeState;
+      setTold(was => ({ ...was, [peer.fingerprint]: state }));
+    } catch (error) {
+      if (!(error instanceof Error && error.message === "Confirmation canceled.")) {
+        toast.error("Automode did not change", { description: error instanceof Error ? error.message : String(error) });
+      }
+    } finally {
+      setBusy(null);
+    }
+  }
+  return <section aria-labelledby="agents-automode" className="grid min-w-0 gap-2">
+    <h2 id="agents-automode" className="text-sm font-medium text-muted-foreground">Automode</h2>
+    <p className={hint}>A device in automode allows its agents&apos; permission requests by itself, once each, also while this phone is
+      locked. Questions, plans and Cursor CLI calls still wait for you.</p>
+    <ul className="grid min-w-0 overflow-hidden rounded-2xl border bg-card">
+      {peers.map(peer => {
+        const reported = peer.report?.automode ?? undefined;
+        const mine = told[peer.fingerprint];
+        // What the action answered stands until a report says otherwise, or the time it gave passes.
+        const state = mine && (!reported || reported.on !== mine.on) ? mine : reported;
+        const on = !!state?.on && !!state.until && state.until * 1000 > now.getTime();
+        const allowed = !!peer.automode_workspaces?.length;
+        return <li key={peer.fingerprint} className="grid gap-2 border-b px-4 py-3 last:border-b-0">
+          <span className="text-[15px] font-medium">{peer.name}</span>
+          {on ? <div className="flex flex-wrap items-center gap-2">
+            <span className="flex-1 text-sm">On until {clockTime(state!.until!)}</span>
+            <Button variant="outline" className="min-h-11" disabled={busy === peer.fingerprint}
+              onClick={() => void change(peer, { on: false })}>Turn off</Button>
+          </div> : allowed ? <div className="flex flex-wrap items-center gap-2">
+            <span className="flex-1 text-sm text-muted-foreground">Off</span>
+            {[1, 8].map(hours => <Button key={hours} variant="outline" className="min-h-11" disabled={busy === peer.fingerprint}
+              aria-label={`Turn on automode on ${peer.name} for ${hours} ${hours === 1 ? "hour" : "hours"}`}
+              onClick={() => void change(peer, { on: true, hours })}>{hours} h</Button>)}
+          </div> : <p className={hint}>On {peer.name}, let this device turn on automode in Devices and sync.</p>}
+        </li>;
+      })}
+    </ul>
+  </section>;
+}
+
 function Dot({ className }: { className: string }) {
   return <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", className)} />;
 }
@@ -146,6 +200,7 @@ export function AgentList({ activity, open }: { activity: Activity; open: (targe
       </ul>}
       {offline.map(peer => <p key={peer.fingerprint} className={hint}>{peer.name} is offline: its agents show once it is reachable.</p>)}
     </section>
+    <AutomodeList peers={peers.filter(peer => peer.online)} now={now} />
     <section aria-labelledby="agents-history" className="grid min-w-0 gap-2">
       <h2 id="agents-history" className="text-sm font-medium text-muted-foreground">History</h2>
       {!ended.length && <p className={hint}>Sessions this app saw run show here once they end.</p>}

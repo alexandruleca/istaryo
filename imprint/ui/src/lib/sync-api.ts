@@ -160,6 +160,10 @@ export interface PairedDevice {
   lets_peer_answer?: boolean;
   /** "Let <device> start sessions here" (ADR 0531): local, off by default, never synced. */
   lets_peer_start?: boolean;
+  /** "Let <device> turn on automode" (ADR 0553): local, off by default, never synced; needs lets_peer_answer. */
+  lets_peer_automode?: boolean;
+  /** The other device is Ranyar, the phone and tablet app, which alone turns automode on. */
+  peer_satellite?: boolean;
   state: "active" | "end_pending" | "forget_pending";
   created_at: number;
   /** When the device last answered on its pairing; null until the first reconnect. */
@@ -200,12 +204,14 @@ export async function getPairedDevices(): Promise<PairedDevice[]> {
 
 /** Pause/resume; end this workspace's pairing on both devices, or only here; forget the device on both
  * (the peer is told); remove it from this device only, now. */
-export type PairedDeviceAction = "enabled" | "lets_peer_answer" | "lets_peer_start" | "end" | "end_here" | "forget" | "remove";
+export type PairedDeviceAction = "enabled" | "lets_peer_answer" | "lets_peer_start" | "lets_peer_automode" | "end" | "end_here"
+  | "forget" | "remove";
 
 export async function controlPairedDevice(id: string, action: PairedDeviceAction, enabled?: boolean): Promise<void> {
   const res = await fetch(`${API_BASE}/api/sync/peers/${encodeURIComponent(id)}`, {
     method: "POST", headers: { "Content-Type": "application/json", ...personHeaders() },
     body: JSON.stringify(action === "enabled" || action === "lets_peer_answer" || action === "lets_peer_start"
+      || action === "lets_peer_automode"
       ? { action, enabled } : { action, confirm: true }),
   });
   if (!res.ok) throw new Error(refusalMessage(res.status, await res.json().catch(() => ({})), "Could not update paired device"));

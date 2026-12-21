@@ -5,45 +5,55 @@ import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { controlPairedDevice, type PairedDevice } from "@/lib/sync-api";
 
+const ACTIONS = { answer: "lets_peer_answer", start: "lets_peer_start", automode: "lets_peer_automode" } as const;
+const FAILURES = { answer: "Could not change agent access", start: "Could not change who starts sessions here",
+  automode: "Could not change who turns on automode" };
+
 /** A local grant on one pair, set only on this device and never synced: "answer" lets the other device answer,
- * message and stop this device's agents (ADR 0252); "start" lets it start new sessions here (ADR 0531). */
+ * message and stop this device's agents (ADR 0252); "start" lets it start new sessions here (ADR 0531);
+ * "automode" lets it have this device allow its agents' permission requests for a while (ADR 0553). */
 export function AgentAccessSwitch({ peer, onChanged, grant = "answer" }: {
-  peer: PairedDevice; onChanged: () => Promise<unknown>; grant?: "answer" | "start";
+  peer: PairedDevice; onChanged: () => Promise<unknown>; grant?: keyof typeof ACTIONS;
 }) {
   const [busy, setBusy] = useState(false);
   if (peer.state !== "active") return null;
-  const action = grant === "start" ? "lets_peer_start" : "lets_peer_answer";
+  const action = ACTIONS[grant];
+  // Automode allows what answering allows, without asking: it needs that switch on too.
+  const blocked = peer.direction === "receive" ? "This pair only receives from the other device"
+    : grant === "automode" && peer.lets_peer_answer !== true ? `Let ${peer.peer.hostname} answer your agents first` : undefined;
   // The label alone names the Switch, workspace included: the grant is per pair, and one device can be paired
   // in several workspaces, so the name tells them apart as the visible text does.
   return (
     <label className="flex items-center gap-2 text-xs">
-      <Switch checked={peer[action] === true} disabled={busy || peer.direction === "receive"}
-        title={peer.direction === "receive" ? "This pair only receives from the other device" : undefined}
+      <Switch checked={peer[action] === true} disabled={busy || (!!blocked && peer[action] !== true)} title={blocked}
         onCheckedChange={async (checked) => {
           setBusy(true);
           try {
             await controlPairedDevice(peer.id, action, checked);
             await onChanged();
           } catch (error) {
-            toast.error(grant === "start" ? "Could not change who starts sessions here" : "Could not change agent access",
-              { description: error instanceof Error ? error.message : String(error) });
+            toast.error(FAILURES[grant], { description: error instanceof Error ? error.message : String(error) });
           } finally {
             setBusy(false);
           }
         }} />
-      {grant === "start" ? <>Let {peer.peer.hostname} start sessions here</> : <>Let {peer.peer.hostname} answer my agents</>}
+      {grant === "start" ? <>Let {peer.peer.hostname} start sessions here</>
+        : grant === "automode" ? <>Let {peer.peer.hostname} turn on automode</>
+        : <>Let {peer.peer.hostname} answer my agents</>}
       {" "}<span className="text-muted-foreground">· {peer.workspace}</span>
     </label>
   );
 }
 
-/** Both grants of one pair, as Live and the Devices page show them. */
+/** The grants of one pair, as Live and the Devices page show them: automode only for a phone or tablet, which
+ * alone turns it on, or where it is still allowed. */
 export function AgentAccessSwitches({ peer, onChanged }: { peer: PairedDevice; onChanged: () => Promise<unknown> }) {
   if (peer.state !== "active") return null;
   return (
     <>
       <AgentAccessSwitch peer={peer} onChanged={onChanged} />
       <AgentAccessSwitch peer={peer} onChanged={onChanged} grant="start" />
+      {(peer.peer_satellite || peer.lets_peer_automode) && <AgentAccessSwitch peer={peer} onChanged={onChanged} grant="automode" />}
     </>
   );
 }
