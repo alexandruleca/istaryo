@@ -327,6 +327,27 @@ test.describe('on a landscape tablet', () => {
 test.describe('on a phone', () => {
   test.use({ viewport: PHONE, hasTouch: true });
 
+  // Automode (ADR 0554): the device keeps it on and allows its agents' requests itself; the phone turns it on and off natively.
+  test('Automode turns on for an hour on a device that lets it, shows until when, and turns off', async ({ page }) => {
+    const until = now + 3600;
+    const payloads = native(page, payload => payload.body.on ? { on: true, since: now, until } : { on: false, since: null, until: null });
+    await open(page, PHONE, { live: [
+      { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], automode_workspaces: ['team'], start_workspaces: [],
+        report: { agents: [ada], automode: { on: false, since: null, until: null } } },
+      { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [], report: { agents: [docs] } },
+    ] });
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: /^Agents/ }).click();
+    const automode = page.getByRole('region', { name: 'Automode' });
+    await expect(automode).toContainText('On MacBook, let this device turn on automode in Devices and sync.');
+    await expect(automode.getByRole('button', { name: /MacBook/ })).toHaveCount(0);
+    await automode.getByRole('button', { name: 'Turn on automode on Workstation for 1 hour' }).click();
+    await expect(automode).toContainText('On until');
+    expect(payloads).toEqual([{ op: 'automode', fingerprint: 'ws', body: { on: true, hours: 1 } }]);
+    await automode.getByRole('button', { name: 'Turn off' }).click();
+    await expect(automode.getByRole('button', { name: 'Turn on automode on Workstation for 8 hours' })).toBeVisible();
+    expect(payloads[1]).toEqual({ op: 'automode', fingerprint: 'ws', body: { on: false } });
+  });
+
   // Forty tool calls in a row read as one row (T-macxn): the failed one and the
   // newest, still running, stay in view under it.
   test('a run of forty tool calls folds into one 44 px row that opens to each of them (T-macxn)', async ({ page }) => {
