@@ -312,7 +312,7 @@ export function SkillsView({ remote }: { remote?: RemoteSkills }) {
   );
   const dialog = (
     <NewDialog kind={creating} onOpenChange={(open) => { if (!open) setCreating(null); }}
-      maxName={data.max_name} maxDescription={data.max_description}
+      maxName={data.max_name} maxDescription={data.max_description} touch={!!remote}
       onAdded={(item) => { changed(item); select({ item: item.id }); setCreating(null); }} />
   );
 
@@ -759,8 +759,10 @@ function FoundDetails({ found, onAdopted }: { found: FoundSkill; onAdopted: (ite
   );
 }
 
-function NewDialog({ kind, onOpenChange, maxName, maxDescription, onAdded }: {
+function NewDialog({ kind, onOpenChange, maxName, maxDescription, touch, onAdded }: {
   kind: SkillKind | null; onOpenChange: (open: boolean) => void; maxName: number; maxDescription: number;
+  /** On another device's touch screen its buttons and fields are 44 px targets, as that device's page frame makes its own. */
+  touch: boolean;
   onAdded: (item: SkillItem & { report?: SkillReport }) => void;
 }) {
   const api = useApi();
@@ -789,7 +791,7 @@ function NewDialog({ kind, onOpenChange, maxName, maxDescription, onAdded }: {
 
   return (
     <Dialog open={kind !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className={cn("sm:max-w-xl", touch && "[&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11")}>
         <DialogHeader>
           <DialogTitle>New {NOUN[shown]}</DialogTitle>
           <DialogDescription>{KIND_HELP[shown]}</DialogDescription>

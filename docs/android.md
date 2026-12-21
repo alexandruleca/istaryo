@@ -135,6 +135,11 @@ To write to the new session, answer it or stop it from the phone, the device's *
   When another device changed it meanwhile, the page says so and keeps your text open, with the newer text above it: **Save** again puts yours in its place, **Cancel** keeps the newer.
   Approving, rejecting, retiring and restoring, settling a conflict, making a guideline from recorded ones, and changing a kind or where one applies happen on your laptop: the page shows those buttons and fields disabled and says so.
   A phone keeps its short list, where tapping a core memory opens its text to edit.
+- **[Skills and personas](skills.md)** on a tablet is the laptop's Skills page over the skills and personas kept on the phone: the **Skills**, **Personas**, **Built-in skills** and **Removed** lists and each one's details, files, earlier versions and a fork's difference from its built-in.
+  At 1024 px and wider the open one shows beside the list; on narrower screens it takes the page and **All skills and personas** returns to the list.
+  You can write a new skill or persona and edit its instructions, its `SKILL.md` or `PERSONA.md`, as on a phone; an edit is saved only to the version you opened, and when another device changed it meanwhile your text stays until **Revert** shows the newer one.
+  Its other files, enabling, disabling, removing and restoring, earlier versions, and forking or resetting a built-in happen on your laptop: the page shows those buttons disabled and says so.
+  A phone keeps its short list, where tapping one opens its instructions to edit.
 - **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state, client, project and device, whose line wraps rather than cut the device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   Tap one to open it as a chat: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.

@@ -9,8 +9,8 @@ import { ID, NOW, STATUS, openPhone, skillsPage, skillsView } from './satellite-
 // what only the laptop changes is shown disabled, and the page says so. A phone
 // keeps today's list. Nothing asks a laptop's /api.
 
-/** Buttons, selects and tabs smaller than the frame's 44 px. */
-const small = (page: Page) => page.locator('#satellite-page').locator('button, select, [role=tab]').evaluateAll(elements =>
+/** Buttons, selects and tabs smaller than the frame's 44 px, in the page or in `root`. */
+const small = (page: Page, root = page.locator('#satellite-page')) => root.locator('button, select, [role=tab]').evaluateAll(elements =>
   elements.flatMap(element => {
     const box = element.getBoundingClientRect();
     if (!box.width || !box.height) return [];
@@ -78,6 +78,7 @@ test.describe('on a landscape tablet', () => {
     // A new persona, written as the phone did, opens beside the list.
     await page.getByRole('button', { name: 'New persona' }).click();
     const dialog = page.getByRole('dialog', { name: 'New persona' });
+    expect(await small(page, dialog)).toEqual([]);
     await dialog.getByLabel('Name').fill('Trip Planner');
     await dialog.getByLabel('Description').fill('Plans trips by train.');
     await dialog.getByLabel('Its prompt').fill('Find the train first.');

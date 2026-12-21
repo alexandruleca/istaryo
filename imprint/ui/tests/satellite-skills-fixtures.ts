@@ -56,7 +56,16 @@ export function items(): Item[] {
   ];
 }
 
-const listed = (store: Item[]) => store.map(({ files: _files, difference: _difference, history: _history, ...rest }) => rest);
+/** An item as the list answers it: without its files, history or difference. */
+function listed(store: Item[]) {
+  return store.map(item => {
+    const row: Partial<Item> = { ...item };
+    delete row.files;
+    delete row.difference;
+    delete row.history;
+    return row;
+  });
+}
 
 /** read/skills: the desktop's /api/skills shape, with no report: the phone writes into no client's folders. */
 export const skillsView = (store: Item[]) => ({
