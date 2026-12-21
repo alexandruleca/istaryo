@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type Frame, type Page } from '@playwright/test';
-import { base, mockUi } from './ui-fixtures';
+import { base, mockUi, pinTool } from './ui-fixtures';
 
 // A deck (ADR 0457) in the dashboard's frame, with the real deck script and
 // pin tool added as imprint/artifacts/origin.py adds them: one slide at a
@@ -64,7 +64,8 @@ async function open(page: Page, comments: typeof COMMENTS = [], options: {
   await page.route(/\/api\/artifacts\/A-decks\/comments(\?.*)?$/, route => route.fulfill({
     json: { artifact: 'A-decks', version: 'd1', number: 1, open: comments.length, comments } }));
   await page.route(`${ORIGIN}/**`, route => {
-    const pin = new URL(route.request().url()).searchParams.has('pin') ? `<script data-kind="deck">${PIN_JS}</script>` : '';
+    const url = new URL(route.request().url());
+    const pin = url.searchParams.has('pin') ? pinTool(url, 'deck', PIN_JS) : '';
     const deck = route.request().url().includes('/d2/')
       ? DECK.replace('<section id="intro">', '<section id="start"><h1>Overview</h1></section><section id="intro">')
       : DECK;

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { base, mockUi } from './ui-fixtures';
+import { base, mockUi, withAPinKey } from './ui-fixtures';
 import {
   bar, comment, events, frameOf, gotOutside, H1, holdFile, keyBatches, LINK, mockPresent, notPresented, now, ORIGIN, outside, person,
   presented, PRESENTED_SRC, rrJson, SECRET, startPresenting, TOKEN, OUTSIDE,
@@ -27,7 +27,8 @@ test('presenting asks for the name once, posts a key batch with meta and a full 
   const state = await mockPresent(page);
   await page.goto('/artifacts/?id=A-plans');
   const iframe = page.locator('iframe');
-  await expect(iframe).toHaveAttribute('src', `${ORIGIN}/default/A-plans/p3/index.html?pin`);
+  await expect(iframe).toHaveAttribute('src', withAPinKey(`${ORIGIN}/default/A-plans/p3/index.html`));
+  const pinKey = new URL((await iframe.getAttribute('src'))!).searchParams.get('pin')!;
   await page.getByRole('button', { name: 'Present', exact: true }).click();
   const naming = page.getByRole('dialog', { name: 'Your name for visitors' });
   await naming.getByLabel('Your name').fill('Alex');
@@ -48,6 +49,8 @@ test('presenting asks for the name once, posts a key batch with meta and a full 
   // The frame's own address, behind the stand-in (the fixture's init script adds the secret's fragment in every frame).
   const meta = first.events[1] as { k: 'rr'; e: RrEvent };
   expect(String(meta.e.data.href).startsWith(`${STAND_IN_BASE}index.html?pin`)).toBe(true);
+  // The presented page answers through its bridge: its address, which visitors get, carries no pin tool key.
+  expect(JSON.stringify(state.batches)).not.toContain(pinKey);
   // Every request carried the dashboard's secret, the events stream included.
   await expect.poll(() => state.log.includes('events')).toBe(true);
   expect(new Set(state.secrets)).toEqual(new Set([SECRET]));
@@ -542,7 +545,7 @@ test('Stop posts the end, then stops, and the frame shows the Version alone agai
   expect(state.log.slice(-2)).toEqual(['end', 'stop']);
   expect(state.batches.at(-1)!.events.at(-1)).toEqual({ k: 'end', reason: 'stopped' });
   await expect(bar(page)).toHaveCount(0);
-  await expect(page.locator('iframe')).toHaveAttribute('src', `${ORIGIN}/default/A-plans/p3/index.html?pin`);
+  await expect(page.locator('iframe')).toHaveAttribute('src', withAPinKey(`${ORIGIN}/default/A-plans/p3/index.html`));
   const posted = state.batches.length;
   await page.waitForTimeout(600);
   expect(state.batches.length).toBe(posted);
@@ -555,7 +558,7 @@ test('the end of the Presentation on the server leaves presenting mode with a no
   state.push({ type: 'end', reason: 'link-ended' });
   await expect(page.getByRole('status').filter({ hasText: 'ended with its link' })).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
-  await expect(page.locator('iframe')).toHaveAttribute('src', `${ORIGIN}/default/A-plans/p3/index.html?pin`);
+  await expect(page.locator('iframe')).toHaveAttribute('src', withAPinKey(`${ORIGIN}/default/A-plans/p3/index.html`));
   expect(state.stops).toBe(0);
 });
 
@@ -566,7 +569,7 @@ test('a link the server cannot present says why and starts nothing', async ({ pa
   await expect(page.getByText('No relay connection announced the link')).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
   expect(state.starts).toBe(1);
-  await expect(page.locator('iframe')).toHaveAttribute('src', `${ORIGIN}/default/A-plans/p3/index.html?pin`);
+  await expect(page.locator('iframe')).toHaveAttribute('src', withAPinKey(`${ORIGIN}/default/A-plans/p3/index.html`));
 });
 
 test('the dashboard takes the bridge\'s messages only from the presented frame, only in their shapes, rebuilt', async ({ page }) => {

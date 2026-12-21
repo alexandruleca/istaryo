@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Frame, type Page, type Route } from '@playwright/test';
 import type { Batch } from '../src/lib/present-protocol';
+import { pinTool } from './ui-fixtures';
 
 // Presentations (ADR 0418) as the person's dashboard runs them, for
 // artifact-present.spec.ts and artifact-present-presence.spec.ts: the origin
@@ -212,7 +213,7 @@ export async function mockPresent(page: Page, options: {
     // As origin.py adds them: inline, before the last </body>; the pin tool on the entry page when asked, and
     // both tools on every page under the presented folder.
     if (file.type === 'text/html' && (folder || (path === 'index.html' && url.searchParams.has('pin')))) {
-      html = `${html.slice(0, at())}<script data-kind="page">${PIN_JS}</script>${html.slice(at())}`;
+      html = `${html.slice(0, at())}${pinTool(url, 'page', PIN_JS)}${html.slice(at())}`;
     }
     if (file.type === 'text/html' && folder) html = `${html.slice(0, at())}<script data-imprint-present>${PRESENT_TOOL}</script>${html.slice(at())}`;
     // Under the policy imprint/artifacts/origin.py serves every Version with.

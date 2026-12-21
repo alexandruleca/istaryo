@@ -16,7 +16,7 @@ import {
   addArtifactComment, changeArtifactComment, getArtifactComments,
   type ArtifactComment, type ArtifactComments, type ArtifactDetail, type ArtifactLink, type ArtifactVersion,
 } from "@/lib/api";
-import { readFrameMessage, toFrame, type DrawnPin, type PinSpot } from "@/lib/pin-protocol";
+import { pinKey, readFrameMessage, toFrame, type DrawnPin, type PinSpot } from "@/lib/pin-protocol";
 import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
 import { authorName } from "./artifact-card";
@@ -140,12 +140,13 @@ function Composer({ draft, shown, text, saving, onText, onSave, onCancel }: {
 }
 
 /** What the page lays out around the open Version: the frame's ref and load
- * handler, the presented folder's key while presenting (`marker`), what is
+ * handler, the key the frame's pin tool answers with (`pinKey`), the
+ * presented folder's key while presenting (`marker`), what is
  * drawn over the frame's view outside the page (`overlay`, visitors'
  * pointers while presenting, ADR 0425), the presenter's bar, Comment mode,
  * and the Comments `panel`. */
 export type CommentedParts = {
-  frame: RefObject<HTMLIFrameElement | null>; onLoad: () => void; marker: string | null; overlay: ReactNode;
+  frame: RefObject<HTMLIFrameElement | null>; onLoad: () => void; pinKey: string; marker: string | null; overlay: ReactNode;
   presenter: ReactNode;
   presentSlide?: (id: string, title: string) => void;
   canvas: import("./canvas-pins").CanvasTools;
@@ -180,6 +181,8 @@ export function CommentedArtifact({ artifact, shown, workspace, now, presenting 
   children: (parts: CommentedParts) => ReactNode;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
+  /** Drawn for this open: the frame asks the origin for the pin tool with it, and only a `ready` carrying it gets pins. */
+  const [key] = useState(pinKey);
   const cached = useCached<ArtifactComments>(`artifact-comments:${workspace ?? ""}:${artifact.id}:${shown.id}`,
     () => getArtifactComments(artifact.id, shown.id, workspace), { revalidateOnDataChange: true, persist: false });
   const { mutate, refresh } = cached;
@@ -230,8 +233,9 @@ export function CommentedArtifact({ artifact, shown, workspace, now, presenting 
   }, []);
 
   // The page in the frame may be another site the person followed a link to, so it is asked first: the pin
-  // tool answers while not presenting, the presented page's bridge while presenting (for one of the
-  // Version's pages only). The pins, the mode and a pin to show go only in reply to the latest ask.
+  // tool answers while not presenting, with the key of this open, the presented page's bridge while
+  // presenting (for one of the Version's pages only). The pins, the mode and a pin to show go only in
+  // reply to the latest ask. The ask carries no key, since another site would receive it.
   const { recording, probe } = presentation;
   const asking = useRef({ recording, probe });
   useEffect(() => { asking.current = { recording, probe }; });
@@ -290,9 +294,9 @@ export function CommentedArtifact({ artifact, shown, workspace, now, presenting 
       const message = readFrameMessage(data);
       if (!message) return;
       if (message.type === "ready") {
-        // The pin tool just started in a page (asked at once), or answers the latest ask.
+        // The pin tool just started in a page (asked at once), or answers the latest ask with this open's key.
         if (message.seq === undefined) ask();
-        else if (message.seq === asked.current && !asking.current.recording) setAnswered(message.seq);
+        else if (message.seq === asked.current && message.key === key && !asking.current.recording) setAnswered(message.seq);
       } else if (message.type === "spot" && annotating) presentation.takeSpot(message.pin);
       else if (message.type === "spot" && commenting) {
         setDraft({ pin: message.pin });
@@ -434,7 +438,7 @@ export function CommentedArtifact({ artifact, shown, workspace, now, presenting 
   return (
     <>
       {children({
-        frame, onLoad: onFrameLoad, marker: presentation.marker,
+        frame, onLoad: onFrameLoad, pinKey: key, marker: presentation.marker,
         overlay: presentation.recording && (
           <PresenceLayer store={presentation.presence} frame={frame} page={presentation.page} confirmed={presentation.confirmed}
             showing={presentation.phase === "live" && !presentation.away} canAsk={presentation.canLocate} locate={presentation.locate} />

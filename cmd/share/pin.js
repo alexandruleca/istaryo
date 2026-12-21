@@ -24,7 +24,9 @@
  *   {type: "hello", seq}
  *     Answer with "ready" and the same `seq`, a positive integer: the
  *     parent asks before it sends pins or the mode, so they go only to a
- *     page that runs this script.
+ *     page that runs this script. The dashboard also checks the `key` of
+ *     the answer: another site the frame was taken to receives the hello
+ *     too and could answer it, but does not know the key.
  *   {type: "mode", on: boolean}
  *     Comment mode: the next click (or, in a document or code, a selection)
  *     takes a spot instead of reaching the page.
@@ -64,9 +66,12 @@
  *     leaves the view as it is.
  *
  * To the parent:
- *   {type: "ready", kind, seq, comments}
+ *   {type: "ready", kind, seq, key, comments}
  *                                    the script runs; `kind` is the Version's Kind,
  *                                    `seq` only when it answers a "hello",
+ *                                    `key` only when its script element has a
+ *                                    `data-key` (the Artifact origin writes the
+ *                                    one the dashboard asked with, `?pin=<key>`),
  *                                    `comments` false only where it takes no
  *                                    Comments (`data-comments="off"`)
  *   {type: "spot", pin, at: {x, y}}  the person took a spot; `at` is where, in
@@ -113,6 +118,8 @@
   'use strict';
   var script = document.currentScript;
   var KIND = (script && script.getAttribute('data-kind')) || 'page';
+  // The dashboard's key for this open of the Version: it sends pins only to a page whose ready carries it.
+  var KEY = (script && script.getAttribute('data-key')) || '';
   // Off on a Public link's pages other than the entry: presence alone.
   var COMMENTS = !(script && script.getAttribute('data-comments') === 'off');
   if (script && script.parentNode) script.parentNode.removeChild(script);
@@ -147,6 +154,7 @@
   function ready(seq) {
     var fields = { kind: KIND };
     if (seq) fields.seq = seq;
+    if (KEY) fields.key = KEY;
     if (!COMMENTS) fields.comments = false;
     send('ready', fields);
   }

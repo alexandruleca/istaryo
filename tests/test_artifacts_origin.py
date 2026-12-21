@@ -411,6 +411,22 @@ class PinToolTests(ArtifactsTestCase):
         self.assertNotIn(b'</script', script.lower())
         self.assertNotIn(b'<!--', script)
 
+    def test_the_pin_tool_gets_the_dashboards_key_only_in_its_fixed_form(self):
+        page = self.make(files={'index.html': PIN_PAGE})
+        script = origin.pin_script()
+        key = 'Ab3_-9zYx8wVu7tS6rQ5pA'
+        keyed = b'<script data-kind="page" data-key="' + key.encode() + b'">' + script + b'</script>'
+        self.assertEqual(self.get(page, 'index.html', f'pin={key}')[1], PIN_PAGE.encode().replace(b'</body>', keyed + b'</body>'))
+        tool = b'<script data-kind="page">' + script + b'</script>'
+        for query in ('pin=%22%3E%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E' + 'a' * 16, 'pin=' + 'a' * 15, 'pin=' + 'a' * 65,
+                      'pin=' + 'a' * 16 + '%0A', 'pin=' + 'a' * 15 + '.', 'pin=' + 'a' * 16 + '%20data-kind%3Dx'):
+            with self.subTest(query=query):
+                # The pin tool still comes, without a key: the query never reaches the markup.
+                self.assertEqual(self.get(page, 'index.html', query)[1], PIN_PAGE.encode().replace(b'</body>', tool + b'</body>'))
+        # A document's viewer page carries it too.
+        notes = self.make(files={'notes.md': PIN_NOTES})
+        self.assertIn(b'<script data-kind="document" data-key="' + key.encode() + b'">', self.get(notes, 'notes.md', f'view&pin={key}')[1])
+
     def test_every_kinds_viewer_page_gets_it_with_its_kind(self):
         for name, data, kind in (('notes.md', PIN_NOTES, 'document'), ('flow.mmd', 'graph TD; a-->b', 'diagram'),
                                  ('main.py', 'print(1)\n', 'code'), ('logo.svg', '<svg xmlns="x"/>', 'svg'),
