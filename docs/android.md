@@ -80,7 +80,7 @@ From 768 px, as on a tablet in portrait, a rail holds **Home**, **Ask**, **Agent
 On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside an open chat, inside an open agent session and while you type, and **Back** at the top returns.
 The top bar keeps the page's, chat's or session's whole name: where it would not fit, the sync state and then an open session's device give way, and **Devices** still shows the sync state and **Session details** the device.
 
-From 768 px every page has the desktop's page frame ([ADR 0549](adr/0549-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md)).
+From 768 px every page has the desktop's page frame ([ADR 0552](adr/0552-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md)).
 It opens with the desktop's page header: the page's title, a count where the desktop's page has one, a sentence on what the page is for and its actions, such as the Board's **New Task**.
 The page takes the width of its desktop counterpart and draws its sections as the desktop's cards.
 The title is then in the page header and not in the top bar, and beside the expanded sidebar the top bar leaves the screen.
