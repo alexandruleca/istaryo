@@ -22,7 +22,7 @@
  * - An answer `isStale` marks as stale is asked for again after `staleRetryMs`.
  * - A failed request keeps the last answer and sets `error`; a request that
  *   never reached the API is retried after `retryMs`.
- * - Inside a local source (lib/data-source, ADR 0549), such as Ranyar's phone
+ * - Inside a local source (lib/data-source, ADR 0554), such as Ranyar's phone
  *   pages, keys are scoped to that source and no request goes to /api: the
  *   workspace, the queue and /api/stream are not consulted. A change the source
  *   reports stands for both a data change and a job that ended. A failed local

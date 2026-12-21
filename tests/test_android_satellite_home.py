@@ -190,7 +190,7 @@ class PhoneTests(unittest.TestCase):
         self.assertEqual([r['kind'] for r in found['results']], ['Task'])
 
     def test_search_nodes_reach_the_page_bounded_with_the_laptop_that_found_them(self):
-        """ADR 0551: with nodes the page gets the laptop's memory nodes, only
+        """ADR 0556: with nodes the page gets the laptop's memory nodes, only
         their fields and bounded again, and the fingerprint to open one."""
         node = {'id': 'm1', 'title': 'Launch plan', 'project': 'istaryo', 'type': 'decision', 'source': 'docs/launch.md',
                 'tags': {'lang': 'markdown', 'layer': 'docs', 'kind': '', 'domain': ['release'] * 30, 'topics': 'odd'},

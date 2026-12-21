@@ -24,7 +24,7 @@ const NEEDS = "What your agents and the Board wait on you for, one entry per Tas
 const task = (id: string) => readView<TaskDetails>("task", { id });
 
 /** The desktop Board's readers and writers, each answered by the phone's own
- * views in the desktop function's shape (ADR 0549). The drawer's moves and
+ * views in the desktop function's shape (ADR 0554). The drawer's moves and
  * comments, a Question's answer and a dismissal are the phone's change/*
  * views: written to the phone's Board at once, offline too, and synced at the
  * next exchange. Every other change to a Task is the laptop's. */
@@ -121,7 +121,7 @@ function DesktopBoard({ task, seeAll }: { task?: string; seeAll: () => void }) {
   </PhoneSource>;
 }
 
-/** The Board: from 768 px the desktop's (ADR 0549), on a phone today's list (ADR 0552). */
+/** The Board: from 768 px the desktop's (ADR 0554), on a phone today's list (ADR 0557). */
 export function Board({ task, seeAll }: { task?: string; seeAll: () => void }) {
   const tablet = useWidth(768) === true;
   // "new", the Task a phone shows, or the one a notification opened.

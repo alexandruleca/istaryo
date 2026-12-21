@@ -3,7 +3,7 @@ import { fakePhone } from './phone-fixtures';
 import { phoneBoard, phoneTask } from './satellite-fixtures';
 
 // Ranyar's Board (T-3ndz4): from 768 px the desktop's BoardView and TaskDrawer
-// on the phone's own views (ADR 0549), on a phone today's list (ADR 0552).
+// on the phone's own views (ADR 0554), on a phone today's list (ADR 0557).
 // Every change is one of the phone's change/* views, and nothing asks a laptop.
 const TABLET = { width: 1500, height: 900 };
 const PHONE = { width: 412, height: 915 };
