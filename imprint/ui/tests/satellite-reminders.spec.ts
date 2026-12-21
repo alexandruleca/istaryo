@@ -204,6 +204,28 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 test.describe('Reminders on a tablet', () => {
   test.use({ viewport: SIZES.landscape, hasTouch: true });
 
+  test('an edit that leaves the time alone sends none, so a running timer keeps its deadline', async ({ page }) => {
+    const phone = await open(page);
+    const timezone = await zone(page);
+    await page.getByRole('button', { name: 'Edit Tea' }).click();
+    let dialog = page.getByRole('dialog', { name: 'Edit timer' });
+    await expect(dialog.getByRole('textbox', { name: 'Duration' })).toHaveValue('25m');
+    await dialog.getByRole('textbox', { name: 'Title' }).fill('Green tea');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(() => phone.writes).toEqual([['reminder', { action: 'update', id: ID('1'), changes: { title: 'Green tea', timezone } }]]);
+    await expect(dialog).toHaveCount(0);
+    // A reminder's message changed and its time left alone: no `at`, which would drop its seconds.
+    await page.getByRole('button', { name: 'Edit Water the plants' }).click();
+    dialog = page.getByRole('dialog', { name: 'Edit reminder' });
+    await dialog.getByRole('textbox', { name: 'Message' }).fill('Water the plants and the herbs');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(() => phone.writes.length).toBe(2);
+    expect(phone.writes[1]).toEqual(['reminder', { action: 'update', id: ID('4'), changes: {
+      title: 'Water the plants', timezone, recurrence: 'none', message: 'Water the plants and the herbs',
+    } }]);
+    expect(phone.laptop).toEqual([]);
+  });
+
   test('Snooze, Done and Cancel act on the phone\'s schedule', async ({ page }) => {
     const phone = await open(page);
     const now = page.getByRole('region', { name: 'Now' });

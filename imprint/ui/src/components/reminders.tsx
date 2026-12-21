@@ -92,6 +92,19 @@ function isoLocal(epoch: number) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** A timer's length as schedule.parse_duration reads it, e.g. "1h30m". */
+function durationText(seconds: number) {
+  let left = Math.round(seconds);
+  const parts: string[] = [];
+  for (const [unit, size] of [["d", 86400], ["h", 3600], ["m", 60], ["s", 1]] as const) {
+    if (left >= size) {
+      parts.push(`${Math.floor(left / size)}${unit}`);
+      left %= size;
+    }
+  }
+  return parts.join("");
+}
+
 function draftOf(entry?: ScheduleEntry): Draft {
   const blank: Draft = { kind: "reminder", title: "", message: "", question: "", command: "refresh", folder: "", mode: "in", at: isoLocal(Date.now() / 1000 + 3600),
     in: "10m", repeat: "none", days: [], every: "1h" };
@@ -100,15 +113,21 @@ function draftOf(entry?: ScheduleEntry): Draft {
   return {
     ...blank, kind: entry.kind, title: entry.title, message: entry.message, question: entry.payload.question ?? "",
     command: entry.payload.command ?? "refresh", folder: entry.payload.dir ?? "", mode: entry.kind === "timer" ? "in" : "at", at: isoLocal(entry.due_at),
+    in: entry.kind === "timer" && entry.payload.seconds ? durationText(entry.payload.seconds) : blank.in,
     repeat: rule ? rule.every : "none", days: rule?.every === "weekly" ? rule.days.map((d) => DAYS[d]) : [],
     every: rule?.every === "interval" ? `${Math.round(rule.seconds / 60)}m` : blank.every,
   };
 }
 
-function requestOf(draft: Draft, editing: boolean): NewEntry {
+/** The request that sets `draft`, or changes the entry `before` was drawn from.
+ * A change sends the time only when it was edited: `in` would start a timer
+ * again from now, and `at` would drop a reminder's seconds. */
+function requestOf(draft: Draft, before?: Draft): NewEntry {
+  const editing = before !== undefined;
   const recurrence = draft.repeat === "none" ? "none" : draft.repeat === "weekly" ? `weekly:${(draft.days.length ? draft.days : []).join(",")}`
     : draft.repeat === "interval" ? `every ${draft.every}` : draft.repeat;
-  const when = draft.kind === "timer" || draft.mode === "in" ? { in: draft.in } : { at: draft.at };
+  const timed = !before || draft.mode !== before.mode || draft.at !== before.at || draft.in !== before.in;
+  const when = !timed ? {} : draft.kind === "timer" || draft.mode === "in" ? { in: draft.in } : { at: draft.at };
   const body: NewEntry = { kind: draft.kind, title: draft.title, ...when, timezone: viewerZone() };
   if (draft.kind !== "timer") body.recurrence = recurrence;
   if (draft.kind === "reminder") body.message = draft.message;
@@ -122,7 +141,8 @@ function requestOf(draft: Draft, editing: boolean): NewEntry {
 }
 
 function EntryDialog({ entry, open, onClose, kinds }: { entry?: ScheduleEntry; open: boolean; onClose: () => void; kinds?: ScheduleKind[] }) {
-  const [draft, setDraft] = useState<Draft>(() => draftOf(entry));
+  const [before] = useState<Draft | undefined>(() => entry && draftOf(entry));
+  const [draft, setDraft] = useState<Draft>(() => before ?? draftOf());
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const { simple } = useUiMode();
@@ -136,7 +156,7 @@ function EntryDialog({ entry, open, onClose, kinds }: { entry?: ScheduleEntry; o
     setSaving(true);
     setError("");
     try {
-      const saved = entry ? await api.updateEntry(entry.id, requestOf(draft, true)) : await api.createEntry(requestOf(draft, false));
+      const saved = entry ? await api.updateEntry(entry.id, requestOf(draft, before)) : await api.createEntry(requestOf(draft));
       toast.success(`${KIND_LABEL[saved.kind]} ${entry ? "changed" : "set"}`, { description: `${saved.when}${saved.repeat ? ` · ${saved.repeat}` : ""}${saved.note ? ` · ${saved.note}` : ""}` });
       onClose();
     } catch (e) {
