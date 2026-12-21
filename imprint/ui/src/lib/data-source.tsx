@@ -22,7 +22,7 @@
  *
  * Only the functions of lib/api, lib/sync-api and lib/schedule that return a
  * promise are in the seam (lib/sync-api's since ADR 0558, lib/schedule's since
- * ADR 0561). URL builders and streams
+ * ADR 0562). URL builders and streams
  * (recordingAudioUrl, connectSSE) are not: a component that needs one on the
  * phone takes the phone's URL or stream as a prop.
  */
@@ -33,7 +33,7 @@ import * as schedule from "@/lib/schedule";
 import * as sync from "@/lib/sync-api";
 
 /** The desktop's readers and writers: lib/api, lib/sync-api's for pairings (ADR 0558) and lib/schedule's for
- * reminders (ADR 0561). */
+ * reminders (ADR 0562). */
 const desktop = { ...api, ...sync, ...schedule };
 
 type Readers<M> = { [K in keyof M as M[K] extends (...args: never[]) => Promise<unknown> ? K : never]: M[K] };

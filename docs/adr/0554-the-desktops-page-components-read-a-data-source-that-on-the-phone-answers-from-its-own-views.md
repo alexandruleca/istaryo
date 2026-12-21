@@ -8,7 +8,7 @@ description: Desktop page components take their lib/api readers and writers from
 - Scope: Checked in Playwright on the exported page with a fake phone (`tests/phone-fixtures.ts`) at 1500×900 and with the desktop specs for Home, Board, Search and Recordings; not run on the APK or the tablet. The page Tasks of Feature T-2mgej move the other pages onto it.
 - Amended by:
   - [ADR 0558](0558-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md) — the seam covers lib/sync-api's functions that return a promise as well as lib/api's
-  - [ADR 0561](0561-ranyars-reminders-page-is-the-desktops-and-sets-reminders-and-timers-on-the-phones-own-schedule.md) — the seam covers lib/schedule's functions that return a promise as well
+  - [ADR 0562](0562-ranyars-reminders-page-is-the-desktops-and-sets-reminders-and-timers-on-the-phones-own-schedule.md) — the seam covers lib/schedule's functions that return a promise as well
 - Related: [ADR 0538](0538-the-phone-and-tablet-app-shows-the-desktops-notes-page-over-the-phones-own-store.md) (the Notes page's own store seam, which stays), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the phone's loopback server answers only `/api/satellite/…`), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (a satellite holds no memories), [ADR 0152](0152-dashboard-summaries-are-served-stale-while-they-refresh.md) (useCached), [Android](../android.md#what-the-phone-does)
 
 ## Context

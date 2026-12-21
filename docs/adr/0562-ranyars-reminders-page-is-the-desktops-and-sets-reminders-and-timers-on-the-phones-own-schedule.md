@@ -1,5 +1,5 @@
 ---
-title: ADR 0561 — Ranyar's Reminders page is the desktop's, and sets reminders and timers on the phone's own schedule
+title: ADR 0562 — Ranyar's Reminders page is the desktop's, and sets reminders and timers on the phone's own schedule
 description: Ranyar renders the desktop Reminders page's Now section, day groups, badges and editor over the phone's own schedule, read through read/schedule and read/schedule-alerts in the desktop's shapes and written through change/reminder, through the data seam that now also covers lib/schedule; the phone sets reminders and timers, changes all but a laptop's jobs, and its alarm rings what is set there.
 ---
 
