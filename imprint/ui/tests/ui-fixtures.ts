@@ -43,3 +43,17 @@ export function agentsTab(page: Page, name: string | RegExp) {
   return page.getByRole('navigation', { name: /^(Forge pages|Agents)$/, includeHidden: true })
     .getByRole('link', { name, includeHidden: true });
 }
+
+/** The pin tool's script element as imprint/artifacts/origin.py adds it to a
+ * page the frame asked for with `?pin`: the key the dashboard drew for this
+ * open (`?pin=<key>`) goes into `data-key` only when it has the key's form. */
+export function pinTool(url: URL, kind: string, source: string): string {
+  const key = url.searchParams.get('pin') ?? '';
+  return `<script data-kind="${kind}"${/^[A-Za-z0-9_-]{16,64}$/.test(key) ? ` data-key="${key}"` : ''}>${source}</script>`;
+}
+
+/** A Version's frame address with the pin tool asked for with a key of this open. */
+export function withAPinKey(address: string): RegExp {
+  const asked = `${address}${address.includes('?') ? '&' : '?'}pin=`;
+  return new RegExp(`^${asked.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[A-Za-z0-9_-]{22}$`);
+}

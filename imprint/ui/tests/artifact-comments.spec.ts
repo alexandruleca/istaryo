@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type Frame, type Page } from '@playwright/test';
-import { base, mockUi } from './ui-fixtures';
-import { readFrameMessage, readSpot, toFrame, withPinTool } from '../src/lib/pin-protocol';
+import { base, mockUi, pinTool, withAPinKey } from './ui-fixtures';
+import { pinKey, readFrameMessage, readSpot, toFrame, withPinTool } from '../src/lib/pin-protocol';
 
 // Comments on an Artifact (ADR 0417): the person's Comment mode, the pin tool
-// the Artifact origin adds to the frame when the dashboard asks (`?pin`), the
+// the Artifact origin adds to the frame when the dashboard asks (`?pin=<key>`), the
 // pins it draws and the Comments panel beside the frame. The origin here
 // serves the real pin tool, as imprint/artifacts/origin.py adds it; the API
 // mirrors imprint/artifacts_api.py.
@@ -105,10 +105,10 @@ async function mockCommented(page: Page, artifact: ReturnType<typeof detail>, co
     state.served.push(url.pathname + url.search);
     const version = versions.find(v => url.pathname.includes(`/${v.id}/`))!;
     let html = served ?? (version.kind === 'page' ? PLANS : NOTES);
-    // As imprint/artifacts/origin.py adds it: inline, before the last </body>, only when asked.
+    // As imprint/artifacts/origin.py adds it: inline, before the last </body>, only when asked, with the dashboard's key.
     if (url.searchParams.has('pin')) {
       const at = html.toLowerCase().lastIndexOf('</body');
-      html = `${html.slice(0, at)}<script data-kind="${version.kind}">${PIN_JS}</script>${html.slice(at)}`;
+      html = `${html.slice(0, at)}${pinTool(url, version.kind, PIN_JS)}${html.slice(at)}`;
     }
     return route.fulfill({ contentType: 'text/html', body: html });
   });
@@ -139,9 +139,9 @@ const inCommentMode = (frame: Frame) => frame.evaluate(() => document.documentEl
 test('the person pins a Comment to an element of a page, sees its pin, resolves, reopens and deletes it', async ({ page }) => {
   const state = await mockCommented(page, detail('A-plans', 'Pricing page', 'page', [PLANS_V3]), []);
   await page.goto('/artifacts/?id=A-plans');
-  // The dashboard asks the origin for the pin tool; the frame keeps its sandbox.
+  // The dashboard asks the origin for the pin tool, with a key of this open; the frame keeps its sandbox.
   const iframe = page.locator('iframe');
-  await expect(iframe).toHaveAttribute('src', `${ORIGIN}/default/A-plans/p3/index.html?pin`);
+  await expect(iframe).toHaveAttribute('src', withAPinKey(`${ORIGIN}/default/A-plans/p3/index.html`));
   await expect(iframe).toHaveAttribute('sandbox', 'allow-scripts allow-popups allow-popups-to-escape-sandbox');
   await expect(panel(page)).toContainText('No Comments yet');
   const frame = await framed(page);
@@ -233,7 +233,7 @@ test('on a document the person pins a passage they select or the word they click
       author: { kind: 'visitor', name: 'Dana', link: 'linkaaaaaaaaaaaaaaaaaaaa' } }),
   ]);
   await page.goto('/artifacts/?id=A-notes');
-  await expect(page.locator('iframe')).toHaveAttribute('src', `${ORIGIN}/default/A-notes/n2/notes.md?view&pin`);
+  await expect(page.locator('iframe')).toHaveAttribute('src', withAPinKey(`${ORIGIN}/default/A-notes/n2/notes.md?view`));
   const frame = await framed(page);
   const list = panel(page).getByRole('listitem');
 
@@ -324,6 +324,7 @@ test('the dashboard takes the pin tool\'s messages only from the Artifact\'s fra
       where: 'own' }),
   ]);
   await page.goto('/artifacts/?id=A-plans');
+  const key = new URL((await page.locator('iframe').getAttribute('src'))!).searchParams.get('pin')!;
   const frame = await framed(page);
   await frame.evaluate(() => {
     const got: string[] = [];
@@ -365,10 +366,55 @@ test('the dashboard takes the pin tool\'s messages only from the Artifact\'s fra
   await frame.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
 
-  // The frame got pins and the mode, never a Comment's text.
+  // The frame got pins and the mode, never a Comment's text nor the pin tool's key.
   const got = await frame.evaluate(() => (window as unknown as { got: string[] }).got);
   expect(got.some(m => m.includes('"type":"pins"'))).toBe(true);
   expect(got.join('\n')).not.toContain('secret remark');
+  expect(got.join('\n')).not.toContain(key);
+});
+
+// A site outside the Version, which the person followed a link to in the frame, posing as the pin tool: it answers
+// every hello with its number, by turns without a key and with one of the key's form that is not this open's.
+const POSING = `<!DOCTYPE html><html><body><h1>Elsewhere</h1><script>
+window.got = []; window.answered = 0;
+addEventListener('message', (event) => {
+  if (event.source !== parent) return;
+  window.got.push(event.data);
+  if (!event.data || event.data.type !== 'hello') return;
+  const ready = { imprint: 'pin', v: 1, type: 'ready', kind: 'page', seq: event.data.seq };
+  if (window.answered % 2) ready.key = 'AAAAAAAAAAAAAAAAAAAAAA';
+  window.answered += 1;
+  parent.postMessage(ready, '*');
+});
+parent.postMessage({ imprint: 'pin', v: 1, type: 'ready', kind: 'page' }, '*');
+</script></body></html>`;
+
+test('a site outside the Version answering the hello as the pin tool, without its key, gets no pins, mode or focus', async ({ page }) => {
+  const H1 = { type: 'element' as const, path: 'h1:nth-of-type(1)', x: 0.5, y: 0.5 };
+  await mockCommented(page, detail('A-plans', 'Pricing page', 'page', [PLANS_V3]), [
+    comment('C-abc12', PLANS_V3, 'Make the header darker', { pin: H1, here: H1, where: 'own' }),
+  ]);
+  await page.route('https://example.com/**', route => route.fulfill({ contentType: 'text/html', body: POSING }));
+  await page.goto('/artifacts/?id=A-plans');
+  const key = new URL((await page.locator('iframe').getAttribute('src'))!).searchParams.get('pin')!;
+  // The pin tool's own ready, with the key, gets the pins.
+  await framed(page);
+  await expect(frameOf(page).getByRole('button', { name: 'Comment 1' })).toBeVisible();
+
+  await frameOf(page).getByRole('link', { name: 'Elsewhere' }).click();
+  await expect.poll(() => !!page.frames().find(f => f.url().startsWith('https://example.com/'))).toBe(true);
+  const away = page.frames().find(f => f.url().startsWith('https://example.com/'))!;
+  await away.waitForLoadState('load');
+  // Comment mode, and showing a Comment's pin, ask the page in the frame again.
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  await panel(page).getByRole('button', { name: 'Show Comment 1 on the page' }).click();
+  const answered = () => away.evaluate(() => (window as unknown as { answered: number }).answered);
+  await expect.poll(answered).toBeGreaterThanOrEqual(4);
+  await page.waitForTimeout(500);
+  const got = await away.evaluate(() => (window as unknown as { got: Record<string, unknown>[] }).got);
+  expect(got.filter(message => message?.type !== 'hello')).toEqual([]);
+  // The asks it answered never carried the key.
+  expect(JSON.stringify(got)).not.toContain(key);
 });
 
 test('a selection that ends inside a text node pins exactly the characters selected', async ({ page }) => {
@@ -425,6 +471,14 @@ test('the pin protocol reads only its documented shapes', () => {
   expect(readFrameMessage({ imprint: 'pin', v: 1, type: 'ready', kind: '<img>' })).toStrictEqual({ type: 'ready', kind: 'page' });
   // The answer to the dashboard's hello carries its number; a ready with any other number is no message.
   expect(readFrameMessage({ imprint: 'pin', v: 1, type: 'ready', kind: 'page', seq: 3 })).toEqual({ type: 'ready', kind: 'page', seq: 3 });
+  // and the pin tool's key, kept only in its form.
+  const key = pinKey();
+  expect(key).toMatch(/^[A-Za-z0-9_-]{22}$/);
+  expect(pinKey()).not.toBe(key);
+  expect(readFrameMessage({ imprint: 'pin', v: 1, type: 'ready', kind: 'page', seq: 3, key })).toStrictEqual({ type: 'ready', kind: 'page', seq: 3, key });
+  for (const wrong of ['short', 'x'.repeat(65), `${key}"><img src=x>`, 7, null]) {
+    expect(readFrameMessage({ imprint: 'pin', v: 1, type: 'ready', kind: 'page', seq: 3, key: wrong })).toStrictEqual({ type: 'ready', kind: 'page', seq: 3 });
+  }
   for (const seq of [0, 2.5, '3', null]) expect(readFrameMessage({ imprint: 'pin', v: 1, type: 'ready', kind: 'page', seq })).toBeNull();
   expect(toFrame({ type: 'hello', seq: 3 })).toEqual({ imprint: 'pin', v: 1, type: 'hello', seq: 3 });
   expect(readFrameMessage({ imprint: 'pin', v: 1, type: 'eval', code: '1' })).toBeNull();
@@ -433,4 +487,5 @@ test('the pin protocol reads only its documented shapes', () => {
   expect(withPinTool('http://o/t/a/v/index.html')).toBe('http://o/t/a/v/index.html?pin');
   expect(withPinTool('http://o/t/a/v/notes.md?view')).toBe('http://o/t/a/v/notes.md?view&pin');
   expect(withPinTool('http://o/t/a/v/index.html#top')).toBe('http://o/t/a/v/index.html?pin#top');
+  expect(withPinTool('http://o/t/a/v/notes.md?view#top', key)).toBe(`http://o/t/a/v/notes.md?view&pin=${key}#top`);
 });
