@@ -78,7 +78,8 @@ async function open(page: Page, viewport: { width: number; height: number }, ext
   });
   await page.goto('about:blank');
   await page.goto('/satellite/#dashboard=unlock');
-  await expect(page.getByRole('heading', { name: 'Ranyar', level: 1 })).toBeVisible();
+  // Home is titled in its page header from 768 px, and Ranyar in the top bar on a phone (ADR 0549).
+  await expect(page.getByRole('heading', { name: viewport.width >= 768 ? 'Home' : 'Ranyar', level: 1 })).toBeVisible();
   return { asked, writes, data };
 }
 
