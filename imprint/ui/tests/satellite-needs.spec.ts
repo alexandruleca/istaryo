@@ -144,7 +144,8 @@ for (const size of ['tablet', 'phone'] as const) {
       const rate = item(list(page), 'Rate limits');
       await expect(rate.getByText('npm test')).toBeVisible();
       await rate.getByRole('button', { name: 'Allow', exact: true }).click();
-      await expect(rate.getByTestId('prompt-answered')).toContainText('waiting for Claude Code to go on');
+      // The row's "answered" note lasts only until the list reads the device again, so the test waits on the confirmation instead.
+      await expect.poll(() => confirmations.length).toBe(1);
       expect(confirmations).toEqual([{ op: 'answer', fingerprint: 'ws', body: { prompt: 'perm', answer: { decision: 'allow' }, agent: 'a1' } }]);
       expect(phone.writes).toEqual([]);
       // The shell reads its counts every 5 s; the answer asks for them at once, and the list follows.
