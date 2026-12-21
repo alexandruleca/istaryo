@@ -33,7 +33,6 @@ import subprocess
 import sys
 import time
 import uuid
-from pathlib import Path
 
 from . import agent_activity, notices, tasks
 from .redaction import redact
@@ -78,10 +77,10 @@ def _addressable(board_session: str, session: dict) -> None:
 def _target_workspace(board_session: str, session: dict) -> str | None:
     """Recheck a Cursor host's conversation at send time, even when it
     was the last one named on the server. Neither that server's workspace
-    nor the dashboard process's pin establishes which peer may write."""
-    from . import agents_live, workspace_policy
+    nor the dashboard process's pin establishes which peer may write: the
+    conversation's folder does, as it does for the conversation's Live card."""
+    from . import agents_live
     from .tasks.sessions import conversation_id
-    from .wsl_paths import native_path
     if not (agents_live.host_boards(session['id'])
             or (agents_live._client(session.get('client')) == 'cursor' and agents_live._is_host(session))):
         return session.get('workspace') or None
@@ -91,12 +90,8 @@ def _target_workspace(board_session: str, session: dict) -> str | None:
     records = agent_activity.transcripts([conversation])
     if not records or records[0]['client'] != 'cursor':
         return None
-    cwd = records[0]['cwd']
-    if not cwd or not Path(native_path(cwd)).is_absolute():
-        return None
     try:
-        where = workspace_policy.place(workspace_policy.canonical(cwd), git=False)
-        return workspace_policy.workspace_name(where.assigned) if where.assigned else None
+        return agents_live.conversation_workspace(records[0]['cwd'])
     except (ValueError, OSError, sqlite3.Error) as error:
         raise LookupError("Cannot verify this conversation's workspace") from error
 

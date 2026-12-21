@@ -743,8 +743,9 @@ class LiveTests(LiveCase):
 
     def host_conversation(self, conversation, folder, records, *, recorded, written):
         """A conversation of Cursor's agent host: the hook records it in its own folder, and its transcript."""
+        from imprint.transcripts import folder_name
         self.cursor_start(conversation, folder, recorded)
-        path = self.cursor_transcript(folder.strip('/').replace('/', '-'), conversation, records)
+        path = self.cursor_transcript(folder_name(folder), conversation, records)
         os.utime(path, (written, written))
         return path
 
@@ -776,13 +777,17 @@ class LiveTests(LiveCase):
         self.assertEqual(agents_live.transcript_for(further), (str(api), 'cursor'))  # its conversation panel
 
     def test_once_its_hooks_name_conversations_each_card_of_a_host_goes_by_its_own(self):
+        from imprint import workspace_policy
         now = float(int(time.time()))
+        api = self.home.parent / 'code' / 'api'
+        api.mkdir(parents=True)
+        workspace_policy.use_workspace('default', str(api))  # the card shows a Task of its own workspace's Board
         # The hook named c-api to the server last, while c-shop is the one at work.
         host = self.session('Cursor', str(self.home / '.grok' / 'agent-host-daemon' / 'daemon-cwd'), board='conversation:c-api',
                             started=now - 600)
         self.host_conversation('c-shop', '/home/alex/code/shop', [cursor_prompt('Go', now - 60), cursor_step(('Shell', {'command': 'ls'}))],
                                recorded=now - 500, written=now - 10)
-        self.host_conversation('c-api', '/home/alex/code/api', [cursor_prompt('Go', now - 200), cursor_step(text='Done.'), CURSOR_END],
+        self.host_conversation('c-api', str(api), [cursor_prompt('Go', now - 200), cursor_step(text='Done.'), CURSOR_END],
                                recorded=now - 400, written=now - 120)
         made = tasks.create('Fix the API', project='api', acceptance=['x'], status='ready', workspace='default')
         tasks.choose_name('conversation:c-api', 'quill', client='cursor', workspace='default')
@@ -820,6 +825,147 @@ class LiveTests(LiveCase):
         self.assertEqual(set(agents), {host, cli})
         self.assertEqual((agents[cli]['directory'], agents_live._found[cli]), ('/home/alex/code/shop', str(own)))
         self.assertEqual((agents[host]['directory'], agents_live._found[host]), ('/home/alex/code/api', str(api)))
+
+    def paired(self, report, *workspaces):
+        """A paired device's live link that shares ``workspaces``, as ``Link.shares`` judges an agent (ADR 0251)."""
+        from imprint import live_link
+
+        class Paired:
+            shares = live_link.Link.shares
+
+            def __init__(self):
+                self.workspaces = frozenset(workspaces)
+
+            async def _read_report(self):
+                return report
+        return Paired()
+
+    def trail(self, link, card):
+        import asyncio
+        from imprint import live_link
+        return asyncio.run(live_link._trail(link, {'agent': card}))
+
+    def test_a_hosts_conversations_in_a_private_project_are_never_shared_under_the_hosts_workspace(self):
+        # A host started in default serves conversations in a project this device assigned to private (ADR 0549):
+        # a device paired for default sees neither card nor reads either conversation (ADR 0251).
+        from imprint import live_link, workspace_policy
+        now = float(int(time.time()))
+        folder = self.home.parent / 'code' / 'secret'
+        folder.mkdir(parents=True)
+        workspace_policy.use_workspace('private', str(folder))
+        self.assertEqual(workspace_policy.resolve(str(folder), session=True)['workspace'], 'private')
+        host = self.session('Cursor', str(self.home / '.grok' / 'agent-host-daemon' / 'daemon-cwd'), started=now - 600)
+        self.host_conversation('c-main', str(folder), [cursor_prompt('Private request', now - 60), cursor_step(('Shell', {'command': 'ls'}))],
+                               recorded=now - 500, written=now - 10)
+        self.host_conversation('c-more', str(folder), [cursor_prompt('Another private request', now - 200),
+                                                       cursor_step(text='Private reply'), CURSOR_END],
+                               recorded=now - 400, written=now - 120)
+        with patch.object(agents_live, '_runs', return_value=[]):
+            report = agents_live.live(now)
+        further = f'{host}~c-more'
+        cards = {a['id']: a for a in report['agents']}
+        self.assertEqual(set(cards), {host, further})
+        self.assertEqual(live_link.shared(report, frozenset({'default'}))['agents'], [])
+        for card in (host, further):
+            with self.subTest(card=card), self.assertRaisesRegex(live_link.LinkError, 'not shared'):
+                self.trail(self.paired(report, 'default'), card)
+        # A device paired for private sees both and reads them.
+        for card, said in ((host, 'Private request'), (further, 'Private reply')):
+            self.assertEqual((cards[card]['directory'], cards[card]['workspace']), (str(folder), 'private'))
+            self.assertIn(said, json.dumps(self.trail(self.paired(report, 'private'), card)))
+        self.assertEqual({a['id'] for a in live_link.shared(report, frozenset({'private'}))['agents']}, {host, further})
+
+    def test_a_hosts_private_card_shows_no_task_its_conversation_holds_on_the_servers_board(self):
+        # Each conversation claims through the host's one server, started in default: its Task is on default's Board, and
+        # the card is shared by its folder's workspace, private, so the Task stays off it (ADRs 0251, 0549).
+        from imprint import live_link, workspace_policy
+        now = float(int(time.time()))
+        folder = self.home.parent / 'code' / 'secret'
+        folder.mkdir(parents=True)
+        workspace_policy.use_workspace('private', str(folder))
+        host = self.session('Cursor', str(self.home / '.grok' / 'agent-host-daemon' / 'daemon-cwd'), board='conversation:c-main',
+                            started=now - 600)
+        self.host_conversation('c-main', str(folder), [cursor_prompt('Go', now - 60), cursor_step(('Shell', {'command': 'ls'}))],
+                               recorded=now - 500, written=now - 10)
+        self.host_conversation('c-more', str(folder), [cursor_prompt('Go', now - 200), cursor_step(text='Done.'), CURSOR_END],
+                               recorded=now - 400, written=now - 120)
+        held = {}
+        for name in ('c-main', 'c-more'):
+            made = tasks.create(f'Default Board task of {name}', project='secret', acceptance=['x'], status='ready', workspace='default')
+            actor = tasks.agent(f'conversation:{name}', client='cursor')
+            tasks.claim(made['id'], actor=actor, workspace='default')
+            tasks.checkpoint(made['id'], 'Half way.', next_step=f'Default next step of {name}', actor=actor, workspace='default')
+            held[name] = made
+        with patch.object(agents_live, '_runs', return_value=[]):
+            report = agents_live.live(now)
+        further = f'{host}~c-more'
+        cards = {a['id']: a for a in report['agents']}
+        self.assertEqual({card: (cards[card]['workspace'], cards[card]['task']) for card in (host, further)},
+                         {host: ('private', None), further: ('private', None)})
+        private = live_link.shared(report, frozenset({'private'}))
+        self.assertEqual({a['id'] for a in private['agents']}, {host, further})
+        sent = json.dumps(private)
+        for made in held.values():
+            for told in (made['id'], made['title']):
+                self.assertNotIn(told, sent)
+        self.assertNotIn('Default next step', sent)
+        self.assertEqual(live_link.shared(report, frozenset({'default'}))['agents'], [])
+        # Waiting for an answer, for Needs you and automode, they keep the same rule.
+        asking = [{'id': f'p-{name}', 'kind': 'permission', 'tool': 'Shell', 'description': 'ls', 'client': 'cursor',
+                   'session': name, 'created_at': now - 5} for name in ('c-main', 'c-more')]
+        with patch.object(agents_live, '_runs', return_value=[]), patch.object(agents_live, 'prompts', return_value=asking):
+            answers = agents_live.answer_report(now)
+        self.assertEqual({a['id']: (a['state'], a['workspace'], a['task']) for a in answers['agents']},
+                         {host: ('needs_answer', 'private', None), further: ('needs_answer', 'private', None)})
+
+    def test_a_host_that_serves_no_conversation_but_holds_a_task_keeps_its_servers_workspace_and_no_transcript(self):
+        # The Task is the server's own claim, on the server's own Board; a conversation of a private project
+        # recorded before the host started is not its, and its transcript does not ride on the card.
+        from imprint import live_link, workspace_policy
+        now = float(int(time.time()))
+        folder = self.home.parent / 'code' / 'secret'
+        folder.mkdir(parents=True)
+        workspace_policy.use_workspace('private', str(folder))
+        self.host_conversation('c-before', str(folder), [cursor_prompt('Private request', now - 7200), cursor_step(text='Private reply'),
+                                                         CURSOR_END], recorded=now - 7300, written=now - 3 * 3600)
+        host = self.session('Cursor', str(self.home / '.grok' / 'agent-host-daemon' / 'daemon-cwd'), started=now - 600)
+        made = tasks.create('Held by the server', project='shop', acceptance=['x'], status='ready', workspace='default')
+        tasks.claim(made['id'], actor=tasks.agent(f'process:{host}', client='cursor'), workspace='default')
+        with patch.object(agents_live, '_runs', return_value=[]):
+            report = agents_live.live(now)
+        [card] = report['agents']
+        self.assertEqual((card['id'], card['workspace'], card['task']['id'], card['transcript']), (host, 'default', made['id'], False))
+        self.assertIsNone(agents_live.transcript_for(host))
+        self.assertEqual([a['id'] for a in live_link.shared(report, frozenset({'default'}))['agents']], [host])
+        self.assertNotIn('Private', json.dumps(self.trail(self.paired(report, 'default'), host)))
+
+    def test_a_hosts_conversation_whose_folder_no_workspace_claims_stays_on_this_device(self):
+        # Its folder's project file asks for default, which this device never approved: who owns it is unknown, so no
+        # paired device sees it, though a session of its own there would take workspace.unassigned or the active one.
+        from imprint import live_link, workspace_policy
+        now = float(int(time.time()))
+        loose, ours = self.home.parent / 'code' / 'loose', self.home.parent / 'code' / 'ours'
+        (loose / '.imprint').mkdir(parents=True)
+        (loose / '.imprint' / 'workspace.json').write_text('{"workspace": "default"}', encoding='utf-8')
+        ours.mkdir(parents=True)
+        workspace_policy.use_workspace('default', str(ours))
+        self.assertEqual(workspace_policy.resolve(str(loose), session=True)['reason'], 'default')
+        host = self.session('Cursor', str(self.home / '.grok' / 'agent-host-daemon' / 'daemon-cwd'), started=now - 600)
+        self.host_conversation('c-loose', str(loose), [cursor_prompt('Unclaimed request', now - 60), cursor_step(('Shell', {'command': 'ls'}))],
+                               recorded=now - 500, written=now - 10)
+        self.host_conversation('c-ours', str(ours), [cursor_prompt('Go', now - 200), cursor_step(text='Our reply'), CURSOR_END],
+                               recorded=now - 400, written=now - 120)
+        with patch.object(agents_live, '_runs', return_value=[]):
+            report = agents_live.live(now)
+        further = f'{host}~c-ours'
+        cards = {a['id']: a for a in report['agents']}
+        self.assertEqual([a['id'] for a in live_link.shared(report, frozenset({'default'}))['agents']], [further])
+        with self.assertRaisesRegex(live_link.LinkError, 'not shared'):
+            self.trail(self.paired(report, 'default'), host)
+        self.assertEqual((cards[host]['directory'], cards[host]['workspace']), (str(loose), None))
+        # A folder this device assigned to default is shared as default.
+        self.assertEqual((cards[further]['directory'], cards[further]['workspace']), (str(ours), 'default'))
+        self.assertIn('Our reply', json.dumps(self.trail(self.paired(report, 'default'), further)))
 
     def test_paired_devices_holders_are_listed_apart(self):
         now = time.time()
