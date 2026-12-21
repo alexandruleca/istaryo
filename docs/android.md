@@ -80,7 +80,7 @@ From 768 px, as on a tablet in portrait, a rail holds **Home**, **Ask**, **Agent
 On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside an open chat, inside an open agent session and while you type, and **Back** at the top returns.
 The top bar keeps the page's, chat's or session's whole name: where it would not fit, the sync state and then an open session's device give way, and **Devices** still shows the sync state and **Session details** the device.
 
-From 768 px every page has the desktop's page frame ([ADR 0552](adr/0552-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md)).
+From 768 px every page has the desktop's page frame ([ADR 0557](adr/0557-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md)).
 It opens with the desktop's page header: the page's title, a count where the desktop's page has one, a sentence on what the page is for and its actions, such as the Board's **New Task**.
 The page takes the width of its desktop counterpart and draws its sections as the desktop's cards.
 The title is then in the page header and not in the top bar, and beside the expanded sidebar the top bar leaves the screen.
@@ -122,14 +122,14 @@ To write to the new session, answer it or stop it from the phone, the device's *
 - On a phone, **More** holds the other pages under the desktop's areas: **Imprint** (Search, core memories), **Forge** (Needs you, the Board, skills and personas), **Artifacts**, **Echo** (Reminders, Recordings) and **Settings** (Devices).
 
 Pages built from the desktop's own components, starting with the memory overview at the foot of Home, read only what the phone answers: its own store, or what it asked a paired laptop for over the live link.
-The page never asks a laptop's dashboard API itself ([ADR 0549](adr/0549-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)).
+The page never asks a laptop's dashboard API itself ([ADR 0554](adr/0554-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)).
 The overview shows the desktop's Memories chart and its Projects, Sources and Topics tiles once a laptop has sent its memory summary to the phone.
 
 ### What it does not do
 
 - It keeps no memories, facts or source snapshots, no vectors and no Qdrant, and runs no embedding or local model.
   Search, Chat, transcription and saving to memory happen on a paired laptop.
-  It keeps only the last memory summary a laptop sent, its counts and its ten newest sources' redacted titles, for Home to show while no laptop answers, and deletes it once that laptop's pair is paused or ended ([ADR 0550](adr/0550-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
+  It keeps only the last memory summary a laptop sent, its counts and its ten newest sources' redacted titles, for Home to show while no laptop answers, and deletes it once that laptop's pair is paused or ended ([ADR 0555](adr/0555-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
 - It runs no coding agents and no Dispatcher, so a Task is never meant for it, and Dispatchers neither wait for it nor send it claims.
   **New session** starts a session on a paired device, never on the phone.
 - It schedules no jobs, since it runs no queue; a job set on a laptop runs only there.

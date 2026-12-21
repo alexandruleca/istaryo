@@ -284,7 +284,7 @@ def ask(op, body, server):
         return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud),
                 'keeps': bool(satellite_home.home('chats'))}
     if op == 'search':
-        # With nodes: true, the laptop's results as memory nodes (ADR 0551).
+        # With nodes: true, the laptop's results as memory nodes (ADR 0556).
         return satellite_home.search(body.get('query'), body.get('mode', 'search'), body.get('nodes') is True,
                                      body.get('filters'))
     if op == 'memory':
@@ -430,7 +430,7 @@ class Handler(BaseHTTPRequestHandler):
                 # Asks that device what it lets this phone start (ADR 0542); the start is native-only.
                 value = satellite_agents.start_options(body)
             elif route[1] == 'read' and route[2] == 'summary':
-                # Asks the home laptop, or serves the last answer kept here (ADR 0550).
+                # Asks the home laptop, or serves the last answer kept here (ADR 0555).
                 value = satellite_home.summary()
             elif route[1] == 'read':
                 with page_reading():

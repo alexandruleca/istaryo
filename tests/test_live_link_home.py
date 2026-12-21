@@ -109,7 +109,7 @@ class SatelliteTests(LinkHarness, SourceFixture):
         return vectorstore.replace_source(self.rows(text, source=source, size=8000), source, 'project', workspace)
 
     async def test_search_nodes_carry_a_redacted_snippet_and_opening_one_reads_it_alone(self):
-        """ADR 0551: with ``nodes`` the search op answers memory nodes with a
+        """ADR 0556: with ``nodes`` the search op answers memory nodes with a
         snippet cut from the redacted content; ``memory`` opens one node's
         content, redacted, from the shared workspace only."""
         phone, _ = await self.satellite()
@@ -290,7 +290,7 @@ class SatelliteTests(LinkHarness, SourceFixture):
         self.assertEqual(self.records(), ['notes_assist'] * 3)
 
     async def test_summary_counts_the_shared_workspace_and_lists_its_newest_sources_redacted(self):
-        """ADR 0550: counts and the ten newest sources, titles redacted and
+        """ADR 0555: counts and the ten newest sources, titles redacted and
         without the source's path, from the shared workspace alone."""
         from imprint import dashboard_summary
         dashboard_summary.reset()

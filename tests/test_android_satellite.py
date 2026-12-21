@@ -677,7 +677,7 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
 
 
 class LaptopSummaryTests(unittest.TestCase):
-    """read/summary (ADR 0550): the home laptop's memory summary, kept on the
+    """read/summary (ADR 0555): the home laptop's memory summary, kept on the
     phone with its time and served from there when no laptop answers."""
 
     setUp, request, api = DashboardTests.setUp, DashboardTests.request, DashboardTests.api
