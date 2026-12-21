@@ -935,6 +935,40 @@ class TaskStartTests(HostedCase):
         shop = api.get('/api/agents/hosted/options', params={'project': 'shop'}).json()['projects']
         self.assertEqual([p['project'] for p in shop], ['shop'])
 
+class SessionFileTests(unittest.TestCase):
+    """Windows refuses a file for some milliseconds after it was renamed into
+    place: a session file's read tries again for permission_prompts.READ_SECONDS."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / 'abc123.json'
+        sessions._write(self.path, {'id': 'abc123', 'status': 'running'})
+
+    def refused(self, times):
+        read_text, calls = Path.read_text, []
+
+        def read(self_path, *args, **kwargs):
+            calls.append(self_path)
+            if len(calls) <= times:
+                raise PermissionError(13, 'Access is denied', str(self_path))
+            return read_text(self_path, *args, **kwargs)
+        return patch.object(Path, 'read_text', autospec=True, side_effect=read), calls
+
+    def test_a_read_refused_once_is_tried_again(self):
+        refusing, calls = self.refused(1)
+        with refusing:
+            self.assertEqual(sessions._read(self.path), {'id': 'abc123', 'status': 'running'})
+        self.assertEqual(len(calls), 2)
+
+    def test_a_file_refused_past_the_window_or_missing_reads_as_none(self):
+        refusing, calls = self.refused(10 ** 6)
+        with refusing, patch.object(pp, 'READ_SECONDS', 0.02):
+            self.assertIsNone(sessions._read(self.path))
+        self.assertGreater(len(calls), 1)
+        self.assertIsNone(sessions._read(self.path.with_name('missing.json')))
+
+
 class RecordTests(unittest.TestCase):
     def test_a_reply_is_redacted_whenever_it_is_read_and_tool_results_show_their_output(self):
         kept = record.Record()

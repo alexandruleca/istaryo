@@ -1056,6 +1056,34 @@ class HostedRecordTests(DataCase):
             pp.answer(self.data, other['id'], {'decision': 'deny'})
         self.assertEqual(str(raised.exception), pp.CLOSED)
 
+    def test_a_record_windows_would_not_delete_at_release_goes_at_a_later_listing(self):
+        self.addCleanup(pp._unreleased.clear)
+        record = pp.hosted_permission(WHERE, acp_call('`ls`', 'execute', 'Not in allowlist: ls'), CURSOR_OPTIONS,
+                                      pid=os.getpid())
+        path = pp.hold(self.data, record)
+        unlink = Path.unlink
+
+        def held_open(self_path, *args, **kwargs):
+            # What Windows raises while a listing has the record open; Linux deletes an open file.
+            if self_path == path:
+                raise PermissionError(13, 'The process cannot access the file because it is being used by another process',
+                                      str(self_path))
+            return unlink(self_path, *args, **kwargs)
+
+        with patch.object(Path, 'unlink', autospec=True, side_effect=held_open):
+            pp.release(self.data, record, answered=True)
+            self.assertTrue(path.exists())
+            # Still held open: left in place, and not listed as waiting.
+            self.assertEqual(pp.pending(self.data, alive=lambda pid: True), [])
+            self.assertTrue(path.exists())
+        # Free again: the next listing deletes it, with no server restart.
+        self.assertEqual(pp.pending(self.data, alive=lambda pid: True), [])
+        self.assertFalse(path.exists())
+        self.assertEqual(pp._unreleased, {})
+        with self.assertRaises(LookupError) as raised:
+            pp.answer(self.data, record['id'], {'decision': 'deny'})
+        self.assertEqual(str(raised.exception), pp.ALREADY)
+
     def test_requests_of_sessions_no_longer_running_are_dropped(self):
         mine = pp.hosted_permission(WHERE, acp_call('`ls`', 'execute'), CURSOR_OPTIONS)
         gone = pp.hosted_permission({**WHERE, 'session': 'ffffffffffff'}, acp_call('`ls`', 'execute'), CURSOR_OPTIONS)
