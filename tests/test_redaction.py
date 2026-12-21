@@ -103,6 +103,23 @@ FALSE_POSITIVES = [
 # A prefixed token glued to the word before it is still found (T-3em17).
 BEFORE = {"the start": "", "a space": "see ", "a dash": "notes-", "an underscore": "notes_", "a dot": "notes.",
           "a slash": "/path/", "a letter": "x", "a digit": "7"}
+# Generated tokens need not contain digits. Exercise alternatives of the same
+# rule, including the fine-grained GitHub token with a different alphabet.
+LETTERS = "aBcdEfGhjkLmNoPqRsTuVwXyZaBcDeFgHiJk"
+PREFIXED = [
+    *SECRETS.items(),
+    *(("github-token", "gh" + kind + "_" + LETTERS) for kind in "pousr"),
+    ("github-token", "ghs_" + "a" * 36),
+    ("openai-key", "sk-proj-" + "a" * 40),
+    ("github-token", "github_pat_" + (A * 3)[:82]),
+    ("huggingface-token", "hf_" + LETTERS[:34]),
+    ("npm-token", "npm_" + LETTERS),
+    ("anthropic-key", "sk-ant-api03-" + LETTERS * 2),
+    ("openai-key", "sk-proj-" + LETTERS),
+    ("openai-key", "sk-" + LETTERS[:20] + "T3BlbkFJ" + LETTERS[:20]),
+    ("stripe-key", "whsec_" + LETTERS),
+    ("slack-token", "xoxp-" + "1234567890-" * 3 + "0123456789abcdef" * 2),
+]
 # And followed by a '-' or '_' its own alphabet lacks.
 AFTER = {kind: SECRETS[kind] for kind in ("aws-access-key", "github-token", "huggingface-token", "stripe-key",
                                           "npm-token")}
@@ -116,7 +133,7 @@ GLUED_AFTER = [
     (f"a.b-eyJ.c_{SECRETS['jwt']}.d", f"a.b-eyJ.c_{R('jwt', SECRETS['jwt'])}.d"),
 ]
 # Words, identifiers and paths with a short prefix inside a word, each long
-# enough for its rule but made of words: a glued token must look random.
+# enough for its rule but made of words.
 LOOKALIKES = [
     "task-proj-setup-and-initial-configuration", "desk-admin-booking-overview-for-the-floor",
     "flask-admin-dashboard-configuration", "risk-svcacct-rotation-checklist-for-ops",
@@ -126,6 +143,7 @@ LOOKALIKES = [
     "inboxapp-2-factor-authentication-setup", "flexapp-1-release-notes-and-changelog",
     "load_hf_ModelWeightsFromTheHubForTrainingS(path)", "run_npm_installEverythingForTheMonorepoBuild()",
     "src/tasks/task-admin-panel-settings-overview/page.tsx",
+    "task-admin-2026-ShowNotificationSettings", "risk_test_processPaymentV2", "task-proj-ShowNewVersion2Details",
 ]
 PROSE = [
     "The task-runner and desk-booking services ask-before-merge; see risk-assessment.md and disk-usage.log.",
@@ -151,7 +169,7 @@ class RuleTests(unittest.TestCase):
                 self.assertEqual(redaction.rule_spans(text), [])
 
     def test_a_prefixed_token_glued_to_the_word_before_it_is_redacted(self):
-        for kind, secret in SECRETS.items():
+        for kind, secret in PREFIXED:
             for where, before in BEFORE.items():
                 with self.subTest(kind=kind, after=where):
                     text = f"{before}{secret} end"
@@ -175,12 +193,12 @@ class RuleTests(unittest.TestCase):
             with self.subTest(text=text[:40]):
                 self.assertEqual(redaction.rule_spans(text), [])
 
-    def test_only_a_glued_token_must_look_random(self):
-        words = "ghp_" + "abcdefghijklmnopqrstuvwxyzabcdefghij"
+    def test_only_an_ambiguous_embedded_prefix_needs_a_name_check(self):
+        words = "ghs_" + "whenTheUserTellsAJokeThatIsReallyFunny"
         self.assertEqual(redaction.redact(f"see {words} end"), f"see {R('github-token', words)} end")
-        self.assertEqual(redaction.redact(f"notes-{words} end"), f"notes-{words} end")
-        legacy = "xoxp-" + "1234567890-1234567890-1234567890-" + "0123456789abcdef" * 2
-        self.assertEqual(redaction.redact(f"notes-{legacy}"), f"notes-{R('slack-token', legacy)}")
+        self.assertEqual(redaction.redact(f"lau{words}"), f"lau{words}")
+        distinct = "ghp_" + "abcdefghijklmnopqrstuvwxyzabcdefghij"
+        self.assertEqual(redaction.redact(f"notes-{distinct}"), f"notes-{R('github-token', distinct)}")
 
     def test_redacting_redacted_text_changes_nothing(self):
         for text, _ in TRUE_POSITIVES + GLUED_AFTER:

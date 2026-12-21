@@ -72,16 +72,17 @@ def _private_key_spans(text: str):
 # it starts, also glued to the word before or after it: ``backup-ghp_…``,
 # ``notes_sk-proj-…``, ``keyAKIA…``. Where the prefix also occurs inside
 # ordinary words ("sk-" in "task-", "ghs_" in "laughs_", "xapp-" in
-# "inboxapp-", "npm_" in "run_npm_"), the third field is True: a glued token
-# must also look random (_random_looking), judged on its group "body".
+# "inboxapp-", "npm_" in "run_npm_"), the third field is True: check the
+# "body" group for an ordinary identifier when the prefix is part of a word.
 TOKEN_RULES: tuple[tuple[str, str, bool], ...] = (
     ("aws-access-key", rf"(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{{16}}{_END_ALNUM}", False),
-    ("github-token", rf"gh[pousr]_(?P<body>[A-Za-z0-9]{{36,251}}){_END_ALNUM}", True),
+    ("github-token", rf"gh[pour]_[A-Za-z0-9]{{36,251}}{_END_ALNUM}", False),
+    ("github-token", rf"ghs_(?P<body>[A-Za-z0-9]{{36,251}}){_END_ALNUM}", True),
     ("github-token", r"github_pat_[A-Za-z0-9_]{82}(?![A-Za-z0-9_])", False),
     ("gitlab-token", rf"gl(?:pat|dt|ptt|rt|cbt|imt|soat|oas)-[A-Za-z0-9_-]{{20,}}(?:\.[A-Za-z0-9_-]+)*{_END}", False),
     ("anthropic-key", rf"sk-ant-[a-z]{{2,8}}\d{{2}}-(?P<body>[A-Za-z0-9_-]{{40,}}){_END}", True),
-    ("openai-key", rf"sk-(?P<body>(?:proj|svcacct|admin)-[A-Za-z0-9_-]{{20,}}{_END}"
-                   rf"|[A-Za-z0-9]{{20}}T3BlbkFJ[A-Za-z0-9]{{20}}{_END_ALNUM})", True),
+    ("openai-key", rf"sk-(?:proj|svcacct|admin)-(?P<body>[A-Za-z0-9_-]{{20,}}){_END}", True),
+    ("openai-key", rf"sk-[A-Za-z0-9]{{20}}T3BlbkFJ[A-Za-z0-9]{{20}}{_END_ALNUM}", False),
     ("huggingface-token", rf"(?:hf_|api_org_)(?P<body>[A-Za-z0-9]{{34}}){_END_ALNUM}", True),
     ("slack-token", r"(?:xoxe\.)?(?:xox[abposer]|xapp)-(?P<body>\d[A-Za-z0-9-]{8,})(?![A-Za-z0-9-])", True),
     ("slack-webhook", r"https://hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{20,}", False),
@@ -100,20 +101,22 @@ TOKEN_RULES: tuple[tuple[str, str, bool], ...] = (
 # each, quadratic in its length.
 _JWT = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{11,}+"
                   r"(?=(?P<rest>\.eyJ[A-Za-z0-9_-]{8,}+\.[A-Za-z0-9_-]{8,}+))")
-_WORD_CHARACTER = re.compile(r"[A-Za-z0-9_-]")
-_DIGIT_RUN = re.compile(r"[0-9]{10}")
+# Words in a name, joined in camelCase, by dashes or by underscores.
+# A short version number or year can occur between words.
+# Possessive runs keep even long file names linear.
+_NAME = re.compile(r"(?:[A-Z]?[a-z]++|[A-Z](?=[A-Z][a-z]|[0-9]|$)|[-_]|[0-9]{1,4}+(?![0-9a-z]))++")
+_WORD = re.compile(r"[a-z]{4}")
+_LONG_RUN = re.compile(r"[a-z]{20}")
 
 
-def _glued(text: str, start: int, end: int) -> bool:
-    """Whether ``text[start:end]`` touches a letter, digit, '_' or '-'."""
-    return bool(start and _WORD_CHARACTER.match(text, start - 1) or _WORD_CHARACTER.match(text, end))
-
-
-def _random_looking(body: str) -> bool:
-    """A token body that is not made of words: it holds a digit, an
-    uppercase and a lowercase letter, or ten digits in a row (Slack's IDs)."""
-    return (any(c.isdigit() for c in body) and any(c.isupper() for c in body) and any(c.islower() for c in body)
-            or bool(_DIGIT_RUN.search(body)))
+def _inside_name(text: str, match: re.Match[str]) -> bool:
+    """Keep identifier lookalikes without requiring a token to have digits."""
+    start = match.start()
+    if not start or not (text[start - 1].isalpha() or text[start - 1] == "_"):
+        return False
+    body = match.group("body")
+    # A single run as long as a key is not good evidence of a name.
+    return bool(_WORD.search(body) and not _LONG_RUN.search(body) and _NAME.fullmatch(body))
 
 
 # ── Credentials by position ─────────────────────────────────────
@@ -183,7 +186,7 @@ _TOKENS = tuple((kind, re.compile(pattern), checked) for kind, pattern, checked 
 def _token_spans(text: str):
     for kind, pattern, checked in _TOKENS:
         for m in pattern.finditer(text):
-            if not checked or not _glued(text, m.start(), m.end()) or _random_looking(m.group("body")):
+            if not checked or not _inside_name(text, m):
                 yield m.start(), m.end(), kind
     for m in _JWT.finditer(text):
         start = text.find("eyJ", m.start(), m.end() - 8)
