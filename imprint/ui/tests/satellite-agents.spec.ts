@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { slack } from './slack';
 
 // Agents in the phone and tablet app (T-yqjw8, ADR 0539): the sessions on every
 // paired device, each opened as a chat with its permission card, Stop,
@@ -346,6 +347,56 @@ test.describe('on a phone', () => {
     await automode.getByRole('button', { name: 'Turn off' }).click();
     await expect(automode.getByRole('button', { name: 'Turn on automode on Workstation for 8 hours' })).toBeVisible();
     expect(payloads[1]).toEqual({ op: 'automode', fingerprint: 'ws', body: { on: false } });
+  });
+
+  // The phone's own answer stands only until a report the device read after it arrives (T-fa00z): a report read
+  // before it is outdated, and from then on the device says, its own Turn off or a switch taken back included.
+  test('Automode follows the device once its report overtakes the answer to the phone\'s action', async ({ page }) => {
+    const until = now + 3600;
+    native(page, () => ({ on: true, since: now, until, at: now + 10 }));
+    const workstation = (automode: Record<string, unknown>, automode_workspaces = ['team']) => [{ name: 'Workstation',
+      fingerprint: 'ws', online: true, answer_workspaces: ['team'], automode_workspaces, start_workspaces: [], report: { agents: [ada], automode } }];
+    let shown = workstation({ on: false, since: null, until: null, at: now });
+    let polls = 0;
+    await open(page, PHONE, { live: () => { polls++; return shown; } });
+    const nextPoll = async () => { const after = polls; await expect.poll(() => polls, { timeout: slack(15000) }).toBeGreaterThan(after); };
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: /^Agents/ }).click();
+    const automode = page.getByRole('region', { name: 'Automode' });
+    await automode.getByRole('button', { name: 'Turn on automode on Workstation for 1 hour' }).click();
+    await expect(automode).toContainText('On until');
+    await nextPoll();
+    await nextPoll();
+    await expect(automode, 'a report read before the action does not undo it').toContainText('On until');
+
+    shown = workstation({ on: true, since: now, until, at: now + 20 });
+    await nextPoll();
+    shown = workstation({ on: false, since: null, until: null, at: now + 30 });
+    await expect(automode.getByRole('button', { name: 'Turn on automode on Workstation for 1 hour' }))
+      .toBeVisible({ timeout: slack(15000) });
+    await expect(automode).not.toContainText('On until');
+  });
+
+  test('Automode follows a device that does not say when it read it once a report agrees, and a switch taken back', async ({ page }) => {
+    const until = now + 3600;
+    native(page, () => ({ on: true, since: now, until }));
+    const workstation = (automode: Record<string, unknown>, automode_workspaces = ['team']) => [{ name: 'Workstation',
+      fingerprint: 'ws', online: true, answer_workspaces: ['team'], automode_workspaces, start_workspaces: [], report: { agents: [ada], automode } }];
+    let shown = workstation({ on: false, since: null, until: null });
+    let polls = 0;
+    await open(page, PHONE, { live: () => { polls++; return shown; } });
+    const nextPoll = async () => { const after = polls; await expect.poll(() => polls, { timeout: slack(15000) }).toBeGreaterThan(after); };
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: /^Agents/ }).click();
+    const automode = page.getByRole('region', { name: 'Automode' });
+    await automode.getByRole('button', { name: 'Turn on automode on Workstation for 1 hour' }).click();
+    await expect(automode).toContainText('On until');
+    await nextPoll();
+    await expect(automode, 'until a report agrees, the answer stands').toContainText('On until');
+
+    shown = workstation({ on: true, since: now, until });
+    await nextPoll();
+    shown = workstation({ on: false, since: null, until: null }, []);
+    await expect(automode).toContainText('On Workstation, let this device turn on automode in Devices and sync.', { timeout: slack(15000) });
+    await expect(automode).not.toContainText('On until');
   });
 
   // Forty tool calls in a row read as one row (T-macxn): the failed one and the

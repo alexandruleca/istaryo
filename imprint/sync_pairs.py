@@ -244,7 +244,8 @@ def _set_grant(pair_id, grant, allowed):
             raise ValueError('A forgotten device must be paired again with a new code')
         record[grant] = allowed
         _put(conn, record)
-    from . import live_link
+    from . import automode, live_link
+    automode.recheck()  # no automatic answer is written after a switch turned off returns (ADR 0554)
     live_link.recheck()
 
 
@@ -516,7 +517,8 @@ def cancel_peer(fingerprint):
     for task, peer_id in list(_running.values()):
         if peer_id == fingerprint and task is not current:
             task.cancel()
-    from . import live_link
+    from . import automode, live_link
+    automode.recheck()  # nor after a pair paused, ended or forgotten (ADR 0554)
     live_link.recheck()  # its live link closes now too (ADR 0251)
 
 

@@ -14,6 +14,9 @@ only in its terminal (ADR 0277), still wait for the person. Each answer names
 the phone with "(automode)", where a remote answer names its device.
 
 The state is ``data/automode.json``, this device's alone and never synced.
+Each answer is written under the lock that turning it off takes, after a last
+look at that state and the switches, so none is written once turning it off,
+or a switch, has returned.
 """
 
 from __future__ import annotations
@@ -109,20 +112,38 @@ def entries(now: float | None = None, allowed: dict[str, set[str]] | None = None
     no longer has both switches here, ends."""
     now = time.time() if now is None else now
     with _lock:
-        state = _load()
-        if not state:
-            return {}
-        allowed = granted() if allowed is None else allowed
-        live = {key: entry for key, entry in state.items() if entry['until'] > now and allowed.get(key)}
-        if live != state:
-            _save(live)
+        return _current(now, allowed)
+
+
+def _current(now: float, allowed: dict[str, set[str]] | None = None) -> dict[str, dict]:
+    """:func:`entries`, for a caller that holds :data:`_lock`."""
+    state = _load()
+    if not state:
+        return {}
+    allowed = granted() if allowed is None else allowed
+    live = {key: entry for key, entry in state.items() if entry['until'] > now and allowed.get(key)}
+    if live != state:
+        _save(live)
     return live
 
 
 def view(fingerprint: str, now: float | None = None) -> dict:
-    """What a paired device hears of its own automode here."""
-    entry = entries(now).get(fingerprint)
-    return {'on': entry is not None, 'since': entry['since'] if entry else None, 'until': entry['until'] if entry else None}
+    """What a paired device hears of its own automode here, and ``at``, when
+    this device read it: the phone keeps the answer to its own action until a
+    report read later arrives (ADR 0554)."""
+    with _lock:
+        at = time.time() if now is None else now
+        entry = _current(at).get(fingerprint)
+    return {'on': entry is not None, 'since': entry['since'] if entry else None,
+            'until': entry['until'] if entry else None, 'at': at}
+
+
+def recheck() -> None:
+    """After this device's switches or pairs changed: return once no answer
+    allowed under the old ones is being written. Every answer after it looks
+    at the new ones first."""
+    with _lock:
+        pass
 
 
 def public(now: float | None = None) -> list[dict]:
@@ -152,6 +173,7 @@ def tick(now: float | None = None) -> list[str]:
     the prompts it answered."""
     from . import agents_live, config, permission_prompts, processes
     now = time.time() if now is None else now
+    started = time.monotonic()
     allowed = granted()
     on = entries(now, allowed)
     for prompt_id, at in list(_tried.items()):
@@ -164,30 +186,42 @@ def tick(now: float | None = None) -> list[str]:
                if record['id'] not in _tried and allowing(record)}
     if not waiting:
         return []
-    by_workspace: dict[str, str] = {}
-    for fingerprint, entry in on.items():  # the first phone to turn it on names the answers in a workspace
-        for workspace in allowed.get(fingerprint, ()):
-            by_workspace.setdefault(workspace, entry['device'])
+    covered = {workspace for fingerprint in on for workspace in allowed.get(fingerprint, ())}
     # Reading every agent is not done each second for prompts it cannot take.
     for prompt_id in waiting:
         _tried[prompt_id] = now + UNMATCHED
     answered = []
     for agent in agents_live.answer_report(now).get('agents') or []:
-        device = by_workspace.get(agent.get('workspace'))
-        if device is None:
+        if agent.get('workspace') not in covered:
             continue
         for prompt in agent.get('prompts') or []:
             record = waiting.get(prompt.get('id'))
             if record is None:
                 continue
             _tried[record['id']] = now + RETRY
-            try:
-                permission_prompts.answer(data_dir, record['id'], allowing(record), now, settle=0,
-                                          remote_device=label(device), remote_agent=agent['id'])
-            except (LookupError, ValueError):
-                continue  # answered meanwhile, or it takes no Allow from here
+            # Reading the agents takes a while: what was on when it began may
+            # have been turned off since. Look again, and answer before turning
+            # it off can return (ADR 0554).
+            with _lock:
+                device = _covering(agent.get('workspace'), now + time.monotonic() - started)
+                if device is None:
+                    continue
+                try:
+                    permission_prompts.answer(data_dir, record['id'], allowing(record), now, settle=0,
+                                              remote_device=label(device), remote_agent=agent['id'])
+                except (LookupError, ValueError):
+                    continue  # answered meanwhile, or it takes no Allow from here
             answered.append(record['id'])
     return answered
+
+
+def _covering(workspace, now: float) -> str | None:
+    """Under :data:`_lock`: the phone whose automode covers ``workspace``
+    now, by this device's state and switches as they are, the first to turn
+    it on if several do."""
+    allowed = granted()
+    on = sorted(_current(now, allowed).items(), key=lambda item: item[1]['since'])
+    return next((entry['device'] for fingerprint, entry in on if workspace in allowed.get(fingerprint, ())), None)
 
 
 async def run() -> None:
