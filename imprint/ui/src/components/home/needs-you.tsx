@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Timestamp } from "@/components/timestamp";
 import { useNow } from "@/components/home/activity";
-import { dismissNeedsYou, dismissNeedsYouRows, getNeedsYou, readyForPickup, type NeedsYouList, type NeedsYouRow } from "@/lib/api";
+import type { NeedsYouList, NeedsYouRow } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { PromptAnswer } from "@/components/agents/prompt-answer";
 import { QuestionAnswer } from "@/components/agents/question-answer";
 import { WorkspaceApproval } from "@/components/agents/workspace-approval";
@@ -122,9 +123,10 @@ export function useOpenTask() {
  * `entries` wait for the person; `looking` are those Mend looks at first (ADR 0497).
  */
 export function useNeedsYou() {
+  const api = useApi();
   const { board } = useUiMode();
   // A failed or slow answer is tried again at the list's own pace, not every few seconds.
-  const list = useCached<NeedsYouList>("tasks-needs-you", () => getNeedsYou(),
+  const list = useCached<NeedsYouList>("tasks-needs-you", () => api.getNeedsYou(),
     { refreshInterval: 15_000, retryMs: 15_000, persist: false });
   const [gone, setGone] = useState<Set<string>>(new Set());
   // An older API answers without the list: nothing to show.
@@ -137,7 +139,7 @@ export function useNeedsYou() {
     const ids = dropped.map((row) => row.id);
     setGone((before) => new Set([...before, ...ids]));
     try {
-      await (dropped.length === 1 ? dismissNeedsYou(dropped[0]) : dismissNeedsYouRows(dropped));
+      await (dropped.length === 1 ? api.dismissNeedsYou(dropped[0]) : api.dismissNeedsYouRows(dropped));
       void list.refresh();
       return true;
     } catch (e) {
@@ -153,7 +155,7 @@ export function useNeedsYou() {
     const ids = entry.rows.filter((row) => PICKUP_CLEARS.includes(row.kind)).map((row) => row.id);
     setGone((before) => new Set([...before, ...ids]));
     try {
-      const { task } = await readyForPickup(entry.task);
+      const { task } = await api.readyForPickup(entry.task);
       toast.success(`${task.id} is ready for pickup`, {
         description: task.status === "review" ? "It stays in Review for an agent to review." : "Agents can take it again.",
       });

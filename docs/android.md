@@ -114,6 +114,10 @@ To write to the new session, answer it or stop it from the phone, the device's *
 - **Ask** holds your chats, answered by a laptop, and Echo's **Talk**; its **+** menu opens search and **Shared**, what you shared to Istaryo ([below](#ask-a-laptop-search-chat-and-echo)).
 - On a phone, **More** holds Needs you, the Board, Search, Recordings, Reminders, Artifacts, core memories, skills and personas, and Devices.
 
+Pages built from the desktop's own components, starting with the memory overview at the foot of Home, read only what the phone answers: its own store, or what it asked a paired laptop for over the live link.
+The page never asks a laptop's dashboard API itself ([ADR 0549](adr/0549-the-desktops-page-components-read-a-data-source-that-on-the-phone-answers-from-its-own-views.md)).
+The overview shows the desktop's Memories chart and its Projects, Sources and Topics tiles once a laptop has sent its memory summary to the phone.
+
 ### What it does not do
 
 - It keeps no memories, facts or source snapshots, no vectors and no Qdrant, and runs no embedding or local model.
