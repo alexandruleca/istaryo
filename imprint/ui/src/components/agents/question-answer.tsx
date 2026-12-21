@@ -7,7 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Timestamp } from "@/components/timestamp";
-import { answerQuestion, type TaskQuestion } from "@/lib/api";
+import type { TaskQuestion } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
 
 /** What each category means for the wait (ADR 0256). A decision gets a
@@ -41,6 +42,7 @@ export function QuestionAnswer({ task, workspace, question, now, onAnswered, cla
   task: string; workspace?: string; question: TaskQuestion; now: Date;
   onAnswered?: () => void; className?: string;
 }) {
+  const api = useApi();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [typed, setTyped] = useState("");
@@ -48,7 +50,7 @@ export function QuestionAnswer({ task, workspace, question, now, onAnswered, cla
   async function send(answer: { option?: number; text?: string }, said: string) {
     setBusy(true);
     try {
-      const { reopened, follow_up } = await answerQuestion(task, { ...answer, question: question.id, workspace });
+      const { reopened, follow_up } = await api.answerQuestion(task, { ...answer, question: question.id, workspace });
       setDone(true);
       toast.success(said, {
         description: follow_up ? `${follow_up} changes what was done on the assumption.`

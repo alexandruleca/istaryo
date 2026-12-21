@@ -38,19 +38,6 @@ def _list(body: dict, key: str) -> list:
     return value
 
 
-def _options(states: list[dict]) -> dict:
-    """What the Board's filters offer: every value the Tasks hold."""
-    features = {s['feature']: s['feature_title'] for s in states if s.get('feature')}
-    features.update({s['id']: s['title'] for s in states if s['kind'] == 'feature'})
-    return {
-        'projects': sorted({s['project'] for s in states}),
-        'tags': sorted({t for s in states for t in s['tags']}),
-        'assignees': sorted({a for s in states for a in s['assignees']}),
-        'holders': sorted({s['holder']['name'] for s in states if s.get('holder') and s['holder'].get('name')}),
-        'features': [{'id': i, 'title': t} for i, t in sorted(features.items(), key=lambda item: item[1].lower())],
-    }
-
-
 @router.get("/board")
 def board(project: str = "", feature: str = "", tag: str = "", status: str = "", priority: str = "",
           assignee: str = "", holder: str = "", text: str = "", archived: bool = False):
@@ -72,7 +59,7 @@ def board(project: str = "", feature: str = "", tag: str = "", status: str = "",
     columns = {name: [] for name in tasks.STATUSES}
     for state in shown:
         columns[state['status']].append(state)
-    return {'workspace': workspace, 'columns': columns, 'total': len(shown), 'options': _options(every),
+    return {'workspace': workspace, 'columns': columns, 'total': len(shown), 'options': tasks.board_options(every),
             'autonomy': mode}
 
 

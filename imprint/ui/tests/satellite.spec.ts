@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NotesApi } from './notes-fixtures';
+import { phoneBoard } from './satellite-fixtures';
 
 test.use({ viewport: { width: 360, height: 740 } });
 
@@ -13,7 +14,8 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
   const agent = { id: 'a', workspace: 'team', state: 'needs_answer', name: 'Field agent', prompts: [prompt], dispatched: { run: 'r' } };
   const data: Record<string, unknown> = {
     status: { pairs: [{ name: 'Laptop', workspace: 'team' }], pairing: {}, push: 'ntfy.example.org', channel: 'stable' },
-    board: [{ id: 'T-test', project: 'field', status: 'backlog', title: 'Plans' }],
+    board: phoneBoard([{ id: 'T-test', project: 'field', status: 'backlog', title: 'Plans', priority: 'P2' }],
+      [{ id: 'T-feat', project: 'field', status: 'in_progress', title: 'Field launch', priority: 'P1' }]),
     task: { id: 'T-test', project: 'field', status: 'review', priority: 'P2', title: 'Plans', description: 'Check the plans',
       acceptance: [], comments: [] },
     needs: [],
@@ -70,6 +72,9 @@ test('the phone shows portable pages and writes Tasks and Notes to the local bac
   await expect(page.getByRole('navigation')).toHaveCount(1);
   await expect(page.getByRole('link')).toHaveCount(0);
   await more(page, 'Board');
+  // Its Tasks by column, and its Features under the status their Tasks add up to.
+  await expect(page.getByRole('button', { name: 'P2 · T-test · field Plans' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'P1 · T-feat · field Field launch' })).toBeVisible();
   await page.getByText('New Task').click();
   await page.getByLabel('Task title').fill('Plans');
   await page.getByLabel('Project').fill('field');

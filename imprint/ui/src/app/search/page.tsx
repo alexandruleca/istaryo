@@ -1,7 +1,7 @@
 "use client";
 
 import { useUiMode } from "@/lib/ui-mode";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { Network, SearchIcon } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,7 +12,7 @@ import { Alert } from "@/components/ui/alert";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Kbd } from "@/components/ui/kbd";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { searchMemories, getMemory } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { CardGridSkeleton, Spinner } from "@/components/loaders";
 import { ChunkDialog } from "@/components/chunk-dialog";
 import { SourceReader, type ReaderTarget } from "@/components/source-reader";
@@ -30,6 +30,7 @@ const MODES = [
 ];
 
 export default function SearchPage() {
+  const api = useApi();
   const [query, setQuery] = useState("");
   const [project, setProject] = useState("");
   const [workspace, setWorkspace] = useState("");
@@ -77,7 +78,7 @@ export default function SearchPage() {
     setResults([]);
     setSubmitted(text);
     try {
-      const data = await searchMemories(text, { ...filters, signal: controller.signal });
+      const data = await api.searchMemories(text, { ...filters, signal: controller.signal });
       if (controller.signal.aborted) return;
       setResults(data.nodes);
       setSelected(data.nodes[0] ?? null);
@@ -90,6 +91,7 @@ export default function SearchPage() {
 
   // The graph's results link here with ?q= and its filters: search at once,
   // after the first render (the page is prerendered without an address).
+  const runFromAddress = useEffectEvent(run);
   useEffect(() => {
     const handoff = new URLSearchParams(window.location.hash.slice(1));
     const params = handoff.has("q") ? handoff : new URLSearchParams(window.location.search);
@@ -100,7 +102,7 @@ export default function SearchPage() {
       workspace: params.get("workspace") ?? "" };
     const timer = setTimeout(() => {
       setQuery(q); setProject(given.project); setType(given.type); setMode(given.mode); setWorkspace(given.workspace);
-      void run(q, given);
+      void runFromAddress(q, given);
     }, 0);
     return () => clearTimeout(timer);
   }, []);
@@ -113,7 +115,7 @@ export default function SearchPage() {
     setOpening(true);
     setError("");
     try {
-      const memory = await getMemory(selected.id, controller.signal, workspace);
+      const memory = await api.getMemory(selected.id, controller.signal, workspace);
       if (!controller.signal.aborted) setChunk(memory);
     } catch (cause) {
       if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Could not open this memory.");

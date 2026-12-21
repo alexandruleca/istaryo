@@ -8,7 +8,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { personHeaders } from "@/lib/api";
 import { groupByTime } from "@/lib/time-groups";
 import { ended, openedTurns, reply as newReply, settled, toolStep, withText, type HomeTool, type OpenedRow, type Turn } from "./ask-turns";
-import { hint, panel, request, Save } from "./local";
+import { cn } from "@/lib/utils";
+import { hint, request, Save } from "./local";
+import { ItemCard, PageCard, SatellitePage } from "./frame";
 import { useWidth } from "./shell";
 
 // Search, Chat, Echo and shares go to the home device: the paired laptop
@@ -49,7 +51,7 @@ const placeholders: Record<string, string> = {
 
 function CloudKey({ cloud, changed }: { cloud: Cloud | null; changed: () => void }) {
   const [kind, setKind] = useState(cloud?.kind || "anthropic");
-  return <details className={panel}>
+  return <PageCard><details className="grid min-w-0 gap-3">
     <summary className="cursor-pointer font-medium">Chat without a laptop</summary>
     <p className={hint}>
       When no paired laptop is reachable, Chat can use your own key for a cloud provider. The key stays on this
@@ -79,7 +81,7 @@ function CloudKey({ cloud, changed }: { cloud: Cloud | null; changed: () => void
       <Input name="key" type="password" autoComplete="off" aria-label="Key"
         placeholder={cloud?.key && cloud.kind === kind ? "Keep the saved key" : "Key"} />
     </Save>
-  </details>;
+  </details></PageCard>;
 }
 
 /** The chats Ask lists (ADR 0541): the home device's, when it keeps them, and this phone's own. */
@@ -307,6 +309,9 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
       footnote={status && !busy ? <p role="status">{status}</p> : <p>{footnote(home, listing ? null : chat)}</p>} />} />;
 }
 
+const SEARCH = "Find something you worked on or talked about in a paired laptop's memory. With no laptop reachable, it finds exact matches in this device's Notes, Board and Artifacts.";
+const SHARED = "Share a link or text to Istaryo from any app, or add it here. It goes into your memory on your laptop.";
+
 type Result = { kind: string; id: string; title: string; excerpt: string };
 type Found = { source: "home"; device: string; text: string } | { source: "local"; reason: string; results: Result[] };
 
@@ -322,7 +327,7 @@ export function Find({ openArtifact }: { openArtifact?: (id: string) => void }) 
     catch (e) { toast.error(errorText(e)); }
     finally { setBusy(false); }
   }
-  return <>
+  return <SatellitePage title="Search" description={SEARCH} width="wide">
     <form className="grid gap-2" onSubmit={e => { e.preventDefault(); void run("search"); }}>
       <Input type="search" aria-label="Search your memory" placeholder="Search your memory" value={query}
         onChange={e => setQuery(e.target.value)} />
@@ -332,26 +337,24 @@ export function Find({ openArtifact }: { openArtifact?: (id: string) => void }) 
           onClick={() => void run("recall")}>Recall facts</Button>
       </div>
     </form>
-    {found?.source === "home" && <article className={panel}>
+    {found?.source === "home" && <PageCard role="article">
       <p className={hint}>From {found.device}</p>
       <pre className="overflow-x-auto text-xs whitespace-pre-wrap">{found.text}</pre>
-    </article>}
+    </PageCard>}
     {found?.source === "local" && <>
       <p role="alert" className="text-sm">{found.reason}</p>
       <p className={hint}>Exact matches in this phone&apos;s Notes, Board and Artifacts</p>
       {!found.results.length && <p>No exact matches on this phone.</p>}
-      {found.results.map(r => {
-        const body = <>
+      {found.results.map(r => r.kind === "Artifact" && openArtifact
+        ? <ItemCard key={r.kind + r.id} meta={`${r.kind} · ${r.id}`} title={r.title} detail={r.excerpt || undefined}
+          open={() => openArtifact(r.id)} />
+        : <PageCard key={r.kind + r.id} role="article" className="gap-1">
           <span className={hint}>{r.kind} · {r.id}</span>
           <strong>{r.title}</strong>
           {r.excerpt && <span className="line-clamp-3 text-muted-foreground">{r.excerpt}</span>}
-        </>;
-        return r.kind === "Artifact" && openArtifact
-          ? <button key={r.kind + r.id} type="button" className={panel + " w-full gap-1 text-left active:bg-muted"} onClick={() => openArtifact(r.id)}>{body}</button>
-          : <article key={r.kind + r.id} className={panel + " gap-1"}>{body}</article>;
-      })}
+        </PageCard>)}
     </>}
-  </>;
+  </SatellitePage>;
 }
 
 type Shared = { id: string; at: number; state: string; error: string; device: string; kind: string; preview: string };
@@ -379,15 +382,16 @@ export function Shares() {
     const timer = waiting ? setInterval(() => void read(), 3000) : undefined;
     return () => { closed = true; clearInterval(timer); };
   }, [waiting]);
-  return <>
-    <p className={hint}>Share a link or text to Istaryo from any app, or add it here. It goes into your memory on your laptop.</p>
-    <div className={panel}>
+  // The lead line is the header's description from 768 px.
+  return <SatellitePage title="Shared" description={SHARED} width="narrow">
+    <p className={cn(hint, "md:hidden")}>{SHARED}</p>
+    <PageCard>
       <Save label="Send to memory" submit={fields => act("share", fields)}>
         <Textarea required name="text" aria-label="URL or text" placeholder="A URL or some text" />
       </Save>
-    </div>
+    </PageCard>
     {items?.length === 0 && <p>Nothing shared yet.</p>}
-    {items?.map(s => <article key={s.id} className={panel + " gap-1"}>
+    {items?.map(s => <PageCard key={s.id} role="article" className="gap-1">
       <span className={hint}>{s.kind} · {new Date(s.at * 1000).toLocaleString()}</span>
       <span className="line-clamp-3">{s.preview}</span>
       <span role={s.state === "failed" || s.state === "unconfirmed" ? "alert" : undefined}>{stateText(s)}</span>
@@ -396,6 +400,6 @@ export function Shares() {
           <Button variant="outline" className="min-h-10" onClick={() => void act("share-retry", { id: s.id })}>Send again</Button>}
         <Button variant="ghost" className="min-h-10" onClick={() => void act("share-remove", { id: s.id })}>Remove</Button>
       </div>
-    </article>)}
-  </>;
+    </PageCard>)}
+  </SatellitePage>;
 }

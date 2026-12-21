@@ -20,7 +20,7 @@ import threading
 import time
 from concurrent.futures import Future
 
-from imprint import artifacts, config, live_link, person_notes, tasks
+from imprint import artifacts, config, live_link, person_notes, sync_pairs, tasks
 from imprint.redaction import redact
 
 import satellite_cloud
@@ -73,24 +73,140 @@ def _text(value, what: str, limit: int) -> str:
 
 # ── Search and recall ────────────────────────────────────────
 
-def search(query, mode='search') -> dict:
-    """The home device's results, or this phone's exact-term matches with the reason."""
+SEARCH_NODES = 20  # memory nodes the phone asks a laptop for (live_home.SEARCH_NODES at most)
+# live_home's bounds, applied again: a laptop of another release may send more.
+NODE_ID, NODE_TITLE, NODE_NAME, NODE_SOURCE, NODE_TAG, NODE_TAGS = 128, 120, 128, 256, 64, 10
+NODE_SNIPPET = 302  # live_home.SNIPPET and its two ellipses
+MEMORY_CHARS = 32_000
+MATCHES = ('semantic', 'lexical', 'hybrid')
+FILTERS = {'project': NODE_NAME, 'type': NODE_NAME}  # what the page may narrow a search by
+METHODS = ('hybrid', 'semantic')
+
+
+def _bounded(value, limit: int) -> str:
+    return ' '.join(redact(str(value or '')).split())[:limit]
+
+
+def _found_time(value) -> float | None:
+    return float(value) if type(value) in (int, float) and 0 < value < float('inf') else None
+
+
+def _found_node(item: dict) -> dict:
+    """A memory node as the page shows it: only these fields, each bounded."""
+    tags = item.get('tags') if isinstance(item.get('tags'), dict) else {}
+    lists = {key: [tag for tag in (_bounded(value, NODE_TAG) for value in tags[key][:NODE_TAGS]) if tag]
+             if isinstance(tags.get(key), list) else [] for key in ('domain', 'topics')}
+    return {'id': str(item.get('id') or '')[:NODE_ID], 'title': _bounded(item.get('title'), NODE_TITLE),
+            'project': _bounded(item.get('project'), NODE_NAME), 'type': _bounded(item.get('type'), NODE_NAME),
+            'source': _bounded(item.get('source'), NODE_SOURCE),
+            'tags': {**{key: _bounded(tags.get(key), NODE_TAG) for key in ('lang', 'layer', 'kind')}, **lists},
+            'time': _found_time(item.get('time'))}
+
+
+def _found_nodes(answer: dict) -> dict:
+    nodes = []
+    for item in answer.get('nodes') if isinstance(answer.get('nodes'), list) else []:
+        if not isinstance(item, dict) or not item.get('id'):
+            continue
+        score = item.get('score')
+        nodes.append({**_found_node(item), 'snippet': _bounded(item.get('snippet'), NODE_SNIPPET),
+                      'score': round(min(max(float(score), 0.), 1.), 3) if type(score) in (int, float) else 0.,
+                      'match': item['match'] if item.get('match') in MATCHES else 'semantic'})
+        if len(nodes) >= SEARCH_NODES:
+            break
+    notes = answer.get('notes') if isinstance(answer.get('notes'), list) else []
+    return {'nodes': nodes, 'notes': [_bounded(note, 200) for note in notes[:5] if isinstance(note, str)]}
+
+
+def _filters(filters) -> dict:
+    """The page's project, memory type and method, as the search op takes them."""
+    filters = filters if isinstance(filters, dict) else {}
+    asked = {}
+    for key, limit in FILTERS.items():
+        value = filters.get(key) or ''
+        if not isinstance(value, str) or len(value) > limit:
+            raise ValueError(f'Invalid {key} filter')
+        if value.strip():
+            asked[key] = value.strip()
+    method = filters.get('method') or 'hybrid'
+    if method not in METHODS:
+        raise ValueError('Choose the hybrid or semantic method')
+    if method != 'hybrid':
+        asked['mode'] = method
+    return asked
+
+
+def search(query, mode='search', nodes=False, filters=None) -> dict:
+    """The home device's results, or this phone's exact-term matches with the
+    reason. With ``nodes`` a search asks for memory nodes (ADR 0556); a laptop
+    of an earlier release answers text, which the page shows as text."""
     query = _text(query, 'a search', QUERY_CHARS)
     if mode not in ('search', 'recall'):
         raise ValueError('Unknown kind of search')
+    asked = _filters(filters)
+    if mode == 'search' and nodes:
+        return _search_nodes(query, asked)
     device = home(mode)
     if device:
         try:
             if mode == 'recall':
                 text = live_link.home_call('recall', {'question': query}, RECALL_TIMEOUT)
             else:
-                text = live_link.home_call('search', {'query': query, 'limit': 10}, SEARCH_TIMEOUT)
+                text = live_link.home_call('search', {'query': query, 'limit': 10, **asked}, SEARCH_TIMEOUT)
             return {'source': 'home', 'device': device, 'text': str(text)}
         except live_link.LinkError as error:
             reason = f'{device} could not answer: {error}'
     else:
         reason = OFFLINE
     return {'source': 'local', 'reason': reason, 'results': local_search(query)}
+
+
+def _search_nodes(query: str, asked: dict) -> dict:
+    found = _home_of('search')
+    if found:
+        fingerprint, name = found
+        try:
+            answer = live_link.home_call('search', {'query': query, 'limit': SEARCH_NODES, 'nodes': True, **asked},
+                                         SEARCH_TIMEOUT, device=fingerprint)
+        except live_link.LinkError as error:
+            reason = f'{name} could not answer: {error}'
+        else:
+            if isinstance(answer, dict):
+                return {'source': 'home', 'device': name, 'fingerprint': fingerprint, **_found_nodes(answer)}
+            return {'source': 'home', 'device': name, 'text': str(answer)}  # an earlier release answers text
+    else:
+        reason = OFFLINE
+    return {'source': 'local', 'reason': reason, 'results': local_search(query)}
+
+
+def memory(memory_id, device=None) -> dict:
+    """One memory a laptop's search found, read on that laptop (``device``, the
+    answer's ``fingerprint``) and bounded again (ADR 0556)."""
+    if not isinstance(memory_id, str) or not memory_id or len(memory_id) > NODE_ID:
+        raise ValueError('Name the memory to open')
+    if device is None:
+        found = _home_of('memory')
+        if not found:
+            older = home('search')
+            raise ValueError(f'{older} runs an older Istaryo, which opens no single memory. Update it to open one here.'
+                             if older else OFFLINE)
+        device = found[0]
+    if not isinstance(device, str) or not device:
+        raise ValueError('Name the laptop that found this memory')
+    name = _peer_name(device)
+    try:
+        answer = live_link.home_call('memory', {'id': memory_id}, SEARCH_TIMEOUT, device=device)
+    except live_link.Refused as error:
+        raise ValueError(f'{name} could not open it: {error}') from None
+    except live_link.LinkError as error:
+        raise ValueError(f'{name} is not reachable, and it holds this memory: {error}') from None
+    if not isinstance(answer, dict) or not isinstance(answer.get('content'), str):
+        raise ValueError(f'{name} sent no memory')
+    content = redact(answer['content'])[:MEMORY_CHARS]
+    length = answer.get('length')
+    return {**_found_node({**answer, 'id': memory_id}), 'content': content,
+            'length': length if type(length) is int and length >= 0 else len(content),
+            'truncated': answer.get('truncated') is True or len(answer['content']) > MEMORY_CHARS, 'device': name}
 
 
 def _around(text: str, term: str, size: int = 160) -> str:
@@ -118,6 +234,114 @@ def local_search(query: str) -> list[dict]:
     found += [{'kind': 'Artifact', 'id': item['id'], 'title': item['title'],
                'excerpt': _around(item.get('description') or '', term)} for item in shown[:LOCAL_LIMIT]]
     return found
+
+
+# ── The laptop's memory summary ──────────────────────────────
+
+SUMMARY = 'laptop-summary.json'  # beside the share outbox; no sync dataset reads it
+SUMMARY_RECENT, SUMMARY_TITLE, SUMMARY_NAME = 10, 120, 128  # live_home's bounds
+SUMMARY_COUNTS = ('total', 'added_7d', 'project_count', 'source_count', 'topic_count', 'lang_count')
+SUMMARY_MONTHS = 12
+NO_SUMMARY = 'No laptop has sent its memory summary to this phone yet.'
+
+_summary_lock = threading.Lock()
+
+
+def _summary_path():
+    return config.get_data_dir() / SUMMARY
+
+
+def _count(value) -> int:
+    return value if type(value) is int and value >= 0 else 0
+
+
+def _short(value, limit: int) -> str:
+    return ' '.join(redact(str(value or '')).split())[:limit]
+
+
+def _when(value) -> float | None:
+    return float(value) if type(value) in (int, float) and value >= 0 else None
+
+
+def _laptop_summary(answer, name: str) -> dict:
+    """A laptop's summary as the page shows it, bounded again: a laptop of
+    another release may send more, and only this shape is kept."""
+    if not isinstance(answer, dict) or type(answer.get('total')) is not int:
+        raise ValueError('it sent no summary')
+    timeline = answer.get('timeline') if isinstance(answer.get('timeline'), list) else []
+    recent = answer.get('recent') if isinstance(answer.get('recent'), list) else []
+    return {
+        'device': _short(answer.get('device'), SUMMARY_NAME) or name,
+        'built_at': _when(answer.get('built_at')),
+        'stale': answer.get('stale') is True,
+        **{key: _count(answer.get(key)) for key in SUMMARY_COUNTS},
+        'timeline': [{'month': str(month.get('month'))[:7], 'count': _count(month.get('count'))}
+                     for month in timeline[:SUMMARY_MONTHS] if isinstance(month, dict)],
+        'recent': [{'title': _short(item.get('title'), SUMMARY_TITLE), 'project': _short(item.get('project'), SUMMARY_NAME),
+                    'kind': 'conversation' if item.get('kind') == 'conversation' else 'document',
+                    'time': _when(item.get('time')), 'memories': _count(item.get('memories'))}
+                   for item in recent[:SUMMARY_RECENT] if isinstance(item, dict)],
+    }
+
+
+def _paired(fingerprint) -> bool:
+    """Whether that laptop is still paired here, active and on."""
+    return any(pair['enabled'] and pair['state'] == 'active' and (pair.get('peer') or {}).get('fingerprint') == fingerprint
+               for pair in sync_pairs.pairs(public=True))
+
+
+def _kept_summary() -> dict | None:
+    """The last summary a laptop sent, while that laptop is still paired; one
+    from a laptop paused, forgotten or removed since is dropped."""
+    with _summary_lock:
+        try:
+            kept = json.loads(_summary_path().read_text(encoding='utf-8'))
+        except FileNotFoundError:
+            return None
+        except ValueError:
+            kept = None
+        if (isinstance(kept, dict) and isinstance(kept.get('summary'), dict) and _when(kept.get('received_at'))
+                and _paired(kept.get('fingerprint'))):
+            return kept
+        _summary_path().unlink(missing_ok=True)
+        return None
+
+
+def _keep_summary(fingerprint: str, received_at: float, laptop: dict) -> None:
+    path = _summary_path()
+    with _summary_lock:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix('.tmp')
+        temporary.write_text(json.dumps({'fingerprint': fingerprint, 'received_at': received_at, 'summary': laptop}),
+                             encoding='utf-8')
+        os.replace(temporary, path)
+
+
+def summary() -> dict:
+    """The home laptop's memory summary (ADR 0555): ``state`` ``live`` with
+    the answer just received, ``kept`` with the last one when no laptop
+    answers, marked with ``received_at`` and why, or ``none`` with only why
+    when no laptop ever answered."""
+    found = _home_of('summary')
+    if found:
+        fingerprint, name = found
+        try:
+            answer = live_link.home_call('summary', {}, SEARCH_TIMEOUT, device=fingerprint)
+            laptop = _laptop_summary(answer, name)
+        except (live_link.LinkError, TimeoutError, ValueError) as error:
+            reason = f'{name} could not answer: {error}'
+        else:
+            received_at = time.time()
+            _keep_summary(fingerprint, received_at, laptop)
+            return {'state': 'live', 'received_at': received_at, 'summary': laptop}
+    elif (older := home('search')):
+        reason = f'{older} runs an older Istaryo, which sends no memory summary. Update it to see one here.'
+    else:
+        reason = OFFLINE
+    kept = _kept_summary()
+    if kept is None:
+        return {'state': 'none', 'reason': reason + ' ' + NO_SUMMARY}
+    return {'state': 'kept', 'received_at': kept['received_at'], 'reason': reason, 'summary': kept['summary']}
 
 
 # ── A Note's Title, Summarize and Tidy ───────────────────────

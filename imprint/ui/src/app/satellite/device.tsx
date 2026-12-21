@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { change, hint, panel } from "./local";
+import { change, hint } from "./local";
+import { PageCard } from "./frame";
 
 /** What a tapped notification opens (ADR 0513): an agent's prompt, a Task
  * or an Artifact. A search result opens an Artifact the same way. */
@@ -31,7 +32,7 @@ export function useOpened() {
 const GATEWAY = "push.quentistaryo.com";
 
 export function Notifications({ host }: { host?: string | null }) {
-  return <article className={panel}>
+  return <PageCard role="article">
     <h2 className="font-semibold">Notifications</h2>
     {!host ? <p>
       No push service on this phone, so Istaryo checks with your laptops every 15 minutes or more.
@@ -40,12 +41,12 @@ export function Notifications({ host }: { host?: string | null }) {
       <p>Through {host}, end-to-end encrypted.</p>
       <p className={hint}>On each laptop, run <code>istaryo config set sync.push_hosts {GATEWAY},{host}</code></p>
     </>}
-  </article>;
+  </PageCard>;
 }
 
 type UpdateState = { version: string; status: string; checked: number; ready: string | null };
 
-/** Only the Android host answers; any other browser leaves the panel out. */
+/** Only the Android host answers; any other browser leaves the section out. */
 function native(action: string): UpdateState | null {
   try {
     const reply = window.prompt("update", action);
@@ -65,7 +66,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
     return () => clearInterval(timer);
   }, [hosted]);
   if (!state) return null;
-  return <article className={panel}>
+  return <PageCard role="article">
     <h2 className="font-semibold">Updates</h2>
     <p>Istaryo Ranyar {state.version}</p>
     <label className="grid gap-1">
@@ -84,5 +85,5 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
       {state.ready && <Button className="min-h-11" onClick={() => setState(native("install"))}>Install {state.ready}</Button>}
       <Button className="min-h-11" variant="outline" onClick={() => setState(native("check"))}>Check for updates</Button>
     </div>
-  </article>;
+  </PageCard>;
 }

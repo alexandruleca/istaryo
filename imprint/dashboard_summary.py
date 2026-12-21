@@ -34,7 +34,8 @@ MAX_AGE = 60.0       # seconds before a snapshot is rebuilt without a noticed ch
 WAIT = 0.3           # how long a read waits for a rebuild before answering stale
 MIN_INTERVAL = 2.0   # seconds between background rebuilds of one workspace
 RECENT_SCAN = 400    # newest memories read to list recently added sources
-RECENT_SOURCES = 6
+RECENT_SOURCES = 6   # recently added sources the Home page lists
+RECENT_KEPT = 10     # those a snapshot keeps: a satellite's summary lists up to 10 (ADR 0555)
 TOP = 10
 MONTHS = 12
 
@@ -147,18 +148,19 @@ def _start(workspace: str, state: _State) -> bool:
     return True
 
 
-def get(workspace: str | None = None, wait: float | None = WAIT) -> dict:
+def get(workspace: str | None = None, wait: float | None = WAIT, recent: int = RECENT_SOURCES) -> dict:
     """The workspace's summary with ``workspace``, ``built_at``, ``age`` (seconds),
     ``stale`` (a newer one is being built or due) and ``refreshing``.
 
-    ``wait=None`` waits for an up-to-date snapshot, building it if needed."""
+    ``wait=None`` waits for an up-to-date snapshot, building it if needed.
+    ``recent`` is how many recently added sources it lists, at most ``RECENT_KEPT``."""
     ws = workspace or config.get_active_workspace()
     state = _state(ws)
     current = fingerprint(ws)
     with _lock:
         entry = state.entry
     if _fresh(state, entry, current):
-        return _view(ws, state, entry, stale=False)
+        return _view(ws, state, entry, stale=False, recent=recent)
     if entry is None or wait is None:
         # Nothing to show yet, or the caller asked for a current answer:
         # build here, after any build already running, so errors surface.
@@ -170,19 +172,21 @@ def get(workspace: str | None = None, wait: float | None = WAIT) -> dict:
                 state.done.set()
         with _lock:
             entry = state.entry
-        return _view(ws, state, entry, stale=False)
+        return _view(ws, state, entry, stale=False, recent=recent)
     refreshing = _start(ws, state)
     if refreshing and wait > 0:
         state.done.wait(wait)
     with _lock:
         latest = state.entry
     stale = not _fresh(state, latest, current)
-    return _view(ws, state, latest, stale=stale, refreshing=stale and state.build_lock.locked())
+    return _view(ws, state, latest, stale=stale, refreshing=stale and state.build_lock.locked(), recent=recent)
 
 
-def _view(workspace: str, state: _State, entry: _Entry, stale: bool, refreshing: bool = False) -> dict:
+def _view(workspace: str, state: _State, entry: _Entry, stale: bool, refreshing: bool = False,
+          recent: int = RECENT_SOURCES) -> dict:
     return {
         **entry.data,
+        "recent": entry.data["recent"][:recent],
         "workspace": workspace,
         "built_at": entry.built_at,
         "age": round(max(0.0, time.time() - entry.built_at), 1),
@@ -291,7 +295,7 @@ def _recent(client, coll: str, workspace: str) -> list[dict]:
         if not source:
             continue
         if source not in recent:
-            if len(recent) >= RECENT_SOURCES:
+            if len(recent) >= RECENT_KEPT:
                 continue
             recent[source] = {"source": source, "project": payload.get("project") or "",
                               "type": payload.get("type") or "", "timestamp": payload.get("timestamp"), "memories": 0}

@@ -3,42 +3,49 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import type { CoreMemory, SkillItem } from "@/lib/api";
-import { Back, change, hint, Row, Save, useLocal } from "./local";
+import { Back, change, hint, Save, useLocal } from "./local";
+import { ItemCard, SatellitePage } from "./frame";
 import { ArtifactLibrary } from "./artifacts/library";
 import { ArtifactViewer } from "./artifacts/viewer";
 
 type Editor = { id: string; close: () => void };
+
+const ARTIFACTS = "What your agents made for you to look at: pages, documents, diagrams and code, kept on this device and your paired devices. Previews show static files; scripts do not run.";
+const CORE = "The preferences and guidelines Istaryo keeps about you, the same on every paired device.";
+const SKILLS = "Skills and personas you keep once, the same on every paired device. This device keeps them without installing them into any client.";
 
 /** The open Artifact (artifacts/viewer.tsx): it fills the box it is given, its own Back calls `close`. */
 export function Viewer({ id, close }: Editor) {
   return <ArtifactViewer key={id} id={id} close={close} />;
 }
 
-/** The phone's Artifacts: the library's cards, and the one open in Viewer.
+/** The phone's Artifacts: the library's cards, and the one open in Viewer, in
+ * the page frame's editor layout so the library scrolls its own panes.
  * `open` opens one at once, from a notification or a search result. */
 export function Artifacts({ open }: { open?: string }) {
-  return <ArtifactLibrary initial={open} viewer={(id, close) => <Viewer id={id} close={close} />} />;
+  return <SatellitePage title="Artifacts" description={ARTIFACTS} width="full" layout="editor">
+    <ArtifactLibrary initial={open} viewer={(id, close) => <Viewer id={id} close={close} />} />
+  </SatellitePage>;
 }
 
 export function Core() {
   const { data, notice, reload } = useLocal<CoreMemory[]>("core", {}, "sync");
   const [item, setItem] = useState<CoreMemory | "new">();
   const close = () => { setItem(undefined); reload(); };
-  if (item) {
-    const current = item === "new" ? undefined : item;
-    return <>
+  const current = item === "new" ? undefined : item;
+  return <SatellitePage title="Core memories" description={CORE} width="full"
+    actions={!item && <Button className="h-11" onClick={() => setItem("new")}>New preference</Button>}>
+    {item ? <>
       <Back close={close} />
       <Save label={current ? "Save changes" : "Save preference"} done={close}
         submit={fields => change("save-core", { id: current?.id, version: current?.updated_at, ...fields })}>
         <Textarea required name="text" aria-label="Core memory" defaultValue={current?.text} className="min-h-48" />
       </Save>
-    </>;
-  }
-  return <>
-    <Button className="h-11" onClick={() => setItem("new")}>New preference</Button>
-    {notice}
-    {data?.map(c => <Row key={c.id} open={() => setItem(c)} title={c.text} meta={[c.kind, c.scope, c.state].join(" · ")} />)}
-  </>;
+    </> : <>
+      {notice}
+      {data?.map(c => <ItemCard key={c.id} open={() => setItem(c)} title={c.text} meta={[c.kind, c.scope, c.state].join(" · ")} />)}
+    </>}
+  </SatellitePage>;
 }
 
 function Instructions({ id, close }: Editor) {
@@ -63,22 +70,22 @@ export function Skills() {
   const { data, notice, reload } = useLocal<SkillItem[]>("skills", {}, "sync");
   const [id, setId] = useState("");
   const close = () => { setId(""); reload(); };
-  if (id === "new") return <>
-    <Back close={close} />
-    <Save label="Save instructions" submit={fields => change("save-skill", fields)} done={close}>
-      <select name="kind" aria-label="Kind" className="h-11 rounded-lg border bg-card px-2">
-        <option value="skill">Skill</option><option value="persona">Persona</option>
-      </select>
-      <Input required name="name" aria-label="Name" placeholder="Name" />
-      <Input required name="description" aria-label="Description" placeholder="Description" />
-      <Textarea required name="text" aria-label="Instructions" placeholder="Instructions" className="min-h-48" />
-    </Save>
-  </>;
-  if (id) return <Instructions id={id} close={close} />;
-  return <>
-    <Button className="h-11" onClick={() => setId("new")}>New skill or persona</Button>
-    <p className={hint}>Changes sync to your paired devices. This phone keeps a local copy.</p>
-    {notice}
-    {data?.map(s => <Row key={s.id} meta={s.kind + " · " + s.state} title={s.name} detail={s.description} open={() => setId(s.id)} />)}
-  </>;
+  return <SatellitePage title="Skills and personas" count={data?.length} description={SKILLS} width="full"
+    actions={!id && <Button className="h-11" onClick={() => setId("new")}>New skill or persona</Button>}>
+    {id === "new" ? <>
+      <Back close={close} />
+      <Save label="Save instructions" submit={fields => change("save-skill", fields)} done={close}>
+        <select name="kind" aria-label="Kind" className="h-11 rounded-lg border bg-card px-2">
+          <option value="skill">Skill</option><option value="persona">Persona</option>
+        </select>
+        <Input required name="name" aria-label="Name" placeholder="Name" />
+        <Input required name="description" aria-label="Description" placeholder="Description" />
+        <Textarea required name="text" aria-label="Instructions" placeholder="Instructions" className="min-h-48" />
+      </Save>
+    </> : id ? <Instructions id={id} close={close} /> : <>
+      <p className={hint}>Changes sync to your paired devices. This phone keeps a local copy.</p>
+      {notice}
+      {data?.map(s => <ItemCard key={s.id} meta={s.kind + " · " + s.state} title={s.name} detail={s.description} open={() => setId(s.id)} />)}
+    </>}
+  </SatellitePage>;
 }

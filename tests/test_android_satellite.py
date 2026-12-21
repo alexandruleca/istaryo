@@ -94,7 +94,8 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(self.request('/api/satellite/note/list', {}, **headers)[0], 403)
             self.assertEqual(self.request('/api/satellite/note/create', {'body': 'x'}, **headers)[0], 403)
             self.assertEqual(self.request('/api/satellite/change/create', {'title': 'x', 'project': 'y'}, **headers)[0], 403)
-        self.assertEqual(self.api('read/board'), [])
+        empty = self.api('read/board')
+        self.assertEqual((empty['total'], empty['features'], empty['columns']['backlog']), (0, [], []))
         other = app.open_dashboard(Assets())
         try:
             self.assertNotEqual(other.token, self.server.token)
@@ -252,7 +253,7 @@ class DashboardTests(unittest.TestCase):
 
     def test_board_comments_and_questions_work_from_the_local_store(self):
         self.api('change/create', title='Pick a title', project='field')
-        task = self.api('read/board')[0]['id']
+        task = self.api('read/board')['columns']['backlog'][0]['id']
         agent = tasks.agent('s:test', name='Ada')
         tasks.comment(task, 'Need help', actor=agent, to=['user'])
         self.assertEqual(self.api('read/needs')[0]['task'], task)
@@ -687,6 +688,107 @@ def _call_arguments(source, opening):
     return calls
 
 
+class PhoneBoardTests(unittest.TestCase):
+    """read/board and read/progress answer from the Board the phone synced, in
+    the shapes the desktop's BoardView and progress read (T-6pk6c)."""
+    setUp = DashboardTests.setUp
+    request = DashboardTests.request
+    api = DashboardTests.api
+
+    def synced_board(self):
+        """A laptop's Board, sent to the phone as one delta sync sends it: a
+        Feature with two Tasks, one held by an agent and one waiting on it,
+        and a Done Task of another project."""
+        from imprint import sync_delta
+        config.register_workspace('laptop')
+        ada = tasks.agent('conversation:c1', name='ada', client='claude-code')
+        with patch.object(tasks.actors, '_device', return_value='laptop-device'):
+            feature = tasks.create('Checkout', project='shop', kind='feature', workspace='laptop')['id']
+            held = tasks.create('Fix the total', project='shop', feature=feature, status='ready', tags=['cart'],
+                                acceptance=['Tax included'], workspace='laptop')['id']
+            waiting = tasks.create('Search box', project='shop', feature=feature, priority='P1', blockers=[held],
+                                   workspace='laptop')['id']
+            tasks.claim(held, actor=ada, workspace='laptop')
+            done = tasks.create('Old idea', project='notes', status='ready', acceptance=['Kept'], workspace='laptop')['id']
+            tasks.move(done, 'review', workspace='laptop')
+            tasks.move(done, 'done', workspace='laptop')
+        keys = sync_delta.wanted({'tasks': tasks.sync_manifest('laptop')}, {'tasks': tasks.sync_manifest('default')})
+        for number, stream in enumerate(sync_delta.export_chunks('laptop', {'tasks': keys['tasks']})):
+            buffer = self.root / f'tasks-{number}.jsonl'
+            buffer.write_text('\n'.join(stream), encoding='utf-8')
+            sync_ws.process_import_buffer(str(buffer), 'default', datasets=sync_ws.ALL_DATASETS)
+        return feature, held, waiting, done
+
+    def laptop_only(self):
+        """What only a laptop knows fails the read: its Dispatcher runs, and
+        whether a Done Task's work has landed."""
+        from imprint import landing
+        from imprint.dispatch import feature_status, store
+        guards = [patch.object(store, 'recent', side_effect=AssertionError('Dispatcher runs')),
+                  patch.object(store, 'runs_of', side_effect=AssertionError('Dispatcher runs')),
+                  patch.object(feature_status, 'attach', side_effect=AssertionError('Feature landing')),
+                  patch.object(landing, 'attach', side_effect=AssertionError('Task landing'))]
+        for guard in guards:
+            guard.start()
+            self.addCleanup(guard.stop)
+
+    def test_the_board_is_the_desktops_board_data_with_its_features(self):
+        feature, held, waiting, done = self.synced_board()
+        self.laptop_only()
+        board = self.api('read/board')
+        self.assertEqual(set(board), {'workspace', 'columns', 'total', 'options', 'autonomy', 'features'})
+        self.assertEqual(list(board['columns']), list(tasks.STATUSES))
+        self.assertEqual(board['total'], 3)
+        self.assertIn(board['autonomy'], tasks.AUTONOMY)
+        [card] = board['columns']['in_progress']
+        self.assertEqual((card['id'], card['priority'], card['tags'], card['feature'], card['feature_title']),
+                         (held, 'P2', ['cart'], feature, 'Checkout'))
+        self.assertEqual({key: card['holder'][key] for key in ('name', 'client', 'device')},
+                         {'name': 'ada', 'client': 'claude-code', 'device': 'laptop-device'})
+        self.assertEqual((card['stale'], card['blocking'], card['acceptance']), (False, [waiting], ['Tax included']))
+        [blocked] = board['columns']['backlog']
+        self.assertEqual((blocked['id'], blocked['priority'], blocked['blockers'], blocked['open_blockers'], blocked['holder']),
+                         (waiting, 'P1', [held], [held], None))
+        [old] = board['columns']['done']
+        self.assertEqual(old['id'], done)
+        self.assertNotIn('landing', old)  # only a laptop knows whether it landed
+        [group] = board['features']
+        self.assertEqual((group['id'], group['kind'], group['status'], group['tasks'], group['progress']),
+                         (feature, 'feature', 'in_progress', sorted([held, waiting]), {'done': 0, 'working': 1, 'total': 2}))
+        self.assertEqual(board['options'], {'projects': ['notes', 'shop'], 'tags': ['cart'], 'assignees': [],
+                                            'holders': ['ada'], 'features': [{'id': feature, 'title': 'Checkout'}]})
+
+        # The desktop's filters narrow the columns; the options still offer the whole Board.
+        only = self.api('read/board', project='notes')
+        self.assertEqual(([t['id'] for t in only['columns']['done']], only['total'], only['features']), ([done], 1, []))
+        self.assertEqual(only['options']['projects'], ['notes', 'shop'])
+        of_feature = self.api('read/board', feature=feature, holder='ada')
+        self.assertEqual([t['id'] for status in tasks.STATUSES for t in of_feature['columns'][status]], [held])
+        self.assertEqual(self.request('/api/satellite/read/board', {'workspace': 'laptop'})[0], 400)
+
+    def test_progress_counts_the_projects_and_features_of_the_synced_board(self):
+        feature, held, waiting, done = self.synced_board()
+        self.laptop_only()
+        progress = self.api('read/progress')
+        self.assertEqual(progress, tasks.progress(workspace='default'))
+        shop, notes = sorted(progress['projects'], key=lambda p: p['name'], reverse=True)
+        self.assertEqual((shop['name'], shop['total'], shop['done'], shop['blocked']), ('shop', 2, 0, 1))
+        self.assertEqual({k: v for k, v in shop['counts'].items() if v}, {'backlog': 1, 'in_progress': 1})
+        self.assertEqual((notes['name'], notes['total'], notes['done'], notes['days_left']), ('notes', 1, 1, 0))
+        [group] = progress['features']
+        self.assertEqual((group['id'], group['title'], group['project'], group['total'], group['done']),
+                         (feature, 'Checkout', 'shop', 2, 0))
+        self.assertEqual(self.api('read/progress', feature=feature), {'projects': [], 'features': [group]})
+        self.assertEqual([p['name'] for p in self.api('read/progress', project='notes')['projects']], ['notes'])
+        self.assertEqual(self.request('/api/satellite/read/progress', {'workspace': 'laptop'})[0], 400)
+
+    def test_an_unsynced_phone_has_an_empty_board_and_no_progress(self):
+        self.assertEqual(self.api('read/progress'), {'projects': [], 'features': []})
+        board = self.api('read/board')
+        self.assertEqual((board['total'], board['features'], board['options']['projects']), (0, [], []))
+        self.assertFalse((self.root / 'tasks.sqlite3').exists())
+
+
 class ReleaseBuildTests(unittest.TestCase):
     def test_every_object_handed_to_python_keeps_its_names_in_release_builds(self):
         """R8 renames what Python calls by name unless proguard-rules.pro keeps
@@ -819,6 +921,111 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
             approve.assert_called_once_with('session', 'accept')
             with self.assertRaisesRegex(ValueError, 'expired'):
                 pairing.confirm('other')
+
+
+class LaptopSummaryTests(unittest.TestCase):
+    """read/summary (ADR 0555): the home laptop's memory summary, kept on the
+    phone with its time and served from there when no laptop answers."""
+
+    setUp, request, api = DashboardTests.setUp, DashboardTests.request, DashboardTests.api
+    TOKEN = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
+    LAPTOP = {'fingerprint': 'laptop', 'name': 'Studio PC', 'online': True}
+
+    def answer(self):
+        """What a laptop sends, with more than the phone keeps: a list it
+        should not have sent, a long title holding a key, fifteen sources."""
+        return {'device': 'Studio PC', 'built_at': 1766300000.5, 'stale': False, 'total': 1234, 'added_7d': 56,
+                'project_count': 7, 'source_count': 89, 'topic_count': 12, 'lang_count': 3,
+                'projects': [['secret-project', 1000]], 'refresh_error': 'at /home/someone',
+                'timeline': [{'month': '2026-12', 'count': 56, 'extra': 'x'}] * 20,
+                'recent': [{'title': f'Plan {self.TOKEN} ' + 'z' * 300, 'project': 'launch', 'kind': 'conversation',
+                            'time': 1766299000.0, 'memories': 4, 'source': '/home/someone/talk.jsonl'}]
+                + [{'title': f'file{i}.md', 'project': 'launch', 'kind': 'other', 'time': 1766290000.0 - i,
+                    'memories': 1} for i in range(14)]}
+
+    def pair(self, enabled=True):
+        sync_pairs.save({'id': 'pair-1', 'peer': {'fingerprint': 'laptop', 'hostname': 'Studio PC'},
+                         'workspace': 'default', 'remote_workspace': 'team', 'state': 'active', 'enabled': enabled,
+                         'direction': 'both', 'relay': 'wss://example.org', 'room': 'room', 'secret': 'secret',
+                         'created_at': time.time()})
+
+    def laptop(self, *ops, answer=None, error=None):
+        """A laptop online serving ``ops``: home_call answers ``answer`` or raises ``error``."""
+        import contextlib
+
+        def home_device(op, workspace=''):
+            if op not in ops:
+                raise live_link.LinkError(f'No linked device serves {op} for this workspace')
+            return 'laptop'
+        stack = contextlib.ExitStack()
+        stack.enter_context(patch.object(live_link, 'home_device', side_effect=home_device))
+        stack.enter_context(patch.object(live_link, 'peers', return_value=[self.LAPTOP]))
+        self.call = stack.enter_context(patch.object(live_link, 'home_call', return_value=answer, side_effect=error))
+        return stack
+
+    def test_the_answer_is_bounded_kept_and_served_with_its_time_when_no_laptop_answers(self):
+        import satellite_home
+        self.pair()
+        with self.laptop('search', 'summary', answer=self.answer()):
+            live = self.api('read/summary')
+        self.call.assert_called_once_with('summary', {}, satellite_home.SEARCH_TIMEOUT, device='laptop')
+        self.assertEqual(set(live), {'state', 'received_at', 'summary'})
+        self.assertEqual(live['state'], 'live')
+        self.assertAlmostEqual(live['received_at'], time.time(), delta=30)
+        laptop = live['summary']
+        self.assertEqual(set(laptop), {'device', 'built_at', 'stale', 'total', 'added_7d', 'project_count', 'source_count',
+                                       'topic_count', 'lang_count', 'timeline', 'recent'})
+        self.assertEqual((laptop['device'], laptop['built_at'], laptop['total'], laptop['source_count']),
+                         ('Studio PC', 1766300000.5, 1234, 89))
+        self.assertEqual(laptop['timeline'], [{'month': '2026-12', 'count': 56}] * 12)
+        self.assertEqual(len(laptop['recent']), 10)
+        first = laptop['recent'][0]
+        self.assertEqual(set(first), {'title', 'project', 'kind', 'time', 'memories'})
+        self.assertTrue(first['title'].startswith('Plan [REDACTED:'), first['title'])
+        self.assertEqual(len(first['title']), 120)
+        self.assertEqual(laptop['recent'][1]['kind'], 'document')
+        kept_file = (self.root / 'laptop-summary.json').read_text(encoding='utf-8')
+        for leaked in (self.TOKEN, 'secret-project', '/home/someone', 'z' * 200):
+            self.assertNotIn(leaked, json.dumps(live))
+            self.assertNotIn(leaked, kept_file)
+        # The laptop goes offline, times out or refuses: the kept answer, marked with when it came.
+        for ops, error, reason in (((), None, 'No paired laptop is reachable'),
+                                   (('summary',), live_link.LinkError('The home device did not answer in time'),
+                                    'Studio PC could not answer: The home device did not answer in time'),
+                                   (('summary',), live_link.Refused('summary failed on this device'),
+                                    'Studio PC could not answer: summary failed on this device')):
+            with self.laptop(*ops, error=error):
+                kept = self.api('read/summary')
+            self.assertEqual(kept['state'], 'kept')
+            self.assertEqual((kept['received_at'], kept['summary']), (live['received_at'], laptop))
+            self.assertTrue(kept['reason'].startswith(reason), kept['reason'])
+
+    def test_with_no_answer_ever_kept_it_says_so_rather_than_showing_zeros(self):
+        self.pair()
+        for ops, answer, said in (((), None, 'No paired laptop is reachable'),
+                                  (('search',), None, 'Studio PC runs an older Istaryo, which sends no memory summary'),
+                                  (('summary',), '[1] id:abc', 'Studio PC could not answer: it sent no summary')):
+            with self.laptop(*ops, answer=answer):
+                shown = self.api('read/summary')
+            self.assertEqual(set(shown), {'state', 'reason'})
+            self.assertEqual(shown['state'], 'none')
+            self.assertTrue(shown['reason'].startswith(said), shown['reason'])
+            self.assertIn('No laptop has sent its memory summary to this phone yet', shown['reason'])
+        self.assertFalse((self.root / 'laptop-summary.json').exists())
+
+    def test_a_kept_summary_goes_once_its_laptop_is_paused_or_removed(self):
+        self.pair()
+        with self.laptop('summary', answer=self.answer()):
+            self.assertEqual(self.api('read/summary')['state'], 'live')
+        with self.laptop():
+            self.assertEqual(self.api('read/summary')['state'], 'kept')
+        self.pair(enabled=False)
+        with self.laptop():
+            self.assertEqual(self.api('read/summary')['state'], 'none')
+        self.assertFalse((self.root / 'laptop-summary.json').exists())
+        self.pair()
+        with self.laptop():
+            self.assertEqual(self.api('read/summary')['state'], 'none')
 
 
 class PhoneRecordingTests(unittest.TestCase):

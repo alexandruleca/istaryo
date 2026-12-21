@@ -4,7 +4,8 @@ import { ChartNoAxesColumn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
-import { getProgress, type ProgressEntry, type TaskProgress } from "@/lib/api";
+import type { ProgressEntry, TaskProgress } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
 
@@ -72,7 +73,8 @@ export function ProgressPanel() {
 }
 
 function ProgressList() {
-  const report = useCached<TaskProgress>("tasks-progress", () => getProgress(), { refreshInterval: 15_000, persist: false });
+  const api = useApi();
+  const report = useCached<TaskProgress>("tasks-progress", () => api.getProgress(), { refreshInterval: 15_000, persist: false });
   if (!report.data) {
     return report.error ? <p className="text-sm text-destructive">{report.error.message}</p>
       : <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</div>;

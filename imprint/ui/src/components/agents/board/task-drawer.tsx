@@ -23,9 +23,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  TASK_STATUSES, changeTask, deleteTask, getProgress, getTask, getTaskInbox, markTaskCommentsRead, readyForPickup, type BoardOptions, type BoardTask, type RelatedTask, type TaskAction,
-  type TaskDetails, type TaskEvent, type TaskPriority, type TaskStatus,
+  TASK_STATUSES, type BoardOptions, type BoardTask, type RelatedTask, type TaskAction, type TaskDetails, type TaskEvent, type TaskPriority, type TaskStatus,
 } from "@/lib/api";
+import { useApi } from "@/lib/data-source";
 import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
 import { StatusDot } from "../status";
@@ -67,23 +67,24 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
   onOpenTask: (id: string) => void; onBack: () => void;
   onChanged: () => void; onClose: () => void;
 }) {
-  const details = useCached<TaskDetails>(`task:${taskId}`, () => getTask(taskId), { refreshInterval: 5000, persist: false });
+  const api = useApi();
+  const details = useCached<TaskDetails>(`task:${taskId}`, () => api.getTask(taskId), { refreshInterval: 5000, persist: false });
   const [deleting, setDeleting] = useState(false);
 
   // Opening a Task reads what was written to the person on it (ADR 0241).
   useEffect(() => {
     let cancelled = false;
-    getTaskInbox().then((inbox) => {
+    api.getTaskInbox().then((inbox) => {
       if (cancelled || !Array.isArray(inbox.comments)) return;
       const here = inbox.comments.filter((c) => c.task === taskId && (!c.workspace || c.workspace === inbox.workspace));
-      if (here.length) void markTaskCommentsRead(here.map((c) => c.id)).catch(() => {});
+      if (here.length) void api.markTaskCommentsRead(here.map((c) => c.id)).catch(() => {});
     }).catch(() => {});
     return () => { cancelled = true; };
-  }, [taskId]);
+  }, [taskId, api]);
 
   async function act(action: TaskAction, body: Record<string, unknown> = {}, done?: string): Promise<boolean> {
     try {
-      const { task } = await changeTask(taskId, action, body);
+      const { task } = await api.changeTask(taskId, action, body);
       if (details.data) details.mutate({ ...details.data, task });
       void details.refresh();
       onChanged();
@@ -98,7 +99,7 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
   /** Ready for pickup (ADR 0266): back to agents, with what it waits on the person for cleared. */
   async function pickup() {
     try {
-      const { task } = await readyForPickup(taskId);
+      const { task } = await api.readyForPickup(taskId);
       if (details.data) details.mutate({ ...details.data, task });
       void details.refresh();
       onChanged();
@@ -112,7 +113,7 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
 
   async function remove() {
     try {
-      await deleteTask(taskId);
+      await api.deleteTask(taskId);
       toast.success(`Deleted ${taskId}`);
       onChanged();
       onClose();
@@ -334,7 +335,8 @@ export function TaskDrawer({ taskId, options, known, now, simple, backTo, onOpen
 
 /** A Feature's progress and how long is left. */
 function FeatureProgress({ task }: { task: BoardTask }) {
-  const report = useCached(`tasks-progress:${task.id}`, () => getProgress({ feature: task.id }), { refreshInterval: 15_000, persist: false });
+  const api = useApi();
+  const report = useCached(`tasks-progress:${task.id}`, () => api.getProgress({ feature: task.id }), { refreshInterval: 15_000, persist: false });
   const entry = report.data?.features?.[0];
   if (!entry) return null;
   return <div className="rounded-lg border border-border p-3"><ProgressSummary entry={entry} name="Progress" /></div>;

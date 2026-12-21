@@ -102,6 +102,30 @@ def artifact_thumbnail(artifact_id, version):
     return {'type': 'image/png', 'image': base64.b64encode(data).decode('ascii')}
 
 
+# The desktop BoardView's filters (BoardFilters in imprint/ui/src/lib/api.ts).
+BOARD_FILTERS = {'project', 'feature', 'tag', 'priority', 'assignee', 'holder', 'text', 'archived'}
+
+
+def board(body):
+    """The phone's synced Board in the shape the desktop's BoardView reads
+    (BoardData from tasks.view.board), with the Features beside the columns.
+    It holds only what the Board's sync brings: no landing state of Done
+    Tasks and no Dispatcher runs, which only a laptop knows."""
+    if unknown := set(body) - BOARD_FILTERS:
+        raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
+    found = {key: str(value) for key, value in body.items() if key != 'archived' and value}
+    return {**tasks.board(workspace='default', archived=body.get('archived') is True, **found),
+            'autonomy': tasks.autonomy('default')}
+
+
+def progress(body):
+    """How far each project and Feature of the phone's Board is, as the
+    desktop's /api/tasks/progress answers (tasks.progress)."""
+    if unknown := set(body) - {'project', 'feature'}:
+        raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
+    return tasks.progress(workspace='default', **{key: str(value) for key, value in body.items() if value})
+
+
 def read(view, body, pairing, files=None):
     if view == 'status':
         # last: when data last moved; checked: when an exchange last found both sides equal.
@@ -121,8 +145,9 @@ def read(view, body, pairing, files=None):
     if view == 'history':
         return satellite_agents.history()
     if view == 'board':
-        return [{k: t[k] for k in ('id', 'project', 'title', 'status', 'priority')}
-                for t in tasks.listing(workspace='default')]
+        return board(body)
+    if view == 'progress':
+        return progress(body)
     if view == 'needs':
         return needs_you.portable_rows('default')
     if view == 'task':
@@ -295,7 +320,11 @@ def ask(op, body, server):
         return {'device': satellite_home.home('chat'), 'cloud': satellite_cloud.public(server.cloud),
                 'keeps': bool(satellite_home.home('chats'))}
     if op == 'search':
-        return satellite_home.search(body.get('query'), body.get('mode', 'search'))
+        # With nodes: true, the laptop's results as memory nodes (ADR 0556).
+        return satellite_home.search(body.get('query'), body.get('mode', 'search'), body.get('nodes') is True,
+                                     body.get('filters'))
+    if op == 'memory':
+        return satellite_home.memory(body.get('id'), body.get('device'))
     if op == 'chats':
         return satellite_home.chats()
     if op == 'chat-open':
@@ -459,6 +488,9 @@ class Handler(BaseHTTPRequestHandler):
             elif route[1] == 'read' and route[2] == 'start-options':
                 # Asks that device what it lets this phone start (ADR 0542); the start is native-only.
                 value = satellite_agents.start_options(body)
+            elif route[1] == 'read' and route[2] == 'summary':
+                # Asks the home laptop, or serves the last answer kept here (ADR 0555).
+                value = satellite_home.summary()
             elif route[1] == 'read':
                 with page_reading():
                     value = read(route[2], body, server.pairing, server.files)
