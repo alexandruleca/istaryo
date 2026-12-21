@@ -274,12 +274,36 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual((status, json.loads(error)['code']), (409, 'changed'))
         self.assertEqual(self.api('note/get', id=note['id'])['body'], 'Milk')
         self.api('change/save-core', text='Write short sentences.')
-        core = self.api('read/core')[0]
+        core = self.api('read/core')['memories'][0]
         self.api('change/save-core', id=core['id'], version=core['updated_at'], text='Write short paragraphs.')
-        self.assertEqual(self.api('read/core')[0]['text'], 'Write short paragraphs.')
+        self.assertEqual(self.api('read/core')['memories'][0]['text'], 'Write short paragraphs.')
         self.api('change/save-skill', kind='persona', name='reader', description='A reader', text='Read carefully.')
         item = next(i for i in self.api('read/skills') if i['name'] == 'reader')
         self.assertIn('Read carefully.', self.api('read/skill', id=item['id'])['files']['PERSONA.md'])
+
+    def test_core_memories_answer_the_desktop_shape_and_refuse_a_stale_text_edit(self):
+        from imprint import core_memories
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            written = self.api('change/save-core', text='Lead with the result.')
+            exchange.assert_called_once_with()
+        self.assertEqual((written['text'], written['kind'], written['scope'], written['state'], written['tier'],
+                          written['origin']), ('Lead with the result.', 'preference', '*', 'active', 'guideline', 'user'))
+        record = core_memories.record('Asked for the result first in the release notes', evidence=[{'quote': 'result first'}])
+        listed = self.api('read/core')
+        self.assertEqual({key: listed[key] for key in ('budget', 'used', 'kinds', 'max_text')},
+                         {'budget': core_memories.SESSION_BUDGET, 'used': core_memories.used_budget(),
+                          'kinds': ['preference', 'instruction', 'fact'], 'max_text': core_memories.MAX_TEXT})
+        self.assertEqual(listed['used'], core_memories.tokens(len('Lead with the result.') + 3))  # records never count
+        self.assertEqual({m['id'] for m in listed['memories']}, {written['id'], record['id']})
+        edited = self.api('change/save-core', id=record['id'], version=record['updated_at'], text='Result first, then why')
+        self.assertEqual((edited['text'], edited['tier']), ('Result first, then why', 'record'))
+        status, error = self.request('/api/satellite/change/save-core',
+                                     {'id': record['id'], 'version': record['updated_at'], 'text': 'Stale'})
+        self.assertEqual((status, json.loads(error)['error']),
+                         (400, 'It changed after it was shown: read it again before you decide'))
+        self.assertEqual(core_memories.get(record['id'])['text'], 'Result first, then why')
+        status, error = self.request('/api/satellite/read/core', {'state': 'active'})
+        self.assertEqual((status, json.loads(error)['error']), (400, 'Unknown fields: state'))
 
     def test_offline_note_autosaves_are_offered_for_sync_without_requesting_it_on_every_key(self):
         key = 'a' * 32

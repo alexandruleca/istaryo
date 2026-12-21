@@ -122,6 +122,11 @@ To write to the new session, answer it or stop it from the phone, the device's *
   Open an older Version from **Versions** or the version menu by the title.
   Pinning a Comment to a spot, resolving it and sharing stay on the laptop, a Demo plays only there, and a diagram needs the network to draw.
   The phone's own server shows each Version's files to the viewer at an address only the page knows, in a sandbox that cannot reach the page or its data ([ADR 0553](adr/0553-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md)).
+- **[Core memories](dashboard.md#core-memories)** on a tablet is the laptop's page over the core memories kept on the phone: the session budget, the **Conflicts**, **Guidelines**, **Proposed**, **Recorded** and **Retired** tabs, and their search and filters.
+  You can write a guideline, which applies to every project as a preference, and edit any core memory's text, as on a phone.
+  An edit is saved only to the version you opened; when another device changed it meanwhile, the page says so and shows the newer text.
+  Approving, rejecting, retiring and restoring, settling a conflict, making a guideline from recorded ones, and changing a kind or where one applies happen on your laptop: the page shows those buttons and fields disabled and says so.
+  A phone keeps its short list, where tapping a core memory opens its text to edit.
 - **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state, client, project and device, whose line wraps rather than cut the device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   Tap one to open it as a chat: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
