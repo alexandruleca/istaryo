@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Maximize2, Minus, PanelLeft, Play, Plus, Scan, Waypoints } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getArtifactText, type ArtifactVersion } from "@/lib/api";
+import type { ArtifactVersion } from "@/lib/api";
 import {
   boundsOf, fit, NOTE_WIDTH, pagesOf, readBoard, runningIn, screenAt, screenUrl, zoomed, type Board, type Screen, type Size, type View,
 } from "@/lib/canvas-board";
@@ -11,6 +11,7 @@ import { useNear } from "@/lib/use-near";
 import { cn } from "@/lib/utils";
 import { CanvasContext, useScreenPins, type CanvasTools } from "./canvas-pins";
 import { LinkedFrame, LinkArrows, Prototype, type Missing } from "./canvas-play";
+import { useArtifactText } from "./reader";
 import { Pill } from "./stage";
 
 /** Where the person is on a canvas. The viewer keeps it, so it outlives the Version shown. */
@@ -549,12 +550,13 @@ function Canvas({ tools, onArrange, board, start, version, sandbox, full, placeR
 export function CanvasStage(props: StageProps) {
   const { artifact, version, workspace, placeRef } = props;
   const [opened, setOpened] = useState<{ board: Board; start: CanvasPlace } | null>();
+  const read = useArtifactText();
   useEffect(() => {
     let current = true;
-    getArtifactText(artifact, version.id, version.entry, workspace).then(readBoard, () => null)
+    read(artifact, version.id, version.entry, workspace).then(readBoard, () => null)
       .then((board) => { if (current) setOpened(board && { board, start: placeOn(board, placeRef.current) }); });
     return () => { current = false; };
-  }, [artifact, version.id, version.entry, workspace, placeRef]);
+  }, [read, artifact, version.id, version.entry, workspace, placeRef]);
   if (!opened) {
     return (
       <p role={opened === null ? "alert" : "status"} className="m-auto p-6 text-sm text-muted-foreground">

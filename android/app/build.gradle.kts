@@ -74,10 +74,11 @@ dependencies {
     testImplementation("org.json:json:20240303")
 }
 
-// Include Python and the built-in skills, never the dashboard's Node modules.
+// Include Python and the built-in skills, never the dashboard's Node modules, and
+// the scripts the phone adds to a deck's and a canvas's frames (ADR 0549).
 val istaryoPython = tasks.register<Sync>("syncIstaryoPython") {
     from(repoRoot.resolve("imprint")) {
-        include("**/*.py", "builtin_skills/**/*.md")
+        include("**/*.py", "builtin_skills/**/*.md", "artifacts/deck.js", "artifacts/canvas.js")
         exclude("ui/**", "**/__pycache__/**")
     }
     into(layout.buildDirectory.dir("generated/istaryo-python/imprint"))
@@ -201,6 +202,8 @@ chaquopy {
     defaultConfig {
         version = "3.13"
         extractPackages("imprint.builtin_skills")
+        // origin.py reads deck.js and canvas.js beside itself.
+        extractPackages("imprint.artifacts")
         // buildPython: a python3.13 on PATH (Chaquopy finds it), or -PbuildPython=/path/to/python3.13.
         (findProperty("buildPython") as String?)?.let { buildPython(it) }
         pip {

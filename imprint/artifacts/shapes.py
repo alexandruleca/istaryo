@@ -5,8 +5,9 @@ The desktop's /api/artifacts and Ranyar's loopback server
 (android/app/src/main/python/satellite_http.py), which has no FastAPI, both
 answer with these forms, so the phone's page reads what the desktop's
 Artifact components read (lib/api.ts: ArtifactCard, ArtifactVersion,
-ArtifactComments). Only the desktop adds a Version's ``view``, the Artifact
-origin's address; the phone serves no origin.
+ArtifactComments). Each adds a Version's ``view`` itself: the desktop the
+Artifact origin's address, the phone the address its own server shows the
+Version's files at (satellite_files.py, ADR 0549).
 """
 
 from __future__ import annotations

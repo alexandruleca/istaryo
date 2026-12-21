@@ -1,45 +1,18 @@
 import { useState } from "react";
-import Markdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import type { CoreMemory, SkillItem } from "@/lib/api";
-import { Back, change, hint, panel, Row, Save, useLocal } from "./local";
+import { Back, change, hint, Row, Save, useLocal } from "./local";
+import { ArtifactViewer } from "./artifacts/viewer";
 
 type Editor = { id: string; close: () => void };
 
 type Artifact = { id: string; kind: string; title: string; description: string };
-type FileView = { title: string; version: string; files: string[]; path: string; type: string;
-  image?: string; text?: string; comments: string[] };
 
-function Viewer({ id, close }: Editor) {
-  const [file, setFile] = useState({});
-  const { data, notice, reload } = useLocal<FileView>("artifact", { id, ...file });
-  return <>
-    <Back close={close} />
-    {notice}
-    {data && <>
-      <h2 className="font-semibold">{data.title}</h2>
-      <select aria-label="File" className="h-11 min-w-0 rounded-lg border bg-card px-2" value={data.path}
-        onChange={e => setFile({ path: e.target.value, version: data.version })}>
-        {data.files.map(path => <option key={path}>{path}</option>)}
-      </select>
-      {data.image ? <img alt={data.title} src={"data:" + data.type + ";base64," + data.image} />
-        : data.text == null ? <p>This file has no text preview.</p>
-        : data.type.startsWith("text/html") ? <iframe className="h-[55vh] w-full rounded-lg bg-white"
-          title={data.title} sandbox="" srcDoc={data.text} />
-        : data.path.endsWith(".md") ? <div className={panel}><Markdown remarkPlugins={[remarkGfm]}>{data.text}</Markdown></div>
-        : <pre className="overflow-auto text-sm whitespace-pre-wrap">{data.text}</pre>}
-      <div className={panel}>
-        <h3 className="font-semibold">Comments</h3>
-        {data.comments.map((text, i) => <p key={i}>{text}</p>)}
-        <Save label="Add comment" submit={fields => change("artifact-comment", { id, version: data.version, ...fields })} done={reload}>
-          <Textarea required aria-label="Comment" name="text" placeholder="Comment on this version" />
-        </Save>
-      </div>
-    </>}
-  </>;
+/** The open Artifact (artifacts/viewer.tsx): it fills the box it is given, its own Back calls `close`. */
+export function Viewer({ id, close }: Editor) {
+  return <ArtifactViewer key={id} id={id} close={close} />;
 }
 
 export function Artifacts() {

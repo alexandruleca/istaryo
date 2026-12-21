@@ -80,6 +80,15 @@ const TARGETS = "[&_button]:min-h-11 [&_button]:min-w-11 [&_select]:min-h-11 [&_
 
 type Focus = "composer";
 
+// An open Artifact fills the page edge to edge, its stage and Comment box in view without scrolling the page, whoever
+// renders it (library.tsx's Viewer): the scroller stops, and its column loses its padding and width.
+// Tailwind finds classes as written, so each is spelled out whole.
+const VIEWER_FILLS_PAGE = ["has-[[data-artifact-viewer]]:overflow-hidden",
+  "has-[[data-artifact-viewer]]:flex has-[[data-artifact-viewer]]:h-full has-[[data-artifact-viewer]]:max-w-none "
+  + "has-[[data-artifact-viewer]]:flex-col has-[[data-artifact-viewer]]:p-0"] as const;
+// On a phone the open Artifact's bar stands in for the shell's top bar, and its bottom bar steps aside as in a chat.
+const VIEWER_FILLS_PHONE = "max-md:has-[[data-artifact-viewer]]:[&>header]:hidden max-md:has-[[data-artifact-viewer]]:[&>nav]:hidden";
+
 // What a card, a running session or a notification opens, told apart by when.
 const stamped = <T extends object>(target: T) => ({ ...target, at: Date.now() });
 
@@ -207,18 +216,20 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
       : sidebar("hidden lg:flex", undefined, () => fold(true)))}
     {tablet !== false && wide !== true && <Rail page={page} go={go} counts={counts} openMenu={() => setMenu(true)}
       menuRef={menuButton} inert={menu} className="hidden md:flex lg:hidden" />}
-    {/* While the menu is open only it takes the focus and the taps. */}
-    <div ref={main} inert={menu} className="flex min-w-0 flex-1 flex-col">
+    {/* While the menu is open only it takes the focus and the taps. An open Artifact (data-artifact-viewer)
+        has its own bar with Back, so on a phone it takes the shell's bars' room too. */}
+    <div ref={main} inert={menu} className={cn("flex min-w-0 flex-1 flex-col", VIEWER_FILLS_PHONE)}>
       <TopBar title={page === "Home" ? APP_NAME : open ? agentTitle(open.agent)
         : page === "Ask" && asking.open && asking.chat?.title ? asking.chat.title : page}
         back={immersive ? () => page === "Ask" ? setAsking({ chat: null, open: false }) : go(opened?.kind === "agent" ? "Agents" : back) : undefined}
         sync={sync} go={go} wideSync={collapsed} actions={open && <SessionActions peer={open.peer} agent={open.agent} openDetails={() => setDetails(true)}
           newSession={() => startSession(open.peer)} />} />
-      <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", page === "Notes" ? "overflow-hidden" : "overflow-y-auto")}>
+      <div id="satellite-page" key={target ? "session" : page} className={cn("min-h-0 flex-1", page === "Notes" ? "overflow-hidden" : "overflow-y-auto",
+        VIEWER_FILLS_PAGE[0])}>
         {/* A conversation fills the page as a column, so its message box sits at the bottom however short it is. */}
         <div className={cn(TARGETS, page === "Notes" ? "flex h-full flex-col [&_textarea]:min-h-11"
           : cn("mx-auto w-full min-w-0 gap-3 p-4 md:px-6", talking ? "flex min-h-full flex-col" : "grid grid-cols-1",
-            open ? "pb-2" : "pb-8", page === "Home" ? "max-w-5xl" : "max-w-3xl"))}>
+            open ? "pb-2" : "pb-8", page === "Home" ? "max-w-5xl" : "max-w-3xl", VIEWER_FILLS_PAGE[1]))}>
           {notice}
           {data && <PairProgress pairing={data.pairing} refresh={reload} />}
           {page === "Home" && <Home pairs={pairs} activity={activity} openTask={openTask} openSession={openSession}
