@@ -180,8 +180,9 @@ test('without the Android host the Devices page leaves updates out', async ({ pa
   await expect(page.getByRole('heading', { name: 'Updates' })).toHaveCount(0);
 });
 
-const meeting = { id: 'r1', title: 'Standup', status: 'ready', started_at: 1900000000, duration: 754, error: '',
-  audio_bytes: 2900000, transcript: true, speakers: ['Speaker 2', 'You'], transcriber: 'Laptop', takes_recordings: true };
+const meeting = { id: 'r1', title: 'Standup', project: 'meetings', status: 'ready', started_at: 1900000000, duration: 754, error: '',
+  audio_bytes: 2900000, transcript: true, speakers: ['Speaker 2', 'You'], transcriber: 'Laptop', takes_recordings: true,
+  audio: '/recording-audio/' + '0'.repeat(64) + '/r1' };
 
 test('a meeting is recorded natively and its transcript shows who spoke', async ({ page }) => {
   const waiting = { ...meeting, id: 'r2', title: 'Retro', status: 'stopped', transcript: false, speakers: [],
@@ -196,15 +197,14 @@ test('a meeting is recorded natively and its transcript shows who spoke', async 
   await more(page, 'Recordings');
   await expect(page.getByText('calls held in other apps')).toBeVisible();
   await expect(page.getByText('Old laptop does not sync recordings')).toBeVisible();
-  await page.getByLabel('Meeting title').fill('Planning');
-  await page.getByRole('button', { name: 'Record', exact: true }).click();
-  expect(asked).toEqual([]);  // consent comes first
-  await page.getByLabel('Everyone in the room knows').check();
-  await page.getByRole('button', { name: 'Record', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Recording title' }).fill('Planning');
+  // Consent comes first.
+  await expect(page.getByRole('button', { name: 'Start recording' })).toBeDisabled();
+  await page.getByRole('checkbox', { name: /^Everyone in the room knows/ }).click();
+  await page.getByRole('button', { name: 'Start recording' }).click();
   expect(asked).toEqual([['record', JSON.stringify({ title: 'Planning', consent: true })]]);
-  await page.getByText('Standup').click();
-  await expect(page.getByText('Ship it today?')).toBeVisible();
-  await expect(page.getByText('Transcribed · Speaker 2, You')).toBeVisible();
+  await page.getByRole('listitem', { name: 'Standup' }).getByRole('button', { name: 'Transcript' }).click();
+  await expect(page.getByRole('dialog', { name: 'Standup' })).toContainText('Speaker 2 (00:00:04): Ship it today?');
   expect(writes).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
 });
