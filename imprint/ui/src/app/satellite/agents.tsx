@@ -360,17 +360,21 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
   </>;
 }
 
-/** The session header's actions in the top bar: on a tablet its state, client,
- * project and device; everywhere New session on that device (ADR 0542) and
- * the details sheet's button. */
-export function SessionActions({ peer, agent, openDetails, newSession }: {
-  peer: Peer; agent: LiveAgent; openDetails: () => void; newSession: () => void;
+/** The session header's chip in the top bar, on a tablet: its state, client,
+ * project and device, which give way to its title (T-7jtxn) and stay in
+ * Session details. */
+export function SessionChip({ peer, agent }: { peer: Peer; agent: LiveAgent }) {
+  return <span className="flex min-w-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-xs">
+    <Dot className={STATES[agent.state].dot} /><span className="truncate">{clientName(agent.client)}{agent.project ? ` · ${agent.project}` : ""} · {peer.name}</span>
+  </span>;
+}
+
+/** The session header's actions in the top bar: New session on that device
+ * (ADR 0542) and the details sheet's button. */
+export function SessionActions({ peer, openDetails, newSession }: {
+  peer: Peer; openDetails: () => void; newSession: () => void;
 }) {
-  const state = STATES[agent.state];
   return <>
-    <span className="hidden min-w-0 items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-xs md:flex">
-      <Dot className={state.dot} /><span className="truncate">{clientName(agent.client)}{agent.project ? ` · ${agent.project}` : ""} · {peer.name}</span>
-    </span>
     <Button variant="ghost" className="size-11" aria-label={`New session on ${peer.name}`} onClick={newSession}><Plus className="size-5" /></Button>
     <Button variant="ghost" className="size-11" aria-label="Session details" onClick={openDetails}><Info className="size-5" /></Button>
   </>;

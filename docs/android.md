@@ -78,6 +78,7 @@ On a tablet in landscape, a sidebar holds **New chat**, **New session on a devic
 On any screen 1024 px or wider, the control at the top of the sidebar collapses it to icons and gives the page the room, and the top bar then shows the sync state and **Sync now**; the app keeps that choice ([`ui.satellite_sidebar`](configuration.md#all-settings)) until you expand it again.
 From 768 px, as on a tablet in portrait, a rail holds **Home**, **Ask**, **Agents**, **Needs you**, **Board** and **Notes** with their counts, and **Devices** at its foot; its **Menu** opens the sidebar over the page, with the other pages, the running sessions and your chats.
 On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside an open chat, inside an open agent session and while you type, and **Back** at the top returns.
+The top bar keeps the page's, chat's or session's whole name: where it would not fit, the sync state and then an open session's device give way, and **Devices** still shows the sync state and **Session details** the device.
 
 Once a laptop is paired, the app opens on **Home**: the ask box, what needs you, with agents' prompts to answer there, and a card for each paired device with what runs on it.
 Home counts what needs you as the laptop's Needs you does: one entry per Task, else one per agent or request ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
