@@ -4,7 +4,9 @@ import contextlib
 import io
 import json
 import os
+import random
 import re
+import string
 import sys
 import tempfile
 import time
@@ -100,6 +102,64 @@ FALSE_POSITIVES = [
     "password VARCHAR(255) NOT NULL, secret BOOLEAN DEFAULT false, token TEXT",
 ]
 
+# A prefixed token glued to the word before it is still found (T-3em17).
+BEFORE = {"the start": "", "a space": "see ", "a dash": "notes-", "an underscore": "notes_", "a dot": "notes.",
+          "a slash": "/path/", "a letter": "x", "a digit": "7"}
+# Generated tokens need not contain digits. Exercise alternatives of the same
+# rule, including the fine-grained GitHub token with a different alphabet.
+LETTERS = "aBcdEfGhjkLmNoPqRsTuVwXyZaBcDeFgHiJk"
+PREFIXED = [
+    *SECRETS.items(),
+    *(("github-token", "gh" + kind + "_" + LETTERS) for kind in "pousr"),
+    ("github-token", "ghs_" + "a" * 36),
+    ("openai-key", "sk-proj-" + "a" * 40),
+    ("github-token", "github_pat_" + (A * 3)[:82]),
+    ("huggingface-token", "hf_" + LETTERS[:34]),
+    ("npm-token", "npm_" + LETTERS),
+    ("anthropic-key", "sk-ant-api03-" + LETTERS * 2),
+    ("openai-key", "sk-proj-" + LETTERS),
+    ("openai-key", "sk-" + LETTERS[:20] + "T3BlbkFJ" + LETTERS[:20]),
+    ("stripe-key", "whsec_" + LETTERS),
+    ("slack-token", "xoxp-" + "1234567890-" * 3 + "0123456789abcdef" * 2),
+]
+# And followed by a '-' or '_' its own alphabet lacks.
+AFTER = {kind: SECRETS[kind] for kind in ("aws-access-key", "github-token", "huggingface-token", "stripe-key",
+                                          "npm-token")}
+GLUED_AFTER = [
+    *[(secret + tail, R(kind, secret) + tail) for kind, secret in AFTER.items() for tail in ("-backup.txt", "_old")],
+    ("github_pat_" + (A * 3)[:82] + "-old", R("github-token", "github_pat_" + (A * 3)[:82]) + "-old"),
+    (SECRETS["slack-token"] + "_old", R("slack-token", SECRETS["slack-token"]) + "_old"),
+    ("whsec_" + A[:32] + "_old", R("stripe-key", "whsec_" + A[:32]) + "_old"),
+    (f"backup-{SECRETS['github-token']}-2026.txt", f"backup-{R('github-token', SECRETS['github-token'])}-2026.txt"),
+    (f"env_{SECRETS['openai-key']}", f"env_{R('openai-key', SECRETS['openai-key'])}"),
+    (f"a.b-eyJ.c_{SECRETS['jwt']}.d", f"a.b-eyJ.c_{R('jwt', SECRETS['jwt'])}.d"),
+]
+# Words, identifiers and paths with a short prefix inside a word, each long
+# enough for its rule but made of words.
+LOOKALIKES = [
+    "task-proj-setup-and-initial-configuration", "desk-admin-booking-overview-for-the-floor",
+    "flask-admin-dashboard-configuration", "risk-svcacct-rotation-checklist-for-ops",
+    "whisk-ant-colony42-a-very-long-lowercase-kebab-slug-for-the-test",
+    "risk_test_calculation", "task_live_updatesForTheDashboard", "disk_prod_snapshotsAreRotatedNightly",
+    "laughs_whenTheUserTellsAJokeThatIsReallyFunny", "def weighs_EveryParcelBeforeItLeavesTheWarehouse():",
+    "inboxapp-2-factor-authentication-setup", "flexapp-1-release-notes-and-changelog",
+    "load_hf_ModelWeightsFromTheHubForTrainingS(path)", "run_npm_installEverythingForTheMonorepoBuild()",
+    "src/tasks/task-admin-panel-settings-overview/page.tsx",
+    "task-admin-2026-ShowNotificationSettings", "risk_test_processPaymentV2", "task-proj-ShowNewVersion2Details",
+    "def network_test_getHTTPResponse(): pass", "def risk_test_calculateVAT(): pass",
+    "src/task-admin-update-HTTP-request-handlers/page.tsx", "task-admin-add-new-api-key-to-ui", "risk_test_addTwoAndOne",
+]
+PROSE = [
+    "The task-runner and desk-booking services ask-before-merge; see risk-assessment.md and disk-usage.log.",
+    "def test_flask_test_client_fixture(): return run_npm_install(args, hf_cache=None, gh_token=token)",
+    "/home/user/projects/task-admin-dashboard/src/components/RiskAdminPanel.tsx",
+    "C:\\Users\\me\\Documents\\notes_ghp_prefix_explained.md and backup-2026-12-21.tar.gz",
+    "EURASIA-PACIFIC and TRANSASIAN routes; SCREAMING_CASE_ASIA_REGION = 'ap-southeast-1'",
+    "highs_and_lows, laughs_out_loud, weighs_kg, sighs_count, kiosk-mode, asterisk-free",
+    "xoxo-2-u from the team; the npm_config_cache and hf_hub_download helpers; sk-learn style",
+    "useSkProjToken(), skAdminPanel, getGhsToken(), ghp_ is the prefix of a GitHub token",
+]
+
 
 class RuleTests(unittest.TestCase):
     def test_each_supported_format_is_redacted(self):
@@ -112,8 +172,47 @@ class RuleTests(unittest.TestCase):
             with self.subTest(text=text[:40]):
                 self.assertEqual(redaction.rule_spans(text), [])
 
+    def test_a_prefixed_token_glued_to_the_word_before_it_is_redacted(self):
+        for kind, secret in PREFIXED:
+            for where, before in BEFORE.items():
+                with self.subTest(kind=kind, after=where):
+                    text = f"{before}{secret} end"
+                    self.assertEqual(redaction.apply(text, redaction.rule_spans(text)),
+                                     f"{before}{R(kind, secret)} end")
+
+    def test_a_prefixed_token_followed_by_a_separator_is_redacted(self):
+        for text, expected in GLUED_AFTER:
+            with self.subTest(text=text[:40]):
+                self.assertEqual(redaction.apply(text, redaction.rule_spans(text)), expected)
+
+    def test_scattered_short_words_in_an_opaque_key_do_not_make_it_an_identifier(self):
+        for seed in (2, 920):
+            letters = ''.join(random.Random(seed).choices(string.ascii_letters, k=36))
+            for kind, token in [('github-token', 'ghs_' + letters), ('huggingface-token', 'hf_' + letters[:34])]:
+                with self.subTest(seed=seed, kind=kind):
+                    self.assertEqual(redaction.redact('notes_' + token), 'notes_' + R(kind, token))
+
+    def test_a_short_prefix_inside_a_word_leaves_words_alone(self):
+        for text in LOOKALIKES:
+            with self.subTest(text=text):
+                # Each is a candidate its rule would take if its body looked random.
+                self.assertTrue(any(pattern.search(text) for _, pattern, _ in redaction._TOKENS))
+                self.assertEqual(redaction.rule_spans(text), [])
+
+    def test_prose_identifiers_and_paths_gain_no_redactions(self):
+        for text in PROSE:
+            with self.subTest(text=text[:40]):
+                self.assertEqual(redaction.rule_spans(text), [])
+
+    def test_only_an_ambiguous_embedded_prefix_needs_a_name_check(self):
+        words = "ghs_" + "whenTheUserTellsAJokeThatIsReallyFunny"
+        self.assertEqual(redaction.redact(f"see {words} end"), f"see {R('github-token', words)} end")
+        self.assertEqual(redaction.redact(f"lau{words}"), f"lau{words}")
+        distinct = "ghp_" + "abcdefghijklmnopqrstuvwxyzabcdefghij"
+        self.assertEqual(redaction.redact(f"notes-{distinct}"), f"notes-{R('github-token', distinct)}")
+
     def test_redacting_redacted_text_changes_nothing(self):
-        for text, _ in TRUE_POSITIVES:
+        for text, _ in TRUE_POSITIVES + GLUED_AFTER:
             once = redaction.apply(text, redaction.rule_spans(text))
             self.assertEqual(redaction.apply(once, redaction.rule_spans(once)), once)
 
@@ -144,7 +243,12 @@ class RuleTests(unittest.TestCase):
         blob = "data:application/octet-stream;base64," + ("QUJDREVGR0hJSktMTU5PUFFSU1RVVldY" * 6000)
         lines = "\n".join(("TUlJRXZRSUJBREFOQmdrcWhraUc5dzBCQVFFRkFBU0NCS2N3Z2dTakFnRUFBb0lCQVFD" for _ in range(5000)))
         end = "-----END " + "PRIVATE KEY-----"
-        for text in (blob, lines, lines + "\n" + end, "-----BEGIN " + "PRIVATE KEY-----\n" + lines + " !", "a" * 200000):
+        for text in (blob, lines, lines + "\n" + end, "-----BEGIN " + "PRIVATE KEY-----\n" + lines + " !", "a" * 200000,
+                     "task-admin-" * 20000, "laughs_" * 30000, "inboxapp-1-" * 20000,
+                     # A prefix repeated through one run of its alphabet: each start must not read the run again.
+                     *(prefix * (600000 // len(prefix)) for prefix in (
+                         "eyJ", "eyJa", "eyJaaaaaaaaa.", "glpat-", "AKIA", "AIza", "GOCSPX-", "SG.", "github_pat_",
+                         "whsec_", "pypi-AgEIcHlwaS5vcmc", "sk-ant-api03-", "ghp_", "hf_", "npm_", "sk_live_"))):
             started = time.perf_counter()
             redaction.rule_spans(text)
             self.assertLess(time.perf_counter() - started, limit)
@@ -717,6 +821,20 @@ class ScrubTests(unittest.TestCase):
         self.assertEqual(scrubbed.payload["recorded_device"]["id"], "deviceone")
         self.assertEqual(kg.query()[0]["object"], R('npm-token', SECRETS['npm-token']))
         self.assertEqual(cli_scrub.scrub(apply=True)["memories"]["redacted"], 0)
+
+    def test_scrub_redacts_a_glued_token_stored_before(self):
+        from imprint import cli_scrub
+        self.addCleanup(kg._close_all)
+        env = patch.dict(os.environ, {'IMPRINT_WORKSPACE': ''})
+        env.start()
+        self.addCleanup(env.stop)
+        self.legacy(f"see backup-{SECRETS['github-token']}.txt and notes_{SECRETS['npm-token']}")
+        self.assertEqual(cli_scrub.scrub()["kinds"], {"github-token": 1, "npm-token": 1})
+        with patch("imprint.embeddings.embed_documents_batch", side_effect=lambda texts: [[1., 0., 0.] for _ in texts]):
+            cli_scrub.scrub(apply=True)
+        self.assertEqual([row.payload["content"] for row in self.rows()],
+                         [f"see backup-{R('github-token', SECRETS['github-token'])}.txt and "
+                          f"notes_{R('npm-token', SECRETS['npm-token'])}"])
 
     def test_snapshot_import_scrubs_what_it_restored(self):
         from imprint import cli_sync
