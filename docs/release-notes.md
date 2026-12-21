@@ -12,6 +12,7 @@ Its three instances check each other over mutual TLS and renew their certificate
 
 ### Fixes
 
+- **The dashboard server's log** (`imprint_ui.log`) no longer grows without limit: when the desktop app or `istaryo ui start` starts a server and the log is past 10 MB, only its last megabyte stays.
 - **Update dialog:** a long line in the updater's log, such as a Windows path, no longer pushes the log, the status and the buttons past the dialog's right edge.
 - **`istaryo sync` on Windows** no longer stops with a `charmap` error when its output goes to a pipe or a file: it writes UTF-8, as the Board, Artifacts and skills commands already did.
 
