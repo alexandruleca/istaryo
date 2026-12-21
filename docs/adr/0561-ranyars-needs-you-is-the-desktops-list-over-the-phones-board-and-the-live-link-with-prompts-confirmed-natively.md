@@ -25,6 +25,7 @@ The desktop's list differs in four ways that matter on the phone:
 ## Decision
 
 **Ranyar's Needs you page renders the desktop's `NeedsYouView`, and Home the desktop Home's `NeedsYou` card, at every width, inside a phone source.**
+On a phone the card's entries wrap their title and reason (`dense={false}`), since one line left three words of a title; the desktop keeps its one-line entries.
 Its `getNeedsYou` answers the phone's rows in the desktop's shape: one `answer` row for each agent that needs an answer on an online device, built from `read/live` as `needs_you._answers` builds the laptop's (its title, "*name* on *device* asks: …", its client's first prompt, its Task), then the Board's requests and Questions from `read/needs`.
 Every row belongs to the phone's one workspace, so each is answered here.
 A Question is answered in place with the desktop's `QuestionAnswer` through `change/question`, written to the phone's Board at once, offline too, and synced at the next exchange, as the Board's drawer answers it (ADR 0559).
@@ -74,6 +75,6 @@ Dismissing a Board request is the phone's `change/dismiss`; dismissing an agent'
 ## Validation
 
 - Playwright, one worker, `satellite-needs.spec.ts` with a fake phone at 1500×900 and 412×915: a decision Question shows its options, the recommended one marked, and its wait, and is answered in place as `change/question` with `option` while no device reports over the live link; an agent's Allow goes through Android's confirmation with the device, agent, prompt and answer, writes nothing to the phone's Board and brings the shell's count and the list down at once; a device that does not let the phone answer shows its agent without controls; with nothing waiting, the page and Home say so; Home answers a Question in place and its reason count opens the page on that reason, which the page forgets on closing; a tablet opens a Task in the Board's drawer and an agent in its session, a phone opens a Task on the page with Back to the list; a Board request's Dismiss is `change/dismiss` and an agent's writes nothing. No test page requests a laptop's `/api`.
-- The other satellite specs (Home, the shell, Agents, the Board, the phone) pass with the list's rows in place of the cards.
-- The desktop's `needs-you`, `needs-you-prompts`, `needs-you-workspace`, `home`, `home-simple`, `live`, `hosted`, `mend-settled` and `board` specs pass unchanged.
+- Every satellite spec passes with one worker; Home's, the shell's and Agents' tests changed only to find the list's rows in place of the cards.
+- The desktop's `needs-you`, `needs-you-prompts`, `needs-you-workspace`, `home`, `home-simple`, `live`, `hosted`, `mend-settled`, `board` and `artifacts` specs pass unchanged (197 tests).
 - Not run on the APK or the tablet.
