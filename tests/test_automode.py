@@ -2,16 +2,21 @@
 requests for a while (ADR 0554)."""
 
 import asyncio
+import contextlib
 import os
 import sqlite3
 import tempfile
+import threading
+import time
 import unittest
 from unittest.mock import patch
 
-from emulation import until
+import httpx
+
+from emulation import slack, until
 from test_live_link import SECRET, A, B, LinkHarness, identity, pair
 
-from imprint import automode, live_link, permission_prompts as pp, sync_pairs
+from imprint import automode, dashboard_auth, live_link, permission_prompts as pp, sync_pairs
 from imprint.live_link import Link, LinkError, plans
 
 NOW = 1_800_000_000.0
@@ -45,10 +50,10 @@ class StateCase(unittest.TestCase):
 
 class StateTests(StateCase):
     def test_a_phone_turns_it_on_for_its_hours_and_it_ends_by_itself(self):
-        self.assertEqual(automode.turn_on(B, 'Pixel', 1, NOW), {'on': True, 'since': NOW, 'until': NOW + 3600})
+        self.assertEqual(automode.turn_on(B, 'Pixel', 1, NOW), {'on': True, 'since': NOW, 'until': NOW + 3600, 'at': NOW})
         self.assertEqual(automode.public(NOW + 10), [{'fingerprint': B, 'device': 'Pixel', 'since': NOW,
                                                       'until': NOW + 3600, 'workspaces': ['default']}])
-        self.assertEqual(automode.view(B, NOW + 3601), {'on': False, 'since': None, 'until': None})
+        self.assertEqual(automode.view(B, NOW + 3601), {'on': False, 'since': None, 'until': None, 'at': NOW + 3601})
         for hours in (2, True, '1', None):
             with self.assertRaises(ValueError):
                 automode.turn_on(B, 'Pixel', hours, NOW)
@@ -139,10 +144,104 @@ class AllowTests(StateCase):
                 patch('imprint.agents_live.answer_report', side_effect=AssertionError('looked')):
             self.assertEqual(automode.tick(NOW + 60), [])
 
+    @contextlib.contextmanager
+    def held_read(self, record, workspace='default'):
+        """A tick in a thread, held inside its read of the agents until ``release`` is set."""
+        reading, release, result = threading.Event(), threading.Event(), []
+        agents = [{'id': 'a1', 'workspace': workspace, 'prompts': [{'id': record['id']}]}]
+
+        def report(now):
+            reading.set()
+            self.assertTrue(release.wait(slack(10)))
+            return {'agents': agents}
+        thread = threading.Thread(target=lambda: result.append(automode.tick(NOW + 60)))
+        with patch('imprint.agents_live.answer_report', side_effect=report):
+            thread.start()
+            self.assertTrue(reading.wait(slack(10)))
+            yield
+            release.set()
+            thread.join(slack(10))
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(result, [[]], 'the tick answered nothing')
+        self.assertIsNone(self.given(record))
+
+    def test_turned_off_while_a_tick_reads_the_agents_it_allows_nothing(self):
+        automode.turn_on(B, 'Pixel', 1, NOW)
+        record = self.prompt()
+        with self.held_read(record):
+            automode.turn_off()
+            self.assertFalse(automode.view(B, NOW + 60)['on'], 'both dashboards already say Off')
+
+    def test_a_switch_taken_back_while_a_tick_reads_the_agents_stops_it_too(self):
+        for grant in ('lets_peer_automode', 'lets_peer_answer'):
+            with self.subTest(grant=grant):
+                self.pair(answer=True, automode=True)
+                automode.turn_on(B, 'Pixel', 1, NOW)
+                record = self.prompt()
+                with self.held_read(record):
+                    getattr(sync_pairs, f'set_{grant}')('p1', False)
+                automode._tried.clear()
+
+    def test_its_time_running_out_while_a_tick_reads_the_agents_allows_nothing(self):
+        automode.turn_on(B, 'Pixel', 1, NOW - 3600 + 60.2)  # until NOW + 60.2; the tick begins at NOW + 60
+        record = self.prompt()
+        with self.held_read(record):
+            time.sleep(0.4)
+
+    def test_turning_it_off_waits_for_an_answer_being_written_and_none_follows(self):
+        automode.turn_on(B, 'Pixel', 1, NOW)
+        records = [self.prompt(), self.prompt()]
+        writing, release, off = threading.Event(), threading.Event(), threading.Event()
+        begun_after_off = []
+        answer = pp.answer
+
+        def held(*args, **given):
+            begun_after_off.append(off.is_set())
+            writing.set()
+            self.assertTrue(release.wait(slack(10)))
+            return answer(*args, **given)
+        ticking = threading.Thread(target=lambda: self.tick(*records))
+        stopping = threading.Thread(target=lambda: (automode.turn_off(), off.set()))
+        with patch('imprint.permission_prompts.answer', side_effect=held):
+            ticking.start()
+            self.assertTrue(writing.wait(slack(10)))
+            stopping.start()
+            self.assertFalse(off.wait(0.3), 'turning it off waits for the answer being written')
+            release.set()
+            ticking.join(slack(10))
+            stopping.join(slack(10))
+        self.assertTrue(off.is_set())
+        self.assertEqual(begun_after_off[0], False)
+        self.assertNotIn(True, begun_after_off, 'no answer is begun once turning it off returned')
+        self.assertIsNotNone(self.given(records[0]) or self.given(records[1]), 'the one begun before was written')
+
     def test_a_pairing_database_that_cannot_be_read_leaves_reports_without_automode(self):
         automode.turn_on(B, 'Pixel', 1)
         with patch.object(automode, 'granted', side_effect=sqlite3.OperationalError('database is locked')):
             self.assertIsNone(live_link._automode_of(B))
+
+
+class OffRouteTests(StateCase):
+    def request(self, headers):
+        from imprint.api import app
+
+        async def post():
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app, client=('127.0.0.1', 1234)),
+                                         base_url='http://127.0.0.1:8420') as client:
+                return await client.post('/api/agents/automode/off', json={}, headers=headers)
+        return asyncio.run(post())
+
+    def test_only_the_persons_dashboard_turns_it_off_here(self):
+        from imprint.api import app
+        automode.turn_on(B, 'Pixel', 1)
+        self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/automode/off'))
+        refused = self.request({})
+        self.assertEqual(refused.status_code, 403, 'an agent that can reach the loopback cannot end it')
+        self.assertTrue(automode.view(B)['on'])
+        self.assertEqual(self.request({dashboard_auth.HEADER: 'not-the-secret'}).status_code, 403)
+        done = self.request({dashboard_auth.HEADER: app.state.dashboard_secret})
+        self.assertEqual((done.status_code, done.json()), (200, {'automode': []}))
+        self.assertFalse(automode.view(B)['on'])
 
 
 class LinkOpTests(LinkHarness):
@@ -171,6 +270,7 @@ class LinkOpTests(LinkHarness):
         self.assertEqual(automode.public()[0]['device'], 'host-b')
         phone.want_watch(True)
         self.assertTrue(await until(lambda: (phone.report or {}).get('automode', {}).get('on') is True))
+        self.assertGreaterEqual(phone.report['automode']['at'], on['at'], 'the report says when it was read, after the answer')
 
         off = await phone.request('automode', {'on': False})
         self.assertFalse(off['on'])

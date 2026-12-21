@@ -21,8 +21,16 @@ import { hint, request, useLocal } from "./local";
 import type { Activity } from "./home";
 import { useWidth } from "./shell";
 
-/** A device's automode for this phone, as its report says (ADR 0554). */
-export type AutomodeState = { on: boolean; since: number | null; until: number | null };
+/** A device's automode for this phone, as its report says, and when the device read it (ADR 0554). */
+export type AutomodeState = { on: boolean; since: number | null; until: number | null; at?: number | null };
+
+/** Whether the device's report has overtaken the answer to this phone's own action: it was read after the answer,
+ * or, from a device that does not say when, it agrees with the answer. From then on the device's reports say. */
+function automodeReported(reported: AutomodeState | null | undefined, told: AutomodeState) {
+  if (!reported) return false;
+  if (typeof reported.at === "number" && typeof told.at === "number") return reported.at >= told.at;
+  return reported.on === told.on;
+}
 
 /** A linked device as the phone's live link reports it, with the workspaces
  * where it lets this device answer its agents (ADR 0252), start sessions (ADR 0531)
@@ -104,6 +112,13 @@ export function useOpenSession(target: SessionTarget | undefined, peers: Peer[])
 function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
   const [told, setTold] = useState<Record<string, AutomodeState>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  // An answer stands only until the device's report overtakes it, so a later Off from the device (its own Turn off,
+  // a switch taken back) shows at once. Dropped as the report arrives, while rendering, as React adjusts state to props.
+  const overtaken = Object.keys(told).filter(fingerprint =>
+    automodeReported(peers.find(peer => peer.fingerprint === fingerprint)?.report?.automode, told[fingerprint]));
+  if (overtaken.length) {
+    setTold(Object.fromEntries(Object.entries(told).filter(([fingerprint]) => !overtaken.includes(fingerprint))));
+  }
   if (!peers.length) return null;
   async function change(peer: Peer, body: { on: boolean; hours?: number }) {
     setBusy(peer.fingerprint);
@@ -126,8 +141,8 @@ function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
       {peers.map(peer => {
         const reported = peer.report?.automode ?? undefined;
         const mine = told[peer.fingerprint];
-        // What the action answered stands until a report says otherwise, or the time it gave passes.
-        const state = mine && (!reported || reported.on !== mine.on) ? mine : reported;
+        // What the action answered stands until a report read after it arrives, or the time it gave passes.
+        const state = mine && !automodeReported(reported, mine) ? mine : reported;
         const on = !!state?.on && !!state.until && state.until * 1000 > now.getTime();
         const allowed = !!peer.automode_workspaces?.length;
         return <li key={peer.fingerprint} className="grid gap-2 border-b px-4 py-3 last:border-b-0">
