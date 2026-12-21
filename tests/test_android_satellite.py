@@ -543,6 +543,36 @@ class PairTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(job, 5)
             exchange.assert_called_once_with(['pair'])
 
+    def test_a_repeated_confirm_for_the_confirmed_session_is_accepted(self):
+        """The page's button is enabled again once the first confirm returns,
+        while its status poll may still show the confirm stage: the same
+        session confirmed again, while it connects or once it paired, is
+        accepted, and only another session's confirm has expired."""
+        async def session(*args, **kwargs):
+            yield {'type': 'session', 'session_id': 'session'}
+            yield {'type': 'confirm_push', 'hostname': 'laptop', 'fingerprint': 'peer'}
+            pairing.confirm('session')  # again, while it connects
+            yield {'type': 'plan', 'pull': True, 'push': True}
+            yield {'type': 'paired', 'pair_id': 'pair'}
+
+        pairing = app.Pairing()
+        with patch.object(sync_ws, 'parse_code', return_value=('relay', 'room', 'pin')), \
+                patch.object(sync_ws, 'receive_session', session), \
+                patch.object(sync_ws, 'submit_approval') as approve, \
+                patch.object(sync_pairs, 'request_exchange'), patch.object(live_link, 'recheck'):
+            pairing.start('code')
+            joining = pairing.pending
+            deadline = time.monotonic() + 5
+            while pairing.state.get('stage') != 'confirm' and time.monotonic() < deadline:
+                time.sleep(.01)
+            pairing.confirm('session')
+            joining.join(5)
+            self.assertEqual(pairing.state, {'stage': 'paired'})
+            pairing.confirm('session')  # again, once it paired
+            approve.assert_called_once_with('session', 'accept')
+            with self.assertRaisesRegex(ValueError, 'expired'):
+                pairing.confirm('other')
+
 
 class PhoneRecordingTests(unittest.TestCase):
     """The recorder's Python side and the upload of its audio to the laptop

@@ -133,6 +133,7 @@ The laptop's own meetings are not sent to the phone ([ADR 0522](../docs/adr/0522
 
 Reminders and timers set on any paired device ring on the phone at their time, offline too, once an exchange has brought them ([ADR 0515](../docs/adr/0515-reminders-sync-between-paired-devices.md), [ADR 0524](../docs/adr/0524-the-android-app-rings-synced-reminders-with-one-exact-alarm.md)).
 Allow notifications when the app asks after unlocking.
+An alert due while the app's notifications or its Reminders channel are off keeps waiting, and is notified once they are allowed: at once from the app's prompt, otherwise by the next unlock.
 Each alert is a notification with **Done** and **Snooze** (ten minutes); its text shows only while the phone is unlocked.
 Done or snoozed on the phone reaches the other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
 **More → Reminders** lists the alerts waiting and the reminders to come.
