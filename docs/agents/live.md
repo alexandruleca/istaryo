@@ -44,6 +44,13 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Istaryo pairs Cursor sessions with hook records by folder and start time.
   A paired record stays with its session through disconnect and across midnight while it is still in the matching window.
   A guess made before a session's own record arrives can give way to it.
+- **Cursor's agent host and editor** each run one Istaryo server for all their conversations, outside the conversations' folders ([ADR 0549](../adr/0549-live-shows-each-conversation-of-a-cursor-host-that-serves-them-all-from-one-server.md)).
+  Cursor 3 runs every agent in an agent host, a process named `grok-agents` whose server runs in `~/.grok/agent-host-daemon/daemon-cwd`; the editor's server runs in the home folder.
+  Their conversations are found by the hook's records: each one that no session of its own holds, and that was written while the host ran, is the host's.
+  The host's card shows its conversation at work, else the one its hooks named last, else the one written last, in that conversation's folder.
+  Every other one written in the last 15 minutes, or in a turn under way, has a card of its own, with its conversation panel.
+  A host that serves none shows no card, unless it holds a Task.
+  A message from one of those other cards does not reach its conversation yet.
 - **Grok** and **OpenCode** sessions read the same way from an export of their databases ([ADR 0478](../adr/0478-grok-and-opencode-sessions-are-read-as-exports-that-only-grow.md)).
   A question either asks with its own tool shows with its options; it is answered in the terminal.
   After `/new` in Grok the card and the panel go on with the new conversation, and so does the window's remote-control switch.
