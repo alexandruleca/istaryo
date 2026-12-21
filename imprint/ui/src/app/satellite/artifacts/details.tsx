@@ -55,9 +55,10 @@ function Author({ comment }: { comment: ArtifactComment }) {
   const name = visitorName(comment);
   if (name === null) return <span className="font-medium text-foreground">You</span>;
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-1">
+    // Its parts wrap with the line's others, so the name keeps to the Version and time on a phone.
+    <span className="contents">
       <Badge variant="outline" className="border-violet-500/50 text-violet-700 dark:text-violet-300">Visitor via a Public link</Badge>
-      <span className="truncate" title="The name the visitor gave; nobody checked it">“{name}” (unverified)</span>
+      <span className="min-w-0 truncate" title="The name the visitor gave; nobody checked it">“{name}” (unverified)</span>
     </span>
   );
 }
@@ -75,8 +76,10 @@ function CommentItem({ comment, label, shown, now }: { comment: ArtifactComment;
               visitorName(comment) === null ? "bg-amber-600" : "bg-violet-600")}>{label}</span>
             : <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-border px-1.5 text-[11px] font-semibold">{label}</span>}
           <Author comment={comment} />
-          <span aria-hidden>·</span><span>v{comment.number}</span>
-          <span aria-hidden>·</span><Timestamp seconds={comment.at} now={now} />
+          <span className="inline-flex items-center gap-x-2 whitespace-nowrap">
+            <span aria-hidden>·</span><span>v{comment.number}</span>
+            <span aria-hidden>·</span><Timestamp seconds={comment.at} now={now} />
+          </span>
         </div>
         {where && <p className="text-xs text-muted-foreground">{where}</p>}
         <p className="text-sm break-words whitespace-pre-wrap">{comment.text}</p>

@@ -7,6 +7,7 @@ import type { ArtifactVersion } from "@/lib/api";
 import {
   boundsOf, fit, NOTE_WIDTH, pagesOf, readBoard, runningIn, screenAt, screenUrl, zoomed, type Board, type Screen, type Size, type View,
 } from "@/lib/canvas-board";
+import { reveal } from "@/lib/reveal";
 import { useNear } from "@/lib/use-near";
 import { cn } from "@/lib/utils";
 import { CanvasContext, useScreenPins, type CanvasTools } from "./canvas-pins";
@@ -212,7 +213,7 @@ function ScreenList({ board, page, picked, src, sandbox, onPage, onPick }: {
   onPage: (page: string) => void; onPick: (screen: Screen) => void;
 }) {
   const current = useRef<HTMLButtonElement>(null);
-  useEffect(() => { current.current?.scrollIntoView({ block: "nearest", inline: "nearest" }); }, [picked]);
+  useEffect(() => { reveal(current.current); }, [picked]);
   return (
     <nav aria-label="Screens" className="order-last flex min-h-0 shrink-0 flex-col border-t bg-background @3xl:order-first @3xl:w-60 @3xl:border-t-0 @3xl:border-r">
       <h2 className="hidden h-12 shrink-0 items-center gap-2 border-b px-4 text-sm font-semibold @3xl:flex">

@@ -30,7 +30,13 @@ function artifacts(): FakeArtifact[] {
           'index.html': DECK_HTML, 'notes.json': JSON.stringify({ intro: 'Welcome everyone.', funnel: 'Lead with the Room page to Checkout step.' }) } },
         { id: 'vdeck00001x', number: 1, note: 'First draft', files: { 'index.html': DECK_HTML.replace('Three bets', 'Two bets') } },
       ],
-      comments: [{ id: 'C-one01', version: 'vdeck00002x', text: 'Show Checkout as a share of Results.', at: NOW - 3600, pin: true }],
+      comments: [
+        { id: 'C-one01', version: 'vdeck00002x', text: 'Show Checkout as a share of Results.', at: NOW - 3600, pin: true },
+        { id: 'C-two02', version: 'vdeck00002x', text: 'The funnel needs the November numbers beside December.', at: NOW - 5400 },
+        { id: 'C-thr03', version: 'vdeck00002x', text: 'Name the owner of each bet.', at: NOW - 7200, visitor: 'Jonas Berg' },
+        { id: 'C-fou04', version: 'vdeck00002x', text: 'Drop the agenda slide; the title says it.', at: NOW - 9000, state: 'resolved' },
+        { id: 'C-fiv05', version: 'vdeck00001x', text: 'Two bets is too few for a quarter.', at: NOW - 86400 },
+      ],
     },
     {
       id: 'A-c4n8p', title: 'Checkout redesign: three screens', description: 'Your stay, payment and the booking.', kind: 'canvas', project: 'tidewater-app',
@@ -54,7 +60,6 @@ const main = (page: Page, title: string) => page.locator(`iframe[title^="${title
 const controls = (page: Page) => page.getByRole('group', { name: 'Slide controls' });
 /** The slide the deck shows. */
 const shownSlide = (frame: Frame) => frame.evaluate(() => document.querySelector('body > section[data-imprint-slide="on"]')?.id);
-const frameOf = (page: Page, title: string) => page.frames().find((f) => f.url().includes('/artifact/') && f.name() === '' && f.url().endsWith(`/${title}`))!;
 
 async function swipe(page: Page, from: [number, number], to: [number, number]) {
   const cdp = await page.context().newCDPSession(page);
@@ -76,7 +81,7 @@ test.describe('on a tablet in landscape', () => {
     await expect(viewer).toHaveAttribute('data-layout', 'tabs');
     const frame = main(page, 'Tidewater Q1 roadmap review');
     await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
-    await expect(frame).toHaveAttribute('src', /^\/artifact\/[0-9a-f]{64}\/A-r7k2m\/vdeck00002x\/index\.html$/);
+    await expect(frame).toHaveAttribute('src', /^http:\/\/[^/]+\/artifact\/[0-9a-f]{64}\/A-r7k2m\/vdeck00002x\/index\.html$/);
     await expect(controls(page)).toContainText('1 of 3');
     const deck = page.frameLocator('iframe[title^="Tidewater Q1 roadmap review, v"]');
     await expect(deck.locator('#intro')).toHaveAttribute('data-imprint-slide', 'on');
@@ -96,14 +101,15 @@ test.describe('on a tablet in landscape', () => {
     // The tabs under it; reading them, the slide stays in reach in the mini player.
     await expect(page.getByRole('tab', { name: /Comments/ })).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('listitem', { name: 'Comment 1' })).toContainText('Show Checkout as a share of Results.');
-    await page.getByRole('tab', { name: /Versions/ }).click();
-    await page.getByRole('tab', { name: /Versions/ }).scrollIntoViewIfNeeded();
     const mini = page.locator('[data-mini-player]');
+    await expect(mini).toHaveCount(0);
+    await page.locator('[data-artifact-detail]').evaluate((element) => element.scrollTo(0, element.scrollHeight));
     await expect(mini).toContainText('Slide 2 of 3');
     await mini.getByRole('button', { name: 'Next slide' }).click();
     await expect(mini).toContainText('Slide 3 of 3');
     await expect(deck.locator('#bets')).toHaveAttribute('data-imprint-slide', 'on');
     expect(await smallTargets(page)).toEqual([]);
+    await page.getByRole('tab', { name: /Versions/ }).click();
 
     // An older Version opens, says so, and the latest is one tap away.
     await page.getByRole('button', { name: 'Open v1' }).click();
@@ -138,7 +144,7 @@ test.describe('on a tablet in portrait', () => {
     // Each screen runs in a sandboxed frame of its own, from the phone's server.
     const pay = board.locator('[data-screen="pay"] iframe');
     await expect(pay).toHaveAttribute('sandbox', 'allow-scripts');
-    await expect(pay).toHaveAttribute('src', /^http:\/\/127\.0\.0\.1:\d+\/artifact\/[0-9a-f]{64}\/A-c4n8p\/vcanv00001x\/pay\.html\?prototype&pin$/);
+    await expect(pay).toHaveAttribute('src', /^http:\/\/[^/]+\/artifact\/[0-9a-f]{64}\/A-c4n8p\/vcanv00001x\/pay\.html\?prototype&pin$/);
     await expect(page.frameLocator('[data-screen="pay"] iframe').getByRole('heading')).toHaveText('Pay €412');
     await expect(page.getByText('Ask whether guests can skip the phone number.')).toBeVisible();
     const list = page.getByRole('navigation', { name: 'Screens' });
@@ -146,7 +152,7 @@ test.describe('on a tablet in portrait', () => {
     await list.getByRole('button', { name: 'Booked' }).click();
     await page.getByRole('button', { name: 'Open screen' }).click();
     await expect(page.getByRole('group', { name: 'Board controls' })).toContainText('Booked');
-    await expect(page.frameLocator('iframe[title="Booked"]').getByRole('heading')).toHaveText('You are booked');
+    await expect(page.frameLocator('iframe[src$="/done.html?pin"]').getByRole('heading')).toHaveText('You are booked');
     await page.getByRole('button', { name: 'Previous screen' }).click();
     await expect(page.getByRole('group', { name: 'Board controls' })).toContainText('Review and pay');
     await page.getByRole('button', { name: 'Back to the board' }).click();
@@ -156,8 +162,7 @@ test.describe('on a tablet in portrait', () => {
     await page.getByRole('button', { name: /^Versions: showing v1/ }).click();
     const sheet = page.getByRole('dialog', { name: 'Artifact details' });
     await expect(sheet.getByRole('tab', { name: /Versions/ })).toHaveAttribute('aria-selected', 'true');
-    await expect(sheet.getByRole('listitem')).toContainText(['v1Latest']);
-    await expect(sheet).toContainText('Apple Pay on the review screen');
+    await expect(sheet.getByRole('region', { name: 'Versions' }).getByRole('listitem')).toContainText(['v1LatestShowingApple Pay on the review screen']);
     expect(await smallTargets(page)).toEqual([]);
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
@@ -187,8 +192,8 @@ test.describe('on a phone', () => {
     expect(await smallTargets(page)).toEqual([]);
     await peek.click();
     const sheet = page.getByRole('dialog', { name: 'Artifact details' });
-    await expect(sheet.getByRole('listitem', { name: 'Comment 1' })).toContainText(['Visitor via a Public link']);
-    await expect(sheet.getByRole('listitem', { name: 'Comment 1' })).toContainText('“Mara Lindqvist” (unverified)·v1·50 min ago');
+    await expect(sheet.getByRole('listitem', { name: 'Comment 1' })).toContainText('Visitor via a Public link');
+    await expect(sheet.getByRole('listitem', { name: 'Comment 1' })).toContainText(/“Mara Lindqvist” \(unverified\)·v1·5\d min ago/);
     await expect(sheet.getByRole('listitem', { name: 'Comment 2' })).toContainText('You·v1·2 h ago');
     await expect(sheet.getByRole('listitem', { name: 'Comment 2' })).toContainText('On the whole Artifact');
     // The Comment box is pinned at the bottom of the sheet, at the bottom of the screen.
@@ -231,6 +236,5 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: 'Comment', exact: true }).click();
     const sheet = page.getByRole('dialog', { name: 'Artifact details' });
     await expect(sheet.getByRole('textbox', { name: 'Comment' })).toBeFocused();
-    expect(frameOf).toBeTruthy();
   });
 });

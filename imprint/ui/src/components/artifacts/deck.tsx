@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefOb
 import { ChevronLeft, ChevronRight, Link2, NotebookText, PanelLeft, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { ArtifactVersion } from "@/lib/api";
+import { reveal } from "@/lib/reveal";
 import { useNear } from "@/lib/use-near";
 import { cn } from "@/lib/utils";
 import { useArtifactText } from "./reader";
@@ -125,7 +126,7 @@ function SlideList({ slides, index, go, view, sandbox }: Deck & {
 }) {
   const current = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    current.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    reveal(current.current);
   }, [index]);
   return (
     <nav aria-label="Slides" className="order-last flex min-h-0 shrink-0 flex-col border-t bg-background @3xl:order-first @3xl:w-[clamp(9rem,15cqw,12.375rem)] @3xl:border-t-0 @3xl:border-r">

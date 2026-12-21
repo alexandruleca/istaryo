@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ArrowLeft, ArrowUp, ChevronLeft, ChevronRight, Maximize, MessageSquarePlus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -38,6 +38,8 @@ const VIEWED = new Set(["svg", "image", "diagram"]);
 const STAGE_HEIGHT = "h-[min(68dvh,640px)]";
 
 type Tab = "comments" | "versions" | "about";
+/** A tab as tall as a finger, its line on the list's own. */
+const TAB = "h-11 flex-none px-3 text-sm group-data-horizontal/tabs:after:bottom-[-1px]";
 
 /** The deck's and canvas's text files, read from the phone through `read/artifact`. */
 const readLocal: ReadArtifactText = async (artifact, version, path) => {
@@ -80,6 +82,13 @@ function useSlide(frame: RefObject<HTMLIFrameElement | null>, on: boolean) {
   return { slide, go };
 }
 
+/** The phone's server gives where a Version is shown as a path; the stages
+ * build each screen's address from it as the desktop does, so it is made whole. */
+function whole(opened: Opened | undefined): Opened | undefined {
+  if (!opened?.versions) return opened;
+  return { ...opened, versions: opened.versions.map((v) => v.view ? { ...v, view: new URL(v.view, window.location.href).href } : v) };
+}
+
 /** The open Artifact. `close` goes back to the library. */
 export function ArtifactViewer({ id, close }: { id: string; close: () => void }) {
   // The Version opened; the latest, as it changes, until the person opens another.
@@ -88,7 +97,7 @@ export function ArtifactViewer({ id, close }: { id: string; close: () => void })
   // While another Version loads, the one shown stays.
   const [kept, setKept] = useState<Opened>();
   if (local.data && local.data !== kept) setKept(local.data);
-  const opened = local.data ?? kept;
+  const opened = useMemo(() => whole(local.data ?? kept), [local.data, kept]);
   const wide = useWidth(1024);
   const now = useNow();
   const root = useRef<HTMLElement>(null);
@@ -100,7 +109,8 @@ export function ArtifactViewer({ id, close }: { id: string; close: () => void })
   // What the stage keeps across Versions, as the desktop's viewer does: the slide, the deck's panels, the place on a canvas.
   const frame = useRef<HTMLIFrameElement>(null);
   const lastSlide = useRef<string | null>(null);
-  const [deckPanels, setDeckPanels] = useState({ list: true, notes: true });
+  // The speaker notes open beside the slide where there is room, as on the desktop; below the slide on a phone they would hide it.
+  const [deckPanels, setDeckPanels] = useState(() => ({ list: true, notes: typeof window !== "undefined" && window.matchMedia("(min-width: 1024px)").matches }));
   const canvasPlace = useRef<CanvasPlace | null>(null);
   const shown = opened?.versions?.find((v) => v.id === opened.version);
   const deck = useSlide(frame, shown?.kind === "deck" && !!shown.view);
@@ -185,14 +195,14 @@ export function ArtifactViewer({ id, close }: { id: string; close: () => void })
     about: <AboutList opened={opened} shown={shown} now={now} />,
   };
   const triggers = (
-    <TabsList variant="line" className="h-11 w-full min-w-0 justify-start border-b">
-      <TabsTrigger value="comments" className="flex-none px-3 text-sm">
+    <TabsList variant="line" className="h-auto w-full min-w-0 justify-start gap-0 border-b p-0">
+      <TabsTrigger value="comments" className={TAB}>
         Comments{!!opened.discussion.open && <span className="text-xs tabular-nums text-muted-foreground">{opened.discussion.open}</span>}
       </TabsTrigger>
-      <TabsTrigger value="versions" className="flex-none px-3 text-sm">
+      <TabsTrigger value="versions" className={TAB}>
         Versions <span className="text-xs tabular-nums text-muted-foreground">{opened.versions.length}</span>
       </TabsTrigger>
-      <TabsTrigger value="about" className="flex-none px-3 text-sm">About</TabsTrigger>
+      <TabsTrigger value="about" className={TAB}>About</TabsTrigger>
     </TabsList>
   );
 
@@ -274,7 +284,7 @@ function Detail({ opened, shown, stage, deck, now, children }: {
   }, []);
   const back = () => scroller.current?.scrollTo({ top: 0, behavior: "smooth" });
   return (
-    <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
+    <div ref={scroller} data-artifact-detail className="min-h-0 flex-1 overflow-y-auto">
       {away && <MiniBar opened={opened} shown={shown} deck={deck} onBack={back} />}
       <div className="mx-auto max-w-5xl space-y-4 p-4">
         <div ref={top} className="overflow-hidden rounded-2xl border border-border shadow-sm">{stage}</div>
