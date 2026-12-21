@@ -89,8 +89,9 @@ function whole(opened: Opened | undefined): Opened | undefined {
   return { ...opened, versions: opened.versions.map((v) => v.view ? { ...v, view: new URL(v.view, window.location.href).href } : v) };
 }
 
-/** The open Artifact. `close` goes back to the library. */
-export function ArtifactViewer({ id, close }: { id: string; close: () => void }) {
+/** The open Artifact. `close` goes back to the library, or to the page named
+ * by `back` ("Back to Home") when it was opened from there. */
+export function ArtifactViewer({ id, close, back = "All Artifacts" }: { id: string; close: () => void; back?: string }) {
   // The Version opened; the latest, as it changes, until the person opens another.
   const [version, setVersion] = useState<string>();
   const local = useLocal<Opened>("artifact", version ? { id, version } : { id }, "sync");
@@ -137,7 +138,7 @@ export function ArtifactViewer({ id, close }: { id: string; close: () => void })
 
   const header = (
     <header className="flex h-14 shrink-0 items-center gap-1.5 border-b border-border/70 bg-background px-2 md:px-3">
-      <Button variant="ghost" className="size-11" aria-label="All Artifacts" onClick={close}><ArrowLeft className="size-5" /></Button>
+      <Button variant="ghost" className="size-11" aria-label={back} onClick={close}><ArrowLeft className="size-5" /></Button>
       {opened && shown && <>
         <KindChip kind={shown.kind} className="border-transparent bg-muted max-md:hidden" />
         <h2 className="min-w-0 truncate text-[15px] font-semibold tracking-tight md:text-base" title={opened.title}>{opened.title}</h2>

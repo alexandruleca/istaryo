@@ -1,8 +1,9 @@
 // Home (ADR 0537): layout B's ask box and Needs-you cards, then layout C's
 // device cards, one per paired device, each with New session (ADR 0542).
 // From 768 px the paired laptop's memory follows them (A-dbdje's portrait
-// stack); from 1024 px it stands in a column of its own beside them (look B's
-// landscape Home), each column scrolling on its own.
+// stack), with this device's Newest Artifacts; from 1024 px it stands in a
+// column of its own beside them (look B's landscape Home), each column
+// scrolling on its own.
 import { useId } from "react";
 import { Laptop, Mic, Plus } from "lucide-react";
 import type { AgentPrompt, LiveAgent, NeedsYouRow } from "@/lib/api";
@@ -178,9 +179,10 @@ function DeviceCard({ name, pairs, peer, running, start }: {
 /** A column of the landscape Home, which scrolls on its own; its sides leave room for the cards' focus rings. */
 const COLUMN = "lg:-mx-1 lg:min-h-0 lg:overflow-y-auto lg:px-1 lg:pb-10";
 
-export function Home({ pairs, activity, openTask, openSession, ask, pair, start }: {
+/** Home. `openArtifact` opens a card of the Newest Artifacts, `artifacts` the whole library. */
+export function Home({ pairs, activity, openTask, openSession, ask, pair, start, openArtifact, artifacts }: {
   pairs: Pair[]; activity: Activity; openTask: OpenTask; openSession: OpenSessionAt; ask: () => void; pair: () => void;
-  start: StartSession;
+  start: StartSession; openArtifact: (id: string) => void; artifacts: () => void;
 }) {
   const { peers, running, entries } = activity;
   // A phone keeps its short Home; a landscape tablet puts the devices above Needs you, as look B does.
@@ -229,6 +231,6 @@ export function Home({ pairs, activity, openTask, openSession, ask, pair, start 
       </section>
       {wide ? [devices, needs] : [needs, devices]}
     </div>
-    {tablet && <LaptopMemory className={COLUMN} />}
+    {tablet && <LaptopMemory className={COLUMN} openArtifact={openArtifact} artifacts={artifacts} />}
   </div>;
 }
