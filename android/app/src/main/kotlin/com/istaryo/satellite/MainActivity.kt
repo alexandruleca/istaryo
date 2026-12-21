@@ -188,9 +188,11 @@ class MainActivity : ComponentActivity() {
             settings.javaScriptEnabled = true
             settings.setSupportMultipleWindows(false)
             webViewClient = object : WebViewClient() {
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+                // The page never navigates; an Artifact's frame moves only between its own files (ADR 0553).
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
+                    PageLoads.stops(request.url.toString(), origin, request.isForMainFrame)
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                    if (request.url.toString().startsWith(origin)) return null
+                    if (PageLoads.loads(request.url.toString(), origin)) return null
                     return WebResourceResponse("text/plain", "utf-8", null)
                 }
             }
@@ -227,6 +229,7 @@ class MainActivity : ComponentActivity() {
 
     private fun confirmAction(view: WebView, payload: String, result: JsPromptResult) {
         val op = runCatching { JSONObject(payload).getString("op") }.getOrNull()
+        val body = runCatching { JSONObject(payload).getJSONObject("body") }.getOrNull()
         val title = when (op) {
             "answer" -> "Send this answer?"
             "message" -> "Send this message?"
@@ -234,6 +237,9 @@ class MainActivity : ComponentActivity() {
             "stop" -> "Stop this run?"
             "cancel" -> "Stop this turn?"
             "start" -> "Start this session?"
+            // The device keeps it on for the hours given, also while this phone is locked (ADR 0554).
+            "automode" -> body?.takeIf { it.optBoolean("on") }
+                ?.let { "Allow its agents' requests without asking for ${it.optInt("hours")} h?" } ?: "Turn off automode?"
             else -> return result.cancel()
         }
         authenticate(title, {

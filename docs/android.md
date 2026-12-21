@@ -96,19 +96,33 @@ To write to the new session, answer it or stop it from the phone, the device's *
 
 - **Board**, **Notes**, **Artifacts**, **core memories**, **skills and personas** and **reminders** are kept on the phone and sync with your laptops.
   You can create Tasks, comment, move and approve them on the Board.
-  Artifact previews show static files and take comments on the Version you read; scripts in an HTML preview do not run.
   Skills and personas are kept as registry entries and never installed into a client's folders on the phone.
 - **[Notes](notes.md)** has the desktop's search, project filter, editor and Trash.
   At 1024 px and wider the note opens beside the list, and on narrower screens **Back** returns to the list ([ADR 0538](adr/0538-the-phone-and-tablet-app-shows-the-desktops-notes-page-over-the-phones-own-store.md)).
   Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.
   The project filter and picker use the projects of notes on this phone.
   Tap the microphone under the text to dictate one phrase at the cursor with Android's speech recognizer.
+- **[Artifacts](artifacts.md)** shows the desktop's cards: each Artifact's latest thumbnail, or the poster of its Kind when it has none or sync has not brought it yet, with its Kind, title, description, latest Version and its note, Project, who made it, when it changed and its open Comments.
+  Thumbnails load as their cards scroll into view.
+  Search and the Kind chips, each with its count, narrow the library, and **List** shows compact rows instead of the **Gallery**'s cards, one column on a phone, two on a tablet in portrait and three in landscape.
+  At 1024 px and wider an opened Artifact shows beside the list, which groups the Artifacts under **Pinned**, **This week** and **Earlier**; on narrower screens it takes the page and **Back** returns to the library.
+  An open Artifact plays as on the desktop.
+  A deck plays one slide at a time with its slide list, speaker notes, **Previous** and **Next** and a swipe; a canvas shows its screens on the board, opens one alone and plays them; a page, drawing, picture or diagram runs in a sandboxed frame; documents and code are rendered on the phone.
+  **Full screen** shows the Artifact alone.
+  At 1024 px and wider, beside the list, the Artifact sits above its **Comments**, **Versions** and **About** tabs, and while you read them a bar keeps a deck's slide in reach.
+  On narrower screens a bar under the Artifact shows the newest open Comment and opens the Comments, Versions and About in a sheet.
+  Each Comment shows who wrote it, on which Version and when, and the box at the bottom adds one to the Version you read, offline too; it syncs at the next exchange.
+  Open an older Version from **Versions** or the version menu by the title.
+  Pinning a Comment to a spot, resolving it and sharing stay on the laptop, a Demo plays only there, and a diagram needs the network to draw.
+  The phone's own server shows each Version's files to the viewer at an address only the page knows, in a sandbox that cannot reach the page or its data ([ADR 0553](adr/0553-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md)).
 - **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state, client, project and device, whose line wraps rather than cut the device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   Tap one to open it as a chat: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each action needs a fresh biometric or screen-lock confirmation and a live connection.
+  **Automode**, below Running, turns on for **1 h** or **8 h** a device's automode, in which that device allows its agents' permission requests by itself, also while the phone is locked, and shows until when, with **Turn off** ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
+  It needs the laptop's **Let … turn on automode** switch for this phone beside **Let … answer my agents**; questions, plans and Cursor CLI calls still wait for you.
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
 - **Needs you** has the same cards as Home, with **Dismiss** on the Board's requests.
 - **Ask** holds your chats, answered by a laptop, and Echo's **Talk**; its **+** menu opens search and **Shared**, what you shared to Istaryo ([below](#ask-a-laptop-search-chat-and-echo)).
@@ -130,7 +144,7 @@ Each request goes to one **home device**: the laptop named in `sync.home_device`
 A request is never sent to two laptops, and the laptop answers only from the workspace paired with the phone.
 
 - **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, shows the laptop's ranked results, and **Recall facts** its facts.
-  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts.
+  With no laptop reachable, the page says so and shows exact-term matches from the phone's own Notes, Board and Artifacts; tap an Artifact to open it.
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory.
   Each lookup shows as a row, as in the laptop's **Chat**: what it did and to what, such as a search's words or a file's path, and whether it failed; three or more in a row fold into one row that opens to them ([ADR 0548](adr/0548-a-satellite-sees-each-tool-call-of-a-laptops-reply-without-its-result.md)).
   What a lookup found stays on the laptop; only the answer written from it reaches the phone.

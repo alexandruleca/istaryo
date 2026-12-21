@@ -227,9 +227,7 @@ def respond(method: str, path: str, query: str, host: str, peer: str | None,
     entry = file_path == found['entry']
     opened = media == 'text/html' and (dest is None or dest in NAVIGATIONS)
     if opened and not entry and found['kind'] == canvas.KIND and 'prototype' in asked:
-        if _pin['canvas'] is None:
-            _pin['canvas'] = Path(__file__).with_name('canvas.js').read_bytes()
-        data = _before_body(data, b'<script data-imprint-canvas>' + _pin['canvas'] + b'</script>')
+        data = with_canvas_script(data)
     if opened and entry and found['kind'] == D.KIND:
         data = with_deck_script(data)  # before the pin tool, which draws the shown slide's pins
     if opened and presented:
@@ -313,6 +311,14 @@ def with_pin_tool(page: bytes, kind: str, key: str = '') -> bytes:
 def with_deck_script(page: bytes) -> bytes:
     """A deck's entry with the deck script as an inline script (ADR 0457)."""
     return _before_body(page, b'<script data-imprint-deck>' + deck_script() + b'</script>')
+
+
+def with_canvas_script(page: bytes) -> bytes:
+    """A canvas's screen with the script that checks its links and, while
+    it plays, follows them (``canvas.js``), as an inline script."""
+    if _pin['canvas'] is None:
+        _pin['canvas'] = Path(__file__).with_name('canvas.js').read_bytes()
+    return _before_body(page, b'<script data-imprint-canvas>' + _pin['canvas'] + b'</script>')
 
 
 def with_present_tool(page: bytes) -> bytes:

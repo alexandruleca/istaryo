@@ -3,9 +3,11 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChevronLeft, ChevronRight, Link2, NotebookText, PanelLeft, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getArtifactText, type ArtifactVersion } from "@/lib/api";
+import type { ArtifactVersion } from "@/lib/api";
+import { reveal } from "@/lib/reveal";
 import { useNear } from "@/lib/use-near";
 import { cn } from "@/lib/utils";
+import { useArtifactText } from "./reader";
 
 type Slide = { id: string; title: string };
 type Deck = { slides: Slide[]; index: number };
@@ -124,7 +126,7 @@ function SlideList({ slides, index, go, view, sandbox }: Deck & {
 }) {
   const current = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    current.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    reveal(current.current);
   }, [index]);
   return (
     <nav aria-label="Slides" className="order-last flex min-h-0 shrink-0 flex-col border-t bg-background @3xl:order-first @3xl:w-[clamp(9rem,15cqw,12.375rem)] @3xl:border-t-0 @3xl:border-r">
@@ -133,7 +135,7 @@ function SlideList({ slides, index, go, view, sandbox }: Deck & {
       </h2>
       <ol className="flex min-h-0 gap-2 overflow-auto overscroll-contain p-3 @3xl:flex-col @3xl:gap-3 @3xl:pr-6 @3xl:pl-10">
         {slides.map((slide, i) => (
-          <li key={slide.id} className="relative w-[clamp(3.2rem,14cqw,6rem)] shrink-0 @3xl:w-full">
+          <li key={slide.id} className="relative w-[clamp(5rem,14cqw,6rem)] shrink-0 @3xl:w-full">
             <div className="relative aspect-video">
               <Preview slide={slide} view={view} sandbox={sandbox} />
             </div>
@@ -156,15 +158,16 @@ function Notes({ artifact, version, workspace, slide, onClose }: Pick<StageProps
   slide: Slide; onClose: () => void;
 }) {
   const [notes, setNotes] = useState<Record<string, string> | null>();
+  const read = useArtifactText();
   useEffect(() => {
     let current = true;
-    void getArtifactText(artifact, version.id, "notes.json", workspace).then((text) => {
+    void read(artifact, version.id, "notes.json", workspace).then((text) => {
       const parsed = JSON.parse(text ?? "null");
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid notes");
       if (current) setNotes(parsed);
     }).catch(() => { if (current) setNotes(null); });
     return () => { current = false; };
-  }, [artifact, version.id, workspace]);
+  }, [read, artifact, version.id, workspace]);
   const text = notes?.[slide.id];
   return (
     <aside aria-label="Speaker notes" className="flex min-h-0 flex-1 flex-col border-t bg-background @3xl:w-[clamp(13rem,23cqw,19.25rem)] @3xl:flex-none @3xl:border-t-0 @3xl:border-l">

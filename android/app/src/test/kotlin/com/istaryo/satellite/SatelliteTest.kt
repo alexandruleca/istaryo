@@ -15,6 +15,23 @@ class SatelliteTest {
         assertEquals("Lenovo TB-J616F", deviceName("  ", "LENOVO", "Lenovo TB-J616F"))
     }
 
+    @Test fun thePageLoadsOnlyItsOriginAndThePinnedMermaidAndOnlyFramesMoveAmongArtifactFiles() {
+        val origin = "http://127.0.0.1:41234/"
+        val file = origin + "artifact/" + "0".repeat(64) + "/A-abcde/vabcdefghij/index.html"
+        assertTrue(PageLoads.loads(origin + "satellite/index.html", origin))
+        assertTrue(PageLoads.loads(file, origin))
+        assertTrue(PageLoads.loads(PageLoads.MERMAID, origin))
+        assertFalse(PageLoads.loads("https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.js", origin))
+        assertFalse(PageLoads.loads("https://example.org/", origin))
+        assertFalse(PageLoads.loads("http://127.0.0.1:41235/", origin))
+        assertTrue(PageLoads.stops(file, origin, mainFrame = true))
+        assertFalse(PageLoads.stops(file, origin, mainFrame = false))
+        assertTrue(PageLoads.stops("https://example.org/", origin, mainFrame = false))
+        // A frame never opens the page, whose prompts reach the app.
+        assertTrue(PageLoads.stops(origin + "satellite/", origin, mainFrame = false))
+        assertFalse(PageLoads.stops(file, origin.trimEnd('/'), mainFrame = false))
+    }
+
     @Test fun eachConfirmationAuthorizesOnlyOneAction() {
         val gate = Confirmation()
         val sent = mutableListOf<String>()
