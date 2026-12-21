@@ -37,9 +37,10 @@ def placeholder(kind: str, length: int) -> str:
 
 
 # ── Known credential formats ────────────────────────────────────
-# A token never starts or ends inside a longer run of its own alphabet.
-_START = r"(?<![A-Za-z0-9_-])"
+# A token never ends inside a longer run of its own alphabet: letters and
+# digits (_END_ALNUM), or those with '_' and '-' (_END).
 _END = r"(?![A-Za-z0-9_-])"
+_END_ALNUM = r"(?![A-Za-z0-9])"
 _PEM_LABEL = r"(?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?"
 # Key bodies wrap with newlines, or with escaped newlines inside JSON and
 # .env strings. Runs are possessive and separated by gaps, so matching stays
@@ -67,23 +68,47 @@ def _private_key_spans(text: str):
             yield end.start() - tail.end(), end.end(), "private-key"
 
 
-TOKEN_RULES: tuple[tuple[str, str], ...] = (
-    ("aws-access-key", r"(?<![A-Za-z0-9])(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16}(?![A-Za-z0-9])"),
-    ("github-token", rf"{_START}(?:gh[pousr]_[A-Za-z0-9]{{36,251}}|github_pat_[A-Za-z0-9_]{{82}}){_END}"),
-    ("gitlab-token", rf"{_START}gl(?:pat|dt|ptt|rt|cbt|imt|soat|oas)-[A-Za-z0-9_-]{{20,}}(?:\.[A-Za-z0-9_-]+)*{_END}"),
-    ("anthropic-key", rf"{_START}sk-ant-[a-z]{{2,8}}\d{{2}}-[A-Za-z0-9_-]{{40,}}{_END}"),
-    ("openai-key", rf"{_START}(?:sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{{20,}}|sk-[A-Za-z0-9]{{20}}T3BlbkFJ[A-Za-z0-9]{{20}}){_END}"),
-    ("huggingface-token", rf"{_START}(?:hf_|api_org_)[A-Za-z0-9]{{34}}{_END}"),
-    ("slack-token", rf"{_START}(?:xoxe\.)?(?:xox[abposer]|xapp)-\d[A-Za-z0-9-]{{8,}}{_END}"),
-    ("slack-webhook", r"https://hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{20,}"),
-    ("stripe-key", rf"{_START}(?:(?:sk|rk)_(?:test|live|prod)_[A-Za-z0-9]{{10,99}}|whsec_[A-Za-z0-9]{{24,}}){_END}"),
-    ("google-api-key", rf"{_START}AIza[A-Za-z0-9_-]{{35}}{_END}"),
-    ("google-oauth-secret", rf"{_START}GOCSPX-[A-Za-z0-9_-]{{28}}{_END}"),
-    ("npm-token", rf"{_START}npm_[A-Za-z0-9]{{36}}{_END}"),
-    ("pypi-token", rf"{_START}pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{{50,}}{_END}"),
-    ("sendgrid-key", rf"{_START}SG\.[A-Za-z0-9_-]{{22}}\.[A-Za-z0-9_-]{{43}}{_END}"),
-    ("jwt", rf"{_START}eyJ[A-Za-z0-9_-]{{8,}}\.eyJ[A-Za-z0-9_-]{{8,}}\.[A-Za-z0-9_-]{{8,}}{_END}"),
+# Each format begins with a prefix of its own, so a token is found wherever
+# it starts, also glued to the word before or after it: ``backup-ghp_…``,
+# ``notes_sk-proj-…``, ``keyAKIA…``. Where the prefix also occurs inside
+# ordinary words ("sk-" in "task-", "ghs_" in "laughs_", "xapp-" in
+# "inboxapp-", "npm_" in "run_npm_"), the third field is True: a glued token
+# must also look random (_random_looking), judged on its group "body".
+TOKEN_RULES: tuple[tuple[str, str, bool], ...] = (
+    ("aws-access-key", rf"(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{{16}}{_END_ALNUM}", False),
+    ("github-token", rf"gh[pousr]_(?P<body>[A-Za-z0-9]{{36,251}}){_END_ALNUM}", True),
+    ("github-token", r"github_pat_[A-Za-z0-9_]{82}(?![A-Za-z0-9_])", False),
+    ("gitlab-token", rf"gl(?:pat|dt|ptt|rt|cbt|imt|soat|oas)-[A-Za-z0-9_-]{{20,}}(?:\.[A-Za-z0-9_-]+)*{_END}", False),
+    ("anthropic-key", rf"sk-ant-[a-z]{{2,8}}\d{{2}}-(?P<body>[A-Za-z0-9_-]{{40,}}){_END}", True),
+    ("openai-key", rf"sk-(?P<body>(?:proj|svcacct|admin)-[A-Za-z0-9_-]{{20,}}{_END}"
+                   rf"|[A-Za-z0-9]{{20}}T3BlbkFJ[A-Za-z0-9]{{20}}{_END_ALNUM})", True),
+    ("huggingface-token", rf"(?:hf_|api_org_)(?P<body>[A-Za-z0-9]{{34}}){_END_ALNUM}", True),
+    ("slack-token", r"(?:xoxe\.)?(?:xox[abposer]|xapp)-(?P<body>\d[A-Za-z0-9-]{8,})(?![A-Za-z0-9-])", True),
+    ("slack-webhook", r"https://hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{20,}", False),
+    ("stripe-key", rf"(?:sk|rk)_(?:test|live|prod)_(?P<body>[A-Za-z0-9]{{10,99}}){_END_ALNUM}", True),
+    ("stripe-key", rf"whsec_[A-Za-z0-9]{{24,}}{_END_ALNUM}", False),
+    ("google-api-key", rf"AIza[A-Za-z0-9_-]{{35}}{_END}", False),
+    ("google-oauth-secret", rf"GOCSPX-[A-Za-z0-9_-]{{28}}{_END}", False),
+    ("npm-token", rf"npm_(?P<body>[A-Za-z0-9]{{36}}){_END_ALNUM}", True),
+    ("pypi-token", rf"pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_-]{{50,}}{_END}", False),
+    ("sendgrid-key", rf"SG\.[A-Za-z0-9_-]{{22}}\.[A-Za-z0-9_-]{{43}}{_END}", False),
+    ("jwt", rf"eyJ[A-Za-z0-9_-]{{8,}}\.eyJ[A-Za-z0-9_-]{{8,}}\.[A-Za-z0-9_-]{{8,}}{_END}", False),
 )
+_WORD_CHARACTER = re.compile(r"[A-Za-z0-9_-]")
+_DIGIT_RUN = re.compile(r"[0-9]{10}")
+
+
+def _glued(text: str, start: int, end: int) -> bool:
+    """Whether ``text[start:end]`` touches a letter, digit, '_' or '-'."""
+    return bool(start and _WORD_CHARACTER.match(text, start - 1) or _WORD_CHARACTER.match(text, end))
+
+
+def _random_looking(body: str) -> bool:
+    """A token body that is not made of words: it holds a digit, an
+    uppercase and a lowercase letter, or ten digits in a row (Slack's IDs)."""
+    return (any(c.isdigit() for c in body) and any(c.isupper() for c in body) and any(c.islower() for c in body)
+            or bool(_DIGIT_RUN.search(body)))
+
 
 # ── Credentials by position ─────────────────────────────────────
 # The redacted span is the group named "s"; candidates pass a shape check.
@@ -146,13 +171,20 @@ def _positional_spans(text: str):
     yield from _assignment_spans(text)
 
 
-_TOKENS = tuple((kind, re.compile(pattern)) for kind, pattern in TOKEN_RULES)
+_TOKENS = tuple((kind, re.compile(pattern), checked) for kind, pattern, checked in TOKEN_RULES)
+
+
+def _token_spans(text: str):
+    for kind, pattern, checked in _TOKENS:
+        for m in pattern.finditer(text):
+            if not checked or not _glued(text, m.start(), m.end()) or _random_looking(m.group("body")):
+                yield m.start(), m.end(), kind
 
 
 def rule_spans(text: str) -> list[tuple[int, int, str]]:
     """``(start, end, kind)`` of every credential the rules find."""
     spans = list(_private_key_spans(text))
-    spans.extend((m.start(), m.end(), kind) for kind, pattern in _TOKENS for m in pattern.finditer(text))
+    spans.extend(_token_spans(text))
     spans.extend(_positional_spans(text))
     return spans
 
