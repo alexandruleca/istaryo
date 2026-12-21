@@ -328,6 +328,7 @@ class OpenCodeTests(StoreCase):
 
     def test_two_conversations_at_once_have_a_card_each(self):
         sid = self.server()
+        aa._write('UPDATE agent_sessions SET client_version = ? WHERE id = ?', ('1.19.6', sid))  # OpenCode 1 names no call
         self.store.show(1)
         self.store.show(1, session='ses_other', shift=2000)
         cards = {card['id']: card for card in self.live(self.began + 6)}
@@ -361,6 +362,22 @@ class OpenCodeTests(StoreCase):
         aa._write('UPDATE agent_sessions SET ended_at = ?, last_seen = ? WHERE id = ?', (self.began + 5, self.began + 5, sid))
         with self.assertRaises(LookupError):
             agent_messages.send('conversation:ses_other', 'too late')
+
+    def test_opencode_2_gives_each_conversation_its_own_messages_before_any_has_called(self):
+        """ADR 0552: OpenCode 2 names every call's conversation, so a message waits for the one its card shows."""
+        sid = self.server()
+        aa._write('UPDATE agent_sessions SET client_version = ? WHERE id = ?', ('2.5.1', sid))
+        self.store.show(1)
+        self.store.show(1, session='ses_other', shift=2000)
+        cards = {live_stores.name_of(card['id']): card for card in self.live(self.began + 6)}
+        self.assertEqual(set(cards), {self.store.session, 'ses_other'})
+        for name, card in cards.items():
+            self.assertEqual((card['board_session'], card.get('served_by')), (f'conversation:{name}', None))
+            board = agent_messages.board_session_of(card['id'])
+            self.assertEqual(board, f'conversation:{name}')
+            agent_messages.send(board, f'for {name}')
+            waiting = agent_messages._section({'session': board}, None)
+            self.assertEqual(len(waiting.keys), 1, 'it is told to that conversation alone')
 
     def test_history_has_each_conversation_of_a_server_that_was_told_them(self):
         sid = self.server(board=f'conversation:{self.store.session}')
