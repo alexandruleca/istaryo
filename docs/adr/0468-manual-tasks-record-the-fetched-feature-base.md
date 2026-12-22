@@ -3,9 +3,10 @@ title: ADR 0468 — Manual Tasks record the fetched Feature base
 description: The Board names the starting branch for manual work and verifies the shared tip before recording the first published Task checkpoint.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-16
 - Scope: Manual Task sessions on a shared Feature branch
+- Amended by: [ADR 0574](0574-the-board-can-record-a-feature-branch-after-it-advances.md) — how a manual worker or the person registers a shared branch
 - Related: [ADR 0453](0453-a-features-tasks-land-on-its-own-branch-before-the-feature-lands-whole.md) (branch policy), [ADR 0390](0390-the-person-can-repoint-a-ported-task-to-the-project-base.md) (system checkpoint format), [manual work](../dispatcher/worktrees.md#manual-work-on-a-feature)
 
 ## Context

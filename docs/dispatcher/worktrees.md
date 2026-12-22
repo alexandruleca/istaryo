@@ -79,6 +79,14 @@ For a takeover, resume the Handoff’s work branch and bring in its named base.
    Checkpoint the shared branch and published merge commit and comment `landed as <commit> on <branch>`.
    Leave the Task in Review if you changed the work or resolved conflicts.
 
+If either branch has advanced before the first Git checkpoint, fetch the project base and the shared branch in the project's mapped checkout.
+The Board can still record the shared branch if Git finds a common commit ([ADR 0574](../adr/0574-the-board-can-record-a-feature-branch-after-it-advances.md)).
+After a hand merge, bring the new shared tip into the Task branch, push that Task branch and checkpoint its exact published tip.
+If the Board still lacks the shared branch, you can record it yourself with `istaryo tasks branches FEATURE branch --name NAME --project PROJECT`.
+Use the full shared branch name for `NAME`, including `feature/`.
+This person-only command reads local tracking refs, preserves a pause and cannot replace a recorded branch.
+Retry the Task checkpoint to record its own base.
+
 A [trial merge](landing.md#conflicts-between-features) can warn about another Feature without blocking your work.
 The shared branch satisfies sibling Blockers in this repository.
 Outside the Feature, wait for the [combined review and CI](landing.md#combined-review-and-ci) and [queue](landing.md#landing-a-complete-feature) to publish it on the project base.

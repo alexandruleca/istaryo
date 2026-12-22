@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import uuid
 
 from .actors import SYSTEM, USER, _actor
@@ -203,10 +204,21 @@ def merge_branches(current: dict | None, update: dict, *, actor: str) -> dict:
     return merged
 
 
+def _check_branch_mode(conn, uid, state, project: str) -> None:
+    if repo_entry(state, project).get('mode') != 'branch':
+        children = _view(conn).tasks_of.get(uid, [])
+        if _any_started(conn, [child for child in children if child['project'] == project]):
+            raise ValueError('This repository already has started Tasks. Keep landing per Task.')
+
+
 def record(feature: str, project: str, *, branch: str | None = None, base: str | None = None,
            landing: str | None = None, actor: dict | None = None,
            workspace: str | None = None) -> dict:
-    """Record the Feature's branch, base or landing state for one project."""
+    """Record one project's branch, base or landing state.
+
+    Naming a branch as the person also selects branch mode. System updates
+    from the Dispatcher leave the person's choice alone.
+    """
     project = _project_name(project)
     fields = {}
     if branch is not None:
@@ -221,6 +233,21 @@ def record(feature: str, project: str, *, branch: str | None = None, base: str |
     def check(conn, uid, state):
         if state.get('kind') != 'feature' and not _is_feature(conn, uid):
             raise ValueError(f"{state['id']} is not a Feature")
+        if branch is not None and actor and actor.get('kind') == 'user':
+            # The person's "branch --name" opts in and binds the verified ref in
+            # one edit. Check the current round again after the local Git reads.
+            current = _view(conn).by_uid[uid]
+            entry = repo_entry(current, project)
+            _check_branch_mode(conn, uid, current, project)
+            if not enabled() or current['status'] == 'cancelled' or entry.get('landing') == 'landed':
+                raise ValueError('This Feature is not open for shared work')
+            previous = entry.get('reopened_from')
+            if (not base or (entry.get('branch') or branch) != branch or entry.get('base', base) != base
+                    or not branch.startswith(f"feature/{current['id'][2:]}-")
+                    or (previous and not branch.endswith(f'-{previous[:12]}'))):
+                raise ValueError('Check the current Feature branch and project base before recording it')
+            fields['mode'] = 'branch'
+            fields.setdefault('landing', entry.get('landing') or 'open')
     return _change(feature, 'edited', {'branches': {project: fields}}, actor or SYSTEM, workspace, check)
 
 
@@ -363,7 +390,9 @@ def check_checkpoint(conn, state: dict) -> None:
     if not origin or not is_feature_branch(origin[0]) or origin[0] != entry.get('branch'):
         raise ValueError("This Task's git checkpoints must record its Feature branch as the base. "
                          "Fetch the shared branch, include its tip in your Task branch, then push and "
-                         "checkpoint the Task branch on that remote.")
+                         "checkpoint the Task branch on that remote. If the Board lacks the shared branch, "
+                         f"the person can record it with `istaryo tasks branches {feature['id']} branch "
+                         f"--name NAME --project {shlex.quote(state['project'])}` using its full feature/ name.")
 
 
 def set_mode(feature: str, project: str, mode: str, *, actor: dict | None = None,
@@ -381,10 +410,8 @@ def set_mode(feature: str, project: str, mode: str, *, actor: dict | None = None
         # A stale dashboard tab must not change the workflow after a claim or manual start.
         if before_start and (state.get('branch_default') or _any_started(conn, _view(conn).tasks_of.get(uid, []))):
             raise ValueError('A Task has already started in this Feature.')
-        if mode == 'branch' and repo_entry(state, project).get('mode') != 'branch':
-            children = _view(conn).tasks_of.get(uid, [])
-            if _any_started(conn, [child for child in children if child['project'] == project]):
-                raise ValueError('This repository already has started Tasks. Keep landing per Task.')
+        if mode == 'branch':
+            _check_branch_mode(conn, uid, state, project)
     return _change(feature, 'edited', {'branches': {project: {'mode': mode}}}, actor, workspace, check)
 
 

@@ -120,6 +120,8 @@ Leave the setting off or opt out before starting to continue landing per Task.
 To keep that workflow for selected projects, list their names in `dispatch.per_task_pr_projects`.
 The Board remembers the mode chosen at first start even if a different device continues the Feature.
 The person opts a Feature out, or pauses its landing, with `istaryo tasks branches FEATURE opt-out|pause|resume` (refused inside a Dispatched session).
+To [record an existing shared branch](dispatcher/worktrees.md#manual-work-on-a-feature), fetch it and the project base, then run `istaryo tasks branches FEATURE branch --name NAME --project PROJECT` yourself.
+This command requires the full `feature/<id>-<slug>` name and is refused inside a Dispatched session.
 
 Cancelling a Feature stops Land and preserves its branches.
 Tasks merged only into those branches show **not landed**.
@@ -473,6 +475,7 @@ istaryo tasks dispatch mend-decides on         # with Mend on: let it settle wha
 istaryo tasks dispatch feature T-2b9h0 on      # let every device's Dispatcher work this Feature's Tasks; off stops it (ADR 0258)
 istaryo tasks branches T-2b9h0 opt-out         # each Task of this Feature lands on the base (ADR 0453)
 istaryo tasks branches T-2b9h0 pause           # hold the Feature's landing; resume continues it
+istaryo tasks branches T-2b9h0 branch --name feature/2b9h0-shop-launch --project shop
 istaryo tasks dispatch status                  # its roles, running sessions, what it would take next
 istaryo tasks dispatch run T-7f3kq             # start a Dispatched session on it now and wait, within the daily and concurrency limits; --client codex, cursor, opencode or grok, --review (ADRs 0220, 0229)
 istaryo tasks dispatch stop 46b07b86f855       # stop a running Dispatched session
