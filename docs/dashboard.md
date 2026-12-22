@@ -617,6 +617,12 @@ The floating button also acts as a drag handle.
 - The empty space of the two rows at the top moves the window.
   While a dialog, menu or popover is open they do not, so the overlay stays usable ([ADR 0039](adr/0039-shadcn-overlays-and-desktop-drag-handles.md)).
 
+The [Native voice workflow](../.github/workflows/voice-native.yml) runs five Electron smoke tests with [a shared launcher](../ui-electron/smoke-desktop.mjs).
+The microphone, companion controls, orb and wake tests serve their fixtures in Node, while the voice test uses the [driver's disposable Python API](../scripts/smoke-voice-desktop.py).
+For each test, Electron starts a temporary `imprint.desktop_server` on a separate loopback port ([ADR 0336](adr/0336-the-desktop-app-takes-over-a-dashboard-server-it-did-not-start.md)).
+It forwards HTTP and WebSocket traffic to the fixture, including the startup check at `/api/ping`, and exits when Electron closes its pipe.
+Set `IMPRINT_SMOKE_PYTHON` to the Python executable if it is outside `PATH`.
+
 ## Design and tests
 
 **Caching reads.** Pages read through `useCached(key, fetcher, options)` in `imprint/ui/src/lib/use-cached.ts`: the last answer for a key shows at once (memory, then `sessionStorage` after a reload), scoped to the active workspace and never shown before the tab knows which workspace is active;

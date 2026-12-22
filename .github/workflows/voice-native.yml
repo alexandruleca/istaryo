@@ -140,6 +140,7 @@ jobs:
           npm run build --prefix imprint/ui
           npm ci --prefix ui-electron
           node ui-electron/node_modules/electron/install.js
+          python -c "import sys; print('IMPRINT_SMOKE_PYTHON=' + sys.executable)" >> "$GITHUB_ENV"
       # Hosted Windows runners deny desktop apps the microphone in privacy
       # settings. Allow it, as a user who granted access would have it, so the
       # smokes exercise the consent and capture path (denial is unit-tested).
