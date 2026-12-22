@@ -1,7 +1,7 @@
 "use client";
 
 import { useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowUp, Plus, Square } from "lucide-react";
+import { ArrowUp, Paperclip, Plus, Square } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -9,13 +9,18 @@ import { Dictate } from "@/components/dictate";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { useFollowLatest } from "./follow";
+import { DraftChips, useDraftFiles, useDropTarget, type AttachOptions } from "./attach";
+import { acceptList, type OutgoingAttachment } from "./attachments";
+import type { Attachment } from "./types";
 
 /** One entry of the composer's + menu. */
 export type ComposerAction = { label: string; icon?: LucideIcon; onSelect: () => void; disabled?: boolean };
 
 export type ComposerProps = {
-  /** Called with the trimmed text. The box empties at once unless the text is controlled. */
-  onSend: (text: string) => void;
+  /** Called with the trimmed text, and with `attach` the files ready to post and
+   * the same files as the sent turn shows them. The box empties at once, its
+   * files too, unless the text is controlled. */
+  onSend: (text: string, attachments: OutgoingAttachment[], shown: Attachment[]) => void;
   /** Stops the turn that runs; while one runs, Stop takes Send's place. */
   onStop?: () => void;
   /** A turn runs (a reply streams, an agent works). */
@@ -35,6 +40,9 @@ export type ComposerProps = {
   model?: string;
   /** The + menu; without entries there is no + button. */
   actions?: ComposerAction[];
+  /** Files and images go with a message (desktop Chat, Ranyar's Ask): what the
+   * laptop takes. Without it there is no Attach button, paste or drop. */
+  attach?: AttachOptions;
   /** The microphone: Dictate by default, the page's own control, or false for none. */
   voice?: React.ReactNode | false;
   /** Starts dictation afresh when it changes, such as the open chat. */
@@ -85,10 +93,13 @@ function entersSend(event: React.KeyboardEvent) {
  * right. Enter sends and Shift+Enter adds a line (on a touch screen Enter
  * adds a line and Send sends); while a turn runs, Stop takes Send's place
  * (beside it when a message can still go, or an answer). Sending takes the
- * ConversationView around it back to the latest turn. */
+ * ConversationView around it back to the latest turn. With `attach`, a
+ * paperclip beside the + menu adds files and images as chips above the text,
+ * as do a pasted picture and files dropped on an AttachDropZone around it
+ * (with a mouse); a message may then be files alone. */
 export function Composer({
   onSend, onStop, running = false, sendWhileRunning = false, answering = false, value, onValueChange,
-  label = "Message", placeholder, sendLabel = "Send message", stopLabel = "Stop reply", model, actions = [], voice,
+  label = "Message", placeholder, sendLabel = "Send message", stopLabel = "Stop reply", model, actions = [], attach, voice,
   resetKey, disabled = false, busy = false, maxLength, footnote, autoFocus, className, tour, ref,
 }: ComposerProps) {
   const [own, setOwn] = useState("");
@@ -99,21 +110,29 @@ export function Composer({
   useImperativeHandle(ref, () => field.current!, []);
   const [dictating, setDictating] = useState(false);
   const follow = useFollowLatest();
+  const files = useDraftFiles(attach);
+  const picker = useRef<HTMLInputElement>(null);
+  useDropTarget(attach ? files.add : null);
   const stops = running && !!onStop;
   const sends = !stops || sendWhileRunning || answering;
-  const canSend = !disabled && !busy && !dictating && (!running || sendWhileRunning || answering) && text.trim().length > 0;
+  // Files go with a new message, not with an answer to the running reply's question.
+  const withFiles = !!attach && files.files.length > 0 && !running;
+  const canSend = !disabled && !busy && !dictating && (!running || sendWhileRunning || answering)
+    && (text.trim().length > 0 || withFiles) && !(withFiles && files.preparing);
 
   function send() {
     if (!canSend) return;
     follow?.();
-    onSend(text.trim());
+    onSend(text.trim(), withFiles ? files.outgoing() : [], withFiles ? files.shown() : []);
     if (!controlled) setOwn("");
+    if (withFiles) files.clear();
   }
 
   return (
     <form className={cn("w-full", className)} data-tour={tour} onSubmit={(event) => { event.preventDefault(); send(); }}>
       <div className={cn("rounded-[28px] border border-input bg-card p-2 shadow-sm transition-[border-color,box-shadow]",
         "focus-within:border-ring/60 focus-within:shadow-md", disabled && "bg-muted/40")}>
+        {attach && <DraftChips files={files.files} onRemove={files.remove} />}
         <Textarea
           ref={field}
           value={text}
@@ -127,6 +146,13 @@ export function Composer({
               send();
             }
           }}
+          // A pasted picture is attached; copied text (a spreadsheet's cells come with a picture of them too) pastes as text.
+          onPaste={attach ? (event) => {
+            const pasted = [...event.clipboardData.files];
+            if (!pasted.length || coarsePointer() || event.clipboardData.types.includes("text/plain")) return;
+            event.preventDefault();
+            files.add(pasted);
+          } : undefined}
           rows={1}
           placeholder={placeholder ?? (answering ? "Answer Istaryo's question…" : "Ask Istaryo anything…")}
           aria-label={label}
@@ -146,6 +172,19 @@ export function Composer({
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
+          )}
+          {attach && (
+            <>
+              <Button type="button" variant="ghost" className={ROUND} aria-label="Attach files" title="Attach files and images"
+                disabled={disabled} onClick={() => picker.current?.click()}>
+                <Paperclip className="size-5" />
+              </Button>
+              <input ref={picker} type="file" multiple hidden tabIndex={-1} accept={acceptList(attach.limits)}
+                onChange={(event) => {
+                  files.add([...(event.target.files ?? [])]);
+                  event.target.value = "";
+                }} />
+            </>
           )}
           {model && <span className="min-w-0 truncate px-2 text-xs text-muted-foreground" title={model}>{model}</span>}
           <span className="flex-1" />
