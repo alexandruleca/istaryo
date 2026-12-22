@@ -30,7 +30,10 @@ _HLC = re.compile(r'^(\d{13})\.(\d{4})$')
 
 # The user's read marks a device takes from another: a comment read, or a
 # Needs-you row dismissed for one version of its reason (ADRs 0241, 0265).
-_READ_MARK = re.compile(r'[0-9a-f]{32}|dismissed:[a-z]{1,16}:[A-Za-z0-9:._@-]{1,200}')
+# A Symptom may name a repository, pull request or local folder. The two
+# Mend prefixes also contain a hyphen (ADR 0566).
+_READ_MARK = re.compile(r'[0-9a-f]{32}|dismissed:(?:[a-z]{1,16}|mend-digest|mend-failed):[A-Za-z0-9:._@-]{1,200}'
+                        r'|dismissed:symptom:[^\x00-\x1f\x7f]{1,192}')
 
 
 def import_events(events: list[dict], workspace: str | None = None) -> int:

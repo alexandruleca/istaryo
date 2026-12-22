@@ -312,7 +312,7 @@ export function BoardView({ onSeeAll, drawerContainer }: {
             )}
           </div>
           {/* The first few of what waits for the person; the whole list has its own tab (ADR 0248). */}
-          <div className="px-4 sm:px-8"><NeedsYou foldable onOpen={open} onSeeAll={onSeeAll ?? showNeedsYou} /></div>
+          <div className="px-4 sm:px-8"><NeedsYou foldable showMend={!desktop} onOpen={open} onSeeAll={onSeeAll ?? showNeedsYou} /></div>
           {/* Only the laptop knows its Dispatcher's runs. */}
           {desktop && <DispatcherStrip now={now} onOpen={open} />}
           {/* Each column scrolls on its own within the window's height, its header in view. */}

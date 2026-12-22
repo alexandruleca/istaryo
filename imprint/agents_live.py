@@ -952,7 +952,7 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
 
 _ROLE_NAMES = frozenset(_ROLES.values())
 _STATE_ORDER = ('needs_answer', 'waiting', 'working', 'idle')
-REPORT_FRESH = 30.0  # seconds a linked device's last push shows its agents; it pushes every 3 while watched
+REPORT_FRESH = 30.0  # seconds a linked device's last push shows its agents; it pushes every 3 (15 for Needs you) while watched
 
 
 def with_devices(report: dict, peers: list[dict] | None = None, now: float | None = None) -> dict:
@@ -977,11 +977,14 @@ def with_devices(report: dict, peers: list[dict] | None = None, now: float | Non
             continue
         pushed, at = peer.get('report') if peer.get('online') else None, _number(peer.get('report_at'))
         pushed = pushed if isinstance(pushed, dict) and at is not None and now - at < REPORT_FRESH else None
-        agents = [a for a in (_remote_agent(one) for one in (pushed or {}).get('agents') or []) if a is not None]
+        reported = (pushed or {}).get('agents')
+        agents = [a for one in reported if (a := _remote_agent(one)) is not None] if isinstance(reported, list) else []
         devices.append({
             'fingerprint': fingerprint, 'name': _short(peer.get('name'), 128) or fingerprint,
             'online': bool(peer.get('online')), 'since': _number(peer.get('since')), 'seen_at': _number(peer.get('seen_at')),
             'answer_workspaces': peer.get('answer_workspaces', []) if peer.get('online') else [],
+            'workspace_map': peer.get('workspace_map', {}),
+            'needs_you': (pushed or {}).get('needs_you', []),
             'report_at': at if pushed is not None else None,
             'agents': agents, 'counts': {state: sum(1 for a in agents if a['state'] == state) for state in _STATE_ORDER},
             'truncated': pushed.get('truncated') if pushed is not None and _count(pushed.get('truncated')) else 0,

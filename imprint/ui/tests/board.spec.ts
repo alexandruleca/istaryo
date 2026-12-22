@@ -730,12 +730,43 @@ test('the Dispatcher strip is one line whose role toggles switch roles, and open
   await expect(pills.getByRole('button', { name: 'Work', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('the folded and open strip name the paired device deciding even with Mend off here', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  await mockBoard(page, board());
+  const changes = await mockDispatch(page, { mend_decides: true, devices: [
+    { device: 'd1', name: 'Northrend', on: true, roles: ['mend'], decides: true, at: now },
+    { device: 'd2', name: 'Outland', on: true, roles: ['mend'], decides: false, at: now },
+  ] });
+  let refreshed = false;
+  await page.route('**/api/tasks/needs-you', route => {
+    refreshed = changes.length > 0;
+    const devices = [{ name: 'Northrend', here: false }];
+    if (refreshed) devices.unshift({ name: 'Outpost', here: true });
+    const rows = [{ kind: 'assigned', id: 'assigned:T-aaaa1:1', task: 'T-aaaa1', workspace: 'default',
+      title: 'Fix the tax rounding', reason: 'Assigned to you.', since: now }];
+    return route.fulfill({ json: { workspace: 'default', rows, mend: { devices } } });
+  });
+  await page.goto('/agents/#board');
+  const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
+  const remote = strip.getByText('Mend decides for you on Northrend', { exact: true });
+  await expect(page.getByRole('list', { name: 'What needs you' })).toBeVisible();
+  await expect(remote).toBeVisible();
+  await expect(page.getByText('Mend decides for you on Northrend', { exact: true })).toHaveCount(1);
+  await strip.getByRole('button', { name: 'More' }).click();
+  await expect(remote).toBeVisible();
+  await strip.getByRole('switch', { name: 'Mend', exact: true }).click();
+  await expect(strip.getByText('Mend decides for you on this device, Northrend', { exact: true })).toBeVisible();
+  await expect.poll(() => refreshed).toBe(true);
+});
+
 test('Mend has a switch to decide for the person, off until they tick it (ADR 0491)', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   await mockBoard(page, board());
   const changes = await mockDispatch(page, { mend_decides: false });
   await page.goto('/agents/#board');
   const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
+  const none = strip.getByText("No device's Mend decides for you: what waits stays with you", { exact: true });
+  await expect(none).toBeVisible();
   await strip.getByRole('button', { name: 'More' }).click();
   // With Mend off there is nothing to switch.
   const mend = strip.getByRole('switch', { name: 'Mend', exact: true });
@@ -744,14 +775,17 @@ test('Mend has a switch to decide for the person, off until they tick it (ADR 04
   await expect(decides).toHaveCount(0);
   await mend.click();
   await expect(decides).not.toBeChecked();
+  await expect(none).toBeVisible();
   await decides.click();
   await expect.poll(() => changes.length).toBe(2);
   expect(changes[1]).toEqual({ mend_decides: true });
   await expect(decides).toBeChecked();
+  await expect(strip.getByText('Mend decides for you on this device', { exact: true })).toBeVisible();
   await decides.click();
   await expect.poll(() => changes.length).toBe(3);
   expect(changes[2]).toEqual({ mend_decides: false });
   await expect(decides).not.toBeChecked();
+  await expect(none).toBeVisible();
 });
 
 /** The strip's status requests, method and address, in order. */

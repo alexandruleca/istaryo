@@ -15,11 +15,12 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Timestamp } from "@/components/timestamp";
 import { GitHubUsage } from "@/components/agents/board/github-usage";
+import { MendLine } from "@/components/agents/mend-line";
 import {
   canActForPerson, getDispatch, refreshDispatch, setConfigValue, setDispatch, stopDispatched,
   type DispatchRole, type DispatchRun, type DispatchStatus,
 } from "@/lib/api";
-import { useCached } from "@/lib/use-cached";
+import { revalidateCached, useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
 
 const OUTCOMES: Record<string, { label: string; tone: string }> = {
@@ -354,6 +355,8 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
   if (!data) return null;
 
   const roles = rolesOf(data);
+  const deciding = data.devices.filter(device => device.decides);
+  const mendDevices = roles.includes("mend") && data.mend_decides ? [{ here: true as const }, ...deciding] : deciding;
   const knownClients = [...new Map(data.clients.map((c) => [c.client, c])).values()];
 
   async function change(request: Parameters<typeof setDispatch>[0], done: string): Promise<boolean> {
@@ -363,6 +366,9 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
       // seconds on a busy device, follows in the background (ADR 0337).
       const switched = await setDispatch(request);
       if (data) status.mutate({ ...data, ...switched });
+      if (request.mend_decides !== undefined || (request.roles && request.roles.includes("mend") !== roles.includes("mend"))) {
+        void revalidateCached("tasks-needs-you");
+      }
       void status.refresh();
       toast.success(done);
       return true;
@@ -476,8 +482,9 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
               );
             })}
           </div>
+          <MendLine devices={mendDevices} className="max-w-full md:max-w-sm md:truncate" />
           <Separator orientation="vertical" className="hidden h-5 md:block" />
-          <div className="flex min-w-0 basis-full items-center gap-2 md:flex-1 md:basis-0" aria-live="polite">
+          <div className="flex min-w-0 basis-full items-center gap-2 md:flex-1 md:basis-40" aria-live="polite">
             {first ? <>
               <Pulse />
               <span className="min-w-0 truncate">
@@ -555,6 +562,7 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
                           </span>
                         </label>
                       )}
+                      {r.role === "mend" && <MendLine devices={mendDevices} className="basis-full pl-11" />}
                     </li>
                   );
                 })}

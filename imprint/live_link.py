@@ -73,6 +73,7 @@ from .sync_crypto import FrameError
 VERSION = 1              # the live protocol this release speaks
 MIN_VERSION = 1          # the oldest one it still speaks
 PUSH_EVERY = 3.0         # seconds between Live reports while the other device watches
+SLOW_PUSH_EVERY = 15.0   # between them while only its Needs you list watches (ADR 0566)
 FRAME_LIMIT = 4 << 20    # what one frame may carry; a larger one is refused and the link stays
 SOCKET_LIMIT = 2 * FRAME_LIMIT + 4096  # past this the WebSocket closes the link
 REQUEST_TIMEOUT = 10.0
@@ -196,8 +197,8 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
 
 
 def shared(report: dict, workspaces: frozenset) -> dict:
-    """What this device's Live report shows a paired device: the agents in
-    the workspaces it shares with it, counted again. Never the Board holders
+    """What this device's Live report shows a paired device: its Needs-you
+    rows and agents in the shared workspaces, counted again. Never the Board holders
     of other devices, prompts of sessions Live does not show, or today's
     totals, which count every workspace."""
     # The switch belongs only to the host. Pairing shares the same agents
@@ -215,6 +216,16 @@ def shared(report: dict, workspaces: frozenset) -> dict:
                 break
             kept.append(one)
         out['agents'], out['truncated'] = kept, len(agents) - len(kept)
+    if 'needs_you' in report:
+        # A long digest must never crowd an agent or its prompt out of the frame.
+        from .needs_you import LINK_ROWS
+        out['needs_you'] = []
+        room = FRAME_LIMIT - 1024 - len(_compact(out))
+        for row in _within(report['needs_you'], workspaces)[:LINK_ROWS]:
+            size = len(_compact(row)) + 1
+            if size <= room:
+                out['needs_you'].append(row)
+                room -= size
     return out
 
 
@@ -236,9 +247,20 @@ def _compact(value) -> str:
     return json.dumps(value, separators=(',', ':'))
 
 
-def _report() -> dict:
+def _report(workspaces: frozenset | None = None) -> dict:
+    """Only a live push or answer needs the device's own Needs-you rows.
+    Trail, action and controller checks read just the agents."""
     from . import agents_live
-    return agents_live.live()
+    report = agents_live.live()
+    if workspaces is None:
+        return report
+    from . import needs_you
+    try:
+        rows = needs_you.device_rows(workspaces)
+    except Exception as error:  # Keep Live and prompt answers available if the Dispatcher cannot be read.
+        print(f'[imprint] live link could not read Needs you: {error}', file=sys.stderr, flush=True)
+        rows = []
+    return {**report, 'needs_you': rows}
 
 
 # ── Requests ─────────────────────────────────────────────────────
@@ -257,15 +279,21 @@ def handler(op: str):
 
 @handler('watch')
 async def _watch(link: 'Link', body: dict):
-    """``{on}``: push this device's report every PUSH_EVERY seconds, or stop."""
-    link.watched_on(body.get('on') is True)
-    return {'watching': link.watched, 'every': PUSH_EVERY}
+    """``{on, every?}``: push this device's report every ``every`` seconds,
+    PUSH_EVERY to SLOW_PUSH_EVERY (PUSH_EVERY when absent), or stop. An older
+    release ignores ``every`` and pushes every PUSH_EVERY."""
+    every = body.get('every', PUSH_EVERY)
+    if type(every) not in (int, float) or every != every:  # NaN too
+        every = PUSH_EVERY
+    every = min(max(every, PUSH_EVERY), SLOW_PUSH_EVERY)
+    link.watched_on(body.get('on') is True, every)
+    return {'watching': link.watched, 'every': link.push_every}
 
 
 @handler('live')
 async def _live(link: 'Link', body: dict):
     """This device's report now, as a push would carry it."""
-    return await link._read_report()
+    return await link._read_report(for_peer=True)
 
 
 @handler('claim')
@@ -813,7 +841,7 @@ class Link:
 
     speaks = (VERSION, MIN_VERSION)  # tests stand in for an older release
 
-    def __init__(self, plan: Plan, scope: Scope, identity: dict, *, report: Callable[[], dict] = _report):
+    def __init__(self, plan: Plan, scope: Scope, identity: dict, *, report: Callable[[], dict] | None = None):
         self.plan, self.scope, self.identity, self._report = plan, scope, identity, report
         self.theirs: dict | None = None  # the other device's pairs, from its hello and later frames
         self.name = plan.hostname
@@ -828,8 +856,12 @@ class Link:
         self.error = ''
         self.refusals = 0        # frames the other device would not read
         self.watched = False     # the other device watches this one
+        self.push_every = PUSH_EVERY  # how often it asked for this device's report
+        self._cadence: asyncio.Event | None = None  # wakes the pusher when that changes
         self.watching: bool | None = False  # acknowledged watch; None after an ambiguous failure
         self._want = False
+        self._want_every: float = PUSH_EVERY
+        self._watching_every: float | None = None  # acknowledged interval
         self._channel: sync_ws._Channel | None = None
         self._send_lock = asyncio.Lock()
         self._pending: dict[str, asyncio.Future] = {}
@@ -844,7 +876,14 @@ class Link:
         self._socket = None  # the last connection to the relay, closed once a session ends
 
     def state(self) -> dict:
+        # Grants use the sender's workspace names. Read marks belong to the
+        # corresponding Board here, which may have a different name.
+        local = dict(self.scope.sends + self.scope.receive_only)
+        sending = self.theirs['sends'] if self.theirs else ()
+        names = {name: local[pair] for pair, name in self.scope.receives
+                 if pair in sending and pair in local and name != local[pair]}
         return {'fingerprint': self.plan.fingerprint, 'name': self.name, 'online': self.online,
+                'workspace_map': names,
                 'since': self.since, 'seen_at': self.seen_at, 'report': self.report, 'report_at': self.report_at,
                 'watched': self.watched, 'version': self.version, 'error': self.error,
                 'answer_workspaces': sorted(self.answer_workspaces),
@@ -887,9 +926,11 @@ class Link:
         """Whether this device shows ``agent`` (a Live agent) to the other one."""
         return isinstance(agent, dict) and agent.get('workspace') in self.workspaces
 
-    async def _read_report(self) -> dict:
-        """Read locally; the wire path scopes it when the frame is sent."""
-        return await asyncio.to_thread(self._report)
+    async def _read_report(self, *, for_peer: bool = False) -> dict:
+        """Read locally. The wire path checks the scope again at send time."""
+        if self._report is not None:  # a satellite supplies its own report
+            return await asyncio.to_thread(self._report)
+        return await asyncio.to_thread(_report, self.workspaces if for_peer else None)
 
     def set_scope(self, scope: Scope) -> None:
         """This device's pairs with the other one changed (a pause, a resume):
@@ -904,8 +945,11 @@ class Link:
         the workspaces this device receives from it now, counted again. A
         pause on either device hides them here at once, whatever the other
         device sent before it heard of the pause."""
-        agents = _within(report.get('agents'), self.received)
-        return {**report, 'agents': agents, 'counts': _counts(agents)}
+        from . import needs_you
+        received = self.received
+        agents = _within(report.get('agents'), received)
+        rows = needs_you.link_rows(report.get('needs_you'), received)
+        return {**report, 'agents': agents, 'counts': _counts(agents), 'needs_you': rows}
 
     def _narrow(self) -> None:
         if self.report is not None:
@@ -1295,18 +1339,20 @@ class Link:
             answer = self._taken(answer)  # as a push is kept
         return answer
 
-    def want_watch(self, on: bool) -> None:
-        """Whether this device wants the other one's reports; asked over the link."""
-        self._want = on
+    def want_watch(self, on: bool, every: float | None = None) -> None:
+        """Whether this device wants the other one's reports, and how often
+        (PUSH_EVERY unless named); asked over the link."""
+        self._want, self._want_every = on, PUSH_EVERY if every is None else every
         self._sync_watch()
 
     def _sync_watch(self) -> None:
-        if self.online and self._want != self.watching and (self._watch_change is None or self._watch_change.done()):
-            self._watch_change = self._spawn(self._ask_watch(self._want))
+        changed = self._want != self.watching or (self._want and self._want_every != self._watching_every)
+        if self.online and changed and (self._watch_change is None or self._watch_change.done()):
+            self._watch_change = self._spawn(self._ask_watch(self._want, self._want_every))
 
-    async def _ask_watch(self, on: bool) -> None:
+    async def _ask_watch(self, on: bool, every: float) -> None:
         try:
-            await self.request('watch', {'on': on})
+            await self.request('watch', {'on': on, 'every': every} if on and every != PUSH_EVERY else {'on': on})
         except LinkError as error:
             self.error = str(error)
             # The peer may have applied the request before its answer was lost.
@@ -1314,7 +1360,7 @@ class Link:
             self.watching = None
             await asyncio.sleep(TICK)
         else:
-            self.watching = on
+            self.watching, self._watching_every = on, every
             if not on:
                 self.report = self.report_at = None
         self._watch_change = None
@@ -1333,7 +1379,11 @@ class Link:
                 return
             self._told = told
 
-    def watched_on(self, on: bool) -> None:
+    def watched_on(self, on: bool, every: float | None = None) -> None:
+        every = PUSH_EVERY if every is None else every
+        if on and every != self.push_every and self._cadence is not None:
+            self._cadence.set()  # a page that opens wants its first report now, not after a slow wait
+        self.push_every = every
         self.watched = on
         if on and (self._pusher is None or self._pusher.done()):
             self._pusher = self._spawn(self._push())
@@ -1343,16 +1393,19 @@ class Link:
 
     async def _push(self) -> None:
         loop = asyncio.get_running_loop()
+        self._cadence = cadence = asyncio.Event()
         while self.watched and self.online:
             began = loop.time()
             try:
-                report = await self._read_report()
+                report = await self._read_report(for_peer=True)
                 await self._send_report({'push': 'live', 'body': report, 'at': time.time()})
             except LinkError:
                 return
             except Exception as error:  # one report that failed to read; the next one may not
                 self.error = _describe(error)
-            await asyncio.sleep(max(0.0, PUSH_EVERY - (loop.time() - began)))
+            cadence.clear()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(cadence.wait(), max(0.0, self.push_every - (loop.time() - began)))
 
 
 def _describe(error: Exception) -> str:
@@ -1372,7 +1425,8 @@ def _describe(error: Exception) -> str:
 _links: dict[str, Link] = {}
 _loop: asyncio.AbstractEventLoop | None = None
 _wake: asyncio.Event | None = None
-_wanted_until = 0.0
+_wanted_until = 0.0  # the Agents page: reports every PUSH_EVERY
+_slow_until = 0.0    # only Needs you: every SLOW_PUSH_EVERY
 
 
 def _poke() -> None:
@@ -1393,15 +1447,26 @@ def runs_here() -> bool:
     return _loop is not None
 
 
-def want(seconds: float = WATCH_LEASE) -> None:
+def want(seconds: float = WATCH_LEASE, *, slow: bool = False) -> None:
     """Ask every linked device to push its report for the next ``seconds``,
-    from any thread; the dashboard calls it while its Agents page polls."""
-    global _wanted_until
+    from any thread; the dashboard calls it while its Agents page polls,
+    and ``slow`` while a Needs you list or count polls (ADR 0566)."""
+    global _wanted_until, _slow_until
     now = time.monotonic()
-    starting = now >= _wanted_until
-    _wanted_until = max(_wanted_until, now + seconds)
-    if starting:  # a lease that runs on needs no wake-up: the next tick reads it
+    before = _watch_every(now)
+    if slow:
+        _slow_until = max(_slow_until, now + seconds)
+    else:
+        _wanted_until = max(_wanted_until, now + seconds)
+    if _watch_every(now) != before:  # a lease that runs on needs no wake-up: the next tick reads it
         _poke()
+
+
+def _watch_every(now: float) -> float | None:
+    """How often the linked devices should push their reports now, if at all."""
+    if now < _wanted_until:
+        return PUSH_EVERY
+    return SLOW_PUSH_EVERY if now < _slow_until else None
 
 
 def peers() -> list[dict]:
@@ -1572,7 +1637,7 @@ def call(fingerprint: str, op: str, body: dict | None = None, timeout: float = R
         asked.cancel()  # nothing once it has answered
 
 
-async def manage(*, tick: float = TICK, report: Callable[[], dict] = _report) -> None:
+async def manage(*, tick: float = TICK, report: Callable[[], dict] | None = None) -> None:
     """Keep a link with each device ``plans`` names while this process owns
     the links of its data directory; read the pairs every ``tick``."""
     global _loop, _wake
@@ -1600,14 +1665,14 @@ async def manage(*, tick: float = TICK, report: Callable[[], dict] = _report) ->
                         task = tasks.pop(fingerprint)
                         task.cancel()
                         stopping.add(task)
-                watch = time.monotonic() < _wanted_until
+                every = _watch_every(time.monotonic())
                 for fingerprint, (plan, scope) in wanted.items():
                     link = _links.get(fingerprint)
                     if link is None:
                         link = _links[fingerprint] = Link(plan, scope, identity, report=report)
                         tasks[fingerprint] = asyncio.create_task(link.run())
                     link.set_scope(scope)
-                    link.want_watch(watch)
+                    link.want_watch(every is not None, every)
                 stopping = {task for task in stopping if not task.done()}
                 _wake.clear()
                 with contextlib.suppress(TimeoutError):
@@ -1621,7 +1686,7 @@ async def manage(*, tick: float = TICK, report: Callable[[], dict] = _report) ->
             _loop = _wake = None
 
 
-async def run(*, report: Callable[[], dict] = _report) -> None:
+async def run(*, report: Callable[[], dict] | None = None) -> None:
     """Take the links over when another owner of this data directory exits."""
     while True:
         await manage(report=report)

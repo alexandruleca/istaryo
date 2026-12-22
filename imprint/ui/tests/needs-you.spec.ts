@@ -26,10 +26,12 @@ function rows(): Row[] {
 }
 
 /** The list and its dismissals; with `fail`, every dismissal is refused. */
-async function mockNeedsYou(page: Page, list: Row[] = rows(), { fail = false } = {}) {
+async function mockNeedsYou(page: Page, list: Row[] = rows(), { fail = false, devices = [] }: {
+  fail?: boolean; devices?: { name: string; here: boolean }[];
+} = {}) {
   const dismissed: Record<string, unknown>[] = [];
   let current = [...list];
-  await page.route('**/api/tasks/needs-you', route => route.fulfill({ json: { workspace: 'default', rows: current } }));
+  await page.route('**/api/tasks/needs-you', route => route.fulfill({ json: { workspace: 'default', rows: current, mend: { devices } } }));
   await page.route('**/api/tasks/needs-you/dismiss', route => {
     const body = JSON.parse(route.request().postData() ?? '{}');
     dismissed.push(body);
@@ -43,6 +45,73 @@ async function mockNeedsYou(page: Page, list: Row[] = rows(), { fail = false } =
     options: { projects: [], tags: [], assignees: [], holders: [], features: [] } } }));
   return dismissed;
 }
+
+const none = "No device's Mend decides for you: what waits stays with you";
+for (const { devices, line } of [
+  { devices: [{ name: 'Northrend', here: false }], line: 'Mend decides for you on Northrend' },
+  { devices: [], line: none },
+]) {
+  test(`Home and Needs you show who decides while entries wait — ${line}`, async ({ page }) => {
+    await base(page, { mode: 'advanced', tutorials: false });
+    await mockNeedsYou(page, rows(), { devices });
+    await page.goto('/');
+    const card = page.locator('[data-tour="home-needs-you"]');
+    await expect(card.getByText(line, { exact: true })).toBeVisible();
+    await card.getByRole('button', { name: 'See all 14' }).click();
+    await expect(page.getByRole('toolbar', { name: 'Needs-you filters' })).toBeVisible();
+    await expect(page.getByText(line, { exact: true })).toBeVisible();
+    await page.getByLabel('Find in what needs you').fill('nothing matches this');
+    await expect(page.getByText('Nothing matches', { exact: true })).toBeVisible();
+    await expect(page.getByText(line, { exact: true })).toHaveCount(0);
+  });
+}
+
+test('Mend looks first names this device and its peer above the waiting entries', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const devices = [{ name: 'Outpost', here: true }, { name: 'Northrend', here: false }];
+  const waiting = { ...row({ id: 'c1', kind: 'comment', task: 'T-waits' }), mend: { state: 'looking', why: null } };
+  await mockNeedsYou(page, [waiting], { devices });
+  await page.goto('/agents/?show=looking#needs-you');
+  await expect(page.getByRole('list', { name: 'What Mend looks at first' })).toBeVisible();
+  await expect(page.getByText('Mend decides for you on this device, Northrend', { exact: true })).toBeVisible();
+});
+
+test('a linked device names its rows and only its granted prompt can be answered here', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const device = { fingerprint: 'bbbbbbbb', name: 'Outland' };
+  const prompt = { id: 'perm', kind: 'permission', tool: 'Bash', preview: 'npm test', questions: [], suggestions: [],
+    created_at: now - 60, expires_at: null };
+  const allowed = { ...row({ kind: 'answer', id: 'remote:bbbbbbbb:answer:s1:1', reason: 'Anvil asks: Run tests?' }),
+    device, agent: 's1', answerable: true, prompt };
+  const refused = { ...row({ kind: 'answer', id: 'remote:bbbbbbbb:answer:s2:2', reason: 'Bo asks: Build docs?' }),
+    device, agent: 's2', answerable: false, prompt: { ...prompt, id: 'other', preview: 'npm run docs' } };
+  const symptom = { ...row({ kind: 'symptom', id: 'symptom:ci_failed:shop', reason: 'CI failed on main.' }), device, remote: true };
+  const folder = { ...row({ kind: 'workspace', id: 'workspace:root', title: 'Use workspace shop for /work', reason: 'Approve this folder.' }),
+    device, remote: true, approval: { workspace: 'shop', folder: '/work', client: 'codex', asked_at: now } };
+  const dismissed = await mockNeedsYou(page, [allowed, refused, symptom, folder]);
+  const answers: unknown[] = [];
+  await page.route('**/api/agents/remote/bbbbbbbb/s1/actions/answer', route => {
+    answers.push([route.request().method(), route.request().postDataJSON()]);
+    return route.fulfill({ json: { state: 'delivered' } });
+  });
+  await page.goto('/agents/#needs-you');
+  const list = page.getByRole('list', { name: 'What needs you' });
+  const entry = (id: string) => list.locator(`[data-entry="${id}"]`);
+  await expect(entry(symptom.id)).toContainText('on Outland');
+  await expect(entry(refused.id)).toContainText('Build docs?');
+  await expect(entry(refused.id)).toContainText('Answer on Outland');
+  await expect(entry(refused.id).getByTestId('prompt-answer')).toHaveCount(0);
+  await expect(entry(folder.id)).toContainText('Approve on Outland');
+  await expect(entry(folder.id).getByRole('button')).toHaveCount(0);
+  await entry(allowed.id).getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(entry(allowed.id).getByTestId('prompt-answered')).toBeVisible();
+  expect(answers).toEqual([['POST', { prompt: 'perm', answer: { decision: 'allow' } }]]);
+  await page.getByRole('button', { name: 'Dismiss all 3', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Dismiss' }).click();
+  await expect(entry(symptom.id)).toHaveCount(0);
+  await expect(entry(folder.id)).toBeVisible();
+  expect(dismissed).toEqual([{ rows: [allowed, refused, symptom].map(({ id, workspace }) => ({ id, workspace })) }]);
+});
 
 test('Home shows the first five entries, one per Task, and leads to the whole list', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
@@ -279,9 +348,14 @@ test('a list that cannot be read says why on Home and the tab, and Retry reads i
 test('the simple dashboard lists the Needs-you tab too', async ({ page }) => {
   await base(page, { mode: 'simple', tutorials: false });
   await mockNeedsYou(page, []);
+  await page.goto('/');
+  const card = page.locator('[data-tour="home-needs-you"]');
+  await expect(card.getByText('Nothing waits for you.')).toBeVisible();
+  await expect(card.getByText(none)).toHaveCount(0);
   await page.goto('/agents/#needs-you');
   await expect(agentsTab(page, /Needs you/)).toHaveAttribute('aria-current', 'page');
   await expect(page.getByText('Nothing waits for you.')).toBeVisible();
+  await expect(page.getByText(none)).toHaveCount(0);
 });
 
 test('a Question is answered in its entry: an option, or the person\'s own words (ADR 0256)', async ({ page }) => {

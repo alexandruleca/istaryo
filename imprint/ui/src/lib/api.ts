@@ -1768,6 +1768,12 @@ export type TaskQuestion = {
 export type NeedsYouRow = {
   kind: "comment" | "assigned" | "review" | "fed" | "stale" | "blocker" | "blocker_cycle" | "merge" | "dispatcher" | "answer" | "question" | "landing" | "symptom" | "digest" | "workspace";
   id: string; task: string | null; title: string; reason: string; since: number | null; workspace: string;
+  /** The paired device whose agent or device-only row waits here (ADR 0566). */
+  device?: { fingerprint: string; name: string };
+  remote?: boolean;
+  /** Session on that device and whether it offers prompt answers in this workspace. */
+  agent?: string;
+  answerable?: boolean;
   /** An agent's prompt the row answers (ADR 0249). */
   prompt?: AgentPrompt;
   /** The Question the row answers (ADR 0256). */
@@ -1781,7 +1787,7 @@ export type NeedsYouRow = {
   /** A day's Mend digest (ADR 0315): its first entries, how many more, and the Tasks Mend filed. */
   digest?: MendDigest;
   /** An agent's request to approve a project folder for a workspace, approved or declined here (ADR 0386). */
-  approval?: WorkspaceRequest;
+  approval?: WorkspaceRequest | Pick<WorkspaceRequest, "workspace" | "folder" | "client" | "asked_at">;
   /** Where Mend stands with it (ADR 0497): `left` with the person or `yours` alone, both with the reason, or
    * `looking`: Mend looks first, so it does not count yet. Absent when Mend has no part in it. */
   mend?: { state: "left" | "yours" | "looking"; why: string | null };
@@ -1811,11 +1817,15 @@ export type MendDigest = {
     /** Decisions made for the person, those refused (ADR 0491), and Tasks left with them (ADR 0494). */
     decided?: number; decisions_refused?: number; left?: number;
   };
-  entries: MendLogEntry[]; more: number; filed: MendFiled[];
+  entries: Pick<MendLogEntry, "id" | "at" | "task" | "diagnosis" | "outcome" | "decision">[]; more: number; filed: MendFiled[];
   /** The day's decisions, beside its entries (ADR 0497); an older API lists them among those. */
   decisions?: { task: string | null; title: string | null; decision: string; why: string; at: number }[];
 };
-export type NeedsYouList = { workspace: string; rows: NeedsYouRow[] };
+export type NeedsYouList = {
+  workspace: string; rows: NeedsYouRow[];
+  /** Devices with Mend and Decides for you on in this workspace. Older readers omit the summary. */
+  mend?: { devices: { name: string; here: boolean }[] };
+};
 /** How long the Needs-you list may take before the dashboard says so and offers a retry. */
 export const NEEDS_YOU_TIMEOUT_MS = 30_000;
 export async function getNeedsYou() {
@@ -1954,9 +1964,9 @@ export type DispatchStatus = {
   /** Projects this device clones because a role has work there and it has no folder (ADR 0253); an older API omits it. */
   setup?: { project: string; state: "cloning" | "failed" | "ready"; reason?: string; remote?: string; path?: string;
     distro?: string | null; next_at?: number; at: number; imprint_clone?: boolean }[];
-  /** Other paired devices whose Dispatcher is on for this workspace, with the roles each announced. */
   board_off?: string[];
-  devices: { device: string; name: string; on: boolean; roles?: string[]; at: number; keep?: boolean }[];
+  /** Other devices whose Dispatcher is on for this workspace. `decides` includes the Mend role check. */
+  devices: { device: string; name: string; on: boolean; roles?: string[]; at: number; keep?: boolean; decides?: boolean }[];
   /** Whether Mend may decide for the person here, the switch beside Mend (ADR 0491); an older API omits it. */
   mend_decides?: boolean;
   /** Whether this device keeps to itself (ADR 0272); an older API omits it. */

@@ -188,6 +188,44 @@ for (const size of ['tablet', 'phone'] as const) {
   });
 }
 
+for (const { devices, line } of [
+  { devices: [{ name: 'Northrend', here: false }], line: 'Mend decides for you on Northrend' },
+  { devices: [], line: "No device's Mend decides for you: what waits stays with you" },
+]) {
+  test(`the phone shows the last synced Mend choices offline — ${line}`, async ({ page }) => {
+    const needs = ({ mend }: { mend?: boolean }) => mend ? { workspace: 'default', rows: NEEDS, mend: { devices } } : NEEDS;
+    const phone = await open(page, 'phone', { live: [], needs });
+    await expect(counted(page, 2)).toBeVisible();
+    await expect(homeNeeds(page).getByText(line, { exact: true })).toBeVisible();
+    await reachNeeds(page);
+    await expect(page.getByText(line, { exact: true })).toBeVisible();
+    await expect(list(page).getByRole('listitem')).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES.phone.width);
+    expect(phone.laptop).toEqual([]);
+  });
+}
+
+test('paired devices add read-only rows once to Home, the shell count and Needs you', async ({ page }) => {
+  const symptom = { kind: 'symptom', id: 'symptom:ci', task: null, title: 'Checks on main', reason: 'Two checks failed.',
+    workspace: 'team', since: now - 60 };
+  const folder = { ...symptom, kind: 'workspace', id: 'workspace:root', title: 'Use team for /work', reason: 'Approve this folder.',
+    approval: { workspace: 'team', folder: '/work', client: 'codex', asked_at: now } };
+  const devices = live().map((peer, i) => ({ ...peer, report: { agents: [],
+    needs_you: i ? [symptom] : [symptom, folder, { ...symptom, id: NEEDS[0].id, title: 'Already on the Board' }] } }));
+  const phone = await open(page, 'phone', { live: devices });
+  await expect(counted(page, 4)).toBeVisible();
+  await expect(item(homeNeeds(page), 'Checks on main')).toContainText('on Workstation');
+  await reachNeeds(page);
+  await expect(list(page).getByRole('listitem')).toHaveCount(4);
+  await expect(list(page).getByText('Already on the Board')).toHaveCount(0);
+  await expect(item(list(page), 'Checks on main').getByRole('button', { name: /Dismiss/ })).toHaveCount(0);
+  await expect(item(list(page), 'Use team for /work')).toContainText('Approve on Workstation');
+  await expect(item(list(page), 'Use team for /work').getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Dismiss all 2', exact: true })).toBeVisible();
+  expect(phone.writes).toEqual([]);
+  expect(phone.laptop).toEqual([]);
+});
+
 test('on a tablet a Task opens in the Board\'s drawer and a waiting agent in its session', async ({ page }) => {
   const phone = await open(page, 'tablet');
   await reachNeeds(page);
