@@ -29,7 +29,7 @@ function Notes({ workspace }: { workspace: string }) {
   return <NotesView workspace={workspace} store={DESKTOP_NOTES} filter={filter} list={list} wanted={wanted} onAddress={setAddress} />;
 }
 
-/** The launch secret is fixed for the life of a page; nothing to subscribe to. */
+/** A desktop service restart can replace the secret, but the page's access stays the same. */
 const never = () => () => {};
 
 function NotesOfWorkspace() {

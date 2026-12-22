@@ -591,6 +591,7 @@ The floating button also acts as a drag handle.
 [`companion.js`](../ui-electron/companion.js) positions its transparent action window and folds Echo into the orb by hiding Echo's window.
 
 - The window opens a splash while the local service starts, with the startup log and **Try again** when it fails ([ADR 0025](adr/0025-desktop-owned-background-service.md)).
+  If the service stops while a [Note](notes.md#writing) has unsaved words, **Try again** lets the dashboard save them before it reloads.
 - Closing hides the window to the tray and leaves Istaryo running; minimizing leaves it in the taskbar.
   **Settings → Desktop app → Floating orb** (off by default) adds a small floating button while the dashboard is hidden, and then minimizing hides to the tray as well; the button also appears during a recording, whatever the setting, and goes when it ends ([ADR 0174](adr/0174-the-floating-orb-is-off-unless-the-user-turns-it-on.md)).
   Hidden, the dashboard leaves the taskbar, and on macOS the Dock; the floating button and Echo never show there.
