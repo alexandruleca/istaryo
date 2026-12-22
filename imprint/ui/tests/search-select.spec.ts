@@ -102,10 +102,11 @@ test.describe('on a touch screen', () => {
     expect(box.y).toBeLessThan(40);
     expect(box.y + box.height).toBeLessThanOrEqual(915 / 2);
     expect(box.width).toBeLessThanOrEqual(412);
-    for (const height of await options(page).evaluateAll(rows => rows.map(row => row.getBoundingClientRect().height))) {
+    // Whole CSS pixels: a mobile viewport's scale makes a 44 px row measure 43.99998 in a bounding box.
+    for (const height of await options(page).evaluateAll(rows => rows.map(row => (row as HTMLElement).offsetHeight))) {
       expect(height).toBeGreaterThanOrEqual(44);
     }
-    expect((await search(page).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await search(page).evaluate(input => (input as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44);
 
     await search(page).tap();
     await expect(search(page)).toBeFocused();
