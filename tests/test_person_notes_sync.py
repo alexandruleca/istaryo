@@ -78,7 +78,7 @@ class SyncTests(unittest.TestCase):
         shown = []
         for workspace in (A, B):
             note = notes.get(note_id, workspace)
-            shown.append(({key: note[key] for key in ('title', 'titled_by', 'body', 'summary', 'summary_current', 'picked',
+            shown.append(({key: note[key] for key in ('title', 'titled_by', 'body', 'summary', 'summary_current', 'project', 'picked',
                                                       'made_by', 'created_at', 'edited_at', 'trashed_at')},
                           [(v['body'], v['reason']) for v in notes.versions(note_id, workspace)]))
         self.assertEqual(shown[0], shown[1])
@@ -174,11 +174,86 @@ class SyncTests(unittest.TestCase):
         self.on(B, notes.restore, note['id'])
         self.meet()
         self.assertIsNone(self.same(note['id'])[0]['trashed_at'])
-        with patch('imprint.projects.assign'):
+        with patch('imprint.placement_sync.apply', return_value=0):
             self.on(B, notes.pick_project, note['id'], 'echo-ui')
         self.meet()
-        self.assertTrue(self.same(note['id'])[0]['picked'])
+        shown, _ = self.same(note['id'])
+        self.assertEqual((shown['project'], shown['picked']), ('echo-ui', True))
         self.assertEqual(notes.picked_sources(A), {notes.source_of(note['id'])})
+
+    def test_the_later_pick_and_the_later_words_win_independently(self):
+        key = self.on(A, notes.create, TEXT, project='kitchen')['id']
+        self.meet()
+        with patch('imprint.placement_sync.apply', return_value=0):
+            self.on(B, notes.pick_project, key, 'repairs')
+            self.on(A, notes.pick_project, key, 'notes')
+        self.edit(B, key, body=TEXT + ' And bring tape.')
+        self.meet(B)
+        shown, versions = self.same(key)
+        self.assertEqual((shown['project'], shown['picked']), ('notes', True))
+        self.assertEqual((shown['body'], versions), (TEXT + ' And bring tape.', [(TEXT, 'edited')]))
+        self.assertEqual(organize.proposal(B, 'notes', notes.source_of(key))['status'], 'rejected')
+
+    def test_an_exchange_during_a_pick_cannot_send_the_new_stamp_with_the_old_project(self):
+        from imprint import projects
+        key = self.on(A, notes.create, TEXT)['id']
+        self.meet()
+        assign, sent = projects.assign, []
+
+        def while_picking(*args, **kwargs):
+            sent.extend(next(sync.export(A, [key])))
+            return assign(*args, **kwargs)
+
+        with patch.object(projects, 'assign', side_effect=while_picking), patch.dict(os.environ, IMPRINT_SYNC_SATELLITE='true'):
+            self.on(A, notes.pick_project, key, 'repairs')
+        sync.import_records(sent, B)
+        self.meet()
+        self.assertEqual(self.same(key)[0]['project'], 'repairs')
+
+    def test_words_from_an_older_release_cannot_change_a_pick(self):
+        key = self.on(A, notes.create, TEXT, project='kitchen')['id']
+        self.meet()
+        for mark in (True, False):
+            body = TEXT + (' First save.' if mark else ' Second save.')
+            self.edit(B, key, body=body)
+            record = next(sync.export(B, [key]))[0]
+            del record['project']
+            if mark:  # Older phones sent a mark alone, never the project.
+                record.update(picked=False, picked_at=record['changed_at'])
+            else:
+                del record['picked'], record['picked_at']
+            self.assertEqual(sync.import_records([record], A)['updated'], 1)
+            shown = notes.get(key, A)
+            self.assertEqual((shown['body'], shown['project'], shown['picked']), (body, 'kitchen', True))
+            self.assertEqual(sync.manifest(A), sync.manifest(B))
+
+    def test_already_synced_notes_gain_their_projects_on_upgrade(self):
+        laptop = self.on(A, notes.create, TEXT, project='kitchen')['id']
+        phone = self.on(A, notes.create, 'While shopping')['id']
+        # Before the upgrade only the mark went to the phone. Picking a
+        # project there wrote a placement and decision but no Note stamp.
+        records = next(sync.export(A, [laptop, phone]))
+        for record in records:
+            del record['project']
+        sync.import_records(records, B)
+        with notes._db(B) as conn:
+            conn.execute('UPDATE notes SET picked=1, picked_at=created_at WHERE id=?', (laptop,))
+        self.now += 60
+        notes._choose(B, notes.source_of(phone), 'errands')
+        self.assertEqual(sync.manifest(A), sync.manifest(B))
+        for workspace in (A, B):
+            with notes._db(workspace) as conn:
+                conn.execute('PRAGMA user_version=1')
+        notes._READY.clear()
+        with patch.dict(os.environ, IMPRINT_SYNC_SATELLITE='true'):
+            sync.manifest(B)
+        self.meet()
+        for key, project in ((laptop, 'kitchen'), (phone, 'errands')):
+            shown, versions = self.same(key)
+            self.assertEqual((shown['project'], shown['picked'], versions), (project, True, []))
+        before = sync.manifest(A)
+        notes._READY.clear()
+        self.assertEqual(sync.manifest(A), before)
 
     def test_deleted_for_good_is_gone_everywhere_and_stays_gone(self):
         note = self.on(A, notes.create, TEXT)
@@ -422,6 +497,7 @@ class SyncTests(unittest.TestCase):
         record = next(sync.export(A, sync.manifest(A)))[0]
         for change in ({'id': '../etc'}, {'id': 7}, {'edits': []}, {'edits': {'bad device': 1}}, {'changed_at': float('nan')},
                        {'changed_at': -1}, {'body': None}, {'body': 'x' * (notes.MAX_BODY + 1)}, {'made_by': 'agent'},
+                       {'project': ' bad'}, {'project': ''}, {'project': 5}, {'picked': 'yes'},
                        {'titled_by': 'codex'}, {'versions': [{}]}, {'trashed_at': 'now'}, {'summary': 3},
                        {'changed_at': 10 ** 400}, {'edits': {'device-a': 10 ** 400}}, {'edited_at': 1e17},
                        {'removed': True, 'acted_at': 0, 'removed_at': 10 ** 400}):
@@ -536,6 +612,25 @@ class CopiesTests(Fixture):
     def send(self):
         for records in sync.export(A, list(sync.manifest(A))):
             sync.import_records(json.loads(json.dumps(records)), B)
+
+    def test_a_phone_pick_moves_the_existing_copy_and_organize_leaves_it_there(self):
+        from imprint import source_snapshots
+        config.register_workspace(B)
+        key = notes.create('Ask about the checkout-service budget.', workspace=A)['id']
+        self.send()
+        self.keep()
+        source = notes.source_of(key)
+        for project in ('echo-ui', 'notes'):
+            with patch.dict(os.environ, IMPRINT_SYNC_SATELLITE='true'):
+                notes.pick_project(key, project, workspace=B)
+                records = next(sync.export(B, [key]))
+            sync.import_records(records, A)
+            self.assertEqual(notes.get(key, A)['project'], project)
+            self.keep()
+            organize.propose_placements(A)
+            self.assertEqual(self.copies(key)[1], {project})
+            self.assertEqual([head['project'] for head in source_snapshots.heads_of(source)], [project])
+            self.assertEqual(notes.picked_sources(A), {source})
 
     def test_what_arrives_is_searchable_there_redacted_and_follows_each_change(self):
         config.register_workspace(B)

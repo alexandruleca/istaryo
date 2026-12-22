@@ -9,7 +9,7 @@ dataset. (Its searchable copy is a memory and syncs as one, redacted.)
 words (``edits``). When one side has seen every edit of the other, its words
 are simply the newer ones. When both hold edits the other has not seen, the
 words edited last win and the others become a version, so no words are lost.
-Where the Note is (Trash or not), whether its project was picked and its
+Where the Note is (Trash or not), its project and pick together, and its
 summary each follow their own latest change. Both devices come to the same
 Note whichever merges first. A merge that differs from what arrived counts as
 a change, so it goes back; one that does not takes the arriving stamp, and the
@@ -28,7 +28,7 @@ import json
 import re
 import time
 
-from . import person_notes as notes
+from . import person_notes as notes, projects
 
 CHUNK_BYTES = 4 * 1024 * 1024
 # How long a Note that arrived without a title waits before this device titles
@@ -62,11 +62,13 @@ def _markers_since() -> float:
     return time.time() - notes.REMOVED_DAYS * 86400
 
 
-def _state(conn, row) -> dict:
+def _state(conn, row, workspace: str) -> dict:
     """A Note as it travels."""
+    source = notes.source_of(row['id'])
     return {'id': row['id'], 'changed_at': row['changed_at'], **{key: row[key] for key in _TEXT},
             'edits': json.loads(row['edits'] or '{}'), 'made_by': row['made_by'], 'created_at': row['created_at'],
             'trashed_at': row['trashed_at'], 'binned_at': row['binned_at'],
+            'project': projects.placed(notes.PROJECT, [source], workspace)[source],
             'picked': bool(row['picked']), 'picked_at': row['picked_at'],
             'summary': row['summary'], 'summary_at': row['summary_at'],
             'summary_current': bool(row['summary']) and row['summary_of'] == row['revision'],
@@ -92,7 +94,7 @@ def export(workspace: str, ids) -> list[list[dict]]:
         with notes._db(workspace) as conn:
             row = conn.execute('SELECT * FROM notes WHERE id=?', (note_id,)).fetchone()
             gone = conn.execute('SELECT * FROM removed WHERE id=?', (note_id,)).fetchone()
-            record = _state(conn, row) if row is not None else None
+            record = _state(conn, row, workspace) if row is not None else None
         if record is None:
             if gone is None:
                 continue
@@ -152,10 +154,19 @@ def _checked(record) -> dict:
     versions, summary = record['versions'], record['summary']
     if not isinstance(versions, list) or not isinstance(summary, str):
         raise ValueError('not a note')
+    # Older releases sent the mark alone. It says nothing about where to
+    # put a Note here, even when the words they send are newer.
+    project = projects.project_name(record['project']) if 'project' in record else None
+    if project is not None and not isinstance(record['picked'], bool):
+        raise ValueError('picked')
+    # Even without a placement, an earlier release's time of action
+    # still counts when deciding whether a deletion covered this Note.
+    picked_at = _time(record['picked_at'] if project is not None else record.get('picked_at', 0))
     return {**base, **_words(record), 'made_by': _one_of(record['made_by'], notes.MAKERS),
             'created_at': _time(record['created_at']), 'trashed_at': _time(record['trashed_at'], optional=True),
-            'binned_at': _time(record['binned_at']), 'picked': record['picked'] is True,
-            'picked_at': _time(record['picked_at']), 'summary': notes._clean_body(summary),
+            'binned_at': _time(record['binned_at']), 'project': project,
+            'picked': record['picked'] if project is not None else False,
+            'picked_at': picked_at, 'summary': notes._clean_body(summary),
             'summary_at': _time(record['summary_at']), 'summary_current': record['summary_current'] is True,
             'versions': [{**_words(version), 'kept_at': _time(version['kept_at']),
                           'reason': _one_of(version['reason'], _REASONS)} for version in versions[:notes.VERSIONS]],
@@ -196,7 +207,11 @@ def _merged(a: dict, b: dict) -> dict:
             versions.append({**{key: other[key] for key in _TEXT}, 'kept_at': words['edited_at'], 'reason': notes.ELSEWHERE})
     unique = {_text_of(version): version for version in sorted(versions, key=_version_order)}
     trash = max(a, b, key=lambda note: (note['binned_at'], note['trashed_at'] or 0))
-    picked = max(a, b, key=lambda note: (note['picked_at'], note['picked']))
+    # A phone may still have the very same pick's mark without its
+    # placement after upgrade. Its next edit must not pin it in "notes".
+    picked = max(a, b, key=lambda note: (note['project'] is not None, note['picked_at'], note['picked'],
+                                         note['picked'] and note['project'] != notes.PROJECT,
+                                         note['changed_at'], note['project']))
     summed = max(a, b, key=lambda note: (note['summary_at'], note['summary'], note['summary_current']))
     first = min(a, b, key=lambda note: (note['created_at'], note['made_by']))
     return {'id': a['id'], **{key: words[key] for key in _TEXT},
@@ -204,7 +219,7 @@ def _merged(a: dict, b: dict) -> dict:
                       for device in sorted({*a['edits'], *b['edits']})},
             'made_by': first['made_by'], 'created_at': first['created_at'],
             'trashed_at': trash['trashed_at'], 'binned_at': trash['binned_at'],
-            'picked': picked['picked'], 'picked_at': picked['picked_at'],
+            'project': picked['project'], 'picked': picked['picked'], 'picked_at': picked['picked_at'],
             'summary': summed['summary'], 'summary_at': summed['summary_at'],
             'summary_current': summed['summary_current'] and summed['body'] == words['body'],
             'versions': sorted(unique.values(), key=_version_order, reverse=True)[:notes.VERSIONS]}
@@ -214,10 +229,35 @@ def _same(merged: dict, record: dict) -> bool:
     """Whether a merge is what ``record`` already says; versions that did not
     fit in it do not count."""
     skip = {'changed_at', 'versions_cut', *(('versions',) if record.get('versions_cut') else ())}
+    if record['project'] is None:
+        skip.update(('project', 'picked', 'picked_at'))
     return all(value == record[key] for key, value in merged.items() if key not in skip)
 
 
-def _store(conn, held, note: dict, stamp: float) -> None:
+def _place(workspace: str, note: dict, local: dict | None) -> bool:
+    """Apply the winning placement without stamping another pick. The
+    keeper will replace an existing searchable copy after this transaction:
+    moving it here would take the Notes write lock a second time."""
+    project = note['project']
+    if project is None:
+        return False
+    source = notes.source_of(note['id'])
+    moved = project != (local['project'] if local else notes.PROJECT)
+    if note['picked']:
+        if moved or not local or not local['picked']:
+            notes._choose(workspace, source, project)
+    else:
+        if moved:
+            projects.assign(notes.PROJECT, source, project, workspace=workspace, stored=False)
+        if local and local['picked']:
+            from . import organize
+            held = organize.proposal(workspace, notes.PROJECT, source)
+            if held and held['status'] in ('accepted', 'rejected'):
+                organize.forget(workspace, notes.PROJECT, source)
+    return moved
+
+
+def _store(conn, held, note: dict, stamp: float, workspace: str, local: dict | None = None) -> None:
     """Write a merged Note. The revision moves when what the person edits did,
     so that a window open on it notices; not for the title the local model
     gives a Note without one."""
@@ -225,7 +265,8 @@ def _store(conn, held, note: dict, stamp: float) -> None:
     edited = held is None or (held['body'], held['trashed_at']) != (note['body'], note['trashed_at']) or (
         held['title'] != note['title'] and (held['title'] or note['titled_by'] != 'model'))
     revision = (held['revision'] + 1 if edited else held['revision']) if held is not None else 1
-    retitled = held is not None and held['title'] != note['title']
+    moved = _place(workspace, note, local)
+    renew = moved or (held is not None and held['title'] != note['title'])
     # Trashed once more since, its days start again.
     trashed_here = held['trashed_here'] if held is not None and held['binned_at'] == note['binned_at'] else None
     values = {**{key: note[key] for key in _TEXT}, 'edits': json.dumps(note['edits']), 'made_by': note['made_by'],
@@ -234,9 +275,9 @@ def _store(conn, held, note: dict, stamp: float) -> None:
               'binned_at': note['binned_at'], 'picked': int(note['picked']), 'picked_at': note['picked_at'],
               'summary': note['summary'], 'summary_at': note['summary_at'],
               'summary_of': revision if note['summary_current'] else 0, 'revision': revision,
-              'indexed': 0 if held is None or retitled else held['indexed'], 'index_at': now,
-              'gone_at': None if edited or retitled else held['gone_at'],
-              'renewed': held['renewed'] + int(retitled) if held is not None else 0,
+              'indexed': 0 if held is None or renew else held['indexed'], 'index_at': now,
+              'gone_at': None if edited or renew else held['gone_at'],
+              'renewed': held['renewed'] + int(renew) if held is not None else 0,
               'fullest': '' if edited else held['fullest'],
               'settled': held['settled'] if held is not None else 0,
               'settle_at': now + (TITLE_ELSEWHERE_SECONDS if edited else 0),
@@ -268,21 +309,22 @@ def _take(workspace: str, record: dict) -> str:
         held = conn.execute('SELECT * FROM notes WHERE id=?', (record['id'],)).fetchone()
         gone = conn.execute('SELECT * FROM removed WHERE id=?', (record['id'],)).fetchone()
         if held is None:
-            return _take_back(conn, record, _marker(gone) if gone is not None else None)
-        local = _state(conn, held)
+            return _take_back(conn, record, _marker(gone) if gone is not None else None, workspace)
+        local = _state(conn, held, workspace)
         merged = _merged(local, record)
         if _same(merged, record):
             if record['changed_at'] <= held['changed_at'] and _same(merged, local):
                 return 'skipped'
-            _store(conn, held, merged, max(record['changed_at'], held['changed_at']))
+            stamp = max(record['changed_at'], held['changed_at'])
         elif _same(merged, local) and held['changed_at'] > record['changed_at']:
             return 'skipped'  # It goes to the other device as the newer one.
         else:
-            _store(conn, held, merged, notes._stamp(max(record['changed_at'], held['changed_at'])))
+            stamp = notes._stamp(max(record['changed_at'], held['changed_at']))
+        _store(conn, held, merged, stamp, workspace, local)
     return 'updated'
 
 
-def _take_back(conn, record: dict, marker: dict | None) -> str:
+def _take_back(conn, record: dict, marker: dict | None, workspace: str) -> str:
     """A Note that is not here: new, or deleted for good here before."""
     stamp = record['changed_at']
     if marker is not None and _saw(marker, record):
@@ -296,7 +338,7 @@ def _take_back(conn, record: dict, marker: dict | None) -> str:
         if not _covers(marker['edits'], record['edits']):
             # Words the deletion never saw: back, into the Trash.
             record = {**record, 'trashed_at': record['trashed_at'] or stamp, 'binned_at': stamp}
-    _store(conn, None, record, stamp)
+    _store(conn, None, record, stamp, workspace)
     return 'inserted'
 
 
@@ -315,7 +357,7 @@ def _take_removal(workspace: str, record: dict) -> str:
             return 'updated'
         if held['changed_at'] > record['changed_at']:
             return 'skipped'  # Changed since: it goes to the other device, which decides (``_take_back``).
-        local = _state(conn, held)
+        local = _state(conn, held, workspace)
         if not _saw(record, local):
             now, stamp = time.time(), notes._stamp(record['changed_at'])
             if _covers(record['edits'], local['edits']):

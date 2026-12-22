@@ -307,6 +307,14 @@ def _placement_rules(conn, workspace: str) -> dict[tuple[str, str], str]:
         "SELECT project, source, target FROM placements WHERE workspace=? AND target!=''", (workspace,))}
 
 
+def _source_rules(conn, workspace: str, origin: str, source: str) -> dict[tuple[str, str], str]:
+    """Only the two rules that can affect one source. A Notes exchange
+    reads and assigns one source at a time."""
+    return {(origin, key): target for key, target in conn.execute(
+        "SELECT source, target FROM placements WHERE workspace=? AND project=? AND source IN ('', ?) AND target!=''",
+        (workspace, origin, source))}
+
+
 def _save_rules(conn, workspace: str, old: dict, new: dict) -> None:
     """Write the rules that changed between ``old`` and ``new``. A removed
     rule stays as an empty target with its time, so the removal reaches
@@ -563,27 +571,34 @@ def assign(origin: str, source: str, target: str, *, workspace: str | None = Non
     stored move now, or in the queue's next ``apply-placements`` job when an
     ingestion or maintenance job holds the lock or the vector store does not
     answer. ``target`` may be where the origin's other memories are, which
-    drops the source's own rule. ``stored=False``: nothing of the source is
-    stored yet, so there is nothing to move."""
-    import logging
-    from . import placement_sync, queue, workspace_policy as policy
+    drops the source's own rule. With ``stored=False``, the caller needs
+    only the rule or will move the stored copy after its transaction."""
+    from . import workspace_policy as policy
     ws = policy.workspace_name(workspace)
     target = project_name(target)
     with policy._db() as conn:
-        old = _placement_rules(conn, ws)
+        old = _source_rules(conn, ws, origin, source)
         before = placement(origin, source, old)
         rules = {key: value for key, value in old.items() if key != (origin, source)}
         if placement(origin, source, rules) != target:
             rules[(origin, source)] = target
         _save_rules(conn, ws, old, rules)
-    moved = 0
-    if before != target and stored:
-        try:
-            moved = placement_sync.apply(ws, {before}, [source])
-        except Exception as error:
-            logging.getLogger(__name__).warning('Placing %s in %s waits for the queue: %s', source, target, error)
-            queue.submit(placement_sync.COMMAND, {"workspace": ws})
+    moved = apply_assignment(ws, source, before, target) if stored else 0
     return {"workspace": ws, "project": target, "from": before, "moved": moved}
+
+
+def apply_assignment(workspace: str, source: str, before: str, target: str) -> int:
+    """Move a stored copy by the saved rules, or queue the move."""
+    if before == target:
+        return 0
+    import logging
+    from . import placement_sync, queue
+    try:
+        return placement_sync.apply(workspace, {before}, [source])
+    except Exception as error:
+        logging.getLogger(__name__).warning('Placing %s in %s waits for the queue: %s', source, target, error)
+        queue.submit(placement_sync.COMMAND, {"workspace": workspace})
+        return 0
 
 
 def placed(origin: str, sources: list[str], workspace: str | None = None) -> dict[str, str]:
@@ -591,7 +606,7 @@ def placed(origin: str, sources: list[str], workspace: str | None = None) -> dic
     from . import workspace_policy as policy
     ws = policy.workspace_name(workspace)
     with policy._db(immediate=False) as conn:
-        rules = _placement_rules(conn, ws)
+        rules = _source_rules(conn, ws, origin, sources[0]) if len(sources) == 1 else _placement_rules(conn, ws)
     return {source: placement(origin, source, rules) for source in sources}
 
 

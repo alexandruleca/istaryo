@@ -384,14 +384,14 @@ class SatelliteExchangeTests(unittest.TestCase):
         os.environ.pop('IMPRINT_SYNC_SATELLITE', None)
 
     def test_the_board_and_notes_travel_both_ways_and_no_memory_reaches_the_phone(self):
-        from imprint import artifacts, core_memories, registry, schedule
+        from imprint import artifacts, core_memories, organize, registry, schedule
         artifacts.create(title='On disk', description='A local page. Read it offline.',
                          files={'index.html': '<p>On the laptop</p>'}, entry='index.html', workspace='default')
         core_memories.add('Keep it short.')
         registry.create('skill', registry.compose('skill', 'review', 'Check it', 'Read carefully.'))
         registry.create('persona', registry.compose('persona', 'reader', 'Reader', 'Be precise.'))
         tasks.create(title='Made on the laptop', project='istaryo', workspace='default')
-        person_notes.create('Buy the long cable before the demo.', workspace='default')
+        demo = person_notes.create('Buy the long cable before the demo.', project='equipment', workspace='default')
         schedule.create('reminder', message='Call Dan', in_='2h')
         local = sync_delta._small_manifest('default')
         # The laptop's memories, facts and snapshots: listed, never sent.
@@ -440,8 +440,16 @@ class SatelliteExchangeTests(unittest.TestCase):
         self.assertFalse(phone['applied'])
         laptop_notes = person_notes.list_notes('default')['notes']
         offline = next(n for n in laptop_notes if person_notes.get(n['id'], 'default')['body'] == 'Written offline.')
-        # The project the phone picked stays there: satellites exchange no placements (ADR 0538).
-        self.assertEqual((offline['project'], offline['picked']), ('notes', False))
+        # Neither the placement nor the Organize dataset crossed the link.
+        self.assertEqual(phone['projects'][demo['id']], ['equipment', True])
+        self.assertIn(person_notes.source_of(demo['id']), phone['picked'])
+        self.assertEqual(phone['decisions'][demo['id']], 'accepted')
+        self.assertEqual((offline['project'], offline['picked']), ('istaryo', True))
+        source = person_notes.source_of(offline['id'])
+        self.assertIn(source, person_notes.picked_sources('default'))
+        self.assertEqual(organize.check('default', 'notes', source, 'istaryo', 'checkout-service and checkout-service'),
+                         'accepted')
+        self.assertEqual(person_notes.get(offline['id'], 'default')['project'], 'istaryo')
         phone_task = next(t for t in tasks.listing(workspace='default') if t['title'] == 'Made on the phone')
         self.assertEqual(phone_task['comments'][0]['text'], 'On the train')
         self.assertEqual(phone['reminders'], ['Call Dan'])

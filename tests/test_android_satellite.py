@@ -455,7 +455,7 @@ class DashboardTests(unittest.TestCase):
     def test_versions_projects_and_trash_work_on_the_phone_alone(self):
         note = self.api('note/create', body='From the laptop', project='travel')
         key = note['id']
-        self.assertEqual((note['project'], note['picked']), ('travel', False))
+        self.assertEqual((note['project'], note['picked']), ('travel', True))
         saved = self.api('note/save', id=key, revision=note['revision'], body='From here', keep=True)
         history = self.api('note/versions', id=key)
         self.assertEqual(history['kept'], 10)
@@ -464,8 +464,7 @@ class DashboardTests(unittest.TestCase):
         restored = self.api('note/restore-version', id=key, number=version['number'], revision=saved['revision'])
         self.assertEqual(restored['body'], 'From the laptop')
         picked = self.api('note/pick', id=key, project='plans')
-        # The project stays on the phone, so the mark that would pin the Note on a laptop is not set.
-        self.assertEqual((picked['project'], picked['picked']), ('plans', False))
+        self.assertEqual((picked['project'], picked['picked']), ('plans', True))
         self.assertEqual(self.api('note/list', project='plans')['total'], 1)
         trashed = self.api('note/trash', id=key)
         status, error = self.request('/api/satellite/note/save', {'id': key, 'revision': trashed['revision'], 'body': 'x'})

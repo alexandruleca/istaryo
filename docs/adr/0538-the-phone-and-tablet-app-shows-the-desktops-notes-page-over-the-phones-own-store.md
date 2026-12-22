@@ -3,9 +3,10 @@ title: ADR 0538 — The phone and tablet app shows the desktop's Notes page over
 description: The satellite's Notes page is the desktop's Notes list, editor and page logic behind a store seam; the phone answers the same requests as /api/notes from its own store, Dictate asks Android's speech recognizer, and Summarize and Tidy up ask the home laptop and show only while one is reachable.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-20
 - Scope: Checked in Playwright at 1500×900, 900×1500 and 412×915, light and dark, and on the phone's Python server with a disposable data folder; on the Lenovo tablet the Notes pages passed in both orientations (Task T-9e9cw); Android's recognizer and the keyboard were not part of that check.
+- Amended by: [ADR 0574](0574-a-notes-project-travels-with-the-note.md) — a phone records project picks and exchanges them with the Note
 - Related: [ADR 0441](0441-notes-are-the-persons-documents-with-a-redacted-searchable-copy.md) (what a Note is), [ADR 0444](0444-notes-sync-by-which-edits-each-device-has-seen.md) (Notes sync), [ADR 0462](0462-dictation-writes-at-the-cursor.md) (dictation at the cursor), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (`notes_assist` on the home device), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the phone's loopback dashboard), [ADR 0537](0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md) (the app's shell), [Android](../android.md#what-the-phone-does), [Notes](../notes.md)
 
 ## Context
