@@ -355,7 +355,8 @@ class ToolsTests(unittest.TestCase):
         why, [(where, argv, limit)] = self.tools(LISTING * 2)
         self.assertIsNone(why)
         self.assertEqual((where, limit), ('Ubuntu', sandbox.STARTING + confined.TIMEOUT))
-        self.assertTrue(sandbox.confined(argv))
+        with patch.object(sys, 'platform', 'linux'):  # tools() built Linux's command line, also on a Mac
+            self.assertTrue(sandbox.confined(argv))
         self.assertEqual(argv[10], ME.server)  # the server the session gets, outside
         self.assertIn('/home/me/t/.grok\t/home/me/.grok', argv[9].split('\n'))  # the run's home where the person's is
         self.assertEqual(sandbox.inner(argv)[5:], ['sh', '-c', grok.LISTED, 'sh', BINARY])
