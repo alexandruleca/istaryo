@@ -331,9 +331,10 @@ test.describe('on a landscape tablet', () => {
 test.describe('on a phone', () => {
   test.use({ viewport: PHONE, hasTouch: true });
 
-  // Automode (ADR 0554): the device keeps it on and allows its agents' requests itself; the phone turns it on and off natively.
-  test('Automode turns on for an hour on a device that lets it, shows until when, and turns off', async ({ page }) => {
-    const until = now + 3600;
+  // Automode (ADRs 0554, 0565): Android confirms each action, and the device keeps the end within a day. It heads the
+  // page in one compact row per device (Alex, 2026-12-22).
+  test('Automode heads the page, turns on for a day on a device that lets it, extends from a menu and turns off', async ({ page }) => {
+    const until = now + 24 * 3600;
     const payloads = native(page, payload => payload.body.on ? { on: true, since: now, until } : { on: false, since: null, until: null });
     await open(page, PHONE, { live: [
       { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], automode_workspaces: ['team'], start_workspaces: [],
@@ -342,14 +343,45 @@ test.describe('on a phone', () => {
     ] });
     await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: /^Agents/ }).click();
     const automode = page.getByRole('region', { name: 'Automode' });
-    await expect(automode).toContainText('On MacBook, let this device turn on automode in Devices and sync.');
-    await expect(automode.getByRole('button', { name: /MacBook/ })).toHaveCount(0);
-    await automode.getByRole('button', { name: 'Turn on automode on Workstation for 1 hour' }).click();
-    await expect(automode).toContainText('On until');
-    expect(payloads).toEqual([{ op: 'automode', fingerprint: 'ws', body: { on: true, hours: 1 } }]);
-    await automode.getByRole('button', { name: 'Turn off' }).click();
-    await expect(automode.getByRole('button', { name: 'Turn on automode on Workstation for 8 hours' })).toBeVisible();
-    expect(payloads[1]).toEqual({ op: 'automode', fingerprint: 'ws', body: { on: false } });
+    const running = page.getByRole('region', { name: /^Running/ });
+    expect((await automode.boundingBox())!.y).toBeLessThan((await running.boundingBox())!.y);
+    const mac = automode.getByRole('listitem').filter({ hasText: 'MacBook' });
+    await expect(mac).toContainText("Allow it in MacBook's Devices page");
+    await expect(mac.getByRole('button')).toHaveCount(0);
+    const row = automode.getByRole('listitem').filter({ hasText: 'Workstation' });
+    // One row: the name and state beside the three choices, no taller than two lines of text and its buttons.
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(70);
+    await expect(row).toContainText('Off');
+    const turnOn = (duration: string) => row.getByRole('button', { name: `Turn on automode on Workstation for ${duration}`, exact: true });
+    for (const [duration, label] of [['1 hour', '1 h'], ['8 hours', '8 h'], ['24 hours', '24 h']]) {
+      await expect(turnOn(duration)).toHaveText(label);
+      expect((await turnOn(duration).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    expect(await spills(row)).toEqual([]);
+    await turnOn('24 hours').click();
+    await expect(row).toContainText('On until');
+    await expect(row.getByRole('button', { name: /^Turn on/ })).toHaveCount(0);
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(70);
+    expect(await spills(row)).toEqual([]);
+
+    await row.getByRole('button', { name: 'Extend automode on Workstation' }).click();
+    const menu = page.getByRole('menu');
+    for (const [duration, label] of [['1 hour', '+1 h'], ['8 hours', '+8 h'], ['24 hours', '+24 h']]) {
+      const item = menu.getByRole('menuitem', { name: `Extend automode on Workstation by ${duration}`, exact: true });
+      await expect(item).toHaveText(label);
+      expect(await item.evaluate(element => (element as HTMLElement).offsetHeight)).toBeGreaterThanOrEqual(44);
+    }
+    await menu.getByRole('menuitem', { name: 'Extend automode on Workstation by 8 hours' }).click();
+    await expect(menu).toHaveCount(0);
+    const turnOff = row.getByRole('button', { name: 'Turn off' });
+    expect((await turnOff.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await turnOff.click();
+    await expect(turnOn('8 hours')).toBeVisible();
+    expect(payloads).toEqual([
+      { op: 'automode', fingerprint: 'ws', body: { on: true, hours: 24 } },
+      { op: 'automode', fingerprint: 'ws', body: { on: true, hours: 8, extend: true } },
+      { op: 'automode', fingerprint: 'ws', body: { on: false } },
+    ]);
   });
 
   // The phone's own answer stands only until a report the device read after it arrives (T-fa00z): a report read
@@ -398,7 +430,7 @@ test.describe('on a phone', () => {
     shown = workstation({ on: true, since: now, until });
     await nextPoll();
     shown = workstation({ on: false, since: null, until: null }, []);
-    await expect(automode).toContainText('On Workstation, let this device turn on automode in Devices and sync.', { timeout: slack(15000) });
+    await expect(automode).toContainText("Allow it in Workstation's Devices page", { timeout: slack(15000) });
     await expect(automode).not.toContainText('On until');
   });
 

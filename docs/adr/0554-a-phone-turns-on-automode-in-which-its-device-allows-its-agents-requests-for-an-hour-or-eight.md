@@ -3,12 +3,13 @@ title: ADR 0554 — A phone turns on automode, in which its device allows its ag
 description: Ranyar turns on automode on a paired device, after Android's own confirmation, for one or eight hours; that device then allows each of its agents' permission requests once by itself, also while the phone is locked, only behind two switches of its own for that phone, and never a question, a plan, a switch of mode or a Cursor CLI call.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-21
 - Scope: Python against two linked devices over a test relay, and Playwright on mocked replies for the laptop's dashboard and the phone at 412×915, on macOS (Apple Silicon); not on a real phone, and the Kotlin change was not built.
 - Amends:
   - [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) — its "This device checks every request itself": a third switch per pair, **Let `<device>` turn on automode**, and answers this device gives by itself while it is on
   - [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md) — its actions, each confirmed by Android: one confirmation now turns on a time in which no request asks the phone
+- Amended by: [ADR 0565](0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md) — how long automode runs and how the phone extends it
 - Related: [ADR 0249](0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md) (answering from the dashboard), [ADR 0277](0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md) (Cursor CLI takes Allow only in its terminal), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the phone hosts nothing while locked), [ADR 0531](0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md) (a grant of its own beside answering), [threat model](../threat-model.md#a-satellite-device), Task T-fa00z
 
 ## Context

@@ -141,9 +141,16 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each action needs a fresh biometric or screen-lock confirmation and a live connection.
-  **Automode**, below Running, turns on for **1 h** or **8 h** a device's automode, in which that device allows its agents' permission requests by itself, also while the phone is locked, and shows until when, with **Turn off** ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
-  It needs the laptop's **Let … turn on automode** switch for this phone beside **Let … answer my agents**; questions, plans and Cursor CLI calls still wait for you.
-  It follows the laptop's reports, so automode turned off there, or a switch turned off, shows here at the next report.
+  **Automode**, at the top, has one row per online device: choose **1 h**, **8 h** or **24 h**.
+  That device then allows its agents' permission requests by itself, even while the phone is locked ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
+  **On until** shows when it ends, with **Turn off** beside it.
+  **Extend** opens **+1 h**, **+8 h** and **+24 h**, which add time, up to 24 hours from now ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
+  Android asks you to confirm each time.
+  If automode ends before the device gets your extension, it starts again for the hours you chose.
+  An older laptop that knows only **1 h** and **8 h** refuses **24 h** and counts an extension from now, which can shorten the time left.
+  Automode needs the laptop's **Let … turn on automode** switch for this phone beside **Let … answer my agents**.
+  Questions, plans and Cursor CLI calls still wait for you.
+  If you turn off automode or either switch on the laptop, the phone shows the change at the next report.
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
 - **Ask** holds [your chats](#ask-a-laptop-search-chat-and-echo), answered by a laptop, and Echo's **Talk**; its **+** menu opens **Search** and **Shared**.
   Ask and an open chat take the width of the desktop's Chat column, with the desktop's conversation view and message box.
