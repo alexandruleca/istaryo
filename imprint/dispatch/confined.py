@@ -13,6 +13,7 @@ from pathlib import Path
 from .. import sandbox
 
 TIMEOUT = 60
+NEEDED = ('tasks', 'task_edit', 'search')  # Istaryo's tools without which a session cannot work its Task
 # ``sh -c CLEAR sh <folder>...``: away with folders whose copies of the person's may be read-only.
 CLEAR = 'chmod -R u+rwx -- "$@" 2>/dev/null; rm -rf -- "$@"'
 # A folder for trying the sandbox, beside the runs' own temp folders; prints the home folder and the new one. It gets a

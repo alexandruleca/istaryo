@@ -37,6 +37,11 @@ It uses the `model` your `opencode.json` sets, and is unavailable, with the reas
 Each session gets copies of your settings and sign-in that end with it; your own files are not changed.
 An action your settings or the project's ask about for everything, such as any edit, is allowed inside the sandbox; one they single out, such as `git push *`, is refused, and what they refuse stays refused.
 Your other MCP servers, and OpenCode's tools that publish pages or make pictures and videos, are off.
+Istaryo's server runs outside the sandbox and reaches the session through pipes in its temp folder.
+OpenCode waits about two seconds for a server's tools and then starts its first turn without them.
+So before a session starts, Istaryo's server has to list `tasks`, `task_edit` and `search` inside the sandbox within that time.
+When it does not, the run ends with "could not start: Istaryo's tools do not reach it: …", and its claim is released for another client.
+The hourly check and the check before each claim do the same, and OpenCode leaves the client list, with that reason, until the tools come in time ([ADR 0574](../adr/0574-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md)).
 OpenCode is found on PATH or in a folder its installers use, such as `~/.opencode/bin`; `dispatch.opencode.command` names another place.
 Once Istaryo is connected to it, OpenCode takes its turn among your clients: untick it on the Board's strip when its model is too small for your Tasks.
 
@@ -82,7 +87,7 @@ It cannot open applications or send Apple events, since macOS would run those ou
 Grok runs in its own sandbox alone ([ADR 0510](../adr/0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md)): the launcher writes the run's Grok profile with the same folders, denies by path what that profile cannot leave out, and runs the check inside Grok's sandbox.
 Its git works in a copy of the worktree's git folder, which goes back when the session ends, and the links and stray refs a session left where git writes are removed then.
 Unlike Istaryo's profile, Grok's lets a command reach a Unix socket it does not deny by path; ADR 0510 lists that and the other gaps.
-Istaryo's server stays outside and connects through named pipes.
+Istaryo's server stays outside and connects through named pipes: as on Linux, each connection gets a pair of its own and a server already started for it ([ADR 0574](../adr/0574-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md)).
 Hosted Grok and OpenCode sessions remain unavailable on macOS.
 
 On 2026-12-19, on an Apple Silicon Mac with macOS 26.7.3, a real Dispatched session of OpenCode 2.5.1 in Istaryo's profile and one of Grok 1.0.116 in its own each committed on its Task branch, used Istaryo's tools and moved its Task to Review, and writes outside the worktree were refused ([ADR 0510](../adr/0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md)).
