@@ -38,6 +38,8 @@ function automodeReported(reported: AutomodeState | null | undefined, told: Auto
  * and turn on its automode (ADR 0554), and its agents' token use (T-xdpj8; absent from an older release). */
 export type Peer = LiveDevice & {
   report?: { agents: LiveAgent[]; needs_you?: NeedsYouRow[]; automode?: AutomodeState | null; tokens?: TokenUse | null };
+  /** The token use it last sent, while its link is up without a report yet (ADR 0567). */
+  last_tokens?: TokenUse | null;
   start_workspaces?: string[];
 };
 

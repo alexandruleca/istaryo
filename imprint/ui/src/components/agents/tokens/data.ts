@@ -161,20 +161,27 @@ export function modelWeeks(report: TokensReport): ModelWeek[] {
 
 export type RatePoint = { at: number; value: number };
 
-/** Output per second summed over the online devices, one point for each of the last 15 minutes up to `now`'s. */
+/** How long a device's last rate point stands for the minutes after it, as its rate now does (token_days.Rates). */
+const RATE_HOLD_S = 120;
+
+/** Output per second summed over the online devices, one point for each of the last 15 minutes up to `now`'s.
+ * A device samples about once a minute, so its last point also stands for the minutes after it, for two minutes. */
 export function rateSeries(report: TokensReport): RatePoint[] {
   const last = Math.floor(report.now / 60);
-  const sums = new Map<number, number>();
+  const minutes = Array.from({ length: RATE_MINUTES }, (_, i) => last - RATE_MINUTES + 1 + i);
+  const sums = minutes.map(() => 0);
   for (const device of report.devices) {
-    if (!device.online) continue;
+    if (!device.online || !device.rate.series.length) continue;
     const perMinute = new Map<number, number>();
-    for (const [at, value] of device.rate.series) perMinute.set(Math.floor(at / 60), value);
-    for (const [minute, value] of perMinute) sums.set(minute, (sums.get(minute) ?? 0) + value);
+    const points = [...device.rate.series].sort((a, b) => a[0] - b[0]);
+    for (const [at, value] of points) perMinute.set(Math.floor(at / 60), value);
+    const [lastAt, lastValue] = points[points.length - 1];
+    minutes.forEach((minute, i) => {
+      const held = minute > Math.floor(lastAt / 60) && minute * 60 - lastAt < RATE_HOLD_S;
+      sums[i] += perMinute.get(minute) ?? (held ? lastValue : 0);
+    });
   }
-  return Array.from({ length: RATE_MINUTES }, (_, i) => {
-    const minute = last - RATE_MINUTES + 1 + i;
-    return { at: minute * 60, value: sums.get(minute) ?? 0 };
-  });
+  return minutes.map((minute, i) => ({ at: minute * 60, value: sums[i] }));
 }
 
 /** When a device's numbers are not current: offline, or its last report is more than a minute old. This device
@@ -187,11 +194,15 @@ export function lateSince(device: TokenDevice, now: number): number | null | fal
 
 // ── Ranyar: the same view from the paired devices' live reports ─
 
-/** A paired device as Ranyar's live view reports it, with its token use when its release sends it. */
+/** A paired device as Ranyar's read/live reports it (live_link.peers): its report while online, else the last
+ * token use it sent; `last_tokens` stands in while an online link has no report yet. */
 export type TokenPeer = {
   fingerprint: string; name: string; online: boolean; report_at: number | null;
-  report?: { tokens?: TokenUse | null } | null;
+  report?: { tokens?: TokenUse | null } | null; last_tokens?: TokenUse | null;
 };
+
+/** How long a paired device's report counts as current, as for the desktop's view (agents_live.REPORT_FRESH). */
+export const REPORT_FRESH_S = 30;
 
 /** The 30 local dates up to `now`'s, oldest first, as `YYYY-MM-DD`. */
 export function localDates(now: number, count = 30): string[] {
@@ -202,18 +213,26 @@ export function localDates(now: number, count = 30): string[] {
   });
 }
 
-/** Ranyar runs no agents: its view is its paired devices', each from its last live report. An offline device and
- * one whose release sends no token numbers are listed without them, and the totals sum the online devices. */
+/** Ranyar runs no agents: its view is its paired devices', folded as the desktop's server folds its own and its
+ * peers' (token_days.dashboard, ADR 0567). A device counts as online while its report is under 30 s old; only
+ * those add to the live rate, and every device adds the days it last sent. An online device whose report has no
+ * token use sends none yet (an older release). */
 export function tokensFromPeers(peers: TokenPeer[], now: number): TokensReport {
   const days = localDates(now);
   const devices = peers.map((peer): TokenDevice => {
-    const tokens = peer.online ? peer.report?.tokens : undefined;
+    const report = peer.report && typeof peer.report === "object" ? peer.report : null;
+    const tokens = report?.tokens ?? peer.last_tokens ?? null;
+    const at = typeof peer.report_at === "number" ? peer.report_at : null;
+    const age = at === null ? null : now - at;
+    const online = !!peer.online && !!report && age !== null && age >= 0 && age < REPORT_FRESH_S;
+    const counted = use(tokens);
     return {
-      ...use(tokens), fingerprint: peer.fingerprint, name: peer.name, here: false, online: peer.online,
-      report_at: peer.report_at, unreported: (peer.online && peer.report_at !== null && !tokens) || undefined,
+      ...counted, rate: online ? counted.rate : { output_per_s: 0, agents: 0, series: [] },
+      fingerprint: peer.fingerprint, name: peer.name || peer.fingerprint, here: false, online, report_at: at,
+      unreported: (online && !tokens) || undefined,
     };
   });
-  return { now, days, devices, totals: totalsOf(devices.filter((d) => d.online), days) };
+  return { now, days, devices, totals: totalsOf(devices, days) };
 }
 
 // ── Numbers in words ────────────────────────────────────────────

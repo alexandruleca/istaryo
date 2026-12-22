@@ -1,8 +1,9 @@
 // Tokens in the phone and tablet app (T-c4ew3): the desktop's Tokens tab on
 // the paired devices' live reports, through the data seam (ADR 0556). Ranyar
-// runs no agents, so its view is the sum of its online devices' use, each
-// from the `tokens` its last report carried; a device whose release sends
-// none is listed as having no token numbers yet.
+// runs no agents, so its view folds its paired devices' `tokens` as a
+// desktop's server folds its peers' (ADR 0567): every device's last known
+// days, and the rate of those reporting now. A device whose release sends no
+// token use is listed as having no token numbers yet.
 import type { Api, LocalApi } from "@/lib/data-source";
 import { tokensFromPeers } from "@/components/agents/tokens/data";
 import { TokensView } from "@/components/agents/tokens/view";

@@ -1554,17 +1554,19 @@ export type TokenCounts = { new_input: number; cached_input: number; output: num
  * for up to the last 15 minutes as `[epoch seconds, output per second]`. */
 export type TokenRate = { output_per_s: number; agents: number; series: [number, number][] };
 /** What one device's agents used: per local date (`YYYY-MM-DD`) and client, per model over the last
- * 7 days including today, and the rate now. A paired device's live report carries it as `tokens`. */
+ * 7 days including today, and the rate now. A paired device's live report carries it as `tokens` (ADR 0567). */
 export type TokenUse = { days: Record<string, Record<string, TokenCounts>>; models: Record<string, TokenCounts>; rate: TokenRate };
 export type TokenDevice = TokenUse & {
   /** null for this device. */
   fingerprint: string | null; name: string; here: boolean; online: boolean;
-  /** When its last report came; null for this device. */
+  /** When its last report came; now for this device, null for a linked device that has sent none. */
   report_at: number | null;
   /** Its release sends no token numbers yet. Ranyar sets it for a paired device whose report has no `tokens`. */
   unreported?: boolean;
 };
-/** Token use on every device: the last 30 local dates (oldest first), each device's use, and the totals. */
+/** Token use on every device (ADR 0567): the last 30 local dates (oldest first), this device and then each
+ * linked one, and the totals. A device is online while its report is fresh; an offline one keeps its last
+ * known days and adds nothing to the rate. */
 export type TokensReport = {
   now: number; days: string[]; devices: TokenDevice[];
   totals: { today: TokenCounts; week: TokenCounts; rate: { output_per_s: number; agents: number } };

@@ -62,6 +62,17 @@ test('the tab opens from the navigation and shows today, the last 7 days and the
   await expect(minutes.nth(13)).toHaveText('160');
 });
 
+test('the rate line holds a device\'s last point for two minutes, as its rate now does', async ({ page }) => {
+  await base(page, advanced);
+  await mockTokens(page, tokensReport([
+    device('Workstation', { fingerprint: null, here: true, report_at: null, ...tokenUse(() => ({}), {}, { output_per_s: 40, agents: 1, series: [[NOW - 70, 40]] }) }),
+    device('MacBook', { ...tokenUse(() => ({}), {}, { output_per_s: 0, agents: 0, series: [[NOW - 200, 25]] }) }),
+  ]));
+  await page.goto('/agents/#tokens');
+  const minutes = page.locator('[data-tile="Live rate"]').getByRole('table', { name: 'Output tokens per second, a minute at a time' }).getByRole('cell');
+  await expect(minutes.last()).toHaveText('40');
+});
+
 test('each day stacks its clients in one order, hosted sessions with their client, and the numbers open as a table', async ({ page }) => {
   await base(page, advanced);
   await mockTokens(page);

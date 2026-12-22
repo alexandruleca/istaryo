@@ -91,7 +91,10 @@ function DeviceState({ device, now, nowDate }: { device: TokenDevice; now: numbe
       <Clock className="size-3" aria-hidden />Last report <Timestamp seconds={late} now={nowDate} />
     </span>;
   }
-  if (device.unreported) return <span className="text-muted-foreground" data-state="unreported">No token numbers yet: its release does not send them</span>;
+  if (device.unreported) {
+    return <span className="text-muted-foreground" data-state="unreported"
+      title="Its release sends no token numbers, or it shares no workspace with this device">No token numbers yet</span>;
+  }
   if (device.report_at === null) return <span className="text-muted-foreground">Waiting for its first report</span>;
   return null;
 }
