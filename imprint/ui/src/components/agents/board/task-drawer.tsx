@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
@@ -424,14 +425,12 @@ function FeatureField({ task, options, onLink }: { task: BoardTask; options: Boa
       {task.tasks.length ? `This is a Feature with ${task.tasks.length} ${task.tasks.length === 1 ? "task" : "tasks"}.` : "This is a Feature, with no tasks yet."}</p></Field>;
   }
   if (!onLink) return <Field label="Feature"><Shown>{task.feature ? task.feature_title ?? task.feature : "No Feature"}</Shown></Field>;
-  const items = [{ value: NO_FEATURE, label: "No Feature" }, ...features.map((f) => ({ value: f.id, label: f.title }))];
   return (
     <Field label="Feature">
-      <Select items={items} value={task.feature ?? NO_FEATURE}
-        onValueChange={(next) => { const value = next === NO_FEATURE ? "" : String(next ?? ""); if (value !== (task.feature ?? "")) void onLink(value); }}>
-        <SelectTrigger aria-label="Feature" className="w-full min-w-0"><SelectValue className="truncate" /></SelectTrigger>
-        <SelectContent>{items.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent>
-      </Select>
+      <SearchSelect aria-label="Feature" searchPlaceholder="Find a Feature" className="w-full min-w-0"
+        pinned={[{ value: NO_FEATURE, label: "No Feature" }]} items={features.map((f) => ({ value: f.id, label: f.title, detail: f.id }))}
+        value={task.feature ?? NO_FEATURE}
+        onValueChange={(next) => { const value = next === NO_FEATURE ? "" : next; if (value !== (task.feature ?? "")) void onLink(value); }} />
     </Field>
   );
 }
@@ -689,17 +688,15 @@ function ProjectField({ task, options, onSave }: { task: BoardTask; options: Boa
       </Field>
     );
   }
-  const items = [...projects.map((p) => ({ value: p, label: p })), { value: OTHER_PROJECT, label: "Another project…" }];
   return (
     <Field label="Project">
-      <Select items={items} value={task.project}
+      <SearchSelect aria-label="Project" searchPlaceholder="Find a project" className="w-full min-w-0"
+        pinned={[{ value: OTHER_PROJECT, label: "Another project…" }]} items={projects.map((p) => ({ value: p, label: p }))}
+        value={task.project}
         onValueChange={(next) => {
           if (next === OTHER_PROJECT) { setValue(""); setTyping(true); }
-          else if (next && next !== task.project) void onSave(String(next));
-        }}>
-        <SelectTrigger aria-label="Project" className="w-full min-w-0"><SelectValue className="truncate" /></SelectTrigger>
-        <SelectContent>{items.map((p) => <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>)}</SelectContent>
-      </Select>
+          else void onSave(next);
+        }} />
     </Field>
   );
 }

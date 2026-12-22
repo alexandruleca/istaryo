@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { BoardOptions, BoardTask, TaskPriority } from "@/lib/api";
@@ -148,10 +149,8 @@ export function NewTaskDialog({ open, onOpenChange, options, defaultProject, def
           {!isFeature && options.features.length > 0 && (
             <div className="grid gap-1.5">
               <Label htmlFor={`${id}-feature`}>Feature</Label>
-              <Select items={featureItems} value={feature} onValueChange={(next) => setFeature((next as string) ?? NO_FEATURE)}>
-                <SelectTrigger id={`${id}-feature`} className="w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>{featureItems.map((f) => <SelectItem key={f.value} value={f.value}>{f.label}</SelectItem>)}</SelectContent>
-              </Select>
+              <SearchSelect id={`${id}-feature`} className="w-full" searchPlaceholder="Find a Feature"
+                pinned={featureItems.slice(0, 1)} items={featureItems.slice(1)} value={feature} onValueChange={setFeature} />
             </div>
           )}
           {!isFeature && <div className="flex items-start gap-2">
