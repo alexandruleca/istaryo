@@ -63,8 +63,13 @@ ended() {
 		# ends with its server; what was about to wait does after a moment.
 		true >"$tools/over"
 		kill "$keeper"
+		read -r last <"$tools/now" || last=0
 		for pause in .1 0; do
-			true <>"$tools/in" 3<>"$tools/out"
+			at=1
+			while [ "$at" -le "$last" ]; do
+				[ ! -d "$tools/$at" ] || true <>"$tools/$at/in" 3<>"$tools/$at/out"
+				at=$((at + 1))
+			done
 			sleep $pause
 		done
 	fi 2>/dev/null
@@ -83,10 +88,16 @@ trap 'exit 143' TERM INT HUP
 
 # Istaryo's server outside, the client inside. The pipes' folder is read-only inside, where a pipe can still be
 # written to: a session that could replace `out` with a link would choose what the server outside writes to.
+# Each connection has pipes of its own, in the folder `now` names, and waits while a connection before it has just
+# taken that one and the next is not named yet (ADR 0566).
 tools=$tmp/.tools
 if [ -n "$server" ]; then
-	rm -rf -- "$tools" && mkdir -- "$tools" && mkfifo -- "$tools/in" "$tools/out" || fail 'the pipes to its tools could not be made'
-	printf '%s\n' '#!/bin/sh' 'dir=${0%/*}; exec 3<&0; cat <&3 >"$dir/in" & exec 3<&-; exec cat <"$dir/out"' >"$tools/connect"
+	rm -rf -- "$tools" && mkdir -- "$tools" || fail 'the pipes to its tools could not be made'
+	printf '%s\n' '#!/bin/sh' 'dir=${0%/*} waited=0' \
+		'until read -r now <"$dir/now" && [ -p "$dir/$now/in" ] && [ ! -e "$dir/$now/taken" ]; do' \
+		'	[ $waited -lt 300 ] || exit 1; sleep .1; waited=$((waited + 1))' \
+		'done' \
+		'dir=$dir/$now; exec 3<&0; cat <&3 >"$dir/in" & exec 3<&-; exec cat <"$dir/out"' >"$tools/connect"
 	chmod 700 "$tools/connect"
 fi
 umask "$mask"
@@ -343,22 +354,43 @@ TMPDIR=$tmp TMP=$tmp TEMP=$tmp
 export PATH TMPDIR TMP TEMP GIT_CONFIG_PARAMETERS
 
 if [ -n "$server" ]; then
-	# One server per connection: a client that reconnects gets a new one. Each is started before the client connects and
-	# answers a ping, which MCP allows before anything else: clients wait seconds for a server that still starts, then
-	# work without its tools.
-	(while :; do
+	# One server per connection, each with pipes of its own and started before its connection comes. It answers a ping
+	# first, which MCP allows before anything else: clients wait seconds for a server that still starts, then work
+	# without its tools. The next one starts as soon as a connection takes one, so a client that connects again, as
+	# Grok does when a session starts, finds a server that answers at once and never the one before it, which may still
+	# be ending (ADR 0566).
+	(umask 077
+	n=0
+	while [ ! -e "$tools/over" ]; do
+		n=$((n + 1)) pipes=$tools/$n
+		mkdir -- "$pipes" && mkfifo -- "$pipes/in" "$pipes/out" "$pipes/bell" && exec 4<>"$pipes/bell" &&
+			anew "$tools/now.new" "$n" && mv -f -- "$tools/now.new" "$tools/now" || exit
+		# The bell says which came first: a connection, or the end of a server that did not answer.
 		{
-			printf '%s\n' '{"jsonrpc":"2.0","id":"istaryo-ready","method":"ping"}'
-			[ -e "$tools/over" ] || exec cat <"$tools/in"
-		} | sh -c "$server" 2>>"$tools/server.log" | {
-			read -r first
-			[ ! -e "$tools/over" ] || exit 0
-			case $first in
-			*istaryo-ready*) true >"$tools/up" && exec cat >"$tools/out" ;;
-			*) true >"$tools/down" && true >"$tools/out" ;;
-			esac
-		}
-		sleep 1
+			umask "$mask"
+			{
+				printf '%s\n' '{"jsonrpc":"2.0","id":"istaryo-ready","method":"ping"}'
+				[ -e "$tools/over" ] || {
+					exec <"$pipes/in"
+					true >"$pipes/taken"
+					[ -e "$pipes/down" ] || echo taken 1<>"$pipes/bell"
+					exec cat
+				}
+			} | sh -c "$server" 2>>"$tools/server.log" | {
+				read -r first
+				[ ! -e "$tools/over" ] || exit 0
+				case $first in
+				*istaryo-ready*) true >"$tools/up" && exec cat >"$pipes/out" ;;
+				*)
+					true >"$pipes/down" && true >"$tools/down"
+					echo down 1<>"$pipes/bell"
+					true 1<>"$pipes/in" 3<>"$pipes/out"
+					;;
+				esac
+			}
+			rm -rf -- "$pipes"
+		} 4<&- &
+		read -r came <&4 && [ "$came" = taken ] || sleep 1
 	done) &
 	keeper=$! waited=0
 	until [ -e "$tools/up" ]; do
