@@ -156,6 +156,7 @@ The 30 dates run from oldest to today on this device.
 Each device gives new input, cached input and output by date and client, and by model for its last seven dates including today.
 The combined totals add counts on matching dates for today and the last seven dates.
 A device in another time zone counts a reply on its own local date.
+An online device on an older release sends no token numbers: it comes with `unreported`, and the Tokens tab says so rather than showing zeros.
 
 The output rate adds the output tokens per second across workspaces and devices, measured over about a minute.
 Each device includes its number of working agents and up to 15 points of `[epoch, output_per_s]`, one per minute.

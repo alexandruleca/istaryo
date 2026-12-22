@@ -4,7 +4,7 @@
 type Counts = { new_input: number; cached_input: number; output: number };
 type Days = Record<string, Record<string, Counts>>;
 export type TokenUse = { days: Days; models: Record<string, Counts>; rate: { output_per_s: number; agents: number; series: [number, number][] } };
-export type TokenDevice = TokenUse & { fingerprint: string | null; name: string; here: boolean; online: boolean; report_at: number | null };
+export type TokenDevice = TokenUse & { fingerprint: string | null; name: string; here: boolean; online: boolean; report_at: number | null; unreported?: boolean };
 
 export const NOW = Math.floor(Date.now() / 1000);
 

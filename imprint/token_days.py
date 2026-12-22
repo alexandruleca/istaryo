@@ -256,11 +256,15 @@ def dashboard(now: float, peers: list[dict]) -> dict:
         at = at if _number(at) else None
         pushed = peer.get('report')
         online = bool(peer.get('online') and isinstance(pushed, dict) and at is not None and 0 <= now - at < REPORT_FRESH)
-        tokens = validated(pushed.get('tokens') if isinstance(pushed, dict) else peer.get('last_tokens'), now)
+        sent = pushed.get('tokens') if isinstance(pushed, dict) else peer.get('last_tokens')
+        tokens = validated(sent, now)
         if not online:
             tokens['rate'] = idle()
-        devices.append(dict(fingerprint=fingerprint, name=name[:128] if isinstance(name, str) and name else fingerprint,
-                            here=False, online=online, report_at=at, **tokens))
+        entry = dict(fingerprint=fingerprint, name=name[:128] if isinstance(name, str) and name else fingerprint,
+                     here=False, online=online, report_at=at, **tokens)
+        if online and sent is None:  # an older release reports without token numbers: none to show, not zeros
+            entry['unreported'] = True
+        devices.append(entry)
 
     today, week = dict.fromkeys(FIELDS, 0), dict.fromkeys(FIELDS, 0)
     rate = {'output_per_s': 0, 'agents': 0}

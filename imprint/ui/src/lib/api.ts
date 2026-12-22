@@ -1564,7 +1564,7 @@ export type TokenDevice = TokenUse & {
   fingerprint: string | null; name: string; here: boolean; online: boolean;
   /** When its last report came; now for this device, null for a linked device that has sent none. */
   report_at: number | null;
-  /** Its release sends no token numbers yet. Ranyar sets it for a paired device whose report has no `tokens`. */
+  /** Its release sends no token numbers yet: the server sets it for an online linked device whose report has no `tokens`, and Ranyar for a paired one. */
   unreported?: boolean;
 };
 /** Token use on every device (ADR 0569): the last 30 local dates (oldest first), this device and then each

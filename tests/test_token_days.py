@@ -274,7 +274,11 @@ class TokenDaysTests(unittest.TestCase):
         self.assertEqual(there, {'fingerprint': 'first', 'name': 'There', 'here': False, 'online': True,
                                  'report_at': now - 1, **tokens})
         self.assertEqual((old['days'], old['models'], old['rate']), ({}, {}, token_days.idle()))
+        # An older release sends no token numbers: the page says so instead of showing zeros.
+        self.assertIs(old['unreported'], True)
+        self.assertNotIn('unreported', there)
         for peer, at in ((gone, now - 1), (late, now - 40)):
             self.assertEqual((peer['online'], peer['report_at'], peer['days'], peer['rate']),
                              (False, at, tokens['days'], token_days.idle()))
+            self.assertNotIn('unreported', peer)
         self.assertEqual(result['totals'], {'today': counts(12), 'week': counts(22), 'rate': {'output_per_s': 7.5, 'agents': 3}})

@@ -114,7 +114,7 @@ test('each day stacks its clients in one order, hosted sessions with their clien
   await expect(models.getByRole('rowheader')).toHaveText(['claude-opus-5-5', 'gpt-5-codex', 'grok-code-fast']);
 });
 
-test('a device that is offline or reported over a minute ago says when it last reported', async ({ page }) => {
+test('a device that is offline, reported over a minute ago or sends no token numbers says so', async ({ page }) => {
   await base(page, advanced);
   const some = (ago: number) => ago < 3 ? { codex: c(1000, 9000, 500) } : {};
   // The page counts the age on its own clock: from this test's start, not the file's NOW, which a slow
@@ -125,6 +125,8 @@ test('a device that is offline or reported over a minute ago says when it last r
       device('Workstation', { fingerprint: null, here: true, report_at: null, ...tokenUse(some) }),
       device('MacBook', { report_at: at - 330, ...tokenUse(some, {}, { output_per_s: 12, agents: 1 }) }),
       device('Outpost', { online: false, report_at: at - 2 * 3600 - 900, ...tokenUse(some) }),
+      // An older release reports without token numbers: the server marks it, and the row says so (no zeros).
+      device('OldBox', { report_at: at - 5, unreported: true, ...tokenUse(() => ({})) }),
     ]),
     now: at,
   });
@@ -136,6 +138,8 @@ test('a device that is offline or reported over a minute ago says when it last r
   await expect(row('MacBook')).toContainText('12/s');
   await expect(row('Outpost').locator('[data-state="offline"]')).toHaveText('Offline · last report 2 h ago');
   await expect(row('Outpost').getByRole('cell').last()).toHaveText('—');
+  await expect(row('OldBox').locator('[data-state="unreported"]')).toHaveText('No token numbers yet');
+  await expect(row('OldBox').getByRole('cell').last()).toHaveText('—');
   await expect(row('Workstation').locator('[data-state]')).toHaveCount(0);
 });
 
