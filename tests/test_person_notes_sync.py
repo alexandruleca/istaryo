@@ -11,8 +11,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import config, organize, person_notes as notes, person_notes_sync as sync, purge, sync_delta, sync_deletions, sync_ws, \
-    vectorstore as vs, workspace_policy
+from imprint import config, organize, person_notes as notes, person_notes_sync as sync, placement_sync, purge, sync_delta, \
+    sync_deletions, sync_ws, vectorstore as vs, workspace_policy
 from test_artifacts_sync import Link
 from test_person_notes import Fixture
 
@@ -20,6 +20,25 @@ SECRET = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
 TEXT = 'Call the plumber about the kitchen sink before the guests arrive on Friday.'
 A, B = 'default', 'peer'
 DEVICES = {A: 'device-a', B: 'device-b'}
+
+
+async def exchange(provider, consumer, *, placements=False):
+    """One paired exchange. Only two laptops also exchange rules and proposals."""
+    datasets = {'notes': sync}
+    if placements:
+        datasets.update(placements=placement_sync, organize=organize)
+    link, results = Link(), ({}, {})
+
+    async def end(side, workspace):
+        manifest = {name: dataset.manifest(workspace) for name, dataset in datasets.items()}
+        async for _ in sync_delta.reconcile(
+                link.ends[side], workspace, manifest, provider=side == 0,
+                provider_sends=True, consumer_sends=True, cancel=asyncio.Event(), result=results[side],
+                extras=frozenset(datasets)):
+            pass
+
+    await asyncio.gather(end(0, provider), end(1, consumer))
+    return results
 
 
 class SyncTests(unittest.TestCase):
@@ -212,7 +231,6 @@ class SyncTests(unittest.TestCase):
                          ('checkout-service', False, TEXT + ' And bring tape.'))
 
     def test_a_move_received_late_cannot_undo_a_move_back_to_notes(self):
-        from imprint import placement_sync
         key = self.on(A, notes.create, TEXT)['id']
         self.meet()
         self.move_unpicked(A, key, 'repairs')
@@ -244,7 +262,6 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.same(key)[0]['project'], 'repairs')
 
     def test_a_phone_pick_forwarded_late_cannot_displace_a_newer_pick_on_another_laptop(self):
-        from imprint import placement_sync
         config.register_workspace('phone')
         with patch.dict(os.environ, IMPRINT_SYNC_SATELLITE='true'):
             key = notes.create(TEXT, project='kitchen', workspace='phone')['id']
@@ -651,24 +668,13 @@ class SyncTests(unittest.TestCase):
         self.edit(A, both['id'], body=TEXT + ' Written on A.')
         self.edit(B, both['id'], body=TEXT + ' Written on B, later.')
 
-        async def exchange():
-            link, results = Link(None), ({}, {})
-
-            async def end(side, workspace):
-                async for _ in sync_delta.reconcile(
-                        link.ends[side], workspace, {'notes': sync.manifest(workspace)}, provider=side == 0,
-                        provider_sends=True, consumer_sends=True, cancel=asyncio.Event(), result=results[side],
-                        extras=frozenset({'notes'})):
-                    pass
-            await asyncio.gather(end(0, A), end(1, B))
-            return results
         with patch.object(organize, 'manifest', return_value={}):
-            results = asyncio.run(exchange())
+            results = asyncio.run(exchange(A, B))
             self.assertEqual([result.get('refused') for result in results], [None, None])
             # Only the newer Note went; A merged its own words into it, and that goes back with the next exchange.
             for workspace in (A, B):
                 self.assertEqual(notes.get(both['id'], workspace)['body'], TEXT + ' Written on B, later.')
-            asyncio.run(exchange())
+            asyncio.run(exchange(A, B))
         self.assertEqual(sync.manifest(A), sync.manifest(B))
         for workspace in (A, B):
             self.assertEqual({note['id'] for note in notes.list_notes(workspace)['notes']}, {both['id'], here['id'], there['id']})
@@ -722,6 +728,64 @@ class CopiesTests(Fixture):
                 sync.import_records(records, B)
         shown = notes.get(key, B)
         self.assertEqual((shown['project'], shown['picked']), ('checkout-service', False))
+
+    def test_an_offline_phone_pick_survives_a_later_automatic_move_on_both_laptops(self):
+        config.register_workspace(B)
+        config.register_workspace('phone')
+        for provider, consumer in ((A, B), (B, A)):
+            with self.subTest(provider=provider):
+                key = notes.create('Ask checkout-service about checkout-service retries.', title='Retries')['id']
+                self.send()
+                asyncio.run(exchange(A, 'phone'))
+                notes.index(key, A)
+                with patch.dict(os.environ, IMPRINT_SYNC_SATELLITE='true'):
+                    notes.pick_project(key, 'repairs', workspace='phone')
+                with patch('time.time', return_value=time.time() + 60):
+                    notes.settle(key, A)
+                asyncio.run(exchange(A, B, placements=True))
+                for laptop in (A, B):
+                    self.assertEqual(notes.get(key, laptop)['project'], 'checkout-service')
+
+                # The newer Note travels to the phone first. The merged pick comes back.
+                asyncio.run(exchange(A, 'phone'))
+                asyncio.run(exchange('phone', A))
+                self.assertEqual(notes.get(key, A)['project'], 'repairs')
+                asyncio.run(exchange(provider, consumer, placements=True))
+                for workspace in (A, B, 'phone'):
+                    shown = notes.get(key, workspace)
+                    self.assertEqual((shown['project'], shown['picked']), ('repairs', True), workspace)
+                    self.assertEqual(organize.check(workspace, 'notes', notes.source_of(key), 'repairs', shown['body']),
+                                     'accepted', workspace)
+
+    def test_a_laptop_pick_to_stay_in_notes_beats_another_laptops_automatic_move(self):
+        config.register_workspace(B)
+        key = notes.create('Ask checkout-service about checkout-service retries.', title='Retries')['id']
+        self.send()
+        notes.index(key, A)
+        notes.pick_project(key, 'notes', workspace=B)
+        with patch('time.time', return_value=time.time() + 60):
+            notes.settle(key, A)
+        self.assertEqual(notes.get(key, A)['project'], 'checkout-service')
+        asyncio.run(exchange(A, B, placements=True))
+        asyncio.run(exchange(B, A, placements=True))
+        for workspace in (A, B):
+            shown = notes.get(key, workspace)
+            self.assertEqual((shown['project'], shown['picked']), ('notes', True))
+            self.assertEqual(organize.proposal(workspace, 'notes', notes.source_of(key))['status'], 'rejected')
+
+    def test_reopening_a_pick_brings_back_the_suggestion_on_the_other_laptop(self):
+        config.register_workspace(B)
+        key = notes.create('Ask about the checkout-service budget.', title='Budget')['id']
+        notes.index(key, A)
+        notes.settle(key, A)
+        notes.decide_move(key, True)
+        asyncio.run(exchange(A, B, placements=True))
+        self.assertTrue(notes.get(key, B)['picked'])
+        organize.reopen(A, [{'origin': 'notes', 'source': notes.source_of(key)}])
+        asyncio.run(exchange(A, B, placements=True))
+        shown = notes.get(key, B)
+        self.assertEqual((shown['project'], shown['picked']), ('notes', False))
+        self.assertEqual(shown['move'], notes.get(key, A)['move'])
 
     def test_what_arrives_is_searchable_there_redacted_and_follows_each_change(self):
         config.register_workspace(B)

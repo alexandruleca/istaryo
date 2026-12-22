@@ -33,6 +33,9 @@ The receiver keeps that time when it applies the placement, so neither a delayed
 An automatic move leaves `picked_at` alone because it was not the person's action and should not keep a deleted Note alive.
 The Note, placement rule and Organize decision keep the same pick time, even for an explicit choice of the default project.
 Laptops exchange rules before Notes, so dating the rule on arrival could otherwise displace a later pick on a second laptop.
+A laptop that already has a pick skips incoming rules for that Note's source and automatic moves from Organize.
+Otherwise a newer automatic move could change the project just before the laptop sends the Note, making that move look like the person's choice.
+The Note itself carries a later pick or a reopening, and a reopened proposal can still return to review.
 The laptop's keeper refreshes an existing searchable copy after the Notes transaction releases its write lock.
 
 ## Rejected alternatives
@@ -63,4 +66,6 @@ On Linux under WSL with Python 3.12, `tests/test_satellite_sync.py` exchanged No
 Both devices showed the chosen project and Organize respected the pick.
 The Android loopback API and Notes tests covered offline choices, competing picks and edits, older records, upgrade, an exchange during a pick, a delayed phone pick forwarded between laptops and the laptop's searchable copy.
 The Notes sync tests also covered a later edit on the other device after an automatic move and a delayed move that arrived after a move back to `notes`.
+With each laptop as the provider in turn, both laptops and the phone kept an offline phone pick after the laptops had shared a later automatic move.
+Two laptops also kept an explicit choice of `notes` over an automatic move and shared a reopened suggestion.
 A physical Android device and native Windows and macOS were not exercised.

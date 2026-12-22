@@ -1441,16 +1441,23 @@ def _imported(record) -> dict:
 
 def import_records(records: list, workspace: str) -> dict[str, int]:
     """Store the peer's proposals that are newer than this device's."""
+    from . import person_notes
     stats = {'inserted': 0, 'updated': 0, 'skipped': 0}
-    with _db() as conn:
+    with person_notes.protect_picks(workspace, records) as picked, _db() as conn:
         for record in records:
             try:
                 row = _imported(record)
             except (TypeError, ValueError):
                 stats['skipped'] += 1
                 continue
+            # A move made offline cannot replace the decision for a picked
+            # Note. A person reopening it still sends a pending proposal.
+            key = row['origin'], row['source']
+            if row['status'] == 'auto' and key in picked:
+                stats['skipped'] += 1
+                continue
             held = conn.execute('SELECT updated_at FROM proposals WHERE workspace=? AND origin=? AND source=?',
-                                (workspace, row['origin'], row['source'])).fetchone()
+                                (workspace, *key)).fetchone()
             if held is not None and float(held['updated_at'] or 0) >= row['updated_at']:
                 stats['skipped'] += 1
                 continue

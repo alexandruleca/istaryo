@@ -69,11 +69,11 @@ def _record(record) -> tuple[tuple[str, str], str, float]:
 def import_records(records: list, workspace: str) -> dict[str, int]:
     """Store the peer's rules that are newer than this device's, then place
     this device's memories by them. Returns counts, and ``moved``."""
-    from . import workspace_policy as policy
+    from . import person_notes, workspace_policy as policy
     from .projects import _placement_rules, placement
     stats = {'inserted': 0, 'updated': 0, 'skipped': 0, 'moved': 0}
     changed: set[tuple[str, str]] = set()
-    with policy._db() as conn:
+    with person_notes.protect_picks(workspace, records) as picked, policy._db() as conn:
         before = _placement_rules(conn, workspace)
         for record in records:
             try:
@@ -83,7 +83,7 @@ def import_records(records: list, workspace: str) -> dict[str, int]:
                 continue
             held = conn.execute('SELECT target, updated_at FROM placements WHERE workspace=? AND project=? AND source=?',
                                 (workspace, *key)).fetchone()
-            if held is not None and float(held[1] or 0) >= updated:
+            if key in picked or (held is not None and float(held[1] or 0) >= updated):
                 stats['skipped'] += 1
                 continue
             conn.execute('INSERT OR REPLACE INTO placements (workspace, project, source, target, updated_at) '

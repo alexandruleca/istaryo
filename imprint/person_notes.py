@@ -444,6 +444,29 @@ def picked_sources(workspace: str) -> set[str]:
         return {source_of(row['id']) for row in conn.execute('SELECT id FROM notes WHERE picked=1')}
 
 
+@contextmanager
+def protect_picks(workspace: str, records: list):
+    """Yield the picked Note keys in an incoming batch of rules or proposals.
+
+    Both arrive before Notes. Only the Note can tell a later choice from
+    a later automatic move (ADR 0574). Take the Notes lock first, as a
+    pick does, so a pick cannot slip between this check and the import.
+    """
+    ids = set()
+    for record in records:
+        if isinstance(record, dict) and record.get('origin') == PROJECT:
+            source = record.get('source')
+            if isinstance(source, str) and source.startswith(PREFIX) and _ID.fullmatch(source[len(PREFIX):]):
+                ids.add(source[len(PREFIX):])
+    if not ids or not _exists(workspace):
+        yield set()
+        return
+    with _db(workspace) as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        yield {(PROJECT, source_of(note_id)) for note_id in ids if conn.execute(
+            'SELECT 1 FROM notes WHERE id=? AND picked=1', (note_id,)).fetchone()}
+
+
 # ── Writing ─────────────────────────────────────────────────────
 
 def create(body: str = '', title: str = '', *, project: str | None = None, made_by: str = 'person',

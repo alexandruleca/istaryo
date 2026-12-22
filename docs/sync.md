@@ -201,6 +201,7 @@ A Note goes in its exact words, secrets included, with its versions and its plac
 Each Note carries when each device last edited its words, so a device can tell an edit that saw the other device's words from one that did not, and keeps the second kind as a version.
 The Note carries its project and whether you picked it, even on a satellite that exchanges no placement rules ([ADR 0574](adr/0574-a-notes-project-travels-with-the-note.md)).
 The latest pick wins independently of the words, and a Note from an older release without a project leaves the local choice alone.
+If you picked a project offline, even a later automatic move shared between laptops leaves your choice intact once the Note reaches them.
 For a Note you have not placed yourself, devices compare when Organize moved it, so editing the words elsewhere leaves that move intact.
 A Note deleted for good leaves a marker for 180 days, so a device that was away does not bring it back; one away for longer can, and so can the sender of a one-way pairing after that time.
 A one-time session and snapshot files carry no Notes.
