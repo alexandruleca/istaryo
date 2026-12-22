@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { expectPageFrame } from './satellite-fixtures';
+import { expectPageFrame, rendersWhileTyping } from './satellite-fixtures';
 import { ended, openedTurns, reply, settled, toolStep, withText } from '../src/app/satellite/ask-turns';
 
 // The phone's Ask page, answered by a mocked loopback host (T-w8s8s); its Notes are satellite-notes.spec.ts's.
@@ -67,6 +67,23 @@ test('chat streams the laptop reply and Echo speaks the answer to a spoken quest
     ['chat', { message: 'What should I pack?', chat: { where: 'home', id: 'c-new', device: 'fp' } }],
   ]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+});
+
+test('typing a question renders the box alone, not the conversation above it (T-w81en)', async ({ page }) => {
+  await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } }, [
+    [event({ type: 'source', device: 'Laptop' }), event(kept), event({ type: 'token', text: 'The launch is **Friday**.' })],
+  ]);
+  const box = page.getByLabel('Message', { exact: true });
+  await box.fill('When is the launch?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  // The box empties once the question goes, as before.
+  await expect(box).toHaveValue('');
+  const reply = page.getByRole('article', { name: "Istaryo's reply" }).getByText('Friday', { exact: true });
+  await expect(reply).toBeVisible();
+  // The reply has ended and the chat is kept: nothing else changes the page now.
+  await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'When is the launch?', level: 1 })).toBeVisible();
+  expect(await rendersWhileTyping(reply, box, 'And who comes along?')).toBe(false);
 });
 
 test('without a laptop the phone keeps a cloud key and shows a refusal', async ({ page }) => {

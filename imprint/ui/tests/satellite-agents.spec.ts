@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectPageFrame, phoneBoard, phoneTask } from './satellite-fixtures';
+import { expectPageFrame, phoneBoard, phoneTask, rendersWhileTyping } from './satellite-fixtures';
 import { slack } from './slack';
 
 // Agents in the phone and tablet app (T-yqjw8, ADR 0539): the sessions on every
@@ -289,6 +289,24 @@ test.describe('on a landscape tablet', () => {
     data.conversation = { ...trail, entries: [], messages: [{ ...message, state: 'delivered', via: 'tool', delivered_at: now + 1, seen_at: now + 2 }] };
     await expect(log.getByTestId('message-state')).toHaveText('Told after its next tool call · seen', { timeout: 8000 });
     expect(payloads).toEqual([{ op: 'message', fingerprint: 'ws', body: { agent: 'a1', text: 'Use a burst of 20' } }]);
+  });
+
+  test('typing a message renders the box alone, and a failed send keeps its text (T-w81en)', async ({ page }) => {
+    await open(page, TABLET);
+    const payloads = native(page, () => null);
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Rate limits for uploads');
+    const log = page.getByRole('log', { name: 'Conversation with Ada' });
+    const said = log.getByText('Now I need to run the upload tests.');
+    await expect(said).toBeVisible();
+    // Hold the page's reads (the devices' reports, the trail), so only typing could render the conversation.
+    await page.route('**/api/satellite/read/**', () => {});
+    const box = page.getByLabel('Message to Ada');
+    expect(await rendersWhileTyping(said, box, 'Use a burst of 20')).toBe(false);
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(page.getByText('Not sent')).toBeVisible();
+    await expect(box).toHaveValue('Use a burst of 20');
+    expect(payloads).toHaveLength(1);
   });
 
   test('a session that ends keeps what was read, stops reading it and shows no failed read', async ({ page }) => {
