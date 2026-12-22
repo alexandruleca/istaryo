@@ -25,7 +25,8 @@ Both Home and the Needs-you tab offer **Retry** after a failed request or a 30-s
 - A **Workspace to approve** entry is an agent's `use_workspace` for a project folder this device has not approved for that workspace ([ADR 0386](../adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)).
   It names the folder, the workspace and the client that asked; **Approve** does what `istaryo workspace use` does in the folder, **Approve and share** when other workspaces' roots cover it.
   **Decline**, or **×**, forgets the request and changes nothing; running `istaryo workspace use` in the folder clears it too.
-  Requests are this device's own and are listed whatever workspace is on show.
+  This device's requests are listed whatever workspace is on show.
+  While a paired device is linked, its requests appear too, with its name, and only that device can approve or decline them ([ADR 0566](../adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
 - With Mend and **Decides for you** on, an entry that has waited 30 minutes is offered to Mend, which settles it or leaves it with you ([Deciding for you](../tasks.md#deciding-for-you)).
   The tab then has three lists: **For you**, **Mend looks first** and **Settled by Mend**, each with its count and its own address (`?show=looking`, `?show=settled`).
   Without Mend it is the one list.
