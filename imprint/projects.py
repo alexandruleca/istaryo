@@ -328,8 +328,12 @@ def _save_rules(conn, workspace: str, old: dict, new: dict) -> None:
             held = conn.execute("SELECT updated_at FROM placements WHERE workspace=? AND project=? AND source=?",
                                 (workspace, *key)).fetchone()
             stamp = max(now, float(held[0] or 0) + 0.001) if held else now
-            conn.execute("INSERT OR REPLACE INTO placements (workspace, project, source, target, updated_at) "
-                         "VALUES (?, ?, ?, ?, ?)", (workspace, *key, new.get(key, ""), stamp))
+            _write_rule(conn, workspace, key, new.get(key, ""), stamp)
+
+
+def _write_rule(conn, workspace: str, key: tuple[str, str], target: str, stamp: float) -> None:
+    conn.execute("INSERT OR REPLACE INTO placements (workspace, project, source, target, updated_at) "
+                 "VALUES (?, ?, ?, ?, ?)", (workspace, *key, target, stamp))
 
 
 def placement(origin: str, source: str, rules: dict[tuple[str, str], str]) -> str:
@@ -543,7 +547,7 @@ def _apply_rules(workspace: str, rules: dict, projects: set[str] | None = None,
             source_snapshots.publish(source_snapshots.rehome(snapshot, placed), workspace)
             source_snapshots.remove(metadata['source'], metadata['project'], workspace, preserve_associations=True)
             moved.add(metadata['source'])
-    person_notes.renew(workspace, moved)
+    person_notes.renew(workspace, moved, project_changed=True)
     return len(stale)
 
 
@@ -565,7 +569,8 @@ def unplace(origin: str, source: str, *, workspace: str | None = None) -> dict:
     return {"workspace": ws, "moved": moved, "project": placement(origin, source, rules)}
 
 
-def assign(origin: str, source: str, target: str, *, workspace: str | None = None, stored: bool = True) -> dict:
+def assign(origin: str, source: str, target: str, *, workspace: str | None = None, stored: bool = True,
+           stamp: float | None = None) -> dict:
     """Place one source of ``origin`` in ``target`` from now on. The rule is
     saved at once, so every later write follows it. The memories already
     stored move now, or in the queue's next ``apply-placements`` job when an
@@ -582,7 +587,12 @@ def assign(origin: str, source: str, target: str, *, workspace: str | None = Non
         rules = {key: value for key, value in old.items() if key != (origin, source)}
         if placement(origin, source, rules) != target:
             rules[(origin, source)] = target
-        _save_rules(conn, ws, old, rules)
+        if stamp is None:
+            _save_rules(conn, ws, old, rules)
+        else:
+            # A Note's pick already has a time, even when it confirms
+            # the current project or removes a rule only another laptop has.
+            _write_rule(conn, ws, (origin, source), rules.get((origin, source), ''), stamp)
     moved = apply_assignment(ws, source, before, target) if stored else 0
     return {"workspace": ws, "project": target, "from": before, "moved": moved}
 

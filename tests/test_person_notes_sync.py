@@ -210,6 +210,28 @@ class SyncTests(unittest.TestCase):
         self.meet()
         self.assertEqual(self.same(key)[0]['project'], 'repairs')
 
+    def test_a_phone_pick_forwarded_late_cannot_displace_a_newer_pick_on_another_laptop(self):
+        from imprint import placement_sync
+        config.register_workspace('phone')
+        with patch.dict(os.environ, IMPRINT_SYNC_SATELLITE='true'):
+            key = notes.create(TEXT, project='kitchen', workspace='phone')['id']
+            phone = next(sync.export('phone', [key]))
+        sync.import_records(phone, B)
+        with patch.object(placement_sync, 'apply', return_value=0):
+            self.on(B, notes.pick_project, key, 'repairs')
+            self.now += 60
+            sync.import_records(phone, A)
+            # Laptops exchange placements and Organize decisions before
+            # Notes. Receiving the phone pick late must not date it anew.
+            for source, target in ((A, B), (B, A)):
+                for name, dataset in (('placements', placement_sync), ('organize', organize)):
+                    keys = sync_delta.wanted({name: dataset.manifest(source)}, {name: dataset.manifest(target)})
+                    dataset.import_records(dataset.export(source, keys[name]), target)
+                self.send(source, target)
+        self.assertEqual(self.same(key)[0]['project'], 'repairs')
+        for workspace in (A, B):
+            self.assertEqual(organize.proposal(workspace, 'notes', notes.source_of(key))['target'], 'repairs')
+
     def test_words_from_an_older_release_cannot_change_a_pick(self):
         key = self.on(A, notes.create, TEXT, project='kitchen')['id']
         self.meet()
@@ -239,7 +261,7 @@ class SyncTests(unittest.TestCase):
         with notes._db(B) as conn:
             conn.execute('UPDATE notes SET picked=1, picked_at=created_at WHERE id=?', (laptop,))
         self.now += 60
-        notes._choose(B, notes.source_of(phone), 'errands')
+        notes._choose(B, notes.source_of(phone), 'errands', self.now)
         self.assertEqual(sync.manifest(A), sync.manifest(B))
         for workspace in (A, B):
             with notes._db(workspace) as conn:
@@ -254,6 +276,28 @@ class SyncTests(unittest.TestCase):
         before = sync.manifest(A)
         notes._READY.clear()
         self.assertEqual(sync.manifest(A), before)
+
+    def test_a_phone_upgraded_after_its_laptop_recovers_an_already_synced_pick(self):
+        key = self.on(A, notes.create, TEXT, project='kitchen')['id']
+        earlier = self.on(A, notes.create, 'Remember the receipt')['id']
+        self.on(A, notes.pick_project, earlier, 'notes')
+        # A phone still running the old release received the new laptop's
+        # current stamp and pick mark but ignored the project. Its local
+        # placement may even be left over from an earlier choice.
+        records = next(sync.export(A, [key, earlier]))
+        for record in records:
+            del record['project']
+        sync.import_records(records, B)
+        notes._choose(B, notes.source_of(earlier), 'errands', self.now - 30)
+        with notes._db(B) as conn:
+            conn.execute('UPDATE notes SET picked=1')
+            conn.execute('PRAGMA user_version=1')
+        notes._READY.clear()
+        with patch.dict(os.environ, IMPRINT_SYNC_SATELLITE='true'):
+            sync.manifest(B)
+        self.meet(B)
+        self.assertEqual(self.same(key)[0]['project'], 'kitchen')
+        self.assertEqual(self.same(earlier)[0]['project'], 'notes')
 
     def test_deleted_for_good_is_gone_everywhere_and_stays_gone(self):
         note = self.on(A, notes.create, TEXT)
@@ -631,6 +675,20 @@ class CopiesTests(Fixture):
             self.assertEqual(self.copies(key)[1], {project})
             self.assertEqual([head['project'] for head in source_snapshots.heads_of(source)], [project])
             self.assertEqual(notes.picked_sources(A), {source})
+
+    def test_an_automatic_move_reaches_the_phone_without_becoming_a_pick(self):
+        config.register_workspace(B)
+        key = notes.create('Ask checkout-service about checkout-service retries.', title='Retries')['id']
+        self.send()
+        notes.index(key, A)
+        notes.settle(key, A)
+        self.assertEqual(notes.get(key, A)['project'], 'checkout-service')
+        wanted = sync_delta.wanted({'notes': sync.manifest(A)}, {'notes': sync.manifest(B)})
+        with patch.dict(os.environ, IMPRINT_SYNC_SATELLITE='true'):
+            for records in sync.export(A, wanted['notes']):
+                sync.import_records(records, B)
+        shown = notes.get(key, B)
+        self.assertEqual((shown['project'], shown['picked']), ('checkout-service', False))
 
     def test_what_arrives_is_searchable_there_redacted_and_follows_each_change(self):
         config.register_workspace(B)

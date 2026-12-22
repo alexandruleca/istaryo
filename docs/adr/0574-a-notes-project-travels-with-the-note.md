@@ -27,7 +27,9 @@ The pair of fields follows the later `picked_at`, independently of the words, su
 A later edit to the words therefore leaves a more recent pick on the other device intact.
 The receiver uses its local placement code and records a pick as a decision for Organize, including a choice to stay in `notes`.
 A placement without a pick leaves the Note eligible for Organize.
-The receiver keeps the incoming pick time, so applying a pick on another device does not count as picking again.
+When Organize moves a searchable copy after the Note has synced, the laptop offers the Note again with the new project.
+The Note, placement rule and Organize decision keep the same pick time, even for an explicit choice of the default project.
+Laptops exchange rules before Notes, so dating the rule on arrival could otherwise displace a later pick on a second laptop.
 The laptop's keeper refreshes an existing searchable copy after the Notes transaction releases its write lock.
 
 ## Rejected alternatives
@@ -43,7 +45,8 @@ Its words and other fields still merge.
 An older receiver ignores the new field.
 
 Devices may already have identical Note stamps and different placements.
-On upgrade a laptop offers its picked Notes again and a phone recovers its own picks from the local decisions it saved under ADR 0538.
+On upgrade the devices offer their picked Notes again, changing their stamps by different amounts so they exchange even if one upgraded earlier.
+A phone recovers the time of its own picks from the local decisions it saved under ADR 0538, since a laptop may have sent a later mark without its project.
 The upgrade keeps the time of each choice and leaves the words, revision and versions alone.
 
 ## Invalidation conditions
@@ -55,5 +58,5 @@ If an edit on one device can undo a newer pick on another, revisit how the proje
 
 On Linux under WSL with Python 3.12, `tests/test_satellite_sync.py` exchanged Notes in both directions over a local socket with a separate phone process that refuses the desktop's vector and model libraries.
 Both devices showed the chosen project and Organize respected the pick.
-The Android loopback API and Notes tests covered offline choices, competing picks and edits, older records, upgrade, an exchange during a pick and the laptop's searchable copy.
+The Android loopback API and Notes tests covered offline choices, competing picks and edits, older records, upgrade, an exchange during a pick, a delayed phone pick forwarded between laptops, an automatic move and the laptop's searchable copy.
 A physical Android device and native Windows and macOS were not exercised.

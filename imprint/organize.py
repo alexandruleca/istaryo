@@ -609,7 +609,8 @@ def check(workspace: str, origin: str, source: str, project: str, text: str) -> 
                          mover if bool(_setting('organize.auto_move')) else None)
 
 
-def settle(workspace: str, origin: str, source: str, status: str, target: str = '') -> dict | None:
+def settle(workspace: str, origin: str, source: str, status: str, target: str = '', *,
+           stamp: float | None = None) -> dict | None:
     """Record the person's decision about one source, made where the source is
     shown rather than on the Organize page: ``target``, or what was proposed,
     taken or declined. One Organize never looked at is recorded too, so that
@@ -617,7 +618,7 @@ def settle(workspace: str, origin: str, source: str, status: str, target: str = 
     Returns what was held before."""
     if status not in ('accepted', 'rejected'):
         raise ValueError('status must be accepted or rejected')
-    now = time.time()
+    now = time.time() if stamp is None else stamp
     with _db() as conn:
         conn.execute('BEGIN IMMEDIATE')
         held = conn.execute('SELECT * FROM proposals WHERE workspace=? AND origin=? AND source=?',
@@ -625,6 +626,8 @@ def settle(workspace: str, origin: str, source: str, status: str, target: str = 
         row = {'workspace': workspace, 'origin': origin, 'source': source, 'chunks': 1, 'created_at': now,
                'evidence': '[]', **(dict(held) if held is not None else {})}
         row.pop('updated_at', None)
+        if stamp is not None:
+            row['updated_at'] = stamp  # Forward the original choice, however late it arrived.
         if target and target != row.get('target'):
             row.update(target=target, method='', strength='', evidence='[]')
         _write(conn, **{**row, 'status': status, 'decided_at': now})
@@ -632,11 +635,11 @@ def settle(workspace: str, origin: str, source: str, status: str, target: str = 
 
 
 @contextmanager
-def settling(workspace: str, origin: str, source: str, status: str, target: str = ''):
+def settling(workspace: str, origin: str, source: str, status: str, target: str = '', *, stamp: float | None = None):
     """``settle`` around the caller's move of the source. A move that fails
     takes the decision back, on paired devices too: the source is where it
     was, and waits or is looked at as before."""
-    held = settle(workspace, origin, source, status, target)
+    held = settle(workspace, origin, source, status, target, stamp=stamp)
     try:
         yield
     except Exception:

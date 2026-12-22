@@ -199,13 +199,18 @@ def _upgrade(conn, workspace: str) -> None:
         elif conn.execute('SELECT 1 FROM notes LIMIT 1').fetchone():
             # Only a pick made on this phone left a local decision. A mark
             # alone came from a laptop, whose project is still to arrive.
+            # Even an already upgraded laptop may have sent that mark, so
+            # nudge the phone's stamp too, by a different amount.
             from . import organize
+            conn.execute('UPDATE notes SET changed_at=changed_at+0.00005 WHERE picked=1')
             with organize._db() as decisions:
                 picks = decisions.execute("SELECT source, decided_at FROM proposals WHERE workspace=? AND origin=? "
                                           "AND status IN ('accepted', 'rejected') AND decided_at IS NOT NULL",
                                           (workspace, PROJECT)).fetchall()
+            # Date the phone's placement by its own decision, never by a
+            # later laptop mark. Respect a later reopening of the choice.
             conn.executemany('UPDATE notes SET picked=1, picked_at=?, changed_at=MAX(changed_at, ?)+0.0002 '
-                             'WHERE id=? AND picked_at<?',
+                             'WHERE id=? AND (picked=1 OR picked_at<?)',
                              [(at, at, source[len(PREFIX):], at) for source, at in picks if source.startswith(PREFIX)])
         conn.execute('PRAGMA user_version=2')
 
@@ -460,9 +465,9 @@ def create(body: str = '', title: str = '', *, project: str | None = None, made_
         if conn.execute('SELECT 1 FROM removed WHERE id=?', (note_id,)).fetchone():
             raise NotFound(note_id)
         if not conn.execute('SELECT 1 FROM notes WHERE id=?', (note_id,)).fetchone():
-            if project:
-                _choose(ws, source_of(note_id), project)
             device, now = _device(), time.time()
+            if project:
+                _choose(ws, source_of(note_id), project, now)
             conn.execute('INSERT INTO notes (id, title, titled_by, body, picked, picked_at, made_by, device, edits, created_at, '
                          'edited_at, changed_at, sitting_at, saved_here, index_at, settle_at) '
                          'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -652,21 +657,21 @@ def pick_project(note_id: str, project: str, workspace: str | None = None) -> di
     # searchable copy may itself renew the Note, so do that after commit.
     with _db(ws) as conn:
         conn.execute('BEGIN IMMEDIATE')
-        _set_picked(conn, note_id, True)
+        stamp = _set_picked(conn, note_id, True)
         source = source_of(note_id)
-        before = _choose(ws, source, project)
+        before = _choose(ws, source, project, stamp)
     if not satellite.enabled():
         apply_assignment(ws, source, before, project)
     return get(note_id, ws)
 
 
-def _choose(workspace: str, source: str, project: str) -> str:
+def _choose(workspace: str, source: str, project: str, stamp: float) -> str:
     """Record the decision and rule, returning the previous project."""
     from . import organize
     from .projects import assign
     decision = ('rejected',) if project == PROJECT else ('accepted', project)
-    with organize.settling(workspace, PROJECT, source, *decision):
-        return assign(PROJECT, source, project, workspace=workspace, stored=False)['from']
+    with organize.settling(workspace, PROJECT, source, *decision, stamp=stamp):
+        return assign(PROJECT, source, project, workspace=workspace, stored=False, stamp=stamp)['from']
 
 
 def unpick(source: str, workspace: str) -> None:
@@ -681,9 +686,10 @@ def unpick(source: str, workspace: str) -> None:
             pass
 
 
-def _set_picked(conn, note_id: str, picked: bool) -> None:
+def _set_picked(conn, note_id: str, picked: bool) -> float:
     now = _stamp(_row(conn, note_id)['changed_at'])
     conn.execute('UPDATE notes SET picked=?, picked_at=?, changed_at=? WHERE id=?', (int(picked), now, now, note_id))
+    return now
 
 
 def decide_move(note_id: str, accept: bool, workspace: str | None = None, *, project: str | None = None) -> dict:
@@ -724,7 +730,7 @@ def _unindex(workspace: str, note_id: str) -> None:
     vs.delete_by_source(source_of(note_id), workspace, propagate='all')
 
 
-def renew(workspace: str, sources) -> None:
+def renew(workspace: str, sources, *, project_changed: bool = False) -> None:
     """Store the copies of these sources again, those that are Notes here: a
     move rewrites the chunks it read, which may be older than what the keeper
     stored meanwhile, and a paired device may have deleted them. Counted, so
@@ -732,8 +738,12 @@ def renew(workspace: str, sources) -> None:
     note_ids = [source[len(PREFIX):] for source in sources if source.startswith(PREFIX)]
     if note_ids and _exists(workspace):
         with _db(workspace) as conn:
-            conn.executemany('UPDATE notes SET renewed=renewed+1, indexed=0, index_at=0 WHERE id=?',
-                             [(note_id,) for note_id in note_ids])
+            # A pick already changes the Note. An automatic move must also
+            # reach a satellite. Repairing a copy alone changes nothing there.
+            conn.create_function('note_stamp', 1, _stamp)
+            conn.executemany('UPDATE notes SET renewed=renewed+1, indexed=0, index_at=0, '
+                             'changed_at=CASE WHEN ? AND picked=0 THEN note_stamp(changed_at) ELSE changed_at END WHERE id=?',
+                             [(project_changed, note_id) for note_id in note_ids])
         poke()
 
 

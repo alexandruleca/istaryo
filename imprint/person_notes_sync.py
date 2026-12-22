@@ -244,8 +244,8 @@ def _place(workspace: str, note: dict, local: dict | None) -> bool:
     source = notes.source_of(note['id'])
     moved = project != (local['project'] if local else notes.PROJECT)
     if note['picked']:
-        if moved or not local or not local['picked']:
-            notes._choose(workspace, source, project)
+        if moved or not local or not local['picked'] or note['picked_at'] > local['picked_at']:
+            notes._choose(workspace, source, project, note['picked_at'])
     else:
         if moved:
             projects.assign(notes.PROJECT, source, project, workspace=workspace, stored=False)
