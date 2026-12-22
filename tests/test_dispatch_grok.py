@@ -19,7 +19,7 @@ from unittest.mock import patch
 from imprint import sandbox, tasks
 from imprint.dispatch import clients, confined, dispatched, grok, runners, store, tomltext
 from test_dispatch_run import DispatchCase, executable
-from test_sandbox import _runs
+from test_sandbox import _runs, sandbox_tempdir
 
 BINARY = '/home/me/.grok/downloads/grok-2'
 ME = grok.Person(BINARY, '/home/me/.grok', server="exec '/home/me/.grok/imprint-wsl' mcp", signed_in=True,
@@ -603,8 +603,7 @@ class RunTests(DispatchCase):
     """Whole runs: everything but Grok itself is the real thing."""
 
     def setUp(self):
-        # The sandbox gives the session a /tmp of its own: what the runs use must lie elsewhere.
-        outside = patch.object(tempfile, 'tempdir', '/var/tmp')
+        outside = patch.object(tempfile, 'tempdir', sandbox_tempdir())
         outside.start()
         self.addCleanup(outside.stop)
         super().setUp()

@@ -20,6 +20,15 @@ def _runs() -> bool:
     return subprocess.run(['bwrap', '--unshare-pid', '--ro-bind', '/', '/', '--proc', '/proc', 'true'], capture_output=True).returncode == 0
 
 
+def sandbox_tempdir() -> str:
+    """Keep the test home outside the sandbox's empty /tmp and /run.
+
+    Prefer the run's own scratch space, as /var/tmp can be read-only.
+    """
+    base = Path(tempfile.gettempdir()).resolve()
+    return '/var/tmp' if base.is_relative_to('/tmp') or base.is_relative_to('/run') else str(base)
+
+
 class CommandLineTests(unittest.TestCase):
     def test_the_client_and_its_folders_are_arguments_never_shell_text(self):
         argv = sandbox.wrap(['grok', '-p', '$(touch x); "quoted"'], cwd='/w t', tmp='/t', writable=('/a', '/b'), shown=('.grok',),
@@ -206,14 +215,10 @@ class DriveMountTests(unittest.TestCase):
 
 @unittest.skipUnless(_runs(), 'bubblewrap does not run here')
 class RealSandboxTests(unittest.TestCase):
-    """The script itself, with a home folder, a repository and a worktree of its own.
-
-    Use the run's temp folder when it is outside /tmp. The sandbox gives
-    each run its own empty /tmp, so a refusal there would prove nothing."""
+    """The script itself, with a home folder, a repository and a worktree of its own."""
 
     def setUp(self):
-        base = Path(tempfile.gettempdir()).resolve()
-        folder = tempfile.TemporaryDirectory(dir='/var/tmp' if base.is_relative_to('/tmp') else base)
+        folder = tempfile.TemporaryDirectory(dir=sandbox_tempdir())
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name).resolve() / 'home'
         self.repo, self.tree, self.tmp = self.home / 'repo', self.home / 'worktrees' / 'task', self.home / 'runs' / 'one'
