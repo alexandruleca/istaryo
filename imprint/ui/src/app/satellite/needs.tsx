@@ -19,7 +19,7 @@ import { useWidth } from "./shell";
 import { Detail, NEEDS_WRITES } from "./work";
 import type { Activity, OpenSessionAt, OpenTask } from "./home";
 
-const NEEDS = "What your agents and the Board wait on you for, one entry per Task: agents waiting for an answer, and the Board's requests to you.";
+const NEEDS = "What waits for you on the Board and your paired devices, one entry per Task.";
 
 export type NeedsKind = NeedsYouRow["kind"];
 
@@ -64,7 +64,19 @@ function agentRows(peers: Peer[]): PhoneNeedsRow[] {
  * a view it lacks with an object: nothing then. The shell counts the same rows
  * (home.tsx `useActivity`). */
 export function phoneNeedsRows(peers: unknown, board: unknown): PhoneNeedsRow[] {
-  return [...agentRows(Array.isArray(peers) ? peers : []), ...(Array.isArray(board) ? board as NeedsYouRow[] : [])];
+  const devices: Peer[] = Array.isArray(peers) ? peers : [];
+  const rows = [...agentRows(devices), ...(Array.isArray(board) ? board as NeedsYouRow[] : [])];
+  const seen = new Set(rows.map(row => row.id));
+  for (const peer of devices) {
+    if (!peer.online || !Array.isArray(peer.report?.needs_you)) continue;
+    const device = { fingerprint: peer.fingerprint, name: peer.name };
+    for (const row of peer.report.needs_you) {
+      if (!row?.id || seen.has(row.id) || !["workspace", "symptom", "digest"].includes(row.kind)) continue;
+      seen.add(row.id);
+      rows.push({ ...row, workspace: "default", remote: true, device });
+    }
+  }
+  return rows;
 }
 
 /** Answer a prompt on the device whose agent asks it, through Android's

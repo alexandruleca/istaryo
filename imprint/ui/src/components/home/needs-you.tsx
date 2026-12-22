@@ -58,6 +58,12 @@ export const KINDS: Record<Kind, { icon: LucideIcon; label: string; plural: stri
 };
 export const KIND_ORDER = Object.keys(KINDS) as Kind[];
 
+/** Dismissing a folder declines it on its own device. Ranyar only reads
+ * the other device-only rows, too. Its agents still have their own dismissal. */
+export function canDismiss(row: NeedsYouRow, phone: boolean): boolean {
+  return !(row.kind === "workspace" && row.device) && !(phone && row.remote);
+}
+
 /** One Task's rows together (or one row without a Task), newest first (ADR 0248). */
 export type NeedsYouEntry = {
   key: string; task: string | null; title: string; workspace: string; project: string | null;
@@ -214,24 +220,28 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
   const kind = KINDS[first.kind] ?? KINDS.assigned;
   const Icon = kind.icon;
   const elsewhere = !!entry.workspace && !!here && entry.workspace !== here;
-  const count = entry.rows.length;
+  const phone = useLocalData() !== null;
+  const dismissible = entry.rows.filter((row) => canDismiss(row, phone));
+  const count = dismissible.length;
   // An agent's prompt is answered in the entry itself, in the previews too: it blocks the agent (ADR 0249).
-  const prompt = entry.rows.find((row) => row.prompt)?.prompt;
+  const prompt = entry.rows.find((row) => row.prompt && !row.device)?.prompt;
+  const remoteAnswers = entry.rows.filter((row) => row.kind === "answer" && row.device);
   // A Task's Question is answered in the entry too, so its work can go on (ADR 0256).
   const question = entry.rows.find((row) => row.question);
   // A day's Mend digest is read in the entry; its title opens the Mend log where there is one (ADR 0315).
-  const digest = entry.rows.find((row) => row.digest)?.digest;
+  const digest = first.digest;
   // An agent's request to approve a project folder for a workspace is answered in the entry (ADR 0386).
-  const approval = entry.rows.find((row) => row.approval)?.approval;
+  const approval = first.approval;
   const { simple } = useUiMode();
   const openEntry = () => (digest && !simple ? openMendLog() : onOpen(entry.task));
+  const plainTitle = approval || (first.device?.name && !entry.task);
   return (
     <li className={cn("flex items-start gap-2.5 px-3 text-sm", dense ? "py-1.5" : "py-2.5")} data-entry={entry.task ?? first.id}>
       <Icon aria-label={kind.label} className={cn("mt-0.5 size-4 shrink-0 text-muted-foreground", first.kind === "answer" && "text-rose-600 dark:text-rose-400")} />
       <div className="min-w-0 flex-1">
         <div className={cn("flex min-w-0 items-baseline gap-x-2 gap-y-0.5", dense ? "flex-nowrap" : "flex-wrap")}>
-          {elsewhere || approval ? (
-            <span className={cn("min-w-0 font-medium", dense && approval && "max-w-[60%] shrink-0 truncate")}>
+          {elsewhere || plainTitle ? (
+            <span className={cn("min-w-0 break-words font-medium", dense && plainTitle && "max-w-[60%] shrink-0 truncate")}>
               {entry.task && <span className="font-mono text-xs">{entry.task} </span>}{entry.title}{" "}
               {elsewhere && <span className="text-xs font-normal text-muted-foreground">(workspace {entry.workspace})</span>}
             </span>
@@ -245,6 +255,7 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
           {showProject && entry.project && (
             <Badge variant="outline" className="h-4 shrink-0 px-1.5 text-[10px] font-normal text-muted-foreground">{entry.project}</Badge>
           )}
+          {first.device?.name && <span className="max-w-[40%] truncate text-xs text-muted-foreground" title={first.device.name}>on {first.device.name}</span>}
           {dense && (
             <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={entry.why ? `${first.reason} ${entry.why}` : first.reason}>
               {entry.why ?? first.reason}
@@ -265,10 +276,30 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
           </p>
         )}
         {digest && !dense && (
-          <MendDigestLines digest={digest} title={entry.title} onOpenTask={(id) => onOpen(id)} />
+          <MendDigestLines digest={digest} title={entry.title} onOpenTask={first.remote ? undefined : onOpen} />
         )}
         {prompt && !elsewhere && <PromptAnswer key={prompt.id} prompt={prompt} onAnswered={onAnswered} className="mt-2" />}
-        {approval && <WorkspaceApproval key={approval.id} request={approval} onAnswered={onAnswered} className="mt-2" />}
+        {remoteAnswers.map((row) => {
+          const device = row.device!;
+          return (
+            <div key={row.id} className="mt-1 text-xs text-muted-foreground">
+              {row !== first && !open && <p className="break-words">{row.reason} · on {device.name}</p>}
+              {row.answerable && row.agent && row.prompt
+                ? <PromptAnswer key={row.prompt.id} prompt={row.prompt} onAnswered={onAnswered} className="mt-2 text-foreground"
+                    remote={{ fingerprint: device.fingerprint, agent: row.agent }} />
+                : <>
+                  {row.prompt?.questions.map((q, index) => !row.reason.includes(q.question) && (
+                    <p className="break-words" key={index}>{q.question}</p>
+                  ))}
+                  {row.prompt?.preview && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words">{row.prompt.preview}</pre>}
+                  <p className="break-words">Answer on {device.name}</p>
+                </>}
+            </div>
+          );
+        })}
+        {first.kind === "workspace" && first.device
+          ? <p className="mt-1 text-xs text-muted-foreground">Approve on {first.device.name}</p>
+          : approval && "id" in approval && <WorkspaceApproval key={approval.id} request={approval} onAnswered={onAnswered} className="mt-2" />}
         {question?.question && question.task && !elsewhere && (
           <QuestionAnswer key={question.question.id} task={question.task} workspace={question.workspace} question={question.question}
             now={now} onAnswered={onAnswered} className="mt-2" />
@@ -288,10 +319,12 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
                   return (
                     <li key={row.id} className="flex items-start gap-1.5 text-xs text-muted-foreground">
                       <RowIcon aria-label={(KINDS[row.kind] ?? KINDS.assigned).label} className="mt-0.5 size-3 shrink-0" />
-                      <span className="min-w-0 flex-1 break-words">{row.reason}</span>
+                      <span className="min-w-0 flex-1 break-words">{row.reason}{row.device?.name && <> · on {row.device.name}</>}</span>
                       {row.since !== null && <Timestamp seconds={row.since} now={now} className="shrink-0 tabular-nums" />}
-                      <Button variant="ghost" size="icon-xs" className="-my-0.5 size-5" aria-label={`Dismiss this one: ${row.reason.slice(0, 60)}`}
-                        title="Dismiss this one" onClick={() => onDismiss([row])}><X aria-hidden /></Button>
+                      {canDismiss(row, phone) && (
+                        <Button variant="ghost" size="icon-xs" className="-my-0.5 size-5" aria-label={`Dismiss this one: ${row.reason.slice(0, 60)}`}
+                          title="Dismiss this one" onClick={() => onDismiss([row])}><X aria-hidden /></Button>
+                      )}
                     </li>
                   );
                 })}
@@ -307,10 +340,12 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
           <Forward aria-hidden />
         </Button>
       )}
-      <Button variant="ghost" size="icon-xs" aria-label={count > 1 ? `Dismiss all ${count}: ${entry.title}` : `Dismiss: ${entry.title}`}
-        title={count > 1 ? `Dismiss all ${count}` : "Dismiss"} onClick={() => onDismiss(entry.rows)}>
-        <X aria-hidden />
-      </Button>
+      {count > 0 && (
+        <Button variant="ghost" size="icon-xs" aria-label={count > 1 ? `Dismiss all ${count}: ${entry.title}` : `Dismiss: ${entry.title}`}
+          title={count > 1 ? `Dismiss all ${count}` : "Dismiss"} onClick={() => onDismiss(dismissible)}>
+          <X aria-hidden />
+        </Button>
+      )}
     </li>
   );
 }

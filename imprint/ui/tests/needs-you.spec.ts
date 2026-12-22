@@ -44,6 +44,43 @@ async function mockNeedsYou(page: Page, list: Row[] = rows(), { fail = false } =
   return dismissed;
 }
 
+test('a linked device names its rows and only its granted prompt can be answered here', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const device = { fingerprint: 'bbbbbbbb', name: 'Outland' };
+  const prompt = { id: 'perm', kind: 'permission', tool: 'Bash', preview: 'npm test', questions: [], suggestions: [],
+    created_at: now - 60, expires_at: null };
+  const allowed = { ...row({ kind: 'answer', id: 'remote:bbbbbbbb:answer:s1:1', reason: 'Anvil asks: Run tests?' }),
+    device, agent: 's1', answerable: true, prompt };
+  const refused = { ...row({ kind: 'answer', id: 'remote:bbbbbbbb:answer:s2:2', reason: 'Bo asks: Build docs?' }),
+    device, agent: 's2', answerable: false, prompt: { ...prompt, id: 'other', preview: 'npm run docs' } };
+  const symptom = { ...row({ kind: 'symptom', id: 'symptom:ci_failed:shop', reason: 'CI failed on main.' }), device, remote: true };
+  const folder = { ...row({ kind: 'workspace', id: 'workspace:root', title: 'Use workspace shop for /work', reason: 'Approve this folder.' }),
+    device, remote: true, approval: { workspace: 'shop', folder: '/work', client: 'codex', asked_at: now } };
+  const dismissed = await mockNeedsYou(page, [allowed, refused, symptom, folder]);
+  const answers: unknown[] = [];
+  await page.route('**/api/agents/remote/bbbbbbbb/s1/actions/answer', route => {
+    answers.push([route.request().method(), route.request().postDataJSON()]);
+    return route.fulfill({ json: { state: 'delivered' } });
+  });
+  await page.goto('/agents/#needs-you');
+  const list = page.getByRole('list', { name: 'What needs you' });
+  const entry = (id: string) => list.locator(`[data-entry="${id}"]`);
+  await expect(entry(symptom.id)).toContainText('on Outland');
+  await expect(entry(refused.id)).toContainText('Build docs?');
+  await expect(entry(refused.id)).toContainText('Answer on Outland');
+  await expect(entry(refused.id).getByTestId('prompt-answer')).toHaveCount(0);
+  await expect(entry(folder.id)).toContainText('Approve on Outland');
+  await expect(entry(folder.id).getByRole('button')).toHaveCount(0);
+  await entry(allowed.id).getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(entry(allowed.id).getByTestId('prompt-answered')).toBeVisible();
+  expect(answers).toEqual([['POST', { prompt: 'perm', answer: { decision: 'allow' } }]]);
+  await page.getByRole('button', { name: 'Dismiss all 3', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Dismiss' }).click();
+  await expect(entry(symptom.id)).toHaveCount(0);
+  await expect(entry(folder.id)).toBeVisible();
+  expect(dismissed).toEqual([{ rows: [allowed, refused, symptom].map(({ id, workspace }) => ({ id, workspace })) }]);
+});
+
 test('Home shows the first five entries, one per Task, and leads to the whole list', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   await mockNeedsYou(page);

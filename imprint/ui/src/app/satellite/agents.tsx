@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { absoluteTime, clockTime, useNow } from "@/components/timestamp";
-import type { BoardTask, ConversationPart, LiveAgent, LiveDevice, TaskDetails } from "@/lib/api";
+import type { BoardTask, ConversationPart, LiveAgent, LiveDevice, NeedsYouRow, TaskDetails } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { hint, request, useLocal } from "./local";
 import type { Activity } from "./home";
@@ -36,7 +36,10 @@ function automodeReported(reported: AutomodeState | null | undefined, told: Auto
 /** A linked device as the phone's live link reports it, with the workspaces
  * where it lets this device answer its agents (ADR 0252), start sessions (ADR 0531)
  * and turn on its automode (ADR 0554). */
-export type Peer = LiveDevice & { report?: { agents: LiveAgent[]; automode?: AutomodeState | null }; start_workspaces?: string[] };
+export type Peer = LiveDevice & {
+  report?: { agents: LiveAgent[]; needs_you?: NeedsYouRow[]; automode?: AutomodeState | null };
+  start_workspaces?: string[];
+};
 
 /** A session the phone saw run that its device no longer reports (ADR 0540). */
 export type Seen = {

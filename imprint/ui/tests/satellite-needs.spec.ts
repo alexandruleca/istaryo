@@ -188,6 +188,27 @@ for (const size of ['tablet', 'phone'] as const) {
   });
 }
 
+test('paired devices add read-only rows once to Home, the shell count and Needs you', async ({ page }) => {
+  const symptom = { kind: 'symptom', id: 'symptom:ci', task: null, title: 'Checks on main', reason: 'Two checks failed.',
+    workspace: 'team', since: now - 60 };
+  const folder = { ...symptom, kind: 'workspace', id: 'workspace:root', title: 'Use team for /work', reason: 'Approve this folder.',
+    approval: { workspace: 'team', folder: '/work', client: 'codex', asked_at: now } };
+  const devices = live().map((peer, i) => ({ ...peer, report: { agents: [],
+    needs_you: i ? [symptom] : [symptom, folder, { ...symptom, id: NEEDS[0].id, title: 'Already on the Board' }] } }));
+  const phone = await open(page, 'phone', { live: devices });
+  await expect(counted(page, 4)).toBeVisible();
+  await expect(item(homeNeeds(page), 'Checks on main')).toContainText('on Workstation');
+  await reachNeeds(page);
+  await expect(list(page).getByRole('listitem')).toHaveCount(4);
+  await expect(list(page).getByText('Already on the Board')).toHaveCount(0);
+  await expect(item(list(page), 'Checks on main').getByRole('button', { name: /Dismiss/ })).toHaveCount(0);
+  await expect(item(list(page), 'Use team for /work')).toContainText('Approve on Workstation');
+  await expect(item(list(page), 'Use team for /work').getByRole('button')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Dismiss all 2', exact: true })).toBeVisible();
+  expect(phone.writes).toEqual([]);
+  expect(phone.laptop).toEqual([]);
+});
+
 test('on a tablet a Task opens in the Board\'s drawer and a waiting agent in its session', async ({ page }) => {
   const phone = await open(page, 'tablet');
   await reachNeeds(page);
