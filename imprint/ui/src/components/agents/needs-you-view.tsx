@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/components/timestamp";
 import { KINDS, NeedsYouError, NeedsYouItem, kindCounts, useNeedsYou, type NeedsYouEntry } from "@/components/home/needs-you";
@@ -233,14 +233,9 @@ function NeedsYouEntries({ list, onOpenEntry }: { list: List; onOpenEntry: OpenE
             {text && <InputGroupAddon align="inline-end"><InputGroupButton size="icon-xs" aria-label="Clear the search" onClick={() => setText("")}><X aria-hidden /></InputGroupButton></InputGroupAddon>}
           </InputGroup>
           {projects.length > 1 && (
-            <Select items={[{ value: "", label: "All projects" }, ...projects.map((p) => ({ value: p, label: p }))]} value={project ?? ""}
-              onValueChange={(next) => { setProject(next ? String(next) : null); setPage(0); }}>
-              <SelectTrigger size="sm" aria-label="Project" className={cn("max-w-48 text-xs", project && "border-primary/50")}><SelectValue className="truncate" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="">All projects</SelectItem>
-                {projects.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <SearchSelect size="sm" aria-label="Project" searchPlaceholder="Find a project" className={cn("max-w-48 text-xs", project && "border-primary/50")}
+              pinned={[{ value: "", label: "All projects" }]} items={projects.map((p) => ({ value: p, label: p }))}
+              value={project ?? ""} onValueChange={(next) => { setProject(next || null); setPage(0); }} />
           )}
           {shown.length > 0 && (
             <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>
