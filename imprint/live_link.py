@@ -226,6 +226,19 @@ def shared(report: dict, workspaces: frozenset) -> dict:
             if size <= room:
                 out['needs_you'].append(row)
                 room -= size
+    if 'tokens' in report and workspaces:
+        # A sum cannot be narrowed by removing keys. Rebuild it from the
+        # scoped snapshot if a pair was paused while waiting for the lock.
+        from . import token_days
+        original = frozenset(report.get('token_workspaces', ()))
+        scope = original & workspaces
+        tokens = report['tokens'] if original == scope else None
+        if scope and tokens is None and '_token_rows' in report:
+            tokens = token_days.report(report['_token_rows'], report['now'], scope)
+        if scope and tokens is not None:
+            fields = {'token_workspaces': sorted(scope), 'tokens': token_days.validated(tokens, report['now'])}
+            if len(_compact(out)) + len(_compact(fields)) <= FRAME_LIMIT - 1024:
+                out.update(fields)
     return out
 
 
@@ -248,19 +261,27 @@ def _compact(value) -> str:
 
 
 def _report(workspaces: frozenset | None = None) -> dict:
-    """Only a live push or answer needs the device's own Needs-you rows.
+    """Only a live push or answer needs this device's Needs-you rows and token use.
     Trail, action and controller checks read just the agents."""
-    from . import agents_live
-    report = agents_live.live()
+    from . import agents_live, shared_reads, token_days
     if workspaces is None:
-        return report
+        return agents_live.live()
+    report = shared_reads.shared('live', agents_live.live)
     from . import needs_you
     try:
         rows = needs_you.device_rows(workspaces)
     except Exception as error:  # Keep Live and prompt answers available if the Dispatcher cannot be read.
         print(f'[imprint] live link could not read Needs you: {error}', file=sys.stderr, flush=True)
         rows = []
-    return {**report, 'needs_you': rows}
+    report = {**report, 'needs_you': rows}
+    if workspaces:
+        try:
+            snapshot = token_days.read(report['now'], workspaces)
+            report.update(tokens=token_days.report(snapshot, report['now'], workspaces),
+                          token_workspaces=sorted(workspaces), _token_rows=snapshot)
+        except (OSError, sqlite3.Error) as error:
+            print(f'[imprint] live link could not read token use: {type(error).__name__}', file=sys.stderr)
+    return report
 
 
 # ── Requests ─────────────────────────────────────────────────────
@@ -848,6 +869,7 @@ class Link:
         self.online = False
         self.since = self.seen_at = self.report_at = None
         self.report: dict | None = None
+        self._last_tokens: dict | None = None
         self.version: int | None = None
         self.claims = False      # the other device answers ``claim``
         self.peer_satellite = False
@@ -882,9 +904,14 @@ class Link:
         sending = self.theirs['sends'] if self.theirs else ()
         names = {name: local[pair] for pair, name in self.scope.receives
                  if pair in sending and pair in local and name != local[pair]}
+        history = self._last_tokens
+        report = self.report if self.online else history
         return {'fingerprint': self.plan.fingerprint, 'name': self.name, 'online': self.online,
                 'workspace_map': names,
-                'since': self.since, 'seen_at': self.seen_at, 'report': self.report, 'report_at': self.report_at,
+                'since': self.since, 'seen_at': self.seen_at, 'report': report, 'report_at': self.report_at,
+                # Between watches a live link has no agent report. A token
+                # poll can still show the last days until the first push.
+                **({'last_tokens': history['tokens']} if history and report is None else {}),
                 'watched': self.watched, 'version': self.version, 'error': self.error,
                 'answer_workspaces': sorted(self.answer_workspaces),
                 'start_workspaces': sorted(self.start_workspaces),
@@ -945,15 +972,38 @@ class Link:
         the workspaces this device receives from it now, counted again. A
         pause on either device hides them here at once, whatever the other
         device sent before it heard of the pause."""
-        from . import needs_you
+        from . import needs_you, token_days
         received = self.received
         agents = _within(report.get('agents'), received)
         rows = needs_you.link_rows(report.get('needs_you'), received)
-        return {**report, 'agents': agents, 'counts': _counts(agents), 'needs_you': rows}
+        taken = {**report, 'agents': agents, 'counts': _counts(agents), 'needs_you': rows}
+        taken.pop('_token_rows', None)
+        scope = taken.pop('token_workspaces', None)
+        tokens = taken.pop('tokens', None)
+        # Reject the whole sum if even one contributing workspace has
+        # gone away. The next push will name just the remaining ones.
+        if (isinstance(tokens, dict) and isinstance(scope, list) and 0 < len(scope) <= PAIRS_LIMIT
+                and all(isinstance(w, str) and w in received for w in scope)):
+            taken.update(tokens=token_days.validated(tokens, time.time()), token_workspaces=scope)
+        return taken
 
     def _narrow(self) -> None:
         if self.report is not None:
             self.report = self._taken(self.report)
+        if self._last_tokens:
+            allowed = self.received if self.theirs else {w for _, w in self.scope.receives}
+            if not set(self._last_tokens['token_workspaces']) <= allowed:
+                self._last_tokens = None
+
+    def _forget_report(self) -> None:
+        """Only token history may outlast a watch or connection, in memory."""
+        if self.report is not None:
+            from .token_days import idle
+            self._last_tokens = None
+            if 'tokens' in self.report:
+                self._last_tokens = {'agents': [], 'token_workspaces': self.report['token_workspaces'],
+                                     'tokens': {**self.report['tokens'], 'rate': idle()}}
+            self.report = None
 
     # The connection ────────────────────────────────────────────
 
@@ -1020,6 +1070,7 @@ class Link:
             if not plan.provider:
                 await channel.send(hello)
             self._channel, self.version, self.theirs, self._told = channel, version, pairs, told
+            self._narrow()
             self.peer_satellite = theirs.get('satellite') is True
             self.claims = theirs.get('claims') is True and not self.peer_satellite
             renamed = await asyncio.to_thread(_remember_satellite, plan.fingerprint, self.peer_satellite, peer['hostname'])
@@ -1127,6 +1178,7 @@ class Link:
             report = message.get('body')
             if isinstance(report, dict) and isinstance(report.get('agents'), list) and self._want:
                 self.report, self.report_at = self._taken(report), time.time()
+                self._last_tokens = None
         elif 'pairs' in message:  # frames come in order: what follows is sent knowing of it
             pairs = _their_pairs(message.get('pairs'))
             if pairs is None:
@@ -1242,7 +1294,8 @@ class Link:
         return task
 
     def _down(self) -> None:
-        self._channel, self.online, self.report, self.report_at = None, False, None, None
+        self._forget_report()
+        self._channel, self.online = None, False
         self.watched = self.watching = False
         self.theirs = self._told = None
         self.claims = False
@@ -1362,7 +1415,7 @@ class Link:
         else:
             self.watching, self._watching_every = on, every
             if not on:
-                self.report = self.report_at = None
+                self._forget_report()
         self._watch_change = None
         self._sync_watch()  # the wish may have changed meanwhile
 
