@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { expectPageFrame, rendersWhileTyping } from './satellite-fixtures';
+import { attach, bytes, chips, imageSize, png } from './attachment-fixtures';
 import { ended, openedTurns, reply, settled, toolStep, withText } from '../src/app/satellite/ask-turns';
 
 // The phone's Ask page, answered by a mocked loopback host (T-w8s8s); its Notes are satellite-notes.spec.ts's.
@@ -84,6 +85,80 @@ test('typing a question renders the box alone, not the conversation above it (T-
   await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'When is the launch?', level: 1 })).toBeVisible();
   expect(await rendersWhileTyping(reply, box, 'And who comes along?')).toBe(false);
+});
+
+// Files and images go with a question (T-k6p3k), in the shape desktop Chat posts.
+const photo = { name: 'photo.png', mimeType: 'image/png', buffer: png(3000, 2000, [200, 120, 60, 255]) };
+const notes = { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Pack the tickets') };
+
+test('a question carries files, its turn shows them, and Retry sends them again', async ({ page }) => {
+  const asked = await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } }, [
+    [event({ type: 'source', device: 'Laptop' }), event(kept), event({ type: 'error', error: 'Laptop could not answer: busy' })],
+    [event({ type: 'source', device: 'Laptop' }), event({ type: 'token', text: 'A photo and your packing note.' })],
+  ]);
+  await attach(page, [photo, notes]);
+  await expect(page.getByRole('img', { name: 'photo.jpg' })).toBeVisible();
+  await expect(chips(page)).toHaveCount(2);
+  // Files alone are a question.
+  const send = page.getByRole('button', { name: 'Send' });
+  await expect(send).toBeEnabled();
+  await send.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'The reply failed' })).toContainText('Laptop could not answer: busy');
+  await expect(page.getByRole('list', { name: 'Attachments' })).toHaveCount(0);
+  // The images just sent show from their own data; the phone has no address for the others.
+  const files = page.getByRole('group', { name: 'Attached files' });
+  await expect(files.getByRole('button', { name: 'Open photo.jpg' }).locator('img')).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  await expect(files.getByText('notes.txt')).toBeVisible();
+  await expect(files.getByRole('link')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('A photo and your packing note.')).toBeVisible();
+  const bodies = asked.filter(([op]) => op === 'chat').map(([, body]) => body);
+  expect(bodies).toHaveLength(2);
+  const sent = bodies[0].attachments as { name: string; mime: string; data: string }[];
+  expect(sent.map(({ name, mime }) => [name, mime])).toEqual([['photo.jpg', 'image/jpeg'], ['notes.txt', 'text/plain']]);
+  expect(imageSize(bytes(sent[0]))).toEqual({ type: 'jpeg', width: 1568, height: 1045 });
+  expect(bytes(sent[1]).toString()).toBe('Pack the tickets');
+  expect(bodies[0]).toEqual({ message: '', attachments: sent });
+  expect(bodies[1]).toEqual({ message: '', chat: { where: 'home', id: 'c-new', device: 'fp' }, retry: true, attachments: sent });
+});
+
+test('typing beside a file chip renders the box alone, not the conversation (T-w81en)', async ({ page }) => {
+  await phone(page, { home: { device: 'Laptop', cloud: null, keeps: true } }, [
+    [event({ type: 'source', device: 'Laptop' }), event(kept), event({ type: 'token', text: 'The launch is **Friday**.' })],
+  ]);
+  const box = page.getByLabel('Message', { exact: true });
+  await box.fill('When is the launch?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  const reply = page.getByRole('article', { name: "Istaryo's reply" }).getByText('Friday', { exact: true });
+  await expect(reply).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'When is the launch?', level: 1 })).toBeVisible();
+  await attach(page, [notes, photo]);
+  await expect(page.getByRole('img', { name: 'photo.jpg' })).toBeVisible();
+  expect(await rendersWhileTyping(reply, box, 'What do these say?')).toBe(false);
+  await expect(chips(page)).toHaveCount(2);
+});
+
+test('an opened chat names the files its questions carried', async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  const today = Math.floor(Date.now() / 1000);
+  await phone(page, {
+    home: { device: 'Laptop', cloud: null, keeps: true },
+    chats: { device: 'Laptop', home: [{ id: 'c-scan', title: 'The scan', updated_at: today, kind: 'chat', device: 'fp' }], phone: [] },
+    'chat-open': { where: 'home', id: 'c-scan', title: 'The scan', messages: [
+      { role: 'user', content: 'What does this say?', attachments: [
+        { name: 'scan.png', kind: 'image', mime: 'image/png', size: 52_000 }, { name: 'plan.pdf', kind: 'document', mime: 'application/pdf', size: 1024 }] },
+      { role: 'assistant', content: 'It is the venue contract.', source: 'From Laptop' }] },
+  });
+  await page.getByRole('button', { name: 'The scan' }).click();
+  await expect(page.getByText('It is the venue contract.')).toBeVisible();
+  const files = page.getByRole('group', { name: 'Attached files' });
+  await expect(files.getByRole('listitem')).toHaveCount(2);
+  await expect(files).toContainText('scan.png');
+  await expect(files).toContainText('51 KB');
+  await expect(files).toContainText('plan.pdf');
+  await expect(files.getByRole('button')).toHaveCount(0);
+  await expect(files.getByRole('link')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(412);
 });
 
 test('without a laptop the phone keeps a cloud key and shows a refusal', async ({ page }) => {

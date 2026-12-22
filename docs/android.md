@@ -241,6 +241,9 @@ A request is never sent to two laptops, and the laptop answers only from the wor
   Each lookup shows as a row, as in the laptop's **Chat**: what it did and to what, such as a search's words or a file's path, and whether it failed; three or more in a row fold into one row that opens to them ([ADR 0548](adr/0548-a-satellite-sees-each-tool-call-of-a-laptops-reply-without-its-result.md)).
   What a lookup found stays on the laptop; only the answer written from it reaches the phone.
   **Stop** stops the reply on the laptop, and after an error **Retry** asks again.
+- The paperclip beside **+** attaches images, text and code files, and PDF and Word documents to a question, as in the laptop's **Chat**: up to six, an image made at most 1568 px on its long side, text up to 256 KB and documents up to 10 MB.
+  The laptop may refuse a file its model cannot read, and the reply then says why; **Retry** sends the same files again.
+  The images you just sent show in the chat; a chat opened from the laptop names its files without showing them.
 - **Your chats** are listed by day, in the sidebar on a tablet (in portrait, the rail's **Menu** opens it) and on the **Ask** page on a phone: open one to continue it, or start one with **New chat**, or on a phone by asking from the list ([ADR 0541](adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
   A chat you start while a laptop is reachable is kept on that laptop, as one of its own chats, so its **Chat** page lists it too, and the chats you started there open on the phone, with their lookups in place.
   It continues only on that laptop: while it is away, the chat says so.
