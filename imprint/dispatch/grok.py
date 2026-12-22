@@ -22,7 +22,7 @@ goes on with the same session then, and says what was not done.
 
 No session starts without Istaryo's tools: before one, and in the check of
 whether Grok can work here, Grok lists them from the run's Grok home inside
-both sandboxes, connecting twice as a session does (ADR 0567).
+both sandboxes, connecting twice as a session does (ADR 0568).
 """
 
 from __future__ import annotations
@@ -409,7 +409,7 @@ def listed(said: str) -> list[set[str]]:
 def tools(person: Person, *, cwd: str, tmp: str, where: str | None = None) -> str | None:
     """Why a session that starts now would lack Istaryo's tools, or None:
     Grok lists them inside both sandboxes from the run's Grok home
-    (``lay_out``), connecting twice as a session does (ADR 0567)."""
+    (``lay_out``), connecting twice as a session does (ADR 0568)."""
     if not person.server:
         return "Istaryo's tools would not reach it: Istaryo is not connected to Grok here"
     try:

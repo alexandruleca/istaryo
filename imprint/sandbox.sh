@@ -89,7 +89,7 @@ trap 'exit 143' TERM INT HUP
 # Istaryo's server outside, the client inside. The pipes' folder is read-only inside, where a pipe can still be
 # written to: a session that could replace `out` with a link would choose what the server outside writes to.
 # Each connection has pipes of its own, in the folder `now` names, and waits while a connection before it has just
-# taken that one and the next is not named yet (ADR 0566).
+# taken that one and the next is not named yet (ADR 0567).
 tools=$tmp/.tools
 if [ -n "$server" ]; then
 	rm -rf -- "$tools" && mkdir -- "$tools" || fail 'the pipes to its tools could not be made'
@@ -358,7 +358,7 @@ if [ -n "$server" ]; then
 	# first, which MCP allows before anything else: clients wait seconds for a server that still starts, then work
 	# without its tools. The next one starts as soon as a connection takes one, so a client that connects again, as
 	# Grok does when a session starts, finds a server that answers at once and never the one before it, which may still
-	# be ending (ADR 0566).
+	# be ending (ADR 0567).
 	(umask 077
 	n=0
 	while [ ! -e "$tools/over" ]; do

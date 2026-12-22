@@ -1,5 +1,5 @@
 ---
-title: ADR 0567 — A Dispatched Grok session starts only once Grok lists Istaryo's tools
+title: ADR 0568 — A Dispatched Grok session starts only once Grok lists Istaryo's tools
 description: Before a Dispatched Grok session starts, and in the check of whether Grok can work here, Grok lists Istaryo's tools from the run's Grok home inside both sandboxes, connecting twice as a session does; without tasks, task_edit and search no session starts.
 ---
 
@@ -8,11 +8,11 @@ description: Before a Dispatched Grok session starts, and in the check of whethe
 - Scope: Dispatched Grok sessions. Hosted Grok sessions, which the person watches, and the other clients are unchanged. The check runs on a Mac too, where it has not been tried.
 - Amends:
   - [ADR 0463](0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md) — its "Istaryo's tools" and its "Availability": Grok lists the tools before each session and in each check, and without them Grok is unavailable and no session starts
-- Related: [ADR 0566](0566-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md) (each connection gets a server of its own), [ADR 0228](0228-a-dispatched-session-that-fails-to-start-ends-the-pass-and-counts-toward-switching-off.md) (a failed start), [ADR 0510](0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md) (Grok on a Mac), Task T-rj94b
+- Related: [ADR 0567](0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md) (each connection gets a server of its own), [ADR 0228](0228-a-dispatched-session-that-fails-to-start-ends-the-pass-and-counts-toward-switching-off.md) (a failed start), [ADR 0510](0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md) (Grok on a Mac), Task T-rj94b
 
 ## Context
 
-From 2026-12-17 to 2026-12-22 every Dispatched Grok session on Northrend started without Istaryo's tools; [ADR 0566](0566-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md) gives the cause.
+From 2026-12-17 to 2026-12-22 every Dispatched Grok session on Northrend started without Istaryo's tools; [ADR 0567](0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md) gives the cause.
 Grok went on without them.
 Its runs, half of Mend's on 2026-12-22 among them, worked for minutes or hours without the Board, recorded nothing there, and each ended as a failure that said only what Grok last wrote.
 
@@ -46,7 +46,7 @@ Where Istaryo is not connected to Grok they are not listed: the client list says
 
 - No Dispatched Grok session runs without the Board: one whose tools do not come fails at its start with the reason, and its Task is left for another client.
 - The reason says what Grok said, for example "Failed to list tools: MCP server 'imprint' handshake failed: connection closed: initialize response".
-- A start takes a few seconds longer. Each listing starts Istaryo's server three times (two connections and the server that waits ahead, [ADR 0566](0566-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md)), before the claim and again before the session. The models check no longer starts Istaryo's server, since the listing does.
+- A start takes a few seconds longer. Each listing starts Istaryo's server three times (two connections and the server that waits ahead, [ADR 0567](0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md)), before the claim and again before the session. The models check no longer starts Istaryo's server, since the listing does.
 - The listing is read in Grok 2.0.25's form: a heading `Tools for imprint (N):` and a line `- name (…)` for each tool. A Grok that prints it otherwise is unavailable, saying its list lacks the tools, until the reading follows.
 
 ## Invalidation conditions
@@ -59,5 +59,5 @@ Where Istaryo is not connected to Grok they are not listed: the client list says
 
 - `tests/test_dispatch_grok.py`: the run's home names Istaryo's server in `requirements.toml` and not in `config.toml`; the listing runs twice inside both sandboxes, from the run's home with the session's server, and stops at the first that fails; a list without the tools, a failed listing and a missing server each give their reason; a session starts only after its home is laid out and the tools are listed, on Linux and on a Mac.
   Whole runs through Istaryo's real sandbox and server, with a stand-in Grok that connects to the server and lists its tools as Grok 2.0.25 prints them: two Tasks reach Review. A Grok whose list has only `mcp_auth`, or no `imprint` server, is off the client list with the reason. A start whose listing went wrong after the check before the claim ends with "could not start: Istaryo's tools do not reach it: …", with no session, the Task Ready and unclaimed, and the reason in its comment.
-- On Northrend on 2026-12-22, with Grok 2.0.25, the person's sign-in, a Grok home made by `grok.files()`, Istaryo's sandbox and Istaryo's server from Windows: both listings found Istaryo's thirteen tools. With the sandbox script before [ADR 0566](0566-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md), the second listing failed with "Failed to list tools: MCP server 'imprint' handshake failed: connection closed: initialize response", the failure Northrend's sessions had, and the check said so.
+- On Northrend on 2026-12-22, with Grok 2.0.25, the person's sign-in, a Grok home made by `grok.files()`, Istaryo's sandbox and Istaryo's server from Windows: both listings found Istaryo's thirteen tools. With the sandbox script before [ADR 0567](0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md), the second listing failed with "Failed to list tools: MCP server 'imprint' handshake failed: connection closed: initialize response", the failure Northrend's sessions had, and the check said so.
 - Not verified: a Mac, and a whole Dispatched run started by the Dispatcher on Windows in WSL, which needs a release.

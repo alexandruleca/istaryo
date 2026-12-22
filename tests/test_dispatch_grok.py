@@ -329,7 +329,7 @@ LISTING = 'Tools for imprint (4):\n- search (query, project)\n- task_edit (actio
 
 class ToolsTests(unittest.TestCase):
     """No session starts without Istaryo's tools: Grok lists them first from the run's home, twice, as a session
-    connects twice as it starts (ADR 0567). On Northrend Grok 2.0.25 offered only `mcp_auth` for imprint in every
+    connects twice as it starts (ADR 0568). On Northrend Grok 2.0.25 offered only `mcp_auth` for imprint in every
     session since 2026-12-17, as its second connection met the server of the first as that one ended (T-rj94b)."""
 
     def tools(self, said='', person=ME, **raised):

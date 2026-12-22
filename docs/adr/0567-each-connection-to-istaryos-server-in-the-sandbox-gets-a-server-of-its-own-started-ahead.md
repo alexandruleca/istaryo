@@ -1,5 +1,5 @@
 ---
-title: ADR 0566 — Each connection to Istaryo's server in the sandbox gets a server of its own, started ahead
+title: ADR 0567 — Each connection to Istaryo's server in the sandbox gets a server of its own, started ahead
 description: On Linux and in WSL, Istaryo's sandbox gives each MCP connection of a confined client its own pipes and a server started before the connection comes, so a client that connects again never meets the server of the connection before it.
 ---
 
@@ -8,7 +8,7 @@ description: On Linux and in WSL, Istaryo's sandbox gives each MCP connection of
 - Scope: Istaryo's sandbox on Linux and in WSL (`imprint/sandbox.sh`), which Dispatched Grok and OpenCode sessions and hosted sessions run in. The Seatbelt sandbox on macOS and the sandbox on native Windows keep one pair of pipes and are not decided here.
 - Amends:
   - [ADR 0448](0448-a-client-without-a-full-sandbox-runs-inside-istaryos.md) — its "Istaryo's tools": each connection has pipes of its own in the read-only folder, and the next server starts as soon as a connection takes one
-- Related: [ADR 0455](0455-dispatched-opencode-works-on-copies-with-a-model-the-person-set.md) (the client starts once the first server answers), [ADR 0463](0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md) (Dispatched Grok), [ADR 0567](0567-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md) (Grok lists the tools before a session starts), Task T-rj94b
+- Related: [ADR 0455](0455-dispatched-opencode-works-on-copies-with-a-model-the-person-set.md) (the client starts once the first server answers), [ADR 0463](0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md) (Dispatched Grok), [ADR 0568](0568-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md) (Grok lists the tools before a session starts), Task T-rj94b
 
 ## Context
 
@@ -50,7 +50,7 @@ A server that does not answer is tried again in a new folder after a second.
 - One more server waits beside the one in use for the whole session. Istaryo's server from Windows took 158 MB of memory on Northrend while it waited.
 - Two connections opened at the same moment, before the first has taken its folder, could still share a server. Grok's two connections come one after the other.
 - When the run ends, every folder still there is woken, so no server outlives the run.
-- macOS and native Windows still have one pair of pipes. A Grok that connects twice there may meet the same failure; [ADR 0567](0567-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md)'s check then keeps Grok from starting, with the reason.
+- macOS and native Windows still have one pair of pipes. A Grok that connects twice there may meet the same failure; [ADR 0568](0568-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md)'s check then keeps Grok from starting, with the reason.
 
 ## Invalidation conditions
 
