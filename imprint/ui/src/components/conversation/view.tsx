@@ -84,6 +84,7 @@ export function ConversationView({
   const root = useRef<HTMLDivElement>(null);
   const own = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLElement | null>(null);
+  const content = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
   const [atEnd, setAtEnd] = useState(true);
 
@@ -123,6 +124,15 @@ export function ConversationView({
     if (pinned.current) toEnd();
   });
 
+  // So does what grows without a render, such as an image that loads in a turn.
+  useLayoutEffect(() => {
+    const column = content.current;
+    if (!column || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => { if (pinned.current) toEnd(); });
+    observer.observe(column);
+    return () => observer.disconnect();
+  }, [toEnd]);
+
   const jump = (
     <Button variant="outline" size="icon-sm" aria-label="Jump to latest"
       className="absolute -top-12 left-1/2 -translate-x-1/2 rounded-full bg-card shadow-sm pointer-coarse:size-11"
@@ -131,7 +141,7 @@ export function ConversationView({
     </Button>
   );
   const column = (
-    <div className={cn("mx-auto w-full max-w-3xl", scroll === "own" ? "px-4 py-6" : "py-2")}>
+    <div ref={content} className={cn("mx-auto w-full max-w-3xl", scroll === "own" ? "px-4 py-6" : "py-2")}>
       {before && <div className="mb-6 flex flex-col gap-3 empty:hidden">{before}</div>}
       {loading ? <LoadingTurns /> : <Conversation turns={turns} summary={summary} now={now} onRetry={onRetry} onAnswer={onAnswer} />}
       {after && <div className="mt-6">{after}</div>}

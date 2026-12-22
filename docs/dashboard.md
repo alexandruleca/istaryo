@@ -208,6 +208,13 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
   Check pictures for private details yourself, because Chat sends them as received to the remote model you chose.
   Only the three most recent turns with pictures can resend them, and they stay out of memory searches.
   The local model cannot read pictures or stand in for an image question.
+- The paperclip beside the **+** attaches pictures (PNG, JPEG, WebP, GIF), text and code files, and documents such as PDF, Word and Excel files when this computer has a reader for them.
+  With a mouse, a pasted picture and files dropped on the conversation are attached too.
+  They wait as chips above the text, each with its remove button.
+  A picture is made at most 1568 px on its long side and encoded again in the browser (JPEG, or PNG when it has transparency; a GIF keeps its first frame), which also drops its metadata.
+  A file over its limit, of another type, past the sixth or beyond the request's 16 MiB is refused with a notice naming it; a laptop whose `GET /api/chat/status` names no limits shows no paperclip.
+  A model that reads no pictures refuses one with the reason and a link to the chat settings.
+  A sent message shows its pictures, which open full size, and its other files, which download.
 - The conversation reads as ChatGPT's does: your messages in bubbles, replies as plain Markdown with a cursor while one is written, and **Jump to latest** once you scroll up.
   The **+** in the message box holds **New chat**, **Talk with Echo** and **Chat settings**.
   Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and **Send** sends.

@@ -43,11 +43,27 @@ export type Setup = {
   load?: { done: boolean };
 };
 
+/** A file sent with the person's message, as their turn shows it. */
+export type Attachment = {
+  name: string;
+  kind: "image" | "text" | "document";
+  mime?: string;
+  size?: number;
+  width?: number;
+  height?: number;
+  /** Where the laptop serves it: an image shows from it, another file downloads from it. */
+  url?: string;
+  /** An image just sent from this page, shown from its own data until the laptop serves it. */
+  src?: string;
+};
+
 export type UserTurn = {
   role: "user";
   /** A stable key, where turns can be added before others (Load earlier). */
   id?: string;
   text: string;
+  /** Files sent with it, shown above the words; without a url or src, by name. */
+  attachments?: Attachment[];
   /** The bubble's accessible name, such as "Prompt" or "Your message". */
   label?: string;
   /** A line under the bubble: how far a message got, where it came from. */

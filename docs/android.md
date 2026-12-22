@@ -245,6 +245,9 @@ A request is never sent to two laptops, and the laptop answers only from the wor
   For a chat kept there, the laptop saves the originals until you delete the chat.
   It redacts the file text and sends pictures unchanged only to the chosen remote model.
   A laptop using its local model refuses a picture before saving the question.
+  **Attach** is the paperclip beside **+**, as in the laptop's **Chat**: the files wait as chips above the question, a picture is made at most 1568 px on its long side, and text files can be up to 256 KB and documents up to 10 MB.
+  A laptop that refuses a file says why in the reply, and **Retry** sends the same files again.
+  The pictures you just sent show in the chat; a chat opened from the laptop names its files without showing them.
   Each lookup shows as a row, as in the laptop's **Chat**: what it did and to what, such as a search's words or a file's path, and whether it failed; three or more in a row fold into one row that opens to them ([ADR 0548](adr/0548-a-satellite-sees-each-tool-call-of-a-laptops-reply-without-its-result.md)).
   What a lookup found stays on the laptop; only the answer written from it reaches the phone.
   **Stop** stops the reply on the laptop, and after an error **Retry** asks again.
