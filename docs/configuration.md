@@ -354,7 +354,12 @@ For a shared workspace, the host's **Let `<device>` answer my agents** switch le
 
 Beside it, **Let `<device>` start sessions here** lets a browser controller paired with that device start a new hosted session here, through it, in that workspace: in a project this device knows or in a new folder under `remote.ideas_dir`. It lets that device start one itself as well, which the Android app does after Android's own confirmation ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)); a laptop's own dashboard starts none here yet. It is separate from the answer switch, defaults to off, is set only on the device that would run the session, and is never synced. [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)
 
-For a phone or tablet running Ranyar, **Let `<device>` turn on automode** lets it turn on automode here for an hour or eight, after Android's own confirmation: this device then allows its agents' permission requests in that workspace by itself, once each, also while the phone is locked, and names the phone with "(automode)" in each answer. Questions, plans, mode switches and Cursor CLI calls still wait for the person. It needs the answer switch, defaults to off, is set only here and is never synced; turning either switch off, or **Turn off** on Live, ends it. [ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)
+For a phone or tablet running Ranyar, **Let `<device>` turn on automode** lets it turn on automode here for 1, 8 or 24 hours.
+Android asks for confirmation each time, including for **Extend**, which adds time up to 24 hours from now ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
+This device then allows its agents' permission requests in that workspace by itself, once each, even while the phone is locked, and names the phone with "(automode)" in each answer.
+Questions, plans, mode switches and Cursor CLI calls still wait for the person.
+The switch needs the answer switch, defaults to off, is set only here and is never synced.
+Turning either switch off, or **Turn off** on Live, ends automode ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
 
 ## Recall
 

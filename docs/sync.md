@@ -476,7 +476,11 @@ It carries another device's agents for the Agents page, claims and requests from
   A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
 - **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start`, and the asking device's own, need **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
-  `automode`, `{on, hours}`, turns on for 1 or 8 hours, or off, the asking device's automode here: on needs **Let `<device>` answer my agents** and **Let `<device>` turn on automode** on a pair both devices have on, read from this device's records at the request; off needs neither ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
+  `automode` takes `{on: true, hours}` for 1, 8 or 24 hours.
+  With `extend: true` it adds those hours to the current end, up to 24 hours from now, or starts automode if it is off ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
+  The device refuses `extend` with any other value or with `on: false`.
+  Both actions need **Let `<device>` answer my agents** and **Let `<device>` turn on automode** on a pair both devices have on, read from this device's records at the request.
+  `{on: false}` ends automode and needs neither switch ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
   Each report this device sends carries `automode`, `{on, since, until, at}`, for the device it goes to, and no other device's; `at` is when this device read it, and the op's answer has the same shape, so the phone tells an outdated report from a newer one.
   The hello's and each pairs frame's `pairs` carries `starts` beside `answers`: the ids of sending pairs that grant starting sessions, missing from a device of an earlier release and then counted as off.
   `autos` lists the sending pairs with both automode switches on, and is likewise missing from an earlier release.

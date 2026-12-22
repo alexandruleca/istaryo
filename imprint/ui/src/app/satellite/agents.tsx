@@ -5,7 +5,7 @@
 // the agent's own device over the live link while it shows; every action is
 // confirmed by Android itself and sent there (ADR 0252).
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Info, MessageCircleQuestion, Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Info, MessageCircleQuestion, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Composer, ConversationView, agentTurns, diffCounts, type ConversationViewHandle, type TrailRow } from "@/components/conversation";
 import { AsksCard, MessageMeta, TrailNotes, useAgentTrail, type AgentTrail } from "@/components/agents/conversation";
@@ -13,6 +13,7 @@ import { PromptAnswer } from "@/components/agents/prompt-answer";
 import { arrives, noTurn, promptsTo, sent, stops } from "@/components/agents/remote-write";
 import { clientName } from "@/components/agents/format";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { absoluteTime, clockTime, useNow } from "@/components/timestamp";
 import type { BoardTask, ConversationPart, LiveAgent, LiveDevice, TaskDetails } from "@/lib/api";
@@ -106,9 +107,11 @@ export function useOpenSession(target: SessionTarget | undefined, peers: Peer[])
   return { searching: true };
 }
 
-/** Automode on each online device (ADR 0554): that device allows its agents' permission requests without asking,
- * for an hour or eight, also while this phone is locked. It needs the device's own switch for this phone; turning it
- * on and off is confirmed by Android, as every action is. */
+/** How long the phone offers automode for, and extends it by (ADR 0565). */
+const AUTOMODE_HOURS = [1, 8, 24];
+
+/** Automode on each online device (ADRs 0554, 0565): Android confirms each start, extension and stop.
+ * The device allows its agents' permission requests by itself, also while this phone is locked. */
 function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
   const [told, setTold] = useState<Record<string, AutomodeState>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -120,7 +123,7 @@ function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
     setTold(Object.fromEntries(Object.entries(told).filter(([fingerprint]) => !overtaken.includes(fingerprint))));
   }
   if (!peers.length) return null;
-  async function change(peer: Peer, body: { on: boolean; hours?: number }) {
+  async function change(peer: Peer, body: { on: false } | { on: true; hours: number; extend?: true }) {
     setBusy(peer.fingerprint);
     try {
       const state = await nativeAction(peer.fingerprint, "automode", body) as AutomodeState;
@@ -133,10 +136,9 @@ function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
       setBusy(null);
     }
   }
+  // One compact row per device, at the top of the page (Alex, 2026-12-22): its name and state, then its actions.
   return <section aria-labelledby="agents-automode" className="grid min-w-0 gap-2">
     <h2 id="agents-automode" className="text-sm font-medium text-muted-foreground">Automode</h2>
-    <p className={hint}>A device in automode allows its agents&apos; permission requests by itself, once each, also while this phone is
-      locked. Questions, plans and Cursor CLI calls still wait for you.</p>
     <ul className="grid min-w-0 overflow-hidden rounded-2xl border bg-card">
       {peers.map(peer => {
         const reported = peer.report?.automode ?? undefined;
@@ -145,26 +147,47 @@ function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
         const state = mine && !automodeReported(reported, mine) ? mine : reported;
         const on = !!state?.on && !!state.until && state.until * 1000 > now.getTime();
         const allowed = !!peer.automode_workspaces?.length;
-        return <li key={peer.fingerprint} className="grid gap-2 border-b px-4 py-3 last:border-b-0">
-          <span className="text-[15px] font-medium">{peer.name}</span>
-          {on ? <div className="flex flex-wrap items-center gap-2">
-            <span className="flex-1 text-sm">On until {clockTime(state!.until!)}</span>
-            <Button variant="outline" className="min-h-11" disabled={busy === peer.fingerprint}
-              onClick={() => void change(peer, { on: false })}>Turn off</Button>
-          </div> : allowed ? <div className="flex flex-wrap items-center gap-2">
-            <span className="flex-1 text-sm text-muted-foreground">Off</span>
-            {[1, 8].map(hours => <Button key={hours} variant="outline" className="min-h-11" disabled={busy === peer.fingerprint}
-              aria-label={`Turn on automode on ${peer.name} for ${hours} ${hours === 1 ? "hour" : "hours"}`}
-              onClick={() => void change(peer, { on: true, hours })}>{hours} h</Button>)}
-          </div> : <p className={hint}>On {peer.name}, let this device turn on automode in Devices and sync.</p>}
+        const busyHere = busy === peer.fingerprint;
+        const hours = (n: number) => `${n} ${n === 1 ? "hour" : "hours"}`;
+        return <li key={peer.fingerprint} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2.5 last:border-b-0">
+          <span className="grid min-w-0 flex-1 basis-32">
+            <span className="truncate text-[15px] font-medium">{peer.name}</span>
+            <span className={cn("text-xs", on ? "font-medium text-amber-700 dark:text-warning" : "text-muted-foreground")}>
+              {on ? `On until ${untilWhen(state!.until!, now)}` : allowed ? "Off" : `Allow it in ${peer.name}'s Devices page`}
+            </span>
+          </span>
+          {on ? <span className="flex shrink-0 gap-2">
+            <DropdownMenu>
+              <DropdownMenuTrigger disabled={busyHere} render={<Button variant="outline" className="min-h-11" aria-label={`Extend automode on ${peer.name}`} />}>
+                Extend <ChevronDown aria-hidden />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-auto min-w-36">
+                {AUTOMODE_HOURS.map(n => <DropdownMenuItem key={n} aria-label={`Extend automode on ${peer.name} by ${hours(n)}`}
+                  onClick={() => void change(peer, { on: true, hours: n, extend: true })}>+{n} h</DropdownMenuItem>)}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button variant="outline" className="min-h-11" disabled={busyHere} onClick={() => void change(peer, { on: false })}>Turn off</Button>
+          </span> : allowed && <span role="group" aria-label={`Turn on automode on ${peer.name}`} className="flex shrink-0 gap-2">
+            {AUTOMODE_HOURS.map(n => <Button key={n} variant="outline" className="min-h-11 min-w-11 px-2.5" disabled={busyHere}
+              aria-label={`Turn on automode on ${peer.name} for ${hours(n)}`}
+              onClick={() => void change(peer, { on: true, hours: n })}>{n} h</Button>)}
+          </span>}
         </li>;
       })}
     </ul>
+    <p className={hint}>Allows each permission request once, also while this phone is locked, for up to 24 hours. Questions and plans still wait.</p>
   </section>;
 }
 
 function Dot({ className }: { className: string }) {
   return <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", className)} />;
+}
+
+/** When automode ends, short enough to sit beside its buttons on a phone: the time today, else the weekday and time. */
+function untilWhen(seconds: number, now: Date) {
+  const day = new Date(seconds * 1000);
+  return day.toDateString() === now.toDateString() ? clockTime(seconds)
+    : day.toLocaleDateString(undefined, { weekday: "short" }) + " " + clockTime(seconds);
 }
 
 function seenWhen(seconds: number, now: Date) {
@@ -185,6 +208,7 @@ export function AgentList({ activity, open }: { activity: Activity; open: (targe
   const ran = new Set(running.map(({ peer, agent }) => peer.fingerprint + agent.id));
   const ended = (Array.isArray(history.data) ? history.data : []).filter(seen => !ran.has(seen.fingerprint + seen.id));
   return <div className="grid min-w-0 gap-6 pt-1">
+    <AutomodeList peers={peers.filter(peer => peer.online)} now={now} />
     <section aria-labelledby="agents-running" className="grid min-w-0 gap-2">
       <h2 id="agents-running" className="text-sm font-medium text-muted-foreground">Running{running.length ? ` · ${running.length}` : ""}</h2>
       {!running.length && <p className={hint}>
@@ -215,7 +239,6 @@ export function AgentList({ activity, open }: { activity: Activity; open: (targe
       </ul>}
       {offline.map(peer => <p key={peer.fingerprint} className={hint}>{peer.name} is offline: its agents show once it is reachable.</p>)}
     </section>
-    <AutomodeList peers={peers.filter(peer => peer.online)} now={now} />
     <section aria-labelledby="agents-history" className="grid min-w-0 gap-2">
       <h2 id="agents-history" className="text-sm font-medium text-muted-foreground">History</h2>
       {!ended.length && <p className={hint}>Sessions this app saw run show here once they end.</p>}

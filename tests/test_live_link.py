@@ -252,6 +252,38 @@ class LinkHarness(unittest.IsolatedAsyncioTestCase):
 
 
 class LinkTests(LinkHarness):
+    async def test_extending_automode_checks_both_switches_again(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
+        sync_pairs.save({**pair('p1', B), 'relay': self.endpoint, 'room': 'paired_r', 'secret': SECRET,
+                         'lets_peer_answer': True, 'lets_peer_automode': True})
+        laptop = Link(*plans(sync_pairs.pairs(), A)[B], identity(A), report=lambda: REPORT_A)
+        self.tasks.append(asyncio.create_task(laptop.run()))
+        phone = self.link(B, A)
+        self.assertTrue(await until(lambda: laptop.online and phone.online), (laptop.error, phone.error))
+
+        on = await phone.request('automode', {'on': True, 'hours': 1})
+        extend = {'on': True, 'hours': 8, 'extend': True}
+        later = await phone.request('automode', extend)
+        self.assertEqual(later['since'], on['since'])
+        self.assertEqual(later['until'], on['until'] + 8 * 3600)
+
+        # The link still advertises both switches when the device takes one back.
+        for switch in (sync_pairs.set_lets_peer_answer, sync_pairs.set_lets_peer_automode):
+            switch('p1', False)
+            with self.assertRaisesRegex(LinkError, "doesn't let host-b turn on automode"):
+                await phone.request('automode', extend)
+            switch('p1', True)
+
+    async def test_automode_extend_is_a_bool_and_only_extends_a_turn_on(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
+        _, phone = await self.linked()
+        for body in ({'on': True, 'hours': 8, 'extend': 1}, {'on': True, 'hours': 8, 'extend': None},
+                     {'on': True, 'hours': 8, 'extend': 'yes'}, {'on': False, 'hours': 8, 'extend': True}):
+            with self.subTest(body=body), self.assertRaisesRegex(LinkError, 'Malformed automode request'):
+                await phone.request('automode', body)
+
     async def test_a_paired_android_phone_replaces_localhost_for_actions_on_reconnect(self):
         data = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data, IMPRINT_DEVICE_NAME='Kitchen tablet'))

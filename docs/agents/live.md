@@ -136,7 +136,10 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     The controller page opens the new session only when this device also lets that peer answer its agents; otherwise it says the session started and names that switch.
     On the device a controller paired with, its **start** permission and passkey are what is checked, with no switch.
   - **Let `<device>` turn on automode** is a third switch, off by default, for a phone or tablet running Ranyar, which needs the answer switch beside it ([ADR 0554](../adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
-    The phone then turns on automode here for an hour or eight, after Android's own confirmation, and this device allows its agents' permission requests in that workspace by itself, once each, also while the phone is locked.
+    The phone can then turn on automode here for 1, 8 or 24 hours.
+    **Extend** on the phone adds 1, 8 or 24 hours to the current end, up to 24 hours from now ([ADR 0565](../adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
+    Android asks you to confirm each time.
+    This device allows its agents' permission requests in that workspace by itself, once each, even while the phone is locked.
     Questions, plans, mode switches and Cursor CLI calls still wait for you, and each answer reads "Answered from `<phone>` (automode)".
     While it is on, Live says from which phone and until when, with **Turn off**; turning either switch off ends it too.
 - **On other devices** lists, from the Board, the holders whose own device has not shown them: a device that is not linked, offline, still to report, or holding a Task in a workspace the link does not share.

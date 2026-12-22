@@ -585,17 +585,16 @@ async def _cancel(link: 'Link', body: dict):
 
 @handler('automode')
 async def _automode(link: 'Link', body: dict):
-    """``{on, hours}``: have this device allow its agents' permission
-    requests for the other device for 1 or 8 hours, or stop (ADR 0554).
-    Turning it on needs both of this device's switches for that device;
-    turning it off needs none."""
-    on = body.get('on')
-    if type(on) is not bool:
+    """Turn automode on for 1, 8 or 24 hours, extend it or stop it (ADRs
+    0554, 0565). Turning it on or extending it needs both of this device's
+    switches for the other device. Turning it off needs none."""
+    on, extend = body.get('on'), body.get('extend', False)
+    if type(on) is not bool or type(extend) is not bool or (extend and not on):
         raise LinkError('Malformed automode request')
-    return await asyncio.to_thread(_set_automode, link, link._channel, on, body.get('hours'))
+    return await asyncio.to_thread(_set_automode, link, link._channel, on, body.get('hours'), extend=extend)
 
 
-def _set_automode(link: 'Link', channel, on: bool, hours) -> dict:
+def _set_automode(link: 'Link', channel, on: bool, hours, *, extend: bool = False) -> dict:
     from . import automode, sync_pairs
     if not on:
         automode.turn_off(link.plan.fingerprint)
@@ -610,7 +609,7 @@ def _set_automode(link: 'Link', channel, on: bool, hours) -> dict:
         raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} turn on automode: "
                         f"switch it on in {device_name()}'s Devices page")
     try:
-        return automode.turn_on(link.plan.fingerprint, link.plan.hostname, hours)
+        return automode.turn_on(link.plan.fingerprint, link.plan.hostname, hours, extend=extend)
     except ValueError as error:
         raise LinkError(str(error)) from error
 

@@ -54,9 +54,34 @@ class StateTests(StateCase):
         self.assertEqual(automode.public(NOW + 10), [{'fingerprint': B, 'device': 'Pixel', 'since': NOW,
                                                       'until': NOW + 3600, 'workspaces': ['default']}])
         self.assertEqual(automode.view(B, NOW + 3601), {'on': False, 'since': None, 'until': None, 'at': NOW + 3601})
-        for hours in (2, True, '1', None):
-            with self.assertRaises(ValueError):
+
+    def test_only_1_8_or_24_hours_as_integers_are_allowed(self):
+        on = automode.turn_on(B, 'Pixel', 24, NOW)
+        self.assertEqual(on['until'], NOW + 24 * 3600)
+        for hours in (2, 0, '8', True, 8.0, None):
+            with self.subTest(hours=hours), self.assertRaisesRegex(ValueError, '1, 8 or 24 hours'):
                 automode.turn_on(B, 'Pixel', hours, NOW)
+
+    def test_extend_adds_to_the_end_and_keeps_the_start_and_phone(self):
+        on = automode.turn_on(B, 'Pixel', 1, NOW)
+        later = automode.turn_on(B, 'Renamed', 8, NOW + 600, extend=True)
+        self.assertEqual(later, {'on': True, 'since': NOW, 'until': on['until'] + 8 * 3600, 'at': NOW + 600})
+        self.assertEqual(automode.public(NOW + 3600)[0]['device'], 'Pixel')
+
+    def test_extend_stops_at_a_day_from_now_and_never_shortens(self):
+        automode.turn_on(B, 'Pixel', 8, NOW)
+        later = automode.turn_on(B, 'Pixel', 24, NOW + 600, extend=True)
+        self.assertEqual(later['until'], NOW + 600 + 24 * 3600)
+        # A clock set back puts that end beyond the cap.
+        again = automode.turn_on(B, 'Pixel', 1, NOW + 300, extend=True)
+        self.assertEqual(again['until'], later['until'])
+
+    def test_extend_when_off_or_already_ended_turns_it_on_from_now(self):
+        on = automode.turn_on(B, 'Pixel', 1, NOW, extend=True)
+        self.assertEqual(on, {'on': True, 'since': NOW, 'until': NOW + 3600, 'at': NOW})
+        after = on['until'] + 60
+        fresh = automode.turn_on(B, 'Pixel', 8, after, extend=True)
+        self.assertEqual(fresh, {'on': True, 'since': after, 'until': after + 8 * 3600, 'at': after})
 
     def test_either_switch_turned_off_here_ends_it(self):
         for grant in ('lets_peer_automode', 'lets_peer_answer'):

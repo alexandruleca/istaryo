@@ -23,7 +23,7 @@ import { CountTab } from "@/components/review/review-header";
 import { AgentAccessSwitches } from "@/components/agent-access-switch";
 import { openAgentsTab } from "@/lib/agents-tab";
 import { getPairedDevices } from "@/lib/sync-api";
-import { clockTime, useNow } from "@/components/timestamp";
+import { absoluteTime, useNow } from "@/components/timestamp";
 import {
   endAutomode, getLive, type AgentMessage, type Automode, type LiveAgent, type LiveDevice, type LiveReport, type LiveTokens,
 } from "@/lib/api";
@@ -371,7 +371,7 @@ function AutomodeOn({ entries, onChanged }: { entries: Automode[]; onChanged: ()
     <>
       {entries.map((entry) => (
         <Alert key={entry.fingerprint} role="status">
-          <AlertTitle>Automode is on from {entry.device} until {clockTime(entry.until)}</AlertTitle>
+          <AlertTitle>Automode is on from {entry.device} until {absoluteTime(entry.until)}</AlertTitle>
           <AlertDescription>
             This device allows its agents&apos; permission requests without asking, once each,
             in {entry.workspaces.join(", ") || "no workspace now"}. Questions, plans and Cursor CLI calls still wait for you.
@@ -401,7 +401,10 @@ function AgentAccess() {
   if (!eligible.length) return null;
   return (
     <section aria-label="Access to this device’s agents" className="grid gap-2 rounded-xl border border-border p-3">
-      <p className="text-xs text-muted-foreground">Paired devices you allow can approve commands, answer questions, send messages, prompt the sessions you host here, and stop their turns and Dispatched runs. Starting new sessions here, from that device or a phone paired with it, is a switch of its own, and so is automode, which lets a phone have this device allow its agents&apos; permission requests for an hour or eight.</p>
+      <p className="text-xs text-muted-foreground">Paired devices you allow can approve commands, answer questions, send messages,
+        prompt the sessions you host here, and stop their turns and Dispatched runs. Starting new sessions here, from that device
+        or a phone paired with it, has its own switch. A separate switch lets a phone turn on automode for 1, 8 or 24 hours
+        and extend it up to 24 hours from now. In automode this device allows its agents&apos; permission requests by itself.</p>
       {eligible.map((peer) => <AgentAccessSwitches key={peer.id} peer={peer} onChanged={pairs.refresh} />)}
     </section>
   );
