@@ -375,7 +375,6 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
 }) {
   const now = useNow(30_000);
   const view = useRef<ConversationViewHandle>(null);
-  const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const name = agent.name || clientName(agent.client);
   // An ended session is no longer served by its device: keep what was read, stop reading.
@@ -391,8 +390,9 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
   const question = agent.state === "needs_answer" && !prompts.length
     ? agent.question || agent.activity?.question || "It is waiting for your answer." : null;
 
-  async function send(text: string) {
-    if (busy) return;
+  /** True once sent: only then does the box empty. */
+  async function send(text: string): Promise<boolean> {
+    if (busy) return false;
     setBusy(true);
     try {
       if (promptsTo(agent, true)) {
@@ -402,10 +402,11 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
         const { message } = await confirmed(peer, agent, "message", { text });
         if (message) trail.sent(message);
       }
-      setDraft("");
       changed();
+      return true;
     } catch (e) {
       toast.error("Not sent", { description: errorText(e) });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -451,13 +452,23 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
       now={now} label={`Conversation with ${name}`}
       before={<TrailNotes trail={trail} remote={peer} />}
       prompt={asks}
-      composer={<Composer value={draft} onValueChange={setDraft} onSend={text => void send(text)} busy={busy} disabled={!!refusal}
+      composer={<SessionComposer onSend={send} busy={busy} disabled={!!refusal}
         running={!!stop && !stopOff} onStop={stop && !stopOff ? () => void stopIt() : undefined} sendWhileRunning
         label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" stopLabel={stop === "turn" ? "Stop the turn" : "Stop run"}
         voice={false} maxLength={4000} footnote={<p data-testid="message-note">{refusal ?? arrives(agent, true)}</p>} />} />
     <SessionSheet open={details} onOpenChange={setDetails} peer={peer} agent={agent} trail={trail} stop={stop} stopOff={stopOff}
       onStop={() => void stopIt()} openTask={openTask} />
   </>;
+}
+
+/** The message box keeps its own draft, so typing re-renders the box and not
+ * the conversation (T-w81en). The text stays when a send fails. */
+function SessionComposer({ onSend, ...props }: Omit<React.ComponentProps<typeof Composer>, "value" | "onValueChange" | "onSend"> & {
+  onSend: (text: string) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState("");
+  return <Composer {...props} value={draft} onValueChange={setDraft}
+    onSend={text => void onSend(text).then(sent => { if (sent) setDraft(now => now.trim() === text ? "" : now); })} />;
 }
 
 /** The session header's chip in the top bar, on a tablet: its state, client,

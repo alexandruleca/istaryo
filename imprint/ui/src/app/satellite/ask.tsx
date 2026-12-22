@@ -153,7 +153,6 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [home, setHome] = useState<Home>();
-  const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
   const stop = useRef<AbortController | null>(null);
   const view = useRef<ConversationViewHandle>(null);
@@ -197,7 +196,6 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
     view.current?.follow();
     const hold = kept.current;
     setTurns(all => [...all, { role: "user", content: message, steps: [], notes: [] }, newReply()]);
-    setDraft("");
     setBusy(true);
     setStatus("Asking…");
     const controller = stop.current = new AbortController();
@@ -301,7 +299,9 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
 
   return <ConversationView ref={view} turns={listing ? [] : shown} scroll="page" loading={!listing && loading}
     scrollKey={chat?.id ?? "new"} onRetry={retry} before={before}
-    composer={<Composer value={draft} onValueChange={setDraft} onSend={text => void send(text)} running={busy} busy={loading}
+    // The draft stays in the Composer: typing re-renders the box alone, not every turn (T-w81en).
+    // It empties when Send is on, which is when send() goes ahead.
+    composer={<Composer onSend={text => void send(text)} running={busy} busy={loading}
       onStop={() => stop.current?.abort()} stopLabel="Stop" placeholder="Ask anything"
       actions={[{ label: "Search your memory", icon: Search, onSelect: () => go("Search") },
         { label: "Shared", icon: Share2, onSelect: () => go("Shared") },
