@@ -47,6 +47,9 @@ export type ComposerProps = {
   voice?: React.ReactNode | false;
   /** Starts dictation afresh when it changes, such as the open chat. */
   resetKey?: string | null;
+  /** Empties the typed text when it changes: for a page that sends without Send, as Ask's Talk does (T-w81en).
+   * Attached files stay in the box and go with the next Send. */
+  clearKey?: number;
   disabled?: boolean;
   /** A send is on its way. */
   busy?: boolean;
@@ -100,10 +103,16 @@ function entersSend(event: React.KeyboardEvent) {
 export function Composer({
   onSend, onStop, running = false, sendWhileRunning = false, answering = false, value, onValueChange,
   label = "Message", placeholder, sendLabel = "Send message", stopLabel = "Stop reply", model, actions = [], attach, voice,
-  resetKey, disabled = false, busy = false, maxLength, footnote, autoFocus, className, tour, ref,
+  resetKey, clearKey, disabled = false, busy = false, maxLength, footnote, autoFocus, className, tour, ref,
 }: ComposerProps) {
   const [own, setOwn] = useState("");
   const controlled = value !== undefined;
+  // A new clearKey empties the text during this render, so no stale draft shows for a frame.
+  const [clearedFor, setClearedFor] = useState(clearKey);
+  if (clearKey !== clearedFor) {
+    setClearedFor(clearKey);
+    if (!controlled) setOwn("");
+  }
   const text = controlled ? value : own;
   const setText = (next: string) => (controlled ? onValueChange?.(next) : setOwn(next));
   const field = useRef<HTMLTextAreaElement>(null);

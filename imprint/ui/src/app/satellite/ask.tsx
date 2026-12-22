@@ -163,6 +163,8 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
   const [loading, setLoading] = useState(false);
   const stop = useRef<AbortController | null>(null);
   const view = useRef<ConversationViewHandle>(null);
+  // Counts the questions Talk sent: each empties the Composer's typed draft.
+  const [talked, setTalked] = useState(0);
   // The chat whose turns show, and where the next turn goes: the parent's
   // `chat` can lag behind a new chat's first reply, which names it.
   const shownId = useRef<string | undefined>(undefined);
@@ -294,6 +296,8 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
     if (!answer) return toast.error("Echo needs Istaryo Ranyar, the Android app.");
     const heard = JSON.parse(answer) as { text?: string; error?: string };
     if (heard.error || !heard.text) return toast.error(heard.error || "Echo heard nothing. Try again.");
+    // The spoken question takes the place of a typed draft, as Send would (T-w81en).
+    setTalked(n => n + 1);
     await send(heard.text, true);
   }
 
@@ -313,7 +317,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
     scrollKey={chat?.id ?? "new"} onRetry={retry} before={before}
     // The draft stays in the Composer: typing re-renders the box alone, not every turn (T-w81en).
     // It empties when Send is on, which is when send() goes ahead.
-    composer={<Composer onSend={(text, files, shown) => void send(text, false, false, files, shown)} attach={ATTACH}
+    composer={<Composer onSend={(text, files, shown) => void send(text, false, false, files, shown)} attach={ATTACH} clearKey={talked}
       running={busy} busy={loading} onStop={() => stop.current?.abort()} stopLabel="Stop" placeholder="Ask anything"
       actions={[{ label: "Search your memory", icon: Search, onSelect: () => go("Search") },
         { label: "Shared", icon: Share2, onSelect: () => go("Shared") },

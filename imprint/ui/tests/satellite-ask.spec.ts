@@ -59,8 +59,11 @@ test('chat streams the laptop reply and Echo speaks the answer to a spoken quest
     prompts.push([dialog.message(), dialog.defaultValue()]);
     await dialog.accept(dialog.message() === 'listen' ? '{"text":"What should I pack?"}' : '');
   });
+  // A typed draft gives way to the spoken question, so a later Send does not post it again (T-w81en).
+  await page.getByLabel('Message', { exact: true }).fill('A draft I did not send');
   await page.getByRole('button', { name: 'Talk' }).click();
   await expect(page.getByRole('link', { name: 'tickets' })).toHaveAttribute('href', 'https://x.org');
+  await expect(page.getByLabel('Message', { exact: true })).toHaveValue('');
   await expect.poll(() => prompts.length).toBe(2);
   expect(prompts).toEqual([['listen', ''], ['speak', 'Pack the tickets.']]);
   expect(asked.filter(([op]) => op === 'chat')).toEqual([
