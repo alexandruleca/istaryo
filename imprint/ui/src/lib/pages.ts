@@ -1,5 +1,5 @@
 import {
-  Activity, AlarmClock, AudioLines, Bot, Disc3, FileCode, FolderOpen, History, Inbox, Layers, LayoutDashboard, ListOrdered,
+  Activity, AlarmClock, AudioLines, Bot, ChartColumnStacked, Disc3, FileCode, FolderOpen, History, Inbox, Layers, LayoutDashboard, ListOrdered,
   MessageSquare, Network, NotebookPen, Puzzle, RefreshCw, Search, Settings, Shapes, Sparkles, SquareKanban, Tags, Terminal, WandSparkles,
   Wrench, type LucideIcon,
 } from "lucide-react";
@@ -31,7 +31,8 @@ export type Page = Names & {
   tabs?: readonly PageTab[];
 };
 
-/** The Agents page's tabs. The simple dashboard has no session history (ADR 0217) and no Mend log (ADR 0315). */
+/** The Agents page's tabs. The simple dashboard has no session history (ADR 0217), no Mend log (ADR 0315) and no
+ * token figures (T-c4ew3). */
 export const AGENTS_TABS = [
   { hash: "live", label: "Live", simple: "Live", icon: Activity, home: "Live agents" },
   { hash: "needs-you", label: "Needs you", simple: "Needs you", icon: Inbox, home: true },
@@ -39,6 +40,7 @@ export const AGENTS_TABS = [
   { hash: "features", label: "Features", simple: "Features", icon: Layers },
   { hash: "history", label: "History", icon: History },
   { hash: "mend", label: "Mend", icon: Wrench },
+  { hash: "tokens", label: "Tokens", icon: ChartColumnStacked },
 ] as const satisfies readonly PageTab[];
 export type AgentsTab = (typeof AGENTS_TABS)[number]["hash"];
 

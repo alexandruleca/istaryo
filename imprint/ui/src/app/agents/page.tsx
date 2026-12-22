@@ -21,6 +21,7 @@ import { LiveView, openTask, tokens } from "@/components/agents/live";
 import { HostedTaskLauncher } from "@/components/agents/hosted";
 import { NeedsYouView } from "@/components/agents/needs-you-view";
 import { MendLogView } from "@/components/agents/mend";
+import { TokensView } from "@/components/agents/tokens/view";
 import { Switch } from "@/components/ui/switch";
 import { TaskLink } from "@/components/agents/board/links";
 import { SourceReader, type ReaderTarget } from "@/components/source-reader";
@@ -45,6 +46,7 @@ const DESCRIPTIONS: Record<AgentsTab, string> = {
   features: "Track each Feature, see what it’s waiting for and open its Tasks in working order.",
   history: "Every session an AI client ran with Istaryo: its agent, Tasks, tokens and the tools it called. Calls are kept for 30 days, with their arguments shortened and secrets redacted.",
   mend: "What Mend did on this device: each mending's diagnosis, the repairs Istaryo performed or refused, and the tasks a mending filed, newest first.",
+  tokens: "Tokens your agents used on this device and your linked devices: today, the last 7 and 30 days by client, device and model, and their output per second right now.",
 };
 const SIMPLE_DESCRIPTION = "What your AI agents are working on, what is ready for them, and what waits for you.";
 
@@ -76,6 +78,7 @@ export default function AgentsPage() {
         {tab === "features" && <FeaturesView />}
         {tab === "history" && <SessionsView />}
         {tab === "mend" && <MendLogView />}
+        {tab === "tokens" && <TokensView />}
       </div>
       {/* Work on this from any Task card or drawer on the page (ADR 0297). */}
       <HostedTaskLauncher />
