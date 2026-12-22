@@ -163,6 +163,10 @@ The checkpoint stores `pushed` (boolean) and `stacked_on` (Task IDs) when those 
 It records `commit_missing` only when Git confirms that the named commit is missing.
 Landing can show the missing checkpoint commit on the device that checked it if it still cannot locate the work. [ADR 0287](adr/0287-agent-checkpoints-record-local-git-observations.md) and [ADR 0361](adr/0361-checkpoints-identify-missing-commits.md).
 
+Create each Task in the project whose repository will hold its commits.
+When work spans repositories, keep the other project's landing evidence in the checkpoint text or link its Task.
+If a commit is missing, check the Task's project and verify the branch and full commit against that project's remote before closing the Task.
+
 Before Review, an interactive agent frees its temporary Task checkout after verifying the published commit, a clean worktree and exclusive use.
 It checks `git worktree list --porcelain` again and reports any remaining checkout and reason on the Task.
 The Dispatcher manages its own worktrees. See the [Board skill](../imprint/builtin_skills/imprint-tasks/SKILL.md#landing) for the handoff checks.

@@ -549,7 +549,7 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
         task_line,
         *(f"- {_line(warning)}" for warning in branch_warnings(state)),
         f'- Workspace: {workspace}: pass workspace="{workspace}" on every Istaryo call',
-        f"- Project: {project}: pass project=\"{project}\" when you create a Task",
+        f'- Project: {project}: pass project="{project}" for Tasks in this repository',
         where,
         *_device_line(worktree.get('cwd') or '', distro),
         *([f'- Your temp folder: {tmp_dir}, your $TMPDIR: build throwaway copies there, never under a /tmp path '
