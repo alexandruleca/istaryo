@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from imprint import agent_activity, git_isolation, tasks, workspace_policy
 from imprint.dispatch import folders, git
+from imprint.hosted import clients
 
 
 def _git(folder, *args):
@@ -236,6 +237,62 @@ class LinkedWorktreeTests(FolderCase):
         # The repository as git reports it: forward slashes on Windows, the real path on macOS.
         self.assertEqual((found['path'], found['source'], Path(found['repository']).resolve()),
                          (str(other), 'session', other.resolve()))
+
+    def test_a_linked_checkout_under_code_is_not_a_project_to_start(self):
+        workspace_policy.map_project('shop', str(self.main))
+        worktree = self._worktree(self.main.parent / 'wt-banner', 'feature/banner')
+        # Under ~/code a session is named after its folder.
+        self.named[str(worktree)] = 'wt-banner'
+        agent_activity.start_session(str(worktree), 'default')
+
+        self.assertEqual([(p['project'], p['path']) for p in clients.projects('default')],
+                         [('shop', str(self.main.resolve()))])
+        self.assertEqual(clients.place('shop', 'default')['path'], str(self.main.resolve()))
+        with self.assertRaises(LookupError):
+            clients.place('wt-banner', 'default')
+
+    def test_a_main_checkout_with_a_separate_git_directory_is_still_offered(self):
+        main = self.main.parent / 'wt-shop'
+        main.mkdir()
+        _git(main, 'init', '-q', f'--separate-git-dir={self.root / "shop.git"}')
+        self._session(main)
+
+        self.assertEqual([p['path'] for p in clients.projects('default')], [str(main)])
+        self.assertEqual(clients.place('shop', 'default')['path'], str(main))
+
+    def test_a_newer_scratch_worktree_does_not_replace_the_main_session_under_another_name(self):
+        workspace_policy.map_project('store', str(self.main))
+        self._session(self.main)  # The Board and recent sessions call it shop.
+        scratch = self._worktree(self.root / 'tmp' / 'scratchpad' / 'review', 'review')
+        (scratch / 'src').mkdir()
+        self._session(scratch / 'src')
+
+        self.assertEqual(folders._from_sessions('shop'), str(self.main))
+        self.assertEqual([(p['project'], p['path']) for p in clients.projects('default')],
+                         [('store', str(self.main.resolve())), ('shop', str(self.main))])
+        self.assertEqual(clients.place('shop', 'default')['path'], str(self.main))
+
+    def test_a_mapping_to_a_worktree_cannot_start_a_session_there(self):
+        worktree = self._worktree(self.root / 'tmp' / 'scratch', 'scratch')
+        workspace_policy.map_project('shop', str(worktree))
+        self._session(self.main)
+
+        self.assertEqual(clients.projects('default'), [])
+        with self.assertRaises(LookupError):
+            clients.place('shop', 'default')
+
+    def test_a_stopped_distribution_offers_only_mappings_without_opening_session_folders(self):
+        workspace_policy.map_project('shop', str(self.main))
+        worktree = self.main.parent / 'wt-banner'
+        agent_activity.start_session(str(worktree), 'default')
+        with patch.object(clients, '_located', side_effect=lambda path: ('Ubuntu', '/home/me/code/' + Path(path).name)), \
+                patch.object(folders, '_running_distributions', return_value=[]), \
+                patch.object(folders, '_session_project') as name, \
+                patch.object(folders, 'is_project_folder') as inspect:
+            offered = clients.projects('default')
+        self.assertEqual([(p['project'], p['cwd']) for p in offered], [('shop', '/home/me/code/shop')])
+        name.assert_not_called()
+        inspect.assert_not_called()
 
     def test_a_mapped_linked_worktree_gives_the_main_checkout_at_the_same_subfolder(self):
         package = self.main / 'packages' / 'api'
