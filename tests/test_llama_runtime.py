@@ -150,6 +150,34 @@ class PlacementTests(unittest.TestCase):
             self.assertEqual(llama_runtime.placement(0), {'n_gpu_layers': 0})
             gpus.assert_called_once()
 
+    def test_looking_at_the_gpus_again_loads_ggml_base_once_and_leaves_path_alone(self):
+        """llama_cpp's loader prepends its folder to PATH on each call on Windows:
+        a long-lived process that looked at the GPUs on every model load grew
+        PATH until Windows refused it (WinError 206, T-6tp7v)."""
+        from llama_cpp import _ctypes_extensions, _ggml
+        calls = []
+
+        def load(name, folder):
+            calls.append(name)
+            os.environ['PATH'] = str(folder) + os.pathsep + os.environ.get('PATH', '')
+            return MagicMock()
+
+        loaded = getattr(llama_runtime, '_ggml_base', None)  # once per process: start from none here
+        if loaded is not None:
+            loaded.cache_clear()
+            self.addCleanup(loaded.cache_clear)
+        registry = MagicMock()
+        registry.ggml_backend_dev_count.return_value = 0
+        with patch.dict(os.environ, {'PATH': os.environ.get('PATH', '')}), \
+                patch.object(_ctypes_extensions, 'load_shared_library', side_effect=load), \
+                patch.object(_ggml, 'libggml', registry), \
+                patch.object(llama_cpp, 'llama_supports_gpu_offload', return_value=True):
+            self.assertEqual(llama_runtime.gpus(), [])
+            after_first = os.environ['PATH']
+            for _ in range(5):
+                self.assertEqual(llama_runtime.gpus(), [])
+            self.assertEqual((calls, os.environ['PATH']), (['ggml-base'], after_first))
+
     def test_the_installed_build_lists_the_gpus_it_offloads_to(self):
         # The CPU build on Windows and Linux; on macOS the Metal build, which
         # lists the Mac's GPU (ADR 0090).
