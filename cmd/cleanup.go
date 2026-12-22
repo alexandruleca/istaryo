@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -413,6 +414,10 @@ func removePermission(file, permission string) error {
 // disconnectClients removes this runtime from the selected clients: their
 // local registrations and the WSL profiles recorded for them.
 func disconnectClients(selected []client, project string) error {
+	return disconnectClientsContext(context.Background(), selected, project)
+}
+
+func disconnectClientsContext(ctx context.Context, selected []client, project string) error {
 	var failures []error
 	names := make([]string, 0, len(selected))
 	for _, c := range selected {
@@ -430,7 +435,7 @@ func disconnectClients(selected []client, project string) error {
 		failures = append(failures, err)
 	}
 	// Skills and personas leave the folders no connected client reads now.
-	applySkills(platform.VenvPython(project), project, platform.DataDir(project))
+	applySkillsContext(ctx, platform.VenvPython(project), project, platform.DataDir(project))
 	return errors.Join(failures...)
 }
 

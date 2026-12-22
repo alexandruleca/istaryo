@@ -169,13 +169,43 @@ Use the same user/profile override flags when removing a custom registration. Re
 
 `istaryo connect [client]` and `istaryo disconnect [client]` (default: all clients) rehook and unhook clients without the rest. Connect registers the installed runtime as setup would, but installs and starts nothing, and fails with "Run istaryo setup first" when the runtime is missing. Disconnect removes only the chosen clients' registrations, including the WSL profiles recorded for them, and stops nothing. ChatGPT Desktop registers through Codex's profile, so disconnecting either disconnects both; a WSL registration comes back with `istaryo wsl setup`. `istaryo clients` shows which clients are connected, and the dashboard's Commands page offers both commands ([ADR 0053](adr/0053-connect-clients-without-touching-the-runtime.md)). Both also write your [skills and personas](skills.md) into the folders the connected clients read, and take them out of folders no connected client reads any more.
 
-Uninstalling removes Istaryo completely ([ADR 0028](adr/0028-complete-uninstall.md)). After you confirm, it disconnects clients, then stops every process of this installation: the desktop app, its local service, MCP servers your clients started, running jobs and Qdrant. Then it deletes the runtime and your memories, workspaces and settings, together with the desktop app's profile (window positions and the dashboard's browser storage, in `~/Library/Application Support/imprint-ui` on macOS, `%APPDATA%\imprint-ui` on Windows, `~/.config/imprint-ui` on Linux). Every Istaryo installation on your account shares that profile ([ADR 0074](adr/0074-uninstall-removes-the-shared-desktop-profile.md)). Processes Istaryo only opened, such as a browser tab on the dashboard, and services you run yourself, such as Ollama, are left alone. To keep your data for a later reinstall, answer **No** when asked, or use the flags below. If a process cannot be stopped or a client cannot be disconnected, nothing is deleted; the log names the cause.
+After you confirm, uninstall disconnects clients and stops this installation's desktop app, local service, MCP servers, running jobs and Qdrant.
+If a process cannot be stopped or a client cannot be disconnected, removal stops before it reaches your data or keys.
+Services you run yourself, such as Ollama, and programs Istaryo only opened, such as a browser, stay open.
 
-Use **Windows Settings → Apps → Istaryo → Uninstall**, or the Start menu uninstaller. After Windows' confirmation it asks whether to delete your data too (Yes deletes it, No keeps `data\` in the install folder, Cancel stops). A silent uninstall (`unins000.exe /VERYSILENT`) deletes everything unless you add `/KEEPDATA`. It removes only this install's user PATH segment. A failure cancels file removal; inspect `uninstall-cleanup.log` in the install directory, correct the reported error and retry. WSL cleanup uses the concrete profiles recorded during setup, with compatibility for the older installer's saved distro/target selections. Registrations created manually by older versions with custom user/home flags were not recorded; disconnect those using the same flags before uninstalling.
+By default, uninstall removes the runtime, your memories, workspaces and settings, and the desktop profile that all Istaryo installations on your account share.
+That profile holds window positions and the dashboard's browser storage in `~/Library/Application Support/imprint-ui` on macOS, `%APPDATA%\imprint-ui` on Windows or `~/.config/imprint-ui` on Linux.
+To keep your data and keys for a later reinstall, answer **No** when asked whether to delete them, or use the flags below.
 
-On macOS, run **Uninstall Istaryo.command**. It asks whether to delete your data in `~/.local/share/imprint` and the desktop profile, cleans up as above, then removes the app, the `Imprint.app` link an update from an earlier release left, its CLI symlinks and `~/.local/share/imprint` once nothing is left in it, and stops on cleanup errors.
+**[Model connection](configuration.md#model-connections) keys** go with your data ([ADR 0574](adr/0574-uninstall-removes-model-connection-keys-with-the-data.md)).
+Uninstall removes saved keys from Windows Credential Manager or the macOS Keychain and deletes `connection-keys.json` with the data directory on every platform.
+Keys supplied through environment variables stay as they are.
+If the keychain refuses or the installed Python cannot finish, uninstall continues and lists the entries to check.
+Look for `Istaryo model connection` and remove any remaining entries that match the listed connection ID and server address.
+The warning never includes the key itself.
 
-For archive/script installations, run `istaryo uninstall [-y]`. It removes the whole installation including memories; `--keep-data` keeps memories and settings (`--delete-data` states the default explicitly). Cleanup errors stop runtime removal. Shell aliases and symlinks are removed only when they point into this runtime, and a source checkout never deletes a separate release installation. The command leaves the source/release tree when keeping data; native installer-owned files and OS shortcuts are removed through the native uninstaller. Hosted ChatGPT connectors and project-local configurations installed by hand are not managed local files and must be removed where they were configured. Custom native profiles require their setup environment (`CLAUDE_CONFIG_DIR` / `CODEX_HOME`) when running cleanup.
+On Windows, use **Windows Settings → Apps → Istaryo → Uninstall** or the Start menu uninstaller.
+After Windows' confirmation, **Yes** deletes your data and keys, **No** keeps them and **Cancel** stops.
+A silent uninstall (`unins000.exe /VERYSILENT`) deletes them unless you add `/KEEPDATA`.
+Add `/LOG` to capture keychain warnings on a silent run.
+Only this installation's user PATH segment is removed.
+If cleanup stops the uninstall, inspect `uninstall-cleanup.log` in the install directory, correct the reported error and retry.
+WSL cleanup uses the concrete profiles recorded during setup and supports the older installer's saved distro and target selections.
+Older versions did not record manual registrations with custom user or home flags.
+Disconnect those using the same flags before uninstalling.
+
+On macOS, run **Uninstall Istaryo.command**.
+It asks whether to delete your data in `~/.local/share/imprint`, the desktop profile and your saved keys.
+After cleanup it removes the app, the `Imprint.app` link an update from an earlier release left, its CLI symlinks and `~/.local/share/imprint` once empty.
+
+For archive or script installations, run `istaryo uninstall [-y]`.
+Use `--keep-data` to keep memories, settings, the desktop profile and keys, or `--delete-data` to state the default explicitly.
+Uninstall removes only shell aliases and symlinks that point into this runtime.
+A source checkout never deletes a separate release installation.
+Keeping data leaves the source or release tree in place.
+Use the native uninstaller to remove installer-owned files and OS shortcuts.
+Remove hosted ChatGPT connectors and project-local configurations installed by hand where you configured them.
+For custom native profiles, use the same setup environment (`CLAUDE_CONFIG_DIR` or `CODEX_HOME`) during cleanup.
 
 See [ADR 0027](adr/0027-symmetric-uninstall-and-branch-sync.md) for client ownership and retry behavior, [ADR 0028](adr/0028-complete-uninstall.md) for process and data removal and [ADR 0074](adr/0074-uninstall-removes-the-shared-desktop-profile.md) for the desktop profile.
 

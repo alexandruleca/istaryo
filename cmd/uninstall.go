@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/hunter/imprint/internal/configfile"
 	"github.com/hunter/imprint/internal/output"
@@ -35,9 +37,9 @@ func Uninstall(args []string) {
 	output.Header("Uninstalling Istaryo")
 	fmt.Println("  Disconnect managed clients, stop every Istaryo process and remove this installation's runtime.")
 	if keepData {
-		fmt.Println("  Memories preserved at " + data)
+		fmt.Println("  Keep model connection keys and preserve memories at " + data)
 	} else {
-		fmt.Println("  DELETE all memories and configuration at " + data + " and the desktop app's profile at " + profile + " (keep them with --keep-data)")
+		fmt.Println("  DELETE model connection keys, all memories and configuration at " + data + " and the desktop app's profile at " + profile + " (keep them with --keep-data)")
 	}
 	if !force {
 		fmt.Print("  Type 'yes' to continue: ")
@@ -47,8 +49,13 @@ func Uninstall(args []string) {
 			return
 		}
 	}
-	// Disable fails before runtime deletion if any config or distro is inaccessible.
-	Disable(nil)
+	// A broken Python must not strand the keychain entries or prevent the
+	// native process check below. Inaccessible client profiles still abort.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	if err := disable(ctx, project); err != nil {
+		output.Warn("Python could not stop Qdrant. Checking running processes directly.")
+	}
+	cancel()
 	// The desktop shell, client-started MCP servers, jobs and Qdrant hold the
 	// files open; clients are disconnected now, so they will not restart them.
 	if err := stopOwnedProcesses(runtimeRoots(project), project); err != nil {
@@ -69,6 +76,9 @@ func Uninstall(args []string) {
 	}
 	if err := removeLauncher(project); err != nil {
 		output.Fail("Could not remove the app launcher: " + err.Error())
+	}
+	if !keepData {
+		forgetConnectionKeys(project, data)
 	}
 	for _, dir := range []string{platform.VenvDir(project), platform.UvPythonInstallDir(project), platform.UvCacheDir(project)} {
 		if err := os.RemoveAll(dir); err != nil {

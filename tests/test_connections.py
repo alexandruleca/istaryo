@@ -79,6 +79,38 @@ class ListTests(ConnectionCase):
         connections.remove(found.id)
         self.assertEqual(self.keychain.kept, {})
 
+    def test_uninstall_forgets_only_listed_keychain_entries_and_accepts_absent_ones(self):
+        on_disk = self.add(name='File', key=KEY)
+        self.add(name='No key')
+        self.keychain = Keychain()
+        first = self.add(url='https://EXAMPLE.org/v1', key=KEY)
+        second = self.add(name='Office', key=KEY)
+        other = ('Istaryo model connection', 'elsewhere https://example.org:443')
+        self.keychain.kept[other] = 'other'
+        for _ in range(2):
+            self.assertEqual(list(connections.forget_keys()), [first.id, second.id])
+            self.assertEqual(self.keychain.kept, {other: 'other'})
+        self.assertEqual(connections.key_of(on_disk), KEY)
+
+    def test_uninstall_confirms_only_keys_removed_even_after_a_refusal(self):
+        self.keychain = Keychain()
+        first = self.add(key=KEY)
+        second = self.add(name='Office', url='https://example.org/v1', key=KEY)
+        delete = self.keychain.delete_password
+
+        def refuse_one(service, name):
+            if name.startswith(first.id):
+                raise RuntimeError(KEY)
+            delete(service, name)
+
+        with patch.object(self.keychain, 'delete_password', refuse_one):
+            self.assertEqual(list(connections.forget_keys()), [second.id])
+        self.assertEqual(self.keychain.kept, {('Istaryo model connection', f'{first.id} http://10.0.0.5:8000'): KEY})
+        self.keychain.broken = True
+        self.assertEqual(list(connections.forget_keys()), [])
+        self.keychain = None
+        self.assertEqual(list(connections.forget_keys()), [])
+
     def test_a_keychain_that_refuses_the_key_leaves_it_in_the_file(self):
         self.keychain = Keychain(broken=True)
         self.assertEqual(self.add(key=KEY).key_in, 'file')
@@ -184,7 +216,8 @@ class ListTests(ConnectionCase):
     def test_a_dispatched_session_changes_and_tests_nothing(self):
         found = self.add(key=KEY)
         with patch.dict(os.environ, {'IMPRINT_DISPATCH_RUN': 'r-1'}):
-            for act in (lambda: self.add(name='Other'), lambda: connections.remove(found.id), lambda: connections.check({}, found.id)):
+            for act in (lambda: self.add(name='Other'), lambda: connections.remove(found.id), lambda: connections.check({}, found.id),
+                        lambda: list(connections.forget_keys())):
                 with self.assertRaises(PermissionError):
                     act()
 

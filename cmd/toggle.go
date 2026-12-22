@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/hunter/imprint/internal/output"
@@ -13,19 +14,28 @@ func Disable(args []string) {
 	if len(args) != 0 {
 		output.Fail("Usage: istaryo disable")
 	}
-	project := platform.FindProjectDir()
-	if err := disconnectClients(clients, project); err != nil {
+	if err := disable(context.Background(), platform.FindProjectDir()); err != nil {
+		output.Fail(err.Error())
+	}
+	output.Success("Disabled Istaryo. Runtime and memories preserved; run istaryo enable to reconnect.")
+}
+
+// Client cleanup must succeed even on uninstall. Only the Python stop can
+// fall back to uninstall's independent check of every owned process.
+func disable(ctx context.Context, project string) error {
+	if err := disconnectClientsContext(ctx, clients, project); err != nil {
 		output.Fail("Cleanup incomplete; runtime preserved for retry: " + err.Error())
 	}
 	uiStop(nil)
 	python := platform.VenvPython(project)
 	if platform.FileExists(python) {
-		out, err := runner.PythonOutput(python, []string{"PYTHONPATH=" + project, "IMPRINT_DATA_DIR=" + platform.DataDir(project)}, "-c", `from imprint import qdrant_runner as q; print('stopped' if q.stop() else 'not running')`)
-		if err != nil {
-			output.Fail("Could not stop Qdrant: " + err.Error() + ": " + out)
+		child := runner.PythonContext(ctx, python, []string{"-c", `from imprint import qdrant_runner as q; q.stop()`},
+			"PYTHONPATH="+project, "IMPRINT_DATA_DIR="+platform.DataDir(project))
+		if out, err := child.CombinedOutput(); err != nil {
+			return fmt.Errorf("Could not stop Qdrant: %w: %s", err, out)
 		}
 	}
-	output.Success("Disabled Istaryo. Runtime and memories preserved; run istaryo enable to reconnect.")
+	return nil
 }
 
 // Enable re-runs setup — idempotent install path that re-registers the MCP
