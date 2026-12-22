@@ -22,7 +22,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Hint } from "@/components/hint";
@@ -357,44 +357,24 @@ function FieldInput({ id, field: f, value, projects, clients, disabled, onChange
   }
 
   if (f.kind === "project") {
-    const items = [{ value: ALL_PROJECTS, label: "All projects" }, ...projects.map((p) => ({ value: p, label: p }))];
     return (
       <div className="space-y-1.5">
         <Label htmlFor={id} className="font-medium">{f.label}</Label>
-        <Select items={items} value={(value as string) || ALL_PROJECTS} disabled={disabled}
-          onValueChange={(v) => onChange(v === ALL_PROJECTS || v === null ? "" : (v as string))}>
-          <SelectTrigger id={id} className="w-full sm:w-80"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_PROJECTS}>All projects</SelectItem>
-            {projects.length > 0 && <SelectSeparator />}
-            {projects.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
-          </SelectContent>
-        </Select>
+        <SearchSelect id={id} className="w-full sm:w-80" searchPlaceholder="Find a project" disabled={disabled}
+          pinned={[{ value: ALL_PROJECTS, label: "All projects" }]} items={projects.map((p) => ({ value: p, label: p }))}
+          value={(value as string) || ALL_PROJECTS} onValueChange={(v) => onChange(v === ALL_PROJECTS ? "" : v)} />
       </div>
     );
   }
 
   if (f.kind === "client") {
-    const items = [{ value: ALL_CLIENTS, label: "All clients" }, ...clients.map((c) => ({ value: c.name, label: c.label }))];
     return (
       <div className="space-y-1.5">
         <Label htmlFor={id} className="font-medium">{f.label}</Label>
-        <Select items={items} value={(value as string) || ALL_CLIENTS} disabled={disabled}
-          onValueChange={(v) => onChange((v as string | null) ?? ALL_CLIENTS)}>
-          <SelectTrigger id={id} className="w-full sm:w-80"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_CLIENTS}>All clients</SelectItem>
-            {clients.length > 0 && <SelectSeparator />}
-            {clients.map((c) => (
-              <SelectItem key={c.name} value={c.name}>
-                {c.label}
-                <span className="ml-auto pl-4 text-xs text-muted-foreground">
-                  {c.error ? "Settings unreadable" : c.connected ? "Connected" : "Not connected"}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <SearchSelect id={id} className="w-full sm:w-80" searchPlaceholder="Find a client" disabled={disabled}
+          pinned={[{ value: ALL_CLIENTS, label: "All clients" }]}
+          items={clients.map((c) => ({ value: c.name, label: c.label, detail: c.error ? "Settings unreadable" : c.connected ? "Connected" : "Not connected" }))}
+          value={(value as string) || ALL_CLIENTS} onValueChange={onChange} />
         <p className="text-xs text-muted-foreground">Clients that are not installed on this device are skipped.</p>
       </div>
     );
