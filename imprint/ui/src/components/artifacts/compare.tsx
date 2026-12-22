@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getArtifactText, type ArtifactDetail, type ArtifactVersion } from "@/lib/api";
 import { lineDiff, withContext } from "@/lib/line-diff";
@@ -14,12 +14,7 @@ function VersionSelect({ label, versions, value, onChange }: {
   label: string; versions: ArtifactVersion[]; value: string; onChange: (id: string) => void;
 }) {
   const items = versions.map((v) => ({ value: v.id, label: `v${v.number}${v.note ? `: ${v.note}` : ""}` }));
-  return (
-    <Select items={items} value={value} onValueChange={(next) => next && onChange(next as string)}>
-      <SelectTrigger aria-label={label} size="sm" className="w-56"><SelectValue /></SelectTrigger>
-      <SelectContent>{items.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
-    </Select>
-  );
+  return <SearchSelect aria-label={label} size="sm" className="w-56" searchPlaceholder="Find a Version" items={items} value={value} onValueChange={onChange} />;
 }
 
 /** Two Versions of a file side by side as one list of lines: removed, added and
@@ -71,10 +66,7 @@ export function CompareDialog({ artifact, shown, pair, workspace, onClose }: {
           <span className="text-muted-foreground">to</span>
           <VersionSelect label="Later Version" versions={versions} value={after} onChange={setAfter} />
           {paths.length > 1 && (
-            <Select items={fileItems} value={file} onValueChange={(next) => next && setPath(next as string)}>
-              <SelectTrigger aria-label="File" size="sm" className="w-48"><SelectValue /></SelectTrigger>
-              <SelectContent>{fileItems.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
-            </Select>
+            <SearchSelect aria-label="File" size="sm" className="w-48" searchPlaceholder="Find a file" items={fileItems} value={file} onValueChange={setPath} />
           )}
           {diff && <span className="ml-auto text-xs text-muted-foreground" role="status">{changes ? `${changes} changed ${changes === 1 ? "line" : "lines"}` : "No differences"}</span>}
         </div>

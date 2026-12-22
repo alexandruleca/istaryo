@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Spinner } from "@/components/loaders";
@@ -246,15 +246,9 @@ function MigrateDialogContent({ onClose, onDone, workspaces: wsProp, activeWorks
                 <ArrowRight aria-hidden className="mx-auto size-4 shrink-0 rotate-90 text-muted-foreground sm:mb-2.5 sm:rotate-0" />
                 <div className="min-w-0 flex-1 space-y-1">
                   <Label htmlFor={`${id}-to`} className="text-xs font-normal text-muted-foreground">To</Label>
-                  <Select items={[...others.map((w) => ({ value: w, label: w })), { value: NEW, label: "New workspace…" }]}
-                    value={target || null} onValueChange={(value) => setTarget((value as string | null) ?? "")}>
-                    <SelectTrigger id={`${id}-to`} className="w-full font-mono"><SelectValue placeholder="Choose a workspace" /></SelectTrigger>
-                    <SelectContent>
-                      {others.map((w) => <SelectItem key={w} value={w} className="font-mono">{w}</SelectItem>)}
-                      {others.length > 0 && <SelectSeparator />}
-                      <SelectItem value={NEW}>New workspace…</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <SearchSelect id={`${id}-to`} className="w-full font-mono" placeholder="Choose a workspace" searchPlaceholder="Find a workspace"
+                    pinned={[{ value: NEW, label: "New workspace…" }]} items={others.map((w) => ({ value: w, label: w }))}
+                    value={target || null} onValueChange={setTarget} />
                 </div>
               </div>
               {creating && (

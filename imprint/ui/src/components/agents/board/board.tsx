@@ -10,6 +10,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/components/timestamp";
 import {
@@ -260,17 +261,17 @@ export function BoardView({ onSeeAll, drawerContainer }: {
                 {activeFilters.length > 0 && <Badge className="h-4 min-w-4 px-1 text-[10px] tabular-nums">{activeFilters.length}</Badge>}
               </PopoverTrigger>
               <PopoverContent align="start" className="grid w-72 max-w-[calc(100vw-2rem)] gap-3">
-                <Filter label="Project" all="All projects" value={view.filters.project} onChange={(v) => setFilter("project", v)}
+                <Filter label="Project" all="All projects" search="Find a project" value={view.filters.project} onChange={(v) => setFilter("project", v)}
                   items={options.projects.map((p) => ({ value: p, label: p }))} />
-                <Filter label="Feature" all="All Features" value={view.filters.feature} onChange={(v) => setFilter("feature", v)}
+                <Filter label="Feature" all="All Features" search="Find a Feature" value={view.filters.feature} onChange={(v) => setFilter("feature", v)}
                   items={options.features.map((f) => ({ value: f.id, label: f.title }))} />
-                <Filter label="Tag" all="All tags" value={view.filters.tag} onChange={(v) => setFilter("tag", v)}
+                <Filter label="Tag" all="All tags" search="Find a tag" value={view.filters.tag} onChange={(v) => setFilter("tag", v)}
                   items={options.tags.map((t) => ({ value: t, label: `#${t}` }))} />
                 <Filter label="Priority" all="Any priority" value={view.filters.priority} onChange={(v) => setFilter("priority", v)}
                   items={["P0", "P1", "P2", "P3"].map((p) => ({ value: p, label: p }))} />
-                <Filter label="Assignee" all="Any assignee" value={view.filters.assignee} onChange={(v) => setFilter("assignee", v)}
+                <Filter label="Assignee" all="Any assignee" search="Find an assignee" value={view.filters.assignee} onChange={(v) => setFilter("assignee", v)}
                   items={options.assignees.map((a) => ({ value: a, label: a === "user" ? "You" : a }))} />
-                <Filter label="Agent" all="Any agent" value={view.filters.holder} onChange={(v) => setFilter("holder", v)}
+                <Filter label="Agent" all="Any agent" search="Find an agent" value={view.filters.holder} onChange={(v) => setFilter("holder", v)}
                   items={options.holders.map((h) => ({ value: h, label: h }))} />
               </PopoverContent>
             </Popover>
@@ -366,16 +367,22 @@ export function BoardView({ onSeeAll, drawerContainer }: {
   );
 }
 
-function Filter({ label, all, value, items, onChange, inline }: {
+function Filter({ label, all, search, value, items, onChange, inline }: {
   label: string; all: string; value: string | undefined; items: { value: string; label: string }[]; onChange: (value: string) => void;
+  /** The search box's placeholder, for a list that comes from data; a fixed one stays a plain select. */
+  search?: string;
   /** In the toolbar, without its label above it. */
   inline?: boolean;
 }) {
   if (!items.length) return null;
+  const trigger = cn("text-xs", inline ? "max-w-44 shrink-0" : "w-full", value && "border-primary/50");
   const choices = [{ value: "", label: all }, ...items];
-  const select = (
+  const select = search ? (
+    <SearchSelect size="sm" aria-label={label} searchPlaceholder={search} className={trigger}
+      pinned={[{ value: "", label: all }]} items={items} value={value ?? ""} onValueChange={onChange} />
+  ) : (
     <Select items={choices} value={value ?? ""} onValueChange={(next) => onChange(String(next ?? ""))}>
-      <SelectTrigger size="sm" aria-label={label} className={cn("text-xs", inline ? "max-w-44 shrink-0" : "w-full", value && "border-primary/50")}>
+      <SelectTrigger size="sm" aria-label={label} className={trigger}>
         <SelectValue className="truncate" />
       </SelectTrigger>
       <SelectContent>{choices.map((c) => <SelectItem key={c.value || "all"} value={c.value}>{c.label}</SelectItem>)}</SelectContent>

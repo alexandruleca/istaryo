@@ -41,7 +41,7 @@ test.describe('Sources', () => {
     await page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'All' }).click();
     await page.getByRole('combobox', { name: 'Project' }).click();
     const editor = lib.sources.filter(row => row.project === 'editor-2d');
-    await page.getByRole('option', { name: `editor-2d (${n(editor.length)})` }).click();
+    await page.getByRole('option', { name: `editor-2d ${n(editor.length)}` }).click();
     await expect(pager(page)).toContainText(`of ${n(editor.length)}`);
 
     await page.getByRole('button', { name: 'Sort' }).click();
@@ -247,7 +247,7 @@ test.describe('Projects', () => {
     await page.setViewportSize({ width: 740, height: 600 });
     await expect(page.getByRole('navigation', { name: 'Projects' })).toBeHidden();
     const select = page.getByRole('combobox', { name: 'Project', exact: true });
-    await expect(select).toContainText(`storefront (${n(few.projects[0].count)})`);
+    await expect(select).toHaveText('storefront');
     await select.click();
     await page.getByRole('option', { name: /^chat-archive/ }).click();
     await expect(select).toContainText('chat-archive');

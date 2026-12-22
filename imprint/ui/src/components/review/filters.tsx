@@ -1,5 +1,6 @@
 "use client";
 
+import { SearchSelect } from "@/components/ui/search-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
@@ -36,15 +37,24 @@ export function Facets({ label, facets, value, onChange }: {
 }
 
 /** A select over where rows came from; "" for anywhere. Option values must not be empty. */
-export function FromFilter({ label, anyLabel, options, value, onChange, className }: {
-  label: string; anyLabel: string; options: { value: string; label: string }[]; value: string;
+export function FromFilter({ label, anyLabel, search, options, value, onChange, className }: {
+  label: string; anyLabel: string; options: { value: string; label: string; detail?: string }[]; value: string;
   onChange: (value: string) => void; className?: string;
+  /** The search box's placeholder, such as "Find a project", for options that come from data; a fixed few stay a plain select. */
+  search?: string;
 }) {
+  const trigger = cn("max-w-40 shrink-0 text-xs", className);
+  if (search) {
+    return (
+      <SearchSelect size="sm" aria-label={label} searchPlaceholder={search} className={trigger}
+        pinned={[{ value: "", label: anyLabel }]} items={options} value={value} onValueChange={onChange} />
+    );
+  }
   // Base UI's select keeps null for "nothing chosen", as on the Search page.
   const items = [{ value: null as string | null, label: anyLabel }, ...options];
   return (
     <Select items={items} value={value || null} onValueChange={(next) => onChange(next ?? "")}>
-      <SelectTrigger size="sm" aria-label={label} className={cn("max-w-40 shrink-0 text-xs", className)}>
+      <SelectTrigger size="sm" aria-label={label} className={trigger}>
         <SelectValue className="truncate" />
       </SelectTrigger>
       <SelectContent>

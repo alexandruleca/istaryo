@@ -7,6 +7,7 @@ import { useEffect, useId, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Textarea } from "@/components/ui/textarea";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -92,6 +93,8 @@ function blocked(form: Form, options: StartOptions | undefined) {
 const field = "grid min-w-0 gap-1.5";
 const label = "text-xs font-medium text-muted-foreground";
 const select = "h-11 w-full min-w-0 rounded-lg border bg-card px-2 text-sm";
+/** A searchable picker the size of the selects above. */
+const picker = "w-full min-w-0 bg-card data-[size=default]:h-11";
 
 function StartForm({ peers, target, close, started }: {
   peers: Peer[]; target: StartTarget; close: () => void; started: (peer: Peer, agent: string) => void;
@@ -170,19 +173,15 @@ function StartForm({ peers, target, close, started }: {
       {!peers.length && <p className={hint}>Pair a laptop to start sessions on it from here.</p>}
       {!!peers.length && <div className={field}>
         <label htmlFor={ids + "device"} className={label}>Device</label>
-        <select id={ids + "device"} className={select} value={fingerprint}
-          onChange={e => { setFingerprint(e.target.value); setFailed(""); }}>
-          {peers.map(p => <option key={p.fingerprint} value={p.fingerprint}>
-            {p.name}{startRefusal(p.name, p) ? (p.online ? " · not allowed" : " · offline") : ""}
-          </option>)}
-        </select>
+        <SearchSelect id={ids + "device"} className={picker} searchPlaceholder="Find a device"
+          items={peers.map(p => ({ value: p.fingerprint, label: p.name, detail: startRefusal(p.name, p) ? (p.online ? "not allowed" : "offline") : undefined }))}
+          value={fingerprint} onValueChange={value => { setFingerprint(value); setFailed(""); }} />
         {refusal && <p role="alert" data-testid="start-reason" className="rounded-xl bg-muted px-3 py-2 text-sm">{refusal}</p>}
       </div>}
       {options && options.workspaces.length > 1 && <div className={field}>
         <label htmlFor={ids + "workspace"} className={label}>Workspace</label>
-        <select id={ids + "workspace"} className={select} value={form.workspace} onChange={e => set({ workspace: e.target.value })}>
-          {options.workspaces.map(w => <option key={w} value={w}>{w}</option>)}
-        </select>
+        <SearchSelect id={ids + "workspace"} className={picker} searchPlaceholder="Find a workspace"
+          items={options.workspaces.map(w => ({ value: w, label: w }))} value={form.workspace} onValueChange={workspace => set({ workspace })} />
       </div>}
       {options && <>
         <fieldset className={field}>
@@ -199,11 +198,10 @@ function StartForm({ peers, target, close, started }: {
         </fieldset>
         {form.where === "project" ? <div className={field}>
           <label htmlFor={ids + "project"} className={label}>Project</label>
-          {projects.length ? <select id={ids + "project"} className={select} value={form.project} onChange={e => set({ project: e.target.value })}>
-            {projects.map(p => <option key={p.project} value={p.project} disabled={!p.available}>
-              {p.available ? p.project : `${p.project} (${p.reason})`}
-            </option>)}
-          </select> : <p id={ids + "project"} className={hint}>{name} knows no project folder in this workspace: start a new idea.</p>}
+          {projects.length ? <SearchSelect id={ids + "project"} className={picker} searchPlaceholder="Find a project" placeholder="Choose a project"
+            items={projects.map(p => ({ value: p.project, label: p.project, detail: p.available ? undefined : p.reason ?? undefined, disabled: !p.available }))}
+            value={form.project || null} onValueChange={project => set({ project })} />
+            : <p id={ids + "project"} className={hint}>{name} knows no project folder in this workspace: start a new idea.</p>}
         </div> : <div className={field}>
           <label htmlFor={ids + "idea"} className={label}>The idea</label>
           <Input id={ids + "idea"} className="h-11" maxLength={2000} value={form.idea} placeholder="A plant-watering reminder app"
@@ -214,9 +212,9 @@ function StartForm({ peers, target, close, started }: {
         <div className="grid min-w-0 gap-4 sm:grid-cols-2">
           <div className={field}>
             <label htmlFor={ids + "client"} className={label}>Client</label>
-            {offered.length ? <select id={ids + "client"} className={select} value={form.client} onChange={e => set({ client: e.target.value })}>
-              {offered.map(c => <option key={c.client} value={c.client}>{c.label}</option>)}
-            </select> : <p id={ids + "client"} className={hint}>No client Istaryo hosts is installed there.</p>}
+            {offered.length ? <SearchSelect id={ids + "client"} className={picker} searchPlaceholder="Find a client"
+              items={offered.map(c => ({ value: c.client, label: c.label }))} value={form.client} onValueChange={client => set({ client })} />
+              : <p id={ids + "client"} className={hint}>No client Istaryo hosts is installed there.</p>}
           </div>
           {!!modes.length && <div className={field}>
             <label htmlFor={ids + "mode"} className={label}>Mode</label>

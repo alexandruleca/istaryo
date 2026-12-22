@@ -3,14 +3,14 @@
 import { ArrowLeft, FolderInput, Search, SquarePen, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { groupByTime } from "@/lib/time-groups";
 import type { NoteList, NoteMove, NoteRow, NoteView } from "@/lib/api";
 import type { NoteDraft } from "@/lib/note-draft";
 import { cn } from "@/lib/utils";
 import { EchoMark } from "./echo-mark";
-import { FADE, TOUCH, TOUCH_ITEM, TOUCH_SELECT, arrowKeys, rowTime, timeLeft, useDraft } from "./shared";
+import { FADE, TOUCH, TOUCH_SELECT, arrowKeys, rowTime, timeLeft, useDraft } from "./shared";
 
 function Row({ heading, active = false, byEcho, meta, onOpen }: { heading: string; active?: boolean; byEcho: boolean; meta: React.ReactNode; onOpen: (byKey: boolean) => void }) {
   return (
@@ -106,16 +106,12 @@ export function NotesList({ view, list, failed, draft, unsaved, query, project, 
                 <InputGroupAddon><Search aria-hidden /></InputGroupAddon>
                 <InputGroupInput type="search" className={TOUCH} aria-label="Find a note" placeholder="Find a note" value={query} onChange={(e) => onQuery(e.target.value)} />
               </InputGroup>
-              <Select value={project || "all"} onValueChange={(value) => onProject(!value || value === "all" ? "" : value)}>
-                <SelectTrigger size="sm" aria-label="Show a project" className={cn("w-full", TOUCH_SELECT)}><SelectValue>{project || "All projects"}</SelectValue></SelectTrigger>
-                <SelectContent alignItemWithTrigger={false}>
-                  <SelectItem value="all" className={TOUCH_ITEM}>All projects</SelectItem>
-                  {/* The chosen one stays listed after its last note left it. */}
-                  {Object.entries({ ...(project && { [project]: 0 }), ...list?.projects }).sort(([a], [b]) => a.localeCompare(b)).map(([name, held]) => (
-                    <SelectItem key={name} value={name} className={TOUCH_ITEM}>{name} <span className="text-muted-foreground tabular-nums">{held}</span></SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <SearchSelect size="sm" aria-label="Show a project" searchPlaceholder="Find a project" className={cn("w-full", TOUCH_SELECT)}
+                value={project || "all"} onValueChange={(value) => onProject(value === "all" ? "" : value)}
+                pinned={[{ value: "all", label: "All projects" }]}
+                // The chosen one stays listed after its last note left it.
+                items={Object.entries({ ...(project && { [project]: 0 }), ...list?.projects }).sort(([a], [b]) => a.localeCompare(b))
+                  .map(([name, held]) => ({ value: name, label: name, detail: String(held) }))} />
             </>
           )}
         </div>
