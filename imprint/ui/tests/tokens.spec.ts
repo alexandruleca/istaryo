@@ -117,11 +117,17 @@ test('each day stacks its clients in one order, hosted sessions with their clien
 test('a device that is offline or reported over a minute ago says when it last reported', async ({ page }) => {
   await base(page, advanced);
   const some = (ago: number) => ago < 3 ? { codex: c(1000, 9000, 500) } : {};
-  await mockTokens(page, tokensReport([
-    device('Workstation', { fingerprint: null, here: true, report_at: null, ...tokenUse(some) }),
-    device('MacBook', { report_at: NOW - 300, ...tokenUse(some, {}, { output_per_s: 12, agents: 1 }) }),
-    device('Outpost', { online: false, report_at: NOW - 2 * 3600, ...tokenUse(some) }),
-  ]));
+  // The page counts the age on its own clock: from this test's start, not the file's NOW, which a slow
+  // runner left over a minute behind. Half a minute into the fifth minute leaves room either way.
+  const at = Math.floor(Date.now() / 1000);
+  await mockTokens(page, {
+    ...tokensReport([
+      device('Workstation', { fingerprint: null, here: true, report_at: null, ...tokenUse(some) }),
+      device('MacBook', { report_at: at - 330, ...tokenUse(some, {}, { output_per_s: 12, agents: 1 }) }),
+      device('Outpost', { online: false, report_at: at - 2 * 3600 - 900, ...tokenUse(some) }),
+    ]),
+    now: at,
+  });
   await page.goto('/agents/#tokens');
   const devices = page.getByRole('table', { name: 'Token use by device, last 7 days' });
   const row = (name: string) => devices.locator(`[data-device="${name}"]`);
