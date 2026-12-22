@@ -17,7 +17,7 @@ from unittest.mock import patch
 from imprint import sandbox, tasks
 from imprint.dispatch import clients, dispatched, opencode, runners, store
 from test_dispatch_run import DispatchCase, _git, executable
-from test_sandbox import _runs, sandbox_tempdir
+from test_sandbox import _runs
 
 BINARY = '/home/me/.opencode/bin/opencode'
 ME = opencode.Person(BINARY, '/home/me', 'acme/one', server="exec '/home/me/.config/opencode/imprint-wsl' mcp",
@@ -362,7 +362,8 @@ class RunTests(DispatchCase):
     """Whole runs: everything but OpenCode itself is the real thing."""
 
     def setUp(self):
-        outside = patch.object(tempfile, 'tempdir', sandbox_tempdir())
+        # The sandbox gives the session a /tmp of its own: what the runs use must lie elsewhere.
+        outside = patch.object(tempfile, 'tempdir', '/var/tmp')
         outside.start()
         self.addCleanup(outside.stop)
         super().setUp()

@@ -18,7 +18,7 @@ from imprint import hosted, permission_prompts as pp, sandbox
 from imprint.dispatch import confined, grok, opencode, run_temp
 from imprint.hosted import clients, inside, record, sessions
 from test_hosted_sessions import HostedCase, wait_until
-from test_sandbox import _runs, sandbox_tempdir
+from test_sandbox import _runs
 
 STANDIN = Path(__file__).with_name('fake_confined_agent.py')
 GROK, OPENCODE = inside.GROK, inside.OPENCODE
@@ -296,7 +296,8 @@ class InsideCase(HostedCase):
     """Whole sessions: everything but the client itself is the real thing."""
 
     def setUp(self):
-        outside = patch.object(tempfile, 'tempdir', sandbox_tempdir())
+        # The sandbox gives a session a /tmp of its own: what these use must lie elsewhere.
+        outside = patch.object(tempfile, 'tempdir', '/var/tmp')
         outside.start()
         self.addCleanup(outside.stop)
         super().setUp()
