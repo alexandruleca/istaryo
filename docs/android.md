@@ -33,7 +33,7 @@ The app updates only to an APK signed with the same certificate as the installed
 
 Ranyar opens only after a strong biometric or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
 When the app leaves the screen it closes the dashboard, and the next opening asks again.
-If Android stops Ranyar while you pick a file or take a picture, unlock again to return to the same draft ([ADR 0570](adr/0570-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
+If Android stops Ranyar while you pick a file or take a picture, unlock again to return to the same draft ([ADR 0571](adr/0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
 Turning the device or attaching a keyboard keeps it open, on the same page.
 Its window is secure, so screenshots show it blank.
 
@@ -241,7 +241,7 @@ A request is never sent to two laptops, and the laptop answers only from the wor
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory.
   Tap **Attach** in **Ask** to open Android's file picker or take a picture with the camera.
   You can send up to six files together, with or without a question.
-  Pictures, text files and documents attached in **Ask** travel with the question to that same laptop over the encrypted live link ([ADR 0569](adr/0569-chat-keeps-attachments-with-the-message.md)).
+  Pictures, text files and documents attached in **Ask** travel with the question to that same laptop over the encrypted live link ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)).
   For a chat kept there, the laptop saves the originals until you delete the chat.
   It redacts the file text and sends pictures unchanged only to the chosen remote model.
   A laptop using its local model refuses a picture before saving the question.
@@ -270,7 +270,7 @@ Under **Chat without a laptop**, you can add one model connection of your own: A
 When no laptop is reachable as a turn starts, Chat sends your conversation to that provider without your memory or Notes and labels the answer so.
 Your provider receives attached pictures unchanged and text files with secrets redacted.
 Documents such as PDFs and Word files need your laptop.
-For chats kept on the phone, Ranyar keeps the file names and can send pictures from the three most recent messages with pictures to your provider again ([ADR 0571](adr/0571-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
+For chats kept on the phone, Ranyar keeps the file names and can send pictures from the three most recent messages with pictures to your provider again ([ADR 0572](adr/0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
 A laptop that is reachable but fails gives its error instead.
 The key is sealed by the Android Keystore in the app's private storage: it never syncs, is never sent to a laptop or logged, and the page never shows it.
 Only the unlocked dashboard can use it; background sync and Share cannot.

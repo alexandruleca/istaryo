@@ -1,5 +1,5 @@
 ---
-title: ADR 0571 — Ranyar keeps recent pictures for Chat with the phone's key
+title: ADR 0572 — Ranyar keeps recent pictures for Chat with the phone's key
 description: A phone chat retains pictures from its three latest turns with pictures for follow-ups and keeps only names for older images and other files.
 ---
 
@@ -7,7 +7,7 @@ description: A phone chat retains pictures from its three latest turns with pict
 - Date: 2026-12-22
 - Scope: Ranyar's phone-kept chats
 - Amends: [ADR 0525](0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md) — attachments in a provider request and Gemini's native stream for them
-- Related: [ADR 0541](0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md), [ADR 0569](0569-chat-keeps-attachments-with-the-message.md), [Ask](../android.md#chat-without-a-laptop)
+- Related: [ADR 0541](0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md), [ADR 0570](0570-chat-keeps-attachments-with-the-message.md), [Ask](../android.md#chat-without-a-laptop)
 
 ## Context
 

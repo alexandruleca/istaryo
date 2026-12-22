@@ -36,7 +36,7 @@ Two paths send text unchanged:
   New memories pass through the usual redaction step.
   Chat redacts both the input and the output of the running summary of a long conversation ([ADR 0141](adr/0141-chat-summarizes-what-no-longer-fits-and-can-look-back.md)).
 
-When [a Chat message has attachments](adr/0569-chat-keeps-attachments-with-the-message.md), Chat redacts the text files, the extracted document text and the files' names before the model or a history lookup sees them. What you typed still goes as written.
+When [a Chat message has attachments](adr/0570-chat-keeps-attachments-with-the-message.md), Chat redacts the text files, the extracted document text and the files' names before the model or a history lookup sees them. What you typed still goes as written.
 The original files and the extracted text stay on disk with the chat until deletion and can contain secrets.
 Chat cannot redact pixels.
 It sends pictures unchanged only to the person's selected remote model, with just their names in summaries and history searches.

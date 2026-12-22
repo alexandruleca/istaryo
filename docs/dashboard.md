@@ -201,7 +201,7 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
 
 ### Chat
 
-- A message can carry up to six pictures, text files or documents, even without a typed question ([ADR 0569](adr/0569-chat-keeps-attachments-with-the-message.md)).
+- A message can carry up to six pictures, text files or documents, even without a typed question ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)).
   Each picture can be up to 2 MiB, each UTF-8 text file 256 KiB and each document 10 MiB, within a 16 MiB request including encoding.
   Chat keeps the originals and up to 256 KiB of text per document on this computer until you delete the chat.
   It redacts the files' text and names before sending them to the model; what you type goes as written, as in any Chat message.

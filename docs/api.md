@@ -512,7 +512,7 @@ estimates; they do not imply a recognized speaker or an exact recording transcri
 | DELETE | `/api/chat/sessions/{sid}` | Delete the session, its original files and extracted text. |
 | POST | `/api/chat` | Send a message. Returns an SSE stream of tokens + tool calls. The reply runs in the API: closing the stream only stops watching it ([ADR 0145](adr/0145-a-request-runs-until-it-is-answered-or-explicitly-stopped.md)). `409` while a reply is being written in the session. Replies are written one at a time; one that waits for another chat's first sends `analysis` "Waiting for the reply in another chat to finish…". |
 
-`POST /api/chat` takes `{session_id, message, attachments?: [{name, mime, data}]}` ([ADR 0569](adr/0569-chat-keeps-attachments-with-the-message.md)).
+`POST /api/chat` takes `{session_id, message, attachments?: [{name, mime, data}]}` ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)).
 Use plain base64 for `data`, without a `data:` prefix.
 The message can be empty with at least one file.
 Send at most six files and keep the whole JSON request under 16 MiB.

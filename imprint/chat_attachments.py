@@ -1,4 +1,4 @@
-"""Chat uploads (ADR 0569). Validate the whole batch before saving any of it."""
+"""Chat uploads (ADR 0570). Validate the whole batch before saving any of it."""
 from __future__ import annotations
 
 import base64

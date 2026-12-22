@@ -472,7 +472,7 @@ def _image_path(info: dict):
 
 
 def _recent_images(messages, turns):
-    """IDs in the newest picture turns, counting a batch as one turn (ADR 0569)."""
+    """IDs in the newest picture turns, counting a batch as one turn (ADR 0570)."""
     for row in reversed(messages):
         if not turns:
             break

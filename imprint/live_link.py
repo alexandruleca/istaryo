@@ -41,7 +41,7 @@ workspace it receives by a pair the other one sends by, so a pause on
 either device hides that pair's workspace on both (ADR 0251).
 
 A frame over ``FRAME_LIMIT`` is opened (each direction counts its frames)
-and refused unless it is a satellite Chat upload (ADR 0569). The link
+and refused unless it is a satellite Chat upload (ADR 0570). The link
 stays. One over ``SOCKET_LIMIT`` closes it. A frame
 this device cannot read is refused too and the link stays: not a JSON
 object, a request or answer without an id of 1 to 64 characters, an answer

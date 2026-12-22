@@ -1,4 +1,4 @@
-"""Chat files stay with their session, separate from what the model reads (ADR 0569)."""
+"""Chat files stay with their session, separate from what the model reads (ADR 0570)."""
 import asyncio
 import base64
 import http.client

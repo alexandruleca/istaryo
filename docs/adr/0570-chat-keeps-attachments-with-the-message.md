@@ -1,5 +1,5 @@
 ---
-title: ADR 0569 — Chat keeps attachments with the message
+title: ADR 0570 — Chat keeps attachments with the message
 description: A Chat session keeps the original files and extracted document text, redacts the attached text for the model and sends images only to the selected remote model.
 ---
 

@@ -1,5 +1,5 @@
 ---
-title: ADR 0570 — Ranyar keeps a file input until the person unlocks again
+title: ADR 0571 — Ranyar keeps a file input until the person unlocks again
 description: A stopped Activity with a pending picker hides the page and blocks dashboard requests until a fresh unlock lets it deliver the result to the original WebView.
 ---
 

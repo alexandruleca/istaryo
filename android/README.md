@@ -77,7 +77,7 @@ Each request goes to that one laptop and is never repeated on another.
   A chat started while the home device serves `chats` is one of that laptop's Chat sessions, which keeps its history, and continues only there.
   A chat started without such a laptop, answered by an older laptop or the cloud key, is kept in `phone-chats.json` in the data folder, which no sync dataset reads, and sends its last 200 messages with each turn ([ADR 0541](../docs/adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
   **Attach** opens the Android picker or camera and sends the files with your question to that laptop.
-  If Android stops Ranyar for the picker, unlock to return to your draft ([ADR 0570](../docs/adr/0570-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
+  If Android stops Ranyar for the picker, unlock to return to your draft ([ADR 0571](../docs/adr/0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
   The tablet's sidebar and the phone's Ask page list both by day, the phone's own under **On this phone**.
   **Stop** stops the reply on the laptop.
 - **Talk** is Echo's push-to-talk: tap it, ask, and pause.
@@ -91,7 +91,7 @@ Each request goes to that one laptop and is never repeated on another.
 
 Under **Chat without a laptop**, add one connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network).
 When no laptop is reachable as a turn starts, Chat sends your redacted text and unchanged pictures to that provider without your memory and labels the answer so.
-The provider can receive pictures from the latest three turns with pictures, kept in `phone-chats.images` beside the chat file ([ADR 0571](../docs/adr/0571-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
+The provider can receive pictures from the latest three turns with pictures, kept in `phone-chats.images` beside the chat file ([ADR 0572](../docs/adr/0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
 Send text files directly or wait for your laptop to read a document.
 A laptop that is reachable but fails gives its error instead.
 The key is sealed by the Android Keystore in the app's private storage, outside the synced data and backups: it never syncs, is never logged or sent to a laptop, and the page never shows it ([ADR 0525](../docs/adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).

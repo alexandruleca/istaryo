@@ -470,7 +470,7 @@ It carries another device's agents and what waits for you there, claims and requ
   A device sends its Live report every 3 seconds while the other device's Live page watches, and every 15 while only its Needs you does.
   It shares only the workspaces both devices have on in the direction it sends.
   Board holders of other devices, prompts of sessions Live does not show and today's token totals stay on the device.
-  A frame carries at most 4 MiB except for a satellite's `chat` request with attachments ([ADR 0569](adr/0569-chat-keeps-attachments-with-the-message.md)).
+  A frame carries at most 4 MiB except for a satellite's `chat` request with attachments ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)).
   That request's body must be under 16 MiB, with up to 1 KiB more for the envelope and 16 bytes for sealing.
   A larger frame or one the device cannot read is refused and the link stays.
 - **Needs you.** The report's `needs_you` holds up to 50 of this device's undismissed Dispatcher Symptoms, Mend digests and requests for folder approval ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
