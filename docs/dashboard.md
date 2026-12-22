@@ -517,7 +517,7 @@ Reminders, timers, scheduled jobs and questions for Istaryo ([ADR 0158](adr/0158
 They can also be set in Chat or by voice with Echo: "remind me at 10 to call Dan", "set a timer for 10 minutes", "every weekday at 9 re-index my code folder", "tomorrow at 8 summarize what I worked on yesterday".
 
 - **New** sets a reminder (a message), a timer (a duration), a scheduled job (re-index or index a folder, learn conversations, organize, refresh URLs, retag) or a question for Istaryo, at a date and time or in a duration, once or repeating every day, every weekday, weekly on chosen days, or every so many minutes or hours.
-  Entries made here keep the browser's time zone.
+  Entries made here keep the browser's time zone, except that a daily, weekday or weekly reminder follows a paired phone that leaves that zone ([ADR 0574](adr/0574-a-phone-that-changes-time-zone-takes-its-daily-reminders-to-the-new-clock.md)).
 - **Now** lists what rang and waits for you: **Done**, **Snooze** 5, 10 or 30 minutes, or **Open chat** for an answered question.
 - **Upcoming** groups entries by day (Today, Tomorrow, This week, Later); a timer counts down.
   Each can be edited or cancelled.

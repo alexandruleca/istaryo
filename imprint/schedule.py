@@ -111,6 +111,12 @@ def local_zone_name() -> str:
     return _zone_cache[1]
 
 
+def forget_local_zone() -> None:
+    """Look the device's zone up again at the next question: it just changed."""
+    global _zone_cache
+    _zone_cache = None
+
+
 def _detect_zone() -> str:
     candidates = [os.environ.get("TZ", "").lstrip(":")]
     try:
@@ -893,6 +899,37 @@ def update(entry_id: str, changes: dict, now: float | None = None) -> dict:
         raise ScheduleError("Only an upcoming entry can be changed.")
     changed()
     return get(entry_id, now)
+
+
+def move_reminders(left: str, entered: str, now: float | None = None) -> int:
+    """The person's device went from the zone ``left`` to ``entered``: each
+    upcoming reminder that repeats at a time of day in ``left`` keeps that time
+    on the new zone's clock (ADR 0574). Its next date stays, so one whose time
+    has passed there fires at once, late, rather than being skipped. One-time
+    reminders, timers and intervals are instants and stay; so do jobs and
+    questions, which run on the device that made them. Returns how many moved."""
+    zone = _zone(entered)
+    if zone is None:
+        raise ScheduleError(f"Unknown time zone {entered!r}.")
+    now = _now() if now is None else now
+    moved = 0
+    with _lock, _db() as conn:
+        rows = conn.execute("SELECT * FROM entries WHERE status='scheduled' AND kind='reminder' "
+                            "AND recurrence IS NOT NULL AND timezone=?", (left,)).fetchall()
+        for row in rows:
+            rule = json.loads(row["recurrence"])
+            if rule["every"] == "interval":
+                continue
+            due = row["due_at"]
+            if due > now:  # one already due fires as it stands, then follows the new clock
+                hour, minute = (int(part) for part in rule["time"].split(":"))
+                due = _resolve_wall(_local(due, zone_for(left)).date(), hour, minute, zone)
+            conn.execute("UPDATE entries SET due_at=?, timezone=?, updated_at=?, changed_at=? WHERE id=?",
+                         (due, entered, now, _stamp(now, row["changed_at"]), row["id"]))
+            moved += 1
+    if moved:
+        changed()
+    return moved
 
 
 def cancel(entry_id: str, now: float | None = None) -> dict:

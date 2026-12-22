@@ -12,6 +12,7 @@ import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
@@ -187,6 +188,28 @@ class BootReceiver : BroadcastReceiver() {
                 Alarms.refresh(app)
             } catch (error: Exception) {
                 Log.w("Istaryo", "Reminders could not be set (${error.javaClass.simpleName})")
+            } finally {
+                result.finish()
+            }
+        }
+    }
+}
+
+/** The phone changed its time zone, by travel or by hand: Python takes the new
+ * zone and moves the reminders that keep a time of day, then the alarm is set
+ * again (ADR 0574). Android starts the process for this when it is not running. */
+class ZoneReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_TIMEZONE_CHANGED) return
+        val app = context.applicationContext
+        val zone = intent.getStringExtra(Intent.EXTRA_TIMEZONE) ?: TimeZone.getDefault().id
+        val result = goAsync()
+        Satellite.background.execute {
+            try {
+                Satellite.python(app).callAttr("set_zone", zone)
+                Alarms.refresh(app)
+            } catch (error: Exception) {
+                Log.w("Istaryo", "Reminders could not follow the time zone (${error.javaClass.simpleName})")
             } finally {
                 result.finish()
             }
