@@ -577,17 +577,32 @@ class _Activity:
 # 2 minutes for its claim to reach the paired devices (ADR 0224), and a
 # device that does not answer is not asked again in a loop.
 EXCHANGE_NOW_SECONDS = 150
+SATELLITE_HELLO_INTERVAL = 10  # a link may drop and reconnect repeatedly
 
 
-def request_exchange(pair_ids=None) -> float:
+def request_exchange(pair_ids=None, *, satellite_hello: str = '') -> float:
     """Ask the sync worker, in whichever process runs it, to exchange with
     these pairs (default: every pair) as soon as it can, rather than at its
-    next periodic attempt (ADR 0224). Returns when it was asked."""
-    now = time.time()
-    for pair in pairs():
-        if pair_ids is None or pair['id'] in pair_ids:
-            with contextlib.suppress(ValueError):
-                update(pair['id'], exchange_requested=now)
+    next periodic attempt (ADR 0224). A satellite's hello only wakes idle
+    two-way pairs with that device. Returns the time of the request."""
+    with _database() as conn:
+        # The live link and the sync worker may be in different processes.
+        # Test and set the request under the same lock as the activity writes.
+        conn.execute('BEGIN IMMEDIATE')
+        now = time.time()
+        for pair in _all(conn):
+            if pair_ids is not None and pair['id'] not in pair_ids:
+                continue
+            if satellite_hello:
+                if (pair['peer']['fingerprint'] != satellite_hello or pair['state'] != 'active'
+                        or not pair['enabled'] or pair['direction'] != 'both'):
+                    continue
+                asked = pair.get('exchange_requested')
+                if (pair.get('activity') or _asked_now(pair, now)
+                        or (asked is not None and now - asked < SATELLITE_HELLO_INTERVAL)):
+                    continue
+            pair['exchange_requested'] = now
+            _put(conn, pair)
     return now
 
 
@@ -600,7 +615,6 @@ def _asked_now(record, now=None) -> bool:
 
 async def _attempt(pair):
     from . import sync_ws
-    began = time.time()  # A claim recorded after this may miss the exchange's snapshot (ADR 0224).
     identity = sync_ws.get_device_identity()
     policy = sync_ws.SyncPolicy.parse(pair['direction'])
     relay = sync_ws.parse_relay(pair['relay'])
@@ -614,6 +628,9 @@ async def _attempt(pair):
     loop = asyncio.get_running_loop()
     activity = _Activity(pair['id'])
     activity.write('connecting')
+    # A hello before the activity write is covered by this attempt. One
+    # after it sees the worker already connecting and asks for no second pass.
+    began = time.time()  # A claim recorded after this may miss the exchange's snapshot (ADR 0224).
     try:
         async with asyncio.timeout(ATTEMPT_LIMIT) as limit:
             async for event in session:

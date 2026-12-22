@@ -257,6 +257,7 @@ The dashboard renders the same share code as a QR locally, including the address
 Scan it in the unlocked app, unlock again on return from the camera and check both devices before approving.
 The phone shares its one local workspace with every approved laptop.
 Its foreground service requests an exchange when the app opens.
+The [live link](#requests-from-a-satellite) also prompts the laptop to exchange on its next two-second check.
 A network-constrained periodic worker also requests exchanges while the app is closed.
 
 A **satellite**, such as the Android app, says `satellite: true` in this handshake ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md), `sync.satellite`).
@@ -537,6 +538,8 @@ A late answer to an expired request is ignored.
 
 A device with `sync.satellite` on includes `satellite: true` and `claims: false` in its live hello. The other device writes that into its pairs with the satellite, carries it no claim and leaves it out of the devices its Dispatcher waits for; a satellite refuses a claim that reaches it anyway.
 The link keeps what the last hello said while the device sleeps, so a satellite stays left out even when writing it into the pairs failed.
+On the satellite's authenticated hello, the laptop requests an immediate exchange for each active two-way pair both devices have enabled with each other.
+It skips pairs with an exchange pending or in progress and spaces these requests at least 10 seconds apart per pair, even if the link keeps reconnecting.
 A home device names the operations it offers in `serves` and answers them only for a peer whose hello said it was a satellite ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 An older device ignores the extra hello fields and refuses an unknown operation without dropping the link.
 
