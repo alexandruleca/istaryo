@@ -75,10 +75,10 @@ Nothing is turned off in either, and every address works in both.
   The top-bar menu, the welcome and Settings switch it at any time; another open window follows at once.
 - **Simple lists fewer pages**, under plain names, in the same [two rows](#layout): Library is Projects, About you is Core memories, Devices is Devices and sync and Home is the Dashboard.
   The Agents page has Live, Needs you, the Board and Features there ([ADR 0217](adr/0217-the-simple-dashboard-lists-the-board-as-tasks.md)).
-  Graph, Topics, Sources, Organize, History, Mend, Queue and Commands are not listed.
+  Graph, Topics, Sources, Organize, History, Mend, Tokens, Queue and Commands are not listed.
   Opened by their address they work, under a note that says the page belongs to the advanced dashboard and offers **Switch to Advanced**.
 - **What Simple leaves out of the shared pages:**
-  - *Home:* the commands behind **Add to memory** and its fetch-again and link-following options, the Topics and Languages tiles, and **What is in memory**.
+  - *Home:* the commands behind **Add to memory** and its fetch-again and link-following options, the **Tokens** card, the Topics and Languages tiles, and **What is in memory**.
     **Needs your review** takes the place of **Needs attention**: a job that did not finish in the last day (**Try again**), clients whose conversations keep failing to be learned (**Try again**), up to three sources Organize would move (**Move to …**, **Keep where it is**), up to three guidelines it drafted (**Yes, remember this**, **No, that is wrong**) and up to three contradictions (**Use the newer**, **Keep the earlier**, **Keep both**), each with **Undo** in its toast; more than three link to the full list.
     These are the writes Organize and Core memories make.
     A move or an approval applies only to the version shown: one that changed meanwhile comes back with its new text, marked as changed, for a new decision ([ADR 0382](adr/0382-a-review-decision-applies-only-to-the-version-the-person-was-shown.md)).
@@ -160,6 +160,8 @@ Each page is described as the advanced dashboard shows it; [Simple and advanced]
   The job is queued; the card says whether it started now, waits at a position, or joined an identical job that was already waiting ([ADR 0068](adr/0068-merge-identical-waiting-jobs.md)).
   Refresh, retag and the rest live in Commands.
 - The running job is shown with its phase, progress, time so far and left, and **Cancel**.
+- **Tokens**, below the newest Artifacts, shows today's tokens on this device and its linked devices, the output tokens per second of the agents working now, and a column for each of the last 7 days.
+  It opens the Agents page's [Tokens](agents/tokens.md) tab, and it does not show until some token use has been counted.
 - **Memories**: the total, how many arrived in the last 7 days, and a column per calendar month for the last year (hover a column for its count; screen readers get the table).
   Beside it, the number of projects, sources, topics and languages; each opens its page.
 - **Needs attention**: a job that failed in the last day, clients whose conversations failed to be learned three times or more since they last were, with the reason and since when (**Learn now** learns them again in their workspace; the notice goes once they are learned, or a week after the last try), memories waiting for LLM tagging and what background tagging is doing about them, or "Nothing needs you right now".
@@ -394,6 +396,7 @@ Istaryo runs one job at a time ([ADR 0064](adr/0064-single-slot-command-queue-an
 - [Features](agents/features.md)
 - [History](agents/history.md)
 - [Mend](agents/mend.md)
+- [Tokens](agents/tokens.md)
 - [Hosted sessions](agents/hosted-cursor.md)
 
 ### Commands

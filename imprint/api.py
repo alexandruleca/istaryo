@@ -254,8 +254,9 @@ async def _start_queue_dispatcher():
     from .sync_pairs import run
     app.state.sync_worker = asyncio.create_task(run())
     # A live link with each paired device, for its agents on the Agents page (ADR 0251).
-    from . import live_link
+    from . import live_link, token_days
     app.state.live_links = asyncio.create_task(live_link.run())
+    app.state.token_meter = asyncio.create_task(token_days.run())
     # A paired phone's automode allows this device's agents' requests from here (ADR 0554).
     from . import automode
     app.state.automode = asyncio.create_task(automode.run())
@@ -306,7 +307,7 @@ async def _stop_sync_worker():
     from . import hosted
     await asyncio.to_thread(hosted.stop_all)
     chat_replies.stop_all()
-    for name in ('sync_worker', 'live_links', 'share_provider', 'registry_pass'):
+    for name in ('sync_worker', 'live_links', 'token_meter', 'share_provider', 'registry_pass'):
         task = getattr(app.state, name, None)
         if task:
             task.cancel()
@@ -1675,6 +1676,14 @@ def api_agents_live():
     except (OSError, ValueError, sqlite3.Error) as error:  # Live shows the agents without it rather than nothing
         print(f"[imprint] could not read automode: {error}", file=sys.stderr, flush=True)
         return {**report, "automode": []}
+
+
+@app.get("/api/agents/tokens")
+def api_agents_tokens():
+    """Thirty local dates of token use and the recent output rate across devices (ADR 0569)."""
+    from . import live_link, shared_reads, token_days
+    live_link.want(45, slow=True)
+    return shared_reads.shared('tokens', lambda: token_days.dashboard(time.time(), live_link.peers()))
 
 
 @app.post("/api/agents/automode/off")

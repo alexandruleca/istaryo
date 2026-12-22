@@ -17,6 +17,7 @@ import { Code, Database, FileCode, FolderOpen, Tags } from "lucide-react";
 import { ReviewInbox } from "@/components/home/review-inbox";
 import { NeedsYou } from "@/components/home/needs-you";
 import { ArtifactsRow } from "@/components/home/artifacts-row";
+import { TokensCard } from "@/components/home/tokens-card";
 import { useUiMode } from "@/lib/ui-mode";
 
 export default function DashboardPage() {
@@ -68,6 +69,9 @@ export default function DashboardPage() {
 
         {/* What agents made to be looked at, newest first (ADR 0406). */}
         <ArtifactsRow />
+
+        {/* What agents used today and are using now, in the advanced dashboard (T-c4ew3). */}
+        {!simple && <TokensCard />}
 
         {empty && (
           <Empty className="border bg-card">

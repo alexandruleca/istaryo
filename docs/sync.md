@@ -461,15 +461,15 @@ Devices names the push host and, for a host other than `push.quentistaryo.com`, 
 ### Live link between paired devices
 
 While the dashboard server runs, it keeps a live link with each paired device it both sends to and receives from ([`live_link.py`](../imprint/live_link.py), [ADR 0251](adr/0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
-It carries another device's agents and what waits for you there, claims and requests from a satellite.
+It carries another device's agents, token use and what waits for you there, claims and requests from a satellite.
 
 - **A room of its own.** The link meets in a relay room whose id is an HMAC of the pair's room keyed by its secret. It is the room of the active pair with the lowest id, so a device paired in several workspaces has one link with that device. The same key exchange on the pair's secret seals it end to end, the lower fingerprint opening the room; a device that answers there under another identity closes it.
 - **Which devices.** A link needs active, enabled pairs in both directions. A pair set to receive only or send only, a paused pair and a forgotten or removed one open none, and pausing, forgetting or removing closes a running link at once. Pausing one of several pairs keeps the link and hides that pair's workspace on both devices.
 - **What it carries.** Each device names its active, enabled pairs with the other in a versioned hello and sends a new list when one is paused or resumed.
   Requests get an answer or a refusal within their timeout.
-  A device sends its Live report every 3 seconds while the other device's Live page watches, and every 15 while only its Needs you does.
+  A device sends its Live report every 3 seconds while the other device's Live page watches, and every 15 while only Needs you or Tokens watches.
   It shares only the workspaces both devices have on in the direction it sends.
-  Board holders of other devices, prompts of sessions Live does not show and today's token totals stay on the device.
+  Board holders of other devices, prompts of sessions Live does not show and Live's all-workspace `today` totals stay on the device.
   A frame carries at most 4 MiB.
   A larger frame or one the device cannot read is refused and the link stays.
 - **Needs you.** The report's `needs_you` holds up to 50 of this device's undismissed Dispatcher Symptoms, Mend digests and requests for folder approval ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
@@ -481,6 +481,13 @@ It carries another device's agents and what waits for you there, claims and requ
   Ranyar shows these extra rows read-only.
   An older report without `needs_you` still shows waiting agents.
   When a device goes offline its live entries leave the list until it reports again.
+- **Token use.** The report's `tokens` adds usage only from the shared workspaces named in `token_workspaces` ([ADR 0569](adr/0569-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
+  It carries up to 30 local dates by client, the last seven dates by model and the current output rate with working agents and up to 15 minute points.
+  The receiving device checks the scope and accepts only bounded names and numbers, with at most 50 clients and 50 models.
+  A pause while a report waits to be sent removes that workspace from the sum.
+  A receiver drops a combined sum that includes a paused workspace until a fresh report arrives.
+  A disconnected device's last known counts and report time stay in the link's memory with the rate cleared.
+  An older report can omit `tokens`.
 - **Conversations on request.** Op `trail` asks for one agent's conversation page (`{agent, after?, before?}`). The agent's own device reads and redacts it as its own panel does, only for agents the pair shares; an unknown or unshared agent is refused. A hosted session uses that device's hosted record reader. The reply re-checks the agent's workspace under the send lock before it is written, so a pause while the reply waits refuses rather than sending. The dashboard's `GET /api/agents/remote/{fingerprint}/{id}/conversation` forwards it while the panel is open (every 2.5 seconds); an offline device is 503 with `offline: true` so the panel can keep what it already loaded, while the device's own refusal or failure is 404 or 502. A page that would not fit one frame comes in parts cut at a line, which the panel's next poll or "Load earlier" reads; a hosted session's page is cut by version, and the panel replaces an entry its record rewrote in place (a reply being written, a tool call that ends). A single line too large for a frame comes with its longest texts cut and marked, and paging goes on after it. The person's messages to the agent (up to 200 of up to 4,000 characters each on its device) take at most a quarter of a page: the newest that fit come, `messages_left_out` counts the older ones, and the panel says how many its device alone shows.
 - **Claims.** Op `claim` (`{pair, task, records}`) brings the events and leases of one Task a Dispatcher claimed. The other device stores them as a sync would and answers `{records}`, its own of that Task and its Blockers. It takes them only through a pair that is active, enabled and both ways in its own record at that moment, and refuses anything but that Task's events and leases. A device that answers `claim` says `claims: true` in its hello ([ADR 0451](adr/0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md)).
 - **Agent actions by permission.** On the device that runs the agents, turn on **Let `<device>` answer my agents** for a pair to let that peer answer prompts, message the agents it sees through that workspace, prompt its hosted sessions and stop their turns, and stop their Dispatched runs ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)). The grant defaults off and stays in that device's pair record. The hello and later pair frames advertise the ids of sending pairs that allow actions. Missing grants count as off. The receiving end of an `answer`, `message`, `stop`, `prompt` or `cancel` request checks the live pair and reads its current local grant before it acts. The asking device's name comes from the authenticated pair and is recorded with the action. Hosted Cursor prompts and questions travel with their Live card even with the grant off. The host delivers the first accepted answer to Cursor as its own ACP option ids and names the answering device in Istaryo's session record.
@@ -517,7 +524,7 @@ Pausing a workspace while its report waits behind another frame removes its agen
 The peer's pause has the same effect once received.
 
 The dashboard renews its watch for 15 seconds while Live polls.
-Needs you renews it for 45 seconds so the watch lasts between the desktop app's polls every 30 seconds for the orb and tray.
+Needs you and Tokens renew it for 45 seconds so the watch lasts between the desktop app's polls every 30 seconds for the orb and tray.
 That watch asks for a report every 15 seconds: the watch request names `every`, which the other device keeps between 3 and 15 seconds.
 An older device ignores it and sends every 3 seconds.
 Live polling takes the watch back to every 3 seconds at once.
