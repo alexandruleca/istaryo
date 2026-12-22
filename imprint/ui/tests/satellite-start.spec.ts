@@ -157,6 +157,28 @@ test.describe('on a landscape tablet', () => {
     expect(writes).toEqual([]);
   });
 
+  test('Escape closes only the open picker, also before its search box has focus, and leaves the sheet open', async ({ page }) => {
+    await open(page, TABLET);
+    await card(page, 'Workstation').getByRole('button', { name: 'New session' }).click();
+    const form = sheet(page);
+    const project = form.getByLabel('Project', { exact: true });
+    await expect(project).toHaveText('harbor');
+    await project.click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    // A busy device may take the key before focus reaches the search box: the trigger still has it.
+    await page.locator('button[role="combobox"][aria-expanded="true"]').evaluate(el => (el as HTMLElement).focus());
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(form).toBeVisible();
+    await expect(form.getByLabel('Client')).toBeVisible();
+    // With the search box focused, as usual, the same.
+    await project.click();
+    await expect(page.getByRole('combobox', { name: 'Find a project' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(form).toBeVisible();
+  });
+
   test('the sidebar offers every device, and one without the grant or offline says why and asks it nothing', async ({ page }) => {
     const { asked } = await open(page, TABLET);
     const payloads = native(page, () => ({}));

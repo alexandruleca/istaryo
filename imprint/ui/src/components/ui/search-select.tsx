@@ -198,6 +198,14 @@ function SearchSelect({
         className={cn(selectTriggerClassName, className)}
         {...trigger}
         onKeyDown={(event) => {
+          // Escape before focus reaches the search box, as on a busy device: Base UI closes the picker from the
+          // search box only, so the key would reach a sheet or dialog around it and close that too.
+          if (event.key === "Escape" && open) {
+            event.preventBaseUIHandler()
+            event.stopPropagation()
+            changeOpen(false)
+            return
+          }
           // A letter typed on the trigger starts the search with it.
           if (event.key.length !== 1 || event.key === " " || event.ctrlKey || event.metaKey || event.altKey) return
           event.preventBaseUIHandler()
