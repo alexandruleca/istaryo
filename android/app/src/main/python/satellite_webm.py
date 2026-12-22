@@ -6,7 +6,6 @@ library. Accept only the recorder's layout, leaving unfamiliar files alone.
 """
 import logging
 import mmap
-import tempfile
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -166,17 +165,18 @@ def _rewrite(data, output):
 
 def index(audio: Path):
     """Only replace the original after a complete rewrite beside it."""
-    staged = None
+    # On a restart finish_orphans retries this same recording. Discard its
+    # interrupted copy so Delete audio can never leave that copy behind.
+    staged = audio.with_name(audio.name + '.indexing')
     try:
+        staged.unlink(missing_ok=True)
         with audio.open('rb') as source, mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as data, \
-                tempfile.NamedTemporaryFile(dir=audio.parent, suffix='.indexing', delete=False) as output:
-            staged = Path(output.name)
+                staged.open('xb') as output:
             _rewrite(data, output)
         staged.replace(audio)
     except (ValueError, OverflowError, OSError, MemoryError) as error:
         log.warning('Recording %s kept its original WebM: %s', audio.parent.name, error)
-        if staged is not None:
-            try:
-                staged.unlink(missing_ok=True)
-            except OSError as cleanup:
-                log.warning('Could not remove the partial WebM index: %s', cleanup)
+        try:
+            staged.unlink(missing_ok=True)
+        except OSError as cleanup:
+            log.warning('Could not remove the partial WebM index: %s', cleanup)

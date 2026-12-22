@@ -90,7 +90,7 @@ class PhoneWebMTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         for setting in (patch.object(config, 'get_data_dir', return_value=self.root),
-                        patch.dict(os.environ, IMPRINT_WORKSPACE='default', IMPRINT_SYNC_SATELLITE='true',
+                        patch.dict(os.environ, IMPRINT_WORKSPACE='default', IMPRINT_SYNC_SATELLITE='true', IMPRINT_SYNC_RECORDINGS='1',
                                    IMPRINT_AUDIO_DIARIZE='0'), patch.object(sync_pairs, 'request_exchange')):
             setting.start()
             self.addCleanup(setting.stop)
@@ -143,6 +143,18 @@ class PhoneWebMTests(unittest.TestCase):
         self.assertEqual(path.read_bytes(), valid)
         self.assertEqual(list(self.root.iterdir()), [path])
 
+    def test_recovering_an_interrupted_rewrite_leaves_no_copy_after_delete_audio(self):
+        begun = json.loads(app.begin_recording('Test', True))
+        audio = Path(begun['path'])
+        audio.write_bytes(opus_recording())
+        with patch.object(Path, 'replace', side_effect=SystemExit), self.assertRaises(SystemExit):
+            app.end_recording(begun['id'], 12)
+        self.assertEqual(recordings.get(begun['id'])['status'], 'recording')
+        app.finish_orphans()
+        recordings.remove_audio(begun['id'])
+        self.assertFalse(audio.exists())
+        self.assertEqual(list(audio.parent.glob('*.indexing')), [])
+
     def test_stop_indexes_before_sync_and_the_laptop_can_transcribe_the_audio(self):
         begun = json.loads(app.begin_recording('Test', True))
         audio = Path(begun['path'])
@@ -157,6 +169,7 @@ class PhoneWebMTests(unittest.TestCase):
 
         with patch.object(recordings, 'stop', side_effect=check_then_stop):
             app.end_recording(begun['id'], 12)
+        self.assertEqual(recording_sync.manifest()[begun['id'] + '#audio'], audio.stat().st_size)
         with patch.dict(os.environ, IMPRINT_SYNC_SATELLITE='false'), \
                 patch('imprint.audio_ingest.transcribe', return_value=([{'text': 'Test speech', 'start': 0, 'end': 1}],
                       {'transcription_model': 'stub'})) as speech, \
