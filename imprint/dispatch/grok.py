@@ -19,6 +19,10 @@ half an hour (ADR 0555).
 
 An action nobody can approve ends a ``grok -p`` without a result. ``ROUNDS``
 goes on with the same session then, and says what was not done.
+
+No session starts without Istaryo's tools: before one, and in the check of
+whether Grok can work here, Grok lists them from the run's Grok home inside
+both sandboxes, connecting twice as a session does (ADR 0567).
 """
 
 from __future__ import annotations
@@ -108,6 +112,11 @@ PROBE = 'cd -- "$1" && TMPDIR=$2 && export TMPDIR && shift 2 && "$@" >"$0" 2>&1'
 AFTER = ('out=$1; shift; rm -f -- "$out" "$out.said"; "$@" >"$out.said" 2>&1; [ ! -s "$out" ] || exec cat -- "$out"; '
          f'echo "{sandbox.NAME}: Grok\'s sandbox did not start: $(tail -n 2 -- "$out.said" | tr "\\n" " ")"; exit 1')
 SIGNED_OUT = ('You are not authenticated', 'Authentication required', 'Not logged in', 'Not signed in', 'Unauthorized (401)')
+SERVER = 'imprint'         # Istaryo's server in the run's Grok home
+NEEDED = ('tasks', 'task_edit', 'search')  # the tools without which a session cannot work its Task
+# ``sh -c LISTED sh <Grok>``: Grok lists the tools of Istaryo's server from the run's Grok home, and once more, as a
+# session connects to it twice as it starts (2.0.25: once to list the tools, once to work).
+LISTED = f'for round in 1 2; do "$1" --sandbox {PROFILE} mcp list-tools {SERVER} || exit; done'
 
 
 @dataclass(frozen=True)
@@ -384,11 +393,44 @@ def check(person: Person, call, *, cwd: str, tmp: str, git_dir: str = '', where:
         _run(where, ['sh', '-c', STORE, 'sh', own], tomltext.document(config))
 
 
+def listed(said: str) -> list[set[str]]:
+    """The tools in each listing ``LISTED`` printed. Grok 2.0.25 heads one
+    with ``Tools for imprint (3):`` and gives each tool a line of its own,
+    ``- name (its arguments)``."""
+    rounds: list[set[str]] = []
+    for line in said.splitlines():
+        if line.startswith(f'Tools for {SERVER} '):
+            rounds.append(set())
+        elif rounds and line.startswith('- '):
+            rounds[-1].add(line[2:].split(' ', 1)[0])
+    return rounds
+
+
+def tools(person: Person, *, cwd: str, tmp: str, where: str | None = None) -> str | None:
+    """Why a session that starts now would lack Istaryo's tools, or None:
+    Grok lists them inside both sandboxes from the run's Grok home
+    (``lay_out``), connecting twice as a session does (ADR 0567)."""
+    if not person.server:
+        return "Istaryo's tools would not reach it: Istaryo is not connected to Grok here"
+    try:
+        said = _run(where, confine(person, ['sh', '-c', LISTED, 'sh', person.binary], cwd=cwd, tmp=tmp, server=person.server),
+                    limit=sandbox.STARTING + TIMEOUT)
+    except Unready as error:
+        return f"Istaryo's tools do not reach it: {error}"
+    rounds = listed(said)
+    if len(rounds) < 2:
+        return f"Istaryo's tools do not reach it: Grok listed the tools of {SERVER} in only {len(rounds)} of 2 tries"
+    if missing := [name for name in NEEDED if any(name not in found for found in rounds)]:
+        return f"Istaryo's tools do not reach it: Grok's list of the {SERVER} server lacks {', '.join(missing)}"
+    return None
+
+
 def prepare(context: dict, call, where: str | None = None) -> None:
     """Before a session starts: its sign-in, the sandbox tried with exactly
-    the folders it gets, and its Grok home. A sign-in that ends before the
-    session's time limit lowers ``context['minutes']`` to what it leaves, and
-    ``context['shortened']`` says so (ADR 0555)."""
+    the folders it gets, its Grok home, and Istaryo's tools listed from it
+    (``tools``). A sign-in that ends before the session's time limit lowers
+    ``context['minutes']`` to what it leaves, and ``context['shortened']``
+    says so (ADR 0555)."""
     person, cwd, tmp, asked = context['grok'], context['cwd'], context['tmp_dir'], context.get('minutes')
     if why := outlasted(person, asked):
         raise Unready(why)
@@ -403,15 +445,19 @@ def prepare(context: dict, call, where: str | None = None) -> None:
         lay_out(person, cwd, tmp, where, git_dir)
         if open_ := check(person, call, cwd=cwd, tmp=tmp, git_dir=git_dir, where=where):
             raise Unready(open_)
-        return
-    if open_ := sandbox.check(call, home=_home(where), cwd=cwd, tmp=tmp, git_dir=git_dir, shown=SHOWN):
-        raise Unready(open_)
-    lay_out(person, cwd, tmp, where, git_dir)
+    else:
+        if open_ := sandbox.check(call, home=_home(where), cwd=cwd, tmp=tmp, git_dir=git_dir, shown=SHOWN):
+            raise Unready(open_)
+        lay_out(person, cwd, tmp, where, git_dir)
+    if why := tools(person, cwd=cwd, tmp=tmp, where=where):
+        raise Unready(why)
 
 
 def problem(binary: str, call, where: str | None = None) -> str | None:
     """Why Grok cannot work unattended here, found by having it list its
-    models inside both sandboxes as a session would; None when it can."""
+    models, then Istaryo's tools (``tools``), inside both sandboxes as a
+    session would; None when it can. Where Istaryo is not connected to Grok
+    the tools are not tried: the client list says to connect it."""
     def attempt(work: str, tmp: str) -> str | None:
         person = read(binary, where)
         if why := outlasted(person, spare=BETWEEN):
@@ -419,12 +465,12 @@ def problem(binary: str, call, where: str | None = None) -> str | None:
         lay_out(person, work, tmp, where)
         if alone(where) and (open_ := check(person, call, cwd=work, tmp=tmp, where=where)):
             return open_
-        try:
-            said = _run(where, confine(person, [person.binary, '--sandbox', PROFILE, 'models'], cwd=work, tmp=tmp, server=person.server),
+        try:  # Istaryo's server starts for the tools, which come next
+            said = _run(where, confine(person, [person.binary, '--sandbox', PROFILE, 'models'], cwd=work, tmp=tmp),
                         limit=sandbox.STARTING + TIMEOUT)
         except Unready as error:
             raise Unready(f'it does not start inside the sandbox: {error}') from None
         if any(mark in said for mark in SIGNED_OUT):
             return 'it is not signed in here: run `grok login`'
-        return None
+        return tools(person, cwd=work, tmp=tmp, where=where) if person.server else None
     return tried(call, SHOWN, attempt, check=not alone(where))

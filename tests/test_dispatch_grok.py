@@ -324,6 +324,89 @@ class MacTests(unittest.TestCase):
             self.assertFalse((tmp / '.grok' / 'sandbox.toml').exists())
 
 
+LISTING = 'Tools for imprint (4):\n- search (query, project)\n- task_edit (action, task)\n- tasks (action)\n- store (content)\n'
+
+
+class ToolsTests(unittest.TestCase):
+    """No session starts without Istaryo's tools: Grok lists them first from the run's home, twice, as a session
+    connects twice as it starts (ADR 0567). On Northrend Grok 2.0.25 offered only `mcp_auth` for imprint in every
+    session since 2026-12-17, as its second connection met the server of the first as that one ended (T-rj94b)."""
+
+    def tools(self, said='', person=ME, **raised):
+        calls = []
+
+        def run(where, argv, given='', limit=60):
+            calls.append((where, argv, limit))
+            if raised:
+                raise grok.Unready(raised['error'])
+            return said
+        with patch.object(grok.sys, 'platform', 'linux'), patch.object(grok, '_run', run):
+            return grok.tools(person, cwd='/home/me/w', tmp='/home/me/t', where='Ubuntu'), calls
+
+    def test_the_runs_home_names_istaryos_server_as_grok_starts_it_and_nothing_else_does(self):
+        made = grok.files(ME, '/home/me/w', '/home/me/t')
+        # Grok 2.0.25 starts a server of requirements.toml and lists its tools; one there outranks a project's.
+        self.assertEqual(made['requirements.toml']['mcp_servers'],
+                         {grok.SERVER: {'command': 'sh', 'args': ['/home/me/t/.tools/connect'], 'enabled': True}})
+        self.assertNotIn('mcp_servers', made['config.toml'])
+        self.assertEqual(made['config.toml']['managed_mcps'], {'enabled': False, 'gateway_tools_enabled': False})
+
+    def test_grok_lists_them_twice_inside_both_sandboxes_from_the_runs_home_with_istaryos_server(self):
+        why, [(where, argv, limit)] = self.tools(LISTING * 2)
+        self.assertIsNone(why)
+        self.assertEqual((where, limit), ('Ubuntu', sandbox.STARTING + confined.TIMEOUT))
+        self.assertTrue(sandbox.confined(argv))
+        self.assertEqual(argv[10], ME.server)  # the server the session gets, outside
+        self.assertIn('/home/me/t/.grok\t/home/me/.grok', argv[9].split('\n'))  # the run's home where the person's is
+        self.assertEqual(sandbox.inner(argv)[5:], ['sh', '-c', grok.LISTED, 'sh', BINARY])
+
+    @unittest.skipIf(sys.platform == 'win32', 'POSIX shells')
+    def test_the_listing_connects_twice_and_stops_at_the_first_that_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            stand_in, calls = Path(temp) / 'grok', Path(temp) / 'calls'
+            stand_in.write_text(f'#!/bin/sh\necho "$*" >>{calls}\necho "Tools for imprint (0):"\n[ ! -e {temp}/fail ]\n', encoding='utf-8')
+            stand_in.chmod(0o755)
+            done = subprocess.run(['sh', '-c', grok.LISTED, 'sh', str(stand_in)], capture_output=True, encoding='utf-8')
+            self.assertEqual((done.returncode, len(grok.listed(done.stdout))), (0, 2))
+            self.assertEqual(calls.read_text(encoding='utf-8').splitlines(), ['--sandbox istaryo mcp list-tools imprint'] * 2)
+            (Path(temp) / 'fail').touch()
+            self.assertEqual(subprocess.run(['sh', '-c', grok.LISTED, 'sh', str(stand_in)], capture_output=True).returncode, 1)
+            self.assertEqual(len(calls.read_text(encoding='utf-8').splitlines()), 3)
+
+    def test_a_listing_without_the_tools_a_session_needs_says_which(self):
+        self.assertEqual(self.tools('Tools for imprint (1):\n- mcp_auth ()\n' * 2)[0],
+                         "Istaryo's tools do not reach it: Grok's list of the imprint server lacks tasks, task_edit, search")
+        self.assertEqual(self.tools(LISTING + LISTING.replace('- task_edit (action, task)\n', ''))[0],
+                         "Istaryo's tools do not reach it: Grok's list of the imprint server lacks task_edit")
+        self.assertEqual(self.tools(LISTING)[0], "Istaryo's tools do not reach it: Grok listed the tools of imprint in only 1 of 2 tries")
+
+    def test_a_listing_that_fails_says_what_grok_or_the_sandbox_said(self):
+        said = "Failed to list tools: MCP server 'imprint' handshake failed: connection closed: initialize response"
+        self.assertEqual(self.tools(error=said)[0], f"Istaryo's tools do not reach it: {said}")
+
+    def test_without_istaryos_server_there_is_nothing_to_list(self):
+        why, calls = self.tools(person=replace(ME, server=''))
+        self.assertEqual((why, calls), ("Istaryo's tools would not reach it: Istaryo is not connected to Grok here", []))
+
+    def test_a_session_starts_only_once_its_home_is_laid_out_and_lists_the_tools(self):
+        order = []
+        with patch.object(grok.sys, 'platform', 'linux'), patch.object(grok.sandbox, 'check', return_value=None), \
+                patch.object(grok, 'lay_out', lambda *a: order.append('lay_out')), \
+                patch.object(grok, 'tools', lambda person, **where: order.append(('tools', where)) or 'no tools'):
+            with self.assertRaisesRegex(grok.Unready, '^no tools$'):
+                grok.prepare(dict(CONTEXT), 'call')
+        self.assertEqual(order, ['lay_out', ('tools', {'cwd': '/home/me/w', 'tmp': '/home/me/t', 'where': None})])
+
+    def test_on_a_mac_too_once_groks_own_sandbox_holds(self):
+        order = []
+        with patch.object(grok.sys, 'platform', 'darwin'), patch.object(grok, 'lay_out', lambda *a: order.append('lay_out')), \
+                patch.object(grok, 'check', lambda *a, **k: order.append('check')), \
+                patch.object(grok, 'tools', lambda person, **where: order.append('tools') or 'no tools'):
+            with self.assertRaisesRegex(grok.Unready, '^no tools$'):
+                grok.prepare(dict(CONTEXT), 'call')
+        self.assertEqual(order, ['lay_out', 'check', 'tools'])
+
+
 class CommandLineTests(unittest.TestCase):
     def test_it_runs_in_both_sandboxes_on_a_home_of_its_own(self):
         argv = runners.check(runners.GROK.argv(BINARY, CONTEXT), runner=runners.GROK)
@@ -464,6 +547,20 @@ FAKE = textwrap.dedent('''\
     flag('--sandbox') in profiles['profiles'] or sys.exit('error: no such profile')
     signed_in = os.path.exists(os.path.join(mine, 'auth.json'))
     if args[-1] == 'models': print('You are logged in' if signed_in else 'You are not authenticated.'); sys.exit()
+    if args[-3:-1] == ['mcp', 'list-tools']:  # as Grok 2.0.25 prints them; FAKE_GROK_IMPRINT makes it a Grok that lacks them
+        lacks = os.environ.get('FAKE_GROK_IMPRINT')
+        if lacks == 'missing': sys.exit('Failed to list tools: no MCP server named ' + args[-1])
+        entry = dict(config.get('mcp_servers', dict()), **required.get('mcp_servers', dict()))[args[-1]]
+        async def listing():
+            from mcp import ClientSession, StdioServerParameters
+            from mcp.client.stdio import stdio_client
+            async with stdio_client(StdioServerParameters(command=entry['command'], args=entry['args'])) as pipes, ClientSession(*pipes) as server:
+                await server.initialize()
+                return [tool.name for tool in (await server.list_tools()).tools]
+        names = ['mcp_auth'] if lacks == 'auth' else asyncio.run(listing())
+        print('Tools for %s (%d):' % (args[-1], len(names)))
+        for name in sorted(names): print('- %s ()' % name)
+        sys.exit()
     say = lambda kind, **event: print(json.dumps(dict(type=kind, **event)), flush=True)
     say('system', subtype='init', model=config['models']['default'])
     if '--session-id' in args:
@@ -632,6 +729,27 @@ class RunTests(DispatchCase):
         self.assertIn('its config.toml could not be read', self.detected()['reason'])
         (self.grok / 'config.toml').write_text('models = {default = "one"}\n')
         self.assertIn('istaryo connect grok', self.detected()['reason'])
+        self.assertEqual(list((self.home / '.imprint' / 'tmp').iterdir()), [])
+
+    def test_a_grok_without_istaryos_tools_starts_no_session_and_leaves_the_task_free(self):
+        """Grok 2.0.25 on Northrend offered only `mcp_auth` for imprint, so every session ran without the Board (T-rj94b)."""
+        self.assertTrue(self.detected()['available'], self.detected()['reason'])
+        # Its listing went between the check before the claim and the start: the run ends there, with why.
+        with patch.dict(os.environ, {'FAKE_GROK_IMPRINT': 'auth'}), patch.object(clients, 'launch_problem', return_value=None), \
+                self.assertRaises(dispatched.StartFailed) as failed:
+            dispatched.run(self.task, client='grok')
+        run = store.get(failed.exception.run['id'])
+        why = "Istaryo's tools do not reach it: Grok's list of the imprint server lacks tasks, task_edit, search"
+        self.assertEqual((run['outcome'], run['detail']), ('failed', f'could not start: {why}'))
+        self.assertFalse(Path(store.log_path(run['id'])).exists())  # no session started
+        state = tasks.get(self.task)
+        self.assertEqual((state['status'], state.get('holder')), ('ready', None))  # free for another client
+        self.assertIn(why, self.last_comment())
+        # And the check the Dispatcher makes hourly and before each claim takes Grok off the list, saying why.
+        for lacks, said in (('auth', "Grok's list of the imprint server lacks tasks, task_edit, search"),
+                            ('missing', 'Failed to list tools: no MCP server named imprint')):
+            with patch.dict(os.environ, {'FAKE_GROK_IMPRINT': lacks}):
+                self.assertEqual(self.detected()['reason'], f"Istaryo's tools do not reach it: {said}")
         self.assertEqual(list((self.home / '.imprint' / 'tmp').iterdir()), [])
 
 

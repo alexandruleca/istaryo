@@ -45,6 +45,12 @@ On a Mac, where one Seatbelt profile cannot go inside another, Grok's own sandbo
 Each session gets a Grok folder of its own that ends with it; your `~/.grok` is not changed.
 From your settings it takes the model, the sign-in, what leaves your computer, which tools there are, and what you refuse or want to be asked about, in Claude Code's settings too.
 Everything else stays behind: what you always approve, hooks, plugins, your other MCP servers, and pictures and videos.
+Istaryo's server is the only one, named `imprint` in the `requirements.toml` of the session's Grok folder, where Grok starts it and no project's entry of that name replaces it.
+The server runs outside the sandbox and reaches the session through pipes in its temp folder.
+Grok connects to it twice as a session starts, once to list its tools and once to work, so each connection gets pipes of its own and a server already started for it ([ADR 0566](../adr/0566-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md)).
+Before a session starts, Grok lists Istaryo's tools from the session's Grok folder inside both sandboxes, connecting twice as a session does.
+Without `tasks`, `task_edit` and `search` in both lists, no session starts: the run ends with "could not start: Istaryo's tools do not reach it: …", and its claim is released for another client.
+The hourly check and the check before each claim list the tools in the same way, and Grok leaves the client list, with that reason, until they come ([ADR 0567](../adr/0567-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md)).
 An answer you gave in one of Grok's prompts stays behind too, so put a command no session may run under `[permission] deny` in `~/.grok/config.toml`.
 When an action needs an approval, Grok is told that nobody can give one and goes another way.
 Your sign-in is shown to the session and never copied (on a Mac, Grok's folder for the session holds a copy that goes with it), and a session never renews it, so no session runs past the sign-in's end ([ADR 0555](../adr/0555-a-dispatched-grok-session-gets-the-time-its-sign-in-leaves.md)).

@@ -46,6 +46,11 @@ If two consecutive starts of the same Task on this device fail for the same reas
 Unassign yourself or mark the Task **Ready for pickup** to let it try again.
 Within the device’s consecutive failure count, failed starts count once per Task toward `dispatch.failure_limit` ([ADR 0279](../adr/0279-repeated-failed-starts-park-the-task.md)).
 
+A Dispatched Grok session gets Istaryo's server from the `requirements.toml` of its own Grok folder, and the server reaches it through pipes in its temp folder, a fresh pair and an already started server for each connection ([ADR 0566](../adr/0566-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md)).
+Before the session starts, Grok lists the server's tools from that folder, twice, as a session connects twice.
+When `tasks`, `task_edit` or `search` is missing, the session does not start: its run ends with "could not start: Istaryo's tools do not reach it: …", the Task's claim is released for another client, and the start counts as a failed one.
+The hourly check and the check before each claim list them too, so Grok leaves the client list with that reason before it claims anything ([ADR 0567](../adr/0567-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md), [clients](clients.md)).
+
 When a Cursor CLI run fails or stops, the Board comment uses the text of its last assistant event when available.
 If that event has no text, the Dispatcher uses its usual result and log fallbacks.
 A final-message file written by the client takes precedence.
