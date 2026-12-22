@@ -23,7 +23,8 @@ name the same one. How this server learns it depends on the client:
 So a subagent acts as the conversation that started it, in every client: it
 may checkpoint that one's Task, and the Agents page shows that one. A call
 that names no conversation belongs to the last one named, and before any was
-named to this server's process.
+named to this server's process. Shared Cursor hosts are the exception:
+only a one-use announcement attached to the request identifies its caller.
 
 A hook that tells notices leaves a stamp each time it runs. A reply carries
 what waits only while no stamp says that the hook after the call will. Codex
@@ -35,6 +36,8 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
+import sqlite3
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -62,11 +65,13 @@ RECENT_SECONDS = 600.0
 # None outside a call.
 _called: ContextVar[str | None] = ContextVar('imprint_conversation', default=None)
 _served: dict[str | None, float] = {}  # conversation, or None for this process -> its last call
-_state: dict = {'last': None, 'key': None, 'named_by_hook': False}
+_state: dict = {'last': None, 'key': None, 'named_by_hook': False, 'host': ''}
 
 
 def fixed() -> str | None:
     """The conversation this server's environment names for its whole life."""
+    if cursor_host():
+        return None
     return os.environ.get('CLAUDE_CODE_SESSION_ID') or os.environ.get('IMPRINT_CLIENT_SESSION') or None
 
 
@@ -74,6 +79,8 @@ def conversation() -> str | None:
     """The conversation of the call being answered, else the last one named;
     None while this server knows only its own process."""
     called = _called.get()
+    if cursor_host():
+        return called or None
     return fixed() or (_state['last'] if called is None else called) or None
 
 
@@ -87,7 +94,7 @@ def served() -> list[str | None]:
     for name, at in list(_served.items()):
         if now - at > KEEP_SECONDS and name != _state['last']:
             _retire(name)
-    return list(_served) or [None]
+    return list(_served) or ([] if cursor_host() else [None])
 
 
 def _retire(name: str | None) -> None:
@@ -152,7 +159,7 @@ def forget() -> None:
     _called.set(None)
     _served.clear()
     _hearing.clear()
-    _state.update(last=None, key=None, named_by_hook=False)
+    _state.update(last=None, key=None, named_by_hook=False, host='')
 
 
 # ── Whether the hook after a call tells what waits ───────────────
@@ -231,6 +238,47 @@ def client_key() -> str | None:
     return None if os.name == 'nt' else str(os.getppid())
 
 
+def cursor_host() -> bool:
+    return bool(_state['host'])
+
+
+def enable_cursor_host() -> None:
+    """At handshake, tell preToolUse this server needs per-call evidence."""
+    if cursor_host():
+        return
+    _state['host'] = f'{os.getpid()}:cursor:{secrets.token_hex(16)}'
+    announce()
+
+
+def cursor_location(name: str | None) -> tuple[str | None, str | None]:
+    """The recorded Cursor folder and its owner, checked afresh. SessionStart
+    knows the folder before Stop supplies a transcript path (ADR 0549)."""
+    from . import agent_activity, agents_live
+    from .wsl_paths import native_path
+    if not name:
+        return None, None
+    try:
+        rows = agent_activity.transcripts([name])
+        if len(rows) != 1 or rows[0]['client'] != 'cursor':
+            return None, None
+        folder = rows[0]['cwd']
+        if not folder or not Path(native_path(folder)).is_absolute():
+            return None, None
+        return folder, agents_live.conversation_workspace(folder)
+    except (OSError, ValueError, sqlite3.Error, RuntimeError):  # Path.resolve can report a symlink loop.
+        return None, None
+
+
+def cursor_caller(tool: str, arguments: dict) -> tuple[str | None, bool]:
+    from . import cursor_call
+    return cursor_call.take(_state['key'], _state['host'], tool, arguments)
+
+
+def remember_cursor(conversation: str) -> None:
+    """Renew this conversation's claims without making it the next caller."""
+    _served[conversation] = time.time()
+
+
 def announce() -> None:
     """Have the folder where hooks leave their stamps, and in it, kept fresh,
     the file that tells the client's hooks that a server of its process
@@ -250,12 +298,13 @@ def announce() -> None:
         if known is None:  # What an earlier server of the same client never read.
             for entry in _entries(key):
                 entry.unlink(missing_ok=True)
-        if known is None or not path.exists():
-            path.write_text(str(os.getpid()), encoding='utf-8')
+        if (known is None or not path.exists()
+                or cursor_host() and path.read_text(encoding='utf-8') == str(os.getpid())):
+            path.write_text(_state['host'] or str(os.getpid()), encoding='utf-8')
         else:
             path.touch()
-    except OSError:
-        pass  # Its notices then come with the replies.
+    except (OSError, ValueError):
+        pass  # Without a marker, a shared host requires an explicit workspace.
 
 
 def withdraw() -> None:
@@ -266,7 +315,7 @@ def withdraw() -> None:
         return
     path = notices.folder() / f'client-{key}'
     try:
-        if path.read_text(encoding='utf-8') != str(os.getpid()):
+        if path.read_text(encoding='utf-8') != (_state['host'] or str(os.getpid())):
             return
         for file in [path, *_entries(key)]:
             file.unlink(missing_ok=True)

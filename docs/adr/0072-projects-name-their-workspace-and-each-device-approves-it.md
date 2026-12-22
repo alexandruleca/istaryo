@@ -12,6 +12,7 @@ description: A project's .imprint/workspace.json proposes its workspace and this
 - Amended by:
   - [ADR 0100](0100-explicit-workspace-inbox-for-unassigned-conversations.md) — an explicit optional inbox for directory-free conversations
   - [ADR 0386](0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md) — `use_workspace` in a project no longer approves a new root or writes the project file on the agent's call
+  - [ADR 0574](0574-shared-cursor-hosts-route-each-mcp-call-by-conversation.md) — selection on a shared Cursor host
 - Related: [ADR 0016](0016-sync-direction-and-workspace-sharing.md), [ADR 0026](0026-windows-installer-wsl-client-bridge.md), [ADR 0045](0045-setting-choices-and-gpu-auto-select.md), [ADR 0053](0053-connect-clients-without-touching-the-runtime.md), [workspaces](../workspaces.md)
 
 ## Context

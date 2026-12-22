@@ -237,6 +237,45 @@ func TestPromptNoticesCommandPrintsOnce(t *testing.T) {
 	}
 }
 
+func TestSharedCursorHookUsesInstalledPython(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Cursor on Windows does not run shell hooks")
+	}
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("Python needed for hook execution fixture")
+	}
+	root := installHookFixture(t)
+	script, err := os.ReadFile(filepath.Join("..", "..", "imprint", "prompt_notices.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "imprint", "prompt_notices.sh"), script, 0644); err != nil {
+		t.Fatal(err)
+	}
+	bp := Paths{ProjectDir: root, VenvPython: python, DataDir: filepath.Join(root, "user's data")}
+	folder := filepath.Join(bp.DataDir, "prompt-notices")
+	if err := os.MkdirAll(folder, 0755); err != nil {
+		t.Fatal(err)
+	}
+	server := filepath.Join(folder, fmt.Sprintf("client-%d", os.Getpid()))
+	if err := os.WriteFile(server, []byte("123:cursor:host"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	child := exec.Command("sh", "-c", ToolNoticesCommand(bp, "PreToolUse"))
+	child.Env = []string{"PATH=" + root}
+	child.Stdin = strings.NewReader(`{"conversation_id":"conversation-1","mcp_server_name":"imprint","tool_name":"MCP:tasks","tool_input":{"action":"list"}}`)
+	output, err := child.CombinedOutput()
+	var reply struct {
+		Permission string            `json:"permission"`
+		Input      map[string]string `json:"updated_input"`
+	}
+	if err != nil || json.Unmarshal(output, &reply) != nil || reply.Permission != "allow" ||
+		reply.Input["action"] != "list" || reply.Input["_istaryo_call"] == "" {
+		t.Fatalf("shared host preToolUse returned %q (%v)", output, err)
+	}
+}
+
 // A shell that cannot read a script exits 2, with which a hook refuses the
 // call or the prompt it runs before. Without the script, as while a runtime is
 // replaced, the sourced hooks therefore do nothing.

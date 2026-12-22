@@ -71,9 +71,18 @@ JSON edits preserve custom server options/environment. Owned hook edits retain o
 
 Required client registration, managed rule and hook write failures exit nonzero rather than continuing to a setup-success banner. Missing optional clients still skip, and advisory optional runtime features can degrade with a warning. Installer completion therefore reflects required configuration failures.
 
+## Shared Cursor hosts
+
+If Cursor's agent host or a home-folder editor shares one Istaryo server across conversations, run `istaryo connect cursor` and restart Cursor to refresh its hooks.
+`sessionStart` records the conversation folder.
+For automatic selection Cursor must forward the `updated_input` from Istaryo's `preToolUse` hook with the MCP call.
+If it does not, or if the hook is unavailable as on native Windows, pass an existing `workspace` explicitly on every workspace call.
+If the folder lacks a clear owner, run `istaryo workspace use <name>` in the project folder.
+See [how the server chooses a workspace](workspaces.md#shared-cursor-hosts).
+
 ## Reminders, not gates
 
-Claude Code (and Claude Code inside WSL) and Cursor get a hook that reminds an agent, once per session, to prefer searching Istaryo before it reads or greps files, if the session has not searched yet. It never refuses the tool, so automated agents (Cursor's Bugbot, scripted `cursor-agent` runs) and sessions where Istaryo is unavailable carry on. Claude Code shows the reminder beside the read's result (`PreToolUse` `additionalContext`); Cursor, whose `preToolUse` hook can only allow or deny, gets it after the result (`postToolUse` `additional_context`). Setup removes the earlier Cursor `preToolUse` gate ([ADR 0142](adr/0142-agents-are-reminded-to-search-imprint-never-refused.md)).
+Claude Code (and Claude Code inside WSL) and Cursor get a hook that reminds an agent, once per session, to prefer searching Istaryo before it reads or greps files, if the session has not searched yet. It never refuses the tool, so automated agents (Cursor's Bugbot, scripted `cursor-agent` runs) and sessions where Istaryo is unavailable carry on. Claude Code shows the reminder beside the read's result (`PreToolUse` `additionalContext`); Cursor gets it after the result (`postToolUse` `additional_context`). Setup removes the earlier Cursor `preToolUse` gate ([ADR 0142](adr/0142-agents-are-reminded-to-search-imprint-never-refused.md)).
 
 ## Tool calls clients get slightly wrong
 

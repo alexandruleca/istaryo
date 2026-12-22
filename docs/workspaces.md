@@ -199,7 +199,10 @@ istaryo wipe --workspace research  # wipe a specific workspace
 istaryo wipe --all                 # stop Qdrant, delete all data, restart fresh
 ```
 
-`workspace switch` and the dashboard menu set the *active* workspace, stored in `data/workspace.json`. Agent sessions and directory commands follow the project they run in instead, when the project has one; see [Workspace per project](#workspace-per-project). Each MCP process pins its workspace at startup, so another window's `workspace switch` cannot redirect it. CLI ingestion captures its workspace before waiting/queueing.
+`workspace switch` and the dashboard menu set the *active* workspace, stored in `data/workspace.json`.
+Agent sessions and directory commands follow the project they run in instead, when the project has one; see [Workspace per project](#workspace-per-project).
+Except on [shared Cursor hosts](#shared-cursor-hosts), each MCP process pins its workspace at startup, so another window's `workspace switch` cannot redirect it.
+CLI ingestion captures its workspace before waiting/queueing.
 
 ## Workspace per project
 
@@ -238,7 +241,7 @@ The terminal is your path: `istaryo workspace use`, `istaryo workspace roots add
 
 ### Which workspace a directory uses
 
-Every consumer asks the same question, in this order:
+Outside [shared Cursor hosts](#shared-cursor-hosts), the order is:
 
 1. A tool call's explicit `workspace` argument (that call only).
 2. `IMPRINT_WORKSPACE` in the environment, for example in a client's MCP server entry.
@@ -249,6 +252,25 @@ Every consumer asks the same question, in this order:
 `istaryo ingest` and `istaryo refresh` resolve the directory they index and print the result, for example `Workspace: client-acme (project file …/.imprint/workspace.json)`. `learn`, `move`, `purge` and the roots commands keep the active workspace or `--workspace`. Dashboard jobs carry the dashboard's workspace, as before.
 
 A session has a project folder only inside a git repository or under a `.imprint/workspace.json`. Elsewhere, including a plain folder, your home directory, an application's own folder or `/`, the session uses the default and is not asked; run `istaryo workspace use` in a plain folder to make it a project.
+
+### Shared Cursor hosts
+
+Cursor's agent host (`agent-host-daemon`) and its editor (`cursor-vscode`) running a server in your home folder can share one server across projects.
+On these hosts Istaryo checks each call separately ([ADR 0574](adr/0574-shared-cursor-hosts-route-each-mcp-call-by-conversation.md)).
+
+1. Pass an existing `workspace` to choose it for this call alone.
+   An invalid or unknown name stops the call.
+2. Otherwise Istaryo needs the calling conversation from [Cursor's hooks](integrations.md#shared-cursor-hosts) and its recorded folder.
+   A project file approved on this device wins, then the unique most specific approved root.
+   An assignment change takes effect on the next call.
+3. If the hooks are missing, the folder is unknown or no single workspace owns it, the call stops with instructions.
+   The server's startup workspace, the active workspace and `workspace.unassigned` supply no fallback.
+
+For example, run `istaryo workspace use client-acme` in the project folder to [assign it](#assign-a-project).
+On the shared server the agent's `use_workspace` tool can create a workspace but cannot assign the folder or switch other conversations.
+Without working hooks, keep passing `workspace="client-acme"` on every workspace call.
+A workspace name alone cannot identify a conversation for a Board claim or deliver its private notices.
+Ordinary Cursor CLI sessions, editor servers started in a project and Dispatched runs keep their startup workspace.
 
 ### Desktop apps
 

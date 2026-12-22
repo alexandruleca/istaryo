@@ -306,7 +306,7 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
     Every card, the host's own too, is in its conversation's workspace
     (:func:`conversation_workspace`), never the server's, which a paired
     device would otherwise be shown it by (ADR 0251); ``server_workspace``
-    keeps the server's, where its Board names are, and marks the card for
+    keeps the server's and marks the card for
     :func:`_holding`. A host that serves none keeps the server's workspace."""
     shows: dict[str, str] = {}
     hosts = [s for s in sessions if s['connected'] and _client(s.get('client')) == 'cursor' and _is_host(s)]
@@ -360,13 +360,13 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
         told = conversation_id(host.get('board_session'))
         mine.sort(key=lambda one: (one[1] in working, one[1] == told, one[0]), reverse=True)
         (_, main, record, path), *rest = mine
-        served_in = host['server_workspace'] = host.get('workspace')
+        host['server_workspace'] = host.get('workspace')
         host['directory'] = record.get('cwd') or host.get('directory')
         host['workspace'] = owner(record.get('cwd'))
         paths[host['id']] = _found[host['id']] = path
         if told:  # its hooks name conversations: the card is the one it shows
             host['board_session'] = conversation(main)
-            host['agent_name'] = names.name_of(host['board_session'], served_in)
+            host['agent_name'] = names.name_of(host['board_session'], host['workspace']) if host['workspace'] else None
         shows[host['id']] = host['board_session']
         before = len(further)
         for written, name, record, path in rest:
@@ -375,8 +375,10 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
             own, board = f"{host['id']}~{name}", conversation(name)
             paths[own] = _found[own] = path
             shows[own] = board
-            further.append({**host, 'id': own, 'directory': record.get('cwd'), 'workspace': owner(record.get('cwd')),
-                            'board_session': board, 'agent_name': names.name_of(board, served_in), 'calls': 0, 'errors': 0,
+            workspace = owner(record.get('cwd'))
+            further.append({**host, 'id': own, 'directory': record.get('cwd'), 'workspace': workspace,
+                            'board_session': board, 'agent_name': names.name_of(board, workspace) if workspace else None,
+                            'calls': 0, 'errors': 0,
                             'last_tool': None, 'started_at': max(host['started_at'], record['recorded_at']),
                             'last_seen': written})
         if not told and len(further) > before:
@@ -717,8 +719,8 @@ def _holding(session: dict, boards: dict[str, list[dict]], held: dict[str, dict]
     """The Task a card's session holds (``held``: by holder, from every
     Board read). A card of a Cursor host's conversation (``server_workspace``)
     takes one only from its own workspace's Board, and one without a
-    workspace none (ADR 0549): the conversation claims through the host's
-    server, on that server's workspace's Board, while the card is shared by
+    workspace none (ADR 0549): a conversation can still claim in an
+    explicitly named workspace, while the card is shared by
     its folder's workspace, so another workspace's Task on it would reach
     devices paired only for the card's (ADR 0251)."""
     board = session.get('board_session')

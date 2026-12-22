@@ -2,7 +2,9 @@
 
 import asyncio
 import contextvars
+import os
 import sys
+from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Annotated, Literal
 from pydantic import Field
@@ -14,7 +16,7 @@ from fastmcp.server.middleware import Middleware
 from fastmcp.tools import ToolResult
 from mcp.types import TextContent
 
-from . import board_device, config
+from . import board_device, client_session, config
 from . import imprint_graph as kg
 from . import session_env
 from . import vectorstore as vs
@@ -240,7 +242,7 @@ def configure_session_tools() -> None:
 
 
 # ── Session workspace (ADR 0072) ──────────────────────────────────────────
-# This process serves one client session. Its default workspace follows the
+# Except on a shared Cursor host, the default workspace follows the
 # directory it serves (workspace_policy.resolve): IMPRINT_WORKSPACE, the
 # project's approved .imprint/workspace.json, its most specific root, or
 # workspace.unassigned. The choice is pinned in IMPRINT_WORKSPACE, as before
@@ -293,6 +295,8 @@ def _board_project() -> str | None:
     \\\\wsl.localhost path."""
     from .projects import derive_project
     from .wsl_paths import client_path
+    if call := _cursor_call.get():
+        return derive_project(client_path(call.folder), call.workspace) if call.folder else ''
     return derive_project(client_path(_session.get('directory') or '')) or None
 
 
@@ -306,6 +310,91 @@ def _request_meta(context) -> dict:
     if hasattr(meta, 'model_dump'):
         meta = meta.model_dump(by_alias=True)
     return meta if isinstance(meta, dict) else {}
+
+
+@dataclass(frozen=True)
+class _CursorCall:
+    folder: str | None
+    workspace: str | None
+    explicit: bool
+    notices: bool
+    subagent: bool
+
+
+_cursor_call: contextvars.ContextVar[_CursorCall | None] = contextvars.ContextVar('cursor_call', default=None)
+
+
+def _check_cursor_host(client: str | None) -> None:
+    """The same two layouts as Live. A Dispatched run keeps its pin."""
+    if client_session.cursor_host() or not client or os.environ.get('IMPRINT_DISPATCH_RUN'):
+        return
+    from .tasks import client_id
+    if client_id(client) == 'cursor':
+        from .agents_live import _is_host
+        if _is_host({'directory': _session.get('directory'), 'client': client}):
+            client_session.enable_cursor_host()
+
+
+class _CursorHost(Middleware):
+    """Route before even the hidden Codex hook, session notice or Board.
+    Pass the workspace through the tools' normal arguments, including to
+    worker threads. Keep the folder and whether it was explicit call-local.
+    """
+
+    @staticmethod
+    def _reply(text: str) -> ToolResult:
+        # A client checking the tool's output schema requires both forms.
+        return ToolResult(content=text, structured_content={'result': text})
+
+    async def on_call_tool(self, context, call_next):
+        from . import agent_activity
+        _check_cursor_host(_calling_client(context.fastmcp_context) or agent_activity.current()['client'])
+        if not client_session.cursor_host():
+            return await call_next(context)
+        message = context.message
+        tool, args = message.name, dict(message.arguments or {})
+        caller, subagent = client_session.cursor_caller(tool, args)
+        folder, owner = client_session.cursor_location(caller)
+        explicit = args.get('workspace', '')
+        workspace = owner
+        if tool not in ('skills', 'skill_edit', 'use_workspace', 'remote_control'):
+            if caller and (not owner or explicit not in ('', owner)):
+                from . import tasks_tool
+                tasks_tool.withhold_prompt_notice(caller)
+            if not isinstance(explicit, str):
+                return self._reply('Invalid workspace name. Pass workspace="<name>".')
+            if not explicit and not owner:
+                return self._reply(
+                    'Istaryo could not verify this Cursor conversation and its workspace. '
+                    'Retry with workspace="<name>". For automatic selection, reconnect Cursor with '
+                    'Istaryo hooks enabled. Ask the user to run `istaryo workspace use <name>` in '
+                    'the project folder if it has no approved workspace.')
+            workspace, error = _validate_ws(explicit or owner)
+            if error:
+                return self._reply(error)
+            args['workspace'] = workspace
+        if tool == 'tasks' and args.get('action') == 'hook':
+            return self._reply('{}')
+        needs_caller = (tool == 'remote_control'
+                        or tool == 'tasks' and args.get('action') == 'inbox'
+                        # Commenting also chooses a Board name when the author has none.
+                        or tool == 'task_edit' and args.get('action') in ('name', 'claim', 'comment',
+                                                                         'checkpoint', 'release'))
+        if needs_caller and not caller:
+            raise ToolError('Could not identify the calling session. Reconnect Cursor with Istaryo hooks enabled.')
+        if caller:
+            client_session.remember_cursor(caller)
+            agent_activity.set_board(f'conversation:{caller}')
+        call = _CursorCall(folder, workspace, bool(explicit), bool(owner and owner == workspace), subagent)
+        token = _cursor_call.set(call)
+        try:
+            with client_session.acting_as(caller):
+                return await call_next(context.copy(message=message.model_copy(update={'arguments': args})))
+        finally:
+            _cursor_call.reset(token)
+
+
+mcp.add_middleware(_CursorHost())
 
 
 class _HookCall(Middleware):
@@ -336,7 +425,7 @@ class _SessionNotice(Middleware):
     async def on_call_tool(self, context, call_next):
         result = await call_next(context)
         notice = _session.get('notice')
-        if not notice or context.message.name == 'remote_control':
+        if not notice or _cursor_call.get() or context.message.name == 'remote_control':
             return result
         _session['notice'] = ''
         if context.message.name == 'use_workspace' or not isinstance(result, ToolResult):
@@ -358,17 +447,25 @@ class _BoardNotice(Middleware):
     result when no such hook runs (ADRs 0210, 0212, 0475)."""
 
     async def on_call_tool(self, context, call_next):
-        from . import agent_activity, client_session, tasks_tool
+        from . import agent_activity, tasks_tool
         client = _calling_client(context.fastmcp_context)
         if context.message.name == 'remote_control':
             # A client that introduced itself at discovery may omit its
             # name on this call. Still require OpenCode's per-call id.
             client = client or agent_activity.current()['client']
         by_hook = False
+        call = _cursor_call.get()
+        if call and not call.notices:
+            if client_session.conversation():
+                tasks_tool.touch()
+            return await call_next(context)
         try:
-            by_hook = tasks_tool.call_begins(client, _request_meta(context), context.message.name)
-        except Exception:  # Only the switch requires an unambiguous caller.
-            if context.message.name == 'remote_control':
+            if call:
+                by_hook = client_session.hears_by_hook() or call.subagent
+            else:
+                by_hook = tasks_tool.call_begins(client, _request_meta(context), context.message.name)
+        except Exception:  # Neither a shared host nor the switch can guess a caller.
+            if call or context.message.name == 'remote_control':
                 raise ToolError('Could not identify the calling session') from None
         try:
             result = await call_next(context)
@@ -380,10 +477,11 @@ class _BoardNotice(Middleware):
             # the hook or the next ordinary call (ADR 0527).
             if context.message.name == 'remote_control' and not by_hook:
                 return result
+            workspace = call.workspace if call else None
             if by_hook:
-                tasks_tool.refresh_prompt_notices(client=client)
+                tasks_tool.refresh_prompt_notices(workspace=workspace, client=client)
                 return result
-            notice = tasks_tool.notices(client=client)
+            notice = tasks_tool.notices(workspace=workspace, client=client)
         except Exception:  # The Board must not cost the agent its result.
             return result
         if not notice or not isinstance(result, ToolResult):
@@ -431,6 +529,7 @@ class _ActivityLog(Middleware):
         from . import agent_activity
         announced = getattr(info, 'name', None)
         name = session_env.client_name(announced)
+        _check_cursor_host(name)
         # Grok announces Cursor's name and version (ADR 0446): keep neither.
         agent_activity.name_client(name, getattr(info, 'version', None) if name == announced else None)
         self.named = True
@@ -656,7 +755,10 @@ def device_context(workspace: str = '') -> str:
     from .wsl_paths import client_context, client_path
     import json, os
     session = {}
-    if 'reason' in _session:
+    if call := _cursor_call.get():
+        session = {'session': {'workspace': ws, 'why': 'explicit workspace' if call.explicit else
+                               'Cursor conversation folder', 'project': client_path(call.folder) if call.folder else None}}
+    elif 'reason' in _session:
         session = {'session': {'workspace': _session['workspace'], 'why': describe(_session),
                                'project': _session['project']}}
     from .platform_profile import current as platform_facts
@@ -689,6 +791,10 @@ def use_workspace(name: Annotated[str, Field(min_length=1, max_length=40)], allo
     error = config.validate_workspace_name(name)
     if error:
         return f"Invalid workspace name: {error}"
+    if _cursor_call.get():
+        created = config.register_workspace(name)
+        return (f"Workspace '{name}' {'was created' if created else 'exists'}. Cursor shares this server. "
+                f"Pass workspace='{name}' on each call or run `istaryo workspace use {name}` in the project folder.")
     project = _session.get('project_dir')
     current = _session.get('workspace') or config.get_active_workspace()
     if not project:
@@ -856,7 +962,8 @@ def purge_sources(target: Annotated[str, Field(min_length=1, max_length=4096)], 
     ws, error = _validate_ws(workspace)
     if error:
         return error
-    if apply and not workspace:
+    call = _cursor_call.get()
+    if apply and (not workspace or call and not call.explicit):
         return 'Error: apply requires the explicit workspace reviewed in the preview'
     from .purge import run_purge
     import json
@@ -1214,7 +1321,8 @@ def tasks(
     from . import tasks_tool
     return tasks_tool.read(action, task=task, archived=archived, workspace=workspace, project=project,
                            feature=feature, tag=tag, status=status, priority=priority, assignee=assignee, holder=holder,
-                           text=text, session_project=_board_project(), client=_calling_client(ctx))
+                           text=text, session_project=_board_project() if action == 'next' else None,
+                           client=_calling_client(ctx))
 
 
 @mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False})
@@ -1303,7 +1411,8 @@ def task_edit(
     if action == "name":
         return tasks_tool.choose_name(name, actor=who, workspace=workspace)
     if action == "create":
-        return tasks_tool.create(title=title or "", project=tasks_tool.project(project or "", _board_project()),
+        given = (project or '').strip()
+        return tasks_tool.create(title=title or "", project=given or tasks_tool.project('', _board_project()),
                                  description=description or "", status=status, priority=priority or "",
                                  acceptance=acceptance, tags=tags, assignees=assignees, feature=feature or "",
                                  blockers=blockers, kind=kind, platform=platform or "", actor=who,
@@ -1420,7 +1529,8 @@ def artifact_edit(
     return artifacts_tool.change(action, artifact=artifact, base=base, title=title, description=description,
                                  project=project, kind=kind, entry=entry, files=files, paths=paths, path=path,
                                  edits=edits, note=note, tags=tags, pinned=pinned, thumbnail=thumbnail,
-                                 resolves=resolves, actor=who, roots=_file_roots(), session_project=_board_project(),
+                                 resolves=resolves, actor=who, roots=_file_roots(),
+                                 session_project=_board_project() if action == 'create' and not project else None,
                                  workspace=ws)
 
 
