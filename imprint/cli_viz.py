@@ -3623,6 +3623,18 @@ class VizHandler(http.server.BaseHTTPRequestHandler):
         elif path.startswith("/api/chat/sessions/"):
             from urllib.parse import unquote
             sid = unquote(path[len("/api/chat/sessions/"):])
+            if "/attachments/" in sid:
+                chat, _, aid = sid.partition("/attachments/")
+                try:
+                    data, headers = chat_store.download(chat, aid, config.get_active_workspace())
+                except FileNotFoundError:
+                    return self._json({"error": "Attachment not found."}, 404)
+                self.send_response(200)
+                for key, value in headers.items():
+                    self.send_header(key, value)
+                self.end_headers()
+                self.wfile.write(data)
+                return
             sess = chat_store.get_session(sid)
             if not sess:
                 self.send_response(404)
@@ -3712,28 +3724,20 @@ class VizHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
 
     def _handle_chat_stream(self):
-        length = int(self.headers.get("Content-Length", 0))
+        from imprint import api, chat_attachments, chat_replies
         try:
-            body = json.loads(self.rfile.read(length)) if length else {}
-        except json.JSONDecodeError:
-            self.send_response(400)
-            self.end_headers()
-            return
-        sid = body.get("session_id") or ""
-        user_msg = body.get("message") or ""
-        if not sid or not user_msg.strip():
-            self.send_response(400)
-            self.end_headers()
-            return
-
-        sess = chat_store.get_session(sid)
-        if not sess:
-            self.send_response(404)
-            self.end_headers()
-            return
-
-        prior = chat_store.get_messages(sid)
-        chat_store.append_message(sid, role="user", content=user_msg)
+            length = int(self.headers.get("Content-Length", 0))
+            if length < 0 or length >= chat_attachments.MAX_REQUEST:
+                raise chat_attachments.TooLarge(chat_attachments.TOO_LARGE)
+            reply = api._start_chat(self.rfile.read(length), config.get_active_workspace(), questions=False)
+        except chat_attachments.Refused as error:
+            return self._json({"error": str(error)}, error.status)
+        except (ValueError, RecursionError):
+            return self._json({"error": "Send a valid JSON message."}, 400)
+        except chat_replies.Busy:
+            return self._json({"error": "A reply is still being written in this chat."}, 409)
+        if reply is None:
+            return self._json({"error": "session not found"}, 404)
 
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -3742,42 +3746,20 @@ class VizHandler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.close_connection = True
 
-        workspace = config.get_active_workspace()
-        pending_tool: dict | None = None
-        try:
-            for ev in chat_mod.stream_reply(prior, user_msg, workspace=workspace):
-                etype = ev.get("type")
-                if etype == "tool_call":
-                    pending_tool = ev
-                elif etype == "tool_result" and pending_tool:
-                    chat_store.append_message(
-                        sid,
-                        role="tool",
-                        content=ev.get("result", ""),
-                        tool_name=pending_tool.get("name"),
-                        tool_args=pending_tool.get("args"),
-                    )
-                    pending_tool = None
-                elif etype == "assistant_message":
-                    chat_store.append_message(
-                        sid, role="assistant", content=ev.get("text", ""),
-                    )
-                try:
-                    self.wfile.write(f"data: {json.dumps(ev)}\n\n".encode())
-                    self.wfile.flush()
-                except (BrokenPipeError, ConnectionResetError):
-                    return
-        except Exception as e:
+        seen, finished = 0, False
+        while not finished:
+            events, finished = reply.wait(seen, 1.0)
+            seen += len(events)
             try:
-                err = json.dumps({"type": "error", "error": str(e)})
-                self.wfile.write(f"data: {err}\n\n".encode())
-                self.wfile.flush()
+                for event in events:
+                    self.wfile.write(event.encode("utf-8"))
+                    self.wfile.flush()
             except (BrokenPipeError, ConnectionResetError):
-                pass
+                return
 
-    def _json(self, data):
+    def _json(self, data, status=200):
         body = json.dumps(data).encode()
-        self.send_response(200)
+        self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(body)

@@ -30,9 +30,19 @@ The local model reads a [Note](notes.md#the-local-model) with its secrets hidden
 Two paths send text unchanged:
 
 - **Recall's local planning.** Its evidence is already-redacted memory, and its model runs on this computer.
-- **The dashboard chat, and Echo when it uses the same model.** What you type or say goes to the provider or connection you chose, as you put it. Memories its tools read go to that provider as stored: one written since redaction existed holds placeholders, but one stored earlier, or under fewer rules, keeps its secrets until you [scrub](#data-stored-before-istaryo-scrub) it. Memories it stores pass the write step. The running summary of a long conversation is the exception: what its summarizer reads and what it writes are redacted, so the stored summary holds no secret ([ADR 0141](adr/0141-chat-summarizes-what-no-longer-fits-and-can-look-back.md)).
+- **Dashboard Chat, and Echo when it uses the same model.**
+  What you type or say goes to the provider or connection you chose, as you put it.
+  The provider receives memories as stored, so older memories may still contain secrets until you [scrub](#data-stored-before-istaryo-scrub) them.
+  New memories pass through the usual redaction step.
+  Chat redacts both the input and the output of the running summary of a long conversation ([ADR 0141](adr/0141-chat-summarizes-what-no-longer-fits-and-can-look-back.md)).
 
-One store keeps the person's text as written: a Note's own words, secrets included, stay in `person_notes.sqlite3` on their device, which only their dashboard reads ([ADR 0441](adr/0441-notes-are-the-persons-documents-with-a-redacted-searchable-copy.md)).
+When [a Chat message has attachments](adr/0569-chat-keeps-attachments-with-the-message.md), Chat redacts the text files, the extracted document text and the files' names before the model or a history lookup sees them. What you typed still goes as written.
+The original files and the extracted text stay on disk with the chat until deletion and can contain secrets.
+Chat cannot redact pixels.
+It sends pictures unchanged only to the person's selected remote model, with just their names in summaries and history searches.
+Chat never indexes the pictures or puts them in memory.
+
+A Note's own words, secrets included, stay in `person_notes.sqlite3` on their device, which only their dashboard reads ([ADR 0441](adr/0441-notes-are-the-persons-documents-with-a-redacted-searchable-copy.md)).
 `istaryo scrub` does not change them.
 
 Whole secret files (`.env*`, SSH keys, `.key`/`.p12`/`.pfx`) are still skipped by ingest, as before.
@@ -122,7 +132,7 @@ In a workspace synced both ways, one scrub is enough. A memory that only one dev
 
 - Each placeholder shows how many characters the secret had. Nothing that could confirm a guess of the secret is stored.
 - Source keys and URLs are not redacted; refresh needs them to re-fetch.
-- Recall prompts and dashboard chat messages are sent as written (see [Text sent to models](#text-sent-to-models)).
+- Recall prompts and what you type in dashboard Chat are sent as written; files attached to a Chat message are redacted (see [Text sent to models](#text-sent-to-models)).
 - An embedded token with an ambiguous prefix can be mistaken for an identifier when its body also looks like ordinary words.
   Separate it from the preceding word with a space, dot or slash and the identifier check no longer applies.
 - A password that is not assigned to a credential-named key, or a token in a format the rules do not know, passes the rules. Privacy Filter narrows that gap, but it is a redaction aid, not a guarantee.

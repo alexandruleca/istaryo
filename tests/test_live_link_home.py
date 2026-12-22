@@ -676,6 +676,51 @@ class SatelliteTests(LinkHarness, SourceFixture):
         chat_store._close_all()
         self.addCleanup(chat_store._close_all)
 
+    async def test_chat_uploads_cross_the_link_only_on_chat_and_stay_in_the_paired_workspace(self):
+        from test_chat_attachments import picture, upload
+        from websockets.asyncio.server import serve
+        self.chat_store()
+        # Match the paired Go relay, rather than websockets' 1 MiB default.
+        async with serve(self.relay.handler, '127.0.0.1', 0, max_size=80 << 20) as server:
+            self.endpoint = f'ws://127.0.0.1:{server.sockets[0].getsockname()[1]}'
+            phone, home = await self.satellite()
+            image = upload('tablet.png', picture().ljust(1536 << 10, b'0'), 'image/png')
+            self.assertEqual(len(image['data']), 2 << 20)
+            body = {'chat': '', 'message': '', 'attachments': [
+                image, image, image, image, image, upload('note.txt', TOKEN.encode())]}
+            self.assertGreater(len(live_link._compact(body)), 8 << 20)
+            with self.assertRaises(live_link.FrameTooLarge):
+                await phone.request('ingest', body)
+            with self.assertRaises(live_link.FrameTooLarge):
+                await phone.request('chat', {'message': image['data'] * 3})
+            with patch.object(chat, '_is_remote_provider', return_value=False):
+                with self.assertRaisesRegex(Refused, "local model can't read images"):
+                    await phone.request('chat', {'message': '', 'chat': '', 'attachments': [image]})
+            self.assertFalse(chat_store.list_sessions('team'))
+            client, patches = remote_provider([text_chunk('Done.')], [text_chunk('Phone.')])
+            for item in patches:
+                self.enterContext(item)
+            self.enterContext(patch.object(chat, '_remote_limits', return_value=(64000, 1024)))
+            parts = [part async for part in live_link.home_chat(body)]
+            self.assertEqual(parts[-1], {'type': 'token', 'text': 'Done.'})
+            sid = parts[0]['id']
+            self.assertIsNone(chat_store.get_session(sid, 'default'))
+            user = chat_store.get_messages(sid, 'team')[0]
+            self.assertEqual(user['content'], '')
+            self.assertEqual(len(user['attachments']), 6)
+            opened = await live_link.home_request('chat_open', {'chat': sid})
+            self.assertEqual(opened['messages'][0]['attachments'], user['attachments'])
+            self.assertNotIn('base64', str(opened))
+            content = client.chat.completions.create.call_args.kwargs['messages'][-1]['content']
+            self.assertEqual(len(content), 6)
+            self.assertNotIn(TOKEN, content[0]['text'])
+            self.assertIn('[REDACTED:', content[0]['text'])
+            self.assertTrue(content[1]['image_url']['url'].endswith(image['data']))
+            # A conversation kept on the phone gets the same processing without a new session.
+            await phone.request('chat', {'message': 'Look', 'history': [], 'attachments': [image]})
+            self.assertEqual(len(chat_store.list_sessions('team')), 1)
+            self.assertTrue(phone.online and home.online)
+
     def _session(self, workspace, first, reply='Noted.', tool=None):
         sid = chat_store.create_session(workspace)
         chat_store.append_message(sid, 'user', first, workspace=workspace)

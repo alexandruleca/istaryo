@@ -145,6 +145,7 @@ The records in force, by area. An amended record is listed with the records that
 - [ADR 0141](0141-chat-summarizes-what-no-longer-fits-and-can-look-back.md) **Chat summarizes what no longer fits and can look back through the conversation.** When the conversation's text no longer fits, its oldest exchanges become a running summary kept with the session and carried in the prompt; a read-only `conversation_history` tool searches and rereads every earlier message of the conversation; voice keeps both in memory only. Amended by [ADR 0145](0145-a-request-runs-until-it-is-answered-or-explicitly-stopped.md) (voice keeps every completed reply) and [ADR 0146](0146-echo-saves-its-conversations-in-chat-history-and-carries-chats-on.md) (voice's history and summary are saved with its chat).
 - [ADR 0502](0502-the-person-adds-model-connections-with-their-own-address-and-key.md) **The person adds model connections with their own address and key.** Chat, Echo and session recaps can use named connections to any OpenAI-style server or to Anthropic, OpenAI and Gemini; keys live in the system keychain or an owner-only file, are never shown and go only to the server they were entered for. Amended by [ADR 0503](0503-the-model-on-this-computer-stands-in-for-a-connection-that-is-away.md) (a connection that is away).
 - [ADR 0503](0503-the-model-on-this-computer-stands-in-for-a-connection-that-is-away.md) **The model on this computer stands in for a connection that is away.** An unreachable, sleeping, overloaded or silent connection is answered for by the downloaded local model, never by another service, only before any text shows, and the reply says so; a sleeping server is woken meanwhile.
+- [ADR 0569](0569-chat-keeps-attachments-with-the-message.md) **Chat keeps attachments with the message.** Each chat keeps its files and document extracts until deletion, redacts the combined text and sends pictures from up to three recent image turns only to the chosen remote model.
 
 ### Sync and device provenance
 
@@ -1215,6 +1216,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0566](0566-needs-you-lists-what-waits-on-every-paired-device.md) | 2026-12-22 | Accepted | Needs you lists what waits on every paired device |
 | [0567](0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md) | 2026-12-22 | Accepted | Each connection to Istaryo's server in the sandbox gets a server of its own, started ahead |
 | [0568](0568-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md) | 2026-12-22 | Accepted | A Dispatched Grok session starts only once Grok lists Istaryo's tools |
+| [0569](0569-chat-keeps-attachments-with-the-message.md) | 2026-12-22 | Accepted | Chat keeps attachments with the message |
 
 ## How to write and maintain ADRs
 
