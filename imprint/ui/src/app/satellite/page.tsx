@@ -11,6 +11,7 @@ import { Chat, ChatHistory, Find, Shares, useChats, type ChatRef } from "./ask";
 import type { KeptSearch } from "@/components/memory-search";
 import { Artifacts, Core, Skills } from "./library";
 import { Notes } from "./notes";
+import { Tokens } from "./tokens";
 import { Recordings, Reminders } from "./meetings";
 import { change, LastExchange, PhoneSource, Save, useLocal } from "./local";
 import { PageCard, SatellitePage, ShellNotices } from "./frame";
@@ -267,6 +268,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
           {page === "Reminders" && <Reminders />}
           {page === "Artifacts" && <Artifacts key={opened?.at} open={opened?.kind === "artifact" ? opened.id : undefined}
             from={opened?.kind === "artifact" && openedFrom ? { page: openedFrom, go: () => returnTo(openedFrom) } : undefined} />}
+          {page === "Tokens" && <Tokens />}
           {page === "Core memories" && <Core />}
           {page === "Skills and personas" && <Skills />}
         </ShellNotices.Provider>
