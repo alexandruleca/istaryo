@@ -13,6 +13,8 @@ import os
 import threading
 import time
 
+import satellite_webm
+
 
 def setup(files_dir, keys, host=None, zone='', device_name=''):
     # Set these before importing even the config module. The phone cannot
@@ -146,6 +148,14 @@ def begin_recording(title, consent):
                        'limit': int(resolve('audio.max_file_size_mb')[0]) * 1024 * 1024})
 
 
+def _finish_recording(meta, seconds):
+    from imprint import recordings
+    if meta['status'] == 'recording':
+        # stop makes the audio visible to sync, including exchanges already running.
+        satellite_webm.index(recordings.root() / meta['id'] / 'audio.webm')
+    return recordings.stop(meta['id'], seconds)
+
+
 def end_recording(recording_id, seconds):
     """Stop a recording the native recorder finished: it names the paired
     device that transcribes it and waits for sync to carry it there. A
@@ -155,7 +165,7 @@ def end_recording(recording_id, seconds):
     if not meta['audio_bytes']:
         _discard(meta['id'])
         return json.dumps({'error': 'Nothing was recorded. Check that Ranyar may use the microphone.'})
-    meta = recordings.stop(meta['id'], float(seconds))
+    meta = _finish_recording(meta, float(seconds))
     sync_pairs.request_exchange()
     return json.dumps({'id': meta['id'], 'status': meta['status'], 'transcribe_on': meta.get('transcribe_on')})
 
@@ -181,7 +191,7 @@ def finish_orphans():
         if not meta['audio_bytes']:
             _discard(meta['id'])
             continue
-        recordings.stop(meta['id'], max(0.0, audio.stat().st_mtime - meta['started_at']))
+        _finish_recording(meta, max(0.0, audio.stat().st_mtime - meta['started_at']))
 
 
 # ── Reminders (ADRs 0515, 0524) ──────────────────────────────
