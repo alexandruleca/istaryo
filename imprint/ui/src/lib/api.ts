@@ -882,17 +882,20 @@ export async function renameChatSession(id: string, title: string) {
  * `signal` stops the reply (the server keeps what was already streamed) and
  * rejects with an AbortError. */
 /** Ask in a chat and watch the reply. Aborting `signal` only stops watching:
- * the reply goes on in the API until it is answered or stopped (ADR 0145). */
+ * the reply goes on in the API until it is answered or stopped (ADR 0145).
+ * Files go with the message as {name, mime, data} (base64); a refused one
+ * rejects with the API's reason. */
 export async function streamChat(
   sessionId: string,
   message: string,
   onEvent: (ev: ChatEvent) => void,
   signal: AbortSignal,
+  attachments: { name: string; mime: string; data: string }[] = [],
 ): Promise<void> {
   const res = await fetch(`${API_BASE}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ session_id: sessionId, message }),
+    body: JSON.stringify({ session_id: sessionId, message, ...(attachments.length ? { attachments } : {}) }),
     signal,
   });
   await readChatEvents(res, onEvent);

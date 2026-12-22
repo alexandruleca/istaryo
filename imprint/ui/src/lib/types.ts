@@ -257,6 +257,20 @@ export interface ChatMessage {
   tool_args?: Record<string, unknown>;
   /** Which model stood in for the chosen one, and why (ADR 0503). */
   note?: string | null;
+  /** The files sent with a user message; `url` serves each one (images inline, others as a download). */
+  attachments?: ChatAttachment[];
+}
+
+/** A file stored with a chat message. */
+export interface ChatAttachment {
+  id: string;
+  name: string;
+  kind: "image" | "text" | "document";
+  mime: string;
+  size: number;
+  width?: number;
+  height?: number;
+  url: string;
 }
 
 /** The running summary that stands in for a chat's earliest messages, up to
@@ -278,6 +292,12 @@ export interface ChatStatus {
   model_path: string;
   model_file?: string;
   error: string | null;
+  /** What a message can carry; a laptop that leaves it out takes no files. `images`
+   * is false for a model that reads none, and `note` then says why. */
+  attachments?: {
+    images: boolean; documents: boolean; max_files: number;
+    max_image_bytes: number; max_text_bytes: number; max_document_bytes: number; note?: string;
+  };
 }
 
 /** One server-sent event of a chat reply (imprint/chat.py stream_reply). */

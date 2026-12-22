@@ -16,7 +16,9 @@ export function turnsFromHistory(messages: ChatMessage[]): Turn[] {
   const turns: Turn[] = [];
   for (const message of messages) {
     if (message.role === "user") {
-      turns.push({ role: "user", text: message.content });
+      const attachments = message.attachments?.map(({ name, kind, mime, size, width, height, url }) =>
+        ({ name, kind, mime, size, width, height, url }));
+      turns.push({ role: "user", text: message.content, ...(attachments?.length ? { attachments } : {}) });
       continue;
     }
     let reply = turns[turns.length - 1];

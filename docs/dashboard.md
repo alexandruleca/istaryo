@@ -207,6 +207,13 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
   Live's conversation panel and the [phone and tablet app](android.md#what-the-phone-does) use the same view.
 - The microphone beside the message box [dictates into the draft](notes.md#dictating).
   Stop dictation, check the text and press **Send** when ready.
+- The paperclip beside the **+** attaches files: images (PNG, JPEG, WebP, GIF), text and code files, and PDF and Word documents when the chat model takes them.
+  With a mouse, a pasted image and files dropped on the conversation are attached too.
+  They wait as chips above the text, each with its remove button, and a message may be files alone.
+  An image is made at most 1568 px on its long side and encoded again in the browser (JPEG, or PNG when it has transparency; a GIF keeps its first frame), which also drops its metadata.
+  A file over the limit, of another type or past the sixth is refused with a notice naming it; the limits come from `GET /api/chat/status`, and a laptop whose status names none shows no paperclip.
+  A model that reads no images refuses one with the reason and a link to the chat settings.
+  A sent message shows its images, which open full size, and its other files, which download.
 - Chats are listed by date; each can be renamed or deleted (deleting asks first).
   The last open chat is reopened.
   A conversation with Echo is a chat too, marked with a sound-wave icon ([ADR 0146](adr/0146-echo-saves-its-conversations-in-chat-history-and-carries-chats-on.md)).
