@@ -208,19 +208,19 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
   Check pictures for private details yourself, because Chat sends them as received to the remote model you chose.
   Only the three most recent turns with pictures can resend them, and they stay out of memory searches.
   The local model cannot read pictures or stand in for an image question.
+- The paperclip beside the **+** attaches pictures (PNG, JPEG, WebP, GIF), text and code files, and documents such as PDF, Word and Excel files when this computer has a reader for them.
+  With a mouse, a pasted picture and files dropped on the conversation are attached too.
+  They wait as chips above the text, each with its remove button.
+  A picture is made at most 1568 px on its long side and encoded again in the browser (JPEG, or PNG when it has transparency; a GIF keeps its first frame), which also drops its metadata.
+  A file over its limit, of another type, past the sixth or beyond the request's 16 MiB is refused with a notice naming it; a laptop whose `GET /api/chat/status` names no limits shows no paperclip.
+  A model that reads no pictures refuses one with the reason and a link to the chat settings.
+  A sent message shows its pictures, which open full size, and its other files, which download.
 - The conversation reads as ChatGPT's does: your messages in bubbles, replies as plain Markdown with a cursor while one is written, and **Jump to latest** once you scroll up.
   The **+** in the message box holds **New chat**, **Talk with Echo** and **Chat settings**.
   Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and **Send** sends.
   Live's conversation panel and the [phone and tablet app](android.md#what-the-phone-does) use the same view.
 - The microphone beside the message box [dictates into the draft](notes.md#dictating).
   Stop dictation, check the text and press **Send** when ready.
-- The paperclip beside the **+** attaches files: images (PNG, JPEG, WebP, GIF), text and code files, and PDF and Word documents when the chat model takes them.
-  With a mouse, a pasted image and files dropped on the conversation are attached too.
-  They wait as chips above the text, each with its remove button, and a message may be files alone.
-  An image is made at most 1568 px on its long side and encoded again in the browser (JPEG, or PNG when it has transparency; a GIF keeps its first frame), which also drops its metadata.
-  A file over the limit, of another type or past the sixth is refused with a notice naming it; the limits come from `GET /api/chat/status`, and a laptop whose status names none shows no paperclip.
-  A model that reads no images refuses one with the reason and a link to the chat settings.
-  A sent message shows its images, which open full size, and its other files, which download.
 - Chats are listed by date; each can be renamed or deleted (deleting asks first).
   The last open chat is reopened.
   A conversation with Echo is a chat too, marked with a sound-wave icon ([ADR 0146](adr/0146-echo-saves-its-conversations-in-chat-history-and-carries-chats-on.md)).
