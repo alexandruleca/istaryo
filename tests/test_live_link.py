@@ -85,6 +85,7 @@ class SendingTests(unittest.IsolatedAsyncioTestCase):
         token = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
         symptoms[58]['reason'] = f'Check {token} ' + 'x' * 500
         with patch('imprint.agents_live.live', return_value=REPORT_B), \
+                patch('imprint.token_days.read', return_value=[]), \
                 patch('imprint.workspace_policy.use_requests', return_value=[request, {**request, 'workspace': 'private'}]), \
                 patch('imprint.dispatch.symptoms.needs_you_rows', return_value=symptoms) as read, \
                 patch('imprint.dispatch.mend_log.needs_you_rows', return_value=[]), \
@@ -106,6 +107,7 @@ class SendingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(link._taken({'agents': []})['needs_you'], [])
 
     async def test_a_queued_push_or_live_answer_uses_the_scope_when_it_is_sent(self):
+        from imprint import token_days
         from imprint.sync_crypto import Cipher
 
         for kind in ('push', 'answer'):
@@ -127,7 +129,13 @@ class SendingTests(unittest.IsolatedAsyncioTestCase):
                     plan = Plan(A, 'live_test', SECRET, 'ws://127.0.0.1', False, 'device-a')
                     rows = [{'id': f'symptom:{name}', 'kind': 'symptom', 'title': 'CI', 'reason': 'Failed',
                              'workspace': name, 'since': 1} for name in ('default', 'private')]
-                    link = Link(plan, BOTH, identity(B), report=lambda: {**REPORT_B, 'needs_you': rows})
+                    now = time.time()
+                    usage = [{'day': token_days.dates(now)[-1], 'workspace': name, 'model': name, 'client': 'codex',
+                              'new_input': 1, 'cached_input': 0, 'output': output}
+                             for name, output in [('default', 3), ('private', 7)]]
+                    before = {**REPORT_B, 'now': now, 'needs_you': rows, '_token_rows': usage,
+                              'token_workspaces': ['default', 'private'], 'tokens': token_days.report(usage, now)}
+                    link = Link(plan, BOTH, identity(B), report=lambda: before)
                     link.online = True
                     link.theirs = live_link._their_pairs(BOTH.told())
                     link._told = BOTH.told()
@@ -151,6 +159,10 @@ class SendingTests(unittest.IsolatedAsyncioTestCase):
                         sent = next(frame for frame in frames if 'body' in frame)
                         self.assertEqual(ids(sent['body']), ['b1'], sent)
                         self.assertEqual(sent['body']['needs_you'], rows[:1])
+                        self.assertEqual(sent['body']['token_workspaces'], ['default'])
+                        self.assertEqual(sent['body']['tokens']['models'],
+                                         {'default': {'new_input': 1, 'cached_input': 0, 'output': 3}})
+                        self.assertNotIn('_token_rows', sent['body'])
                         self.assertEqual([r['workspace'] for r in link._taken({'needs_you': rows})['needs_you']], ['default'])
                         self.assertEqual(sent['body']['counts'],
                                          {'needs_answer': 0, 'waiting': 0, 'working': 1, 'idle': 0})
