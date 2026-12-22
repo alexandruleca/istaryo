@@ -18,6 +18,7 @@ import type { NeedsYouRow } from "@/lib/api";
 import { useLocalData } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
 import { openTask } from "./live";
+import { MendLine } from "./mend-line";
 import { MendDecisionsList, useMendDecisions } from "./mend-settled";
 
 /** Entries on one page of the tab. */
@@ -117,6 +118,7 @@ function Looking({ list, now, onOpenEntry }: { list: List; now: Date; onOpenEntr
   }
   return (
     <>
+      <MendLine devices={list.mend?.devices} />
       <ul className="divide-y divide-border overflow-hidden rounded-xl border border-dashed bg-card" aria-label="What Mend looks at first">
         {list.looking.map((entry) => (
           <NeedsYouItem key={entry.key} entry={entry} here={list.here} now={now} showProject={false}
@@ -252,6 +254,7 @@ function NeedsYouEntries({ list, onOpenEntry }: { list: List; onOpenEntry: OpenE
         </div>
       </div>
 
+      {shown.length > 0 && <MendLine devices={list.mend?.devices} />}
       {shown.length === 0 ? (
         <Empty className="border border-dashed border-border py-8">
           <EmptyHeader>

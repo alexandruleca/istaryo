@@ -30,8 +30,8 @@ import sys
 from collections.abc import Iterator
 from hashlib import sha256
 
-from . import config, tasks
-from .page_reading import page_reading
+from . import config, device, tasks
+from .page_reading import once, page_reading
 
 DISMISSED = 'read:dismissed:'
 REASON_CHARS = 240
@@ -72,6 +72,24 @@ def _reviewed_somewhere(workspace: str) -> bool:
         return True
     return any(d['on'] and d.get('review_branches', True) and 'review' in (d.get('roles') or [])
                for d in tasks.dispatching(workspace))
+
+
+def mend_devices(workspace: str) -> list[dict]:
+    """Where Mend decides for the person (ADR 0491). The list and its row
+    marks share one reading. Local switches take precedence over our own
+    announcement, which can still reflect an earlier choice."""
+    def read() -> list[dict]:
+        from . import board_device, satellite
+        here = device.current()
+        devices = []
+        if not satellite.enabled() and board_device.enabled():
+            from .dispatch import decisions
+            if decisions.allowed(workspace):
+                devices.append({'name': here['name'], 'here': True})
+        devices.extend({'name': d['name'], 'here': False} for d in tasks.dispatching(workspace)
+                       if d['device'] != here['id'] and d['decides'])
+        return devices
+    return once(('mend_devices', workspace), read)
 
 
 def _versioned(kind: str, state: dict, version=None) -> str:
@@ -687,7 +705,7 @@ def _rows(workspace: str | None, live: dict | None) -> dict:
         waiting.mark(local, name)
     # Escalated Waiting-to-land first (ADR 0288), then newest.
     found.sort(key=lambda r: (0 if r.get('kind') == 'landing' and r.get('escalated') else 1, -(r['since'] or 0)))
-    return {'workspace': active, 'rows': found}
+    return {'workspace': active, 'rows': found, 'mend': {'devices': mend_devices(active)}}
 
 
 def beyond(rows_: list[dict], waiting_ids) -> list[dict]:

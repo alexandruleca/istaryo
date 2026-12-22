@@ -16,7 +16,7 @@ import { agentTitle, confirmed, type Peer } from "./agents";
 import { PhoneSource, readView } from "./local";
 import { SatellitePage } from "./frame";
 import { useWidth } from "./shell";
-import { Detail, NEEDS_WRITES } from "./work";
+import { Detail, NEEDS_WRITES, readBoardNeeds } from "./work";
 import type { Activity, OpenSessionAt, OpenTask } from "./home";
 
 const NEEDS = "What waits for you on the Board and your paired devices, one entry per Task.";
@@ -96,8 +96,8 @@ const answerAgentPrompt: Api["answerAgentPrompt"] = async (id, answer) => {
 
 /** The list: the agents of read/live, then the Board's requests of read/needs. */
 const getNeedsYou: Api["getNeedsYou"] = async () => {
-  const [board, peers] = await Promise.all([readView<NeedsYouRow[]>("needs"), readView<Peer[]>("live")]);
-  return { workspace: "default", rows: phoneNeedsRows(peers, board) };
+  const [board, peers] = await Promise.all([readBoardNeeds(), readView<Peer[]>("live")]);
+  return { ...board, rows: phoneNeedsRows(peers, board.rows) };
 };
 
 /** A Board request goes away through change/dismiss, as the Board's strip

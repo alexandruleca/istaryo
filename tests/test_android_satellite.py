@@ -274,6 +274,13 @@ class DashboardTests(unittest.TestCase):
         rows = needs_you._answers(scenario['workspace'], {'agents': scenario['agents']}) + scenario['rows']
         self.assertEqual(needs_you.entries(rows), scenario['entries'])
 
+    def test_needs_can_include_who_decides_from_the_synced_board(self):
+        tasks.sync_import([{'type': 'setting', 'key': 'dispatching:north', 'updated_at': 1.0,
+                            'value': json.dumps({'name': 'Northrend', 'on': True, 'roles': ['mend'], 'decides': True})}])
+        shown = self.api('read/needs', mend=True)
+        self.assertEqual(shown['mend'], {'devices': [{'name': 'Northrend', 'here': False}]})
+        self.assertEqual(shown['rows'], self.api('read/needs'))
+
     def test_board_comments_and_questions_work_from_the_local_store(self):
         self.api('change/create', title='Pick a title', project='field')
         task = self.api('read/board')['columns']['backlog'][0]['id']

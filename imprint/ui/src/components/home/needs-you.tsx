@@ -15,6 +15,7 @@ import { PromptAnswer } from "@/components/agents/prompt-answer";
 import { QuestionAnswer } from "@/components/agents/question-answer";
 import { WorkspaceApproval } from "@/components/agents/workspace-approval";
 import { MendDigestLines, openMendLog } from "@/components/agents/mend";
+import { MendLine } from "@/components/agents/mend-line";
 import { WhyYou } from "@/components/agents/mend-settled";
 import { useUiMode } from "@/lib/ui-mode";
 import { useCached } from "@/lib/use-cached";
@@ -174,6 +175,7 @@ export function useNeedsYou() {
 
   const grouped = groupNeedsYou(rows);
   return {
+    mend: list.data?.mend,
     ready, rows, entries: grouped.filter((e) => !e.looking), looking: grouped.filter((e) => e.looking), here: list.data?.workspace ?? null, dismiss, pickup, refresh: list.refresh,
     // Why there is nothing to show yet, and whether a new request is on its way.
     error: ready ? undefined : list.error, retrying: list.loading,
@@ -359,7 +361,7 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
  * agents waiting for an answer, and Questions agents asked on Tasks (ADR 0256). An entry leaves when its reasons end,
  * or when the person dismisses it.
  */
-export function NeedsYou({ className, onOpen, onOpenEntry, onSeeAll, foldable = false, limit = 5, dense = true }: {
+export function NeedsYou({ className, onOpen, onOpenEntry, onSeeAll, foldable = false, limit = 5, dense = true, showMend = true }: {
   className?: string;
   /** Open a Task in place, as the Board does in its drawer; else on the Board page or the Agents window. */
   onOpen?: (task: string) => void;
@@ -373,8 +375,10 @@ export function NeedsYou({ className, onOpen, onOpenEntry, onSeeAll, foldable = 
   limit?: number;
   /** Each entry on one line; else its title and reason wrap, as a phone's width needs. */
   dense?: boolean;
+  /** The Board already names the deciding devices when it shows the Dispatcher strip. */
+  showMend?: boolean;
 }) {
-  const { ready, entries, looking, here, dismiss, pickup, refresh, error, retrying } = useNeedsYou();
+  const { ready, entries, looking, mend, here, dismiss, pickup, refresh, error, retrying } = useNeedsYou();
   // A device that answers from its own data (Ranyar, ADR 0556) has no Ready for pickup.
   const local = useLocalData() !== null;
   const navigate = useOpenTask();
@@ -433,6 +437,7 @@ export function NeedsYou({ className, onOpen, onOpenEntry, onSeeAll, foldable = 
             </Button>
           </CardAction>
         )}
+        {showMend && (entries.length > 0 || looking.length > 0) && <MendLine devices={mend?.devices} className="col-span-full" />}
       </CardHeader>
       {!folded && (
         <CardContent>

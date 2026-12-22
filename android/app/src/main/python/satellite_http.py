@@ -336,7 +336,10 @@ def read(view, body, pairing, files=None):
     if view == 'progress':
         return progress(body)
     if view == 'needs':
-        return needs_you.portable_rows('default')
+        rows = needs_you.portable_rows('default')
+        if body.get('mend') is True:
+            return {'workspace': 'default', 'rows': rows, 'mend': {'devices': needs_you.mend_devices('default')}}
+        return rows  # The shell counts just the rows.
     if view == 'task':
         return task_details(body['id'])
     if view == 'artifacts':

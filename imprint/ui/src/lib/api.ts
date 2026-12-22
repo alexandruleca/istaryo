@@ -1821,7 +1821,11 @@ export type MendDigest = {
   /** The day's decisions, beside its entries (ADR 0497); an older API lists them among those. */
   decisions?: { task: string | null; title: string | null; decision: string; why: string; at: number }[];
 };
-export type NeedsYouList = { workspace: string; rows: NeedsYouRow[] };
+export type NeedsYouList = {
+  workspace: string; rows: NeedsYouRow[];
+  /** Devices with Mend and Decides for you on in this workspace. Older readers omit the summary. */
+  mend?: { devices: { name: string; here: boolean }[] };
+};
 /** How long the Needs-you list may take before the dashboard says so and offers a retry. */
 export const NEEDS_YOU_TIMEOUT_MS = 30_000;
 export async function getNeedsYou() {
@@ -1960,9 +1964,9 @@ export type DispatchStatus = {
   /** Projects this device clones because a role has work there and it has no folder (ADR 0253); an older API omits it. */
   setup?: { project: string; state: "cloning" | "failed" | "ready"; reason?: string; remote?: string; path?: string;
     distro?: string | null; next_at?: number; at: number; imprint_clone?: boolean }[];
-  /** Other paired devices whose Dispatcher is on for this workspace, with the roles each announced. */
   board_off?: string[];
-  devices: { device: string; name: string; on: boolean; roles?: string[]; at: number; keep?: boolean }[];
+  /** Other devices whose Dispatcher is on for this workspace. `decides` includes the Mend role check. */
+  devices: { device: string; name: string; on: boolean; roles?: string[]; at: number; keep?: boolean; decides?: boolean }[];
   /** Whether Mend may decide for the person here, the switch beside Mend (ADR 0491); an older API omits it. */
   mend_decides?: boolean;
   /** Whether this device keeps to itself (ADR 0272); an older API omits it. */

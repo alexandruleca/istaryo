@@ -36,4 +36,5 @@ Review can also start a read-only agent for each Ready Task the review-round lim
 Only you switch roles on: agents get no tool for it, and the command line refuses to switch it on or start a session from inside a Dispatched session (the dashboard's local API, like the rest of the dashboard, answers any program on the computer).
 **Decides for you**, the switch beside Mend, is yours alone in the same way.
 Paired devices show each device's roles on the Board.
+The Dispatcher strip and [Needs you](../tasks.md#deciding-for-you) name the devices with both Mend and **Decides for you** on for this workspace, or say when none has both on.
 The roles, the limits and the clients are described on the dashboard's Board and in the configuration ([ADRs 0220-0230](../adr/0220-a-dispatcher-starts-agent-sessions-for-board-tasks-when-the-person-switches-it-on.md), [0234](../adr/0234-the-dispatcher-counts-review-rounds-and-failures-across-paired-devices.md), [0237](../adr/0237-a-devices-dispatcher-does-only-the-roles-the-person-switches-on.md) and [0247](../adr/0247-the-dispatcher-starts-cursor-cli-with-its-own-settings-in-its-sandbox.md)).

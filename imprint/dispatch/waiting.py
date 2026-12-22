@@ -337,10 +337,9 @@ LEFT, YOURS, LOOKING = 'left', 'yours', 'looking'
 
 def _decides_at(workspace: str) -> tuple[bool, bool]:
     """Whether Mend looks at what waits in ``workspace`` on this device, and on a paired one."""
-    from . import decisions
-    here = current()['id']
-    return (_minutes() > 0 and decisions.allowed(workspace),
-            any(d['decides'] for d in tasks.dispatching(workspace) if d['device'] != here))
+    from .. import needs_you
+    devices = needs_you.mend_devices(workspace)
+    return (_minutes() > 0 and any(d['here'] for d in devices), any(not d['here'] for d in devices))
 
 
 def mark(rows: list[dict], workspace: str, *, now: float | None = None) -> None:

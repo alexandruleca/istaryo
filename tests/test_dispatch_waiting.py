@@ -349,6 +349,31 @@ class TwoDeviceTests(WaitingCase):
                                               theirs)
         self.assertEqual([row['task'] for row in their_kept['rows']], [self.task])
 
+    def test_a_paired_device_reserves_and_settles_a_question_from_here_once(self):
+        self.ask()
+        self.carry(self.task)
+        with self.there():
+            [theirs] = self.due()
+            claims = waiting.reserve(theirs, duration=600)
+            self.assertEqual(len(claims), 1)
+
+        other = self.task_of('Still waiting')
+        self.ask(other)
+        [before_sync] = self.due()
+        self.assertEqual({row['task'] for row in before_sync['rows']}, {self.task, other})
+        self.bring(self.task)
+        self.assertEqual([row['task'] for row in waiting.still(before_sync)['rows']], [other])
+        self.assertEqual(self.offered(), [('question', other)])
+
+        with self.there():
+            held, claims = waiting.keep_held(theirs, claims)
+            settlements.settle_question(self.task, 1, why='ADR 12', run='paired')
+            self.assertEqual(waiting._finish(held['rows'], claims, 'default', 'mended', 'Settled the question'), 1)
+        self.bring(self.task)
+        self.assertEqual(self.offered(), [('question', other)])
+        [decision] = [e for e in tasks.history(self.task) if e['kind'] == settlements.DECIDED]
+        self.assertEqual(decision['device'], ELSEWHERE)
+
     def test_a_task_with_one_row_lost_is_given_back_whole(self):
         self.ask()
         tasks.comment(self.task, 'Look at this', to=['user'], actor=AGENT)
