@@ -91,17 +91,29 @@ Nothing is turned off in either, and every address works in both.
     `#recorded` and `#retired` still open their tab.
   - *Devices:* the relay field and **Snapshots** (`#snapshots` still opens them); Live sync is **Connect a device**, with **Show a code** and **Enter a code**.
   - *Notes, Voice, Recordings* and *Skills:* nothing.
-- **Needs you**, at the top of Home in both dashboards, shows what waits for you: comments agents or Istaryo wrote to you, tasks assigned to you, tasks in Review while no device's Dispatcher reviews, tasks a Dispatched session working on a follow-up made or moved, which wait until you move or edit them ([ADR 0259](adr/0259-work-a-dispatched-session-creates-is-dispatched-for-one-generation.md)), Stale tasks whose work is on another device or exists only here under a session still running ([ADR 0316](adr/0316-unasked-takeovers-leave-a-quiet-local-holders-unpushed-work-to-the-person.md)),
-  blockers whose work is still waiting to land in a task's base, Dispatcher **Symptoms**,
-  including a recorded automatic switch-off until you turn a role on again ([ADR 0309](adr/0309-needs-you-shows-a-dispatcher-switch-off-once.md)),
-  each ended day's **Mend digest** of what Mend did on this device, read in the entry and gone once dismissed ([ADR 0315](adr/0315-the-person-reads-what-mend-did-in-the-mend-log-and-one-digest-a-day.md)),
-  agents' requests to use a workspace for a project folder this device has not approved for it, which you **Approve** or **Decline** in the entry ([ADR 0386](adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)), and agents waiting for your answer,
-  whose Claude Code prompts and hosted sessions' requests and questions you answer in the entry ([ADR 0281](adr/0281-a-hosted-sessions-requests-and-questions-wait-in-the-prompt-store-with-cursors-own-choices.md)), whose Cursor CLI calls you can deny there before Cursor asks in its terminal ([ADR 0277](adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md), [ADR 0249](adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md), [ADR 0241](adr/0241-a-needs-you-list-shows-what-waits-for-the-person.md)),
-  and whose Codex requests you can allow or deny there before Codex asks in its terminal ([ADR 0533](adr/0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
-  A Task's reasons are one entry: its newest reason shows, the others under **N more**, and agents waiting for an answer come first ([ADR 0248](adr/0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md)).
+- **Needs you**, at the top of Home in both dashboards, shows what waits for you on every paired device in the workspace ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
+  While a device is linked, its waiting agents, folder requests, Dispatcher Symptoms and Mend digests appear with its name.
+  Answer a prompt here if the agent's device allows it.
+  Otherwise **Answer on Outland**, for example, tells you where to answer.
+  A Symptom reported by two devices appears once.
+  You can read and dismiss a Symptom or a digest on either desktop.
+  The list also shows comments agents or Istaryo wrote to you, tasks assigned to you and tasks in Review while no device's Dispatcher reviews.
+  Tasks a Dispatched session working on a follow-up made or moved wait until you move or edit them ([ADR 0259](adr/0259-work-a-dispatched-session-creates-is-dispatched-for-one-generation.md)).
+  Stale tasks wait if their work is on another device or exists only here under a session still running ([ADR 0316](adr/0316-unasked-takeovers-leave-a-quiet-local-holders-unpushed-work-to-the-person.md)).
+  You also see blockers whose work still has to land in a task's base.
+  Dispatcher **Symptoms** include a recorded automatic switch-off until you turn a role on again ([ADR 0309](adr/0309-needs-you-shows-a-dispatcher-switch-off-once.md)).
+  Each ended day's **Mend digest** shows what Mend did on that device and stays until dismissed ([ADR 0315](adr/0315-the-person-reads-what-mend-did-in-the-mend-log-and-one-digest-a-day.md)).
+  Only on the device with the folder can you **Approve** or **Decline** an agent's request to use a workspace for it ([ADR 0386](adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)).
+  Answer Claude Code prompts and hosted sessions' requests and questions in the entry ([ADR 0241](adr/0241-a-needs-you-list-shows-what-waits-for-the-person.md), [ADR 0249](adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md), [ADR 0281](adr/0281-a-hosted-sessions-requests-and-questions-wait-in-the-prompt-store-with-cursors-own-choices.md)).
+  You can deny a Cursor CLI call or allow or deny a Codex request before the client asks in its terminal ([ADR 0277](adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md), [ADR 0533](adr/0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
+  A Task's reasons are one entry, the newest reason first and the others under **N more** ([ADR 0248](adr/0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md)).
+  Agents waiting for an answer come first.
   Home shows the first five, one line each, with a count per reason that opens the Agents page's **Needs you** tab filtered to it, and **See all**.
   With **Decides for you** on, an entry says why it needs you, and Home says how many more Mend looks at before they reach you ([ADR 0497](adr/0497-needs-you-says-why-an-entry-needs-the-person-and-lists-what-mend-settled.md)).
-  An entry opens its Task; **×** dismisses all its reasons (a comment is read, a workspace request declined; any other reason hides until it starts again, such as being assigned to you again), and the dismissal reaches your paired devices.
+  An entry opens its Task.
+  **×** dismisses its reasons, marking a comment read or declining a local folder request.
+  Other reasons stay hidden until they start again, such as when a task is assigned to you again.
+  Read marks reach your paired devices.
   Every unread comment is listed, and nothing of a Cancelled task; a Done task appears under **Waiting to land** when its landing answer confirms its work is still waiting to land, with its reason and next action, and after a day it counts on the orb and tray ([ADR 0288](adr/0288-landing-is-shown-on-done-tasks-and-needs-you-lists-what-waits-to-land.md), [ADR 0265](adr/0265-what-waits-for-the-person-ends-with-its-task-and-a-dismissal-holds-until-its-reason-starts-again.md)).
   Done cards on the Board show **landed** or **not landed** with the reason.
   **Ready for pickup** (the forward arrow) hands the entry's task back to agents: it takes you off it, marks its comments to you read, clears its block, releases a Stale claim and moves it to Ready, or leaves it in Review for an agent to review; the Dispatcher then counts its failures and review rounds from zero ([ADR 0266](adr/0266-ready-for-pickup-hands-a-task-back-to-agents-and-the-dispatchers-counts-start-again.md)).

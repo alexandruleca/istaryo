@@ -1768,6 +1768,12 @@ export type TaskQuestion = {
 export type NeedsYouRow = {
   kind: "comment" | "assigned" | "review" | "fed" | "stale" | "blocker" | "blocker_cycle" | "merge" | "dispatcher" | "answer" | "question" | "landing" | "symptom" | "digest" | "workspace";
   id: string; task: string | null; title: string; reason: string; since: number | null; workspace: string;
+  /** The paired device whose agent or device-only row waits here (ADR 0566). */
+  device?: { fingerprint: string; name: string };
+  remote?: boolean;
+  /** Session on that device and whether it offers prompt answers in this workspace. */
+  agent?: string;
+  answerable?: boolean;
   /** An agent's prompt the row answers (ADR 0249). */
   prompt?: AgentPrompt;
   /** The Question the row answers (ADR 0256). */
@@ -1781,7 +1787,7 @@ export type NeedsYouRow = {
   /** A day's Mend digest (ADR 0315): its first entries, how many more, and the Tasks Mend filed. */
   digest?: MendDigest;
   /** An agent's request to approve a project folder for a workspace, approved or declined here (ADR 0386). */
-  approval?: WorkspaceRequest;
+  approval?: WorkspaceRequest | Pick<WorkspaceRequest, "workspace" | "folder" | "client" | "asked_at">;
   /** Where Mend stands with it (ADR 0497): `left` with the person or `yours` alone, both with the reason, or
    * `looking`: Mend looks first, so it does not count yet. Absent when Mend has no part in it. */
   mend?: { state: "left" | "yours" | "looking"; why: string | null };
@@ -1811,7 +1817,7 @@ export type MendDigest = {
     /** Decisions made for the person, those refused (ADR 0491), and Tasks left with them (ADR 0494). */
     decided?: number; decisions_refused?: number; left?: number;
   };
-  entries: MendLogEntry[]; more: number; filed: MendFiled[];
+  entries: Pick<MendLogEntry, "id" | "at" | "task" | "diagnosis" | "outcome" | "decision">[]; more: number; filed: MendFiled[];
   /** The day's decisions, beside its entries (ADR 0497); an older API lists them among those. */
   decisions?: { task: string | null; title: string | null; decision: string; why: string; at: number }[];
 };

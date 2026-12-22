@@ -5,8 +5,8 @@ import time
 import unittest
 from unittest.mock import patch
 
-from imprint import needs_you, tasks
-from imprint.dispatch import dispatched, guards, status, store
+from imprint import agents_live, needs_you, tasks
+from imprint.dispatch import dispatched, guards, mend_log, mending, status, store, waiting
 from imprint.tasks.actors import SYSTEM
 
 from test_dispatch_api import DispatchApiCase
@@ -308,6 +308,137 @@ class ReasonTests(NeedsYouCase):
     def test_a_row_id_must_be_short_text(self):
         self.assertEqual(self.api.post('/api/tasks/needs-you/dismiss', json={'id': ''}).status_code, 400)
         self.assertEqual(self.api.post('/api/tasks/needs-you/dismiss', json={'id': 'x' * 300}).status_code, 400)
+
+
+class DeviceTests(NeedsYouCase):
+    def setUp(self):
+        super().setUp()
+        self.device = {'fingerprint': 'bbbbbbbb', 'name': 'Outland'}
+        self.asking = {'id': 'session', 'workspace': 'team', 'name': 'Anvil', 'client': 'codex',
+                       'state': 'needs_answer', 'question': 'Ship it?', 'activity': {'since': 12.5},
+                       'prompts': [{'id': 'choice', 'kind': 'question', 'questions': [], 'suggestions': []}]}
+        self.symptom = {'id': 'symptom:ci_failed:org/shop:main:abcd', 'kind': 'symptom', 'workspace': 'default',
+                        'title': 'CI', 'reason': 'Tests failed', 'task': None, 'since': 100.0, 'project': 'shop'}
+        self.report = {'agents': [self.asking]}
+        self.peer = {**self.device, 'online': True, 'report_at': time.time(), 'report': self.report,
+                     'answer_workspaces': ['team'], 'workspace_map': {'team': 'default'}}
+        self.peers = self.enterContext(patch('imprint.live_link.peers', return_value=[self.peer]))
+
+    def test_questions_use_the_grant_on_the_agents_device_and_the_local_board_name(self):
+        self.report['agents'] += [{**self.asking, 'id': 'other', 'workspace': 'default'},
+                                  {**self.asking, 'id': 'quiet', 'state': 'waiting'}]
+        with patch('imprint.live_link.want') as watch:
+            allowed, refused = self.rows()
+        watch.assert_called_once_with(45, slow=True)  # never the Agents page's 3-second pushes
+        self.peers.assert_called_once()
+        self.assertEqual(allowed['device'], self.device)
+        self.assertEqual(allowed['id'], 'remote:bbbbbbbb:answer:session:12.5')
+        self.assertEqual((allowed['agent'], allowed['workspace'], allowed['reason']), ('session', 'default', 'Anvil asks: Ship it?'))
+        self.assertTrue(allowed['answerable'])
+        self.assertFalse(refused['answerable'])
+        self.assertEqual(allowed['prompt'], self.asking['prompts'][0])
+        self.assertEqual(refused['prompt'], allowed['prompt'])
+        self.assertTrue(self.dismiss(allowed)['dismissed'])
+        self.assertEqual(self.rows(), [refused])
+
+    def test_a_supplied_live_report_is_reused_and_stale_or_offline_devices_drop_out(self):
+        self.report['needs_you'] = [self.symptom]
+        live = agents_live.with_devices({'agents': []}, [self.peer])
+        self.assertEqual(len(needs_you.rows(live=live)['rows']), 2)
+        self.peers.assert_not_called()
+        self.peer['online'] = False
+        self.assertEqual(self.rows(), [])
+        self.peer.update(online=True, report_at=time.time() - agents_live.REPORT_FRESH - 1)
+        self.assertEqual(self.rows(), [])
+
+    def test_a_malformed_choice_leaves_the_question_without_answer_controls(self):
+        self.asking['prompts'][0]['questions'] = [{'question': 'Ship it?', 'options': [None, {'label': 'No'}]}]
+        [row] = self.rows()
+        self.assertIn('Ship it?', row['reason'])
+        self.assertNotIn('prompt', row)
+
+    def test_a_folder_request_is_for_the_device_that_asked(self):
+        approval = {'folder': '/work', 'workspace': 'team', 'client': 'codex', 'asked_at': 1}
+        folder = {'id': 'workspace:root', 'kind': 'workspace', 'title': 'Use team for /work', 'reason': 'Approve?',
+                  'workspace': 'team', 'since': 1, 'approval': {**approval, 'file': 'private', 'session': 'private'}}
+        self.report.update(agents=[], needs_you=[folder])
+        [row] = self.rows()
+        self.assertEqual((row['workspace'], row['device'], row['remote']), ('default', self.device, True))
+        self.assertEqual(row['approval'], approval)
+
+    def test_a_local_row_wins_and_two_devices_report_one_dismissible_symptom(self):
+        self.report.update(agents=[], needs_you=[self.symptom])
+        self.peers.return_value.append({**self.peer, 'fingerprint': 'cccccccc', 'name': 'Stormwind'})
+        local = {**self.symptom, 'reason': 'The local reason'}
+        with patch('imprint.dispatch.symptoms.needs_you_rows', return_value=[local]):
+            self.assertEqual(self.rows(), [local])
+        [row] = self.rows()
+        self.assertEqual((row['id'], row['device'], row['remote']), (self.symptom['id'], self.device, True))
+        self.assertTrue(self.dismiss(row)['dismissed'])
+        self.assertEqual(self.rows(), [])
+        with patch('imprint.dispatch.symptoms.needs_you_rows', return_value=[local]):
+            self.assertEqual(needs_you.device_rows(frozenset({'default'})), [])
+
+    def test_remote_digests_and_symptoms_hide_when_the_boards_read_marks_arrive(self):
+        digest = {**self.symptom, 'id': 'mend-digest:bbbbbbbb:2026-12-21', 'kind': 'digest',
+                  'digest': {'entries': [{'id': 'event', 'at': 10, 'diagnosis': 'Fixed'}], 'filed': ['bad']}}
+        failed = {**self.symptom, 'id': 'mend-failed:T-task:abcd'}
+        self.report.update(agents=[], needs_you=[digest, self.symptom, failed])
+        rows = self.rows()
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[0]['digest']['entries'][0]['diagnosis'], 'Fixed')
+        self.assertEqual(rows[0]['digest']['filed'], [])
+        marks = [{'type': 'read', 'id': 'dismissed:' + row['id']} for row in rows]
+        self.assertEqual(tasks.sync_import(marks)['inserted'], 3)
+        self.assertEqual(self.rows(), [])
+
+    def test_a_local_digest_is_shared_until_dismissed_and_never_relays_another_devices_rows(self):
+        with patch('imprint.dispatch.mending.time.time', return_value=time.time() - 86400):
+            mending.add_log(workspace='default', symptom=None, diagnosis='Fixed', run_id='run', outcome='mended')
+        [digest] = mend_log.needs_you_rows('default')
+        [shared] = needs_you.device_rows(frozenset({'default'}))
+        self.assertEqual(shared['id'], digest['id'])
+        self.assertEqual(shared['digest']['entries'][0]['diagnosis'], 'Fixed')
+        needs_you.dismiss(digest['id'])
+        self.assertEqual(needs_you.device_rows(frozenset({'default'})), [])
+        self.peers.assert_not_called()
+
+    def test_a_malformed_device_row_cannot_add_a_local_action_or_break_the_page(self):
+        bad = [None, 42, [], {}, {**self.symptom, 'since': 'yesterday'}, {**self.symptom, 'workspace': []},
+               {**self.symptom, 'kind': 'assigned'}, {**self.symptom, 'id': 'workspace:secret'},
+               {**self.symptom, 'title': {}}, {**self.symptom, 'reason': []}, {**self.symptom, 'id': None}]
+        good = {**self.symptom, 'project': [], 'task': {}, 'approval': {}, 'prompt': {}, 'links': [None]}
+        self.report.update(agents=[], needs_you=bad + [good])
+        [row] = self.rows()
+        self.assertEqual((row['task'], row['project'], row['links']), (None, None, []))
+        self.assertNotIn('prompt', row)
+        self.assertNotIn('approval', row)
+        self.report['needs_you'] = 1
+        self.assertEqual(self.rows(), [])
+
+    def test_orb_counts_remote_answers_once_even_when_a_local_agent_has_the_same_id(self):
+        self.report['needs_you'] = [self.symptom, self.symptom]
+        local = {**self.asking, 'workspace': 'default', 'project': 'shop', 'task': None}
+        with patch('imprint.agents_live.live', return_value={'agents': [local]}):
+            counts = self.api.get('/api/agents/waiting').json()
+        self.assertEqual((counts['count'], counts['needs_you'], counts['needs_you_listed']), (1, 2, 3))
+        self.peers.assert_called_once()
+
+    def test_the_orb_does_not_count_a_task_twice_when_its_agents_ask_on_two_devices(self):
+        self.asking['task'] = {'id': self.task, 'role': 'working', 'title': 'Ship it'}
+        local = {**self.asking, 'id': 'here', 'workspace': 'default', 'project': 'shop'}
+        with patch('imprint.agents_live.live', return_value={'agents': [local]}):
+            counts = self.api.get('/api/agents/waiting').json()
+        self.assertEqual((counts['count'], counts['needs_you'], counts['needs_you_listed']), (1, 0, 1))
+
+    def test_mend_still_reads_only_this_devices_board_reasons(self):
+        tasks.assign(self.task, add=['user'], actor=SYSTEM)
+        self.report['needs_you'] = [{**self.symptom, 'task': self.task}]
+        with patch('imprint.dispatch.waiting._for_mend', return_value=True):
+            [row] = waiting.look('default')
+        self.assertEqual((row['kind'], row['task']), ('assigned', self.task))
+        self.peers.assert_not_called()
+        self.assertEqual({r['kind'] for r in self.rows()}, {'assigned', 'answer', 'symptom'})
 
 
 class CountTests(NeedsYouCase):

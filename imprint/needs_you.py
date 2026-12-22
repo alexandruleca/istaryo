@@ -35,6 +35,7 @@ from .page_reading import page_reading
 
 DISMISSED = 'read:dismissed:'
 REASON_CHARS = 240
+LINK_ROWS = 50
 
 
 # The clients whose prompts and hosted sessions name themselves; a prompt without one is Claude Code's.
@@ -389,6 +390,24 @@ def _merge_rows(workspace: str, in_review: list[dict]) -> list[dict]:
     return found
 
 
+def _agent_answer(agent: dict, workspace: str) -> dict:
+    activity = agent.get('activity') or {}
+    question = agent.get('question') or activity.get('question') or 'It is waiting for your answer.'
+    since = agent.get('since') or activity.get('since')
+    task = agent.get('task') or {}
+    name = agent.get('name') or agent.get('client') or 'An agent'
+    title = task.get('title') or name
+    if agent.get('hosted'):
+        name = CLIENTS.get(str(agent.get('client') or '').removesuffix('-hosted'), 'An agent')
+        title = f"{name} (hosted) in {agent.get('project') or agent.get('directory') or 'a session'}"
+    row = _row('answer', f"answer:{agent['id']}:{since or 0}", task.get('id'),
+               title, _short(f"{name} asks: {question}"),
+               since, agent.get('workspace') or workspace, agent.get('project') or task.get('project'))
+    if agent.get('prompts'):  # its client's prompt, which the list answers (ADR 0249)
+        row['prompt'] = agent['prompts'][0]
+    return row
+
+
 def _answers(workspace: str, report: dict | None = None) -> list[dict]:
     """Agents on this device waiting for the person's answer, from the
     Agents page's live state when it reports them (``needs_answer``):
@@ -399,25 +418,8 @@ def _answers(workspace: str, report: dict | None = None) -> list[dict]:
     except Exception as error:  # The list must not fail because a transcript could not be read.
         print(f'[imprint] needs-you could not read the live agents: {error}', file=sys.stderr, flush=True)
         return []
-    found = []
-    for agent in report.get('agents', []):
-        if agent.get('state') != 'needs_answer':
-            continue
-        activity = agent.get('activity') or {}
-        question = agent.get('question') or activity.get('question') or 'It is waiting for your answer.'
-        since = agent.get('since') or activity.get('since')
-        task = agent.get('task') or {}
-        name = agent.get('name') or agent.get('client') or 'An agent'
-        title = task.get('title') or name
-        if agent.get('hosted'):
-            name = CLIENTS.get(str(agent.get('client') or '').removesuffix('-hosted'), 'An agent')
-            title = f"{name} (hosted) in {agent.get('project') or agent.get('directory') or 'a session'}"
-        row = _row('answer', f"answer:{agent['id']}:{since or 0}", task.get('id'),
-                   title, _short(f"{name} asks: {question}"),
-                   since, agent.get('workspace') or workspace, agent.get('project') or task.get('project'))
-        if agent.get('prompts'):  # its client's prompt, which the list answers (ADR 0249)
-            row['prompt'] = agent['prompts'][0]
-        found.append(row)
+    found = [_agent_answer(agent, workspace) for agent in report.get('agents', [])
+             if agent.get('state') == 'needs_answer']
     for prompt in report.get('prompts') or []:
         # A Claude Code, Codex or Cursor session without a running Imprint server of its own: the prompt alone.
         said = (prompt['questions'][0]['question'] if prompt.get('questions')
@@ -437,7 +439,7 @@ def _answers(workspace: str, report: dict | None = None) -> list[dict]:
 WORKSPACE_REQUEST = 'workspace:'
 
 
-def _workspace_requests(workspace: str) -> list[dict]:
+def _workspace_requests(workspace: str | None = None, *, shared: frozenset | None = None) -> list[dict]:
     """Agents' requests to approve a project folder for a workspace on this
     device (ADR 0386), each answered in the list: Approve, or Decline, which
     dismissing it does too. Device-wide, so they show whatever workspace is
@@ -450,16 +452,202 @@ def _workspace_requests(workspace: str) -> list[dict]:
         return []
     found = []
     for request in requests:
+        if shared is not None and request['workspace'] not in shared:
+            continue
         who = request['client'] or 'An agent'
-        shared = f" It would share the folder with {', '.join(request['overlaps'])}." if request['overlaps'] else ''
+        # A local request shows even outside its workspace. On the link it
+        # belongs only to the requested workspace and must not name any others.
+        reason = f"{who} asks to approve this folder as a root of workspace '{request['workspace']}'"
+        if shared is None:
+            reason += " on this device and write .imprint/workspace.json there."
+            if request['overlaps']:
+                reason += f" It would share the folder with {', '.join(request['overlaps'])}."
+        else:
+            reason += '.'
         row = _row('workspace', f"{WORKSPACE_REQUEST}{request['id']}", None,
                    f"Use workspace {request['workspace']} for {request['folder']}",
-                   _short(f"{who} asks to approve this folder as a root of workspace '{request['workspace']}' "
-                          f"on this device and write .imprint/workspace.json there.{shared}"),
-                   request['asked_at'], workspace)
+                   _short(reason) if shared is None else reason, request['asked_at'], workspace or request['workspace'])
         row['approval'] = request
         found.append(row)
     return found
+
+
+def _timestamp(value) -> bool:
+    return type(value) in (int, float) and abs(value) < 1e12
+
+
+def _digest(digest: dict, text) -> dict:
+    """Only the lines the person reads in a digest, never the underlying log or settings."""
+    from .dispatch import mend_log
+
+    def lines(key, fields, limit):
+        source = digest.get(key)
+        if not isinstance(source, list):
+            return []
+        found = []
+        for item in source[:limit]:
+            if not isinstance(item, dict):
+                continue
+            line = {k: text(item[k])[:500] if k in ('title', 'diagnosis', 'why') else item[k][:200]
+                    for k in fields if isinstance(item.get(k), str)}
+            if key != 'filed':
+                if not _timestamp(item.get('at')):
+                    continue
+                line['at'] = item['at']
+            if line.get('decision' if key == 'decisions' else 'id'):
+                found.append(line)
+        return found
+
+    counts = digest.get('counts')
+    kinds = ('mendings', 'diagnosed', 'undiagnosed', 'performed', 'refused', 'decided', 'decisions_refused', 'left')
+    return {
+        'day': digest.get('day') if isinstance(digest.get('day'), str) else '',
+        'counts': {k: counts[k] for k in kinds if type(counts.get(k)) is int} if isinstance(counts, dict) else {},
+        'more': digest.get('more') if type(digest.get('more')) is int else 0,
+        'entries': lines('entries', ('id', 'task', 'diagnosis', 'outcome', 'decision'), mend_log.DIGEST_LINES),
+        'decisions': lines('decisions', ('task', 'title', 'decision', 'why'), mend_log.DIGEST_DECISIONS),
+        'filed': lines('filed', ('id', 'title', 'status'), 50),
+    }
+
+
+def link_rows(rows_, workspaces: frozenset | None = None, *, sending: bool = False) -> list[dict]:
+    """The device-only rows understood on both ends of a live link (ADR 0566).
+    Select fields explicitly: a peer cannot supply local actions or Board rows."""
+    from .redaction import redact
+    text = redact if sending else str
+    if not isinstance(rows_, list):
+        return []
+    found = []
+    for item in rows_[:LINK_ROWS]:
+        if not isinstance(item, dict) or not all(isinstance(item.get(k), str) and item[k].strip()
+                                                 for k in ('id', 'workspace', 'title', 'reason')):
+            continue
+        kind, key, workspace = item.get('kind'), item['id'], item['workspace']
+        if config.validate_workspace_name(workspace) or (workspaces is not None and workspace not in workspaces):
+            continue
+        if len(key) > 200 or (item.get('since') is not None and not _timestamp(item['since'])):
+            continue
+        row = _row(kind, key, None, text(item['title'])[:1000], _short(text(item['reason'])), item.get('since'), workspace)
+        if kind == 'symptom' and key.startswith(('symptom:', 'mend-failed:')):
+            if sending and text(key) != key:  # e.g. a folder name in a git isolation Symptom
+                continue
+            for field in ('task', 'project', 'symptom'):
+                if isinstance(item.get(field), str) and item[field]:
+                    row[field] = text(item[field])[:200]
+            if isinstance(item.get('links'), list):
+                row['links'] = [{'label': text(link['label'])[:100], 'url': link['url']} for link in item['links'][:3]
+                                if isinstance(link, dict) and isinstance(link.get('label'), str)
+                                and isinstance(link.get('url'), str) and link['url'].startswith('https://')
+                                and text(link['url']) == link['url']]
+        elif kind == 'digest' and key.startswith('mend-digest:'):
+            if isinstance(item.get('digest'), dict):
+                row['digest'] = _digest(item['digest'], text)
+        elif kind == 'workspace' and key.startswith(WORKSPACE_REQUEST):
+            approval = item.get('approval')
+            if (not isinstance(approval, dict) or approval.get('workspace') != workspace
+                    or not isinstance(approval.get('folder'), str) or not _timestamp(approval.get('asked_at'))):
+                continue
+            row['approval'] = {'workspace': workspace, 'folder': text(approval['folder']),
+                               'client': text(approval['client']) if isinstance(approval.get('client'), str) else None,
+                               'asked_at': approval['asked_at']}
+        else:
+            continue
+        found.append(row)
+    return found
+
+
+def device_rows(workspaces: frozenset) -> list[dict]:
+    """What only this device can report. Never send a peer its own rows back."""
+    from . import board_device
+    from .dispatch import mend_log, symptoms
+    with page_reading():
+        if not workspaces:
+            return []
+        found = _workspace_requests(shared=workspaces)
+        if board_device.enabled():
+            for name in sorted(workspaces):
+                found.extend(symptoms.needs_you_rows(name))
+                found.extend(mend_log.needs_you_rows(name))
+        shown = _undismissed(found)
+        shown.sort(key=lambda r: -(r['since'] or 0))
+        return link_rows(shown, workspaces, sending=True)
+
+
+def _readable_prompt(prompt) -> bool:
+    """Keep the original choice indexes or show only the question. Dropping
+    an unknown option could make the person send the wrong answer."""
+    if (not isinstance(prompt, dict) or not isinstance(prompt.get('id'), str) or not prompt['id']
+            or prompt.get('kind') not in ('permission', 'question')):
+        return False
+    for key in ('tool', 'preview', 'description', 'client', 'always', 'answered_from'):
+        if prompt.get(key) is not None and not isinstance(prompt[key], str):
+            return False
+    for values in (prompt.get('suggestions'), prompt.get('allowlist') or []):
+        if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+            return False
+    options = prompt.get('options')
+    if options is None:
+        options = []
+    if not isinstance(options, list) or any(not isinstance(o, dict) or not isinstance(o.get('name'), str) for o in options):
+        return False
+    questions = prompt.get('questions')
+    if not isinstance(questions, list):
+        return False
+    for question in questions:
+        if (not isinstance(question, dict) or not isinstance(question.get('question'), str)
+                or not isinstance(question.get('header') or '', str) or not isinstance(question.get('options'), list)):
+            return False
+        if not all(isinstance(o, dict) and isinstance(o.get('label'), str) for o in question['options']):
+            return False
+    return True
+
+
+def _remote_rows(active: str, live: dict | None) -> Iterator[dict]:
+    """Agents and device-only reasons of each linked device with a fresh report."""
+    from . import agents_live, live_link
+    # Home polls every 15 seconds, the orb and tray every 30. Keep the
+    # reports coming between polls even with the Live page closed, at the
+    # slow pace: a paired device must not read its agents every 3 seconds
+    # for as long as a tray runs.
+    live_link.want(45, slow=True)
+    if live is None or 'devices' not in live:
+        live = agents_live.with_devices(live or {})
+    for peer in live['devices']:
+        if not peer.get('online'):
+            continue
+        device = {'fingerprint': peer['fingerprint'], 'name': peer['name']}
+        names = peer.get('workspace_map', {})
+        allowed = peer.get('answer_workspaces')
+        for agent in peer.get('agents', []):
+            workspace = agent.get('workspace')
+            if agent.get('state') != 'needs_answer' or not isinstance(workspace, str) or not workspace:
+                continue
+            row = _agent_answer(agent, active)
+            if not _timestamp(row['since']):
+                continue
+            if not isinstance(row['project'], str):
+                row['project'] = None
+            prompt = row.pop('prompt', None) or (agent.get('activity') or {}).get('prompt')
+            if _readable_prompt(prompt):
+                row['prompt'] = prompt
+            yield {**row, 'id': f"remote:{peer['fingerprint']}:{row['id']}", 'device': device,
+                   'workspace': names.get(workspace, workspace), 'agent': agent['id'],
+                   'answerable': isinstance(allowed, list) and workspace in allowed}
+        for row in link_rows(peer.get('needs_you')):
+            yield {**row, 'workspace': names.get(row['workspace'], row['workspace']),
+                   'device': device, 'remote': True}
+
+
+def _undismissed(found: list[dict]) -> list[dict]:
+    """Read each dismissal on the Board it belongs to. Comments have their
+    own read marks and a local folder request is declined when dismissed."""
+    grouped: dict[str, list[dict]] = {}
+    for row in found:
+        if row['kind'] not in ('comment', 'workspace'):
+            grouped.setdefault(row['workspace'], []).append(row)
+    known = config.get_known_workspaces()
+    dismissed = {(name, key) for name, group in grouped.items() if name in known for key in _dismissed(group, name)}
+    return [r for r in found if (r['workspace'], r['id']) not in dismissed]
 
 
 def task_rows(workspace: str) -> list[dict]:
@@ -471,9 +659,8 @@ def task_rows(workspace: str) -> list[dict]:
 
 
 def rows(workspace: str | None = None, *, live: dict | None = None) -> dict:
-    """Everything waiting for the person, newest first: comments from every
-    workspace, the rest from the workspace on show. ``live``: Live's report
-    when the caller has just read it (``agents_live.live``)."""
+    """The Board on show, comments from every workspace, and what waits
+    here and on linked devices. Reuse the caller's Live report when available."""
     with page_reading():
         return _rows(workspace, live)
 
@@ -484,14 +671,20 @@ def _rows(workspace: str | None, live: dict | None) -> dict:
     from .dispatch import mend_log, symptoms, waiting
     from . import board_device
     found = [*_answers(active, live), *_workspace_requests(active)]
-    if board_device.enabled():
+    board = board_device.enabled()
+    if board:
         found.extend([*_comments(workspaces), *_task_rows(active),
                       *symptoms.needs_you_rows(active), *mend_log.needs_you_rows(active)])
-    # A comment is read and a workspace request declined; nothing marks them dismissed.
-    dismissed = set(_dismissed([r for r in found if r['kind'] not in ('comment', 'workspace')], active))
-    found = [r for r in found if r['id'] not in dismissed]
-    for name in {row['workspace'] for row in found}:
-        waiting.mark(found, name)
+    seen = {row['id'] for row in found}
+    for row in _remote_rows(active, live):
+        if row['id'] in seen or (not board and row['kind'] not in ('answer', 'workspace')):
+            continue
+        seen.add(row['id'])
+        found.append(row)
+    found = _undismissed(found)
+    local = [r for r in found if not r.get('remote') and r['kind'] in waiting.ROWS]
+    for name in {row['workspace'] for row in local}:
+        waiting.mark(local, name)
     # Escalated Waiting-to-land first (ADR 0288), then newest.
     found.sort(key=lambda r: (0 if r.get('kind') == 'landing' and r.get('escalated') else 1, -(r['since'] or 0)))
     return {'workspace': active, 'rows': found}
@@ -504,8 +697,12 @@ def beyond(rows_: list[dict], waiting_ids) -> list[dict]:
     list but do not count on the orb or tray (ADR 0288), nor does what Mend
     looks at first (ADR 0497)."""
     waiting_ids = set(waiting_ids)
+    counted = {r['id'] for r in rows_ if r['kind'] == 'answer' and not r.get('device')
+               and r['id'].split(':')[1] in waiting_ids}
+    tasks_counted = {(r.get('workspace'), r['task']) for r in rows_ if r['id'] in counted and r.get('task')}
     return [r for r in rows_
-            if not (r['kind'] == 'answer' and r['id'].split(':')[1] in waiting_ids)
+            if r['id'] not in counted
+            and not (isinstance(r.get('device'), dict) and (r.get('workspace'), r.get('task')) in tasks_counted)
             and not (r['kind'] == 'landing' and not r.get('escalated'))
             and (r.get('mend') or {}).get('state') != 'looking']
 

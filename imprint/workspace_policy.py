@@ -17,6 +17,7 @@ import stat
 
 from . import config
 from .git_marker import is_repository_marker
+from .sqlite_rows import fetch
 from .wsl_paths import client_path, native_path
 
 
@@ -69,10 +70,11 @@ def contains(root, path):
     return path == root or path.is_relative_to(root)
 
 
-def _overlaps(conn, ws, path):
+def _overlaps(conn, ws, path, *, claims=None):
     """Other workspaces whose roots contain, or lie inside, ``path``."""
-    return sorted({owner for owner, other in conn.execute('SELECT workspace, path FROM roots')
-                   if owner != ws and (contains(Path(other), path) or contains(path, Path(other)))})
+    roots = _claims(conn) if claims is None else claims
+    return sorted({owner for owner, other in roots
+                   if owner != ws and (contains(other, path) or contains(path, other))})
 
 
 def _add_root(conn, ws, path, allow_overlap):
@@ -219,7 +221,7 @@ PROJECT_FILE = Path('.imprint', 'workspace.json')
 
 
 def _claims(conn):
-    return [(owner, Path(root)) for owner, root in conn.execute('SELECT workspace, path FROM roots')]
+    return [(r['workspace'], Path(r['path'])) for r in fetch(conn, 'SELECT workspace, path FROM roots')]
 
 
 def _homes():
@@ -551,18 +553,19 @@ def use_requests():
         return []
     conn = sqlite3.connect(f'{path.resolve().as_uri()}?mode=ro', uri=True, timeout=10)
     try:
-        asked = conn.execute('SELECT path, workspace, session, client, asked_at FROM use_requests '
-                             'ORDER BY asked_at DESC').fetchall()
+        asked = fetch(conn, 'SELECT path, workspace, session, client, asked_at FROM use_requests '
+                      'ORDER BY asked_at DESC')
         claims = _claims(conn) if asked else []
         found = []
-        for folder, name, session, client, asked_at in asked:
+        for request in asked:
+            folder, name = request['path'], request['workspace']
             directory = Path(folder)
             if _approved(claims, name, directory):
                 continue
             found.append({'id': request_id(name, directory), 'workspace': name, 'folder': client_path(folder),
-                          'file': client_path(str(directory / PROJECT_FILE)), 'session': session or None,
-                          'client': client or None, 'asked_at': asked_at,
-                          'overlaps': _overlaps(conn, name, directory)})
+                          'file': client_path(str(directory / PROJECT_FILE)), 'session': request['session'] or None,
+                          'client': request['client'] or None, 'asked_at': request['asked_at'],
+                          'overlaps': _overlaps(conn, name, directory, claims=claims)})
     except sqlite3.OperationalError as error:
         if 'no such table' not in str(error):
             raise

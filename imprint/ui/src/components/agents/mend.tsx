@@ -118,14 +118,14 @@ export function openSettled() {
   }
 }
 
-function FiledTasks({ filed, onOpen }: { filed: MendFiled[]; onOpen: (id: string) => void }) {
+function FiledTasks({ filed, onOpen }: { filed: MendFiled[]; onOpen?: (id: string) => void }) {
   if (!filed.length) return null;
   return (
     <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
       <span>Filed</span>
       {filed.map((made) => (
         <span key={made.id} className="min-w-0 break-words">
-          <TaskLink id={made.id} onOpen={onOpen} />
+          {onOpen ? <TaskLink id={made.id} onOpen={onOpen} /> : made.id}
           {made.title && <span> {made.title}</span>}
           {made.status && <span> · {STATUS_LABELS[made.status] ?? made.status}</span>}
         </span>
@@ -280,7 +280,7 @@ export function MendLogView() {
 
 /** A day's Mend digest in Needs you (ADR 0315): its first entries, the tasks Mend filed, and the way to the whole log. */
 export function MendDigestLines({ digest, title, onOpenTask }: {
-  digest: MendDigest; title: string; onOpenTask: (id: string) => void;
+  digest: MendDigest; title: string; onOpenTask?: (id: string) => void;
 }) {
   // The Mend tab is the advanced dashboard's (ADR 0217): the simple one shows the digest alone.
   const { simple } = useUiMode();
@@ -291,7 +291,7 @@ export function MendDigestLines({ digest, title, onOpenTask }: {
           {digest.decisions.map((made) => (
             <li key={`${made.task}-${made.at}`} className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground">
               <span className="shrink-0 font-medium text-foreground">{DECISIONS[made.decision] ?? made.decision}</span>
-              {made.task && <TaskLink id={made.task} onOpen={onOpenTask} />}
+              {made.task && onOpenTask ? <TaskLink id={made.task} onOpen={onOpenTask} /> : made.task}
               {made.title && <span className="min-w-0 break-words text-foreground/80">{made.title}</span>}
               {made.why && <span className="w-full min-w-0 break-words">{made.why}</span>}
             </li>
@@ -305,17 +305,17 @@ export function MendDigestLines({ digest, title, onOpenTask }: {
               {new Date(entry.at * 1000).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
             </span>
             <span className="shrink-0 font-medium text-foreground/80">{outcome(entry).label}</span>
-            {entry.task && <TaskLink id={entry.task} onOpen={onOpenTask} />}
+            {entry.task && onOpenTask ? <TaskLink id={entry.task} onOpen={onOpenTask} /> : entry.task}
             <span className="min-w-0 break-words">{entry.diagnosis}</span>
           </li>
         ))}
       </ul>
       {digest.more > 0 && <p className="pl-2.5 text-xs text-muted-foreground">and {count(digest.more, "more entry", "more entries")}</p>}
       <FiledTasks filed={digest.filed} onOpen={onOpenTask} />
-      <div className="-ml-2 flex flex-wrap">
+      {onOpenTask && <div className="-ml-2 flex flex-wrap">
         {!!digest.decisions?.length && <Button variant="ghost" size="xs" onClick={openSettled}><Undo2 aria-hidden /> See or change its decisions</Button>}
         {!simple && <Button variant="ghost" size="xs" onClick={openMendLog}><Wrench aria-hidden /> Open the Mend log</Button>}
-      </div>
+      </div>}
     </div>
   );
 }

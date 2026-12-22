@@ -13,7 +13,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useNow } from "@/components/timestamp";
-import { KINDS, NeedsYouError, NeedsYouItem, kindCounts, useNeedsYou, type NeedsYouEntry } from "@/components/home/needs-you";
+import { KINDS, NeedsYouError, NeedsYouItem, canDismiss, kindCounts, useNeedsYou, type NeedsYouEntry } from "@/components/home/needs-you";
 import type { NeedsYouRow } from "@/lib/api";
 import { useLocalData } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
@@ -176,7 +176,7 @@ function NeedsYouEntries({ list, onOpenEntry }: { list: List; onOpenEntry: OpenE
   const needle = text.trim().toLowerCase();
   const inProject = entries.filter((e) => !project || e.project === project);
   const matching = inProject.filter((e) => !needle
-    || [e.task ?? "", e.title, e.project ?? "", e.why ?? "", ...e.rows.map((r) => r.reason)].join(" ").toLowerCase().includes(needle));
+    || [e.task, e.title, e.project, e.why, ...e.rows.flatMap((r) => [r.reason, r.device?.name])].join(" ").toLowerCase().includes(needle));
   const counts = kindCounts(matching);
   // A filter on a reason keeps only that reason's rows of each entry, so "Dismiss all" takes only those.
   const shown = kind
@@ -189,7 +189,9 @@ function NeedsYouEntries({ list, onOpenEntry }: { list: List; onOpenEntry: OpenE
   const at = Math.min(page, pages - 1);
   const visible = shown.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE);
   const filtered = !!kind || !!project || !!needle;
-  const rowsShown = shown.flatMap((e) => e.rows);
+  const dismissible = shown.map((entry) => entry.rows.filter((row) => canDismiss(row, local))).filter((rows) => rows.length);
+  const rowsShown = dismissible.flat();
+  const count = dismissible.length;
   const clear = () => { setKind(null); setProject(null); setText(""); };
 
   if (entries.length === 0) {
@@ -242,9 +244,9 @@ function NeedsYouEntries({ list, onOpenEntry }: { list: List; onOpenEntry: OpenE
               </SelectContent>
             </Select>
           )}
-          {shown.length > 0 && (
+          {count > 0 && (
             <Button variant="outline" size="sm" onClick={() => setConfirming(true)}>
-              Dismiss {shown.length === 1 ? "it" : `all ${shown.length}`}
+              Dismiss {count === 1 ? "it" : `all ${count}`}
             </Button>
           )}
         </div>
@@ -294,9 +296,10 @@ function NeedsYouEntries({ list, onOpenEntry }: { list: List; onOpenEntry: OpenE
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Dismiss {shown.length === 1 ? "this entry" : `these ${shown.length} entries`}?</AlertDialogTitle>
+            <AlertDialogTitle>Dismiss {count === 1 ? "this entry" : `these ${count} entries`}?</AlertDialogTitle>
             <AlertDialogDescription>
-              {rowsShown.length === shown.length ? "" : `They hold ${rowsShown.length} reasons. `}
+              {rowsShown.length === count ? "" : `They hold ${rowsShown.length} reasons. `}
+              {count < shown.length && "Read-only entries stay on the list. "}
               {filtered ? "Only what the filters show is dismissed. " : ""}
               Comments are marked read; the rest come back only when their reason starts again, such as being assigned to you again.
             </AlertDialogDescription>
@@ -305,7 +308,6 @@ function NeedsYouEntries({ list, onOpenEntry }: { list: List; onOpenEntry: OpenE
             <AlertDialogCancel>Keep them</AlertDialogCancel>
             <AlertDialogAction onClick={() => {
               setConfirming(false);
-              const count = shown.length;
               void dismiss(rowsShown).then((done) => { if (done) toast.success(`Dismissed ${count === 1 ? "1 entry" : `${count} entries`}`); });
               setPage(0);
             }}>Dismiss</AlertDialogAction>
