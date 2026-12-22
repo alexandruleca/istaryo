@@ -17,7 +17,7 @@ for Codex, by matching the folder and start time to a rollout, and for
 Cursor to a transcript in its folder's ``agent-transcripts`` (ADR 0262).
 Grok's and OpenCode's come from their databases (``live_stores``, ADR 0478).
 A finished session matches only evidence from its own lifespan. Live and
-the token meter share the tails and read only new bytes (ADR 0567).
+the token meter share the tails and read only new bytes (ADR 0569).
 """
 
 from __future__ import annotations

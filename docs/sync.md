@@ -481,7 +481,7 @@ It carries another device's agents, token use and what waits for you there, clai
   Ranyar shows these extra rows read-only.
   An older report without `needs_you` still shows waiting agents.
   When a device goes offline its live entries leave the list until it reports again.
-- **Token use.** The report's `tokens` adds usage only from the shared workspaces named in `token_workspaces` ([ADR 0567](adr/0567-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
+- **Token use.** The report's `tokens` adds usage only from the shared workspaces named in `token_workspaces` ([ADR 0569](adr/0569-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
   It carries up to 30 local dates by client, the last seven dates by model and the current output rate with working agents and up to 15 minute points.
   The receiving device checks the scope and accepts only bounded names and numbers, with at most 50 clients and 50 models.
   A pause while a report waits to be sent removes that workspace from the sum.

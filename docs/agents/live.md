@@ -151,7 +151,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
 
 ## Token use
 
-`GET /api/agents/tokens` lists this device first, then each linked device ([ADR 0567](../adr/0567-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
+`GET /api/agents/tokens` lists this device first, then each linked device ([ADR 0569](../adr/0569-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
 The 30 dates run from oldest to today on this device.
 Each device gives new input, cached input and output by date and client, and by model for its last seven dates including today.
 The combined totals add counts on matching dates for today and the last seven dates.

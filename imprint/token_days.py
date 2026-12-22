@@ -1,4 +1,4 @@
-"""One device's token use by local date and its recent output rate (ADR 0567)."""
+"""One device's token use by local date and its recent output rate (ADR 0569)."""
 
 from __future__ import annotations
 

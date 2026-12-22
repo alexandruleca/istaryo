@@ -214,7 +214,7 @@ export function localDates(now: number, count = 30): string[] {
 }
 
 /** Ranyar runs no agents: its view is its paired devices', folded as the desktop's server folds its own and its
- * peers' (token_days.dashboard, ADR 0567). A device counts as online while its report is under 30 s old; only
+ * peers' (token_days.dashboard, ADR 0569). A device counts as online while its report is under 30 s old; only
  * those add to the live rate, and every device adds the days it last sent. An online device whose report has no
  * token use sends none yet (an older release). */
 export function tokensFromPeers(peers: TokenPeer[], now: number): TokensReport {

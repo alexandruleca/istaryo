@@ -1,4 +1,4 @@
-"""Daily token use, local and on the live link (ADR 0567)."""
+"""Daily token use, local and on the live link (ADR 0569)."""
 
 import asyncio
 import importlib

@@ -96,7 +96,7 @@ def _connect() -> sqlite3.Connection:
         CREATE INDEX IF NOT EXISTS idx_agent_sessions_seen
             ON agent_sessions(last_seen DESC);
 
-        -- Device totals outlive their sessions. The meter advances even on an empty day (ADR 0567).
+        -- Device totals outlive their sessions. The meter advances even on an empty day (ADR 0569).
         CREATE TABLE IF NOT EXISTS token_days (
             day          TEXT NOT NULL,
             workspace    TEXT NOT NULL,

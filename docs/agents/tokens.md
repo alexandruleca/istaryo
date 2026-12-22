@@ -3,7 +3,7 @@ title: Agents Tokens
 ---
 
 **Tokens** shows the tokens your agents used on this device and its linked devices, in the advanced dashboard.
-It reads `/api/agents/tokens`, which counts each device's use per local day, client and model, and each device's output rate over its working agents for the last 15 minutes ([Token use](live.md#token-use), [ADR 0567](../adr/0567-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
+It reads `/api/agents/tokens`, which counts each device's use per local day, client and model, and each device's output rate over its working agents for the last 15 minutes ([Token use](live.md#token-use), [ADR 0569](../adr/0569-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
 [`tokens/view.tsx`](../../imprint/ui/src/components/agents/tokens/view.tsx) draws it, and Ranyar's **Tokens** page draws the same view from your paired devices' live reports ([Ranyar](../android.md#page-by-page)).
 
 - Three tiles open the tab:

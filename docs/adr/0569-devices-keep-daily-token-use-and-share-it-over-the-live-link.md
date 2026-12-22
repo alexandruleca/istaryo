@@ -1,5 +1,5 @@
 ---
-title: ADR 0567 — Devices keep daily token use and share it over the live link
+title: ADR 0569 — Devices keep daily token use and share it over the live link
 description: Each device keeps daily totals from its agents' transcripts and shares recent totals and output rates for the workspaces it shares with a paired device.
 ---
 

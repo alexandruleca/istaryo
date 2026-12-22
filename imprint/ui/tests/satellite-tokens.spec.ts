@@ -5,7 +5,7 @@ import { localDates, NOW, series, tokenUse, type TokenUse } from './tokens-fixtu
 
 // Ranyar's Tokens page (T-c4ew3): the desktop's Tokens tab, built from the
 // `tokens` of each paired device's live report (read/live), folded as a
-// desktop's server folds its peers' (ADR 0567). Ranyar runs no agents: every
+// desktop's server folds its peers' (ADR 0569). Ranyar runs no agents: every
 // device adds the days it last sent, only devices whose report is under 30 s
 // old add to the live rate, and one whose release sends no token numbers is
 // listed without them. Nothing on the page asks a laptop's /api.

@@ -1680,7 +1680,7 @@ def api_agents_live():
 
 @app.get("/api/agents/tokens")
 def api_agents_tokens():
-    """Thirty local dates of token use and the recent output rate across devices (ADR 0567)."""
+    """Thirty local dates of token use and the recent output rate across devices (ADR 0569)."""
     from . import live_link, shared_reads, token_days
     live_link.want(45, slow=True)
     return shared_reads.shared('tokens', lambda: token_days.dashboard(time.time(), live_link.peers()))
