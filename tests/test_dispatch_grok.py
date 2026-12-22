@@ -116,8 +116,9 @@ class ReadingTests(unittest.TestCase):
 
 
 def signed(**left) -> grok.Person:
-    """ME, with a sign-in that ends that long from now."""
-    return replace(ME, ends=datetime.now(timezone.utc) + timedelta(**left))
+    """ME, with a sign-in that ends that long from now, less five seconds: whole minutes then round down as they do a
+    moment later, also when the clock reads the same twice, as Windows' coarse clock can."""
+    return replace(ME, ends=datetime.now(timezone.utc) + timedelta(**left) - timedelta(seconds=5))
 
 
 class SessionLengthTests(unittest.TestCase):
