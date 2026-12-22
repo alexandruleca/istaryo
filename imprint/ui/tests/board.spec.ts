@@ -531,7 +531,7 @@ test("in the desktop app a Task alert opens the Agents window; that window alone
   await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Echo', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Settings and system' })).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Agents', exact: true }).getByRole('link')).toHaveText(['Live', 'Needs you', 'Board', 'Features', 'History', 'Mend']);
+  await expect(page.getByRole('navigation', { name: 'Agents', exact: true }).getByRole('link')).toHaveText(['Live', 'Needs you', 'Board', 'Features', 'History', 'Mend', 'Tokens']);
   await agentsTab(page, 'Features').click();
   await expect(page).toHaveURL(/\?window=agents#features$/);
   await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);

@@ -81,7 +81,7 @@ async function reopen(page: Page) {
   await expect(page.getByRole('region', { name: 'Your devices' }).getByRole('article')).toHaveCount(3);
 }
 
-const PAGES = ['Ranyar', 'Ask', 'Search', 'Agents', 'Needs you', 'Board', 'Notes', 'Recordings', 'Reminders', 'Artifacts',
+const PAGES = ['Ranyar', 'Ask', 'Search', 'Agents', 'Needs you', 'Board', 'Tokens', 'Notes', 'Recordings', 'Reminders', 'Artifacts',
   'Core memories', 'Skills and personas', 'Devices'];
 const exact = (name: string) => new RegExp(`^${name}(,|$)`);
 
@@ -605,7 +605,7 @@ test.describe('More on a phone', () => {
     const groups = page.getByRole('navigation', { name: 'More pages' }).getByRole('group');
     const listed = await groups.evaluateAll(all => all.map(group => [group.getAttribute('aria-labelledby') && group.querySelector('h2')!.textContent,
       [...group.querySelectorAll('button')].map(button => button.textContent!.replace(/\d+$/, '').trim())]));
-    expect(listed).toEqual([['Imprint', ['Search', 'Core memories']], ['Forge', ['Needs you', 'Board', 'Skills and personas']],
+    expect(listed).toEqual([['Imprint', ['Search', 'Core memories']], ['Forge', ['Needs you', 'Board', 'Tokens', 'Skills and personas']],
       ['Artifacts', ['Artifacts']], ['Echo', ['Reminders', 'Recordings']], ['Settings', ['Devices']]]);
     await expect(page.getByRole('group', { name: 'Forge' }).getByRole('button', { name: 'Needs you, 2' })).toBeVisible();
   });

@@ -86,7 +86,7 @@ On a tablet in landscape, a sidebar holds **New chat**, **New session on a devic
 On any screen 1024 px or wider, the control at the top of the sidebar collapses it to icons and gives the page the room, and the top bar then shows the sync state and **Sync now**; the app keeps that choice ([`ui.satellite_sidebar`](configuration.md#all-settings)) until you expand it again.
 From 768 px, as on a tablet in portrait, a rail holds **Home**, **Ask**, **Agents**, **Needs you**, **Board** and **Notes** with their counts, and **Devices** at its foot; its **Menu** opens the sidebar over the page, with the other pages, the running sessions and your chats.
 On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside an open chat, inside an open agent session and while you type, and **Back** at the top returns.
-**More** holds the other pages under the desktop's areas: **Imprint** (Search, core memories), **Forge** (Needs you, the Board, skills and personas), **Artifacts**, **Echo** (Reminders, Recordings) and **Settings** (Devices).
+**More** holds the other pages under the desktop's areas: **Imprint** (Search, core memories), **Forge** (Needs you, the Board, Tokens, skills and personas), **Artifacts**, **Echo** (Reminders, Recordings) and **Settings** (Devices).
 
 From 768 px every page has the desktop's page frame ([ADR 0559](adr/0559-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md)).
 It opens with the desktop's page header: the page's title, a count where the desktop's page has one, a sentence on what the page is for and its actions, such as the Board's **New Task**.
@@ -101,7 +101,7 @@ What only a laptop does stays on the laptop: a page leaves it out, or shows its 
 Agents and Ask keep the app's own lists around the desktop's conversation view.
 On a phone every page has its title in the top bar and its actions at the top of the page.
 A picker of projects, workspaces, devices or clients opens as a sheet at the top of the screen with a search box, so the keyboard leaves the list in view.
-Home, Devices, the Board, core memories, and skills and personas keep their compact phone pages; Needs you, Search, Shared, Notes, Recordings, Reminders and Artifacts are the desktop's at every width.
+Home, Devices, the Board, core memories, and skills and personas keep their compact phone pages; Needs you, Tokens, Search, Shared, Notes, Recordings, Reminders and Artifacts are the desktop's at every width.
 
 ### Page by page
 
@@ -155,6 +155,12 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Questions, plans and Cursor CLI calls still wait for you.
   If you turn off automode or either switch on the laptop, the phone shows the change at the next report.
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
+- **Tokens**, in the sidebar and under **More** on a phone, is the desktop's [Tokens](agents/tokens.md) tab for the agents on your paired devices.
+  It shows today, the last 7 days and the output tokens per second of the agents working now, 30 days by client, and the last 7 days by device, client and model.
+  The phone runs no agents, so it adds up your paired devices' live reports as a laptop does, and reads them again every 15 seconds ([ADR 0567](adr/0567-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
+  A device that is offline, or whose report is more than 30 seconds old, is listed with its last report time: the days it last sent still count, but it adds nothing to the live rate.
+  A device whose release does not send token figures yet is listed as having none.
+  On a phone the tables leave out the new and cached columns; tap a column of the chart for its day.
 - **Ask** holds [your chats](#ask-a-laptop-search-chat-and-echo), answered by a laptop, and Echo's **Talk**; its **+** menu opens **Search** and **Shared**.
   Ask and an open chat take the width of the desktop's Chat column, with the desktop's conversation view and message box.
 - **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, is the laptop's **Search** page: the query, the project, memory type and method filters, and up to 20 result cards with their match, project and type ([ADR 0558](adr/0558-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).

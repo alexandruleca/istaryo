@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
-  AlarmClock, ArrowLeft, Bot, Disc3, Ellipsis, House, Inbox, Library, Menu, MessageCircle, NotebookPen, PanelLeftClose,
+  AlarmClock, ArrowLeft, Bot, ChartColumnStacked, Disc3, Ellipsis, House, Inbox, Library, Menu, MessageCircle, NotebookPen, PanelLeftClose,
   PanelLeftOpen, RefreshCw, Search, Shapes, Share2, Sparkles, SquareKanban, SquarePen, SquareTerminal, TabletSmartphone,
 } from "lucide-react";
 import { LogoMark } from "@/components/logo-mark";
@@ -20,12 +20,12 @@ export const APP_NAME = "Ranyar";
 export const ICONS = {
   Home: House, Ask: MessageCircle, Search: Search, Agents: Bot, "Needs you": Inbox, Board: SquareKanban,
   Notes: NotebookPen, Recordings: Disc3, Reminders: AlarmClock, Artifacts: Shapes, "Core memories": Sparkles,
-  "Skills and personas": Library, Devices: TabletSmartphone, More: Ellipsis, Shared: Share2,
+  "Skills and personas": Library, Devices: TabletSmartphone, More: Ellipsis, Shared: Share2, Tokens: ChartColumnStacked,
 } satisfies Record<string, LucideIcon>;
 export type Page = keyof typeof ICONS;
 
 // The sidebar's short page list; New chat, Search and Devices have rows of their own.
-const LISTED: Page[] = ["Home", "Agents", "Needs you", "Board", "Notes", "Recordings", "Reminders", "Artifacts",
+const LISTED: Page[] = ["Home", "Agents", "Needs you", "Board", "Tokens", "Notes", "Recordings", "Reminders", "Artifacts",
   "Core memories", "Skills and personas"];
 // The rail's pages; its menu opens the sidebar for the rest.
 const RAILED: Page[] = ["Home", "Ask", "Agents", "Needs you", "Board", "Notes"];
@@ -35,7 +35,7 @@ const BARRED: Page[] = ["Home", "Ask", "Agents", "Notes", "More"];
 // areas in their order and each area's pages in the desktop's (lib/pages.ts).
 const MORE_AREAS: [Area, Page[]][] = [
   ["Imprint", ["Search", "Core memories"]],
-  ["Forge", ["Needs you", "Board", "Skills and personas"]],
+  ["Forge", ["Needs you", "Board", "Tokens", "Skills and personas"]],
   ["Artifacts", ["Artifacts"]],
   ["Echo", ["Reminders", "Recordings"]],
   ["Settings", ["Devices"]],
