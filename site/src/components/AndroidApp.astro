@@ -1,5 +1,7 @@
 ---
 // Istaryo Ranyar's download, from the release manifest (docs/android.md).
+// "How it works" opens the app's own page, /ranyar/, which shows this card
+// without it; "Install and pair" opens the docs page.
 import Icon from './Icon.astro';
 import releases from '../data/releases.json';
 import {androidApkName, androidDownload} from '../lib/android-app.mjs';
@@ -7,9 +9,11 @@ import {androidApkName, androidDownload} from '../lib/android-app.mjs';
 interface Props {
   className?: string;
   level?: 2 | 3;
+  /** Link to /ranyar/; off on that page itself. */
+  howItWorks?: boolean;
 }
 
-const {className = '', level = 3} = Astro.props;
+const {className = '', level = 3, howItWorks = true} = Astro.props;
 const Heading = level === 2 ? 'h2' : 'h3';
 const apk = androidDownload(releases);
 ---
@@ -28,7 +32,8 @@ const apk = androidDownload(releases);
   </div>
   <div class="flex flex-wrap gap-3 items-center">
     <a href={apk.url} class="btn btn-primary"><Icon name="download" size={17} /> {apk.tag ? 'Download the APK' : 'Get the APK on GitHub'}</a>
-    <a href="/android/" class="btn btn-ghost">How it works <Icon name="arrowRight" size={16} /></a>
+    {howItWorks && <a href="/ranyar/" class="btn btn-ghost">How it works <Icon name="arrowRight" size={16} /></a>}
+    <a href="/android/" class="btn btn-ghost">Install and pair</a>
     {apk.tag && <span class="w-full text-xs font-mono text-[color:var(--color-text-dim)]">{androidApkName} · {apk.tag}</span>}
   </div>
 </div>
