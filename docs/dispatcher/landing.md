@@ -41,8 +41,12 @@ A Task made from another Task's branch is never deployed into that branch ([ADR 
 Land also takes approved GitHub pull requests with no failing checks, matching the approved head and the Task's base.
 A device that previously enabled only Shepherd lands through approved pull requests into non-default branches, even if the default is listed in `dispatch.deploy_branches`.
 The CLI accepts the old `deploy` and `shepherd` names with a migration note for one release.
-Each pass resolves a project's folder and remote once; an open pull request is re-checked about every five minutes, and a merged, closed or missing one is not asked again until the Task changes; a lasting refusal (a Task's branch as base, no upstream remote, or a default branch not allowed) is not retried until the Task changes or you list the base for Land ([ADR 0280](../adr/0280-deploy-skips-settled-prs-and-lasting-refusals-until-the-task-changes.md)).
-Until then a Task whose pull request is merged, closed or missing is left out of the pass before its Blockers, holds or git are checked, so Done Tasks landed by hand, or on a host without pull requests, cost a pass nothing.
+Each pass resolves a project's folder and remote once for pull requests.
+Land checks open pull requests about every five minutes.
+When only an approved pull request could land a Task, Land looks for it before checking Blockers or earlier deployment failures and refusals.
+The device remembers a missing, merged or closed pull request across dashboard restarts and skips those checks until the Task or its branch changes ([ADR 0574](../adr/0574-land-keeps-settled-pull-request-answers-across-restarts.md)).
+To ask Land to look again, comment on the Task.
+A lasting refusal (a Task's branch as base, no upstream remote, or a default branch not allowed) waits until the Task changes or you list the base for Land ([ADR 0280](../adr/0280-deploy-skips-settled-prs-and-lasting-refusals-until-the-task-changes.md)).
 
 Land checks the oldest waiting Tasks first.
 When the fetched base already contains a Task's work, Land records it as deployed and continues down the list.

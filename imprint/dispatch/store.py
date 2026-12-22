@@ -183,6 +183,9 @@ def _bring_up_to_date(conn: sqlite3.Connection) -> None:
                 conn.execute("INSERT INTO roles SELECT workspace, 'refine', enabled, changed_at FROM refine_switches")
     conn.execute('CREATE TABLE IF NOT EXISTS land_policy (workspace TEXT PRIMARY KEY,'
                  ' pr_only INTEGER NOT NULL, handbacks INTEGER NOT NULL, handback_only INTEGER NOT NULL)')
+    conn.execute('CREATE TABLE IF NOT EXISTS settled_prs (workspace TEXT NOT NULL, task_uid TEXT NOT NULL,'
+                 ' stamp REAL NOT NULL, branch TEXT NOT NULL, answer TEXT NOT NULL'
+                 " CHECK (answer IN ('NONE', 'MERGED', 'CLOSED')), PRIMARY KEY (workspace, task_uid))")
     # Whether Mend may decide for the person in a workspace on this device; no row is off (ADR 0491).
     conn.execute('CREATE TABLE IF NOT EXISTS mend_policy (workspace TEXT PRIMARY KEY, decides INTEGER NOT NULL,'
                  ' changed_at REAL NOT NULL)')
@@ -273,6 +276,27 @@ def _take_legacy(conn: sqlite3.Connection) -> None:
                 conn.execute('INSERT INTO land_policy VALUES (?, ?, ?, ?)',
                              (workspace, not row['deploy'], row['shepherd'],
                               row['shepherd'] and not (review and review['enabled'])))
+
+
+SettledPRs = dict[str, tuple[float, str, str]]  # Task uid -> change stamp, branch, answer
+
+
+def settled_prs(workspace: str) -> SettledPRs:
+    """Land reads the workspace's settled answers once per pass, including after a restart."""
+    with closing(_connect()) as conn:
+        rows = fetch(conn, 'SELECT task_uid, stamp, branch, answer FROM settled_prs WHERE workspace = ?', (workspace,))
+    return {row['task_uid']: (row['stamp'], row['branch'], row['answer']) for row in rows}
+
+
+def save_settled_prs(workspace: str, previous: SettledPRs, current: SettledPRs) -> None:
+    """Apply one pass's changes together, without holding a write lock during Git or GitHub calls."""
+    if previous == current:
+        return
+    with closing(_connect()) as conn, conn:
+        conn.executemany('DELETE FROM settled_prs WHERE workspace = ? AND task_uid = ? AND stamp = ? AND branch = ?',
+                         [(workspace, uid, *previous[uid][:2]) for uid in previous.keys() - current.keys()])
+        conn.executemany('INSERT OR REPLACE INTO settled_prs VALUES (?, ?, ?, ?, ?)',
+                         [(workspace, uid, *answer) for uid, answer in current.items() if previous.get(uid) != answer])
 
 
 def base_ci(repo: str, base: str) -> dict | None:

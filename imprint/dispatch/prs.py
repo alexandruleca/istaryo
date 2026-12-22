@@ -20,7 +20,7 @@ import time
 from . import git, github
 
 # How long one open branch's answer is kept. Merged, closed or missing PRs are
-# remembered on the Task until it changes (deploy._settled_prs, ADR 0280).
+# remembered on this device until the Task changes (store.settled_prs, ADR 0280).
 TTL = 300.0
 _FAILING = {'FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE'}
 _FIELDS = 'number,url,state,isDraft,isCrossRepository,reviewDecision,baseRefName,headRefName,headRefOid,statusCheckRollup,mergeCommit,body'
