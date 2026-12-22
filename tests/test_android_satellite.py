@@ -986,8 +986,11 @@ class PhoneBoardTests(unittest.TestCase):
     def test_a_task_is_the_desktops_task_details_without_what_only_a_laptop_knows(self):
         """read/task answers what the desktop's /api/tasks/{id} answers, so
         the tablet opens the desktop's TaskDrawer on it (T-3ndz4)."""
-        from imprint import tasks_api
+        from imprint import landing, tasks_api
         feature, held, waiting, done = self.synced_board()
+        # details() starts Landing's background refresh for the Done Task: a thread that held this test's
+        # stores open as its temp folder went (WinError 32 on Windows CI), as in test_dispatch_unlanded.
+        self.enterContext(patch.object(landing, '_refresh_later'))
         desktop = {task: tasks_api.details(task) for task in (held, done)}
         self.laptop_only()
         details = self.api('read/task', id=held)
