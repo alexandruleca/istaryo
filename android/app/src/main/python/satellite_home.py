@@ -483,6 +483,8 @@ def _recent_images(messages, turns):
 
 
 def _write_chats(items: list[dict], files=()) -> None:
+    # Callers put the chat they changed first: the sort keeps that order among equal times, so on a coarse
+    # clock, as on Windows, a chat changed in the same tick as another still counts as the newest.
     items = sorted(items, key=lambda item: item.get('updated_at') or 0, reverse=True)[:KEEP_CHATS]
     path = _chats_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -520,7 +522,7 @@ def _new_phone_chat(message: str) -> dict:
     now = time.time()
     chat = {'id': secrets.token_hex(8), 'title': _title(message), 'created_at': now, 'updated_at': now, 'messages': []}
     with _chats:
-        _write_chats([*_read_chats(), chat])
+        _write_chats([chat, *_read_chats()])
     return chat
 
 
@@ -537,7 +539,7 @@ def _append_phone(chat_id: str, role: str, content: str, source: str | None = No
                 row['attachments'] = [{**f.info, 'name': redact(f.info['name'])} for f in files]
             item['messages'] = [*item.get('messages', []), row][-KEEP_MESSAGES:]
             item['updated_at'] = row['at']
-            _write_chats(items, files)
+            _write_chats([item, *(other for other in items if other is not item)], files)
             return
 
 

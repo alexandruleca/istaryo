@@ -13,7 +13,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from imprint import artifacts, chat_attachments, config, live_link, person_notes, sync_pairs, tasks
 from imprint.live_link import LinkError, Refused
@@ -384,6 +384,18 @@ class PhoneTests(unittest.TestCase):
                 self.assertIn('Look\n\n<attachment name="a&amp;b.txt">token [REDACTED:', parts[0]['text'])
                 self.assertTrue(parts[0]['text'].endswith('</attachment>\n\n<attachment name="last">end</attachment>'))
                 self.assertEqual(parts[1:], expected)
+
+    def test_a_chat_changed_in_the_same_clock_tick_as_another_still_counts_as_newest(self):
+        # Windows' clock can give two chats one time: the chat just made or written to is the one kept.
+        clock = Mock(wraps=time)
+        clock.time.return_value = 1000.0
+        with patch.object(satellite_home, 'time', clock), patch.object(satellite_home, 'KEEP_CHATS', 2):
+            first = satellite_home._new_phone_chat('first')
+            second = satellite_home._new_phone_chat('second')
+            self.assertEqual([item['id'] for item in satellite_home._read_chats()], [second['id'], first['id']])
+            satellite_home._append_phone(first['id'], 'user', 'still here?')
+            third = satellite_home._new_phone_chat('third')
+        self.assertEqual([item['id'] for item in satellite_home._read_chats()], [third['id'], first['id']])
 
     def test_phone_replays_three_picture_turns_and_only_names_for_laptop_history(self):
         provider = Provider()
