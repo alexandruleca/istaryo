@@ -307,12 +307,18 @@ def _placement_rules(conn, workspace: str) -> dict[tuple[str, str], str]:
         "SELECT project, source, target FROM placements WHERE workspace=? AND target!=''", (workspace,))}
 
 
-def _source_rules(conn, workspace: str, origin: str, source: str) -> dict[tuple[str, str], str]:
-    """Only the two rules that can affect one source. A Notes exchange
-    reads and assigns one source at a time."""
-    return {(origin, key): target for key, target in conn.execute(
-        "SELECT source, target FROM placements WHERE workspace=? AND project=? AND source IN ('', ?) AND target!=''",
-        (workspace, origin, source))}
+def _source_rules(conn, workspace: str, origin: str, source: str) -> tuple[dict[tuple[str, str], str], float]:
+    """The two rules that can affect one source and when its placement changed."""
+    rules, stamps = {}, {}
+    for key, target, stamp in conn.execute(
+            "SELECT source, target, updated_at FROM placements WHERE workspace=? AND project=? AND source IN ('', ?)",
+            (workspace, origin, source)):
+        if target:
+            rules[(origin, key)] = target
+        stamps[key] = stamp
+    # A source rule overrides the whole project. Without one, a move of
+    # the whole project or the removal of the source rule can be newer.
+    return rules, stamps[source] if (origin, source) in rules else max(stamps.values(), default=0)
 
 
 def _save_rules(conn, workspace: str, old: dict, new: dict) -> None:
@@ -582,7 +588,7 @@ def assign(origin: str, source: str, target: str, *, workspace: str | None = Non
     ws = policy.workspace_name(workspace)
     target = project_name(target)
     with policy._db() as conn:
-        old = _source_rules(conn, ws, origin, source)
+        old, _ = _source_rules(conn, ws, origin, source)
         before = placement(origin, source, old)
         rules = {key: value for key, value in old.items() if key != (origin, source)}
         if placement(origin, source, rules) != target:
@@ -590,7 +596,7 @@ def assign(origin: str, source: str, target: str, *, workspace: str | None = Non
         if stamp is None:
             _save_rules(conn, ws, old, rules)
         else:
-            # A Note's pick already has a time, even when it confirms
+            # A Note's placement already has a time, even when it confirms
             # the current project or removes a rule only another laptop has.
             _write_rule(conn, ws, (origin, source), rules.get((origin, source), ''), stamp)
     moved = apply_assignment(ws, source, before, target) if stored else 0
@@ -611,12 +617,23 @@ def apply_assignment(workspace: str, source: str, before: str, target: str) -> i
         return 0
 
 
-def placed(origin: str, sources: list[str], workspace: str | None = None) -> dict[str, str]:
-    """The project each of ``origin``'s ``sources`` is placed in."""
+def placed_with_time(origin: str, source: str, workspace: str | None = None) -> tuple[str, float]:
+    """One source's project and the time of the move, read together for Notes sync."""
     from . import workspace_policy as policy
     ws = policy.workspace_name(workspace)
     with policy._db(immediate=False) as conn:
-        rules = _source_rules(conn, ws, origin, sources[0]) if len(sources) == 1 else _placement_rules(conn, ws)
+        rules, stamp = _source_rules(conn, ws, origin, source)
+    return placement(origin, source, rules), stamp
+
+
+def placed(origin: str, sources: list[str], workspace: str | None = None) -> dict[str, str]:
+    """The project each of ``origin``'s ``sources`` is placed in."""
+    from . import workspace_policy as policy
+    if len(sources) == 1:
+        return {sources[0]: placed_with_time(origin, sources[0], workspace)[0]}
+    ws = policy.workspace_name(workspace)
+    with policy._db(immediate=False) as conn:
+        rules = _placement_rules(conn, ws)
     return {source: placement(origin, source, rules) for source in sources}
 
 

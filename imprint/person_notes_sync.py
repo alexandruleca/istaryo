@@ -64,11 +64,11 @@ def _markers_since() -> float:
 
 def _state(conn, row, workspace: str) -> dict:
     """A Note as it travels."""
-    source = notes.source_of(row['id'])
+    project, placed_at = projects.placed_with_time(notes.PROJECT, notes.source_of(row['id']), workspace)
     return {'id': row['id'], 'changed_at': row['changed_at'], **{key: row[key] for key in _TEXT},
             'edits': json.loads(row['edits'] or '{}'), 'made_by': row['made_by'], 'created_at': row['created_at'],
             'trashed_at': row['trashed_at'], 'binned_at': row['binned_at'],
-            'project': projects.placed(notes.PROJECT, [source], workspace)[source],
+            'project': project, 'project_at': row['picked_at'] if row['picked'] else placed_at,
             'picked': bool(row['picked']), 'picked_at': row['picked_at'],
             'summary': row['summary'], 'summary_at': row['summary_at'],
             'summary_current': bool(row['summary']) and row['summary_of'] == row['revision'],
@@ -162,11 +162,12 @@ def _checked(record) -> dict:
     # Even without a placement, an earlier release's time of action
     # still counts when deciding whether a deletion covered this Note.
     picked_at = _time(record['picked_at'] if project is not None else record.get('picked_at', 0))
+    picked = record['picked'] if project is not None else False
+    project_at = _time(record.get('project_at', 0)) if project is not None else 0
     return {**base, **_words(record), 'made_by': _one_of(record['made_by'], notes.MAKERS),
             'created_at': _time(record['created_at']), 'trashed_at': _time(record['trashed_at'], optional=True),
-            'binned_at': _time(record['binned_at']), 'project': project,
-            'picked': record['picked'] if project is not None else False,
-            'picked_at': picked_at, 'summary': notes._clean_body(summary),
+            'binned_at': _time(record['binned_at']), 'project': project, 'project_at': picked_at if picked else project_at,
+            'picked': picked, 'picked_at': picked_at, 'summary': notes._clean_body(summary),
             'summary_at': _time(record['summary_at']), 'summary_current': record['summary_current'] is True,
             'versions': [{**_words(version), 'kept_at': _time(version['kept_at']),
                           'reason': _one_of(version['reason'], _REASONS)} for version in versions[:notes.VERSIONS]],
@@ -207,11 +208,13 @@ def _merged(a: dict, b: dict) -> dict:
             versions.append({**{key: other[key] for key in _TEXT}, 'kept_at': words['edited_at'], 'reason': notes.ELSEWHERE})
     unique = {_text_of(version): version for version in sorted(versions, key=_version_order)}
     trash = max(a, b, key=lambda note: (note['binned_at'], note['trashed_at'] or 0))
+    # A pick or reopening takes precedence over any automatic move.
+    # Between moves, compare the rules' own times, never a later word edit.
     # A phone may still have the very same pick's mark without its
     # placement after upgrade. Its next edit must not pin it in "notes".
     picked = max(a, b, key=lambda note: (note['project'] is not None, note['picked_at'], note['picked'],
                                          note['picked'] and note['project'] != notes.PROJECT,
-                                         note['changed_at'], note['project']))
+                                         note['project_at'], note['project']))
     summed = max(a, b, key=lambda note: (note['summary_at'], note['summary'], note['summary_current']))
     first = min(a, b, key=lambda note: (note['created_at'], note['made_by']))
     return {'id': a['id'], **{key: words[key] for key in _TEXT},
@@ -219,7 +222,8 @@ def _merged(a: dict, b: dict) -> dict:
                       for device in sorted({*a['edits'], *b['edits']})},
             'made_by': first['made_by'], 'created_at': first['created_at'],
             'trashed_at': trash['trashed_at'], 'binned_at': trash['binned_at'],
-            'project': picked['project'], 'picked': picked['picked'], 'picked_at': picked['picked_at'],
+            'project': picked['project'], 'project_at': picked['project_at'],
+            'picked': picked['picked'], 'picked_at': picked['picked_at'],
             'summary': summed['summary'], 'summary_at': summed['summary_at'],
             'summary_current': summed['summary_current'] and summed['body'] == words['body'],
             'versions': sorted(unique.values(), key=_version_order, reverse=True)[:notes.VERSIONS]}
@@ -230,7 +234,7 @@ def _same(merged: dict, record: dict) -> bool:
     fit in it do not count."""
     skip = {'changed_at', 'versions_cut', *(('versions',) if record.get('versions_cut') else ())}
     if record['project'] is None:
-        skip.update(('project', 'picked', 'picked_at'))
+        skip.update(('project', 'project_at', 'picked', 'picked_at'))
     return all(value == record[key] for key, value in merged.items() if key not in skip)
 
 
@@ -247,8 +251,10 @@ def _place(workspace: str, note: dict, local: dict | None) -> bool:
         if moved or not local or not local['picked'] or note['picked_at'] > local['picked_at']:
             notes._choose(workspace, source, project, note['picked_at'])
     else:
-        if moved:
-            projects.assign(notes.PROJECT, source, project, workspace=workspace, stored=False)
+        # Forward the original time even when the source has come back
+        # to the same project. Dating it on receipt could undo a later move.
+        if moved or note['project_at'] > (local['project_at'] if local else 0):
+            projects.assign(notes.PROJECT, source, project, workspace=workspace, stored=False, stamp=note['project_at'])
         if local and local['picked']:
             from . import organize
             held = organize.proposal(workspace, notes.PROJECT, source)

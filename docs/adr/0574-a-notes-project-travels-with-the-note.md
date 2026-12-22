@@ -27,7 +27,10 @@ The pair of fields follows the later `picked_at`, independently of the words, su
 A later edit to the words therefore leaves a more recent pick on the other device intact.
 The receiver uses its local placement code and records a pick as a decision for Organize, including a choice to stay in `notes`.
 A placement without a pick leaves the Note eligible for Organize.
-When Organize moves a searchable copy after the Note has synced, the laptop offers the Note again with the new project.
+When Organize moves a searchable copy after the Note has synced, the laptop offers the Note again with the new project and the placement rule's time as `project_at`.
+Between automatic moves the later placement wins, including a move back to `notes` that removed the rule.
+The receiver keeps that time when it applies the placement, so neither a delayed exchange nor an edit to the words can undo a newer move.
+An automatic move leaves `picked_at` alone because it was not the person's action and should not keep a deleted Note alive.
 The Note, placement rule and Organize decision keep the same pick time, even for an explicit choice of the default project.
 Laptops exchange rules before Notes, so dating the rule on arrival could otherwise displace a later pick on a second laptop.
 The laptop's keeper refreshes an existing searchable copy after the Notes transaction releases its write lock.
@@ -58,5 +61,6 @@ If an edit on one device can undo a newer pick on another, revisit how the proje
 
 On Linux under WSL with Python 3.12, `tests/test_satellite_sync.py` exchanged Notes in both directions over a local socket with a separate phone process that refuses the desktop's vector and model libraries.
 Both devices showed the chosen project and Organize respected the pick.
-The Android loopback API and Notes tests covered offline choices, competing picks and edits, older records, upgrade, an exchange during a pick, a delayed phone pick forwarded between laptops, an automatic move and the laptop's searchable copy.
+The Android loopback API and Notes tests covered offline choices, competing picks and edits, older records, upgrade, an exchange during a pick, a delayed phone pick forwarded between laptops and the laptop's searchable copy.
+The Notes sync tests also covered a later edit on the other device after an automatic move and a delayed move that arrived after a move back to `notes`.
 A physical Android device and native Windows and macOS were not exercised.

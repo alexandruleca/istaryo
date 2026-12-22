@@ -144,5 +144,6 @@ They go end-to-end encrypted, so the relay cannot read them, and only to a paire
 - **Edited on one device, then on the other.** The newer words replace the older ones. Nothing is kept twice.
 - **Edited on both before they synced.** The words edited last stay, and the others become a version marked as written elsewhere, which you can restore.
 - **Filed on one device and edited on another.** The last project you picked stays with the latest words, even if you wrote them on another device.
+  If Organize moved the Note while you were writing elsewhere, the Note keeps both the move and your edits.
 - **Deleted for good on one device.** It is deleted on the others too, unless you changed or restored it there later. A title the local model gave it there does not keep it. Words the device that deleted it had never seen are not deleted: the Note goes to the Trash instead.
 - **The 30 days in the Trash** count from when each device first saw the Note there, and the first device to reach them deletes it everywhere.

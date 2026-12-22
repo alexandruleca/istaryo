@@ -194,6 +194,39 @@ class SyncTests(unittest.TestCase):
         self.assertEqual((shown['body'], versions), (TEXT + ' And bring tape.', [(TEXT, 'edited')]))
         self.assertEqual(organize.proposal(B, 'notes', notes.source_of(key))['status'], 'rejected')
 
+    def move_unpicked(self, workspace, key, project):
+        """Organize places the source, then renews its searchable copy."""
+        from imprint import projects
+        source = notes.source_of(key)
+        self.on(workspace, projects.assign, 'notes', source, project, stored=False)
+        notes.renew(workspace, [source], project_changed=True)
+
+    def test_a_later_word_edit_does_not_undo_an_automatic_move(self):
+        key = self.on(A, notes.create, TEXT)['id']
+        self.meet()
+        self.move_unpicked(A, key, 'checkout-service')
+        self.edit(B, key, body=TEXT + ' And bring tape.')
+        self.meet(B)
+        shown, _ = self.same(key)
+        self.assertEqual((shown['project'], shown['picked'], shown['body']),
+                         ('checkout-service', False, TEXT + ' And bring tape.'))
+
+    def test_a_move_received_late_cannot_undo_a_move_back_to_notes(self):
+        from imprint import placement_sync
+        key = self.on(A, notes.create, TEXT)['id']
+        self.meet()
+        self.move_unpicked(A, key, 'repairs')
+        delayed = next(sync.export(A, [key]))
+        self.move_unpicked(A, key, 'notes')
+        self.now += 60
+        sync.import_records(delayed, B)
+        self.assertEqual(notes.get(key, B)['project'], 'repairs')
+        self.edit(B, key, body=TEXT + ' And bring tape.')
+        self.meet(B)
+        shown, _ = self.same(key)
+        self.assertEqual((shown['project'], shown['picked']), ('notes', False))
+        self.assertEqual(placement_sync.manifest(B), placement_sync.manifest(A))
+
     def test_an_exchange_during_a_pick_cannot_send_the_new_stamp_with_the_old_project(self):
         from imprint import projects
         key = self.on(A, notes.create, TEXT)['id']
@@ -541,7 +574,7 @@ class SyncTests(unittest.TestCase):
         record = next(sync.export(A, sync.manifest(A)))[0]
         for change in ({'id': '../etc'}, {'id': 7}, {'edits': []}, {'edits': {'bad device': 1}}, {'changed_at': float('nan')},
                        {'changed_at': -1}, {'body': None}, {'body': 'x' * (notes.MAX_BODY + 1)}, {'made_by': 'agent'},
-                       {'project': ' bad'}, {'project': ''}, {'project': 5}, {'picked': 'yes'},
+                       {'project': ' bad'}, {'project': ''}, {'project': 5}, {'picked': 'yes'}, {'project_at': -1},
                        {'titled_by': 'codex'}, {'versions': [{}]}, {'trashed_at': 'now'}, {'summary': 3},
                        {'changed_at': 10 ** 400}, {'edits': {'device-a': 10 ** 400}}, {'edited_at': 1e17},
                        {'removed': True, 'acted_at': 0, 'removed_at': 10 ** 400}):
