@@ -36,6 +36,7 @@ _DOCUMENTS = {
     'ods': ('application/vnd.oasis.opendocument.spreadsheet', None),
     'odp': ('application/vnd.oasis.opendocument.presentation', None),
 }
+_READERS = dict(_DOCUMENTS.values())
 _IMAGES = {'PNG': 'image/png', 'JPEG': 'image/jpeg', 'GIF': 'image/gif', 'WEBP': 'image/webp'}
 
 
@@ -86,13 +87,20 @@ def _document(name: str, data: bytes, mime: str, reader: str | None) -> str:
     return text
 
 
-def _image(data: bytes, name: str, images: bool) -> dict | None:
+def _image_mime(data: bytes) -> str | None:
+    if data.startswith(b'\x89PNG\r\n\x1a\n'):
+        return 'image/png'
+    if data.startswith(b'\xff\xd8\xff'):
+        return 'image/jpeg'
+    if data.startswith((b'GIF87a', b'GIF89a')):
+        return 'image/gif'
+    if data.startswith(b'RIFF') and data[8:12] == b'WEBP':
+        return 'image/webp'
+    return None
+
+
+def _image(data: bytes, name: str, images: bool) -> dict:
     # Only open the four raster formats, by signature. Pillow never sees a filename.
-    if not (data.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff', b'GIF87a', b'GIF89a'))
-            or (data.startswith(b'RIFF') and data[8:12] == b'WEBP')):
-        return None
-    if len(data) > MAX_IMAGE:
-        raise TooLarge(f"{name} is over the 2 MB image limit.")
     from PIL import Image
     try:
         with Image.open(io.BytesIO(data), formats=list(_IMAGES)) as im:
@@ -105,7 +113,7 @@ def _image(data: bytes, name: str, images: bool) -> dict | None:
     return info
 
 
-def _upload(item: dict, images: bool) -> Upload:
+def _upload(item: dict) -> Upload:
     if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ('name', 'mime', 'data')):
         raise Refused("Each file needs a name, type and base64 data.")
     leaf = item['name'].replace('\\', '/').rsplit('/', 1)[-1]
@@ -117,18 +125,19 @@ def _upload(item: dict, images: bool) -> Upload:
     except ValueError:
         raise Refused(f"Send {name} as plain base64 without a data prefix.") from None
     info = {'id': secrets.token_hex(16), 'name': name, 'size': len(data)}
-    if image := _image(data, name, images):
-        return Upload({**info, **image}, data)
+    if image := _image_mime(data):
+        if len(data) > MAX_IMAGE:
+            raise TooLarge(f"{name} is over the 2 MB image limit.")
+        return Upload({**info, 'kind': 'image', 'mime': image}, data)
     ext = leaf.lower().rpartition('.')[2] if '.' in leaf else ''
     mime = item['mime'].partition(';')[0].strip().lower()
     if mime.startswith('image/') or ext in ('png', 'jpeg', 'jpg', 'gif', 'webp'):
         raise Refused(f"{name} is not a readable PNG, JPEG, WebP or GIF image.")
-    document = _DOCUMENTS.get(ext) or next((doc for doc in _DOCUMENTS.values() if doc[0] == mime), None)
-    if document:
+    document = _DOCUMENTS[ext][0] if ext in _DOCUMENTS else mime
+    if document in _READERS:
         if len(data) > MAX_DOCUMENT:
             raise TooLarge(f"{name} is over the 10 MB document limit.")
-        text = _document(name, data, *document)
-        return Upload({**info, 'kind': 'document', 'mime': document[0]}, data, text)
+        return Upload({**info, 'kind': 'document', 'mime': document}, data)
     try:
         text = data.decode('utf-8')
     except UnicodeDecodeError:
@@ -142,7 +151,8 @@ def _upload(item: dict, images: bool) -> Upload:
     return Upload({**info, 'kind': 'text', 'mime': mime}, data, text)
 
 
-def validate(body: dict, images: bool) -> list[Upload]:
+def unpack(body: dict) -> list[Upload]:
+    """Checks shared with Ranyar, which has neither Pillow nor document readers."""
     items = body.get('attachments', [])
     if not isinstance(items, list):
         raise Refused("Send attachments as a list of files.")
@@ -150,7 +160,18 @@ def validate(body: dict, images: bool) -> list[Upload]:
         raise Refused("Send at most 6 files with one message.")
     if not isinstance(body.get('message', ''), str):
         raise Refused("The message must be text.")
-    return [_upload(item, images) for item in items]
+    return [_upload(item) for item in items]
+
+
+def validate(body: dict, images: bool) -> list[Upload]:
+    files = unpack(body)
+    for file in files:
+        info = file.info
+        if info['kind'] == 'image':
+            info.update(_image(file.data, info['name'], images))
+        elif info['kind'] == 'document':
+            file.text = _document(info['name'], file.data, info['mime'], _READERS[info['mime']])
+    return files
 
 
 def headers(info: dict) -> dict:
