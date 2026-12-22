@@ -10,14 +10,18 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { LogoMark } from "@/components/logo-mark";
-import { Composer, ConversationView, type ComposerAction } from "@/components/conversation";
+import {
+  AttachDropZone, Composer, ConversationView, limitsFromStatus, type Attachment, type ComposerAction, type OutgoingAttachment,
+} from "@/components/conversation";
 import { cn } from "@/lib/utils";
 import {
   createChatSession, deleteChatSession, followChat, getChatSession, getChatSessions, getChatStatus,
   answerChat, renameChatSession, stopChat, streamChat,
 } from "@/lib/api";
 import type { ChatEvent, ChatMessage, ChatSession, ChatStatus, ChatSummary } from "@/lib/types";
-import { answerStep, applyEvent, pendingReply, turnsFromHistory, waitingQuestion, type AssistantTurn, type Turn } from "./_lib/turns";
+import {
+  answerStep, applyEvent, pendingReply, turnsFromHistory, waitingQuestion, type AssistantTurn, type Turn, type UserTurn,
+} from "./_lib/turns";
 import { SessionList } from "./_components/session-list";
 import { useCached } from "@/lib/use-cached";
 
@@ -117,6 +121,8 @@ export default function ChatPage() {
   const view = useRef(0);
   // The chat to reopen was settled on: the last one, or a new one for a question.
   const reopened = useRef(false);
+  // The files each message of this visit went with, for Retry to send again.
+  const sentFiles = useRef(new WeakMap<Turn, OutgoingAttachment[]>());
 
   function refreshSessions() {
     void chatsRef.current.refresh();
@@ -237,18 +243,21 @@ export default function ChatPage() {
     updateReply((turn) => answerStep(turn, id, text));
   }
 
-  async function send(text: string) {
+  async function send(text: string, files: OutgoingAttachment[] = [], shown: Attachment[] = []) {
     const question = waitingQuestion(turns[turns.length - 1]);
     if (streaming && question?.allowOther) { await answer(question.id, text).catch(() => {}); return; }
     if (streaming) return;
-    await ask(text, activeId);
+    await ask(text, activeId, files, shown);
   }
 
-  /** Ask in a chat, or in a new one when none is given. */
-  async function ask(text: string, chatId: string | null) {
+  /** Ask in a chat, or in a new one when none is given, with the files given
+   * ready to post and as the turn shows them. */
+  async function ask(text: string, chatId: string | null, files: OutgoingAttachment[] = [], shown: Attachment[] = []) {
     const current = view.current;
     setStreaming(true);
-    setTurns((prev) => [...prev, { role: "user", text }, pendingReply()]);
+    const question: UserTurn = { role: "user", text, ...(shown.length ? { attachments: shown } : {}) };
+    if (files.length) sentFiles.current.set(question, files);
+    setTurns((prev) => [...prev, question, pendingReply()]);
     let id = chatId;
     try {
       if (!id) {
@@ -257,7 +266,7 @@ export default function ChatPage() {
         if (current !== view.current) return;
         setActiveId(id);
         rememberChat(id);
-        setSessions((prev) => [{ ...session, title: titleFrom(text) }, ...(prev ?? [])]);
+        setSessions((prev) => [{ ...session, title: titleFrom(text) || files[0]?.name || session.title }, ...(prev ?? [])]);
       }
     } catch (error) {
       if (current !== view.current) return;
@@ -266,7 +275,7 @@ export default function ChatPage() {
       return;
     }
     const chat = id;
-    await watch(current, (onEvent, signal) => streamChat(chat, text, onEvent, signal));
+    await watch(current, (onEvent, signal) => streamChat(chat, text, onEvent, signal, files));
   }
 
   /** The user's stop: the API stops the reply, and this page stops watching. */
@@ -289,7 +298,7 @@ export default function ChatPage() {
     const lastUser = turns.findLast((turn) => turn.role === "user");
     if (!lastUser || lastUser.role !== "user") return;
     setTurns((prev) => prev.slice(0, -2));
-    void send(lastUser.text);
+    void send(lastUser.text, sentFiles.current.get(lastUser), lastUser.attachments);
   }
 
   async function rename(id: string, title: string) {
@@ -325,9 +334,12 @@ export default function ChatPage() {
     { label: "Talk with Echo", icon: AudioLines, onSelect: () => router.push(activeId ? `/voice/?chat=${encodeURIComponent(activeId)}` : "/voice/") },
     { label: "Chat settings", icon: Settings2, onSelect: () => router.push("/settings/#settings-chat") },
   ];
+  // Files go with a message when the laptop says what it takes; an older one says nothing and takes none.
+  const limits = limitsFromStatus(status?.attachments);
+  const attach = limits && { limits, openSettings: () => router.push("/settings/#settings-chat") };
   const composer = (props: { autoFocus?: boolean; className?: string }) => (
     <Composer {...props} ref={composerRef} resetKey={activeId} model={model} running={streaming} answering={answering}
-      onSend={(text) => void send(text)} onStop={stop} actions={actions} tour="chat-composer" />
+      onSend={(text, files, shown) => void send(text, files, shown)} onStop={stop} actions={actions} attach={attach} tour="chat-composer" />
   );
 
   return (
@@ -355,37 +367,39 @@ export default function ChatPage() {
           )}
         </header>
 
-        {draft ? (
-          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-4 pb-16">
-            <div className="flex flex-col items-center gap-3 text-center">
-              <LogoMark className="size-10" />
-              <h1 className="text-2xl font-semibold tracking-tight">What do you want to recall?</h1>
-              <p className="max-w-md text-sm text-muted-foreground">
-                {simple ? "Istaryo answers from what you added: your projects, documents and past conversations." : "Istaryo answers from your indexed projects, decisions and past conversations."}
-              </p>
+        <AttachDropZone className="flex min-h-0 flex-1 flex-col">
+          {draft ? (
+            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto px-4 pb-16">
+              <div className="flex flex-col items-center gap-3 text-center">
+                <LogoMark className="size-10" />
+                <h1 className="text-2xl font-semibold tracking-tight">What do you want to recall?</h1>
+                <p className="max-w-md text-sm text-muted-foreground">
+                  {simple ? "Istaryo answers from what you added: your projects, documents and past conversations." : "Istaryo answers from your indexed projects, decisions and past conversations."}
+                </p>
+              </div>
+              {composer({ autoFocus: true, className: "max-w-3xl" })}
+              <div className="flex flex-wrap justify-center gap-2">
+                {SUGGESTIONS.map((suggestion) => (
+                  <Button key={suggestion} variant="outline" size="sm" className="rounded-full font-normal pointer-coarse:h-11 pointer-coarse:px-4"
+                    onClick={() => void send(suggestion)}>
+                    {suggestion}
+                  </Button>
+                ))}
+              </div>
+              <div className="w-full max-w-3xl"><SetupNotice status={status} /></div>
             </div>
-            {composer({ autoFocus: true, className: "max-w-3xl" })}
-            <div className="flex flex-wrap justify-center gap-2">
-              {SUGGESTIONS.map((suggestion) => (
-                <Button key={suggestion} variant="outline" size="sm" className="rounded-full font-normal pointer-coarse:h-11 pointer-coarse:px-4"
-                  onClick={() => void send(suggestion)}>
-                  {suggestion}
-                </Button>
-              ))}
-            </div>
-            <div className="w-full max-w-3xl"><SetupNotice status={status} /></div>
-          </div>
-        ) : (
-          <ConversationView
-            turns={turns}
-            summary={summary}
-            loading={loadingChat}
-            onRetry={retry}
-            onAnswer={answer}
-            scrollKey={activeId}
-            composer={<div className="space-y-2">{status?.error && <SetupNotice status={status} />}{composer({})}</div>}
-          />
-        )}
+          ) : (
+            <ConversationView
+              turns={turns}
+              summary={summary}
+              loading={loadingChat}
+              onRetry={retry}
+              onAnswer={answer}
+              scrollKey={activeId}
+              composer={<div className="space-y-2">{status?.error && <SetupNotice status={status} />}{composer({})}</div>}
+            />
+          )}
+        </AttachDropZone>
       </section>
     </div>
   );

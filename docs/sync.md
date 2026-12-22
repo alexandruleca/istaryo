@@ -470,7 +470,8 @@ It carries another device's agents, token use and what waits for you there, clai
   A device sends its Live report every 3 seconds while the other device's Live page watches, and every 15 while only Needs you or Tokens watches.
   It shares only the workspaces both devices have on in the direction it sends.
   Board holders of other devices, prompts of sessions Live does not show and Live's all-workspace `today` totals stay on the device.
-  A frame carries at most 4 MiB.
+  A frame carries at most 4 MiB except for a satellite's `chat` request with attachments ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)).
+  That request's body must be under 16 MiB, with up to 1 KiB more for the envelope and 16 bytes for sealing.
   A larger frame or one the device cannot read is refused and the link stays.
 - **Needs you.** The report's `needs_you` holds up to 50 of this device's undismissed Dispatcher Symptoms, Mend digests and requests for folder approval ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
   Each reason is at most 240 characters.
@@ -564,7 +565,8 @@ The request text and reply stay out of this log.
 - `recall` takes a question and an optional [recall plan](mcp.md#recall-several-reads-in-one-call), including `kg_query` for facts.
   Every step uses the same workspace.
 - `chat` takes a `message` for one turn with the home device's Chat model and fallback settings, and either the conversation's earlier turns in `history` (at most 200 `user` and `assistant` messages, redacted on arrival), when the phone keeps the conversation, or a `chat`: an empty string starts one of the home device's Chat sessions and an id continues one ([ADR 0541](adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
-  With a `chat`, the home device reads the history and running summary from the session, stores the message redacted and the reply as its own Chat does, registers the reply under the session so it is never written from two places at once, and sends `{type: "chat", id}` as the first part.
+  The optional `attachments` list follows the [Chat API](api.md#chat), including the limits and the option to send files alone.
+  With a `chat`, the home device reads the history and running summary from the session, stores the message redacted, keeps its files and the reply as its own Chat does, registers the reply under the session so it is never written from two places at once, and sends `{type: "chat", id}` as the first part.
   Its own `/chat` can follow that reply as it is written. A turn that arrives while the session's reply is still ending, as after a Stop, waits up to 5 seconds for it, and `retry: true` asks again a question whose reply failed without storing it twice.
   The model can look up memories and facts in the shared workspace with read tools only.
   `home_chat` yields Chat events: `token` events with the reply text, and for each lookup a `tool_call` with the tool's `name`, a `summary` of what it looked at (its query, path or id, redacted and cut to 120 characters) and an edit's `added` and `removed` lines, then a `tool_done` that says whether it `failed`.
@@ -579,6 +581,7 @@ The request text and reply stay out of this log.
   A URL, and each redirect it follows, must resolve only to public addresses, so a phone cannot reach the home device's router, local services or cloud metadata.
 - `chats` lists the shared workspace's Chat sessions that have messages, newest first, at most 100: `id`, redacted `title`, `updated_at` and `kind`.
 - `chat_open` takes a session's `chat` id and returns its `user` and `assistant` messages, redacted, and its tool calls in their place as `tool` rows of the same shape as `tool_call` with `failed`, as many of the newest as fit in 3 MiB, with `earlier` counting those left out; the tools' results stay on the home device.
+  A message with files includes their metadata and redacted display names, with the original bytes and document text kept on the laptop.
 - `notes_assist` takes a `note` (text or a Note with a `body`) and an `action` of `title`, `summarize` or `tidy`.
   The [Notes model](notes.md#the-local-model) returns a `suggestion` for the satellite to apply.
   The home device leaves its Notes unchanged.

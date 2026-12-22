@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import secrets
 
+from .chat_attachments import plain, with_text
+
 MAX_SECTIONS = 64
 MAX_SOURCE_CHARS = 1_000_000
 WORKER_TIMEOUT = 120
@@ -84,8 +86,9 @@ class SectionAnalysis:
                           if messages[i]["role"] in {"user", "tool"} and i not in condensed]
             if not candidates:
                 raise ValueError("Section findings exceed chat context; increase chat.n_ctx or reduce analysis workers")
-            index = max(candidates, key=lambda i: len(messages[i]["content"]))
-            original = messages[index]["content"]
+            index = max(candidates, key=lambda i: len(plain(messages[i]["content"])))
+            content = messages[index]["content"]
+            original = plain(content)
             if len(original) > MAX_SOURCE_CHARS:
                 raise ValueError("Section analysis accepts at most 1,000,000 characters per source")
             source_id = f"chat-source-{self.source_prefix}-{len(self.sources) + 1}"
@@ -93,18 +96,18 @@ class SectionAnalysis:
             # Registering the source makes the reply-local reread tool visible;
             # its schema must be included when sizing the coordinator's notes.
             empty = [dict(message) for message in messages]
-            empty[index]["content"] = ""
+            empty[index]["content"] = with_text(content, "")
             available = self.context - self.max_tokens - 16 - self.measure(empty, offered_tools())
             # Several individually large results may need analysis before their
             # combined prompt fits. Each report gets a fixed share of context.
             report_budget = min(self.context // 4, max(256, available // 2))
             note_tokens = max(32, min(384, report_budget // self.workers))
-            question = messages[anchor]["content"]
+            question = plain(messages[anchor]["content"])
             hint = question if len(question) <= 512 else question[:256] + "\n[…]\n" + question[-256:]
             summary = yield from self.analyze(source_id, hint, note_tokens)
             if messages[index]["role"] == "user":
                 summary = "Original user request excerpt (beginning/end):\n" + hint + "\n\n" + summary
-            messages[index]["content"] = summary
+            messages[index]["content"] = with_text(content, summary)
             condensed.add(index)
         return messages
 

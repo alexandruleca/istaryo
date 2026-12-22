@@ -41,7 +41,8 @@ workspace it receives by a pair the other one sends by, so a pause on
 either device hides that pair's workspace on both (ADR 0251).
 
 A frame over ``FRAME_LIMIT`` is opened (each direction counts its frames)
-and refused; the link stays. One over ``SOCKET_LIMIT`` closes it. A frame
+and refused unless it is a satellite Chat upload (ADR 0570). The link
+stays. One over ``SOCKET_LIMIT`` closes it. A frame
 this device cannot read is refused too and the link stays: not a JSON
 object, a request or answer without an id of 1 to 64 characters, an answer
 whose ``ok`` is not a boolean, malformed pairs, an unknown kind. A frame
@@ -67,6 +68,7 @@ import websockets
 from websockets.asyncio.client import connect as ws_connect
 
 from . import chat_replies, satellite, sync_ws
+from .chat_attachments import MAX_REQUEST
 from .device import device_name
 from .sync_crypto import FrameError
 
@@ -75,7 +77,8 @@ MIN_VERSION = 1          # the oldest one it still speaks
 PUSH_EVERY = 3.0         # seconds between Live reports while the other device watches
 SLOW_PUSH_EVERY = 15.0   # between them while only its Needs you list watches (ADR 0566)
 FRAME_LIMIT = 4 << 20    # what one frame may carry; a larger one is refused and the link stays
-SOCKET_LIMIT = 2 * FRAME_LIMIT + 4096  # past this the WebSocket closes the link
+CHAT_FRAME_LIMIT = MAX_REQUEST + 1024  # room for the live-link request id and op
+SOCKET_LIMIT = CHAT_FRAME_LIMIT + 16   # the sealed frame also carries its authentication tag
 REQUEST_TIMEOUT = 10.0
 HELLO_WAIT = 30.0        # for the other device's live hello, once the key exchange is done
 AT_ONCE = 8              # requests from one device handled at the same time
@@ -258,6 +261,14 @@ def _counts(agents: list) -> dict:
 
 def _compact(value) -> str:
     return json.dumps(value, separators=(',', ':'))
+
+
+def _chat_upload(message: dict, size: int) -> bool:
+    """Only Chat requests with files get the larger allowance, in either direction."""
+    body = message.get('body')
+    return (size <= CHAT_FRAME_LIMIT and message.get('op') == 'chat' and isinstance(body, dict)
+            and isinstance(body.get('attachments'), list) and bool(body['attachments'])
+            and (size < MAX_REQUEST or len(_compact(body)) < MAX_REQUEST))
 
 
 def _report(workspaces: frozenset | None = None) -> dict:
@@ -1119,7 +1130,7 @@ class Link:
             if isinstance(frame, str):
                 raise sync_ws.PeerNotice(sync_ws._notice(frame))
             plain = channel.cipher.open(frame)  # FrameError: altered, dropped or replayed; the link ends
-            if len(plain) > FRAME_LIMIT:
+            if len(plain) > FRAME_LIMIT and (not self.peer_satellite or len(plain) > CHAT_FRAME_LIMIT):
                 await self._refuse('frame too large')
                 continue
             try:
@@ -1128,6 +1139,9 @@ class Link:
                 message = None
             if not isinstance(message, dict):
                 await self._refuse('malformed frame')
+                continue
+            if len(plain) > FRAME_LIMIT and not _chat_upload(message, len(plain)):
+                await self._refuse('frame too large')
                 continue
             await self._dispatch(message)
 
@@ -1252,7 +1266,9 @@ class Link:
         await self._send({'refused': reason})
 
     async def _send(self, message: dict) -> None:
-        await self._send_bytes(_compact(message).encode())
+        data = _compact(message).encode()
+        upload = len(data) > FRAME_LIMIT and _chat_upload(message, len(data))
+        await self._send_bytes(data, checked=not upload)
 
     async def _send_report(self, message: dict) -> None:
         async with self._send_lock:

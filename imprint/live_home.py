@@ -397,9 +397,11 @@ def chat_open(body: dict) -> dict:
             messages.append({'role': 'tool', **_tool_call(message.get('tool_name'), message.get('tool_args')),
                              'failed': _failed(message.get('content'))})
             continue
-        if message['role'] not in ('user', 'assistant') or not str(message.get('content') or '').strip():
+        if message['role'] not in ('user', 'assistant') or not (message['content'].strip() or message['attachments']):
             continue
         row = {'role': message['role'], 'content': redact(message['content'])}
+        if message['attachments']:
+            row['attachments'] = [{**item, 'name': redact(item['name'])} for item in message['attachments']]
         if message.get('note'):
             row['note'] = redact(message['note'])
         messages.append(row)
@@ -476,10 +478,13 @@ def _producer(reply: Callable[[threading.Event], Iterator[dict]]):
     return produce
 
 
-def _stream(prior: list[dict], message: str, workspace: str, cancel: threading.Event, summary: dict | None = None):
+def _stream(prior: list[dict], message: str | list, workspace: str, cancel: threading.Event,
+            summary: dict | None = None, sid: str = ''):
     """Chat's reply with only the read tools, for the satellite's turn."""
-    from . import chat as model
-    yield from model.stream_reply(prior, redact(message), workspace=workspace, linked=True, read_only=True, spoken=False,
+    from . import chat as model, chat_store
+    if sid:
+        prior = chat_store.model_history(sid, workspace, prior, message, images=model._is_remote_provider())
+    yield from model.stream_reply(prior, message, workspace=workspace, linked=True, read_only=True, spoken=False,
                                   summary=summary, cancel_event=cancel)
 
 
@@ -529,7 +534,7 @@ def _busy(sid: str) -> LinkError:
     return LinkError('A reply is still being written in this chat. Wait for it or stop it on the laptop.')
 
 
-def _begin(body: dict, message: str):
+def _begin(body: dict, message: str, files: list, images: bool):
     """Start a turn in one of this device's Chat sessions (ADR 0541): the
     session keeps the history, the person's message and the reply, and its
     id names the reply, so the desktop sees it and a chat is never written
@@ -542,18 +547,13 @@ def _begin(body: dict, message: str):
         raise _busy(asked)
     sid = asked or chat_store.create_session(workspace)
     prior, summary = chat_store.get_messages(sid, workspace), chat_store.get_summary(sid, workspace)
-    question = redact(message)
-    # Retry asks again a question whose reply failed: it stays recorded once, and the model hears it once.
-    again = body.get('retry') is True and bool(prior) and prior[-1]['role'] == 'user' and prior[-1]['content'] == question
-    if again:
-        prior = prior[:-1]
+    question, prepare = chat_store.question(sid, workspace, prior, message, files,
+                                            retry=body.get('retry') is True, images=images)
     try:
         reply = chat_replies.start(
-            sid, _producer(lambda cancel: chat_store.recorded(sid, _stream(prior, message, workspace, cancel, summary),
+            sid, _producer(lambda cancel: chat_store.recorded(sid, _stream(prior, question, workspace, cancel, summary, sid),
                                                               workspace)),
-            prepare=None if again else lambda: chat_store.append_message(sid, role='user', content=question,
-                                                                         workspace=workspace),
-            waiting=_WAITING)
+            prepare=prepare, waiting=_WAITING)
     except chat_replies.Busy:
         raise _busy(sid) from None
     return sid, reply
@@ -562,17 +562,25 @@ def _begin(body: dict, message: str):
 async def chat(body: dict):
     """Use Chat's writing slot and stop event. Without ``chat`` the phone owns
     the history; with it, one of this device's sessions does."""
-    from . import chat_replies
-    message = _text(body, 'message')
-    if 'chat' in body:
-        if 'history' in body:
-            raise LinkError('Send a chat or a history, not both')
-        sid, reply = await asyncio.to_thread(_begin, body, message)
-        yield {'type': 'chat', 'id': sid}
-    else:
-        history = _history(body)
-        reply = chat_replies.start('live-' + secrets.token_hex(16),
-                                   _producer(lambda cancel: _stream(history, message, body['workspace'], cancel)),
-                                   waiting=_WAITING)
+    from . import chat as model, chat_attachments, chat_replies
+    if 'chat' in body and 'history' in body:
+        raise LinkError('Send a chat or a history, not both')
+    images = model._is_remote_provider()
+    try:
+        files = await asyncio.to_thread(chat_attachments.validate, body, images)
+        message = await asyncio.to_thread(redact, body.get('message', ''))
+        if not (message.strip() or files or (body.get('chat') and body.get('retry') is True)):
+            raise LinkError('Invalid message')
+        if 'chat' in body:
+            sid, reply = await asyncio.to_thread(_begin, body, message, files, images)
+            yield {'type': 'chat', 'id': sid}
+        else:
+            history = _history(body)
+            question = await asyncio.to_thread(chat_attachments.content, message, files)
+            reply = chat_replies.start('live-' + secrets.token_hex(16),
+                                       _producer(lambda cancel: _stream(history, question, body['workspace'], cancel)),
+                                       waiting=_WAITING)
+    except chat_attachments.Refused as error:
+        raise LinkError(str(error)) from None
     async for event in _watch(reply):
         yield event

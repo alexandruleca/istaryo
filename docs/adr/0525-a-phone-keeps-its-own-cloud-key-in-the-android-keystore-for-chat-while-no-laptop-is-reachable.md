@@ -3,8 +3,9 @@ title: ADR 0525 — A phone keeps its own cloud key in the Android Keystore for 
 description: The Android app may hold one model connection of the person's own, sealed by a Keystore key outside the synced data, and uses it for a Chat turn only when no paired laptop serves Chat at that moment; the key never syncs, is never logged and never reaches the laptop.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-19
+- Amended by: [ADR 0572](0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md) — attachments in a provider request and Gemini's native stream for them
 - Related: [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) (the home device and a phone's own connection), [ADR 0502](0502-the-person-adds-model-connections-with-their-own-address-and-key.md) (model connections), [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlocked dashboard and the Keystore-wrapped pair secret), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (a satellite holds no memories), [Android app](../../android/README.md#chat-without-a-laptop)
 
 ## Context

@@ -501,16 +501,37 @@ estimates; they do not imply a recognized speaker or an exact recording transcri
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/chat/status` | Configured provider + model + readiness. For `local`, `error` reports a llama.cpp binding that does not load (a damaged installation). |
+| GET | `/api/chat/status` | Configured provider, model, readiness and `attachments` capabilities below. For `local`, `error` reports a llama.cpp binding that does not load (a damaged installation). |
 | GET | `/api/chat/sessions` | List chat sessions, each with its `kind` (`chat`, or `voice` for a conversation with Echo) and `replying` while a reply is being written in it. |
 | POST | `/api/chat/sessions` | Create a new session. |
 | GET | `/api/chat/sessions/{sid}` | Session transcript (`messages`, each with its `seq`) and `summary`: the running summary (`text`, `covers`: the last message seq it stands in for, `exchanges`: user messages covered, `retry_after`, `updated_at`), or `null` before the first one; `replying` while a reply is being written, and `question`: the question that reply waits on (the `question` event), or `null`. |
+| GET | `/api/chat/sessions/{sid}/attachments/{id}` | The original file in this session, or `404` for an invalid or unknown id. Images display inline with their detected type. Other files download as `application/octet-stream` with `Content-Disposition: attachment` and a safe filename. All files have `X-Content-Type-Options: nosniff` and a `sandbox` content security policy. |
 | GET | `/api/chat/sessions/{sid}/reply` | The reply being written, as the same SSE stream as `/api/chat`, from its first event; `404` when none is. |
 | POST | `/api/chat/sessions/{sid}/stop` | Stop the reply being written (`{"ok": false}` when none is). The only thing that cancels it. |
 | POST | `/api/chat/sessions/{sid}/answer` | Answer the question the reply waits on: `{"id", "answer"}`, from any window ([ADR 0159](adr/0159-a-reply-can-ask-the-user-and-wait-for-the-answer.md)). `404` when no reply is being written, `409` when no question with that `id` waits, `400` for an empty answer, one over 2,000 characters, or a choice outside `options` when `allow_other` is false. |
 | POST | `/api/chat/sessions/{sid}/rename` | Rename session. |
-| DELETE | `/api/chat/sessions/{sid}` | Delete session. |
+| DELETE | `/api/chat/sessions/{sid}` | Delete the session, its original files and extracted text. |
 | POST | `/api/chat` | Send a message. Returns an SSE stream of tokens + tool calls. The reply runs in the API: closing the stream only stops watching it ([ADR 0145](adr/0145-a-request-runs-until-it-is-answered-or-explicitly-stopped.md)). `409` while a reply is being written in the session. Replies are written one at a time; one that waits for another chat's first sends `analysis` "Waiting for the reply in another chat to finish…". |
+
+`POST /api/chat` takes `{session_id, message, attachments?: [{name, mime, data}]}` ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)).
+Use plain base64 for `data`, without a `data:` prefix.
+The message can be empty with at least one file.
+Send at most six files and keep the whole JSON request under 16 MiB.
+Resending an unanswered message with the same files reuses the saved question and files.
+An invalid batch returns `400` or `413` for excess bytes with `{error}` before the question or files are saved.
+
+- Images are PNG, JPEG, WebP or GIF identified by bytes, up to 2 MiB after the client scales to at most 1568 pixels on the long side.
+- Text files must decode as UTF-8 without NUL bytes and fit in 256 KiB.
+- Documents such as PDF, DOCX, PPTX, XLSX, ODT and RTF must have an installed reader and fit in 10 MiB.
+  Chat keeps up to 256 KiB of extracted text, including a notice when cut.
+
+`GET /api/chat/status` includes `attachments: {images, documents, max_files, max_image_bytes, max_text_bytes, max_document_bytes, note?}`.
+`documents` is false without an installed reader.
+For the local model `images` is false and both `note` and the error on sending a picture say "The local model can't read images. Choose a cloud model in Chat settings to send them."
+
+Each message returned by `GET /api/chat/sessions/{sid}` includes `attachments: [{id, name, kind, mime, size, width?, height?, url}]`, empty when there are none.
+`kind` is `image`, `text` or `document`, `size` counts original bytes and only images have pixel dimensions.
+`name` has at most 128 printable characters and `url` is `/api/chat/sessions/{sid}/attachments/{id}`.
 
 `/api/chat` events, in order of appearance:
 

@@ -3,9 +3,10 @@ title: ADR 0518 — Android hosts the satellite dashboard only while unlocked
 description: An authenticated Android Activity owns the local WebView and its credential, while background sync uses the shared Python core and a Keystore-wrapped pair secret.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-19
 - Scope: The Android satellite app
+- Amended by: [ADR 0571](0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md) — what survives a stop while the picker owns a pending file input
 - Related: [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (satellite exchange), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (agent grant), [Android spike](../evidence/2026-12-19-android-spike.md)
 
 ## Context
