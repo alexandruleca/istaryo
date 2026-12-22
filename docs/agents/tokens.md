@@ -3,7 +3,7 @@ title: Agents Tokens
 ---
 
 **Tokens** shows the tokens your agents used on this device and its linked devices, in the advanced dashboard.
-It reads `/api/agents/tokens`, which counts each device's use per local day, client and model, and each device's output rate over its working agents for the last 15 minutes.
+It reads `/api/agents/tokens`, which counts each device's use per local day, client and model, and each device's output rate over its working agents for the last 15 minutes ([Token use](live.md#token-use), [ADR 0567](../adr/0567-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
 [`tokens/view.tsx`](../../imprint/ui/src/components/agents/tokens/view.tsx) draws it, and Ranyar's **Tokens** page draws the same view from your paired devices' live reports ([Ranyar](../android.md#page-by-page)).
 
 - Three tiles open the tab:
@@ -17,7 +17,9 @@ It reads `/api/agents/tokens`, which counts each device's use per local day, cli
   Hover or tap a column for that day's figures, or focus the chart and use the arrow keys.
   **Show the numbers** opens every day as a table.
 - **By device** lists the last 7 days for each device: total, new, cached and output tokens, and the output rate now.
-  A device that is offline says so with its last report time, and a linked device whose report is more than a minute old shows when it last reported.
+  A linked device that is offline, or whose last report is more than 30 seconds old, is marked offline with its last report time.
+  Its last known days still count in the totals, but it adds nothing to the live rate.
+  A device on an older release sends no token numbers and shows none.
 - **By client** lists the last 7 days for each client, with the share of its input read from the cache.
 - **Top models** lists the eight models that used the most tokens in the last 7 days, with their output.
 - Counts show short, such as 12.3k and 4.1M; hover one for the exact number.

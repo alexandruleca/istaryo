@@ -157,8 +157,8 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
 - **Tokens**, in the sidebar and under **More** on a phone, is the desktop's [Tokens](agents/tokens.md) tab for the agents on your paired devices.
   It shows today, the last 7 days and the output tokens per second of the agents working now, 30 days by client, and the last 7 days by device, client and model.
-  The phone runs no agents, so the figures are the sum of the online devices' live reports, read again every 15 seconds.
-  An offline device is listed with its last report time and without figures.
+  The phone runs no agents, so it adds up your paired devices' live reports as a laptop does, and reads them again every 15 seconds ([ADR 0567](adr/0567-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
+  A device that is offline, or whose report is more than 30 seconds old, is listed with its last report time: the days it last sent still count, but it adds nothing to the live rate.
   A device whose release does not send token figures yet is listed as having none.
   On a phone the tables leave out the new and cached columns; tap a column of the chart for its day.
 - **Ask** holds [your chats](#ask-a-laptop-search-chat-and-echo), answered by a laptop, and Echo's **Talk**; its **+** menu opens **Search** and **Shared**.
