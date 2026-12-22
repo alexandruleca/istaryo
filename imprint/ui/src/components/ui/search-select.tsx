@@ -156,7 +156,6 @@ function SearchSelect({
       key={item.value}
       value={item.value}
       disabled={item.disabled}
-      title={item.label}
       data-slot="search-select-item"
       className="relative flex w-full cursor-default items-center gap-2 rounded-md py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:font-medium group-data-sheet/search-select:min-h-11"
     >
@@ -228,6 +227,8 @@ function SearchSelect({
           <ComboboxPrimitive.Popup
             data-slot="search-select-content"
             data-sheet={sheet ? "" : undefined}
+            // Closing, it fades out: hidden from assistive technology meanwhile, so it is not found twice.
+            aria-hidden={open ? undefined : true}
             className={cn(
               "group/search-select relative isolate z-50 flex flex-col overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
               sheet
