@@ -278,7 +278,8 @@ class ToolsTests(unittest.TestCase):
         why, [(where, argv, limit)] = self.tools(self.answer('tasks', 'task_edit', 'search', 'store'))
         self.assertIsNone(why)
         self.assertEqual((where, limit), ('Ubuntu', sandbox.STARTING + confined.TIMEOUT))
-        self.assertTrue(sandbox.confined(argv))
+        with patch.object(sandbox.sys, 'platform', 'linux'):  # as it was made
+            self.assertTrue(sandbox.confined(argv))
         self.assertEqual(argv[10], ME.server)
         entry = opencode.settings(ME, '/home/me/t')['mcp']['servers']['imprint']['command']
         self.assertEqual(sandbox.inner(argv), ['sh', '-c', opencode.LISTED, 'sh', '2', *entry])

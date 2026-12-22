@@ -207,10 +207,12 @@ def _profile(cwd, tmp, options, shown, env):
 
 # Each connection of the client to Istaryo's server joins the pipes that
 # ``now`` names, one pair per connection (ADR 0574). At the last pair's end
-# there is none left to join, and the client is told so at once.
+# there is none left to join, and the client is told so at once. ``cat``
+# opens ``out`` itself: macOS's shell gives up a pipe it waits to open when
+# its child ends, which the other ``cat`` does once the client's input is over.
 PAIRS = 200
 CONNECT = ('dir=${0%/*}; read -r now <"$dir/now" && [ -p "$dir/in/$now" ] || exit 1; '
-           'exec 3<&0; cat <&3 >"$dir/in/$now" & exec 3<&-; exec cat <"$dir/out/$now"\n')
+           'exec 3<&0; cat <&3 >"$dir/in/$now" & exec 3<&-; exec cat "$dir/out/$now"\n')
 
 
 # Grok holds itself on a Mac (ADR 0510). Seatbelt cannot nest, and Grok
