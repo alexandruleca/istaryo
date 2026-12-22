@@ -298,8 +298,8 @@ test('another Version keeps the place on the board, and a board that cannot be r
   await list(page).getByRole('button', { name: 'Pick a time' }).click();
   const at = await inBoard(page, 'time');
   const openVersion = async (number: number) => {
-    await page.getByRole('button', { name: /^Version \d/ }).click();
-    await page.getByRole('menuitem', { name: new RegExp(`^v${number}`) }).click();
+    await page.getByRole('combobox', { name: /^Version \d/ }).click();
+    await page.getByRole('option', { name: new RegExp(`^v${number}`) }).click();
   };
   await openVersion(2);
   await expect(page.locator('iframe[src*="/c2/"]').first()).toBeAttached();
@@ -385,7 +385,20 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(width).toHaveValue(String(resized + 10));
       await editor.locator('[data-item="time"]').press('ArrowDown');
       await expect(editor.getByLabel('y', { exact: true })).toHaveValue('1');
-      await choose.selectOption('memo');
+      await choose.click();
+      const picker = page.locator('[data-slot="search-select-content"]');
+      await expect(picker).toBeVisible();
+      if (phone) await expect(picker).toHaveAttribute('data-sheet', '');
+      else await expect(picker).not.toHaveAttribute('data-sheet');
+      const search = page.getByRole('combobox', { name: 'Find an item' });
+      // Undo while typing belongs to the search box, leaving the last move intact.
+      await search.press('t');
+      await expect(search).toHaveValue('t');
+      await search.press('Control+z');
+      await expect(search).toHaveValue('');
+      await search.fill('three');
+      await expect(page.getByRole('option')).toHaveCount(1);
+      await page.getByRole('option', { name: /Three steps/ }).click();
       await editor.getByLabel('Note text').fill('Revised');
       await editor.getByRole('button', { name: 'Delete note' }).click();
       await expect(editor.locator('[data-item="memo"]')).toHaveCount(0);

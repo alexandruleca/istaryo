@@ -1,14 +1,12 @@
 "use client";
 
 import { useEffect, useState, type ReactNode, type RefObject } from "react";
-import { Check, ChevronDown, Monitor, Smartphone, Tablet, X } from "lucide-react";
+import { ChevronDown, Monitor, Smartphone, Tablet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Timestamp } from "@/components/timestamp";
+import { absoluteTime, relativeTime } from "@/components/timestamp";
 import type { ArtifactDetail, ArtifactVersion } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { authorName } from "./artifact-card";
@@ -100,33 +98,30 @@ export function VersionPicker({ artifact, shown, now, onOpen }: {
 }) {
   const latest = shown.id === artifact.latest;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button size="xs" variant="secondary" className="shrink-0 rounded-full font-mono" />}
-        aria-label={`Version ${shown.number}${latest ? ", the latest" : ""}: choose another`}>
-        v{shown.number}
-        {latest && <span className="font-sans font-normal text-muted-foreground max-sm:hidden">· latest</span>}
-        <ChevronDown />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Versions</DropdownMenuLabel>
-          {artifact.versions.map((version) => (
-            <DropdownMenuItem key={version.id} disabled={version.pruned} onClick={() => onOpen(version)} className="items-start py-2">
-              <span className="w-7 shrink-0 font-mono text-xs font-semibold">v{version.number}</span>
-              <span className="min-w-0 flex-1">
-                <span className="line-clamp-2 text-[13px]">
-                  {version.note || (version.pruned ? "Pruned" : "No note")}
-                </span>
-                <span className="block text-xs text-muted-foreground">
-                  {authorName(version.by)} · <Timestamp seconds={version.at} now={now} />
-                </span>
-              </span>
-              {version.id === shown.id && <Check className="size-4 shrink-0" aria-label="Shown" />}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <SearchSelect
+      aria-label={`Version ${shown.number}${latest ? ", the latest" : ""}: choose another`}
+      searchPlaceholder="Find a Version"
+      renderTrigger={
+        <Button size="xs" variant="secondary" className="shrink-0 rounded-full font-mono">
+          v{shown.number}
+          {latest && <span className="font-sans font-normal text-muted-foreground max-sm:hidden">· latest</span>}
+          <ChevronDown />
+        </Button>
+      }
+      detailBelow
+      items={artifact.versions.map((version) => ({
+        value: version.id,
+        label: `v${version.number}: ${version.note || (version.pruned ? "Pruned" : "No note")}`,
+        detail: `${authorName(version.by)} · ${relativeTime(version.at, now)}`,
+        detailTitle: absoluteTime(version.at),
+        disabled: version.pruned,
+      }))}
+      value={shown.id}
+      onValueChange={(id) => {
+        const version = artifact.versions.find((v) => v.id === id);
+        if (version && !version.pruned) onOpen(version);
+      }}
+    />
   );
 }
 

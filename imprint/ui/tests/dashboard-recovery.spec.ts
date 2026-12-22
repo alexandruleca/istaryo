@@ -67,11 +67,11 @@ test('an incompatible embedding index explains rebuilding and leaves workspace r
   await expect(error).toContainText("Embedding profile mismatch for collection 'memories'");
   await expect(page.getByText('Your old workspace is preserved;', { exact: false })).toBeVisible();
   await expect(page.getByText('istaryo ui start', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Workspace: default' }).click();
-  await page.getByRole('menuitem', { name: 'New workspace…' }).click();
+  await page.getByRole('combobox', { name: 'Workspace: default' }).click();
+  await page.getByRole('option', { name: 'New workspace…' }).click();
   await page.getByLabel('New workspace name').fill('rebuilt');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Workspace: rebuilt' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Workspace: rebuilt' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
   await expect(error).toHaveCount(0);
   expect(actions).toEqual(['create:rebuilt', 'switch:rebuilt']);

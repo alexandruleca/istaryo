@@ -235,6 +235,7 @@ test('serve a chosen workspace send-only, with policy-aware approval and refusal
   const served = panel.getByRole('combobox', { name: 'Workspace to serve' });
   await expect(served).toContainText('default (active)');
   await served.click();
+  await page.getByRole('combobox', { name: 'Find a workspace' }).fill('team');
   await page.getByRole('option', { name: 'team' }).click();
   await expect(served).toContainText('team');
   await panel.getByRole('radio', { name: /^Send only/ }).check();

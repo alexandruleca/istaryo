@@ -54,7 +54,9 @@ On every page, on the right of the top row; below 1400 pixels wide most of them 
 - The theme menu chooses **Light**, **Dark** or **System** (follows the operating system as it changes).
   The choice is kept in this browser or desktop app and applied before the page first paints; every page open in the same browser or app follows a change at once ([ADR 0154](adr/0154-the-dashboard-and-desktop-app-follow-a-light-dark-or-system-theme.md)).
 - The workspace switcher names the active workspace.
-  Its menu switches to another one (the dashboard reloads), creates one with **New workspace…** and switches to it, and opens **Manage workspaces…**.
+  Search by name and choose a workspace to switch to it and reload the dashboard.
+  **New workspace…** and **Manage workspaces…** stay above the results as you type.
+  Creating a workspace switches to it.
   The simple dashboard leaves it out while there is one workspace.
 
 **Connection and job notices.** When the local service misses three checks in a row, a banner says so and offers **Retry connection**; the dashboard reconnects on its own.
@@ -579,7 +581,10 @@ On wide screens both scroll on their own and the header stays put; below that th
 
 **Picking a path.** Folder and file pickers browse the server's filesystem, so paths are the service's own: on a Windows installation, WSL folders are under `\\wsl.localhost\<distribution>`.
 
-**Choosing from a long list.** Pickers of projects, workspaces, devices, Features, Versions and other lists from your data open with a search box that ignores case and accents, and Enter takes the first match; on a touch screen the list opens as a sheet at the top of the screen.
+**Choosing from a long list.** Pickers of projects, workspaces, devices, clients, models, Features, Versions and other lists from your data open with a search box.
+Search ignores case and accents and highlights matches in both the name and the extra details, such as a Version's author.
+Press Enter to choose the first match or use the arrow keys to pick another.
+On a touch screen the list opens as a sheet at the top of the screen.
 
 **Copying or moving between workspaces.** **Copy to workspace…** on Topics and Projects and for selected sources, **Copy or move to a workspace…** in a source's menu, and **Copy or move memories…** in Workspaces open one dialog: what (any number of projects, topics or sources, searched, from the workspace the dashboard shows), where to (another workspace or a new one, created by the run) and how (copy, the default, or move).
 A preview counts the memories and sources it takes, how many the target already holds (updated in place, not duplicated) and what a move removes, before anything runs.
