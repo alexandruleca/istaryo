@@ -51,6 +51,8 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Every other one written in the last 15 minutes, or in a turn under way, has a card of its own, with its conversation panel.
   A host that serves none shows no card, unless it holds a Task.
   Each card is in the workspace of its conversation's folder, not the server's: a paired device sees it and reads its conversation only when that folder belongs to a workspace shared with that device.
+  When a paired device or browser controller requests a trail page, Istaryo checks the workspace of the conversation's project folder and reads that conversation's transcript and messages together.
+  If the host switches to a conversation in another workspace before the read, Istaryo refuses the page.
   A card whose folder no workspace claims, or whose project file asks for a workspace this device has not approved, shows on this device only, until you run `istaryo workspace use <name>` in that folder.
   A card shows the Task its conversation holds only when that Task is on its own workspace's Board; a host's conversations claim through the host's server, so a Task on the server's workspace's Board shows on a card of that workspace only.
   Each of those other cards goes by its own conversation, and so does the host's card once Cursor's hooks name conversations to its server ([ADR 0551](../adr/0551-a-message-to-a-cursor-hosts-conversation-names-it-and-waits-for-its-hook.md)).

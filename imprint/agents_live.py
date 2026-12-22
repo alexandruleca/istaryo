@@ -29,6 +29,7 @@ import time
 from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
+from typing import NamedTuple
 
 from . import agent_activity, live_stores, live_transcripts, token_days
 from .sqlite_rows import fetch
@@ -46,9 +47,18 @@ _FOLDER = re.compile(r'[^A-Za-z0-9]')
 _projects: dict[str, str] = {}
 _found: dict[str, str] = {}        # session id → its transcript (a Cursor session's is reconsidered on every read)
 _cursor_owners: dict[str, str] = {}  # hook conversation → session id
-_hosted: dict[str, str] = {}       # a Cursor host's card → the Board session it shows (ADRs 0549, 0551)
 _looked: dict[str, float] = {}     # session id → when its transcript was last looked for
 _firsts: dict[str, tuple[float | None, str | None]] = {}  # transcript → its first record's time and folder
+
+
+class _HostConversation(NamedTuple):
+    """Keep the transcript and messages with the folder that owns them (ADRs 0549, 0551)."""
+    board_session: str
+    path: str
+    folder: str | None
+
+
+_hosted: dict[str, _HostConversation] = {}  # a Cursor host's card → the conversation it shows
 
 
 def _project(directory: str | None) -> str:
@@ -308,16 +318,18 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
     device would otherwise be shown it by (ADR 0251); ``server_workspace``
     keeps the server's, where its Board names are, and marks the card for
     :func:`_holding`. A host that serves none keeps the server's workspace."""
-    shows: dict[str, str] = {}
+    global _hosted
+    shows: dict[str, _HostConversation] = {}
     hosts = [s for s in sessions if s['connected'] and _client(s.get('client')) == 'cursor' and _is_host(s)]
     if not hosts:
-        _hosted.clear()
+        _hosted = {}
         return [], set()
     from .tasks import names
     from .tasks.sessions import conversation, conversation_id
     ids = {host['id'] for host in hosts}
-    for key in [k for k in _found if k.partition('~')[0] in ids]:
-        del _found[key]  # chosen again below
+    for key in list(_found):
+        if key.partition('~')[0] in ids:
+            _found.pop(key, None)  # chosen again below, possibly by another Live read too
     taken = set(paths.values()) | set(_found.values())  # transcripts other sessions hold
     served: dict[str, list[tuple[float, str, dict, str]]] = {}
     for record in agent_activity.transcripts(since=now - HOST_DAYS * 86400):
@@ -367,22 +379,21 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
         if told:  # its hooks name conversations: the card is the one it shows
             host['board_session'] = conversation(main)
             host['agent_name'] = names.name_of(host['board_session'], served_in)
-        shows[host['id']] = host['board_session']
+        shows[host['id']] = _HostConversation(host['board_session'], path, record.get('cwd'))
         before = len(further)
         for written, name, record, path in rest:
             if now - written > WAITING_MINUTES * 60 and name not in working:
                 continue
             own, board = f"{host['id']}~{name}", conversation(name)
             paths[own] = _found[own] = path
-            shows[own] = board
+            shows[own] = _HostConversation(board, path, record.get('cwd'))
             further.append({**host, 'id': own, 'directory': record.get('cwd'), 'workspace': owner(record.get('cwd')),
                             'board_session': board, 'agent_name': names.name_of(board, served_in), 'calls': 0, 'errors': 0,
                             'last_tool': None, 'started_at': max(host['started_at'], record['recorded_at']),
                             'last_seen': written})
         if not told and len(further) > before:
             host['served_by'] = host['id']  # a message to its process reaches whichever conversation calls first
-    _hosted.clear()
-    _hosted.update(shows)
+    _hosted = shows
     return further, idle
 
 
@@ -410,12 +421,13 @@ def host_board(card: str) -> str | None:
     has listed no host's card since this process started."""
     if not _hosted and '~' in card:
         live()
-    return _hosted.get(card)
+    shown = _hosted.get(card)
+    return shown.board_session if shown else None
 
 
 def host_boards(host: str) -> set[str]:
     """The Board sessions of every card Live shows for a Cursor host's server."""
-    return {board for card, board in list(_hosted.items()) if card.partition('~')[0] == host}
+    return {shown.board_session for card, shown in _hosted.items() if card.partition('~')[0] == host}
 
 
 def _probe(session: dict) -> bool:
@@ -513,6 +525,12 @@ def _match_cursor(sessions: list[dict], known: list[dict], hooks: list[dict], fo
             keep(session_id, path)
 
 
+def _server_session(card: str) -> dict | None:
+    """The running server behind a card, including a further Cursor or OpenCode conversation."""
+    server = card.partition('~')[0]
+    return next((s for s in agent_activity.connected_sessions() if s['id'] == server), None)
+
+
 def transcript_for(session_id: str) -> tuple[str, str] | None:
     """The transcript of a running session on this device and how to read it
     (:func:`_reader`), for its conversation panel (ADRs 0244, 0276); None
@@ -524,11 +542,36 @@ def transcript_for(session_id: str) -> tuple[str, str] | None:
     path = stored or _found.get(session_id)
     if not path:
         return None
-    server = session_id.partition('~')[0]  # an OpenCode server's further conversation (live_stores)
-    session = next((s for s in agent_activity.connected_sessions() if s['id'] == server), None)
+    session = _server_session(session_id)
     if session is None:
         return None
     return path, _reader(_client(session.get('client')))
+
+
+def shared_conversation(agent: dict, *, after: int | None, before: int | None) -> dict:
+    """Read the card a peer or controller was allowed to see. A Cursor host
+    keeps its id when its main conversation changes. Take the path and Board
+    session from one selection, even if another Live read replaces it again."""
+    card = agent['id']
+    if agent.get('client') != 'cursor':
+        return conversation(card, after=after, before=before)
+    session = _server_session(card)
+    if session is None:
+        raise LookupError('Cursor session ended')
+    if not _is_host(session):
+        return conversation(card, after=after, before=before)
+    if not agent.get('transcript'):  # a Task of the server itself
+        return _conversation_page(card, None, None, after=after, before=before)
+    shown = _hosted.get(card)
+    if not shown or shown.board_session != agent.get('board_session'):
+        raise LookupError('Cursor conversation changed')
+    try:
+        workspace = conversation_workspace(shown.folder)
+    except (ValueError, OSError, sqlite3.Error) as error:
+        raise LookupError("Cannot verify this conversation's workspace") from error
+    if not workspace or workspace != agent.get('workspace'):
+        raise LookupError('Cursor conversation is not shared')
+    return _conversation_page(card, (shown.path, 'cursor'), shown.board_session, after=after, before=before)
 
 
 def conversation(session_id: str, *, after: int | None = None, before: int | None = None) -> dict:
@@ -536,10 +579,16 @@ def conversation(session_id: str, *, after: int | None = None, before: int | Non
     redacted transcript pages and the person's messages. Raises ``OSError`` when
     the transcript file cannot be read. The live link's ``trail`` op answers with
     the same shape (ADR 0251)."""
-    from . import agent_conversation, agent_messages, config, permission_prompts
-    from .dispatch import store
+    from . import agent_messages
     found = transcript_for(session_id)
     board_session = agent_messages.board_session_of(session_id, running=False)
+    return _conversation_page(session_id, found, board_session, after=after, before=before)
+
+
+def _conversation_page(session_id: str, found: tuple[str, str] | None, board_session: str | None, *,
+                       after: int | None, before: int | None) -> dict:
+    from . import agent_conversation, agent_messages, config, permission_prompts
+    from .dispatch import store
     sent = agent_messages.messages(board_session) if board_session else []
     remote_actions = permission_prompts.remote_answers(config.get_data_dir(), session_id)
     if board_session:
