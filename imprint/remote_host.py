@@ -251,6 +251,11 @@ class Join:
             await self.end('another browser took this pairing code first')
             return False
         self._proved = True
+        # The relay joins a newer browser by an id in place of the older one.
+        # Withdrawn before this join answers anything, the token's id is gone
+        # from the relay once the browser hears back, so a second scan of the
+        # QR is refused rather than joined in its place.
+        await self.host.taken(self.key_hash)
         return True
 
     async def _mark_seen(self) -> None:
@@ -524,6 +529,7 @@ class Host:
         self.keys: dict[str, tuple[str, str]] = {}   # key hash → (kind, record)
         self._ids: dict[str, str] = {}                # relay id → key hash
         self._announced: set[str] = set()
+        self._taken: set[str] = set()                 # pairing key hashes a join here took
         self._ws = None
         self._ws_lock = asyncio.Lock()
         self._sync = asyncio.Lock()
@@ -534,11 +540,23 @@ class Host:
         return {'name': device_name(), 'key_hash': self.device_hash, 'fingerprint': self.fingerprint}
 
     async def set_keys(self, keys: dict[str, tuple[str, str]]) -> None:
-        self.keys = keys
-        self._ids = {remote_crypto.relay_id(key): key for key in keys}
+        # A look at the store that began before a join here took its pairing
+        # still lists that pairing: it is never announced again. A look that
+        # no longer lists it lets it go.
+        self._taken.intersection_update(keys)
+        self.keys = {key: whose for key, whose in keys.items() if key not in self._taken}
+        self._ids = {remote_crypto.relay_id(key): key for key in self.keys}
         await self._announce()
         for join in list(self.joins.values()):
             await join.check()
+
+    async def taken(self, key_hash: str) -> None:
+        """A join took the pairing this key hash stands for: withdraw it now,
+        not at the next look at the store."""
+        self._taken.add(key_hash)
+        self.keys.pop(key_hash, None)
+        self._ids.pop(remote_crypto.relay_id(key_hash), None)
+        await self._announce()
 
     async def _control(self, frame: dict) -> None:
         await self._ws.send(json.dumps(frame, separators=(',', ':')))
