@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import runpy
 import tempfile
 import tarfile
 import threading
@@ -941,6 +942,58 @@ class VoiceRunsToCompletionTests(unittest.TestCase):
             self.assertTrue(wake.stop_phrase(text), text)
         for text in ("Stop the billing service", "don't stop", "Thanks", "please continue", ""):
             self.assertFalse(wake.stop_phrase(text), text)
+
+
+class VoiceSmokeTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.smoke = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/smoke-live-voice.py"))
+
+    async def test_resumed_chat_drains_more_than_one_playback_window(self):
+        window = voice.PlaybackWindow()
+        # Without credit the third chunk cannot be sent.
+        chunks = iter((voice.PLAYBACK_AHEAD - 1, 1, 720))
+        sent = []
+
+        async def receive():
+            size = next(chunks, None)
+            if size is None:
+                return json.dumps({"type": "done", "id": 4})
+            audio = base64.b64encode(bytes(2 * size)).decode()
+            await window.reserve(audio)
+            return json.dumps({"type": "audio", "id": 4, "data": audio})
+
+        async def send(raw):
+            message = json.loads(raw)
+            sent.append(message)
+            if message.get("type") == "playback" and message["id"] == 4:
+                window.acknowledge(message["samples"])
+
+        ws = SimpleNamespace(send=send, recv=AsyncMock(side_effect=[
+            json.dumps({"type": "connecting"}), json.dumps({"type": "ready", "last_id": 3}),
+        ]))
+        chat_id = await self.smoke["start_stream"](ws, "fixture")
+        ws.recv = receive
+        reply = await asyncio.wait_for(self.smoke["ask"](ws, chat_id, text="Hello"), slack(10))
+        self.assertEqual(reply.samples, voice.PLAYBACK_AHEAD + 720)
+        self.assertEqual(sent[1:], [
+            {"type": "turn", "id": 4, "text": "Hello"},
+            {"type": "playback", "id": 4, "samples": voice.PLAYBACK_AHEAD - 1},
+            {"type": "playback", "id": 4, "samples": voice.PLAYBACK_AHEAD},
+            {"type": "playback", "id": 4, "samples": voice.PLAYBACK_AHEAD + 720},
+        ])
+
+    async def test_fresh_turn_restarts_sample_count_and_rejects_stale_audio(self):
+        ws = AsyncMock()
+        old = json.dumps({"type": "audio", "id": 2, "data": "AAAAAA=="})
+        ws.recv.side_effect = [old, json.dumps({"type": "audio", "id": 3, "data": "AAA="}), old]
+        await self.smoke["ask"](ws, 2, text="Story", stop_at_first_audio=True)
+        with self.assertRaisesRegex(RuntimeError, "turn 2 .*turn 3"):
+            await self.smoke["ask"](ws, 3, text="Again")
+        messages = [json.loads(call.args[0]) for call in ws.send.await_args_list]
+        self.assertEqual([m for m in messages if m["type"] == "playback"], [
+            {"type": "playback", "id": 2, "samples": 2},
+            {"type": "playback", "id": 3, "samples": 1},
+        ])
 
 
 @patch("imprint.mlx_runtime.enabled", new=lambda: False)
