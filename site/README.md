@@ -18,6 +18,7 @@ The marketing + docs site deployed to https://istaryo.com via GitHub Pages.
 | `/benchmarks` | `src/pages/benchmarks.astro` — full benchmark tables from `BENCHMARK.md` |
 | `/faq` | `src/pages/faq.astro` — SEO-targeted "MCP memory layer" Q&A |
 | `/chrome-extension/` | `src/pages/chrome-extension.astro` — Chrome ZIP and signed Firefox add-on downloads, manual installation and coming-soon integrations |
+| `/ranyar/` | `src/pages/ranyar.astro` — Istaryo Ranyar, the Android app, as a satellite of the person's fleet: how it pairs, what it keeps and asks a laptop for, its agents and pushes, Android now and iOS planned |
 | `/privacy/` | `src/pages/privacy.astro` — privacy policy for the app, the capture extension (its Chrome Web Store / AMO policy URL), the sync relay and this site |
 | `/installation`, `/mcp`, `/architecture`, … | `../docs/*.md` via Starlight content collection |
 | `/404` | `src/pages/404.astro` |
@@ -44,10 +45,14 @@ kept in `extensions/chrome`; runtime ZIP assembly and validation live in
 `scripts/package_chrome_extension.py` and `extensions/chrome/tests`.
 
 The landing page's Istaryo Ranyar section (`src/components/Ranyar.astro`), the
-download page and the FAQ link the Android app's `istaryo-ranyar-arm64.apk` from
-the latest stable release that carries it (`src/lib/android-app.mjs`,
-`src/components/AndroidApp.astro`), and the releases page until one does. The
-docs page is `../docs/android.md`.
+app's own page `/ranyar/`, the download page and the FAQ link the Android app's
+`istaryo-ranyar-arm64.apk` from the latest stable release that carries it
+(`src/lib/android-app.mjs`, `src/components/AndroidApp.astro`), and the releases
+page until one does. The landing section, the install card, the nav's **Mobile
+app** and the footer lead to `/ranyar/`, which follows the docs' theme choice;
+the docs page, with the install and pairing steps, is `../docs/android.md`. An
+iOS app is planned: until it exists, the pages point iPhone users to the browser
+remote control (`/#remote`).
 
 ## Analytics
 
