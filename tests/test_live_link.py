@@ -1136,6 +1136,8 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
                      patch.object(live_link.sync_ws, 'get_device_identity', return_value=identity(A)),
                      patch.object(live_link, 'PUSH_EVERY', 0.2), patch.object(live_link, 'BACKOFF', (0.1,)),
                      patch.object(live_link, 'WATCH_LEASE', 1.0), patch.object(live_link, '_wanted_until', 0.0),
+                     # A test before may have left a lease: Tokens and Needs you watch slowly for 45 s.
+                     patch.object(live_link, '_slow_until', 0.0),
                      patch.object(agents_live, 'live', return_value=here)):
             item.start()
             self.addCleanup(item.stop)
@@ -1202,7 +1204,7 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
                      patch.object(sync_pairs, 'pairs', return_value=[{**pair('p1', B), 'relay': endpoint}]),
                      patch.object(live_link.sync_ws, 'get_device_identity', return_value=identity(A)),
                      patch.object(live_link, 'PUSH_EVERY', 0.2), patch.object(live_link, 'BACKOFF', (0.1,)),
-                     patch.object(live_link, '_wanted_until', 0.0),
+                     patch.object(live_link, '_wanted_until', 0.0), patch.object(live_link, '_slow_until', 0.0),
                      patch.object(agents_live, 'conversation', side_effect=conversation)):
             item.start()
             self.addCleanup(item.stop)
