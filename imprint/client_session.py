@@ -44,7 +44,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import notices
+from . import cursor_call, notices
 
 OPENCODE_KEY = 'ai.opencode/sessionID'
 CODEX_KEYS = ('sessionId', 'threadId')
@@ -250,27 +250,42 @@ def enable_cursor_host() -> None:
     announce()
 
 
-def cursor_location(name: str | None) -> tuple[str | None, str | None]:
+@dataclass(frozen=True)
+class CursorLocation:
+    """A main conversation can be known even when its folder has no owner."""
+    recorded: bool = False
+    folder: str | None = None
+    owner: str | None = None
+
+
+def cursor_location(name: str | None) -> CursorLocation:
     """The recorded Cursor folder and its owner, checked afresh. SessionStart
     knows the folder before Stop supplies a transcript path (ADR 0549)."""
     from . import agent_activity, agents_live
     from .wsl_paths import native_path
     if not name:
-        return None, None
+        return CursorLocation()
     try:
         rows = agent_activity.transcripts([name])
         if len(rows) != 1 or rows[0]['client'] != 'cursor':
-            return None, None
-        folder = rows[0]['cwd']
+            return CursorLocation()
+        # Cursor starts children with subagentStart. A record made later
+        # by Stop must also identify this id as the main conversation.
+        path = rows[0]['path']
+        if path and cursor_call.from_transcript(name, path).conversation != name:
+            return CursorLocation()
+    except (OSError, ValueError, sqlite3.Error, RuntimeError):
+        return CursorLocation()
+    folder = rows[0]['cwd']
+    try:
         if not folder or not Path(native_path(folder)).is_absolute():
-            return None, None
-        return folder, agents_live.conversation_workspace(folder)
+            return CursorLocation(recorded=True)
+        return CursorLocation(True, folder, agents_live.conversation_workspace(folder))
     except (OSError, ValueError, sqlite3.Error, RuntimeError):  # Path.resolve can report a symlink loop.
-        return None, None
+        return CursorLocation(recorded=True)
 
 
-def cursor_caller(tool: str, arguments: dict) -> tuple[str | None, bool]:
-    from . import cursor_call
+def cursor_ticket(tool: str, arguments: dict) -> cursor_call.Ticket:
     return cursor_call.take(_state['key'], _state['host'], tool, arguments)
 
 

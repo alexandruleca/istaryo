@@ -20,6 +20,9 @@ Live can show a conversation in its own workspace while its MCP writes still go 
 In a reproduction with a server pinned to `default`, both host layouts returned `default` for the first conversation assigned to `alpha`.
 A Task creation with no caller evidence also succeeded on the default Board.
 A hook announcement can survive a cancelled call, and two conversations can call the same tool with identical arguments.
+Cursor gives a subagent its own conversation id before its first call has a transcript path (ADR 0475).
+In a [Cursor Desktop 3.18.25 report](https://forum.cursor.com/t/support-additional-context-in-subagentstart-hooks/170918), the child triggered `subagentStart` and only the main conversation triggered `sessionStart`.
+Accepting that first id alone let a child claim a Task that its later calls, acting for the parent, could never checkpoint.
 
 ## Decision
 
@@ -33,7 +36,13 @@ A short-lived file beside the hook stamps binds it to this server instance, the 
 The middleware removes the private argument and consumes the matching file before calling the tool.
 Only the reader that removes the file can use it, within 30 seconds.
 Missing, stale, reused or conflicting evidence leaves the caller unknown.
-A subagent transcript under a known parent identifies the parent.
+A transcript must name the caller under `agent-transcripts/<id>/<id>.jsonl` or identify its parent under `agent-transcripts/<parent>/subagents/<id>.jsonl`.
+In the latter case the call acts for the parent.
+Without a transcript path, accept the ticket's id only when Istaryo has a Cursor record for that main conversation, including a `sessionStart` record with no path yet.
+A notice stamp alone cannot establish that the caller is a main conversation.
+An unidentified child may still read or create a Task with an explicit workspace, but never holds a claim or enters the server's renewal list.
+If the lookup fails, use the ticket's id only to withdraw any prepared notice before the post-call hook can take it.
+
 These are local hooks running as the same user as the server.
 The ticket correlates a call with its hook and provides no protection against another process acting as that user.
 
@@ -72,11 +81,13 @@ Existing data and conversation learning are unchanged.
 ## Invalidation conditions
 
 - If Cursor supplies a reliable per-call conversation and parent in MCP metadata, then replace the hook ticket with that evidence.
+- If Cursor starts sending `sessionStart` for subagents too, require separate evidence of the parent before accepting a call without a transcript.
 - If a supported host stops forwarding rewritten inputs, then revisit the integration and keep requiring an explicit workspace until the caller can be established.
 
 ## Validation
 
 On Ubuntu in WSL, `tests/test_cursor_host.py` exercised the shell hook, simulated Cursor handshakes including a stdio server, alternating and overlapping calls, explicit overrides, rejected calls, memory, Board and Artifact isolation, notices and renewal.
+It also checked the main conversation's first call before a transcript exists, refusal of a child's first claim and the later claim, checkpoint and renewal under its parent.
 The memory tests used in-memory Qdrant with a test embedding.
 The Go hook tests exercised the installed interpreter with a minimal search path.
 No native Cursor, Grok or OpenCode client, macOS, native Windows or Windows-to-WSL bridge was exercised.

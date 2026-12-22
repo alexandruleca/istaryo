@@ -353,14 +353,17 @@ class _CursorHost(Middleware):
             return await call_next(context)
         message = context.message
         tool, args = message.name, dict(message.arguments or {})
-        caller, subagent = client_session.cursor_caller(tool, args)
-        folder, owner = client_session.cursor_location(caller)
+        ticket = client_session.cursor_ticket(tool, args)
+        location = client_session.cursor_location(ticket.conversation)
+        caller = ticket.conversation if location.recorded or not ticket.needs_record else None
+        owner = location.owner
         explicit = args.get('workspace', '')
         workspace = owner
         if tool not in ('skills', 'skill_edit', 'use_workspace', 'remote_control'):
-            if caller and (not owner or explicit not in ('', owner)):
+            # The post hook can still take prepared text if the record lookup failed.
+            if ticket.conversation and (not owner or explicit not in ('', owner)):
                 from . import tasks_tool
-                tasks_tool.withhold_prompt_notice(caller)
+                tasks_tool.withhold_prompt_notice(ticket.conversation)
             if not isinstance(explicit, str):
                 return self._reply('Invalid workspace name. Pass workspace="<name>".')
             if not explicit and not owner:
@@ -381,11 +384,15 @@ class _CursorHost(Middleware):
                         or tool == 'task_edit' and args.get('action') in ('name', 'claim', 'comment',
                                                                          'checkpoint', 'release'))
         if needs_caller and not caller:
+            if ticket.needs_record:
+                raise ToolError('Could not identify the calling session. If this is a subagent, retry once Cursor '
+                                'provides its transcript path. Otherwise reconnect Cursor with Istaryo hooks enabled.')
             raise ToolError('Could not identify the calling session. Reconnect Cursor with Istaryo hooks enabled.')
         if caller:
             client_session.remember_cursor(caller)
             agent_activity.set_board(f'conversation:{caller}')
-        call = _CursorCall(folder, workspace, bool(explicit), bool(owner and owner == workspace), subagent)
+        call = _CursorCall(location.folder, workspace, bool(explicit),
+                           bool(owner and owner == workspace), ticket.subagent)
         token = _cursor_call.set(call)
         try:
             with client_session.acting_as(caller):

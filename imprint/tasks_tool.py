@@ -311,7 +311,7 @@ def notices(workspace: str | None = None, client: str | None = None) -> str:
     is told here instead."""
     from . import notices as registry
     if client_session.cursor_host():
-        _, owner = client_session.cursor_location(client_session.conversation())
+        owner = client_session.cursor_location(client_session.conversation()).owner
         if not owner or owner != workspace:
             return ''
     me = actor(client, workspace or '')
@@ -384,7 +384,7 @@ def _prepare(found, workspace: str | None, client: str | None) -> None:
     if client_session.cursor_host():
         # Renewals and pokes run outside the MCP request. Recheck even
         # after a long call, before leaving a file for the next hook.
-        _, owner = client_session.cursor_location(client_session.conversation())
+        owner = client_session.cursor_location(client_session.conversation()).owner
         if not owner or workspace and owner != workspace:
             _settle_prompt_file(session(), owner)
             return

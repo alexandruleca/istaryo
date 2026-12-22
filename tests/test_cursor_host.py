@@ -139,6 +139,7 @@ class CursorHostTests(Fixture):
             self.assertIn('workspace="<name>"', self.call(A, 'tasks', action='list'))
             for failure in (patch.object(agents_live, 'conversation_workspace', side_effect=sqlite3.Error),
                             patch.object(agents_live, 'conversation_workspace', side_effect=RuntimeError),
+                            patch.object(agent_activity, 'transcripts', side_effect=sqlite3.Error),
                             patch.object(agent_activity, 'transcripts', side_effect=OSError)):
                 with failure:
                     self.assertIn('workspace="<name>"', self.call(B, 'tasks', action='list'))
@@ -200,8 +201,10 @@ class CursorHostTests(Fixture):
 
     def test_conflicting_evidence_does_not_name_the_caller(self):
         self.call(A, 'tasks')
-        for conflict in [{'session_id': A}, {'transcript_path': f'/x/agent-transcripts/{A}/{A}.jsonl'},
+        for conflict in [{'session_id': A}, {'transcript_path': False}, {'transcript_path': 'unknown'},
+                         {'transcript_path': f'/x/agent-transcripts/{A}/{A}.jsonl'},
                          {'transcript_path': f'/x/agent-transcripts/{B}/{A}.jsonl'},
+                         {'transcript_path': f'/x/agent-transcripts/{B}/subagents/{B}.jsonl'},
                          {'transcript_path': f'/x/agent-transcripts/{A}/subagents/another.jsonl'}]:
             args = self.before(B, 'tasks', {}, **conflict)
             self.assertIn('workspace="<name>"', self.call(None, 'tasks', **args))
@@ -231,6 +234,69 @@ class CursorHostTests(Fixture):
         self.assertEqual(tasks.name_of('conversation:' + A, workspace='alpha'), 'Cedar')
         self.assertIsNone(tasks.name_of('conversation:child-123', workspace='alpha'))
         self.assertEqual(client_session.served(), [A])
+
+    def test_first_subagent_call_cannot_orphan_a_claim(self):
+        self.call(A, 'task_edit', action='name', name='Cedar')
+        self.call(A, 'task_edit', action='create', title='Check the work', status='Ready', acceptance=['Checked'])
+        [task] = tasks.listing(workspace='alpha')
+        child = 'child-123'
+        with self.assertRaisesRegex(ToolError, 'Could not identify.*subagent.*retry'):
+            self.call(child, 'task_edit', action='claim', task=task['id'], workspace='alpha')
+        self.assertIsNone(tasks.get(task['id'], workspace='alpha')['holder'])
+        self.assertIsNone(tasks.name_of('conversation:' + child, workspace='alpha'))
+        self.assertEqual(tasks_tool.renew_now(), 0)
+
+        # Cursor supplies the parent only once the child has a transcript.
+        path = f'/x/agent-transcripts/{A}/subagents/{child}.jsonl'
+        for edit in [{'action': 'claim'}, {'action': 'checkpoint', 'text': 'Checked'}]:
+            args = self.before(child, 'task_edit', {'task': task['id'], **edit}, transcript_path=path)
+            self.call(None, 'task_edit', **args)
+        state = tasks.get(task['id'], workspace='alpha')
+        self.assertEqual(state['holder']['session'], 'conversation:' + A)
+        self.assertEqual(state['last_checkpoint']['by']['session'], 'conversation:' + A)
+        self.assertEqual(client_session.served(), [A])
+        self.assertEqual(tasks_tool.renew_now(), 1)
+
+    def test_ticket_without_a_transcript_needs_a_cursor_main_conversation_record(self):
+        child = 'child-123'
+        notices.leave_stamp(child, 'PostToolUse')
+        self.assertIn('workspace="<name>"', self.call(child, 'tasks'))
+        self.assertIn('workspace alpha', self.call(child, 'tasks', workspace='alpha'))
+        self.assertIn('Created', self.call(child, 'task_edit', action='create', title='Draft', project='shop',
+                                           workspace='alpha'))
+        [task] = tasks.listing(workspace='alpha')
+        with self.assertRaisesRegex(ToolError, 'Could not identify'):
+            self.call(child, 'tasks', action='inbox', workspace='alpha')
+        for action in ('name', 'comment', 'checkpoint', 'release'):
+            with self.subTest(action=action), self.assertRaisesRegex(ToolError, 'Could not identify'):
+                self.call(child, 'task_edit', action=action, task=task['id'], name='Elm', text='Hello',
+                          workspace='alpha')
+        for client, path in [('grok', ''), ('cursor', f'/x/agent-transcripts/{A}/subagents/{child}.jsonl')]:
+            agent_activity.record_transcript(child, client, str(self.b), path)
+            self.assertIn('workspace="<name>"', self.call(child, 'tasks'))
+            with self.assertRaisesRegex(ToolError, 'Could not identify'):
+                self.call(child, 'task_edit', action='name', name='Elm', workspace='alpha')
+        self.assertEqual(client_session.served(), [])
+
+    def test_main_conversation_can_call_before_and_after_a_transcript_is_recorded(self):
+        from imprint import hook_entry
+        main = 'conversation-c'
+        start = {'cursor_version': '3', 'session_id': main, 'conversation_id': main, 'workspace_roots': [str(self.b)]}
+        hook_entry.remember_transcript({**start, 'hook_event_name': 'sessionStart', 'transcript_path': None})
+        self.assertIn('Elm', self.call(main, 'task_edit', action='name', name='Elm'))
+        self.assertEqual(tasks.name_of('conversation:' + main, workspace='beta'), 'Elm')
+        path = f'/x/agent-transcripts/{main}/{main}.jsonl'
+        hook_entry.remember_transcript({**start, 'hook_event_name': 'stop', 'transcript_path': path})
+        for transcript in (None, path):
+            args = self.before(main, 'tasks', {}, transcript_path=transcript)
+            self.assertIn('workspace beta', self.call(None, 'tasks', **args))
+
+    def test_recorded_main_can_name_itself_explicitly_even_when_the_folder_has_no_owner(self):
+        workspace_policy.add_root(str(self.a), 'beta', allow_overlap=True)
+        self.assertIn('workspace="<name>"', self.call(A, 'tasks'))
+        self.assertIn('Cedar', self.call(A, 'task_edit', action='name', name='Cedar', workspace='alpha'))
+        self.assertEqual(tasks.name_of('conversation:' + A, workspace='alpha'), 'Cedar')
+        self.assertIn('workspace="<name>"', self.call(A, 'tasks'))
 
     @unittest.skipIf(os.name == 'nt', 'Cursor has no native Windows shell hook')
     def test_overlapping_calls_and_a_tool_failure_do_not_share_context(self):
@@ -444,8 +510,14 @@ class CursorHostTests(Fixture):
     def test_refusal_withdraws_prepared_text_before_the_post_hook_can_take_it(self):
         self.call(A, 'tasks')
         self.pending(A, 'alpha')
-        tasks_tool.renew_now()
         found = notices.files('conversation:' + A)
+        tasks_tool.renew_now()
+        self.assertTrue(found.notice.exists())
+        with patch.object(agent_activity, 'transcripts', side_effect=OSError):
+            self.assertIn('workspace="<name>"', self.call(A, 'tasks'))
+        self.assertFalse(found.notice.exists())
+        self.assert_pending(A, 'alpha', True)
+        tasks_tool.renew_now()
         self.assertTrue(found.notice.exists())
         workspace_policy.add_root(str(self.a), 'beta', allow_overlap=True)
         self.assertIn('workspace="<name>"', self.call(A, 'tasks'))

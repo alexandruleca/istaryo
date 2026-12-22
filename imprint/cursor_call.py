@@ -12,6 +12,7 @@ import re
 import secrets
 import sys
 import time
+from dataclasses import dataclass
 
 ARGUMENT = '_istaryo_call'
 MAX_AGE = 30  # seconds from the hook to tool dispatch
@@ -37,14 +38,36 @@ def announce(server: str, marker: str, payload: dict) -> None:
     print(json.dumps({'permission': 'allow', 'updated_input': {**arguments, ARGUMENT: token}}))
 
 
-def take(key: str | None, marker: str, tool: str, arguments: dict) -> tuple[str | None, bool]:
+@dataclass(frozen=True)
+class Ticket:
+    """Whose hook will run after the call. Before the first transcript,
+    this may still be a child's id, so it needs a main conversation record."""
+    conversation: str | None = None
+    subagent: bool = False
+    needs_record: bool = False
+
+
+def from_transcript(caller: str, transcript: str) -> Ticket:
+    """Match the id to Cursor's main or subagent transcript layout."""
+    from . import notices
+    _, found, relative = transcript.replace('\\', '/').rpartition('/agent-transcripts/')
+    if not found:
+        return Ticket()
+    folder, _, filename = relative.partition('/')
+    if folder == caller and filename == f'{caller}.jsonl':
+        return Ticket(caller)
+    if folder != caller and filename == f'subagents/{caller}.jsonl' and notices.CONVERSATION_ID.fullmatch(folder):
+        return Ticket(folder, subagent=True)
+    return Ticket()
+
+
+def take(key: str | None, marker: str, tool: str, arguments: dict) -> Ticket:
     """Pop the ticket before logging or validating the tool arguments.
-    Return the main conversation and whether this was its subagent.
     Only the reader that removes the file may use it."""
     from . import notices
     token = arguments.pop(ARGUMENT, None)
     if not key or not isinstance(token, str) or not re.fullmatch('[a-f0-9]{32}', token):
-        return None, False
+        return Ticket()
     try:
         path = notices.folder() / f'client-{key}.call-{token}'
         age = time.time() - path.stat().st_mtime
@@ -53,22 +76,16 @@ def take(key: str | None, marker: str, tool: str, arguments: dict) -> tuple[str 
         sent, said, digest, caller, transcript = json.loads(data)
         if (not 0 <= age <= MAX_AGE or marker != sent or said != tool or digest != _digest(arguments)
                 or not isinstance(caller, str) or not notices.CONVERSATION_ID.fullmatch(caller)):
-            return None, False
-        if transcript:
-            if not isinstance(transcript, str):
-                return None, False
-            path_text = transcript.replace('\\', '/')
-            if '/agent-transcripts/' in path_text:
-                folder, _, relative = path_text.rsplit('/agent-transcripts/', 1)[1].partition('/')
-                if relative == f'subagents/{caller}.jsonl' and notices.CONVERSATION_ID.fullmatch(folder):
-                    return folder, True
-                if folder != caller or relative != f'{caller}.jsonl':
-                    return None, False
-            if '/subagents/' in path_text:
-                return None, False
-        return caller, False
+            return Ticket()
+        if transcript in (None, ''):
+            # A subagent's first call carries its own id but no parent yet
+            # (ADR 0475). Never give that id a claim of its own.
+            return Ticket(caller, needs_record=True)
+        if isinstance(transcript, str):
+            return from_transcript(caller, transcript)
+        return Ticket()
     except (OSError, ValueError, TypeError):
-        return None, False
+        return Ticket()
 
 
 if __name__ == '__main__':
