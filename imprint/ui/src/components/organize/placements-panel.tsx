@@ -198,7 +198,7 @@ export function PlacementsPanel({ tab, state, onState, ctx }: {
           onChange={(filter) => onState({ ...RESET, filter })} />
       )}
       {tab === "review" && origins.length > 1 && (
-        <FromFilter label="From" anyLabel="From anywhere" value={state.from}
+        <FromFilter label="From" anyLabel="From anywhere" search="Find a project" value={state.from}
           options={origins.map((origin) => ({ value: `o:${origin}`, label: originLabel(origin) }))}
           onChange={(from) => onState({ ...RESET, from })} />
       )}

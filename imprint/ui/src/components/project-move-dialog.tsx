@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Spinner } from "@/components/loaders";
 import { moveProject, type ProjectMove } from "@/lib/api";
 
@@ -84,15 +84,9 @@ function ProjectMoveDialogContent({ project, sources, projects, onClose, onMoved
             onValueChange={(value) => setDestination(value as Destination)} className="gap-3">
             <div className="space-y-1.5">
               <Label className="font-normal"><RadioGroupItem value="existing" disabled={!targets.length} /> Existing project</Label>
-              <Select value={existing || null} disabled={busy || destination !== "existing" || !targets.length}
-                onValueChange={(value) => setExisting((value as string | null) ?? "")}>
-                <SelectTrigger id={`${fieldId}-existing`} aria-label="Existing project" className="w-full">
-                  <SelectValue placeholder={targets.length ? "Select a project" : "No other projects"} />
-                </SelectTrigger>
-                <SelectContent>
-                  {targets.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
-                </SelectContent>
-              </Select>
+              <SearchSelect id={`${fieldId}-existing`} aria-label="Existing project" className="w-full" searchPlaceholder="Find a project"
+                placeholder={targets.length ? "Select a project" : "No other projects"} disabled={busy || destination !== "existing" || !targets.length}
+                items={targets.map((option) => ({ value: option, label: option }))} value={existing || null} onValueChange={setExisting} />
             </div>
             <div className="space-y-1.5">
               <Label className="font-normal"><RadioGroupItem value="new" /> New project</Label>

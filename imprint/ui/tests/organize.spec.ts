@@ -284,7 +284,7 @@ test('in a narrow window the rail is a select and nothing scrolls sideways', asy
   await expect(rows.first()).toContainText('Why does the gateway time out after deploy number 0?');
   expect(await sideways()).toBe(false);
   await page.getByRole('combobox', { name: 'Project' }).click();
-  await page.getByRole('option', { name: 'checkout-service (2)' }).click();
+  await page.getByRole('option', { name: 'checkout-service 2' }).click();
   await expect(page.locator('[aria-label="Moves to checkout-service"]').getByRole('listitem')).toHaveCount(2);
 });
 

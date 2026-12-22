@@ -135,8 +135,8 @@ export function SourceList({ sources, scope, state, onState, size, onSize, root,
           facets={[{ value: "all", label: "All" }, ...kinds.map((kind) => ({ value: kind.value, label: kind.label, count: kindCounts.get(kind.value) }))]} />
       )}
       {projects.length > 1 && (
-        <FromFilter label="Project" anyLabel="Any project" value={state.from} onChange={(from) => onState({ ...RESET, from })}
-          options={projects.map(([name, count]) => ({ value: name, label: `${name} (${count.toLocaleString()})` }))} />
+        <FromFilter label="Project" anyLabel="Any project" search="Find a project" value={state.from} onChange={(from) => onState({ ...RESET, from })}
+          options={projects.map(([name, count]) => ({ value: name, label: name, detail: count.toLocaleString() }))} />
       )}
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Sort" className="text-muted-foreground" />}>

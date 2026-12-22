@@ -6,7 +6,7 @@ import { PaneFilter, PaneItem } from "@/components/split-page";
 import { ReviewEmpty, type ReviewTabState } from "@/components/review/review-list";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { profileText, type PlacementTab } from "@/components/organize/placements-panel";
 import type { OrganizeProposal, OrganizeReview } from "@/lib/api";
 import { ago } from "@/lib/queue";
@@ -48,10 +48,8 @@ export function ProfilesPanel({ profiles, proposals, query, project, onChange, o
         </ScrollArea>
       </nav>
       <div className="flex min-h-0 min-w-0 flex-col gap-3">
-        <Select items={items} value={selected.project} onValueChange={(next) => next && onChange({ project: next })}>
-          <SelectTrigger aria-label="Project" className="h-8 w-full max-w-xs @min-[760px]/page:hidden"><SelectValue /></SelectTrigger>
-          <SelectContent>{items.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
-        </Select>
+        <SearchSelect aria-label="Project" searchPlaceholder="Find a project" className="h-8 w-full max-w-xs @min-[760px]/page:hidden"
+          items={items} value={selected.project} onValueChange={(next) => onChange({ project: next })} />
         <article aria-label={`Profile of ${selected.project}`}
           className="min-h-0 space-y-3 overflow-y-auto rounded-xl border border-border bg-card p-4 lg:flex-initial">
           <header className="space-y-1">
