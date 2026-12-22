@@ -219,7 +219,7 @@ test.describe('on a phone', () => {
     // Workstation lets this device start sessions: its card opens the start sheet on it (ADR 0542).
     await card('Workstation').getByRole('button', { name: 'New session' }).click();
     const sheet = page.getByRole('dialog', { name: 'New session' });
-    await expect(sheet.getByLabel('Device')).toHaveValue('ws');
+    await expect(sheet.getByLabel('Device')).toHaveText('Workstation');
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toHaveCount(0);
     await needs.getByRole('button', { name: 'T-testWhich backoff?' }).click();

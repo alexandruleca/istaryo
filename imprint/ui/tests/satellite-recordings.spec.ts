@@ -145,7 +145,8 @@ test.describe('Recordings with two laptops that take recordings', () => {
     const phone = await open(page, { ...LISTED, recordings: LISTED.recordings.slice(1), devices });
     const asked: [string, string][] = [];
     page.on('dialog', dialog => { asked.push([dialog.message(), dialog.defaultValue()]); void dialog.accept(''); });
-    await page.getByRole('listitem', { name: 'Retro' }).getByRole('combobox', { name: 'Transcribe on' }).selectOption('fp-mac');
+    await page.getByRole('listitem', { name: 'Retro' }).getByRole('combobox', { name: 'Transcribe on' }).tap();
+    await page.getByRole('option', { name: 'MacBook' }).tap();
     await expect.poll(() => phone.writes).toEqual([['transcriber', { id: ID.retro, fingerprint: 'fp-mac' }]]);
     await expect(page.getByText('MacBook transcribes it')).toBeVisible();
 
