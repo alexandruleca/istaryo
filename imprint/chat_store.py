@@ -10,14 +10,16 @@ from __future__ import annotations
 
 import atexit
 import json
+import re
+import shutil
 import sqlite3
 import threading
 import time
 import uuid
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 
-from . import config
+from . import chat_attachments as attachments, config
 from .private_store import add_column
 from .sqlite_wal import enable_wal
 
@@ -96,6 +98,7 @@ def _open(ws: str) -> sqlite3.Connection:
     add_column(conn, "chat_sessions", "kind", "TEXT NOT NULL DEFAULT 'chat'")
     # What a reply says about how it was written, such as which model stood in for another.
     add_column(conn, "chat_messages", "note", "TEXT")
+    add_column(conn, "chat_messages", "attachments", "TEXT NOT NULL DEFAULT '[]'")
     conn.commit()
     return conn
 
@@ -169,7 +172,126 @@ def delete_session(session_id: str, workspace: str | None = None) -> bool:
     conn = _get_conn(workspace)
     cur = conn.execute("DELETE FROM chat_sessions WHERE id = ?", (session_id,))
     conn.commit()
+    if cur.rowcount and _ID.fullmatch(session_id):
+        folder = _folder(session_id, workspace)
+        if folder.exists():
+            shutil.rmtree(folder)
     return cur.rowcount > 0
+
+
+# ── Files private to a chat ─────────────────────────────────
+
+_ID = re.compile(r"[0-9a-f]{32}")
+
+
+def _folder(sid: str, workspace: str | None) -> Path:
+    root = _db_path(workspace).with_suffix(".attachments")
+    if not _ID.fullmatch(sid) or (root / sid).resolve() != root.parent.resolve() / root.name / sid:
+        raise FileNotFoundError("Invalid chat folder")
+    return root / sid
+
+
+def _file(sid: str, aid: str, workspace: str | None, *, extracted=False) -> Path:
+    if not _ID.fullmatch(aid):
+        raise FileNotFoundError("Invalid attachment")
+    folder = _folder(sid, workspace)
+    path = folder / (aid + ".txt" if extracted else aid)
+    if path.is_symlink() or path.resolve().parent != folder.resolve():
+        raise FileNotFoundError("Invalid attachment")
+    return path
+
+
+def download(sid: str, aid: str, workspace: str) -> tuple[bytes, dict]:
+    path = _file(sid, aid, workspace)
+    for message in get_messages(sid, workspace):
+        for info in message["attachments"]:
+            if info["id"] == aid:
+                return path.read_bytes(), attachments.headers(info)
+    raise FileNotFoundError("No such attachment in this chat")
+
+
+def _save_question(sid: str, workspace: str, text: str, files: list[attachments.Upload]) -> None:
+    created = []
+    try:
+        for upload in files:
+            path = _file(sid, upload.info["id"], workspace)
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with path.open("xb") as target:
+                created.append(path)
+                target.write(upload.data)
+            if upload.info["kind"] == "document":
+                extracted = _file(sid, upload.info["id"], workspace, extracted=True)
+                with extracted.open("x", encoding="utf-8", newline="") as target:
+                    created.append(extracted)
+                    target.write(upload.text)
+        append_message(sid, "user", text, workspace=workspace, files=[u.info for u in files])
+    except BaseException:
+        for path in created:
+            path.unlink(missing_ok=True)
+        raise
+
+
+def _load(sid: str, workspace: str, info: dict, images: bool) -> attachments.Upload:
+    image = info["kind"] == "image"
+    if image and not images:
+        return attachments.Upload(info, b"")
+    try:
+        path = _file(sid, info["id"], workspace, extracted=info["kind"] == "document")
+        if image:
+            return attachments.Upload(info, path.read_bytes())
+        with path.open(encoding="utf-8", newline="") as source:
+            return attachments.Upload(info, b"", source.read())
+    except (OSError, UnicodeDecodeError):
+        raise attachments.Refused(f"Cannot read the saved file {info['name']}.") from None
+
+
+def _same_files(sid: str, workspace: str, saved: list[dict], sent: list[attachments.Upload]) -> bool:
+    """The desktop retries by resending. A different file with the same caption is a new turn."""
+    if len(saved) != len(sent):
+        return False
+    for info, upload in zip(saved, sent):
+        if any(info[key] != upload.info[key] for key in ("name", "kind", "mime", "size")):
+            return False
+        try:
+            if _file(sid, info["id"], workspace).read_bytes() != upload.data:
+                return False
+        except OSError:
+            raise attachments.Refused(f"Cannot read the saved file {info['name']}.") from None
+    return True
+
+
+def question(sid: str, workspace: str, prior: list[dict], text: str, files: list[attachments.Upload],
+             *, retry: bool, images: bool) -> tuple[str | list, Callable[[], None] | None]:
+    """Return model input and the write to run once chat_replies claims this session.
+    A failed question already on disk is heard once on retry, even without a re-upload."""
+    last = prior[-1] if prior else {}
+    if last.get("role") == "user" and last["content"] == text:
+        saved = last["attachments"]
+        if files and _same_files(sid, workspace, saved, files):
+            prior.pop()
+            return attachments.content(text, files), None
+        if retry and not files:
+            if not images and any(f["kind"] == "image" for f in saved):
+                raise attachments.Refused(attachments.LOCAL_NOTE)
+            prior.pop()
+            return attachments.content(text, [_load(sid, workspace, info, images) for info in saved]), None
+    if not text.strip() and not files:
+        raise attachments.Refused("Enter a message or attach a file.")
+    return attachments.content(text, files), lambda: _save_question(sid, workspace, text, files)
+
+
+def model_history(sid: str, workspace: str, prior: list[dict], current: str | list, *, images: bool) -> list[dict]:
+    """Build the provider's history without reading older image bytes."""
+    remaining = attachments.IMAGE_TURNS - int(isinstance(current, list)) if images else 0
+    history = list(prior)
+    for i in reversed(range(len(history))):
+        row = history[i]
+        if row.get("attachments"):
+            files = [_load(sid, workspace, info, remaining > 0) for info in row["attachments"]]
+            history[i] = {**row, "content": attachments.content(row["content"], files)}
+            if any(f.info["kind"] == "image" for f in files):
+                remaining -= 1
+    return history
 
 
 # ── Messages ─────────────────────────────────────────────────
@@ -178,7 +300,7 @@ def get_messages(session_id: str, workspace: str | None = None) -> list[dict]:
     conn = _get_conn(workspace)
     rows = conn.execute(
         """
-        SELECT seq, role, content, tool_name, tool_args, created_at, note
+        SELECT seq, role, content, tool_name, tool_args, created_at, note, attachments
         FROM chat_messages
         WHERE session_id = ?
         ORDER BY seq ASC
@@ -188,6 +310,8 @@ def get_messages(session_id: str, workspace: str | None = None) -> list[dict]:
     out = []
     for r in rows:
         d = dict(r)
+        d["attachments"] = [{**info, "url": f"/api/chat/sessions/{session_id}/attachments/{info['id']}"}
+                            for info in json.loads(d["attachments"])]
         if d.get("tool_args"):
             try:
                 d["tool_args"] = json.loads(d["tool_args"])
@@ -250,6 +374,7 @@ def append_message(
     tool_args: dict | None = None,
     workspace: str | None = None,
     note: str | None = None,
+    files: list[dict] | None = None,
 ) -> int:
     """Append a message. Auto-bumps seq, touches session updated_at,
     and sets the session title to the first user message if still default."""
@@ -264,8 +389,8 @@ def append_message(
     cur = conn.execute(
         """
         INSERT INTO chat_messages
-            (session_id, seq, role, content, tool_name, tool_args, created_at, note)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            (session_id, seq, role, content, tool_name, tool_args, created_at, note, attachments)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             session_id,
@@ -276,6 +401,7 @@ def append_message(
             json.dumps(tool_args) if tool_args is not None else None,
             now,
             note,
+            json.dumps(files or []),
         ),
     )
 
