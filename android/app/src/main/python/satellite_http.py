@@ -16,8 +16,8 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from imprint import (artifacts, core_memories, live_link, needs_you, person_notes, recordings, registry, schedule,
-                     sync_pairs, tasks)
+from imprint import (artifacts, chat_attachments, core_memories, live_link, needs_you, person_notes, recordings,
+                     registry, schedule, sync_pairs, tasks)
 from imprint.artifacts.store import workspace_name
 from imprint.page_reading import page_reading
 
@@ -548,6 +548,7 @@ class Dashboard(ThreadingHTTPServer):
         self.assets = assets
         self.pairing = pairing
         self.cloud = cloud  # the host's Keystore-wrapped cloud key, read only for a turn
+        self.locked = False  # a stopped Activity retaining only a pending file input
         self.token = secrets.token_hex(32)
         # What Artifact file addresses are signed with (satellite_files): new each unlock, never sent.
         self.files = secrets.token_bytes(32)
@@ -636,7 +637,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         address = urlsplit(self.path)
         path = address.path
-        if self.headers.get('Host') != self.server.host:
+        if self.server.locked or self.headers.get('Host') != self.server.host:
             return self.reply(403)
         if path.startswith(satellite_audio.PREFIX):
             return self.audio(path, address.query)
@@ -662,7 +663,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         server = self.server
         token = self.headers.get('X-Imprint-Dashboard', '')
-        if (self.headers.get('Host') != server.host or self.headers.get('Origin') != server.origin
+        if (server.locked or self.headers.get('Host') != server.host or self.headers.get('Origin') != server.origin
                 or not server.token or not secrets.compare_digest(token.encode(), server.token.encode())):
             return self.reply(403)
         route = re.fullmatch(r'/api/satellite/(read|change|ask|note)/([a-z-]+)|/api/satellite/(chat)', self.path)
@@ -670,13 +671,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404)
         try:
             size = int(self.headers.get('Content-Length', '0'))
-            if not 0 < size <= 2 * 1024 * 1024:
+            if route[3] and size >= chat_attachments.MAX_REQUEST:
+                return self.reply(413, json.dumps({'error': chat_attachments.TOO_LARGE}).encode())
+            if size <= 0 or (not route[3] and size > (2 << 20)):
                 return self.reply(413)
             body = json.loads(self.rfile.read(size))
-            if not isinstance(body, dict) or not server.token:
+            if not isinstance(body, dict) or not server.token or server.locked:
                 return self.reply(400)
             if route[3]:
-                events = satellite_home.chat(body.get('message'), server.cloud, body.get('chat'), body.get('retry'))
+                events = satellite_home.chat(body, server.cloud)
             elif route[1] == 'ask':
                 value = ask(route[2], body, server)
             elif route[1] == 'note':
@@ -708,6 +711,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 value = change(route[2], body, server.pairing)
             response = None if route[3] else json.dumps(value).encode()
+        except chat_attachments.Refused as error:
+            return self.reply(error.status, json.dumps({'error': str(error)}).encode())
         except (ValueError, LookupError, TypeError, PermissionError) as error:
             return self.reply(400, json.dumps({'error': str(error)}).encode())
         except Exception as error:

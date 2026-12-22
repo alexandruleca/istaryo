@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -14,8 +15,11 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.JsPromptResult
+import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebChromeClient.FileChooserParams
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -28,6 +32,7 @@ import androidx.activity.result.contract.ActivityResultContracts.RequestPermissi
 import com.chaquo.python.PyObject
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import java.util.UUID
 import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
@@ -52,11 +57,14 @@ class MainActivity : ComponentActivity() {
     // Echo and recordings ask for the microphone through one request.
     private val microphone = Microphone(this)
     private val echo = Echo(this, microphone)
+    private val picker = AttachmentPicker(this)
+    private var pickerLocked = false
     // An alert due before the person allowed notifications stayed new (AlarmPlan.postEach): post it now.
     private val notifications = registerForActivityResult(RequestPermission()) { granted -> if (granted) refreshAlarms() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        picker.clearAbandonedCaptures()
         take(intent)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         frame = FrameLayout(this)
@@ -82,12 +90,12 @@ class MainActivity : ComponentActivity() {
     /** An open dashboard follows the link at once; a locked one after unlock. */
     private fun take(intent: Intent) {
         PushNotice.validTarget(intent.getStringExtra(OPEN))?.let { open ->
-            val view = web
+            val view = web?.takeUnless { pickerLocked }
             if (view != null) view.evaluateJavascript("location.hash = ${JSONObject.quote("open=$open")}", null)
             else target = open
         }
         if (intent.getBooleanExtra(UPDATE, false)) {
-            if (web != null) Updates.offer(this) else offerUpdate = true
+            if (web != null && !pickerLocked) Updates.offer(this) else offerUpdate = true
         }
         intent.removeExtra(OPEN)
         intent.removeExtra(UPDATE)
@@ -95,7 +103,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        authenticate("Unlock Ranyar", ::open)
+        if (pickerLocked) authenticate("Unlock Ranyar", ::returnToPicker, ::closeDashboard)
+        else authenticate("Unlock Ranyar", ::open)
     }
 
     override fun onStop() {
@@ -106,14 +115,46 @@ class MainActivity : ComponentActivity() {
         signal?.cancel()
         signal = null
         echo.stop()
+        stopService(Intent(this, SyncService::class.java))
+        // A file callback belongs to this WebView. Keep it hidden and deny the
+        // page's requests until a fresh unlock. A second stop closes it normally.
+        if (picker.choices.active && !pickerLocked && !isFinishing) {
+            pickerLocked = true
+            picker.choices.suspendResult()
+            dashboard?.put("locked", true)
+            web?.visibility = View.INVISIBLE
+            web?.onPause()
+        } else closeDashboard()
+        super.onStop()
+    }
+
+    private fun returnToPicker() {
+        startForegroundService(Intent(this, SyncService::class.java))
+        dashboard?.put("locked", false)
+        pickerLocked = false
+        web?.onResume()
+        web?.visibility = View.VISIBLE
+        picker.choices.resumeResult()
+        target?.let { web?.evaluateJavascript("location.hash = ${JSONObject.quote("open=$it")}", null) }
+        target = null
+        if (offerUpdate) Updates.offer(this)
+        offerUpdate = false
+    }
+
+    private fun closeDashboard() {
+        pickerLocked = false
+        picker.close()
         web?.let { frame.removeView(it); it.destroy() }
         web = null
         dashboard?.let { Satellite.executor.execute { it.callAttr("close") } }
         dashboard = null
-        stopService(Intent(this, SyncService::class.java))
         unlock.visibility = View.VISIBLE
         unlock.isEnabled = true
-        super.onStop()
+    }
+
+    override fun onDestroy() {
+        if (pickerLocked) closeDashboard()
+        super.onDestroy()
     }
 
     private fun authenticate(title: String, allowed: () -> Unit, denied: () -> Unit = {}) {
@@ -182,6 +223,8 @@ class MainActivity : ComponentActivity() {
     private fun showDashboard(url: String) {
         val page = url.substringBefore('#')
         val origin = page.removeSuffix("satellite/")
+        val inputs = FileInputs("application/x-ranyar-" + UUID.randomUUID())
+        fun ownPage(view: WebView) = !pickerLocked && web === view && view.url?.substringBefore('#') == page
         unlock.visibility = View.GONE
         web = WebView(this).apply {
             settings.allowFileAccess = false
@@ -189,6 +232,9 @@ class MainActivity : ComponentActivity() {
             settings.javaScriptEnabled = true
             settings.setSupportMultipleWindows(false)
             webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    if (ownPage(view) && url.substringBefore('#') == page) view.evaluateJavascript(inputs.install, null)
+                }
                 // The page never navigates; an Artifact's frame moves only between its own files (ADR 0553).
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
                     PageLoads.stops(request.url.toString(), origin, request.isForMainFrame)
@@ -199,9 +245,19 @@ class MainActivity : ComponentActivity() {
             }
             // No JavascriptInterface visible in untrusted Artifact frames.
             webChromeClient = object : WebChromeClient() {
+                override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>,
+                                               params: FileChooserParams): Boolean {
+                    if (!ownPage(view) || params.mode !in listOf(FileChooserParams.MODE_OPEN,
+                            FileChooserParams.MODE_OPEN_MULTIPLE)) return false
+                    val types = inputs.types(params.acceptTypes, MimeTypeMap.getSingleton()::getMimeTypeFromExtension)
+                        ?: return false
+                    picker.show(types, callback)
+                    return true
+                }
+
                 override fun onJsPrompt(view: WebView, url: String, message: String, value: String?,
                                         result: JsPromptResult): Boolean {
-                    if (web !== view || url.substringBefore('#') != page || view.url?.substringBefore('#') != page) {
+                    if (!ownPage(view) || url.substringBefore('#') != page) {
                         result.cancel()
                     } else if (message == "listen") {
                         echo.listen(result)
@@ -227,7 +283,7 @@ class MainActivity : ComponentActivity() {
             }
             // Download on Recordings: a recording's audio, the only file the page saves (ADR 0562).
             setDownloadListener { address, _, disposition, mime, _ ->
-                if (web === this && Downloads.saves(address, origin))
+                if (ownPage(this) && Downloads.saves(address, origin))
                     saveDownload(address, Downloads.name(disposition, URLUtil.guessFileName(address, disposition, mime)), mime)
             }
         }.also { frame.addView(it); it.loadUrl(url) }
