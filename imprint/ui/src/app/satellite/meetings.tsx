@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { SearchSelect } from "@/components/ui/search-select";
 import { clock } from "@/components/recording-indicator";
 import { MeetingRecordings, type DeviceRecordings } from "@/components/recordings";
 import { Reminders as DesktopReminders, type DeviceReminders } from "@/components/reminders";
@@ -137,11 +138,9 @@ function Waiting({ recording, refresh }: { recording: PhoneRecording; refresh: (
   }
   return <div className="flex flex-wrap items-center gap-2">
     <p role="status" className={hint}>{text}</p>
-    {devices.length > 1 && <select aria-label="Transcribe on" value="" disabled={busy} onChange={e => void choose(e.target.value)}
-      className="h-9 min-w-0 rounded-lg border bg-card px-2 text-sm">
-      <option value="" disabled>Transcribe on…</option>
-      {devices.map(device => <option key={device.fingerprint} value={device.fingerprint}>{device.name}</option>)}
-    </select>}
+    {devices.length > 1 && <SearchSelect aria-label="Transcribe on" placeholder="Transcribe on…" searchPlaceholder="Find a laptop" disabled={busy}
+      className="min-w-0 bg-card data-[size=default]:h-9" items={devices.map(device => ({ value: device.fingerprint, label: device.name }))}
+      value={null} onValueChange={fingerprint => void choose(fingerprint)} />}
   </div>;
 }
 

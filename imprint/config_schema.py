@@ -891,6 +891,12 @@ SETTINGS: list[Setting] = [
             "The phone and tablet app's sidebar on a screen 1024 px or wider: expanded with names, or collapsed to icons",
             choices=(Choice("expanded", "Expanded", "New chat, the pages, running sessions, chats and the device row"),
                      Choice("collapsed", "Collapsed", "Only the icons, giving the page the room"))),
+    # Written by the Android app's Appearance card, kept on the phone for the same reason (ADR 0573).
+    Setting("ui.satellite_theme", "IMPRINT_UI_SATELLITE_THEME", "system", str,
+            "The phone and tablet app's colours: light, dark, or system to follow Android's Dark theme",
+            choices=(Choice("system", "System", "Follows Android's Dark theme setting"),
+                     Choice("light", "Light", "Always light"),
+                     Choice("dark", "Dark", "Always dark"))),
 
     # ── Updates (ADR 0108) ────────────────────────────────────
     # Read by `imprint update` when no --stable/--dev is passed, so the

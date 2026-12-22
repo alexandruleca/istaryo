@@ -271,6 +271,10 @@ See [ADR 0311](adr/0311-the-mend-role-starts-mending-sessions-that-diagnose-symp
 With **Decides for you** on, a mending may make decisions in your place, so that Needs you holds what needs you.
 It is off by default and set per device and workspace: tick it under **Mend** in the Board's Dispatcher strip, or run `istaryo tasks dispatch mend-decides on`.
 Only you change it, and with Mend off it does nothing.
+The Dispatcher strip names every device with both switches on for this workspace, even when Mend is off here.
+It calls the device you are using **this device** and says when no device's Mend decides for you.
+When anything waits, **Needs you** shows the same line above the entries, including on Home and in Ranyar.
+Other devices' choices come from the last Board sync, so a change can take until the next sync to appear.
 
 The session asks through `mend_decide` with its reason, and Istaryo checks the request and makes the change itself, or refuses it:
 
@@ -292,7 +296,8 @@ Each entry about a Task (a Question, a Task assigned to you, one to review or me
 One mending takes up to ten entries of one project, those that hold up most other Tasks first.
 It settles what it can and leaves the rest with you, with one sentence on what each needs from you.
 Agents' permission prompts and workspaces to approve are never offered, nor are the entries of a Task you took, one a live session holds, or one that waits on a `security`, `data-loss` or `spending` Question.
-Before the session starts, each entry is reserved on the Board, so two paired devices do not look at the same one ([ADR 0494](adr/0494-what-waits-for-the-person-wakes-mend-in-batches.md)).
+Before the session starts, Mend reserves each entry on its Task, even when the Task came from another device.
+Once the reservations reach the paired devices, the first reservation in Board order wins and the other devices leave that Task out of their batches ([ADR 0494](adr/0494-what-waits-for-the-person-wakes-mend-in-batches.md)).
 
 These stay with you:
 

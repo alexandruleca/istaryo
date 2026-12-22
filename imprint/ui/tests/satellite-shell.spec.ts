@@ -65,6 +65,8 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
     if (path.includes('/change/')) writes.push([path.split('/').pop(), req.postDataJSON()]);
     // The phone keeps the sidebar's fold in its settings (ui.satellite_sidebar).
     if (path.endsWith('/change/sidebar')) (data.status as { sidebar?: string }).sidebar = req.postDataJSON().sidebar;
+    // And its theme (ui.satellite_theme).
+    if (path.endsWith('/change/theme')) (data.status as { theme?: string }).theme = req.postDataJSON().theme;
     await route.fulfill({ json: data[path.split('/').pop()!] ?? {} });
   });
   await page.goto('about:blank');
@@ -81,7 +83,7 @@ async function reopen(page: Page) {
   await expect(page.getByRole('region', { name: 'Your devices' }).getByRole('article')).toHaveCount(3);
 }
 
-const PAGES = ['Ranyar', 'Ask', 'Search', 'Agents', 'Needs you', 'Board', 'Notes', 'Recordings', 'Reminders', 'Artifacts',
+const PAGES = ['Ranyar', 'Ask', 'Search', 'Agents', 'Needs you', 'Board', 'Tokens', 'Notes', 'Recordings', 'Reminders', 'Artifacts',
   'Core memories', 'Skills and personas', 'Devices'];
 const exact = (name: string) => new RegExp(`^${name}(,|$)`);
 
@@ -219,7 +221,7 @@ test.describe('on a phone', () => {
     // Workstation lets this device start sessions: its card opens the start sheet on it (ADR 0542).
     await card('Workstation').getByRole('button', { name: 'New session' }).click();
     const sheet = page.getByRole('dialog', { name: 'New session' });
-    await expect(sheet.getByLabel('Device')).toHaveValue('ws');
+    await expect(sheet.getByLabel('Device')).toHaveText('Workstation');
     await sheet.getByRole('button', { name: 'Close' }).click();
     await expect(sheet).toHaveCount(0);
     await needs.getByRole('button', { name: 'T-testWhich backoff?' }).click();
@@ -605,8 +607,60 @@ test.describe('More on a phone', () => {
     const groups = page.getByRole('navigation', { name: 'More pages' }).getByRole('group');
     const listed = await groups.evaluateAll(all => all.map(group => [group.getAttribute('aria-labelledby') && group.querySelector('h2')!.textContent,
       [...group.querySelectorAll('button')].map(button => button.textContent!.replace(/\d+$/, '').trim())]));
-    expect(listed).toEqual([['Imprint', ['Search', 'Core memories']], ['Forge', ['Needs you', 'Board', 'Skills and personas']],
+    expect(listed).toEqual([['Imprint', ['Search', 'Core memories']], ['Forge', ['Needs you', 'Board', 'Tokens', 'Skills and personas']],
       ['Artifacts', ['Artifacts']], ['Echo', ['Reminders', 'Recordings']], ['Settings', ['Devices']]]);
     await expect(page.getByRole('group', { name: 'Forge' }).getByRole('button', { name: 'Needs you, 2' })).toBeVisible();
+  });
+});
+
+// Light, Dark or Android's own, kept on the phone, which the WebView's missing storage could not keep (ADR 0573).
+test.describe('the theme', () => {
+  test.use({ viewport: SIZES.landscape, hasTouch: true, colorScheme: 'light' });
+
+  test('Devices chooses Light, Dark or System, the phone keeps it from the first paint, and the app is told which theme shows', async ({ page }) => {
+    // Whether the shell's first paint was dark: the sidebar shows only once the phone's settings were read.
+    await page.addInitScript(() => {
+      new MutationObserver((_, watch) => {
+        if (!document.querySelector('aside')) return;
+        (window as unknown as { firstDark: boolean }).firstDark = document.documentElement.classList.contains('dark');
+        watch.disconnect();
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const firstDark = () => page.evaluate(() => (window as unknown as { firstDark?: boolean }).firstDark);
+    const { writes } = await open(page);
+    const html = page.locator('html');
+    expect(await firstDark()).toBe(false);  // System, with Android light
+    await reach(page, 'landscape', 'Devices');
+    const theme = page.getByRole('group', { name: 'Theme' });
+    await expect(theme.getByRole('radio', { name: 'System' })).toBeChecked();
+    await theme.getByText('Dark', { exact: true }).click();
+    await expect(html).toHaveClass(/(^| )dark( |$)/);
+    await expect(theme.getByRole('radio', { name: 'Dark' })).toBeChecked();
+    await expect.poll(() => writes).toContainEqual(['theme', { theme: 'dark' }]);
+
+    await reopen(page);
+    expect(await firstDark()).toBe(true);  // dark from the shell's first paint, though Android is light
+
+    await reach(page, 'landscape', 'Devices');
+    await theme.getByText('System', { exact: true }).click();
+    await expect(html).not.toHaveClass(/(^| )dark( |$)/);
+    await page.emulateMedia({ colorScheme: 'dark' });  // Android's Dark theme turned on
+    await expect(html).toHaveClass(/(^| )dark( |$)/);
+
+    // An ordinary browser is asked nothing; once the app marks its page, each theme shown is told to it, for its bars.
+    const told: string[] = [];
+    page.on('dialog', async dialog => {
+      expect(dialog.message()).toBe('theme');
+      told.push(dialog.defaultValue());
+      await dialog.accept('');
+    });
+    await page.evaluate(() => { document.documentElement.dataset.ranyarBars = ''; dispatchEvent(new Event('ranyar-bars')); });
+    await expect.poll(() => told).toEqual(['dark']);
+    await theme.getByText('Light', { exact: true }).click();
+    await expect(html).not.toHaveClass(/(^| )dark( |$)/);
+    await expect.poll(() => told).toEqual(['dark', 'light']);
+    expect((writes as [string, unknown][]).filter(([action]) => action === 'theme')).toEqual([
+      ['theme', { theme: 'dark' }], ['theme', { theme: 'system' }], ['theme', { theme: 'light' }],
+    ]);
   });
 });

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Light by day; values-night holds the dark pair, so the WebView reports Android's Dark theme
+         to the page as prefers-color-scheme, and the unlock screen and share sheet follow it (ADR 0573). -->
+    <style name="Theme.Ranyar" parent="@android:style/Theme.Material.Light.NoActionBar" />
+    <style name="Theme.Ranyar.Dialog" parent="@android:style/Theme.Material.Light.Dialog.NoActionBar" />
+</resources>

@@ -135,8 +135,9 @@ It starts with the whole page in view.
 - **Zoom.** Hold Ctrl (⌘ on a Mac) and scroll, pinch, or use the buttons below the board.
   **Fit** brings the whole page back into view, and the percentage shows it at 100%.
 - **Pick a screen** on the board or in the list, which brings it into view.
+  On a touch screen, tap it: a tap may drift a little, while a longer drag moves the board.
   **Screens** hides or restores the list, which a phone shows below the board.
-- **Open a screen** alone at its real size with **Open screen** or a double-click.
+- **Open a screen** alone at its real size with **Open screen**, a double-click or a double tap.
   There you can use it like any page.
   **Previous screen** and **Next screen** go through its page, and **Back to the board** returns to where you were.
 

@@ -60,7 +60,7 @@ test('the top row opens each area, and the row below lists the open page and its
 
   await main(page).getByRole('link', { name: 'Forge' }).click();
   await expect(page).toHaveURL(/\/agents\/#live$/);
-  await expect(row(page, 'Forge').getByRole('link')).toHaveText(['Live', 'Needs you', 'Board', 'Features', 'History', 'Mend', 'Skills']);
+  await expect(row(page, 'Forge').getByRole('link')).toHaveText(['Live', 'Needs you', 'Board', 'Features', 'History', 'Mend', 'Tokens', 'Skills']);
 
   // Artifacts is one page: no row below, and its tab is the page.
   await main(page).getByRole('link', { name: 'Artifacts' }).click();

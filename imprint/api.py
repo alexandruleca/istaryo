@@ -31,14 +31,14 @@ from urllib.parse import unquote
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query, Request, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
 from . import vectorstore as vs
 from . import imprint_graph as kg
 from . import chat as chat_mod
-from . import chat_replies, chat_store
+from . import chat_attachments, chat_replies, chat_store
 from . import commands
 from . import queue as job_queue
 from . import updates
@@ -254,8 +254,9 @@ async def _start_queue_dispatcher():
     from .sync_pairs import run
     app.state.sync_worker = asyncio.create_task(run())
     # A live link with each paired device, for its agents on the Agents page (ADR 0251).
-    from . import live_link
+    from . import live_link, token_days
     app.state.live_links = asyncio.create_task(live_link.run())
+    app.state.token_meter = asyncio.create_task(token_days.run())
     # A paired phone's automode allows this device's agents' requests from here (ADR 0554).
     from . import automode
     app.state.automode = asyncio.create_task(automode.run())
@@ -306,7 +307,7 @@ async def _stop_sync_worker():
     from . import hosted
     await asyncio.to_thread(hosted.stop_all)
     chat_replies.stop_all()
-    for name in ('sync_worker', 'live_links', 'share_provider', 'registry_pass'):
+    for name in ('sync_worker', 'live_links', 'token_meter', 'share_provider', 'registry_pass'):
         task = getattr(app.state, name, None)
         if task:
             task.cancel()
@@ -1305,6 +1306,15 @@ def api_chat_get_session(sid: str):
     return sess
 
 
+@app.get("/api/chat/sessions/{sid}/attachments/{aid}")
+def api_chat_attachment(sid: str, aid: str):
+    try:
+        data, headers = chat_store.download(sid, aid, config.get_active_workspace())
+    except FileNotFoundError:
+        return JSONResponse({"error": "Attachment not found."}, status_code=404)
+    return Response(data, headers=headers)
+
+
 @app.get("/api/chat/sessions/{sid}/reply")
 async def api_chat_reply(sid: str):
     """The reply being written in this chat, from its first event: a page that
@@ -1355,33 +1365,48 @@ def api_chat_delete(sid: str):
 
 @app.post("/api/chat")
 async def api_chat(request: Request):
-    body = await request.json()
-    sid = body.get("session_id", "")
-    user_msg = body.get("message", "")
-    if not sid or not user_msg.strip():
-        return JSONResponse({"error": "session_id and message required"}, status_code=400)
-
-    sess = chat_store.get_session(sid)
-    if not sess:
-        return JSONResponse({"error": "session not found"}, status_code=404)
-
-    if chat_replies.current(sid) is not None:
-        return JSONResponse({"error": "A reply is still being written in this chat. Stop it or wait for it."}, status_code=409)
-    prior = chat_store.get_messages(sid)
-    summary = chat_store.get_summary(sid)
     workspace = config.get_active_workspace()
+    data = bytearray()
     try:
-        # The reply runs on its own thread: the request only watches it, so a
-        # closed tab or another chat never stops it (ADR 0145).
-        # The reply can ask the user and wait for the answer (ADR 0159); it is
-        # registered under its chat until it ends, so the lookup finds it.
-        reply = chat_replies.start(sid, lambda cancel: _chat_events(sid, prior, user_msg, workspace, summary, cancel,
-                                                                    ask=lambda event: chat_replies.current(sid).ask(event)),
-                                   prepare=lambda: chat_store.append_message(sid, role="user", content=user_msg),
-                                   waiting=_WAITING)
+        if int(request.headers.get("content-length", 0)) >= chat_attachments.MAX_REQUEST:
+            raise chat_attachments.TooLarge(chat_attachments.TOO_LARGE)
+        async for part in request.stream():
+            if len(data) + len(part) >= chat_attachments.MAX_REQUEST:
+                raise chat_attachments.TooLarge(chat_attachments.TOO_LARGE)
+            data.extend(part)
+        reply = await asyncio.to_thread(_start_chat, data, workspace)
+    except chat_attachments.Refused as error:
+        return JSONResponse({"error": str(error)}, status_code=error.status)
+    except (ValueError, RecursionError):
+        return JSONResponse({"error": "Send a valid JSON message."}, status_code=400)
     except chat_replies.Busy:
         return JSONResponse({"error": "A reply is still being written in this chat. Stop it or wait for it."}, status_code=409)
+    if reply is None:
+        return JSONResponse({"error": "session not found"}, status_code=404)
     return StreamingResponse(_watch(reply), media_type="text/event-stream")
+
+
+def _start_chat(data: bytes | bytearray, workspace: str, *, questions: bool = True) -> chat_replies.Reply | None:
+    """Decode and extract off the event loop. Only the claimed reply stores the turn."""
+    body = json.loads(data)
+    sid = body.get("session_id") if isinstance(body, dict) else None
+    if not isinstance(sid, str) or not sid:
+        raise chat_attachments.Refused("Choose a chat first.")
+    if not chat_store.get_session(sid, workspace):
+        return None
+    if chat_replies.current(sid) is not None:
+        raise chat_replies.Busy(sid)
+    images = chat_mod._is_remote_provider()
+    files = chat_attachments.validate(body, images)
+    prior = chat_store.get_messages(sid, workspace)
+    summary = chat_store.get_summary(sid, workspace)
+    question, prepare = chat_store.question(sid, workspace, prior, body.get("message", ""), files,
+                                            retry=body.get("retry") is True, images=images)
+    # The request only watches. The registered reply can outlive it and ask
+    # a question from any window (ADRs 0145, 0159).
+    ask = (lambda event: chat_replies.current(sid).ask(event)) if questions else None
+    return chat_replies.start(sid, lambda cancel: _chat_events(sid, prior, question, workspace, summary, cancel, ask),
+                              prepare=prepare, waiting=_WAITING)
 
 
 _WAITING = f"data: {json.dumps({'type': 'analysis', 'text': 'Waiting for the reply in another chat to finish…'})}\n\n"
@@ -1402,7 +1427,7 @@ async def _watch(reply: chat_replies.Reply):
             yield ": keep-alive\n\n"
 
 
-def _chat_events(sid: str, prior: list[dict], user_msg: str, workspace: str, summary: dict | None = None,
+def _chat_events(sid: str, prior: list[dict], user_msg: str | list, workspace: str, summary: dict | None = None,
                  cancel: threading.Event | None = None, ask=None, read_only: bool = False):
     """Stream one reply as SSE and record it in the session, with the
     running summary it updates (ADR 0141). A question the reply asks and its
@@ -1414,6 +1439,7 @@ def _chat_events(sid: str, prior: list[dict], user_msg: str, workspace: str, sum
         # Written in a chat, not spoken, but with voice's tools.
         options.update(read_only=True, spoken=False)
     try:
+        prior = chat_store.model_history(sid, workspace, prior, user_msg, images=chat_mod._is_remote_provider())
         with contextlib.closing(chat_store.recorded(sid, chat_mod.stream_reply(
                 prior, user_msg, workspace=workspace, summary=summary, **options), workspace)) as events:
             for ev in events:
@@ -1675,6 +1701,14 @@ def api_agents_live():
     except (OSError, ValueError, sqlite3.Error) as error:  # Live shows the agents without it rather than nothing
         print(f"[imprint] could not read automode: {error}", file=sys.stderr, flush=True)
         return {**report, "automode": []}
+
+
+@app.get("/api/agents/tokens")
+def api_agents_tokens():
+    """Thirty local dates of token use and the recent output rate across devices (ADR 0569)."""
+    from . import live_link, shared_reads, token_days
+    live_link.want(45, slow=True)
+    return shared_reads.shared('tokens', lambda: token_days.dashboard(time.time(), live_link.peers()))
 
 
 @app.post("/api/agents/automode/off")

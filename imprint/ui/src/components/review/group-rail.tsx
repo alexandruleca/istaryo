@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
 import { Hint } from "@/components/hint";
 import { PaneCount, PaneFilter, PaneItem } from "@/components/split-page";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { cn } from "@/lib/utils";
 
 /** One target project in the rail. */
@@ -81,16 +81,11 @@ export function GroupSelect({ groups, total, value, onChange, className, allLabe
   groups: RailGroup[]; total: number; value: string; onChange: (group: string) => void; className?: string;
   allLabel?: string | null;
 }) {
-  const items = [...(allLabel === null ? [] : [{ value: null as string | null, label: `${allLabel} (${total.toLocaleString()})` }]),
-                 ...groups.map((group) => ({ value: group.name as string | null, label: `${group.name} (${group.count.toLocaleString()})` }))];
   return (
-    <Select items={items} value={value || null} onValueChange={(next) => onChange(next ?? "")}>
-      <SelectTrigger aria-label="Project" className={cn("h-8 max-w-[62%] min-w-0 font-medium @min-[760px]/page:hidden", className)}>
-        <SelectValue className="truncate" />
-      </SelectTrigger>
-      <SelectContent>
-        {items.map((item) => <SelectItem key={item.value ?? ""} value={item.value}>{item.label}</SelectItem>)}
-      </SelectContent>
-    </Select>
+    <SearchSelect aria-label="Project" searchPlaceholder="Find a project" placeholder="Choose a project"
+      className={cn("h-8 max-w-[62%] min-w-0 font-medium @min-[760px]/page:hidden", className)}
+      pinned={allLabel === null ? [] : [{ value: "", label: allLabel, detail: total.toLocaleString() }]}
+      items={groups.map((group) => ({ value: group.name, label: group.name, detail: group.count.toLocaleString() }))}
+      value={value || (allLabel === null ? null : "")} onValueChange={onChange} />
   );
 }

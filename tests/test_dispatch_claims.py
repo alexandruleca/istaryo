@@ -614,8 +614,12 @@ class ServerCarryTests(DispatchCase):
                 self.send_header('Content-Length', str(len(answer)))
                 self.end_headers()
                 self.wfile.flush()
-                time.sleep(0.9)  # ... the body after it: each read within the socket timeout
-                self.wfile.write(answer)
+                # ... the body after it, in two halves: each read within the socket timeout, all of it 2.4 s
+                # in, so a per-read timeout would wait far past the 2 s this allows a loaded runner.
+                for part in (answer[:len(answer) // 2], answer[len(answer) // 2:]):
+                    time.sleep(0.9)
+                    self.wfile.write(part)
+                    self.wfile.flush()
 
             def log_message(self, *args):
                 pass
@@ -624,7 +628,7 @@ class ServerCarryTests(DispatchCase):
         with patch.object(claimcheck, 'SERVER_SECONDS', 1.0):
             started = time.monotonic()
             self.assertIsNone(claimcheck.exchange('default', time.time(), task=self.task, wait=5))
-            self.assertLess(time.monotonic() - started, 1.4)
+            self.assertLess(time.monotonic() - started, 2.0)
         self.assertEqual(requested, [['pair-30']])
 
     def test_a_cancelled_terminal_exits_while_the_server_still_withholds_its_answer(self):

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
@@ -336,15 +337,9 @@ function NewHostedSession({ open, onOpenChange, onStarted, task = null, asked = 
                     No project has a folder on this device yet. Map one with <code>istaryo workspace map &lt;project&gt; &lt;dir&gt;</code>.
                   </p>
                 ) : (
-                  <Select items={options.projects.map((p) => ({ value: p.project, label: p.project }))} value={project}
-                    onValueChange={(next) => { setProject(next ? String(next) : null); setModel(DEFAULT_MODEL); }}>
-                    <SelectTrigger aria-label="Project" className="w-full min-w-0"><SelectValue className="truncate" placeholder="Choose a project" /></SelectTrigger>
-                    <SelectContent>
-                      {options.projects.map((p) => (
-                        <SelectItem key={p.project} value={p.project} disabled={!p.available}>{p.project}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <SearchSelect aria-label="Project" searchPlaceholder="Find a project" placeholder="Choose a project" className="w-full min-w-0"
+                    items={options.projects.map((p) => ({ value: p.project, label: p.project, disabled: !p.available }))} value={project}
+                    onValueChange={(next) => { setProject(next); setModel(DEFAULT_MODEL); }} />
                 )}
                 {chosen && (
                   <p className="truncate text-[11px] text-muted-foreground" title={chosen.reason ?? chosen.cwd ?? undefined}>

@@ -3,6 +3,58 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.3.0
+
+### Attach files and pictures in Chat
+
+**Chat** on the desktop and **Ask** in Istaryo Ranyar take files and pictures with a message: the paperclip, a paste or a drop ([Chat](dashboard.md#chat)).
+Pictures go to the model as pictures. Text files and documents go as named blocks, redacted, and your typed words go as written.
+A message holds up to 16 MB, and the chat keeps what was attached.
+Ranyar opens Android's picker, with the camera for pictures. Without a laptop, the phone sends them with its own key and keeps the pictures of the three latest turns that had any ([Chat without a laptop](android.md#chat-without-a-laptop)).
+
+### Token use across your devices
+
+The Agents page has a **Tokens** tab ([Token use](agents/live.md#token-use)), with:
+- today and the last seven days;
+- the output tokens per second across every agent on every paired device;
+- a 30-day chart by client;
+- tables by device, client and model.
+
+Home has a **Tokens** card, and Ranyar has a **Tokens** page.
+A device on an older release says it sends no numbers yet, rather than showing zeros.
+
+### Needs you on every device
+
+**Needs you** lists what waits on every paired device while it is linked: its agents' prompts, its folder requests, its Dispatcher Symptoms and its Mend digests, each with the device's name ([Needs you](agents/needs-you.md)).
+You can answer an agent's prompt from another device where its device allows it. Otherwise the entry says where to answer.
+Every device says which device's Mend decides for you.
+
+### Searchable pickers
+
+Every dropdown of projects, workspaces, devices, clients and the like opens with a search box, the match in bold.
+On a touch screen and in Ranyar it opens as a sheet at the top, so the keyboard leaves the list in view.
+
+### Automode for a day
+
+Automode also runs for **24 h**, and **Extend** adds an hour, eight or a day from the phone without turning it off ([how](android.md#page-by-page)).
+It now heads Ranyar's Agents page in one compact row per device.
+
+### Ranyar
+
+- **Light, Dark or System:** Ranyar was always light. **Appearance** on **Devices** now chooses Light, Dark, or Android's own Dark theme setting, and the status and navigation bars follow ([Devices](android.md#page-by-page)).
+- **Typing** in Ask and in an agent's conversation no longer lags.
+- **Talk** clears a question you had typed, so a later Send does not post it again.
+- **Canvases:** a finger that drifts still picks a screen, and a double tap opens it.
+- **Recordings** shared from the phone can be played from any point.
+- The website has a page of its own for Ranyar, [istaryo.com/ranyar](https://istaryo.com/ranyar/), and an iOS app is planned.
+
+### Fixes
+
+- **Pickers:** Escape in a picker inside a sheet closes only the picker.
+- **Remote control:** a pairing token is withdrawn once taken, so a second scan cannot replace the paired browser.
+- **Embeddings on Windows:** the speech model's library loads once, so reloads stop growing PATH.
+- **Dispatcher:** a Grok session starts only once Grok lists Istaryo's tools, and each connection to Istaryo's server gets its own.
+
 ## v1.2.0
 
 ### Ranyar feels like the desktop on a tablet

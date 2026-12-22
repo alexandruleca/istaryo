@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Mic, Search, Share2, Type, VolumeX } from "lucide-react";
 import { toast } from "sonner";
-import { Composer, ConversationView, type ConversationViewHandle, type Turn as Shown } from "@/components/conversation";
+import {
+  Composer, ConversationView, DEFAULT_LIMITS, type Attachment, type ConversationViewHandle, type OutgoingAttachment,
+  type Turn as Shown,
+} from "@/components/conversation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MemorySearch, type KeptSearch, type SearchAnswer } from "@/components/memory-search";
@@ -133,6 +136,10 @@ export function ChatHistory({ list, current, open }: {
   </div>;
 }
 
+/** Files a question can carry. The laptop may not say what it takes, so the
+ * box allows what a laptop's Chat does by default, and a laptop that refuses one says so in the reply. */
+const ATTACH = { limits: DEFAULT_LIMITS };
+
 function footnote(home: Home | undefined, chat: ChatRef | null) {
   if (!home) return "Checking for your laptop…";
   if (chat?.where === "home") return `Answers come from ${chat.deviceName ?? "your laptop"}, which keeps this chat.`;
@@ -153,10 +160,11 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [home, setHome] = useState<Home>();
-  const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
   const stop = useRef<AbortController | null>(null);
   const view = useRef<ConversationViewHandle>(null);
+  // Counts the questions Talk sent: each empties the Composer's typed draft.
+  const [talked, setTalked] = useState(0);
   // The chat whose turns show, and where the next turn goes: the parent's
   // `chat` can lag behind a new chat's first reply, which names it.
   const shownId = useRef<string | undefined>(undefined);
@@ -188,16 +196,18 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
   }, [chat, attempt]);
 
   // `again` asks once more a question whose reply failed: the chat keeps it once.
-  async function send(message: string, speak = false, again = false) {
+  // `files` go with it, and `shown` is how its turn shows them.
+  async function send(message: string, speak = false, again = false, files: OutgoingAttachment[] = [], shown: Attachment[] = []) {
     // While a chat opens, its turns are not here yet: a send now would be overwritten by them.
-    if (busy || loading || !message.trim()) return;
+    if (busy || loading || (!message.trim() && !files.length)) return;
     // Asking from the phone's list starts a chat and opens it.
     if (listing) onOpen(null);
     // What the person asks, typed or spoken, goes to the latest turn.
     view.current?.follow();
     const hold = kept.current;
-    setTurns(all => [...all, { role: "user", content: message, steps: [], notes: [] }, newReply()]);
-    setDraft("");
+    const question: Turn = { role: "user", content: message, steps: [], notes: [],
+      ...(files.length ? { attachments: shown, files } : {}) };
+    setTurns(all => [...all, question, newReply()]);
     setBusy(true);
     setStatus("Asking…");
     const controller = stop.current = new AbortController();
@@ -210,9 +220,11 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
       const response = await fetch("/api/satellite/chat", {
         method: "POST", signal: controller.signal,
         headers: { ...personHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify(hold
-          ? { message, chat: { where: hold.where, id: hold.id, device: hold.device }, ...(again ? { retry: true } : {}) }
-          : { message }),
+        body: JSON.stringify({
+          message,
+          ...(hold ? { chat: { where: hold.where, id: hold.id, device: hold.device }, ...(again ? { retry: true } : {}) } : {}),
+          ...(files.length ? { attachments: files } : {}),
+        }),
       });
       if (response.status === 403) throw Error("Lock and reopen Ranyar to continue.");
       if (!response.ok || !response.body) throw Error((await response.json()).error || "Chat could not start.");
@@ -271,7 +283,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
       return setAttempt(n => n + 1);
     }
     setTurns(all => all.slice(0, -2));
-    void send(lastUser.content, false, true);
+    void send(lastUser.content, false, true, lastUser.files, lastUser.attachments);
   }
 
   async function talk() {
@@ -284,13 +296,15 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
     if (!answer) return toast.error("Echo needs Istaryo Ranyar, the Android app.");
     const heard = JSON.parse(answer) as { text?: string; error?: string };
     if (heard.error || !heard.text) return toast.error(heard.error || "Echo heard nothing. Try again.");
+    // The spoken question takes the place of a typed draft, as Send would (T-w81en).
+    setTalked(n => n + 1);
     await send(heard.text, true);
   }
 
   // The chat as the shared conversation view shows it: replies as Markdown
   // with their tool calls as rows (three or more in a row fold into one),
   // where each came from, and a cursor while one is written.
-  const shown: Shown[] = turns.map((turn, i) => turn.role === "user" ? { role: "user", text: turn.content } : {
+  const shown: Shown[] = turns.map((turn, i) => turn.role === "user" ? { role: "user", text: turn.content, attachments: turn.attachments } : {
     role: "assistant", steps: turn.steps, streaming: busy && i === turns.length - 1,
     source: turn.source, note: turn.notes.join(" ") || undefined, error: turn.error, stopped: turn.stopped,
     analysis: busy && i === turns.length - 1 && !turn.steps.length ? status || "Writing…" : undefined,
@@ -301,8 +315,10 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
 
   return <ConversationView ref={view} turns={listing ? [] : shown} scroll="page" loading={!listing && loading}
     scrollKey={chat?.id ?? "new"} onRetry={retry} before={before}
-    composer={<Composer value={draft} onValueChange={setDraft} onSend={text => void send(text)} running={busy} busy={loading}
-      onStop={() => stop.current?.abort()} stopLabel="Stop" placeholder="Ask anything"
+    // The draft stays in the Composer: typing re-renders the box alone, not every turn (T-w81en).
+    // It empties when Send is on, which is when send() goes ahead.
+    composer={<Composer onSend={(text, files, shown) => void send(text, false, false, files, shown)} attach={ATTACH} clearKey={talked}
+      running={busy} busy={loading} onStop={() => stop.current?.abort()} stopLabel="Stop" placeholder="Ask anything"
       actions={[{ label: "Search your memory", icon: Search, onSelect: () => go("Search") },
         { label: "Shared", icon: Share2, onSelect: () => go("Shared") },
         { label: "Stop reading aloud", icon: VolumeX, onSelect: () => native("hush") }]}

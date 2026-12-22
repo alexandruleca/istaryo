@@ -8,6 +8,7 @@ It puts the Board, Notes, Artifacts, core memories, skills and personas, reminde
 Its icon on the phone reads **Ranyar**, and it names itself in full in its own text ([ADR 0536](adr/0536-the-android-app-is-named-ranyar-and-each-release-carries-its-apk-as-istaryo-ranyar-arm64-apk.md)).
 It is a **satellite**: a paired device that keeps only these small datasets and asks a paired laptop for everything that needs memories or models ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
 It pairs as any device does, with a share code, the device approval and the relay, and it runs Istaryo's own Python sync code, so the phone and the laptop speak the same protocol.
+An iOS version for iPhone and iPad is planned; until then, an iPhone can answer your agents from its browser with [remote control](dashboard.md#devices-and-sync), as a controller with a passkey and nothing to install.
 
 [Building and checking the app](../android/README.md) is described beside its source, and the [Android spike](evidence/2026-12-19-android-spike.md) records its measurements.
 
@@ -33,6 +34,7 @@ The app updates only to an APK signed with the same certificate as the installed
 
 Ranyar opens only after a strong biometric or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
 When the app leaves the screen it closes the dashboard, and the next opening asks again.
+If Android stops Ranyar while you pick a file or take a picture, unlock again to return to the same draft ([ADR 0571](adr/0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
 Turning the device or attaching a keyboard keeps it open, on the same page.
 Its window is secure, so screenshots show it blank.
 
@@ -86,7 +88,7 @@ On a tablet in landscape, a sidebar holds **New chat**, **New session on a devic
 On any screen 1024 px or wider, the control at the top of the sidebar collapses it to icons and gives the page the room, and the top bar then shows the sync state and **Sync now**; the app keeps that choice ([`ui.satellite_sidebar`](configuration.md#all-settings)) until you expand it again.
 From 768 px, as on a tablet in portrait, a rail holds **Home**, **Ask**, **Agents**, **Needs you**, **Board** and **Notes** with their counts, and **Devices** at its foot; its **Menu** opens the sidebar over the page, with the other pages, the running sessions and your chats.
 On a phone, a bar at the bottom holds **Home**, **Ask**, **Agents**, **Notes** and **More**; it steps aside inside an open chat, inside an open agent session and while you type, and **Back** at the top returns.
-**More** holds the other pages under the desktop's areas: **Imprint** (Search, core memories), **Forge** (Needs you, the Board, skills and personas), **Artifacts**, **Echo** (Reminders, Recordings) and **Settings** (Devices).
+**More** holds the other pages under the desktop's areas: **Imprint** (Search, core memories), **Forge** (Needs you, the Board, Tokens, skills and personas), **Artifacts**, **Echo** (Reminders, Recordings) and **Settings** (Devices).
 
 From 768 px every page has the desktop's page frame ([ADR 0559](adr/0559-the-phone-and-tablet-app-frames-every-page-with-the-desktops-page-header-width-and-cards-from-768-px.md)).
 It opens with the desktop's page header: the page's title, a count where the desktop's page has one, a sentence on what the page is for and its actions, such as the Board's **New Task**.
@@ -100,7 +102,8 @@ These components read only what the phone answers, its own store or what it aske
 What only a laptop does stays on the laptop: a page leaves it out, or shows its buttons disabled and says so.
 Agents and Ask keep the app's own lists around the desktop's conversation view.
 On a phone every page has its title in the top bar and its actions at the top of the page.
-Home, Devices, the Board, core memories, and skills and personas keep their compact phone pages; Needs you, Search, Shared, Notes, Recordings, Reminders and Artifacts are the desktop's at every width.
+A picker of projects, workspaces, devices or clients opens as a sheet at the top of the screen with a search box, so the keyboard leaves the list in view.
+Home, Devices, the Board, core memories, and skills and personas keep their compact phone pages; Needs you, Tokens, Search, Shared, Notes, Recordings, Reminders and Artifacts are the desktop's at every width.
 
 ### Page by page
 
@@ -121,6 +124,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Its actions menu has **Sync now**, **Pause automatic sync**, **Stop syncing this workspace**, **Forget on both devices** and **Remove from this device**, each acting on the phone's own pairing as the laptop's would; use the last for a laptop that was reset or sold.
   The phone runs no agents, so the switches that let a device answer or start its agents are left out.
   On a phone the page keeps its short list of laptops and when each last synced.
+  **Appearance** chooses **Light**, **Dark** or **System**, which follows Android's Dark theme setting; the phone keeps the choice ([`ui.satellite_theme`](configuration.md#all-settings)), and Android's status and navigation bars take the page's colours ([ADR 0573](adr/0573-ranyar-keeps-its-theme-on-the-phone-and-androids-bars-follow-the-page.md)).
   [Notifications](#push-notifications) and [Updates](#updates) follow.
 - **Board.**
   You can create Tasks, comment, move and approve them, offline too; each change syncs at the next exchange.
@@ -130,6 +134,8 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   On a phone the Board keeps its list, a status at a time, and a Task opens as a page.
 - **Needs you** is the desktop's list, at every width ([ADR 0563](adr/0563-ranyars-needs-you-is-the-desktops-list-over-the-phones-board-and-the-live-link-with-prompts-confirmed-natively.md)): one entry per Task, the agents waiting for an answer first, with each reason's count, search, pages and **Dismiss**.
   The Board's requests and Questions come from the Board on the phone, the agents from your paired devices while they are reachable.
+  You can also read each device's Dispatcher Symptoms, Mend digests and requests for folder approval ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
+  Approve or decline a folder on the device that asked.
   Answer a Question in place by tapping one of its options, the recommended one marked, or by writing your own, offline too; the answer syncs at the next exchange.
   An agent's request is answered in place with your fingerprint or screen lock, as in its session; a device that does not let this phone answer its agents shows the agent and says so.
   An entry's title opens the waiting agent's session at its request, otherwise its Task: on a tablet in the Board's drawer, on a phone as a page whose **Back** returns to the list.
@@ -141,10 +147,23 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each action needs a fresh biometric or screen-lock confirmation and a live connection.
-  **Automode**, below Running, turns on for **1 h** or **8 h** a device's automode, in which that device allows its agents' permission requests by itself, also while the phone is locked, and shows until when, with **Turn off** ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
-  It needs the laptop's **Let … turn on automode** switch for this phone beside **Let … answer my agents**; questions, plans and Cursor CLI calls still wait for you.
-  It follows the laptop's reports, so automode turned off there, or a switch turned off, shows here at the next report.
+  **Automode**, at the top, has one row per online device: choose **1 h**, **8 h** or **24 h**.
+  That device then allows its agents' permission requests by itself, even while the phone is locked ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
+  **On until** shows when it ends, with **Turn off** beside it.
+  **Extend** opens **+1 h**, **+8 h** and **+24 h**, which add time, up to 24 hours from now ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
+  Android asks you to confirm each time.
+  If automode ends before the device gets your extension, it starts again for the hours you chose.
+  An older laptop that knows only **1 h** and **8 h** refuses **24 h** and counts an extension from now, which can shorten the time left.
+  Automode needs the laptop's **Let … turn on automode** switch for this phone beside **Let … answer my agents**.
+  Questions, plans and Cursor CLI calls still wait for you.
+  If you turn off automode or either switch on the laptop, the phone shows the change at the next report.
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
+- **Tokens**, in the sidebar and under **More** on a phone, is the desktop's [Tokens](agents/tokens.md) tab for the agents on your paired devices.
+  It shows today, the last 7 days and the output tokens per second of the agents working now, 30 days by client, and the last 7 days by device, client and model.
+  The phone runs no agents, so it adds up your paired devices' live reports as a laptop does, and reads them again every 15 seconds ([ADR 0569](adr/0569-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
+  A device that is offline, or whose report is more than 30 seconds old, is listed with its last report time: the days it last sent still count, but it adds nothing to the live rate.
+  A device whose release does not send token figures yet is listed as having none.
+  On a phone the tables leave out the new and cached columns; tap a column of the chart for its day.
 - **Ask** holds [your chats](#ask-a-laptop-search-chat-and-echo), answered by a laptop, and Echo's **Talk**; its **+** menu opens **Search** and **Shared**.
   Ask and an open chat take the width of the desktop's Chat column, with the desktop's conversation view and message box.
 - **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, is the laptop's **Search** page: the query, the project, memory type and method filters, and up to 20 result cards with their match, project and type ([ADR 0558](adr/0558-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
@@ -228,6 +247,15 @@ A request is never sent to two laptops, and the laptop answers only from the wor
 
 - **Search** sends its query to the home device ([the Search page](#page-by-page)).
 - **Chat** streams the laptop's reply from its local model or model connection, which may look things up in memory.
+  Tap **Attach** in **Ask** to open Android's file picker or take a picture with the camera.
+  You can send up to six files together, with or without a question.
+  Pictures, text files and documents attached in **Ask** travel with the question to that same laptop over the encrypted live link ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)).
+  For a chat kept there, the laptop saves the originals until you delete the chat.
+  It redacts the file text and sends pictures unchanged only to the chosen remote model.
+  A laptop using its local model refuses a picture before saving the question.
+  **Attach** is the paperclip beside **+**, as in the laptop's **Chat**: the files wait as chips above the question, a picture is made at most 1568 px on its long side, and text files can be up to 256 KB and documents up to 10 MB.
+  A laptop that refuses a file says why in the reply, and **Retry** sends the same files again.
+  The pictures you just sent show in the chat; a chat opened from the laptop names its files without showing them.
   Each lookup shows as a row, as in the laptop's **Chat**: what it did and to what, such as a search's words or a file's path, and whether it failed; three or more in a row fold into one row that opens to them ([ADR 0548](adr/0548-a-satellite-sees-each-tool-call-of-a-laptops-reply-without-its-result.md)).
   What a lookup found stays on the laptop; only the answer written from it reaches the phone.
   **Stop** stops the reply on the laptop, and after an error **Retry** asks again.
@@ -247,8 +275,10 @@ A request is never sent to two laptops, and the laptop answers only from the wor
 ### Chat without a laptop
 
 Under **Chat without a laptop**, you can add one model connection of your own: Anthropic, OpenAI, Google Gemini, or your own server (`https://` unless it is on your own network) ([ADR 0525](adr/0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md)).
-When no laptop is reachable as a turn starts, Chat sends that turn to your provider instead, redacted and without your memory, Notes or other data, and labels the answer so.
-Such a chat is kept on the phone.
+When no laptop is reachable as a turn starts, Chat sends your conversation to that provider without your memory or Notes and labels the answer so.
+Your provider receives attached pictures unchanged and text files with secrets redacted.
+Documents such as PDFs and Word files need your laptop.
+For chats kept on the phone, Ranyar keeps the file names and can send pictures from the three most recent messages with pictures to your provider again ([ADR 0572](adr/0572-ranyar-keeps-recent-pictures-for-chat-with-the-phones-key.md)).
 A laptop that is reachable but fails gives its error instead.
 The key is sealed by the Android Keystore in the app's private storage: it never syncs, is never sent to a laptop or logged, and the page never shows it.
 Only the unlocked dashboard can use it; background sync and Share cannot.
@@ -276,6 +306,9 @@ The laptop needs `sync.recordings` on (**Share recordings between my devices** i
 
 **Recordings** then shows it with its transcript, plays and downloads its audio, and offers another laptop while it waits ([page by page](#page-by-page)).
 The audio is mono WebM/Opus, about 14 MB an hour, and stays on the phone.
+Some Android recorders write a seek index for a track that does not exist and leave a large area of unused padding.
+Before sync, the phone groups the recorded Opus packets into short clusters and writes a seek index for the actual audio track, without re-encoding the sound.
+If the phone cannot rebuild the index, it keeps the original recording, which may play only from the beginning.
 The phone holds no memories of the transcript, and a laptop's own meetings are not sent to it ([ADR 0522](adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).
 
 ## Reminders

@@ -128,6 +128,7 @@ export default defineConfig({
                 { label: 'Features', slug: 'agents/features' },
                 { label: 'History', slug: 'agents/history' },
                 { label: 'Mend', slug: 'agents/mend' },
+                { label: 'Tokens', slug: 'agents/tokens' },
                 { label: 'Hosted sessions', slug: 'agents/hosted-cursor' },
               ],
             },

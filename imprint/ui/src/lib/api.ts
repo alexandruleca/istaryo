@@ -882,17 +882,20 @@ export async function renameChatSession(id: string, title: string) {
  * `signal` stops the reply (the server keeps what was already streamed) and
  * rejects with an AbortError. */
 /** Ask in a chat and watch the reply. Aborting `signal` only stops watching:
- * the reply goes on in the API until it is answered or stopped (ADR 0145). */
+ * the reply goes on in the API until it is answered or stopped (ADR 0145).
+ * Files go with the message as {name, mime, data} (base64); a refused one
+ * rejects with the API's reason. */
 export async function streamChat(
   sessionId: string,
   message: string,
   onEvent: (ev: ChatEvent) => void,
   signal: AbortSignal,
+  attachments: { name: string; mime: string; data: string }[] = [],
 ): Promise<void> {
   const res = await fetch(`${API_BASE}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ session_id: sessionId, message }),
+    body: JSON.stringify({ session_id: sessionId, message, ...(attachments.length ? { attachments } : {}) }),
     signal,
   });
   await readChatEvents(res, onEvent);
@@ -1546,6 +1549,37 @@ export function getLive() {
   return fetchAPI<LiveReport>("/api/agents/live");
 }
 
+// ── Token use (T-xdpj8) ────────────────────────────────────────
+
+/** Tokens of one kind of use: input sent new, input read from the cache, and output. */
+export type TokenCounts = { new_input: number; cached_input: number; output: number };
+/** Output tokens per second over a device's working agents: now, how many agents, and one point a minute
+ * for up to the last 15 minutes as `[epoch seconds, output per second]`. */
+export type TokenRate = { output_per_s: number; agents: number; series: [number, number][] };
+/** What one device's agents used: per local date (`YYYY-MM-DD`) and client, per model over the last
+ * 7 days including today, and the rate now. A paired device's live report carries it as `tokens` (ADR 0569). */
+export type TokenUse = { days: Record<string, Record<string, TokenCounts>>; models: Record<string, TokenCounts>; rate: TokenRate };
+export type TokenDevice = TokenUse & {
+  /** null for this device. */
+  fingerprint: string | null; name: string; here: boolean; online: boolean;
+  /** When its last report came; now for this device, null for a linked device that has sent none. */
+  report_at: number | null;
+  /** Its release sends no token numbers yet: the server sets it for an online linked device whose report has no `tokens`, and Ranyar for a paired one. */
+  unreported?: boolean;
+};
+/** Token use on every device (ADR 0569): the last 30 local dates (oldest first), this device and then each
+ * linked one, and the totals. A device is online while its report is fresh; an offline one keeps its last
+ * known days and adds nothing to the rate. */
+export type TokensReport = {
+  now: number; days: string[]; devices: TokenDevice[];
+  totals: { today: TokenCounts; week: TokenCounts; rate: { output_per_s: number; agents: number } };
+};
+
+/** Token use by day, client and model on this device and its linked devices, and the output rate now. */
+export function getTokens() {
+  return fetchAPI<TokensReport>("/api/agents/tokens");
+}
+
 export function setRemoteControl(folder: string, id: string, on: boolean) {
   return fetchAPI<{ session: RemoteControl }>("/api/agents/remote-control", {
     method: "POST", body: JSON.stringify({ folder, action: on ? "on" : "off", id }),
@@ -1768,6 +1802,12 @@ export type TaskQuestion = {
 export type NeedsYouRow = {
   kind: "comment" | "assigned" | "review" | "fed" | "stale" | "blocker" | "blocker_cycle" | "merge" | "dispatcher" | "answer" | "question" | "landing" | "symptom" | "digest" | "workspace";
   id: string; task: string | null; title: string; reason: string; since: number | null; workspace: string;
+  /** The paired device whose agent or device-only row waits here (ADR 0566). */
+  device?: { fingerprint: string; name: string };
+  remote?: boolean;
+  /** Session on that device and whether it offers prompt answers in this workspace. */
+  agent?: string;
+  answerable?: boolean;
   /** An agent's prompt the row answers (ADR 0249). */
   prompt?: AgentPrompt;
   /** The Question the row answers (ADR 0256). */
@@ -1781,7 +1821,7 @@ export type NeedsYouRow = {
   /** A day's Mend digest (ADR 0315): its first entries, how many more, and the Tasks Mend filed. */
   digest?: MendDigest;
   /** An agent's request to approve a project folder for a workspace, approved or declined here (ADR 0386). */
-  approval?: WorkspaceRequest;
+  approval?: WorkspaceRequest | Pick<WorkspaceRequest, "workspace" | "folder" | "client" | "asked_at">;
   /** Where Mend stands with it (ADR 0497): `left` with the person or `yours` alone, both with the reason, or
    * `looking`: Mend looks first, so it does not count yet. Absent when Mend has no part in it. */
   mend?: { state: "left" | "yours" | "looking"; why: string | null };
@@ -1811,11 +1851,15 @@ export type MendDigest = {
     /** Decisions made for the person, those refused (ADR 0491), and Tasks left with them (ADR 0494). */
     decided?: number; decisions_refused?: number; left?: number;
   };
-  entries: MendLogEntry[]; more: number; filed: MendFiled[];
+  entries: Pick<MendLogEntry, "id" | "at" | "task" | "diagnosis" | "outcome" | "decision">[]; more: number; filed: MendFiled[];
   /** The day's decisions, beside its entries (ADR 0497); an older API lists them among those. */
   decisions?: { task: string | null; title: string | null; decision: string; why: string; at: number }[];
 };
-export type NeedsYouList = { workspace: string; rows: NeedsYouRow[] };
+export type NeedsYouList = {
+  workspace: string; rows: NeedsYouRow[];
+  /** Devices with Mend and Decides for you on in this workspace. Older readers omit the summary. */
+  mend?: { devices: { name: string; here: boolean }[] };
+};
 /** How long the Needs-you list may take before the dashboard says so and offers a retry. */
 export const NEEDS_YOU_TIMEOUT_MS = 30_000;
 export async function getNeedsYou() {
@@ -1954,9 +1998,9 @@ export type DispatchStatus = {
   /** Projects this device clones because a role has work there and it has no folder (ADR 0253); an older API omits it. */
   setup?: { project: string; state: "cloning" | "failed" | "ready"; reason?: string; remote?: string; path?: string;
     distro?: string | null; next_at?: number; at: number; imprint_clone?: boolean }[];
-  /** Other paired devices whose Dispatcher is on for this workspace, with the roles each announced. */
   board_off?: string[];
-  devices: { device: string; name: string; on: boolean; roles?: string[]; at: number; keep?: boolean }[];
+  /** Other devices whose Dispatcher is on for this workspace. `decides` includes the Mend role check. */
+  devices: { device: string; name: string; on: boolean; roles?: string[]; at: number; keep?: boolean; decides?: boolean }[];
   /** Whether Mend may decide for the person here, the switch beside Mend (ADR 0491); an older API omits it. */
   mend_decides?: boolean;
   /** Whether this device keeps to itself (ADR 0272); an older API omits it. */

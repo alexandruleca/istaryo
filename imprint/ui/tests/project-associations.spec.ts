@@ -32,7 +32,9 @@ test('project suggestions show evidence, persist decisions and queue optional lo
   expect(decisions[0]).toMatchObject({ workspace: 'alpha', project: 'unassigned', source: 'conversation/shared', target: 'repository-a', status: 'accepted' });
   await dialog.getByRole('button', { name: 'Remove link' }).click();
   await expect(dialog.getByText('repository-a · rejected', { exact: true })).toBeVisible();
-  await dialog.getByLabel('Source', { exact: true }).selectOption(JSON.stringify(['unassigned', 'conversation/shared']));
+  await dialog.getByLabel('Source', { exact: true }).click();
+  await page.getByRole('combobox', { name: 'Find a source' }).fill('cross');
+  await page.getByRole('option', { name: 'unassigned · A cross-project integration' }).click();
   await dialog.getByLabel('Link to project', { exact: true }).fill('repository-b');
   await dialog.getByRole('button', { name: 'Add link', exact: true }).click();
   await expect.poll(() => decisions.length).toBe(3);
@@ -87,7 +89,7 @@ test('a source opens the associations of just that source from its row', async (
   await page.getByRole('button', { name: 'More for repository-a/notes.md' }).click();
   await page.getByRole('menuitem', { name: 'Link to another project…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Project associations', exact: true });
-  await expect(dialog.getByLabel('Source', { exact: true })).toHaveValue(JSON.stringify(['repository-a', 'repository-a/notes.md']));
+  await expect(dialog.getByLabel('Source', { exact: true })).toHaveText('repository-a · repository-a/notes.md');
   await expect(dialog.getByLabel('Link to project', { exact: true })).toBeVisible();
   expect(Object.fromEntries(asked[0])).toEqual({ limit: '1000', source: 'repository-a/notes.md', project: 'repository-a' });
 });

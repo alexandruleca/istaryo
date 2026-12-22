@@ -34,7 +34,7 @@ from . import model_profiles as profiles
 from . import person_notes
 from . import read_api
 from . import tool_formats
-from . import chat_memory
+from . import chat_attachments, chat_memory
 from . import chat_research
 from .chat_research import ResearchBudget, ResearchExhausted
 
@@ -526,12 +526,17 @@ _LINKED_READS = frozenset({
 
 
 def _tool_schemas(read_only: bool, extra: dict[str, Tool] | None = None, *, fact: bool = False,
-                  linked: bool = False) -> list[dict]:
+                  linked: bool = False, compact: bool = False) -> list[dict]:
     """The offered tools in the function-tool shape that OpenAI-compatible
     APIs and Hugging Face chat templates both take."""
+    def parameters(tool):
+        if not compact:
+            return tool.params
+        return {key: {k: v for k, v in spec.items() if k != "description"} for key, spec in tool.params.items()}
+
     return [{"type": "function", "function": {
         "name": name, "description": tool.description,
-        "parameters": {"type": "object", "properties": tool.params, "required": list(tool.required)},
+        "parameters": {"type": "object", "properties": parameters(tool), "required": list(tool.required)},
     }} for name, tool in (TOOLS | (extra or {})).items()
         if (not linked or name in _LINKED_READS or name in (extra or {}))
         and not (read_only and tool.writes and not tool.personal) and (not fact or name in _fact_tools(read_only))]
@@ -933,6 +938,7 @@ def _run_provisioning(job: _Provisioning) -> None:
 def status() -> dict:
     """Reportable status for /api/chat/status without forcing a load."""
     provider = _get_chat_provider()
+    attachments = chat_attachments.capabilities(provider != "local")
 
     if provider != "local":
         # Remote provider — always "ready" (no local model needed)
@@ -941,6 +947,7 @@ def status() -> dict:
         return {
             "installed": True,
             "provider": provider,
+            "attachments": attachments,
             "connection": found.name if found is not None else None,
             "model": _get_chat_model(),
             "model_ready": not problem,
@@ -961,6 +968,7 @@ def status() -> dict:
         return {
             "installed": installed,
             "provider": "local",
+            "attachments": attachments,
             "local_model": source["choice"],
             "model_ready": p.exists() or loaded,
             "model_path": str(p),
@@ -970,6 +978,7 @@ def status() -> dict:
     return {
         "installed": installed,
         "provider": "local",
+        "attachments": attachments,
         "local_model": source["choice"],
         "model_ready": (path is not None and path.exists()) or loaded,
         "model_path": str(path) if path else "",
@@ -1079,6 +1088,9 @@ def _get_openai_client():
 
 def _wire_message(message: dict) -> dict:
     """The API carries a call's arguments as a JSON string."""
+    if isinstance(message.get("content"), list):
+        # Names are for our text-only summaries, never part of the provider protocol.
+        return {**message, "content": [{k: v for k, v in p.items() if k != "_name"} for p in message["content"]]}
     if not message.get("tool_calls"):
         return message
     return {**message, "tool_calls": [
@@ -1204,11 +1216,20 @@ def _remote_turn(messages: list[dict], tools: list[dict] | None, max_tokens: int
 # ── Streaming tool loop ──────────────────────────────────────
 
 def _prompt_tokens(llm, items, tools, remote):
+    images = 0
+    measured = []
+    for item in items:
+        content = item.get("content")
+        if isinstance(content, list):
+            images += sum(p["type"] == "image_url" for p in content)
+            item = {**item, "content": chat_attachments.plain(content)}
+        measured.append(item)
     if remote:
-        return (len(json.dumps({'messages': items, 'tools': tools}, ensure_ascii=False).encode()) + 2) // 3 + 512
+        size = len(json.dumps({'messages': measured, 'tools': tools}, ensure_ascii=False).encode())
+        return (size + 2) // 3 + 512 + images * 1600
     from .local_llm import INFERENCE_LOCK
     with INFERENCE_LOCK:
-        prompt = llm._imprint_formatter(messages=items, tools=tools).prompt
+        prompt = llm._imprint_formatter(messages=measured, tools=tools).prompt
         return len(llm.tokenize(prompt.encode(), add_bos=False, special=True))
 
 def _output_tokens(llm, text, remote):
@@ -1258,14 +1279,14 @@ def _final_messages(messages: list[dict], found: list, reason: str, *, spoken: b
     local model ran out of time writing from them (ADR 0127)."""
     anchor = max(i for i, message in enumerate(messages) if message['role'] == 'user')
     earlier = [message for message in messages[1:anchor] if message['role'] in ('user', 'assistant')
-               and not message.get('tool_calls') and message.get('content', '').strip()]
+               and not message.get('tool_calls') and chat_attachments.plain(message.get('content')).strip()]
     system = messages[0]['content']
     for guidance in (TOOL_STRATEGY, ASKING, chat_memory.STRATEGY, chat_memory.LOOKUP):
         system = system.replace(guidance, '')
     system += (SPOKEN_ANSWER if spoken else WRITTEN_ANSWER).format(reason=reason)
     notes = chat_research.digest(found) or 'Research found nothing usable.'
-    return [{'role': 'system', 'content': system}, *earlier[-6:],
-            {'role': 'user', 'content': f"{messages[anchor]['content']}\n\n# Research notes\n\n{notes}"}]
+    question = chat_attachments.append_text(messages[anchor]['content'], f"\n\n# Research notes\n\n{notes}")
+    return [{'role': 'system', 'content': system}, *earlier[-6:], {'role': 'user', 'content': question}]
 
 
 def _research_fallback(found: list, *, spoken=False) -> str:
@@ -1295,7 +1316,7 @@ def _cut_short(text: str, found: list, spoken: bool) -> str:
 
 def stream_reply(
     prior_messages: list[dict],
-    user_message: str,
+    user_message: str | list,
     workspace: str = "",
     *,
     cancel_event: threading.Event | None = None,
@@ -1347,7 +1368,13 @@ def stream_reply(
     # The connection this reply uses to its end, whatever Settings say meanwhile,
     # and whether the model on this computer may answer in its place (ADR 0503).
     connection = connections.chosen("chat") if remote else None
-    stand_in = connection is not None and bool(_cfg("chat.fallback")) and _local_ready()
+    # A fallback cannot answer a question about an image it cannot see.
+    if isinstance(user_message, list) and not remote:
+        yield {"type": "error", "error": chat_attachments.LOCAL_NOTE}
+        yield {"type": "done"}
+        return
+    stand_in = (connection is not None and not isinstance(user_message, list)
+                and bool(_cfg("chat.fallback")) and _local_ready())
     away = ""  # Why this computer answers instead. Said with its first word, so never of an answer it did not give.
 
     if remote:
@@ -1405,13 +1432,15 @@ def stream_reply(
         fmt, notice = _local_format(llm)
         if notice and not prior_messages:
             yield {"type": "notice", "text": notice}
-    fact = not linked and _remember_fact(user_message)
+    fact = not linked and _remember_fact(chat_attachments.plain(user_message))
     tools = _tool_schemas(read_only, fact=fact, linked=linked) if remote or fmt else None
 
     # The conversation's earlier messages, numbered as stored. A summary
     # stands in for the oldest once its text no longer fits, and the model
     # can look any of them up (ADR 0141).
     earlier = chat_memory.numbered(prior_messages)
+    if not remote:
+        earlier = chat_memory.text_only(earlier)
     record = {key: (summary or {}).get(key) for key in ("text", "covers", "retry_after")}
     summary_text = str(record["text"] or "")
     covers = int(record["covers"] or 0) if summary_text else 0
@@ -1456,7 +1485,8 @@ def stream_reply(
     # The model cannot know the date or time; reminders need them (ADR 0158).
     # They follow the question, not the instructions, so the instructions and
     # history stay a prefix that models and provider caches reuse (ADR 0161).
-    question = {"role": "user", "content": f"{user_message}\n\n{TIME_NOTE}{_schedule.time_context()}"}
+    question = {"role": "user", "content": chat_attachments.append_text(
+        user_message, f"\n\n{TIME_NOTE}{_schedule.time_context()}")}
 
     def prompt(text, upto, replayed):
         """System prompt with the summary standing in for messages up to
@@ -1503,6 +1533,7 @@ def stream_reply(
         max_tokens = int(_cfg("chat.max_tokens"))
         analysis.context, analysis.max_tokens = llm.n_ctx(), max_tokens
         previous.clear()
+        messages[:] = chat_memory.text_only(messages)
         renamed: dict[str, str] = {}
         for message in messages:
             # Mistral's templates require call ids of 9 alphanumerics.
@@ -1613,8 +1644,18 @@ def stream_reply(
         yield {"type": "answer", "id": event["id"], "text": answer}
         return _answer_result(answer)
 
+    compact = False
+
     def offered_tools():
-        return _tool_schemas(read_only, extra_tools(), fact=fact, linked=linked) if tools is not None else None
+        return (_tool_schemas(read_only, extra_tools(), fact=fact, linked=linked, compact=compact)
+                if tools is not None else None)
+
+    # A picture plus the full tool descriptions can crowd even a short
+    # question out of an 8K context. Try shorter schemas before summarizing
+    # history or analyzing text. Keep every tool, type and required argument.
+    if remote and (isinstance(user_message, list) or any(isinstance(m.get("content"), list) for m in earlier)):
+        recent = [m for m in earlier if m["seq"] > covers and m["role"] == "user"]
+        compact = not analysis.fits(prompt(summary_text, covers, recent), offered_tools())
 
     def summary_generate(items, deadline):
         """The summary's tokens, bounded by its own deadline, outside the
@@ -1645,7 +1686,7 @@ def stream_reply(
         yield {"type": "analysis", "text": label}
         try:
             from .redaction import redact, redact_all
-            texts = redact_all([summary_text, *(message.get("content") or "" for message in covered)])
+            texts = redact_all([summary_text, *(chat_attachments.plain(message.get("content")) for message in covered)])
             covered = [{**message, "content": text} for message, text in zip(covered, texts[1:])]
             items = chat_memory.request(texts[0], covered, lambda items: measure(items, None) + chat_memory.SUMMARY_TOKENS
                                         + 16 <= analysis.context)
@@ -1879,7 +1920,8 @@ def stream_reply(
                     return
             elif budget.remaining() and (earlier := _repeated(call, ran, extra_tools(), worked)):
                 result = earlier
-            elif budget.remaining() and entry and entry.verbatim and question["content"] in analysis.sources.values():
+            elif (budget.remaining() and entry and entry.verbatim
+                  and chat_attachments.plain(question["content"]) in analysis.sources.values()):
                 result = ("[tool error] Nothing was saved: the user's message was too long to reach you whole, so you "
                           "cannot copy it. Ask them to paste it on the Notes page.")
             elif budget.remaining():

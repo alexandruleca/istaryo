@@ -74,7 +74,40 @@ def ids(report):
 
 
 class SendingTests(unittest.IsolatedAsyncioTestCase):
+    async def test_only_shared_device_rows_travel_bounded_and_without_private_approval_details(self):
+        from imprint import needs_you
+        link = Link(Plan(A, 'live_test', SECRET, 'ws://127.0.0.1', False, 'device-a'), BOTH, identity(B))
+        link.theirs = live_link._their_pairs(ONE.told())
+        request = {'id': 'root', 'workspace': 'default', 'client': 'codex', 'folder': '/work', 'asked_at': 500,
+                   'session': 'private session', 'file': 'private file', 'overlaps': ['private']}
+        symptoms = [{'kind': 'symptom', 'workspace': 'default', 'id': f'symptom:test:{n}', 'since': n,
+                     'title': 'CI', 'reason': 'x' * 500, 'facts': 'private details'} for n in range(60)]
+        token = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
+        symptoms[58]['reason'] = f'Check {token} ' + 'x' * 500
+        with patch('imprint.agents_live.live', return_value=REPORT_B), \
+                patch('imprint.token_days.read', return_value=[]), \
+                patch('imprint.workspace_policy.use_requests', return_value=[request, {**request, 'workspace': 'private'}]), \
+                patch('imprint.dispatch.symptoms.needs_you_rows', return_value=symptoms) as read, \
+                patch('imprint.dispatch.mend_log.needs_you_rows', return_value=[]), \
+                patch('imprint.board_device.enabled', return_value=True), \
+                patch('imprint.needs_you._dismissed', return_value=['symptom:test:59']):
+            self.assertNotIn('needs_you', await link._read_report())  # an action check
+            result = await link._read_report(for_peer=True)
+        read.assert_called_once_with('default')
+        sent = shared(result, link.workspaces)
+        self.assertEqual(len(sent['needs_you']), 50)
+        approval, first = sent['needs_you'][:2]
+        self.assertEqual(approval['approval'], {'workspace': 'default', 'folder': '/work', 'client': 'codex', 'asked_at': 500})
+        self.assertNotIn('private', json.dumps(sent['needs_you']))
+        self.assertNotIn(token, first['reason'])
+        self.assertEqual(first['id'], 'symptom:test:58')
+        self.assertEqual(len(first['reason']), needs_you.REASON_CHARS)
+        self.assertEqual(link._taken(sent)['needs_you'], sent['needs_you'])
+        self.assertEqual(link._taken({'agents': [], 'needs_you': 7})['needs_you'], [])
+        self.assertEqual(link._taken({'agents': []})['needs_you'], [])
+
     async def test_a_queued_push_or_live_answer_uses_the_scope_when_it_is_sent(self):
+        from imprint import token_days
         from imprint.sync_crypto import Cipher
 
         for kind in ('push', 'answer'):
@@ -94,7 +127,15 @@ class SendingTests(unittest.IsolatedAsyncioTestCase):
                             return await super().acquire()
 
                     plan = Plan(A, 'live_test', SECRET, 'ws://127.0.0.1', False, 'device-a')
-                    link = Link(plan, BOTH, identity(B), report=lambda: REPORT_B)
+                    rows = [{'id': f'symptom:{name}', 'kind': 'symptom', 'title': 'CI', 'reason': 'Failed',
+                             'workspace': name, 'since': 1} for name in ('default', 'private')]
+                    now = time.time()
+                    usage = [{'day': token_days.dates(now)[-1], 'workspace': name, 'model': name, 'client': 'codex',
+                              'new_input': 1, 'cached_input': 0, 'output': output}
+                             for name, output in [('default', 3), ('private', 7)]]
+                    before = {**REPORT_B, 'now': now, 'needs_you': rows, '_token_rows': usage,
+                              'token_workspaces': ['default', 'private'], 'tokens': token_days.report(usage, now)}
+                    link = Link(plan, BOTH, identity(B), report=lambda: before)
                     link.online = True
                     link.theirs = live_link._their_pairs(BOTH.told())
                     link._told = BOTH.told()
@@ -117,6 +158,12 @@ class SendingTests(unittest.IsolatedAsyncioTestCase):
                         self.assertTrue(await until(lambda: frames))
                         sent = next(frame for frame in frames if 'body' in frame)
                         self.assertEqual(ids(sent['body']), ['b1'], sent)
+                        self.assertEqual(sent['body']['needs_you'], rows[:1])
+                        self.assertEqual(sent['body']['token_workspaces'], ['default'])
+                        self.assertEqual(sent['body']['tokens']['models'],
+                                         {'default': {'new_input': 1, 'cached_input': 0, 'output': 3}})
+                        self.assertNotIn('_token_rows', sent['body'])
+                        self.assertEqual([r['workspace'] for r in link._taken({'needs_you': rows})['needs_you']], ['default'])
                         self.assertEqual(sent['body']['counts'],
                                          {'needs_answer': 0, 'waiting': 0, 'working': 1, 'idle': 0})
                         self.assertNotIn('others', sent['body'])
@@ -252,6 +299,38 @@ class LinkHarness(unittest.IsolatedAsyncioTestCase):
 
 
 class LinkTests(LinkHarness):
+    async def test_extending_automode_checks_both_switches_again(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
+        sync_pairs.save({**pair('p1', B), 'relay': self.endpoint, 'room': 'paired_r', 'secret': SECRET,
+                         'lets_peer_answer': True, 'lets_peer_automode': True})
+        laptop = Link(*plans(sync_pairs.pairs(), A)[B], identity(A), report=lambda: REPORT_A)
+        self.tasks.append(asyncio.create_task(laptop.run()))
+        phone = self.link(B, A)
+        self.assertTrue(await until(lambda: laptop.online and phone.online), (laptop.error, phone.error))
+
+        on = await phone.request('automode', {'on': True, 'hours': 1})
+        extend = {'on': True, 'hours': 8, 'extend': True}
+        later = await phone.request('automode', extend)
+        self.assertEqual(later['since'], on['since'])
+        self.assertEqual(later['until'], on['until'] + 8 * 3600)
+
+        # The link still advertises both switches when the device takes one back.
+        for switch in (sync_pairs.set_lets_peer_answer, sync_pairs.set_lets_peer_automode):
+            switch('p1', False)
+            with self.assertRaisesRegex(LinkError, "doesn't let host-b turn on automode"):
+                await phone.request('automode', extend)
+            switch('p1', True)
+
+    async def test_automode_extend_is_a_bool_and_only_extends_a_turn_on(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
+        _, phone = await self.linked()
+        for body in ({'on': True, 'hours': 8, 'extend': 1}, {'on': True, 'hours': 8, 'extend': None},
+                     {'on': True, 'hours': 8, 'extend': 'yes'}, {'on': False, 'hours': 8, 'extend': True}):
+            with self.subTest(body=body), self.assertRaisesRegex(LinkError, 'Malformed automode request'):
+                await phone.request('automode', body)
+
     async def test_a_paired_android_phone_replaces_localhost_for_actions_on_reconnect(self):
         data = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data, IMPRINT_DEVICE_NAME='Kitchen tablet'))
@@ -302,6 +381,31 @@ class LinkTests(LinkHarness):
         self.assertTrue(await until(lambda: not b.watched and a.watching is False))
         self.assertIsNone(a.report)
         self.assertIsNone(b.report)
+
+    async def test_a_slow_watch_reports_less_often_and_a_fast_one_takes_over_at_once(self):
+        """Needs you watches at SLOW_PUSH_EVERY (ADR 0566); the Agents page
+        opening must not wait out the slow interval for its first report."""
+        a, b = await self.linked()
+        a.want_watch(True, live_link.SLOW_PUSH_EVERY)
+        self.assertTrue(await until(lambda: a.report is not None))
+        self.assertEqual(b.push_every, live_link.SLOW_PUSH_EVERY)
+        first = a.report_at
+        await asyncio.sleep(live_link.PUSH_EVERY * 3)
+        self.assertEqual(a.report_at, first)  # no fast pushes meanwhile
+        a.want_watch(True)
+        self.assertTrue(await until(lambda: a.report_at != first, seconds=2))
+        self.assertEqual(b.push_every, live_link.PUSH_EVERY)
+        later = a.report_at
+        self.assertTrue(await until(lambda: a.report_at != later, seconds=2))  # and they keep coming fast
+
+    async def test_a_watch_request_names_its_interval_within_bounds(self):
+        a, b = await self.linked()
+        for asked, kept in ((1000, live_link.SLOW_PUSH_EVERY), (0, live_link.PUSH_EVERY),
+                            ('15', live_link.PUSH_EVERY), (True, live_link.PUSH_EVERY), (None, live_link.PUSH_EVERY),
+                            (float('nan'), live_link.PUSH_EVERY)):
+            answer = await a.request('watch', {'on': True, 'every': asked})
+            self.assertEqual((answer, b.push_every), ({'watching': True, 'every': kept}, kept), asked)
+        await a.request('watch', {'on': False})
 
     async def test_trail_returns_a_shared_agents_conversation_and_refuses_the_rest(self):
         """Link op ``trail`` (T-z5222): the agent's own device answers as its panel
@@ -931,6 +1035,7 @@ class PlanTests(unittest.TestCase):
         # The other device paused p2 for sending and p1 for receiving, or is paired so.
         link.theirs = {'sends': frozenset({'p2'}), 'receives': frozenset({'p1'})}
         self.assertEqual((link.workspaces, link.received), ({'default'}, {'theirs2'}))
+        self.assertEqual(link.state()['workspace_map'], {'theirs2': 'private'})
         link.report = report(B, [agent('b1', 'theirs1'), agent('b2', 'theirs2', 'waiting')])
         link.set_scope(scope(('p1', 'default', 'theirs1')))  # this device paused p2
         self.assertEqual((link.workspaces, link.received), ({'default'}, set()))
@@ -1031,6 +1136,8 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
                      patch.object(live_link.sync_ws, 'get_device_identity', return_value=identity(A)),
                      patch.object(live_link, 'PUSH_EVERY', 0.2), patch.object(live_link, 'BACKOFF', (0.1,)),
                      patch.object(live_link, 'WATCH_LEASE', 1.0), patch.object(live_link, '_wanted_until', 0.0),
+                     # A test before may have left a lease: Tokens and Needs you watch slowly for 45 s.
+                     patch.object(live_link, '_slow_until', 0.0),
                      patch.object(agents_live, 'live', return_value=here)):
             item.start()
             self.addCleanup(item.stop)
@@ -1097,7 +1204,7 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
                      patch.object(sync_pairs, 'pairs', return_value=[{**pair('p1', B), 'relay': endpoint}]),
                      patch.object(live_link.sync_ws, 'get_device_identity', return_value=identity(A)),
                      patch.object(live_link, 'PUSH_EVERY', 0.2), patch.object(live_link, 'BACKOFF', (0.1,)),
-                     patch.object(live_link, '_wanted_until', 0.0),
+                     patch.object(live_link, '_wanted_until', 0.0), patch.object(live_link, '_slow_until', 0.0),
                      patch.object(agents_live, 'conversation', side_effect=conversation)):
             item.start()
             self.addCleanup(item.stop)

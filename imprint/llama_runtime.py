@@ -38,6 +38,7 @@ from __future__ import annotations
 import atexit
 import contextlib
 import ctypes
+import functools
 import io
 import json
 import os
@@ -73,22 +74,17 @@ def gpus() -> list[Gpu]:
     """The GPUs llama.cpp can offload to, discrete before integrated. Empty
     for a CPU build and for a GPU build that found no GPU."""
     import llama_cpp
-    from llama_cpp import _ctypes_extensions, _ggml
+    from llama_cpp import _ggml
 
     _quiet_logs()
     llama_cpp.llama_backend_init()
     if not llama_cpp.llama_supports_gpu_offload():
         return []
     registry = _ggml.libggml
-    devices = _ctypes_extensions.load_shared_library("ggml-base", Path(llama_cpp.__file__).parent / "lib")
+    devices = _ggml_base()
     registry.ggml_backend_dev_count.restype = ctypes.c_size_t
     registry.ggml_backend_dev_get.argtypes = [ctypes.c_size_t]
     registry.ggml_backend_dev_get.restype = ctypes.c_void_p
-    devices.ggml_backend_dev_type.argtypes = [ctypes.c_void_p]
-    devices.ggml_backend_dev_type.restype = ctypes.c_int
-    devices.ggml_backend_dev_description.argtypes = [ctypes.c_void_p]
-    devices.ggml_backend_dev_description.restype = ctypes.c_char_p
-    devices.ggml_backend_dev_memory.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t), ctypes.POINTER(ctypes.c_size_t)]
     found: dict[int, list[tuple[str, int, int]]] = {_GPU: [], _IGPU: []}
     for i in range(registry.ggml_backend_dev_count()):
         device = registry.ggml_backend_dev_get(i)
@@ -102,6 +98,24 @@ def gpus() -> list[Gpu]:
     listed = [(gpu, False) for gpu in found[_GPU]] + [(gpu, True) for gpu in found[_IGPU]]
     return [Gpu(index, name, memory, integrated, device)
             for index, ((name, memory, device), integrated) in enumerate(listed)]
+
+
+@functools.cache
+def _ggml_base():
+    """llama.cpp's ggml-base library, loaded once per process. On Windows
+    llama_cpp's loader adds its folder to the DLL search path and to PATH each
+    time it runs: loaded on every look at the GPUs, twice per model load, PATH
+    grew in a long-lived process until Windows refused it (WinError 206,
+    T-6tp7v)."""
+    import llama_cpp
+    from llama_cpp import _ctypes_extensions
+    devices = _ctypes_extensions.load_shared_library("ggml-base", Path(llama_cpp.__file__).parent / "lib")
+    devices.ggml_backend_dev_type.argtypes = [ctypes.c_void_p]
+    devices.ggml_backend_dev_type.restype = ctypes.c_int
+    devices.ggml_backend_dev_description.argtypes = [ctypes.c_void_p]
+    devices.ggml_backend_dev_description.restype = ctypes.c_char_p
+    devices.ggml_backend_dev_memory.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_size_t), ctypes.POINTER(ctypes.c_size_t)]
+    return devices
 
 
 def cpu_profile() -> bool:

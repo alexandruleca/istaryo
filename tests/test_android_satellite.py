@@ -89,6 +89,32 @@ class DashboardTests(unittest.TestCase):
         finally:
             client.close()
 
+    def test_stopped_for_a_picker_denies_requests_even_with_the_pages_token(self):
+        self.server.locked = True
+        self.assertEqual(self.request('/satellite/')[0], 403)
+        self.assertEqual(self.request('/api/satellite/ask/home', {})[0], 403)
+        self.server.locked = False
+        self.assertEqual(self.request('/api/satellite/ask/home', {})[0], 200)
+
+    def test_only_chat_allows_uploads_above_two_mib_and_stops_before_sixteen(self):
+        # Refuse by declared size before reading a byte, even on a slow client.
+        for route, size in [('ask/home', (2 << 20) + 1), ('change/comment', (2 << 20) + 1), ('chat', 16 << 20)]:
+            with self.subTest(route=route):
+                status, error = self.request('/api/satellite/' + route, {}, **{'Content-Length': str(size)})
+                self.assertEqual(status, 413)
+                if route == 'chat':
+                    self.assertIn('16 MB', json.loads(error)['error'])
+        file = {'name': 'photo.png', 'mime': 'image/png',
+                'data': base64.b64encode(PNG.ljust(2 << 20, b'x')).decode('ascii')}
+        def parts(body, device):
+            yield {'type': 'chat', 'id': 'new'}
+
+        with patch.object(live_link, 'home_device', return_value='fp'), patch.object(live_link, 'peers', return_value=[]), \
+                patch.object(live_link, 'home_chat_parts', side_effect=parts) as send:
+            status, _ = self.request('/api/satellite/chat', {'attachments': [file]})
+        self.assertEqual(status, 200)
+        send.assert_called_once_with({'message': '', 'chat': '', 'attachments': [file]}, device='fp')
+
     def test_the_page_may_play_the_phones_own_audio(self):
         """The page's policy lets an <audio> element load from its own origin,
         so Listen plays a recording through the audio route (T-w5ck9); the
@@ -273,6 +299,13 @@ class DashboardTests(unittest.TestCase):
         scenario = json.loads((FIXTURES / 'satellite-needs-you.json').read_text(encoding='utf-8'))
         rows = needs_you._answers(scenario['workspace'], {'agents': scenario['agents']}) + scenario['rows']
         self.assertEqual(needs_you.entries(rows), scenario['entries'])
+
+    def test_needs_can_include_who_decides_from_the_synced_board(self):
+        tasks.sync_import([{'type': 'setting', 'key': 'dispatching:north', 'updated_at': 1.0,
+                            'value': json.dumps({'name': 'Northrend', 'on': True, 'roles': ['mend'], 'decides': True})}])
+        shown = self.api('read/needs', mend=True)
+        self.assertEqual(shown['mend'], {'devices': [{'name': 'Northrend', 'here': False}]})
+        self.assertEqual(shown['rows'], self.api('read/needs'))
 
     def test_board_comments_and_questions_work_from_the_local_store(self):
         self.api('change/create', title='Pick a title', project='field')
@@ -798,6 +831,16 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual(self.request('/api/satellite/change/sidebar', {'sidebar': 'hidden'})[0], 400)
         self.assertEqual(self.api('read/status')['sidebar'], 'collapsed')
 
+    def test_the_theme_is_kept_on_the_phone_without_an_exchange(self):
+        self._as_phone_owner()
+        self.assertEqual(self.api('read/status')['theme'], 'system')
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            self.assertIsNone(self.api('change/theme', theme='dark'))
+            exchange.assert_not_called()
+        self.assertEqual(self.api('read/status')['theme'], 'dark')
+        self.assertEqual(self.request('/api/satellite/change/theme', {'theme': 'sepia'})[0], 400)
+        self.assertEqual(self.api('read/status')['theme'], 'dark')
+
     def test_the_devices_page_reads_and_changes_the_phones_own_pairings(self):
         """read/peers and change/peer answer the desktop's Paired devices card (ADR 0560)."""
         policy = sync_ws.SyncPolicy.parse('both')
@@ -953,8 +996,11 @@ class PhoneBoardTests(unittest.TestCase):
     def test_a_task_is_the_desktops_task_details_without_what_only_a_laptop_knows(self):
         """read/task answers what the desktop's /api/tasks/{id} answers, so
         the tablet opens the desktop's TaskDrawer on it (T-3ndz4)."""
-        from imprint import tasks_api
+        from imprint import landing, tasks_api
         feature, held, waiting, done = self.synced_board()
+        # details() starts Landing's background refresh for the Done Task: a thread that held this test's
+        # stores open as its temp folder went (WinError 32 on Windows CI), as in test_dispatch_unlanded.
+        self.enterContext(patch.object(landing, '_refresh_later'))
         desktop = {task: tasks_api.details(task) for task in (held, done)}
         self.laptop_only()
         details = self.api('read/task', id=held)
@@ -1053,8 +1099,12 @@ class RotationTests(unittest.TestCase):
         activity = (android / 'src/main/kotlin/com/istaryo/satellite/MainActivity.kt').read_text(encoding='utf-8')
         stop = activity[activity.index('override fun onStop()'):]
         stop = stop[:stop.index('super.onStop()')]
-        self.assertIn('it.destroy()', stop)
-        self.assertIn('unlock.visibility = View.VISIBLE', stop)
+        self.assertIn('picker.choices.active && !pickerLocked && !isFinishing', stop)
+        self.assertIn('dashboard?.put("locked", true)', stop)
+        self.assertIn('else closeDashboard()', stop)
+        close = activity[activity.index('private fun closeDashboard()'):activity.index('override fun onDestroy()')]
+        self.assertIn('it.destroy()', close)
+        self.assertIn('unlock.visibility = View.VISIBLE', close)
 
 
 class WorkerTests(unittest.TestCase):

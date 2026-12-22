@@ -22,6 +22,7 @@ from contextlib import closing
 
 from .. import tasks
 from ..device import current
+from ..sqlite_rows import fetch
 from . import decisions, mending, store
 
 PAGE = 20
@@ -108,8 +109,7 @@ def filed_by(run_ids) -> dict[str, list[str]]:
     with closing(store._connect()) as conn:
         _ensure(conn)
         marks = ','.join('?' * len(ids))
-        rows = conn.execute(f'SELECT run_id, task FROM mend_filed WHERE run_id IN ({marks}) ORDER BY at, task',
-                            ids).fetchall()
+        rows = fetch(conn, f'SELECT run_id, task FROM mend_filed WHERE run_id IN ({marks}) ORDER BY at, task', ids)
     found: dict[str, list[str]] = {}
     for row in rows:
         found.setdefault(row['run_id'], []).append(row['task'])
@@ -260,9 +260,8 @@ def digests(workspace: str, *, now: float | None = None) -> list[dict]:
     start, end = _midnight(first), _midnight(today)
     with closing(store._connect()) as conn:
         _ensure(conn)
-        rows = [dict(row) for row in conn.execute(
-            'SELECT * FROM mend_log WHERE workspace = ? AND at >= ? AND at < ? ORDER BY at DESC, rowid DESC',
-            (workspace, start, end))]
+        rows = fetch(conn, 'SELECT * FROM mend_log WHERE workspace = ? AND at >= ? AND at < ? '
+                     'ORDER BY at DESC, rowid DESC', (workspace, start, end))
     by_day: dict[datetime.date, list[dict]] = {}
     for row in rows:
         by_day.setdefault(datetime.date.fromtimestamp(row['at']), []).append(row)

@@ -75,10 +75,10 @@ Nothing is turned off in either, and every address works in both.
   The top-bar menu, the welcome and Settings switch it at any time; another open window follows at once.
 - **Simple lists fewer pages**, under plain names, in the same [two rows](#layout): Library is Projects, About you is Core memories, Devices is Devices and sync and Home is the Dashboard.
   The Agents page has Live, Needs you, the Board and Features there ([ADR 0217](adr/0217-the-simple-dashboard-lists-the-board-as-tasks.md)).
-  Graph, Topics, Sources, Organize, History, Mend, Queue and Commands are not listed.
+  Graph, Topics, Sources, Organize, History, Mend, Tokens, Queue and Commands are not listed.
   Opened by their address they work, under a note that says the page belongs to the advanced dashboard and offers **Switch to Advanced**.
 - **What Simple leaves out of the shared pages:**
-  - *Home:* the commands behind **Add to memory** and its fetch-again and link-following options, the Topics and Languages tiles, and **What is in memory**.
+  - *Home:* the commands behind **Add to memory** and its fetch-again and link-following options, the **Tokens** card, the Topics and Languages tiles, and **What is in memory**.
     **Needs your review** takes the place of **Needs attention**: a job that did not finish in the last day (**Try again**), clients whose conversations keep failing to be learned (**Try again**), up to three sources Organize would move (**Move to …**, **Keep where it is**), up to three guidelines it drafted (**Yes, remember this**, **No, that is wrong**) and up to three contradictions (**Use the newer**, **Keep the earlier**, **Keep both**), each with **Undo** in its toast; more than three link to the full list.
     These are the writes Organize and Core memories make.
     A move or an approval applies only to the version shown: one that changed meanwhile comes back with its new text, marked as changed, for a new decision ([ADR 0382](adr/0382-a-review-decision-applies-only-to-the-version-the-person-was-shown.md)).
@@ -91,17 +91,29 @@ Nothing is turned off in either, and every address works in both.
     `#recorded` and `#retired` still open their tab.
   - *Devices:* the relay field and **Snapshots** (`#snapshots` still opens them); Live sync is **Connect a device**, with **Show a code** and **Enter a code**.
   - *Notes, Voice, Recordings* and *Skills:* nothing.
-- **Needs you**, at the top of Home in both dashboards, shows what waits for you: comments agents or Istaryo wrote to you, tasks assigned to you, tasks in Review while no device's Dispatcher reviews, tasks a Dispatched session working on a follow-up made or moved, which wait until you move or edit them ([ADR 0259](adr/0259-work-a-dispatched-session-creates-is-dispatched-for-one-generation.md)), Stale tasks whose work is on another device or exists only here under a session still running ([ADR 0316](adr/0316-unasked-takeovers-leave-a-quiet-local-holders-unpushed-work-to-the-person.md)),
-  blockers whose work is still waiting to land in a task's base, Dispatcher **Symptoms**,
-  including a recorded automatic switch-off until you turn a role on again ([ADR 0309](adr/0309-needs-you-shows-a-dispatcher-switch-off-once.md)),
-  each ended day's **Mend digest** of what Mend did on this device, read in the entry and gone once dismissed ([ADR 0315](adr/0315-the-person-reads-what-mend-did-in-the-mend-log-and-one-digest-a-day.md)),
-  agents' requests to use a workspace for a project folder this device has not approved for it, which you **Approve** or **Decline** in the entry ([ADR 0386](adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)), and agents waiting for your answer,
-  whose Claude Code prompts and hosted sessions' requests and questions you answer in the entry ([ADR 0281](adr/0281-a-hosted-sessions-requests-and-questions-wait-in-the-prompt-store-with-cursors-own-choices.md)), whose Cursor CLI calls you can deny there before Cursor asks in its terminal ([ADR 0277](adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md), [ADR 0249](adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md), [ADR 0241](adr/0241-a-needs-you-list-shows-what-waits-for-the-person.md)),
-  and whose Codex requests you can allow or deny there before Codex asks in its terminal ([ADR 0533](adr/0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
-  A Task's reasons are one entry: its newest reason shows, the others under **N more**, and agents waiting for an answer come first ([ADR 0248](adr/0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md)).
+- **Needs you**, at the top of Home in both dashboards, shows what waits for you on every paired device in the workspace ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
+  While a device is linked, its waiting agents, folder requests, Dispatcher Symptoms and Mend digests appear with its name.
+  Answer a prompt here if the agent's device allows it.
+  Otherwise **Answer on Outland**, for example, tells you where to answer.
+  A Symptom reported by two devices appears once.
+  You can read and dismiss a Symptom or a digest on either desktop.
+  The list also shows comments agents or Istaryo wrote to you, tasks assigned to you and tasks in Review while no device's Dispatcher reviews.
+  Tasks a Dispatched session working on a follow-up made or moved wait until you move or edit them ([ADR 0259](adr/0259-work-a-dispatched-session-creates-is-dispatched-for-one-generation.md)).
+  Stale tasks wait if their work is on another device or exists only here under a session still running ([ADR 0316](adr/0316-unasked-takeovers-leave-a-quiet-local-holders-unpushed-work-to-the-person.md)).
+  You also see blockers whose work still has to land in a task's base.
+  Dispatcher **Symptoms** include a recorded automatic switch-off until you turn a role on again ([ADR 0309](adr/0309-needs-you-shows-a-dispatcher-switch-off-once.md)).
+  Each ended day's **Mend digest** shows what Mend did on that device and stays until dismissed ([ADR 0315](adr/0315-the-person-reads-what-mend-did-in-the-mend-log-and-one-digest-a-day.md)).
+  Only on the device with the folder can you **Approve** or **Decline** an agent's request to use a workspace for it ([ADR 0386](adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)).
+  Answer Claude Code prompts and hosted sessions' requests and questions in the entry ([ADR 0241](adr/0241-a-needs-you-list-shows-what-waits-for-the-person.md), [ADR 0249](adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md), [ADR 0281](adr/0281-a-hosted-sessions-requests-and-questions-wait-in-the-prompt-store-with-cursors-own-choices.md)).
+  You can deny a Cursor CLI call or allow or deny a Codex request before the client asks in its terminal ([ADR 0277](adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md), [ADR 0533](adr/0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
+  A Task's reasons are one entry, the newest reason first and the others under **N more** ([ADR 0248](adr/0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md)).
+  Agents waiting for an answer come first.
   Home shows the first five, one line each, with a count per reason that opens the Agents page's **Needs you** tab filtered to it, and **See all**.
   With **Decides for you** on, an entry says why it needs you, and Home says how many more Mend looks at before they reach you ([ADR 0497](adr/0497-needs-you-says-why-an-entry-needs-the-person-and-lists-what-mend-settled.md)).
-  An entry opens its Task; **×** dismisses all its reasons (a comment is read, a workspace request declined; any other reason hides until it starts again, such as being assigned to you again), and the dismissal reaches your paired devices.
+  An entry opens its Task.
+  **×** dismisses its reasons, marking a comment read or declining a local folder request.
+  Other reasons stay hidden until they start again, such as when a task is assigned to you again.
+  Read marks reach your paired devices.
   Every unread comment is listed, and nothing of a Cancelled task; a Done task appears under **Waiting to land** when its landing answer confirms its work is still waiting to land, with its reason and next action, and after a day it counts on the orb and tray ([ADR 0288](adr/0288-landing-is-shown-on-done-tasks-and-needs-you-lists-what-waits-to-land.md), [ADR 0265](adr/0265-what-waits-for-the-person-ends-with-its-task-and-a-dismissal-holds-until-its-reason-starts-again.md)).
   Done cards on the Board show **landed** or **not landed** with the reason.
   **Ready for pickup** (the forward arrow) hands the entry's task back to agents: it takes you off it, marks its comments to you read, clears its block, releases a Stale claim and moves it to Ready, or leaves it in Review for an agent to review; the Dispatcher then counts its failures and review rounds from zero ([ADR 0266](adr/0266-ready-for-pickup-hands-a-task-back-to-agents-and-the-dispatchers-counts-start-again.md)).
@@ -148,6 +160,8 @@ Each page is described as the advanced dashboard shows it; [Simple and advanced]
   The job is queued; the card says whether it started now, waits at a position, or joined an identical job that was already waiting ([ADR 0068](adr/0068-merge-identical-waiting-jobs.md)).
   Refresh, retag and the rest live in Commands.
 - The running job is shown with its phase, progress, time so far and left, and **Cancel**.
+- **Tokens**, below the newest Artifacts, shows today's tokens on this device and its linked devices, the output tokens per second of the agents working now, and a column for each of the last 7 days.
+  It opens the Agents page's [Tokens](agents/tokens.md) tab, and it does not show until some token use has been counted.
 - **Memories**: the total, how many arrived in the last 7 days, and a column per calendar month for the last year (hover a column for its count; screen readers get the table).
   Beside it, the number of projects, sources, topics and languages; each opens its page.
 - **Needs attention**: a job that failed in the last day, clients whose conversations failed to be learned three times or more since they last were, with the reason and since when (**Learn now** learns them again in their workspace; the notice goes once they are learned, or a week after the last try), memories waiting for LLM tagging and what background tagging is doing about them, or "Nothing needs you right now".
@@ -189,6 +203,20 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
 
 ### Chat
 
+- A message can carry up to six pictures, text files or documents, even without a typed question ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)).
+  Each picture can be up to 2 MiB, each UTF-8 text file 256 KiB and each document 10 MiB, within a 16 MiB request including encoding.
+  Chat keeps the originals and up to 256 KiB of text per document on this computer until you delete the chat.
+  It redacts the files' text and names before sending them to the model; what you type goes as written, as in any Chat message.
+  Check pictures for private details yourself, because Chat sends them as received to the remote model you chose.
+  Only the three most recent turns with pictures can resend them, and they stay out of memory searches.
+  The local model cannot read pictures or stand in for an image question.
+- The paperclip beside the **+** attaches pictures (PNG, JPEG, WebP, GIF), text and code files, and documents such as PDF, Word and Excel files when this computer has a reader for them.
+  With a mouse, a pasted picture and files dropped on the conversation are attached too.
+  They wait as chips above the text, each with its remove button.
+  A picture is made at most 1568 px on its long side and encoded again in the browser (JPEG, or PNG when it has transparency; a GIF keeps its first frame), which also drops its metadata.
+  A file over its limit, of another type, past the sixth or beyond the request's 16 MiB is refused with a notice naming it; a laptop whose `GET /api/chat/status` names no limits shows no paperclip.
+  A model that reads no pictures refuses one with the reason and a link to the chat settings.
+  A sent message shows its pictures, which open full size, and its other files, which download.
 - The conversation reads as ChatGPT's does: your messages in bubbles, replies as plain Markdown with a cursor while one is written, and **Jump to latest** once you scroll up.
   The **+** in the message box holds **New chat**, **Talk with Echo** and **Chat settings**.
   Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and **Send** sends.
@@ -200,7 +228,7 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
   A conversation with Echo is a chat too, marked with a sound-wave icon ([ADR 0146](adr/0146-echo-saves-its-conversations-in-chat-history-and-carries-chats-on.md)).
 - **Continue with Echo**, above the open chat, opens Voice ready to carry that chat on by voice; what is said there is added to it.
 - Replies come from the configured chat model: this computer's, a [model connection](configuration.md#model-connections) or a company's.
-  When a connection is away, this computer's model answers and a line under the reply says so ([rules](configuration.md#when-a-connection-is-away)).
+  When a connection is away and the question has no pictures, this computer's model can answer and a line under the reply says so ([rules](configuration.md#when-a-connection-is-away)).
   Memory searches and reads it makes show as rows that expand to their results.
   Three or more in a row fold into one row with their count, the count of each kind and the lines they changed, which opens to each of them and stays open while the reply is written; while the run still grows, its newest call shows under it, and a failed call always does.
   The first message to a local model sets it up and shows the download and load progress.
@@ -382,6 +410,7 @@ Istaryo runs one job at a time ([ADR 0064](adr/0064-single-slot-command-queue-an
 - [Features](agents/features.md)
 - [History](agents/history.md)
 - [Mend](agents/mend.md)
+- [Tokens](agents/tokens.md)
 - [Hosted sessions](agents/hosted-cursor.md)
 
 ### Commands
@@ -549,6 +578,8 @@ A conversation shows its messages in order, with tool calls and their output, th
 On wide screens both scroll on their own and the header stays put; below that they stack and the page scrolls.
 
 **Picking a path.** Folder and file pickers browse the server's filesystem, so paths are the service's own: on a Windows installation, WSL folders are under `\\wsl.localhost\<distribution>`.
+
+**Choosing from a long list.** Pickers of projects, workspaces, devices, Features, Versions and other lists from your data open with a search box that ignores case and accents, and Enter takes the first match; on a touch screen the list opens as a sheet at the top of the screen.
 
 **Copying or moving between workspaces.** **Copy to workspace…** on Topics and Projects and for selected sources, **Copy or move to a workspace…** in a source's menu, and **Copy or move memories…** in Workspaces open one dialog: what (any number of projects, topics or sources, searched, from the workspace the dashboard shows), where to (another workspace or a new one, created by the run) and how (copy, the default, or move).
 A preview counts the memories and sources it takes, how many the target already holds (updated in place, not duplicated) and what a move removes, before anything runs.

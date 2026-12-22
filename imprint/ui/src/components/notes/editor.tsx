@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dictate } from "@/components/dictate";
 import { Hint } from "@/components/hint";
@@ -37,17 +37,11 @@ function ProjectPicker({ draft, note }: { draft: NoteDraft; note: DraftView }) {
 function ProjectSelect({ draft, note, names }: { draft: NoteDraft; note: DraftView; names: readonly string[] }) {
   const options = [...new Set([NOTES_PROJECT, note.project, ...names])].sort((a, b) => a.localeCompare(b));
   return (
-    <Select value={note.project} onValueChange={(value) => {
-      if (value && value !== note.project) void attempt(() => draft.pick(value), "The note was not moved");
-    }}>
-      <SelectTrigger id="notes-project" size="sm" aria-label="Project" data-tour="notes-project" className={cn("max-w-full min-w-0 shrink max-sm:gap-1 max-sm:px-2", TOUCH_SELECT)}>
-        <FolderClosed className="hidden size-3.5! text-muted-foreground sm:block" aria-hidden />
-        <SelectValue className="min-w-0"><span className="truncate">{note.project}</span></SelectValue>
-      </SelectTrigger>
-      <SelectContent align="start" alignItemWithTrigger={false} className="min-w-52">
-        {options.map((name) => <SelectItem key={name} value={name} className={TOUCH_ITEM}>{name}</SelectItem>)}
-      </SelectContent>
-    </Select>
+    <SearchSelect id="notes-project" size="sm" aria-label="Project" data-tour="notes-project" searchPlaceholder="Find a project"
+      className={cn("max-w-full min-w-0 shrink max-sm:gap-1 max-sm:px-2", TOUCH_SELECT)}
+      icon={<FolderClosed className="hidden size-3.5! text-muted-foreground sm:block" aria-hidden />}
+      items={options.map((name) => ({ value: name, label: name }))} value={note.project}
+      onValueChange={(value) => void attempt(() => draft.pick(value), "The note was not moved")} />
   );
 }
 

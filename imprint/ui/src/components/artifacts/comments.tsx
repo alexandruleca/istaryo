@@ -8,7 +8,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { Timestamp } from "@/components/timestamp";
@@ -386,10 +386,8 @@ export function CommentedArtifact({ artifact, shown, workspace, now, presenting 
           {cached.data ? <>{open} open · {resolvedCount} resolved · the agent that made it reads the open ones</> : "Reading the Comments…"}
         </p>
         {filters.length > 2 && (
-          <Select items={filters} value={filter} onValueChange={(next) => next && setFilter(next as string)}>
-            <SelectTrigger aria-label="Version" size="sm" className="w-36"><SelectValue /></SelectTrigger>
-            <SelectContent>{filters.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
-          </Select>
+          <SearchSelect aria-label="Version" size="sm" className="w-36" searchPlaceholder="Find a Version"
+            pinned={filters.slice(0, 1)} items={filters.slice(1)} value={filter} onValueChange={setFilter} />
         )}
       </div>
 

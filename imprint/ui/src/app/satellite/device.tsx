@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
-import { Link2, ScanQrCode } from "lucide-react";
+import { Link2, Moon, ScanQrCode, Smartphone, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { PairedDevices } from "@/components/paired-devices";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useApi, type LocalApi } from "@/lib/data-source";
 import type { PairedDevice } from "@/lib/sync-api";
+import type { ThemeChoice } from "@/lib/theme";
 import { useCached } from "@/lib/use-cached";
+import { cn } from "@/lib/utils";
 import { change, hint, PhoneSource, readView, Save } from "./local";
 import { PageCard, SatellitePage } from "./frame";
 import { inSyncAt, type Pair } from "./home";
@@ -97,7 +99,34 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
   </PageCard>;
 }
 
-const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, and its updates. What they exchange is encrypted from end to end.";
+const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its colours and its updates. What they exchange is encrypted from end to end.";
+
+const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
+  { value: "light", label: "Light", icon: Sun },
+  { value: "dark", label: "Dark", icon: Moon },
+  { value: "system", label: "System", icon: Smartphone },
+];
+
+/** Light, dark, or Android's own Dark theme setting: the phone's ui.satellite_theme (ADR 0573). */
+function Appearance({ theme, choose }: { theme: ThemeChoice; choose: (theme: ThemeChoice) => void }) {
+  return <PageCard role="article">
+    <h2 className="font-semibold">Appearance</h2>
+    <fieldset className="grid gap-1.5">
+      <legend className={cn(hint, "mb-1.5")}>Theme</legend>
+      <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
+        {THEMES.map(({ value, label, icon: Icon }) => <label key={value} className={cn(
+          "flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring",
+          theme === value ? "bg-card font-medium shadow-sm" : "text-muted-foreground")}>
+          <input type="radio" name="satellite-theme" value={value} checked={theme === value} className="sr-only"
+            onChange={() => choose(value)} />
+          <Icon aria-hidden className="size-4" />
+          {label}
+        </label>)}
+      </div>
+    </fieldset>
+    <p className={hint}>System follows Android&apos;s Dark theme setting. The status and navigation bars follow too.</p>
+  </PageCard>;
+}
 
 /** The phone's pairings in the shape the desktop's /api/sync/peers answers, and its changes to one (ADR 0560). */
 const PAIRINGS: LocalApi = {
@@ -147,11 +176,13 @@ type DeviceStatus = { pairs: Pair[]; push?: string | null; channel?: string };
 
 /** Devices: pairing first while nothing is paired, behind Pair another device once something is. From 768 px each
  * pairing shows on the desktop's device card, read from the phone's own pairings; a phone keeps its short list. */
-export function Devices(props: { status?: DeviceStatus; refresh: () => void }) {
+export function Devices(props: { status?: DeviceStatus; refresh: () => void; theme: ThemeChoice; chooseTheme: (theme: ThemeChoice) => void }) {
   return <PhoneSource api={PAIRINGS}><DevicesPage {...props} /></PhoneSource>;
 }
 
-function DevicesPage({ status, refresh }: { status?: DeviceStatus; refresh: () => void }) {
+function DevicesPage({ status, refresh, theme, chooseTheme }: {
+  status?: DeviceStatus; refresh: () => void; theme: ThemeChoice; chooseTheme: (theme: ThemeChoice) => void;
+}) {
   const pairs = status?.pairs ?? [];
   const tablet = useWidth(768) === true;
   const { getPairedDevices } = useApi();
@@ -168,6 +199,7 @@ function DevicesPage({ status, refresh }: { status?: DeviceStatus; refresh: () =
       {(!paired || adding) && <PairCard done={() => { setAdding(false); refresh(); }} />}
       {paired && (tablet ? <PairedDevices syncNow={syncPairing} platform grants={false} /> : <PairList pairs={pairs} />)}
       <Notifications host={status.push} />
+      <Appearance theme={theme} choose={chooseTheme} />
       <Updates channel={status.channel} refresh={refresh} />
     </>}
   </SatellitePage>;

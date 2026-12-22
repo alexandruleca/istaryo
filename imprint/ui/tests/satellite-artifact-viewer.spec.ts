@@ -169,6 +169,76 @@ test.describe('on a tablet in portrait', () => {
   });
 });
 
+// A finger, unlike CDP's exact taps, drifts a few pixels: Alex could not pick a
+// screen on the tablet (T-djsrd). The Lenovo Tab P11 Plus's CSS sizes.
+for (const [held, size] of [['landscape', { width: 1333, height: 800 }], ['portrait', { width: 800, height: 1333 }]] as const) {
+  test.describe(`by touch on a tablet in ${held}`, () => {
+    test.use({ viewport: size, hasTouch: true, isMobile: true });
+
+    test('a drifting tap picks a screen to open, a drag moves the board, a double tap opens a screen and two fingers zoom', async ({ page }) => {
+      await phoneArtifacts(page, artifacts());
+      await openArtifact(page, 'Checkout redesign: three screens');
+      const board = page.getByRole('group', { name: 'Board: Checkout' });
+      await expect(page.frameLocator('[data-screen="pay"] iframe').getByRole('heading')).toHaveText('Pay €412');
+      const cdp = await page.context().newCDPSession(page);
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: [number, number][]) =>
+        cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+      const centre = async (id: string): Promise<[number, number]> => {
+        await expect(async () => {
+          const before = await board.locator(`[data-screen="${id}"]`).boundingBox();
+          await page.waitForTimeout(100);
+          expect(await board.locator(`[data-screen="${id}"]`).boundingBox()).toEqual(before);
+        }).toPass();
+        const box = (await board.locator(`[data-screen="${id}"]`).boundingBox())!;
+        return [box.x + box.width / 2, box.y + box.height / 2];
+      };
+      /** A tap whose finger drifts about 9 px before it lifts. */
+      const tap = async ([x, y]: [number, number]) => {
+        await touch('touchStart', [x, y]);
+        await touch('touchMove', [x + 4, y + 3]);
+        await touch('touchMove', [x + 7, y + 5]);
+        await touch('touchEnd');
+      };
+
+      await tap(await centre('pay'));
+      await expect(board.locator('[data-screen="pay"]')).toHaveAttribute('data-picked', 'true');
+      await page.getByRole('button', { name: 'Open', exact: true }).tap();
+      await expect(board).toBeHidden();
+      await expect(page.getByRole('group', { name: 'Board controls' })).toContainText('Review and pay');
+      await page.getByRole('button', { name: 'Back to the board' }).tap();
+      await expect(board).toBeVisible();
+
+      // Past the slop a finger drags the board and picks nothing.
+      const [sx, sy] = await centre('stay');
+      await touch('touchStart', [sx, sy]);
+      for (let step = 1; step <= 4; step++) await touch('touchMove', [sx - step * 15, sy]);
+      await touch('touchEnd');
+      const [movedX] = await centre('stay');
+      expect(sx - movedX).toBeGreaterThan(50);
+      await expect(board.locator('[data-screen="pay"]')).toHaveAttribute('data-picked', 'true');
+
+      // A double tap opens the screen, also where the WebView makes no dblclick of it.
+      await page.evaluate(() => document.addEventListener('dblclick', (event) => event.stopPropagation(), true));
+      const done = await centre('done');
+      await tap(done);
+      await page.waitForTimeout(60);
+      await tap(done);
+      await expect(board).toBeHidden();
+      await expect(page.getByRole('group', { name: 'Board controls' })).toContainText('Booked');
+      await page.getByRole('button', { name: 'Back to the board' }).tap();
+
+      // Two fingers that land on screens zoom the board.
+      const width = (await board.locator('[data-screen="pay"]').boundingBox())!.width;
+      const [px, py] = await centre('pay');
+      await touch('touchStart', [px - 20, py]);
+      await touch('touchStart', [px - 20, py], [px + 20, py]);
+      for (let step = 1; step <= 5; step++) await touch('touchMove', [px - 20 - step * 12, py], [px + 20 + step * 12, py]);
+      await touch('touchEnd');
+      await expect.poll(async () => (await board.locator('[data-screen="pay"]').boundingBox())!.width / width).toBeGreaterThan(2);
+    });
+  });
+}
+
 test.describe('on a phone', () => {
   test.use({ viewport: SIZES.phone, hasTouch: true });
 

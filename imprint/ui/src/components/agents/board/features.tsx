@@ -6,7 +6,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/u
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Timestamp, useNow } from "@/components/timestamp";
 import { Switch } from "@/components/ui/switch";
@@ -134,16 +134,9 @@ export function FeaturesView() {
             </p>
             <div className="ml-auto flex flex-wrap items-center gap-2">
               {projects.length > 1 && (
-                <Select items={[{ value: "", label: "All projects" }, ...projects.map((p) => ({ value: p, label: p }))]} value={shownProject ?? ""}
-                  onValueChange={(next) => setProject(next ? String(next) : null)}>
-                  <SelectTrigger size="sm" aria-label="Project" className={cn("max-w-56 text-xs", shownProject && "border-primary/50")}>
-                    <SelectValue className="truncate" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">All projects</SelectItem>
-                    {projects.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
-                  </SelectContent>
-                </Select>
+                <SearchSelect size="sm" aria-label="Project" searchPlaceholder="Find a project" className={cn("max-w-56 text-xs", shownProject && "border-primary/50")}
+                  pinned={[{ value: "", label: "All projects" }]} items={projects.map((p) => ({ value: p, label: p }))}
+                  value={shownProject ?? ""} onValueChange={(next) => setProject(next || null)} />
               )}
               <Button size="sm" onClick={() => setAdding({ kind: "feature" })}><Plus aria-hidden /> New Feature</Button>
             </div>

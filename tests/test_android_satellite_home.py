@@ -1,6 +1,7 @@
 """The phone's remote calls: search, Chat, its cloud key, Note help and shares (ADRs 0512, 0525)."""
 
 import asyncio
+import base64
 import http.client
 import json
 import os
@@ -12,9 +13,9 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from imprint import artifacts, config, live_link, person_notes, sync_pairs, tasks
+from imprint import artifacts, chat_attachments, config, live_link, person_notes, sync_pairs, tasks
 from imprint.live_link import LinkError, Refused
 
 APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
@@ -26,6 +27,13 @@ with patch.object(sys, 'path', [str(APP), *sys.path]):
 
 TOKEN = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
 KEY = 'sk-test-' + 'Z9y8X7w6V5u4T3s2R1q0'  # a fake: the provider below is a local stand-in
+
+
+def upload(name, data, mime='text/plain'):
+    return {'name': name, 'mime': mime, 'data': base64.b64encode(data).decode('ascii')}
+
+
+PNG = b'\x89PNG\r\n\x1a\n'
 
 
 class Assets:
@@ -140,8 +148,10 @@ class PhoneTests(unittest.TestCase):
         self.assertEqual(response.status, status, data)
         return data
 
-    def chat(self, message, chat=None, retry=False):
+    def chat(self, message, chat=None, retry=False, attachments=None):
         body = {'message': message}
+        if attachments is not None:
+            body['attachments'] = attachments
         if chat is not None:
             body['chat'] = chat
         if retry:
@@ -258,6 +268,181 @@ class PhoneTests(unittest.TestCase):
             call.assert_not_called()
 
     # ── Chat ──
+
+    def test_attachments_follow_the_chat_and_a_laptop_refusal_stays_an_error(self):
+        files = [upload('notes.txt', b'abc'), upload('report.pdf', b'%PDF-', 'application/pdf')]
+        heard = []
+
+        def parts(body, device):
+            heard.append((body, device))
+            if body.get('chat'):
+                raise Refused('No document reader is installed')
+            yield {'type': 'chat', 'id': 'new'}
+
+        self.ask('cloud-save', kind='openai', model='gpt-x', key=KEY)
+        with self.online('chat', 'chats'), patch.object(live_link, 'home_chat_parts', side_effect=parts), \
+                patch.object(satellite_cloud, 'stream') as cloud:
+            self.chat('Read', attachments=files)
+            events = self.chat('', {'where': 'home', 'id': 'new', 'device': 'other'}, attachments=files)
+        self.assertEqual(heard, [({'message': 'Read', 'attachments': files, 'chat': ''}, 'fp'),
+                                 ({'message': '', 'attachments': files, 'chat': 'new'}, 'other')])
+        self.assertEqual(events[-1]['type'], 'error')
+        self.assertIn('No document reader', events[-1]['error'])
+        cloud.assert_not_called()
+        with self.online('chat'), patch.object(live_link, 'home_chat_parts', side_effect=parts):
+            self.chat('Older laptop', attachments=files)
+        self.assertEqual(heard[-1], ({'message': 'Older laptop', 'attachments': files, 'history': []}, 'fp'))
+        metadata = [{'name': 'report.pdf', 'kind': 'document', 'size': 5}]
+        answer = {'messages': [{'role': 'user', 'content': '', 'attachments': metadata}]}
+        with patch.object(live_link, 'home_call', return_value=answer):
+            opened = self.ask('chat-open', where='home', id='new', device='fp')
+        self.assertEqual(opened['messages'], answer['messages'])
+
+    def test_bad_attachments_are_refused_before_sending_or_saving(self):
+        good = upload('small.txt', b'text')
+        with self.online('chat', 'chats'), patch.object(live_link, 'home_chat_parts') as send:
+            for files, status, problem in [
+                (None, 400, 'list'), ([{}], 400, 'base64'), ([good] * 7, 400, '6 files'),
+                ([good, {**good, 'data': 'data:text/plain;base64,eA=='}], 400, 'plain base64'),
+                ([{**good, 'data': 'abc!'}], 400, 'plain base64'),
+                ([upload('fake.png', b'abc')], 400, 'readable PNG'),
+                ([upload('x.txt', b'abc\0')], 400, 'UTF-8'),
+                ([upload('x.txt', b'a' * ((256 << 10) + 1))], 413, '256 KB'),
+                ([upload('x.txt', PNG + b'x' * (2 << 20))], 413, '2 MB')]:
+                with self.subTest(problem=problem):
+                    self.assertIn(problem, self.json_request('chat', status, {'attachments': files})['error'])
+            send.assert_not_called()
+        self.assertFalse((self.root / satellite_home.CHATS).exists())
+
+    def test_phone_key_refuses_documents_by_name_or_type_without_starting_a_chat(self):
+        self.ask('cloud-save', kind='openai', model='gpt-x', key=KEY)
+        with self.online(), patch.object(satellite_cloud, '_opener') as opener:
+            for file in [upload('report.DOCX', b'zip'), upload('report', b'%PDF-', 'application/pdf')]:
+                events = self.chat('Read', attachments=[upload('ok.txt', b'hello'), file])
+                self.assertEqual(events, [{'type': 'error', 'error': 'Ranyar can read documents only through your laptop. '
+                                           'Send its text, or ask when your laptop is reachable.'}])
+            self.assertEqual(self.ask('chats')['phone'], [])
+            opener.assert_not_called()
+
+    def test_phone_history_counts_towards_the_limit_before_saving_or_forwarding(self):
+        created = satellite_home._new_phone_chat('Earlier')
+        satellite_home._append_phone(created['id'], 'user', 'x' * 300)
+        chat = {'where': 'phone', 'id': created['id']}
+        with self.online('chat'), patch.object(live_link, 'home_chat_parts') as send, \
+                patch.object(chat_attachments, 'MAX_REQUEST', 256):
+            events = self.chat('more', chat, attachments=[upload('a.txt', b'abc')])
+        self.assertIn('16 MB', events[-1]['error'])
+        send.assert_not_called()
+        self.assertEqual(len(self.ask('chat-open', **chat)['messages']), 1)
+
+    def test_a_failed_phone_write_removes_pictures_before_returning_an_error(self):
+        created = satellite_home._new_phone_chat('Earlier')
+        chat = {'where': 'phone', 'id': created['id']}
+        with self.online('chat'), patch.object(live_link, 'home_chat_parts') as send, \
+                patch.object(satellite_home.os, 'replace', side_effect=OSError('full')):
+            events = self.chat('more', chat, attachments=[upload('a.png', PNG)])
+        self.assertIn('free space', events[-1]['error'])
+        send.assert_not_called()
+        self.assertEqual(list((self.root / 'phone-chats.images').iterdir()), [])
+        self.assertEqual(self.ask('chat-open', **chat)['messages'], [])
+
+    def test_phone_providers_receive_images_by_signature_and_named_redacted_text(self):
+        provider = Provider()
+        self.addCleanup(provider.shutdown)
+        images = [upload('no-extension', data) for data in (PNG, b'\xff\xd8\xff', b'GIF89a', b'RIFF1234WEBP')]
+        mimes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
+        files = [upload('../a&b.txt', ('token ' + TOKEN).encode()), *images, upload('last', b'end')]
+        for kind in ('anthropic', 'openai', 'server', 'gemini'):
+            with self.subTest(kind=kind), self.online():
+                self.ask('cloud-save', kind=kind, model='test', key=KEY, url=provider.url)
+                self.keys.value = json.dumps({**json.loads(self.keys.value),
+                                              'url': provider.url + ('/openai' if kind == 'gemini' else '')})
+                provider.lines = sse({'choices': [{'delta': {'content': 'answer'}}]}, done=True)
+                if kind == 'anthropic':
+                    provider.lines = sse({'type': 'content_block_delta', 'delta': {'type': 'text_delta', 'text': 'answer'}})
+                if kind == 'gemini':
+                    provider.lines = sse({'candidates': [{'content': {'parts': [
+                        {'thought': True, 'text': 'hidden'}, {'text': 'ans'}, {'text': 'wer'}]}}]})
+                events = self.chat('Look', attachments=files)
+                self.assertEqual(events[-1], {'type': 'token', 'text': 'answer'})
+                path, headers, body = provider.requests[-1]
+                self.assertNotIn(TOKEN, json.dumps(body))
+                self.assertNotIn(KEY, json.dumps(body))
+                if kind == 'gemini':
+                    self.assertEqual(path, '/v1/models/test:streamGenerateContent?alt=sse')
+                    self.assertEqual(headers['x-goog-api-key'], KEY)
+                    parts = body['contents'][-1]['parts']
+                    expected = [{'inlineData': {'mimeType': mime, 'data': f['data']}} for mime, f in zip(mimes, images)]
+                elif kind == 'anthropic':
+                    parts = body['messages'][-1]['content']
+                    expected = [{'type': 'image', 'source': {'type': 'base64', 'media_type': mime, 'data': f['data']}}
+                                for mime, f in zip(mimes, images)]
+                else:
+                    parts = body['messages'][-1]['content']
+                    expected = [{'type': 'image_url', 'image_url': {'url': f"data:{mime};base64,{f['data']}"}}
+                                for mime, f in zip(mimes, images)]
+                self.assertIn('Look\n\n<attachment name="a&amp;b.txt">token [REDACTED:', parts[0]['text'])
+                self.assertTrue(parts[0]['text'].endswith('</attachment>\n\n<attachment name="last">end</attachment>'))
+                self.assertEqual(parts[1:], expected)
+
+    def test_a_chat_changed_in_the_same_clock_tick_as_another_still_counts_as_newest(self):
+        # Windows' clock can give two chats one time: the chat just made or written to is the one kept.
+        clock = Mock(wraps=time)
+        clock.time.return_value = 1000.0
+        with patch.object(satellite_home, 'time', clock), patch.object(satellite_home, 'KEEP_CHATS', 2):
+            first = satellite_home._new_phone_chat('first')
+            second = satellite_home._new_phone_chat('second')
+            self.assertEqual([item['id'] for item in satellite_home._read_chats()], [second['id'], first['id']])
+            satellite_home._append_phone(first['id'], 'user', 'still here?')
+            third = satellite_home._new_phone_chat('third')
+        self.assertEqual([item['id'] for item in satellite_home._read_chats()], [third['id'], first['id']])
+
+    def test_phone_replays_three_picture_turns_and_only_names_for_laptop_history(self):
+        provider = Provider()
+        self.addCleanup(provider.shutdown)
+        self.ask('cloud-save', kind='server', model='test', key=KEY, url=provider.url)
+        provider.lines = sse({'choices': [{'delta': {'content': 'ok'}}]}, done=True)
+        images = [upload(f'{n}.png', PNG + bytes([n])) for n in range(5)]
+        with self.online():
+            first = self.chat('', attachments=images[:1])
+            chat = {'where': 'phone', 'id': first[0]['id']}
+            self.chat('two pictures', chat, attachments=images[1:3])
+            self.chat('three', chat, attachments=images[3:4])
+            self.chat('and?', chat)
+            self.chat('', chat, attachments=images[4:])
+            opened = self.ask('chat-open', **chat)
+        self.assertEqual(opened['messages'][0]['attachments'][0]['name'], '0.png')
+        self.assertNotIn(images[1]['data'], json.dumps(opened))
+        self.assertNotIn(images[1]['data'], (self.root / satellite_home.CHATS).read_text())
+        self.assertEqual(len(list((self.root / 'phone-chats.images').iterdir())), 4)
+        messages = provider.requests[-1][2]['messages']
+        self.assertEqual(messages[1]['content'], '[image: 0.png]')
+        self.assertNotIn(images[0]['data'], json.dumps(messages))
+        for image in images[1:]:
+            self.assertIn(image['data'], json.dumps(messages))
+        with self.online('chat'), patch.object(live_link, 'home_chat_parts', return_value=(x for x in [])) as send:
+            self.chat('laptop?', chat, attachments=images[:1])
+        body = send.call_args.args[0]
+        self.assertEqual(body['attachments'], images[:1])
+        self.assertIn('[image: 4.png]', json.dumps(body['history']))
+        self.assertNotIn(images[4]['data'], json.dumps(body['history']))
+        with self.online(), patch.object(satellite_home, 'KEEP_CHATS', 1):
+            self.chat('new')
+        self.assertEqual(list((self.root / 'phone-chats.images').iterdir()), [])
+
+    def test_phone_retries_a_picture_without_another_upload(self):
+        provider = Provider()
+        self.addCleanup(provider.shutdown)
+        self.ask('cloud-save', kind='server', model='test', key=KEY, url=provider.url)
+        with self.online():
+            provider.status = 429
+            first = self.chat('', attachments=[upload('one.png', PNG)])
+            self.assertEqual(first[-1]['type'], 'error')
+            provider.status = 200
+            chat = {'where': 'phone', 'id': first[0]['id']}
+            self.chat('', chat, retry=True)
+            self.assertEqual(provider.requests[0][2], provider.requests[1][2])
+            self.assertEqual(len(self.ask('chat-open', **chat)['messages']), 1)
 
     def test_chat_streams_the_laptops_reply_with_the_phones_history(self):
         heard = []

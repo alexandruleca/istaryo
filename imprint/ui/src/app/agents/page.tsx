@@ -21,10 +21,11 @@ import { LiveView, openTask, tokens } from "@/components/agents/live";
 import { HostedTaskLauncher } from "@/components/agents/hosted";
 import { NeedsYouView } from "@/components/agents/needs-you-view";
 import { MendLogView } from "@/components/agents/mend";
+import { TokensView } from "@/components/agents/tokens/view";
 import { Switch } from "@/components/ui/switch";
 import { TaskLink } from "@/components/agents/board/links";
 import { SourceReader, type ReaderTarget } from "@/components/source-reader";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { SessionDetails } from "@/components/agents/session-details";
 import { SearchFirstPanel } from "@/components/agents/search-first";
 import { StatusDot } from "@/components/agents/status";
@@ -45,6 +46,7 @@ const DESCRIPTIONS: Record<AgentsTab, string> = {
   features: "Track each Feature, see what it’s waiting for and open its Tasks in working order.",
   history: "Every session an AI client ran with Istaryo: its agent, Tasks, tokens and the tools it called. Calls are kept for 30 days, with their arguments shortened and secrets redacted.",
   mend: "What Mend did on this device: each mending's diagnosis, the repairs Istaryo performed or refused, and the tasks a mending filed, newest first.",
+  tokens: "Tokens your agents used on this device and your linked devices: today, the last 7 and 30 days by client, device and model, and their output per second right now.",
 };
 const SIMPLE_DESCRIPTION = "What your AI agents are working on, what is ready for them, and what waits for you.";
 
@@ -76,6 +78,7 @@ export default function AgentsPage() {
         {tab === "features" && <FeaturesView />}
         {tab === "history" && <SessionsView />}
         {tab === "mend" && <MendLogView />}
+        {tab === "tokens" && <TokensView />}
       </div>
       {/* Work on this from any Task card or drawer on the page (ADR 0297). */}
       <HostedTaskLauncher />
@@ -249,8 +252,8 @@ function SessionsView() {
                   </InputGroupAddon>
                 )}
               </InputGroup>
-              <ChoiceFilter label="Project" all="All projects" value={project} onChange={setProject} items={data.options?.projects ?? []} />
-              <ChoiceFilter label="Agent" all="Any agent" value={agent} onChange={setAgent} items={data.options?.agents ?? []} />
+              <ChoiceFilter label="Project" all="All projects" search="Find a project" value={project} onChange={setProject} items={data.options?.projects ?? []} />
+              <ChoiceFilter label="Agent" all="Any agent" search="Find an agent" value={agent} onChange={setAgent} items={data.options?.agents ?? []} />
               {filtered && <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>}
               <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground"
                 title="Sessions under a minute that called nothing and have no agent name: a hook or a command that started Istaryo's server and left">
@@ -489,17 +492,13 @@ function SessionTasks({ tasks }: { tasks: string[] }) {
 }
 
 /** A filter of History by one of a few values, hidden while there is nothing to choose. */
-function ChoiceFilter({ label, all, value, items, onChange }: {
-  label: string; all: string; value: string | null; items: string[]; onChange: (value: string | null) => void;
+function ChoiceFilter({ label, all, search, value, items, onChange }: {
+  label: string; all: string; search: string; value: string | null; items: string[]; onChange: (value: string | null) => void;
 }) {
   if (items.length < 2 && !value) return null;
-  const choices = [{ value: "", label: all }, ...items.map((item) => ({ value: item, label: item }))];
   return (
-    <Select items={choices} value={value ?? ""} onValueChange={(next) => onChange(next ? String(next) : null)}>
-      <SelectTrigger size="sm" aria-label={label} className={cn("max-w-44 shrink-0 text-xs", value && "border-primary/50")}>
-        <SelectValue className="truncate" />
-      </SelectTrigger>
-      <SelectContent>{choices.map((c) => <SelectItem key={c.value || "all"} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
-    </Select>
+    <SearchSelect size="sm" aria-label={label} searchPlaceholder={search} className={cn("max-w-44 shrink-0 text-xs", value && "border-primary/50")}
+      pinned={[{ value: "", label: all }]} items={items.map((item) => ({ value: item, label: item }))}
+      value={value ?? ""} onValueChange={(next) => onChange(next || null)} />
   );
 }

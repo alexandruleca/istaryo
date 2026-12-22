@@ -100,6 +100,13 @@ function native(page: Page, reply: (payload: { op: string; body: Record<string, 
 const card = (page: Page, name: string) => page.getByRole('region', { name: 'Your devices' }).getByRole('article')
   .filter({ has: page.getByRole('heading', { name }) });
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'New session' });
+/** The options of the open searchable picker, which opens over the sheet. */
+const options = (page: Page) => page.getByRole('listbox').getByRole('option');
+/** Opens the sheet's picker labelled `label` and chooses the option named `name`. */
+async function choose(page: Page, label: string, name: string | RegExp) {
+  await sheet(page).getByLabel(label, { exact: true }).click();
+  await options(page).filter({ hasText: name }).click();
+}
 
 test.describe('on a landscape tablet', () => {
   test.use({ viewport: TABLET, hasTouch: true });
@@ -109,17 +116,22 @@ test.describe('on a landscape tablet', () => {
     const payloads = native(page, () => ({ session: { id: 'n1', state: 'starting' } }));
     await card(page, 'Workstation').getByRole('button', { name: 'New session' }).click();
     const form = sheet(page);
-    await expect(form.getByLabel('Device')).toHaveValue('ws');
+    await expect(form.getByLabel('Device')).toHaveText('Workstation');
     // Asked of that device, over the live link, with no confirmation.
     await expect.poll(() => asked).toEqual([{ fingerprint: 'ws' }]);
     // The workspace where this device may answer what it starts comes first.
-    await expect(form.getByLabel('Workspace')).toHaveValue('team');
+    await expect(form.getByLabel('Workspace')).toHaveText('team');
     await expect(form.getByRole('radio', { name: 'A project' })).toBeChecked();
-    await expect(form.getByLabel('Project', { exact: true })).toHaveValue('harbor');
-    await expect(form.getByRole('option', { name: 'atlas (Ubuntu is not running)' })).toBeDisabled();
+    await expect(form.getByLabel('Project', { exact: true })).toHaveText('harbor');
+    await form.getByLabel('Project', { exact: true }).click();
+    await expect(page.getByRole('option', { name: 'atlas Ubuntu is not running' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
     // Only the clients installed there.
-    await expect(form.getByLabel('Client').getByRole('option')).toHaveText(['Cursor CLI', 'Claude Code']);
-    await form.getByLabel('Client').selectOption('claude-code');
+    await form.getByLabel('Client').click();
+    await expect(options(page)).toHaveText(['Cursor CLI', 'Claude Code']);
+    await options(page).filter({ hasText: 'Claude Code' }).click();
+    await expect(form.getByLabel('Client')).toHaveText('Claude Code');
     await expect(form.getByLabel('Mode').getByRole('option')).toHaveText(['Its default', 'Agent', 'Plan']);
     await form.getByLabel('Mode').selectOption('plan');
     await expect(form.getByText('1 of 4 hosted sessions run on Workstation.')).toBeVisible();
@@ -145,21 +157,44 @@ test.describe('on a landscape tablet', () => {
     expect(writes).toEqual([]);
   });
 
+  test('Escape closes only the open picker, also before its search box has focus, and leaves the sheet open', async ({ page }) => {
+    await open(page, TABLET);
+    await card(page, 'Workstation').getByRole('button', { name: 'New session' }).click();
+    const form = sheet(page);
+    const project = form.getByLabel('Project', { exact: true });
+    await expect(project).toHaveText('harbor');
+    await project.click();
+    await expect(page.getByRole('listbox')).toBeVisible();
+    // A busy device may take the key before focus reaches the search box: the trigger still has it.
+    await page.locator('button[role="combobox"][aria-expanded="true"]').evaluate(el => (el as HTMLElement).focus());
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(form).toBeVisible();
+    await expect(form.getByLabel('Client')).toBeVisible();
+    // With the search box focused, as usual, the same.
+    await project.click();
+    await expect(page.getByRole('combobox', { name: 'Find a project' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(form).toBeVisible();
+  });
+
   test('the sidebar offers every device, and one without the grant or offline says why and asks it nothing', async ({ page }) => {
     const { asked } = await open(page, TABLET);
     const payloads = native(page, () => ({}));
     await page.getByRole('complementary').getByRole('button', { name: 'New session on a device' }).click();
     const form = sheet(page);
     // The first device that lets this one start sessions.
-    await expect(form.getByLabel('Device')).toHaveValue('ws');
-    await expect(form.getByLabel('Device').getByRole('option')).toHaveText(['Workstation', 'MacBook · not allowed', 'Old box · offline']);
+    await expect(form.getByLabel('Device')).toHaveText('Workstation');
     await expect.poll(() => asked.length).toBe(1);
-    await form.getByLabel('Device').selectOption('mb');
+    await form.getByLabel('Device').click();
+    await expect(options(page)).toHaveText(['Workstation', 'MacBook not allowed', 'Old box offline']);
+    await options(page).filter({ hasText: 'MacBook' }).click();
     await expect(form.getByTestId('start-reason')).toHaveText(
       "MacBook doesn't let this device start sessions. On MacBook, turn on Let this device start sessions here in Devices and sync.");
     await expect(form.getByRole('button', { name: 'Start' })).toBeDisabled();
     await expect(form.getByLabel('Project', { exact: true })).toHaveCount(0);
-    await form.getByLabel('Device').selectOption('ob');
+    await choose(page, 'Device', 'Old box');
     await expect(form.getByTestId('start-reason')).toHaveText('Old box is not reachable. Open Istaryo there to start sessions from here.');
     await expect(form.getByRole('button', { name: 'Start' })).toBeDisabled();
     await page.waitForTimeout(300);
@@ -172,8 +207,8 @@ test.describe('on a landscape tablet', () => {
     await page.getByRole('complementary').getByRole('region', { name: 'Running', exact: true }).getByText('Docs pass').click();
     await expect(page.getByRole('heading', { name: 'Docs pass', level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'New session on Workstation' }).click();
-    await expect(sheet(page).getByLabel('Device')).toHaveValue('ws');
-    await expect(sheet(page).getByLabel('Project', { exact: true })).toHaveValue('harbor');
+    await expect(sheet(page).getByLabel('Device')).toHaveText('Workstation');
+    await expect(sheet(page).getByLabel('Project', { exact: true })).toHaveText('harbor');
   });
 
   test('a device that refuses, cannot be reached or answers nothing usable says so in the sheet', async ({ page }) => {
@@ -203,9 +238,9 @@ test.describe('on a phone', () => {
     const payloads = native(page, () => answer);
     await card(page, 'Workstation').getByRole('button', { name: 'New session' }).click();
     const form = sheet(page);
-    await expect(form.getByLabel('Workspace')).toHaveValue('team');
+    await expect(form.getByLabel('Workspace')).toHaveText('team');
     // In lab, Workstation lets this device start sessions but not answer them: the sheet names that switch.
-    await form.getByLabel('Workspace').selectOption('lab');
+    await choose(page, 'Workspace', 'lab');
     await expect(form.getByTestId('start-answers')).toContainText("Workstation doesn't let this device answer its agents in lab");
     await expect(form.getByText('Workstation knows no project folder in this workspace: start a new idea.')).toBeVisible();
     await form.getByText('A new idea', { exact: true }).click();

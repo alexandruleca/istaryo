@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android's Dark theme: the night pair of values/themes.xml (ADR 0573). -->
+    <style name="Theme.Ranyar" parent="@android:style/Theme.Material.NoActionBar" />
+    <style name="Theme.Ranyar.Dialog" parent="@android:style/Theme.Material.Dialog.NoActionBar" />
+</resources>

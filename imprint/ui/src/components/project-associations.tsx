@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { decideProjectAssociation, enqueueCommand, getProjectAssociations, type AssociationReview } from "@/lib/api";
 import { SourceReader, type ReaderTarget } from "@/components/source-reader";
@@ -78,11 +79,10 @@ export function ProjectAssociations({ onClose, onChanged, initial }: {
           <p className="text-xs text-muted-foreground">Workspace: {data?.workspace ?? "Loading…"}. Name and path suggestions run after ingestion. The optional helper reads bounded sections locally and needs an installed tagging model. Manual decisions survive re-ingestion.</p>
           <div className="space-y-2">
             <Label htmlFor="association-source">Source</Label>
-            <select id="association-source" disabled={busy} className="w-full rounded-md border bg-background p-2 text-sm" value={selected}
-              onChange={(e) => { const value = e.target.value; setSelected(value); refresh(value).catch((err) => setError(String(err))); }}>
-              <option value="">All sources — select one to add a link</option>
-              {data?.sources.map((s) => <option key={JSON.stringify([s.project, s.source])} value={JSON.stringify([s.project, s.source])}>{s.project || "Unassigned"} · {s.title}</option>)}
-            </select>
+            <SearchSelect id="association-source" disabled={busy} className="w-full" searchPlaceholder="Find a source"
+              pinned={[{ value: "", label: "All sources — select one to add a link" }]}
+              items={data?.sources.map((s) => ({ value: JSON.stringify([s.project, s.source]), label: `${s.project || "Unassigned"} · ${s.title}` })) ?? []}
+              value={selected} onValueChange={(value) => { setSelected(value); refresh(value).catch((err) => setError(String(err))); }} />
           </div>
           {source && <div className="space-y-2">
             <Button variant="outline" size="sm" onClick={() => setReading(source)}>Read original source</Button>

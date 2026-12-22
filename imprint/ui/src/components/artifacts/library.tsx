@@ -5,6 +5,7 @@ import { LayoutGrid, Rows3, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -21,13 +22,22 @@ export const DENSITY_KEY = "imprint.artifacts.density";
 type Filter = "project" | "kind" | "agent" | "device" | "tag";
 const ALL = "";
 
-function FilterSelect({ label, value, options, onChange }: {
+function FilterSelect({ label, value, options, onChange, search }: {
   label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void;
+  /** The search box's placeholder, for options that come from data; a fixed few stay a plain select. */
+  search?: string;
 }) {
   const items = [{ value: ALL, label: `Any ${label.toLowerCase()}` }, ...options];
+  const trigger = "w-[calc(50%-0.25rem)] sm:w-40";
+  if (search) {
+    return (
+      <SearchSelect aria-label={label} size="sm" className={trigger} searchPlaceholder={search}
+        pinned={[items[0]]} items={options} value={value} onValueChange={onChange} />
+    );
+  }
   return (
     <Select items={items} value={value} onValueChange={(next) => onChange((next as string | null) ?? ALL)}>
-      <SelectTrigger aria-label={label} size="sm" className="w-[calc(50%-0.25rem)] sm:w-40"><SelectValue /></SelectTrigger>
+      <SelectTrigger aria-label={label} size="sm" className={trigger}><SelectValue /></SelectTrigger>
       <SelectContent>
         {items.map((item) => <SelectItem key={item.value || "all"} value={item.value}>{item.label}</SelectItem>)}
       </SelectContent>
@@ -114,14 +124,14 @@ export function ArtifactLibraryView({ onCount }: { onCount?: (count: number | un
         </div>
         {options && (
           <>
-            {options.projects.length > 0 && <FilterSelect label="Project" value={filters.project} onChange={set("project")}
+            {options.projects.length > 0 && <FilterSelect label="Project" search="Find a project" value={filters.project} onChange={set("project")}
               options={options.projects.map((p) => ({ value: p, label: p }))} />}
             {options.kinds.length > 1 && <FilterSelect label="Kind" value={filters.kind} onChange={set("kind")}
               options={options.kinds.map((k) => ({ value: k, label: kindOf(k).label }))} />}
-            {agents.length > 1 && <FilterSelect label="Made by" value={filters.agent} onChange={set("agent")} options={agents} />}
-            {options.devices.length > 1 && <FilterSelect label="Device" value={filters.device} onChange={set("device")}
+            {agents.length > 1 && <FilterSelect label="Made by" search="Find an agent" value={filters.agent} onChange={set("agent")} options={agents} />}
+            {options.devices.length > 1 && <FilterSelect label="Device" search="Find a device" value={filters.device} onChange={set("device")}
               options={options.devices.map((d) => ({ value: d.id, label: d.name || d.id.slice(0, 8) }))} />}
-            {options.tags.length > 0 && <FilterSelect label="Tag" value={filters.tag} onChange={set("tag")}
+            {options.tags.length > 0 && <FilterSelect label="Tag" search="Find a tag" value={filters.tag} onChange={set("tag")}
               options={options.tags.map((t) => ({ value: t, label: t }))} />}
           </>
         )}

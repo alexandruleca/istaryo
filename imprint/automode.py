@@ -2,9 +2,10 @@
 permission requests itself (ADR 0554).
 
 The person turns it on from Ranyar, after Android's own biometric or
-screen-lock confirmation, for one or eight hours. This device keeps it, not
-the phone, so it goes on while the phone is locked or offline. It acts only
-in the workspaces whose pair with that phone is active here, sends from here,
+screen-lock confirmation, for 1, 8 or 24 hours. An extension leaves at most
+24 hours to run (ADR 0565). This device keeps it, so it goes on while the
+phone is locked or offline. It acts only in the workspaces whose pair with
+that phone is active here, sends from here,
 and has both of this device's own switches on: "Let <phone> answer my agents"
 (ADR 0252) and "Let <phone> turn on automode". Turning either off ends it.
 
@@ -30,7 +31,7 @@ import time
 from pathlib import Path
 
 FILE = 'automode.json'
-HOURS = (1, 8)          # how long it may be on, as the phone offers it
+HOURS = (1, 8, 24)      # how long the phone offers to turn it on or extend it
 TICK = 1.0              # seconds between looks at the pending prompts
 RETRY = 30.0            # a prompt it could not answer is tried again after this
 UNMATCHED = 10.0        # and one of an agent it does not cover, or none, looked at again after this
@@ -85,15 +86,21 @@ def granted() -> dict[str, set[str]]:
     return found
 
 
-def turn_on(fingerprint: str, device: str, hours, now: float | None = None) -> dict:
+def turn_on(fingerprint: str, device: str, hours, now: float | None = None, *, extend: bool = False) -> dict:
     """Have this device allow its agents' requests for ``hours`` for the
-    paired device ``fingerprint``, whose grants the caller checked."""
+    paired device ``fingerprint``, whose grants the caller checked. Extend
+    from the current end if still on, otherwise start from now."""
     if type(hours) is not int or hours not in HOURS:
-        raise ValueError('Automode stays on for 1 or 8 hours')
-    now = time.time() if now is None else now
+        raise ValueError('Automode stays on for 1, 8 or 24 hours')
     with _lock:
-        state = _load()
-        state[fingerprint] = {'device': device, 'since': now, 'until': now + hours * 3600}
+        now = time.time() if now is None else now
+        state = _current(now)
+        if extend and fingerprint in state:
+            entry = state[fingerprint]
+            until = min(entry['until'] + hours * 3600, now + 24 * 3600)
+            entry['until'] = max(entry['until'], until)
+        else:
+            state[fingerprint] = {'device': device, 'since': now, 'until': now + hours * 3600}
         _save(state)
     return view(fingerprint, now)
 

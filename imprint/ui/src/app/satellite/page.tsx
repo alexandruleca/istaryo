@@ -11,10 +11,13 @@ import { Chat, ChatHistory, Find, Shares, useChats, type ChatRef } from "./ask";
 import type { KeptSearch } from "@/components/memory-search";
 import { Artifacts, Core, Skills } from "./library";
 import { Notes } from "./notes";
+import { Tokens } from "./tokens";
 import { Recordings, Reminders } from "./meetings";
 import { change, LastExchange, PhoneSource, Save, useLocal } from "./local";
 import { PageCard, SatellitePage, ShellNotices } from "./frame";
 import { Devices, useOpened } from "./device";
+import { usePhoneTheme } from "./theme";
+import type { ThemeChoice } from "@/lib/theme";
 import { StartSheet, type StartTarget } from "./start";
 import { Home, inSyncAt, syncedAt, useActivity, type OpenSessionAt, type Pair, type StartSession } from "./home";
 import {
@@ -22,8 +25,10 @@ import {
 } from "./shell";
 
 type Pairing = { stage?: string; session?: string; name?: string; fingerprint?: string; error?: string };
-// `sidebar`: the phone's ui.satellite_sidebar setting, which the page's own origin could not keep (a new port each unlock).
-type Status = { pairs: Pair[]; pairing: Pairing; push?: string | null; channel?: string; sidebar?: "expanded" | "collapsed" };
+// `sidebar` and `theme`: the phone's ui.satellite_sidebar and ui.satellite_theme settings, which the page's own origin
+// could not keep (a new port each unlock).
+type Status = { pairs: Pair[]; pairing: Pairing; push?: string | null; channel?: string; sidebar?: "expanded" | "collapsed";
+  theme?: ThemeChoice };
 
 function PairProgress({ pairing, refresh }: { pairing: Pairing; refresh: () => void }) {
   if (pairing.error) return <p role="alert" className="text-sm text-destructive">{pairing.error}</p>;
@@ -67,6 +72,10 @@ const TOAST_TOP = 64;
 
 export default function Satellite() {
   const status = useLocal<Status>("status", {}, 2000);
+  // This session's choice from Devices, else the phone's setting; Android's own until the status answers.
+  const [chosen, chooseTheme] = useState<ThemeChoice>();
+  const theme = chosen ?? status.data?.theme ?? "system";
+  usePhoneTheme(theme);
   // Dialogs, popovers, menus and select lists open in a portal on the body,
   // outside the page frame's 44 px rule; globals.css gives them the same
   // sizes while Ranyar is open (ADR 0559).
@@ -80,11 +89,13 @@ export default function Satellite() {
   // A finished exchange refreshes the lists that wait for one, the shell's Needs-you count among them.
   // Desktop components anywhere in Ranyar read only the phone's views (ADR 0556).
   return <LastExchange.Provider value={(status.data?.pairs || []).map(pair => pair.last).join(",")}>
-    <PhoneSource><App {...status} /></PhoneSource>
+    <PhoneSource><App {...status} theme={theme} chooseTheme={chooseTheme} /></PhoneSource>
   </LastExchange.Provider>;
 }
 
-function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
+function App({ data, notice, reload, theme, chooseTheme }: ReturnType<typeof useLocal<Status>> & {
+  theme: ThemeChoice; chooseTheme: (theme: ThemeChoice) => void;
+}) {
   const [selected, setSelected] = useState<Page>();
   // A notification opens its item until another page is chosen: a Task on the
   // Board, or an agent's prompt in its session (ADR 0539).
@@ -175,6 +186,11 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
     try { await change("sidebar", { sidebar: next ? "collapsed" : "expanded" }); reload(); }
     catch (e) { toast.error("This device could not keep the sidebar's choice: " + String(e)); }
   };
+  const pickTheme = async (next: ThemeChoice) => {
+    chooseTheme(next);
+    try { await change("theme", { theme: next }); reload(); }
+    catch (e) { toast.error("This device could not keep the theme: " + String(e)); }
+  };
   const sync: SyncState = {
     text: syncText(pairs), spinning: pairs.some(p => p.active),
     sync: async () => {
@@ -231,7 +247,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
               ask={() => go("Ask", "composer")} pair={() => go("Devices")} start={startSession}
               openArtifact={openArtifactHere} artifacts={() => go("Artifacts")} seeNeeds={seeNeeds} />
           </SatellitePage>}
-          {page === "Devices" && <Devices status={data} refresh={reload} />}
+          {page === "Devices" && <Devices status={data} refresh={reload} theme={theme} chooseTheme={pickTheme} />}
           {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} seeAll={seeNeeds} />}
           {/* An answer, a stop, a message or a dismissal there brings the shell's counts up to date at once. */}
           {page === "Needs you" && <Needs activity={activity} openTask={openTask} openSession={openSession} />}
@@ -267,6 +283,7 @@ function App({ data, notice, reload }: ReturnType<typeof useLocal<Status>>) {
           {page === "Reminders" && <Reminders />}
           {page === "Artifacts" && <Artifacts key={opened?.at} open={opened?.kind === "artifact" ? opened.id : undefined}
             from={opened?.kind === "artifact" && openedFrom ? { page: openedFrom, go: () => returnTo(openedFrom) } : undefined} />}
+          {page === "Tokens" && <Tokens />}
           {page === "Core memories" && <Core />}
           {page === "Skills and personas" && <Skills />}
         </ShellNotices.Provider>

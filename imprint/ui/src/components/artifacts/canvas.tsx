@@ -27,6 +27,10 @@ type StageProps = {
 const LINGER = 400;
 const STEP = 80;
 const ZOOM = 1.25;
+/** How far a pointer may move and still pick: a finger drifts further than a mouse (Android's own touch slop is 8 dp). */
+const SLOP = { mouse: 4, touch: 12 };
+/** Two taps on one screen within this many ms open it, as a double click does: a WebView may not make a dblclick of them. */
+const DOUBLE_TAP = 400;
 
 const between = (a: Point, b: Point) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 const apart = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -134,17 +138,28 @@ function useView(board: Board, page: string, start: View | null, full: boolean, 
   return { box, world, running, view, percent, fitPage, hand, pan, zoom, actual, show, at };
 }
 
-/** Mouse and touch: one pointer drags the board, two also zoom it, and one that does not move picks what is under it. */
-function usePointers({ hand, at }: Pick<ReturnType<typeof useView>, "hand" | "at">, onPick: (screen: Screen | null) => void) {
+/** Mouse and touch: one pointer drags the board, two also zoom it, and one that does not move picks what is under it.
+ * A finger may drift a little and still pick, and two taps on a screen open it. */
+function usePointers({ hand, at }: Pick<ReturnType<typeof useView>, "hand" | "at">, onPick: (screen: Screen | null) => void,
+  onOpen: (screen: Screen) => void) {
   const down = useRef(new Map<number, Point>());
   const start = useRef<Point | null>(null);
+  const slop = useRef(SLOP.mouse);
+  const tapped = useRef<{ screen: string; at: number } | null>(null);
   const point = (event: PointerEvent<HTMLElement> | React.MouseEvent<HTMLElement>): Point => {
     const edge = event.currentTarget.getBoundingClientRect();
     return { x: event.clientX - edge.left, y: event.clientY - edge.top };
   };
   const up = (event: PointerEvent<HTMLElement>) => {
     if (!down.current.delete(event.pointerId) || down.current.size) return;
-    if (start.current && event.type === "pointerup") onPick(at(point(event)) || null);
+    if (!start.current || event.type !== "pointerup") return;
+    const screen = at(point(event)) || null;
+    const last = tapped.current;
+    tapped.current = screen && event.pointerType !== "mouse" ? { screen: screen.id, at: event.timeStamp } : null;
+    if (screen && last?.screen === screen.id && event.timeStamp - last.at < DOUBLE_TAP) {
+      tapped.current = null;
+      onOpen(screen);
+    } else onPick(screen);
   };
   return {
     point,
@@ -153,12 +168,13 @@ function usePointers({ hand, at }: Pick<ReturnType<typeof useView>, "hand" | "at
       event.currentTarget.setPointerCapture(event.pointerId);
       down.current.set(event.pointerId, point(event));
       start.current = down.current.size === 1 ? point(event) : null;
+      slop.current = event.pointerType === "mouse" ? SLOP.mouse : SLOP.touch;
     },
     onPointerMove: (event: PointerEvent<HTMLElement>) => {
       const last = down.current.get(event.pointerId);
       if (!last) return;
       const now = point(event);
-      if (start.current && apart(start.current, now) < 4) return;
+      if (start.current && apart(start.current, now) < slop.current) return;
       start.current = null;
       const other = [...down.current].find(([id]) => id !== event.pointerId)?.[1];
       down.current.set(event.pointerId, now);
@@ -351,7 +367,7 @@ function Canvas({ tools, onArrange, board, start, version, sandbox, full, placeR
     const next = picked && onPage[onPage.indexOf(picked) + by];
     if (next) pick(next);
   };
-  const pointers = usePointers({ hand, at: under }, pick);
+  const pointers = usePointers({ hand, at: under }, pick, open);
   const active = useRef<string | null>(null);
   const playing = useCallback((id: string) => { active.current = id; }, []);
   const present = useRef(tools.present);

@@ -96,6 +96,23 @@ def _connect() -> sqlite3.Connection:
         CREATE INDEX IF NOT EXISTS idx_agent_sessions_seen
             ON agent_sessions(last_seen DESC);
 
+        -- Device totals outlive their sessions. The meter advances even on an empty day (ADR 0569).
+        CREATE TABLE IF NOT EXISTS token_days (
+            day          TEXT NOT NULL,
+            workspace    TEXT NOT NULL,
+            client       TEXT NOT NULL,
+            model        TEXT NOT NULL,
+            new_input    INTEGER NOT NULL,
+            cached_input INTEGER NOT NULL,
+            output       INTEGER NOT NULL,
+            updated_at   REAL NOT NULL,
+            PRIMARY KEY (day, workspace, client, model)
+        );
+        CREATE TABLE IF NOT EXISTS token_meter (
+            id  INTEGER PRIMARY KEY CHECK (id = 1),
+            day TEXT NOT NULL
+        );
+
         CREATE TABLE IF NOT EXISTS agent_calls (
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
             session_id  TEXT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,
@@ -272,13 +289,12 @@ def transcripts(conversations: list[str] | None = None, *, since: float | None =
     try:
         with connection() as conn:
             if conversations is not None:
-                rows = conn.execute(f"SELECT * FROM agent_transcripts WHERE conversation IN ({','.join('?' * len(conversations))})",
-                                    conversations).fetchall()
+                return fetch(conn, f"SELECT * FROM agent_transcripts WHERE conversation IN ({','.join('?' * len(conversations))})",
+                             conversations)
             else:
-                rows = conn.execute("SELECT * FROM agent_transcripts WHERE recorded_at >= ?", (since or 0,)).fetchall()
+                return fetch(conn, "SELECT * FROM agent_transcripts WHERE recorded_at >= ?", (since or 0,))
     except (sqlite3.Error, OSError):
         return []
-    return [dict(row) for row in rows]
 
 
 def connected_sessions(*, seen_since: float | None = None) -> list[dict]:

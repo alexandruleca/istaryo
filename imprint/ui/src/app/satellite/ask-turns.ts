@@ -1,4 +1,4 @@
-import type { Step, ToolStep } from "@/components/conversation";
+import type { Attachment, OutgoingAttachment, Step, ToolStep } from "@/components/conversation";
 
 // Ask's turns as the conversation component shows them. A laptop's reply
 // carries its tool calls (ADR 0548): each one's name, what it looked at and
@@ -12,6 +12,10 @@ export type Turn = {
   role: "user" | "assistant";
   /** The person's words; a reply's are its text steps. */
   content: string;
+  /** The files sent with the person's words, as their turn shows them. */
+  attachments?: Attachment[];
+  /** What this phone sent with them, for Retry to send again. */
+  files?: OutgoingAttachment[];
   steps: Step[];
   source?: string;
   notes: string[];
@@ -19,8 +23,11 @@ export type Turn = {
   stopped?: boolean;
 };
 
-/** A row of an opened chat: the person's and the reply's words, and the reply's tool calls in their place. */
-export type OpenedRow = { role: string; content?: string; source?: string; failed?: boolean } & Partial<HomeTool>;
+/** A file of an opened chat's message: the laptop names it, and keeps it. */
+export type OpenedFile = { name: string; kind?: Attachment["kind"]; mime?: string; size?: number };
+
+/** A row of an opened chat: the person's and the reply's words and files, and the reply's tool calls in their place. */
+export type OpenedRow = { role: string; content?: string; source?: string; failed?: boolean; attachments?: OpenedFile[] } & Partial<HomeTool>;
 
 export const reply = (): Turn => ({ role: "assistant", content: "", steps: [], notes: [] });
 
@@ -59,7 +66,10 @@ export function openedTurns(rows: OpenedRow[]): Turn[] {
   const turns: Turn[] = [];
   for (const row of rows) {
     if (row.role === "user") {
-      turns.push({ role: "user", content: row.content ?? "", steps: [], notes: [] });
+      // The phone has no address for the laptop's files: they show by name.
+      const attachments = (row.attachments ?? []).filter((file) => file?.name).map(({ name, kind, mime, size }) =>
+        ({ name, kind: kind ?? (mime?.startsWith("image/") ? "image" : "document"), mime, size }) as Attachment);
+      turns.push({ role: "user", content: row.content ?? "", steps: [], notes: [], ...(attachments.length ? { attachments } : {}) });
       continue;
     }
     if (row.role !== "assistant" && row.role !== "tool") continue;

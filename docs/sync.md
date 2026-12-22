@@ -461,11 +461,34 @@ Devices names the push host and, for a host other than `push.quentistaryo.com`, 
 ### Live link between paired devices
 
 While the dashboard server runs, it keeps a live link with each paired device it both sends to and receives from ([`live_link.py`](../imprint/live_link.py), [ADR 0251](adr/0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
-It carries another device's agents for the Agents page, claims and requests from a satellite.
+It carries another device's agents, token use and what waits for you there, claims and requests from a satellite.
 
 - **A room of its own.** The link meets in a relay room whose id is an HMAC of the pair's room keyed by its secret. It is the room of the active pair with the lowest id, so a device paired in several workspaces has one link with that device. The same key exchange on the pair's secret seals it end to end, the lower fingerprint opening the room; a device that answers there under another identity closes it.
 - **Which devices.** A link needs active, enabled pairs in both directions. A pair set to receive only or send only, a paused pair and a forgotten or removed one open none, and pausing, forgetting or removing closes a running link at once. Pausing one of several pairs keeps the link and hides that pair's workspace on both devices.
-- **What it carries.** A versioned hello naming each device's active, enabled pairs with the other, a new list when one is paused or resumed, requests that get an answer or a refusal within their timeout, and the device's Live report every 3 seconds while the other device watches. A report holds only the agents in workspaces of pairs both devices have on, in the direction they send; Board holders of other devices, prompts of sessions Live does not show and today's token totals stay on the device. A frame carries at most 4 MiB; a larger one, or one the device cannot read (not JSON, an id that is not a short string, an unknown kind), is refused and the link stays.
+- **What it carries.** Each device names its active, enabled pairs with the other in a versioned hello and sends a new list when one is paused or resumed.
+  Requests get an answer or a refusal within their timeout.
+  A device sends its Live report every 3 seconds while the other device's Live page watches, and every 15 while only Needs you or Tokens watches.
+  It shares only the workspaces both devices have on in the direction it sends.
+  Board holders of other devices, prompts of sessions Live does not show and Live's all-workspace `today` totals stay on the device.
+  A frame carries at most 4 MiB except for a satellite's `chat` request with attachments ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)).
+  That request's body must be under 16 MiB, with up to 1 KiB more for the envelope and 16 bytes for sealing.
+  A larger frame or one the device cannot read is refused and the link stays.
+- **Needs you.** The report's `needs_you` holds up to 50 of this device's undismissed Dispatcher Symptoms, Mend digests and requests for folder approval ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
+  Each reason is at most 240 characters.
+  A folder request shares the workspace, folder, client and time it was asked.
+  Only the device with the folder can approve or decline it.
+  The desktop adds waiting agents from the same report and offers answers where the agent's device allows them.
+  A Symptom or digest keeps its id so it appears once and a dismissal reaches the other devices through the Board's read marks.
+  Ranyar shows these extra rows read-only.
+  An older report without `needs_you` still shows waiting agents.
+  When a device goes offline its live entries leave the list until it reports again.
+- **Token use.** The report's `tokens` adds usage only from the shared workspaces named in `token_workspaces` ([ADR 0569](adr/0569-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
+  It carries up to 30 local dates by client, the last seven dates by model and the current output rate with working agents and up to 15 minute points.
+  The receiving device checks the scope and accepts only bounded names and numbers, with at most 50 clients and 50 models.
+  A pause while a report waits to be sent removes that workspace from the sum.
+  A receiver drops a combined sum that includes a paused workspace until a fresh report arrives.
+  A disconnected device's last known counts and report time stay in the link's memory with the rate cleared.
+  An older report can omit `tokens`.
 - **Conversations on request.** Op `trail` asks for one agent's conversation page (`{agent, after?, before?}`). The agent's own device reads and redacts it as its own panel does, only for agents the pair shares; an unknown or unshared agent is refused. A hosted session uses that device's hosted record reader. The reply re-checks the agent's workspace under the send lock before it is written, so a pause while the reply waits refuses rather than sending. The dashboard's `GET /api/agents/remote/{fingerprint}/{id}/conversation` forwards it while the panel is open (every 2.5 seconds); an offline device is 503 with `offline: true` so the panel can keep what it already loaded, while the device's own refusal or failure is 404 or 502. A page that would not fit one frame comes in parts cut at a line, which the panel's next poll or "Load earlier" reads; a hosted session's page is cut by version, and the panel replaces an entry its record rewrote in place (a reply being written, a tool call that ends). A single line too large for a frame comes with its longest texts cut and marked, and paging goes on after it. The person's messages to the agent (up to 200 of up to 4,000 characters each on its device) take at most a quarter of a page: the newest that fit come, `messages_left_out` counts the older ones, and the panel says how many its device alone shows.
 - **Claims.** Op `claim` (`{pair, task, records}`) brings the events and leases of one Task a Dispatcher claimed. The other device stores them as a sync would and answers `{records}`, its own of that Task and its Blockers. It takes them only through a pair that is active, enabled and both ways in its own record at that moment, and refuses anything but that Task's events and leases. A device that answers `claim` says `claims: true` in its hello ([ADR 0451](adr/0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md)).
 - **Agent actions by permission.** On the device that runs the agents, turn on **Let `<device>` answer my agents** for a pair to let that peer answer prompts, message the agents it sees through that workspace, prompt its hosted sessions and stop their turns, and stop their Dispatched runs ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)). The grant defaults off and stays in that device's pair record. The hello and later pair frames advertise the ids of sending pairs that allow actions. Missing grants count as off. The receiving end of an `answer`, `message`, `stop`, `prompt` or `cancel` request checks the live pair and reads its current local grant before it acts. The asking device's name comes from the authenticated pair and is recorded with the action. Hosted Cursor prompts and questions travel with their Live card even with the grant off. The host delivers the first accepted answer to Cursor as its own ACP option ids and names the answering device in Istaryo's session record.
@@ -476,7 +499,11 @@ It carries another device's agents for the Agents page, claims and requests from
   A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
 - **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start`, and the asking device's own, need **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
-  `automode`, `{on, hours}`, turns on for 1 or 8 hours, or off, the asking device's automode here: on needs **Let `<device>` answer my agents** and **Let `<device>` turn on automode** on a pair both devices have on, read from this device's records at the request; off needs neither ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
+  `automode` takes `{on: true, hours}` for 1, 8 or 24 hours.
+  With `extend: true` it adds those hours to the current end, up to 24 hours from now, or starts automode if it is off ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
+  The device refuses `extend` with any other value or with `on: false`.
+  Both actions need **Let `<device>` answer my agents** and **Let `<device>` turn on automode** on a pair both devices have on, read from this device's records at the request.
+  `{on: false}` ends automode and needs neither switch ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
   Each report this device sends carries `automode`, `{on, since, until, at}`, for the device it goes to, and no other device's; `at` is when this device read it, and the op's answer has the same shape, so the phone tells an outdated report from a newer one.
   The hello's and each pairs frame's `pairs` carries `starts` beside `answers`: the ids of sending pairs that grant starting sessions, missing from a device of an earlier release and then counted as off.
   `autos` lists the sending pairs with both automode switches on, and is likewise missing from an earlier release.
@@ -493,9 +520,18 @@ It carries another device's agents for the Agents page, claims and requests from
   A forwarded `start_options` or `start` is checked against **Let `<device>` start sessions here** in the same way, read again right before anything is made; the receiving device lists or starts in the workspaces that grant brings into `workspaces`.
 - **Reports and trail pages live in the dashboard server's memory.** Action results are recorded on the agent's device as for local actions. A link that drops reconnects within a second to a minute, and within 0 to 5 seconds when the relay closed it with 1012 for a restart; a device that speaks no common version is tried again after 10 minutes, and an older device without the link stays on the Board-derived line.
 
-Pushes and `live` answers are filtered against the current pair scope under the send lock, immediately before the frame is sealed and written. Pausing a workspace while its report waits behind another frame removes its agents from that queued report too; the peer's pause has the same effect once received.
+Pushes and `live` answers are filtered against the current pair scope under the send lock, immediately before the frame is sealed and written.
+Pausing a workspace while its report waits behind another frame removes its agents and Needs-you rows from that queued report too.
+The peer's pause has the same effect once received.
 
-The dashboard renews its watch for 15 seconds while the Agents page polls. A failed or timed-out watch request leaves the remote watch state unknown; the link retries the current wish every 2 seconds until acknowledged, including off when the page closed while the request waited. A late answer to an expired request is ignored.
+The dashboard renews its watch for 15 seconds while Live polls.
+Needs you and Tokens renew it for 45 seconds so the watch lasts between the desktop app's polls every 30 seconds for the orb and tray.
+That watch asks for a report every 15 seconds: the watch request names `every`, which the other device keeps between 3 and 15 seconds.
+An older device ignores it and sends every 3 seconds.
+Live polling takes the watch back to every 3 seconds at once.
+A failed or timed-out watch request leaves the remote watch state unknown.
+The link retries the current wish every 2 seconds until acknowledged, including off when the page closed while the request waited.
+A late answer to an expired request is ignored.
 
 #### Requests from a satellite
 
@@ -529,7 +565,8 @@ The request text and reply stay out of this log.
 - `recall` takes a question and an optional [recall plan](mcp.md#recall-several-reads-in-one-call), including `kg_query` for facts.
   Every step uses the same workspace.
 - `chat` takes a `message` for one turn with the home device's Chat model and fallback settings, and either the conversation's earlier turns in `history` (at most 200 `user` and `assistant` messages, redacted on arrival), when the phone keeps the conversation, or a `chat`: an empty string starts one of the home device's Chat sessions and an id continues one ([ADR 0541](adr/0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md)).
-  With a `chat`, the home device reads the history and running summary from the session, stores the message redacted and the reply as its own Chat does, registers the reply under the session so it is never written from two places at once, and sends `{type: "chat", id}` as the first part.
+  The optional `attachments` list follows the [Chat API](api.md#chat), including the limits and the option to send files alone.
+  With a `chat`, the home device reads the history and running summary from the session, stores the message redacted, keeps its files and the reply as its own Chat does, registers the reply under the session so it is never written from two places at once, and sends `{type: "chat", id}` as the first part.
   Its own `/chat` can follow that reply as it is written. A turn that arrives while the session's reply is still ending, as after a Stop, waits up to 5 seconds for it, and `retry: true` asks again a question whose reply failed without storing it twice.
   The model can look up memories and facts in the shared workspace with read tools only.
   `home_chat` yields Chat events: `token` events with the reply text, and for each lookup a `tool_call` with the tool's `name`, a `summary` of what it looked at (its query, path or id, redacted and cut to 120 characters) and an edit's `added` and `removed` lines, then a `tool_done` that says whether it `failed`.
@@ -544,6 +581,7 @@ The request text and reply stay out of this log.
   A URL, and each redirect it follows, must resolve only to public addresses, so a phone cannot reach the home device's router, local services or cloud metadata.
 - `chats` lists the shared workspace's Chat sessions that have messages, newest first, at most 100: `id`, redacted `title`, `updated_at` and `kind`.
 - `chat_open` takes a session's `chat` id and returns its `user` and `assistant` messages, redacted, and its tool calls in their place as `tool` rows of the same shape as `tool_call` with `failed`, as many of the newest as fit in 3 MiB, with `earlier` counting those left out; the tools' results stay on the home device.
+  A message with files includes their metadata and redacted display names, with the original bytes and document text kept on the laptop.
 - `notes_assist` takes a `note` (text or a Note with a `body`) and an `action` of `title`, `summarize` or `tidy`.
   The [Notes model](notes.md#the-local-model) returns a `suggestion` for the satellite to apply.
   The home device leaves its Notes unchanged.

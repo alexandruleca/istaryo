@@ -136,7 +136,10 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     The controller page opens the new session only when this device also lets that peer answer its agents; otherwise it says the session started and names that switch.
     On the device a controller paired with, its **start** permission and passkey are what is checked, with no switch.
   - **Let `<device>` turn on automode** is a third switch, off by default, for a phone or tablet running Ranyar, which needs the answer switch beside it ([ADR 0554](../adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
-    The phone then turns on automode here for an hour or eight, after Android's own confirmation, and this device allows its agents' permission requests in that workspace by itself, once each, also while the phone is locked.
+    The phone can then turn on automode here for 1, 8 or 24 hours.
+    **Extend** on the phone adds 1, 8 or 24 hours to the current end, up to 24 hours from now ([ADR 0565](../adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
+    Android asks you to confirm each time.
+    This device allows its agents' permission requests in that workspace by itself, once each, even while the phone is locked.
     Questions, plans, mode switches and Cursor CLI calls still wait for you, and each answer reads "Answered from `<phone>` (automode)".
     While it is on, Live says from which phone and until when, with **Turn off**; turning either switch off ends it too.
 - **On other devices** lists, from the Board, the holders whose own device has not shown them: a device that is not linked, offline, still to report, or holding a Task in a workspace the link does not share.
@@ -145,3 +148,26 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
 - In the simple dashboard, Live has token figures behind **Details**.
   It has **Sessions you start here** and **New session** too, with the same form and panel ([ADR 0297](../adr/0297-work-on-this-in-cursor-starts-a-hosted-session-that-claims-the-task-itself.md)).
   `istaryo rc start <client> [folder]` opens **New session** on the dashboard with the client, the folder's project and remote control filled in, and the person's Start there starts it; where the terminal holds the dashboard's secret, as in a container, the command starts it itself ([hosted sessions](hosted-cursor.md)).
+
+## Token use
+
+`GET /api/agents/tokens` lists this device first, then each linked device ([ADR 0569](../adr/0569-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).
+The 30 dates run from oldest to today on this device.
+Each device gives new input, cached input and output by date and client, and by model for its last seven dates including today.
+The combined totals add counts on matching dates for today and the last seven dates.
+A device in another time zone counts a reply on its own local date.
+An online device on an older release sends no token numbers: it comes with `unreported`, and the Tokens tab says so rather than showing zeros.
+
+The output rate adds the output tokens per second across workspaces and devices, measured over about a minute.
+Each device includes its number of working agents and up to 15 points of `[epoch, output_per_s]`, one per minute.
+A restart or a new day starts the rate at zero.
+A peer offline or without a fresh report in the last 30 seconds contributes no rate or working agents.
+Its last known days and report time remain available in memory while the link exists.
+An older device without token reports contributes no counts.
+
+While the dashboard server runs, [the meter](../../imprint/token_days.py) reads today's usage once a minute and reuses Live's counts when you have it open.
+On first start it fills up to 30 days from the transcripts still available and on later starts it catches up within that window.
+It removes counts older than 400 days.
+Missing transcripts and partial first reads can leave gaps.
+Clients that record no usage contribute no tokens.
+Only counts for [shared workspaces](../sync.md#live-link-between-paired-devices) go to a paired device.

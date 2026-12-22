@@ -226,7 +226,7 @@ function CoreTab({ tab, memories, data, projects, byId, covered, state, onState,
           options={layers} />
       )}
       {scopes.length > 1 && (
-        <FromFilter label="Scope" anyLabel="Any scope" value={scope} onChange={(next) => onState({ ...RESET, group: next })}
+        <FromFilter label="Scope" anyLabel="Any scope" search="Find a scope" value={scope} onChange={(next) => onState({ ...RESET, group: next })}
           options={scopes.map((s) => ({ value: s, label: scopeLabel(s) }))} />
       )}
       {origins.length > 1 && (

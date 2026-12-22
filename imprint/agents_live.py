@@ -16,9 +16,8 @@ recorded, else by Claude Code's layout (folder and conversation id), else,
 for Codex, by matching the folder and start time to a rollout, and for
 Cursor to a transcript in its folder's ``agent-transcripts`` (ADR 0262).
 Grok's and OpenCode's come from their databases (``live_stores``, ADR 0478).
-A finished session matches only evidence from its own lifespan. They are
-read only when Live is asked for, and only the bytes added since the last
-read.
+A finished session matches only evidence from its own lifespan. Live and
+the token meter share the tails and read only new bytes (ADR 0569).
 """
 
 from __future__ import annotations
@@ -28,9 +27,11 @@ import re
 import sqlite3
 import time
 from collections.abc import Iterable
+from datetime import date
 from pathlib import Path
 
-from . import agent_activity, live_stores, live_transcripts
+from . import agent_activity, live_stores, live_transcripts, token_days
+from .sqlite_rows import fetch
 
 WAITING_MINUTES = 15      # after a turn ends, the agent waits for you this long, then counts as idle
 RECENT_CALL = 60.0        # an Imprint call this recent is what a session without a transcript is doing
@@ -226,7 +227,7 @@ def _resolve(sessions: list[dict], recorded: dict[str, dict], hooks: list[dict],
     others = [s for s in sessions if _client(s.get('client')) not in ('cursor', *live_stores.CLIENTS)]
     for session in others:
         conversation = conversation_id(session.get('board_session'))
-        path = _found.get(session['id'])
+        path = session.get('transcript') or _found.get(session['id'])
         if not path and conversation:
             path = recorded[conversation]['path'] if conversation in recorded else (
                 _claude_path(session.get('directory'), conversation) if _client(session.get('client')) == 'claude-code' else None)
@@ -744,8 +745,8 @@ def _calls(session_ids: list[str]) -> dict[str, float]:
         return {}
     try:
         with agent_activity.connection() as conn:
-            rows = conn.execute(f"SELECT session_id, MAX(started_at) AS at FROM agent_calls WHERE session_id IN "
-                                f"({','.join('?' * len(session_ids))}) GROUP BY session_id", session_ids).fetchall()
+            rows = fetch(conn, f"SELECT session_id, MAX(started_at) AS at FROM agent_calls WHERE session_id IN "
+                               f"({','.join('?' * len(session_ids))}) GROUP BY session_id", session_ids)
     except Exception:  # noqa: BLE001
         return {}
     return {row['session_id']: row['at'] for row in rows}
@@ -769,7 +770,7 @@ def _today(now: float, *, earliest: float | None = None) -> tuple[float, list[di
             if _client(session.get('client')) in TOKENLESS:
                 ended.append(session)
                 continue
-            if session['last_seen'] < day_start:
+            if (session.get('ended_at') or session['last_seen']) < day_start:
                 continue
         key = session.get('board_session') or session['id']
         if key not in newest or session['last_seen'] > newest[key]['last_seen']:
@@ -792,6 +793,42 @@ def _paths(sessions: list[dict], ended: list[dict], hooks: list[dict], now: floa
     return _resolve(sessions, recorded, hooks, now, known=ended, discover=discover)
 
 
+def past_days(days: list[str], now: float) -> list[token_days.Day]:
+    """The meter's closed dates. Match once over the interval and fold each
+    transcript into just the dates its session touched. Keep old tails out
+    of Live's cache and off its read lock during the first seed."""
+    if not days:
+        return []
+    start = time.mktime(date.fromisoformat(days[0]).timetuple())
+    sessions = [s for s in agent_activity.connected_sessions(seen_since=start)
+                if not s.get('hosted_run') and not agent_activity.is_hosted(s)
+                and _client(s.get('client')) not in TOKENLESS
+                and date.fromtimestamp(s['started_at']).isoformat() <= days[-1]]
+    hooks = agent_activity.transcripts(since=start - 86400)
+    paths = _paths(sessions, [], hooks, now)
+    stored = live_stores.find(sessions, now, hooks=hooks, runs=_runs, patience=5.0)
+    paths.update(stored.paths)
+    totals = [token_days.Day(day) for day in days]
+    for session in [*sessions, *stored.further]:
+        path = paths.get(session['id']) or session.get('transcript')
+        if not path:
+            continue
+        first = date.fromtimestamp(session['started_at']).isoformat()
+        last = date.fromtimestamp(session['ended_at'] or session['last_seen']).isoformat()
+        touched = [d for d in totals if first <= d.day <= last and path not in d.counted]
+        if not touched:
+            continue
+        client = _client(session.get('client'))
+        try:
+            state = (live_transcripts.read(path, _reader(client)) if session['connected']
+                     else live_transcripts.Tail(path, _reader(client)).read())
+        except OSError:
+            continue  # a transcript removed during the seed
+        for day in touched:
+            day.include(path, state, session, client)
+    return totals
+
+
 def live(now: float | None = None, *, tokens: bool = True) -> dict:
     """This device's running agents, paired devices' Board holders, counts and today's tokens.
     Without ``tokens`` (who waits for the person, for the orb)
@@ -800,6 +837,14 @@ def live(now: float | None = None, *, tokens: bool = True) -> dict:
     from .page_reading import page_reading
     with page_reading():
         return _live_report(now, tokens=tokens, answers_only=False)
+
+
+def meter_today(now: float) -> None:
+    """Use Live's transcript and working-state rules without building the
+    cards, reading the Board and messages or attaching remote controls."""
+    from .page_reading import page_reading
+    with page_reading():
+        _live_report(now, tokens=True, answers_only=False, meter_only=True)
 
 
 def answer_report(now: float | None = None) -> dict:
@@ -811,8 +856,9 @@ def answer_report(now: float | None = None) -> dict:
     return _live_report(now, tokens=False, answers_only=True)
 
 
-def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict:
+def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_only: bool = False) -> dict:
     now = now if now is not None else time.time()
+    full = not (answers_only or meter_only)
     from .tasks import actors
     from .tasks.sessions import conversation_id
     matching_since, sessions, ended = _today(now)
@@ -841,13 +887,13 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
     for session in sessions:
         session['last_call_at'] = calls.get(session['id'])
     workspaces = {s['workspace'] for s in sessions if s.get('workspace')} | {_active_workspace()}
-    boards = {} if answers_only else _boards(workspaces)
+    boards = _boards(workspaces) if full else {}
     held = {t['holder'].get('session'): t for tasks_ in boards.values() for t in tasks_}
-    runs = [] if answers_only else _runs()
+    runs = _runs() if full else []
     from . import agent_messages
-    sent = {} if answers_only else agent_messages.recent([s['board_session'] for s in sessions])
-    today = time.strftime('%Y-%m-%d', time.localtime(now))
-    agents, day_tokens, counted = [], {}, set()
+    sent = agent_messages.recent([s['board_session'] for s in sessions]) if full else {}
+    today = token_days.Day(date.fromtimestamp(now).isoformat())
+    agents = []
     for session in sessions:
         if session['id'] in serving_none and session.get('board_session') not in held:
             continue  # a Cursor host's server is no agent of its own (ADR 0549)
@@ -861,15 +907,16 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
                     or (client == 'cursor' and p.get('client') == 'cursor' and path and _stem(path) == p.get('session')))]
         matched.update(p['id'] for p in own)
         state = live_transcripts.read(path, _reader(client)) if path and not (answers_only and own) else None
-        if state is not None and tokens and client not in TOKENLESS and path not in counted:
-            counted.add(path)  # an OpenCode conversation used again is in History and here
-            totals = day_tokens.setdefault(client, {'new_input': 0, 'cached_input': 0, 'output': 0})
-            for key, value in state.day_tokens(today).items():
-                totals[key] += value
+        if state is not None and tokens and client not in TOKENLESS:
+            today.include(path, state, session, client)
         if not session['connected']:
             continue  # ended today: counted in today's tokens only
         status, doing = activity(state, session, now)
-        actions = state.actions(now) if state and not answers_only else []
+        if meter_only:
+            if status == 'working' and not own:
+                agents.append({'state': status, 'workspace': session.get('workspace')})
+            continue
+        actions = state.actions(now) if state and full else []
         if client == 'cursor':
             _bounded(doing, actions, session, now)
         if own:
@@ -920,6 +967,10 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
         agents.extend(card for card in hosted_cards if not answers_only or card['state'] == 'needs_answer')
     except Exception:  # noqa: BLE001 - Live shows terminal sessions rather than nothing
         pass
+    if tokens:
+        today.record(now, agents)
+    if meter_only:
+        return {}
     # Prompts of sessions Live does not show (no Imprint server of theirs runs), for Needs you.
     unmatched = [dict(_prompt_view(p), session=p.get('session'), cwd=p.get('cwd'))
                  for p in waiting_prompts if p['id'] not in matched]
@@ -945,14 +996,14 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool) -> dict
     counts = {state: sum(1 for a in agents if a['state'] == state) for state in order}
     return {'now': now, 'device': device, 'agents': agents, 'others': others, 'prompts': unmatched,
             'counts': {**counts, 'others': len(others)},
-            'today': [{'client': client, **totals} for client, totals in sorted(day_tokens.items())]}
+            'today': today.clients()}
 
 
 # ── Paired devices' agents (ADR 0251) ─────────────────────────────
 
 _ROLE_NAMES = frozenset(_ROLES.values())
 _STATE_ORDER = ('needs_answer', 'waiting', 'working', 'idle')
-REPORT_FRESH = 30.0  # seconds a linked device's last push shows its agents; it pushes every 3 while watched
+REPORT_FRESH = 30.0  # seconds a linked device's last push shows its agents; it pushes every 3 (15 for Needs you) while watched
 
 
 def with_devices(report: dict, peers: list[dict] | None = None, now: float | None = None) -> dict:
@@ -977,11 +1028,14 @@ def with_devices(report: dict, peers: list[dict] | None = None, now: float | Non
             continue
         pushed, at = peer.get('report') if peer.get('online') else None, _number(peer.get('report_at'))
         pushed = pushed if isinstance(pushed, dict) and at is not None and now - at < REPORT_FRESH else None
-        agents = [a for a in (_remote_agent(one) for one in (pushed or {}).get('agents') or []) if a is not None]
+        reported = (pushed or {}).get('agents')
+        agents = [a for one in reported if (a := _remote_agent(one)) is not None] if isinstance(reported, list) else []
         devices.append({
             'fingerprint': fingerprint, 'name': _short(peer.get('name'), 128) or fingerprint,
             'online': bool(peer.get('online')), 'since': _number(peer.get('since')), 'seen_at': _number(peer.get('seen_at')),
             'answer_workspaces': peer.get('answer_workspaces', []) if peer.get('online') else [],
+            'workspace_map': peer.get('workspace_map', {}),
+            'needs_you': (pushed or {}).get('needs_you', []),
             'report_at': at if pushed is not None else None,
             'agents': agents, 'counts': {state: sum(1 for a in agents if a['state'] == state) for state in _STATE_ORDER},
             'truncated': pushed.get('truncated') if pushed is not None and _count(pushed.get('truncated')) else 0,
