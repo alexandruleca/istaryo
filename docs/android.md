@@ -8,6 +8,7 @@ It puts the Board, Notes, Artifacts, core memories, skills and personas, reminde
 Its icon on the phone reads **Ranyar**, and it names itself in full in its own text ([ADR 0536](adr/0536-the-android-app-is-named-ranyar-and-each-release-carries-its-apk-as-istaryo-ranyar-arm64-apk.md)).
 It is a **satellite**: a paired device that keeps only these small datasets and asks a paired laptop for everything that needs memories or models ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
 It pairs as any device does, with a share code, the device approval and the relay, and it runs Istaryo's own Python sync code, so the phone and the laptop speak the same protocol.
+An iOS version for iPhone and iPad is planned; until then, an iPhone can answer your agents from its browser with [remote control](dashboard.md#devices-and-sync), as a controller with a passkey and nothing to install.
 
 [Building and checking the app](../android/README.md) is described beside its source, and the [Android spike](evidence/2026-12-19-android-spike.md) records its measurements.
 
