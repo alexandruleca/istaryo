@@ -14,6 +14,7 @@ import asyncio
 import concurrent.futures
 import contextlib
 import http.client
+import json
 import os
 import subprocess
 import sys
@@ -427,6 +428,32 @@ class JoinTests(DataCase):
         self.assertEqual({c.kwargs.get('timeout') for c in forward.call_args_list}, {remote_host.START_WAIT})
         self.assertGreater(remote_host.START_WAIT, live_link.REQUEST_TIMEOUT)
 
+    def test_a_taken_pairing_is_withdrawn_at_once_and_a_look_from_before_does_not_announce_it_again(self):
+        """A look at the store that began before a join took its pairing
+        still lists the pairing: the host withdrew it when the join took it,
+        and keeps it withdrawn."""
+        pairing, controller = (remote_crypto.key_hash(remote_crypto.public_raw(remote_crypto.new_private()))
+                               for _ in range(2))
+        stale = {pairing: ('pairing', 'p-1'), controller: ('controller', 'c-1')}
+
+        async def scenario():
+            host = remote_host.Host(RELAY, 'd' * 64)
+            sent = []
+            host._ws = SimpleNamespace(send=AsyncMock(side_effect=lambda frame: sent.append(
+                json.loads(frame) if isinstance(frame, str) else 'data')))
+            await host.set_keys(stale)
+            await host.taken(pairing)
+            await host.set_keys(stale)
+            # A browser the relay joined by the token's id before the withdraw reached it is closed.
+            await host._opened(7, remote_crypto.relay_id(pairing))
+            await host.set_keys({controller: ('controller', 'c-1')})
+            return host, sent
+
+        host, sent = asyncio.run(scenario())
+        self.assertEqual(sent, [{'op': 'announce', 'keys': sorted(stale)}, {'op': 'withdraw', 'keys': [pairing]},
+                                {'op': 'close', 'conn': 7}])
+        self.assertEqual((host.joins, host._taken), ({}, set()))
+
 
 class CryptoTests(unittest.TestCase):
     def sessions(self, *, device_token=b'', controller_token=b''):
@@ -645,6 +672,40 @@ class RemoteHostTests(DataCase):
             await asyncio.to_thread(remote_controllers.confirm, pairing['id'], browser.code, 'Alex phone')
             await browser.push('paired')
         with patch.object(remote_controllers, 'arrive', side_effect=slow):
+            self.run_host(scenario)
+
+    def test_a_second_scan_before_the_next_look_at_the_store_leaves_the_browser_that_took_the_pairing(self):
+        """The relay joins a newer browser by an id in place of the older one.
+        The join that took the pairing withdraws the token's id itself, so a
+        second scan of the QR is refused however late the host next looks at
+        the store, and the first browser stays joined (Windows CI on
+        2026-12-21, where that look came after the second scan)."""
+        took = threading.Event()
+        arrive, wanted = remote_controllers.arrive, remote_host._wanted
+
+        def arrived(*args, **kwargs):
+            taken = arrive(*args, **kwargs)
+            took.set()
+            return taken
+
+        def slow(*args):
+            found = wanted(*args)
+            if took.is_set():
+                time.sleep(1.0)  # the look that would withdraw the used token comes late
+            return found
+
+        async def scenario():
+            pairing = await asyncio.to_thread(remote_controllers.start_pairing, 'dashboard', relay=self.relay)
+            browser, _ = await self.scan(pairing['url'])
+            late = Controller()
+            self.controllers.append(late)
+            with self.assertRaisesRegex(Ended, 'refused'):
+                await late.pair(pairing['url'])
+            self.refused(await browser.request('live'), 'Confirm the code on the device first')
+            await asyncio.to_thread(remote_controllers.confirm, pairing['id'], browser.code, 'Alex phone')
+            await browser.push('paired')
+        with patch.object(remote_controllers, 'arrive', side_effect=arrived), \
+                patch.object(remote_host, '_wanted', side_effect=slow):
             self.run_host(scenario)
 
     def test_only_the_join_whose_code_was_confirmed_registers_the_passkey(self):
@@ -934,6 +995,8 @@ class RemoteStartTests(RemoteHostTests):
 
     # The scenarios of the classes it borrows its setup from run there.
     test_pairing_over_the_relay_takes_the_code_and_the_token_works_once = None
+    test_a_look_at_the_store_while_the_pairing_is_taken_keeps_the_join = None
+    test_a_second_scan_before_the_next_look_at_the_store_leaves_the_browser_that_took_the_pairing = None
     test_only_the_join_whose_code_was_confirmed_registers_the_passkey = None
     test_a_hello_without_the_token_does_not_take_the_pairing = None
     test_an_expired_or_cancelled_pairing_opens_nothing = None
