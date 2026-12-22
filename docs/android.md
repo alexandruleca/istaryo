@@ -124,6 +124,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Its actions menu has **Sync now**, **Pause automatic sync**, **Stop syncing this workspace**, **Forget on both devices** and **Remove from this device**, each acting on the phone's own pairing as the laptop's would; use the last for a laptop that was reset or sold.
   The phone runs no agents, so the switches that let a device answer or start its agents are left out.
   On a phone the page keeps its short list of laptops and when each last synced.
+  **Appearance** chooses **Light**, **Dark** or **System**, which follows Android's Dark theme setting; the phone keeps the choice ([`ui.satellite_theme`](configuration.md#all-settings)), and Android's status and navigation bars take the page's colours ([ADR 0573](adr/0573-ranyar-keeps-its-theme-on-the-phone-and-androids-bars-follow-the-page.md)).
   [Notifications](#push-notifications) and [Updates](#updates) follow.
 - **Board.**
   You can create Tasks, comment, move and approve them, offline too; each change syncs at the next exchange.

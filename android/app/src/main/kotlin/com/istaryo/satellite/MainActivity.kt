@@ -80,6 +80,14 @@ class MainActivity : ComponentActivity() {
         }
         frame.addView(unlock, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         setContentView(frame)
+        showBars(null)
+    }
+
+    /** The bars and the strips behind them: the page's theme while it shows, else Android's (ADR 0573). */
+    private fun showBars(dark: Boolean?) {
+        val color = dark?.let(SystemBars::background)
+        if (color == null) frame.background = null else frame.setBackgroundColor(color)
+        SystemBars.apply(window, dark ?: SystemBars.night(resources.configuration.uiMode), color)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -150,6 +158,7 @@ class MainActivity : ComponentActivity() {
         dashboard = null
         unlock.visibility = View.VISIBLE
         unlock.isEnabled = true
+        showBars(null)
     }
 
     override fun onDestroy() {
@@ -233,7 +242,10 @@ class MainActivity : ComponentActivity() {
             settings.setSupportMultipleWindows(false)
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
-                    if (ownPage(view) && url.substringBefore('#') == page) view.evaluateJavascript(inputs.install, null)
+                    if (ownPage(view) && url.substringBefore('#') == page) {
+                        view.evaluateJavascript(inputs.install, null)
+                        view.evaluateJavascript(SystemBars.MARK, null)
+                    }
                 }
                 // The page never navigates; an Artifact's frame moves only between its own files (ADR 0553).
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) =
@@ -274,6 +286,9 @@ class MainActivity : ComponentActivity() {
                         update(value, result)
                     } else if (message == "record" && value != null) {
                         record(value, result)
+                    } else if (message == "theme") {
+                        showBars(SystemBars.dark(value))
+                        result.confirm("")
                     } else if (message == "stop-recording") {
                         startService(Intent(this@MainActivity, RecorderService::class.java).setAction(RecorderService.STOP))
                         result.confirm("")

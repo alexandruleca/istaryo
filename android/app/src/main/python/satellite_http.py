@@ -320,7 +320,8 @@ def read(view, body, pairing, files=None):
         import istaryo_satellite
         from imprint.config_schema import resolve
         return {'pairs': pairs, 'pairing': pairing.state, 'push': istaryo_satellite.push_host(),
-                'channel': istaryo_satellite.update_channel(), 'sidebar': resolve('ui.satellite_sidebar')[0]}
+                'channel': istaryo_satellite.update_channel(), 'sidebar': resolve('ui.satellite_sidebar')[0],
+                'theme': resolve('ui.satellite_theme')[0]}
     if view == 'peers':
         # Every pairing in the shape the desktop's Paired devices card reads (ADR 0560).
         return sync_pairs.pairs(public=True)
@@ -429,6 +430,13 @@ def change(action, body, pairing):
             raise ValueError('Choose an expanded or collapsed sidebar')
         from imprint import config_schema
         config_schema.set_value('ui.satellite_sidebar', body['sidebar'])
+        return
+    elif action == 'theme':
+        # Light, dark or Android's own, kept on this device (ADR 0573).
+        if body.get('theme') not in ('system', 'light', 'dark'):
+            raise ValueError('Choose a light, dark or system theme')
+        from imprint import config_schema
+        config_schema.set_value('ui.satellite_theme', body['theme'])
         return
     elif action == 'transcriber':
         transcribe_again(body['id'], body.get('fingerprint'))

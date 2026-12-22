@@ -831,6 +831,16 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual(self.request('/api/satellite/change/sidebar', {'sidebar': 'hidden'})[0], 400)
         self.assertEqual(self.api('read/status')['sidebar'], 'collapsed')
 
+    def test_the_theme_is_kept_on_the_phone_without_an_exchange(self):
+        self._as_phone_owner()
+        self.assertEqual(self.api('read/status')['theme'], 'system')
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            self.assertIsNone(self.api('change/theme', theme='dark'))
+            exchange.assert_not_called()
+        self.assertEqual(self.api('read/status')['theme'], 'dark')
+        self.assertEqual(self.request('/api/satellite/change/theme', {'theme': 'sepia'})[0], 400)
+        self.assertEqual(self.api('read/status')['theme'], 'dark')
+
     def test_the_devices_page_reads_and_changes_the_phones_own_pairings(self):
         """read/peers and change/peer answer the desktop's Paired devices card (ADR 0560)."""
         policy = sync_ws.SyncPolicy.parse('both')
