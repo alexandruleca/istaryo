@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { base, mockUi, withAPinKey } from './ui-fixtures';
 import {
   bar, comment, events, frameOf, gotOutside, H1, holdFile, keyBatches, LINK, mockPresent, notPresented, now, ORIGIN, outside, person,
@@ -9,6 +9,12 @@ import {
   type RrEvent,
 } from '../src/lib/present-protocol';
 import { KEEPALIVE_MS, PresentSession, RETRY_MS } from '../src/lib/present-session';
+
+/** An Annotation tool's button answers at once; the frame's pin tool turns on after a round trip to the page
+ * (comments.tsx asks, then posts the mode). Its catcher is there once the next click takes a spot. */
+async function pinToolOn(page: Page) {
+  await expect(frameOf(page).locator('[data-imprint-pins] .catch:not(.ping)')).toHaveCount(1);
+}
 
 // Presentations (ADR 0418), the person's side: Present on a live Public link,
 // the bridge the Artifact origin adds to every page of the Version it serves
@@ -133,12 +139,14 @@ test('a visitor joining asks for a key batch that carries every Annotation, Comm
 
   // A highlight: the tool takes a spot through the pin tool, as Comment mode does.
   await bar(page).getByRole('button', { name: 'Highlight' }).click();
+  await pinToolOn(page);
   await expect(bar(page).getByRole('status')).toContainText('Click an element');
   await frameOf(page).locator('h1').click({ force: true });
   await expect.poll(() => events(state).find(e => e.k === 'annotation' && e.op === 'add' && e.shape === 'highlight'))
     .toMatchObject({ pin: { type: 'element', path: 'h1:nth-of-type(1)' }, to: null, text: '' });
   // A callout, with its text.
   await bar(page).getByRole('button', { name: 'Callout' }).click();
+  await pinToolOn(page);
   await frameOf(page).locator('section p').first().click({ force: true });
   await bar(page).getByRole('form', { name: 'New callout' }).getByLabel('Callout text').fill('Our cheapest plan');
   await bar(page).getByRole('button', { name: 'Add' }).click();
@@ -146,6 +154,7 @@ test('a visitor joining asks for a key batch that carries every Annotation, Comm
     .toMatchObject({ pin: { type: 'element', path: 'section:nth-of-type(1) > p:nth-of-type(1)' }, text: 'Our cheapest plan' });
   // An arrow, from one spot to another.
   await bar(page).getByRole('button', { name: 'Arrow' }).click();
+  await pinToolOn(page);
   await frameOf(page).locator('h1').click({ force: true });
   await expect(bar(page).getByRole('status')).toContainText('Now click where it points');
   await frameOf(page).locator('section p').nth(1).click({ force: true });
@@ -197,6 +206,7 @@ test('moving to another page of the Version sends a key batch for it with its ow
   const comments = page.getByRole('region', { name: /Comments/ });
   // A highlight on the entry page.
   await bar(page).getByRole('button', { name: 'Highlight' }).click();
+  await pinToolOn(page);
   await frameOf(page).locator('h1').click({ force: true });
   await expect.poll(() => events(state).some(e => e.k === 'annotation' && e.op === 'add' && e.shape === 'highlight')).toBe(true);
   const highlight = events(state).find(e => e.k === 'annotation' && e.op === 'add' && e.shape === 'highlight') as { id: string };
@@ -221,6 +231,7 @@ test('moving to another page of the Version sends a key batch for it with its ow
 
   // A callout on this page streams, and a visitor who joins here gets it, and not the entry page's highlight.
   await bar(page).getByRole('button', { name: 'Callout' }).click();
+  await pinToolOn(page);
   await frameOf(page).locator('h1').click({ force: true });
   await bar(page).getByLabel('Callout text').fill('Who we are');
   await bar(page).getByRole('button', { name: 'Add' }).click();
@@ -367,10 +378,12 @@ test('a site outside the Version in the frame gets nothing of the Comments or An
   // Presenting: a callout on the entry page, then the site outside.
   await startPresenting(page, state);
   await bar(page).getByRole('button', { name: 'Callout' }).click();
+  await pinToolOn(page);
   await frameOf(page).locator('h1').click({ force: true });
   await bar(page).getByLabel('Callout text').fill('Secret plan');
   await bar(page).getByRole('button', { name: 'Add' }).click();
   await bar(page).getByRole('button', { name: 'Highlight' }).click();
+  await pinToolOn(page);
   await frameOf(page).locator('section p').first().click({ force: true });
   await expect(bar(page).getByRole('list', { name: 'Annotations' }).getByRole('listitem')).toHaveCount(3);
   await frameOf(page).getByRole('link', { name: 'Elsewhere' }).click();
