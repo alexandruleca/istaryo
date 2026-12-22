@@ -124,15 +124,96 @@ class CheckTests(unittest.TestCase):
                          "Grok's sandbox could not be checked: cannot write its settings")
 
 
+@unittest.skipUnless(sys.platform.startswith('linux'), 'the bubblewrap launcher runs on Linux')
+class DriveMountTests(unittest.TestCase):
+    def hidden(self, mounts, config=None):
+        """Give the launcher its own mount table and record what it asks bubblewrap to hide."""
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            (home / 'mounts').write_text(mounts, encoding='utf-8')
+            if config is not None:
+                (home / 'wsl.conf').write_text(config, encoding='utf-8')
+            with patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(home / 'data')}):
+                argv = sandbox.wrap(['true'], cwd=folder, tmp=folder)
+            script = argv[2].replace('/proc/mounts', 'mounts').replace('/etc/wsl.conf', 'wsl.conf')
+            argv[2] = 'bwrap() { printf "%s\\n" "$@"; }\n' + script
+            done = subprocess.run(argv, cwd=folder, env={'HOME': folder, 'PATH': os.defpath, 'GIT_CEILING_DIRECTORIES': str(home.parent)},
+                                  capture_output=True, text=True, check=True)
+            args = done.stdout.splitlines()
+            return {path for option, path in zip(args, args[1:]) if option == '--tmpfs'}
+
+    def test_drives_by_source_or_place_and_unknown_virtiofs_shares_are_hidden(self):
+        hidden = self.hidden(
+            'C:\\134 /windows/c 9p rw 0 0\n'
+            'd: /other drvfs rw 0 0\n'
+            'E: /disk virtiofs rw 0 0\n'
+            'tag /mnt/c virtiofs rw 0 0\n'
+            'tag /mnt/D 9p rw 0 0\n'
+            'tag /mnt/e drvfs rw 0 0\n'
+            'tag /other\\040share virtiofs rw 0 0\n'
+            'drivers /usr/lib/wsl/drivers 9p ro 0 0\n'
+            'share /mnt/copy 9p rw 0 0\n'
+            'share /mnt/dir/c drvfs rw 0 0\n'
+            'disk /mnt/f ext4 rw 0 0\n')
+        self.assertLessEqual({'/windows/c', '/other', '/disk', '/mnt/c', '/mnt/D', '/mnt/e', '/other share'}, hidden)
+        self.assertTrue(hidden.isdisjoint({'/usr/lib/wsl/drivers', '/mnt/copy', '/mnt/dir/c', '/mnt/f'}), hidden)
+
+    def test_only_the_driver_mount_is_exempt_and_a_drive_source_always_wins(self):
+        drivers = '/usr/lib/wsl/drivers'
+        hidden = self.hidden('drivers /usr/lib/wsl/drivers virtiofs ro 0 0\n'
+                             'drivers /usr/lib/wsl/other virtiofs rw 0 0\n')
+        self.assertNotIn(drivers, hidden)
+        self.assertIn('/usr/lib/wsl/other', hidden)
+        self.assertIn(drivers, self.hidden('X: /usr/lib/wsl/drivers virtiofs rw 0 0\n'))
+
+    def test_the_automount_root_comes_from_its_own_section(self):
+        config = '[automount]\r\n  root = "/My Drives #1/"  # Windows\r\n[other]\r\nroot=/elsewhere\r\n'
+        hidden = self.hidden('tag /My\\040Drives\\040#1/c 9p rw 0 0\n'
+                             'tag /My\\040Drives\\040#1/data 9p rw 0 0\n'
+                             'tag /elsewhere/c 9p rw 0 0\n'
+                             'tag /mnt/c drvfs rw 0 0\n', config)
+        self.assertIn('/My Drives #1/c', hidden)
+        self.assertTrue(hidden.isdisjoint({'/My Drives #1/data', '/elsewhere/c', '/mnt/c'}), hidden)
+        self.assertIn('/z', self.hidden('tag /z drvfs rw 0 0\n', '[automount]\nroot=/\n'))
+
+    def test_a_mount_that_would_split_the_list_stops_the_launch(self):
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.hidden('tag /split\\012name virtiofs rw 0 0\n')
+        self.assertEqual(error.exception.returncode, sandbox.FAILED)
+        self.assertIn('mounts could not be checked', error.exception.stderr)
+
+    def test_the_check_reports_a_tagged_drive_left_uncovered(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            (home / 'mountinfo').write_text('12 1 0:4 / /drives/c rw shared:2 - 9p tag rw\n'
+                                            '13 1 0:5 / /share rw - virtiofs tag rw\n'
+                                            '14 1 0:6 / /usr/lib/wsl/drivers ro - 9p drivers ro\n', encoding='utf-8')
+            (home / 'wsl.conf').write_text('[automount]\nroot=/drives\n', encoding='utf-8')
+
+            def around(argv):
+                # Exercise the inner probe with the mount table a broken sandbox would expose.
+                script = argv[2].replace('/proc/self/mountinfo', 'mountinfo').replace('/etc/wsl.conf', 'wsl.conf')
+                return [*argv[:2], 'stat() { echo 9p; }\n' + script, *argv[3:]]
+
+            def call(argv):
+                done = subprocess.run(argv, cwd=folder, env={'TMPDIR': folder, 'PATH': os.defpath}, capture_output=True, text=True)
+                return done.returncode, done.stdout
+
+            with patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(home / 'data')}):
+                why = sandbox.check(call, home=folder, cwd=folder, tmp=folder, around=around)
+            self.assertEqual((why or '').count('a Windows drive can be read'), 2, why)
+
+
 @unittest.skipUnless(_runs(), 'bubblewrap does not run here')
 class RealSandboxTests(unittest.TestCase):
     """The script itself, with a home folder, a repository and a worktree of its own.
 
-    They are under /var/tmp: the sandbox gives each run its own empty /tmp,
-    so a refusal there would prove nothing."""
+    Use the run's temp folder when it is outside /tmp. The sandbox gives
+    each run its own empty /tmp, so a refusal there would prove nothing."""
 
     def setUp(self):
-        folder = tempfile.TemporaryDirectory(dir='/var/tmp')
+        base = Path(tempfile.gettempdir()).resolve()
+        folder = tempfile.TemporaryDirectory(dir='/var/tmp' if base.is_relative_to('/tmp') else base)
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name).resolve() / 'home'
         self.repo, self.tree, self.tmp = self.home / 'repo', self.home / 'worktrees' / 'task', self.home / 'runs' / 'one'

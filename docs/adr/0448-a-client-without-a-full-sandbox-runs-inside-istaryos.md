@@ -12,6 +12,7 @@ description: On Linux and in WSL, Istaryo can confine a client's whole process w
   - [ADR 0476](0476-istaryos-sandbox-trusts-nothing-a-client-left-behind.md) — its "What a run can write": which branch that is, what makes a folder a worktree, and what is done with the folders before and after a run
   - [ADR 0492](0492-native-windows-has-a-sandbox-of-istaryos-own.md) — its consequence that native Windows has no such sandbox
   - [ADR 0567](0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md) — its "Istaryo's tools": each connection has pipes of its own in the read-only folder, and the next server starts as soon as a connection takes one
+  - [ADR 0574](0574-the-sandbox-recognises-windows-drives-by-mount-point.md) — which mounts count as Windows drives when the sandbox hides them and checks the result
 - Related: [ADR 0229](0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md) (what a Dispatched session may not do), [ADR 0260](0260-dispatched-codex-sessions-may-reach-loopback-addresses.md) (Codex's own sandbox), [ADR 0322](0322-a-hosted-cursor-session-runs-inside-cursors-own-sandbox-helper.md) (a hosted Cursor session's sandbox)
 
 ## Context
