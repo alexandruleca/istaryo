@@ -524,7 +524,9 @@ class RealSandboxTests(unittest.TestCase):
                           '    print("answer to " + line.strip(), flush=True)\n', encoding='utf-8')
         connect = ' '.join(sandbox.connect(str(self.tmp)))
         script = (f'echo one | {connect} | head -n 1; echo two | {connect} | head -n 1; '
-                  f'(rm -f "{self.tmp}/.tools/out" && ln -s "{self.home}/.ssh/id_ed25519" "{self.tmp}/.tools/out") 2>/dev/null && echo replaced; :')
+                  'for name in now 3/out 3/in; do '  # the third server waits for the next connection
+                  f'(rm -f "{self.tmp}/.tools/$name" && ln -s "{self.home}/.ssh/id_ed25519" "{self.tmp}/.tools/$name") 2>/dev/null && echo replaced; '
+                  'done; :')
         code, said = self.inside(script, server=f'exec {sys.executable} {server}')
         self.assertEqual((code, said.split('\n')[:2]), (0, ['answer to one', 'answer to two']), said)
         self.assertNotIn('replaced', said)
@@ -535,6 +537,33 @@ class RealSandboxTests(unittest.TestCase):
         while any(Path(f'/proc/{pid}').exists() for pid in started) and time.monotonic() < deadline:
             time.sleep(.05)
         self.assertEqual([pid for pid in started if Path(f'/proc/{pid}').exists()], [])
+
+    def test_a_client_that_connects_again_gets_a_server_of_its_own_that_already_runs(self):
+        """Grok 2.0.25 lists the tools on one connection and works on a second it opens as the first closes, and a
+        server from Windows takes seconds to end and to start: the second met the first as it ended, and closed
+        with it (T-rj94b)."""
+        server, said = self.home / 'lingering.py', self.home / 'said'
+        server.write_text('import os, sys, time\n'
+                          f'note = lambda what: open({str(said)!r}, "a").write(f"{{time.time()}} {{os.getpid()}} {{what}}\\n")\n'
+                          'note("start")\n'
+                          'for line in sys.stdin: print(f"{os.getpid()} heard " + line.strip(), flush=True)\n'
+                          'time.sleep(2)\n'
+                          'note("end")\n', encoding='utf-8')
+        connect = ' '.join(sandbox.connect(str(self.tmp)))
+        # The first client goes once it has its answer, as Grok's does, while its server still ends.
+        script = (f'echo one | {connect} >first & client=$!; until [ -s first ]; do sleep .05; done; kill $client; '
+                  f'echo two | {connect} >second; cat first second')
+        code, output = self.inside(script, server=f'exec {sys.executable} {server}')
+        self.assertEqual(code, 0, output)
+        answers = [line.split(' ', 1) for line in output.splitlines()]
+        self.assertEqual([heard for _, heard in answers], ['heard one', 'heard two'], output)
+        notes = [line.split() for line in said.read_text(encoding='utf-8').splitlines()]
+        started = {pid: float(at) for at, pid, what in notes if what == 'start'}
+        ended = {pid: float(at) for at, pid, what in notes if what == 'end'}
+        first, second = (pid for pid, _ in answers)
+        self.assertNotEqual(first, second)
+        self.assertLess(started[second], ended[first])  # it was ready before the first one had ended
+        self.assertEqual(self.left([int(pid) for pid in started]), [])  # and the one still waiting ends with the run
 
     def test_the_client_starts_once_its_tools_answer_and_not_without_them(self):
         """OpenCode gives a server two seconds before it goes on without its tools; from Windows one takes longer."""
