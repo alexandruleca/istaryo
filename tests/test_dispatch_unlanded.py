@@ -121,6 +121,10 @@ class UnlandedNoticeTests(NeedsYouCase):
         super().setUp()
         landing.reset()
         self.addCleanup(landing.reset)
+        # A status read starts Landing's background refresh, a thread that
+        # would outlive the test and write into its removed data folder (T-p2kks).
+        # These tests seed the answers they need.
+        self.enterContext(patch.object(landing, '_refresh_later'))
         config_schema.set_value('dispatch.unlanded_limit', '2')
 
     def test_the_status_asks_git_nothing_about_done_tasks(self):
