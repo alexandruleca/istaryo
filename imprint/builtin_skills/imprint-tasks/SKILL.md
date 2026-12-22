@@ -42,7 +42,8 @@ A Task is **landed** on the project base. In a branched Feature, a merge into it
   Check the tip with `git ls-remote <remote> refs/heads/<branch>` or confirm the commit is an ancestor of the fetched tip.
   If the verified branch is unpublished, push it from its worktree when allowed or report it on the Task and wait.
   Move the Task only once the commit is published and any required pull request is open.
-- **Kit release and consumer pin.** Once the kit lands on `dev`, checkpoint `branch="dev"` and `commit="<full kit landing SHA>"` on the kit Task.
+- **Kit release and consumer pin.** Once the kit lands, checkpoint its Task with `branch="<kit project base>"` and `commit="<full kit landing SHA>"`.
+  Use the base the Board names for the kit, even if both repositories call it `stable/development`.
   Keep the consumer's MR, pinned version and full landing SHA in `text` or link the consumer Task that records them.
   A missing commit warning (`commit_missing`) can mean the checkpoint uses the consumer SHA or the Task is filed under the wrong project.
   Check the project and SHA and correct any mismatch before Review or Done.

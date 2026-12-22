@@ -42,7 +42,8 @@ Istaryo's Dispatcher started you to work on one Task of the Board. Nobody is wat
 5. **Set up the worktree** if the project needs it (dependencies, a virtual environment): it starts as a clean checkout.
 6. **Work, committing on your branch.** Follow the repository's own instructions (CLAUDE.md, AGENTS.md, its contributing docs). Record a checkpoint at each meaningful step and at least every 30 minutes: `task_edit(action="checkpoint", task="T-…", text="what is done", next_step="what comes next", branch="<your branch>", commit="<last commit>", files=[…])`.
    Record this worktree's branch and the full SHA from `git rev-parse HEAD` so Istaryo can publish your work.
-   **Kit release and consumer pin.** Once the kit lands on `dev`, the kit Task's checkpoint uses `branch="dev"` and `commit="<full kit landing SHA>"`.
+   **Kit release and consumer pin.** Once the kit lands, checkpoint its Task with `branch="<kit project base>"` and `commit="<full kit landing SHA>"`.
+   Use the base the Board names for the kit, even if both repositories call it `stable/development`.
    Keep the consumer's MR, pinned version and full landing SHA in `text` or link the consumer Task that records them.
    A missing commit warning (`commit_missing`) can mean the checkpoint uses the consumer SHA or the Task is filed under the wrong project.
    Check the project and SHA and correct any mismatch before Review or Done.
