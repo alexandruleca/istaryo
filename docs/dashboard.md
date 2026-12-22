@@ -201,6 +201,13 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
 
 ### Chat
 
+- A message can carry up to six pictures, text files or documents, even without a typed question ([ADR 0569](adr/0569-chat-keeps-attachments-with-the-message.md)).
+  Each picture can be up to 2 MiB, each UTF-8 text file 256 KiB and each document 10 MiB, within a 16 MiB request including encoding.
+  Chat keeps the originals and up to 256 KiB of text per document on this computer until you delete the chat.
+  It redacts the files' text and names before sending them to the model; what you type goes as written, as in any Chat message.
+  Check pictures for private details yourself, because Chat sends them as received to the remote model you chose.
+  Only the three most recent turns with pictures can resend them, and they stay out of memory searches.
+  The local model cannot read pictures or stand in for an image question.
 - The conversation reads as ChatGPT's does: your messages in bubbles, replies as plain Markdown with a cursor while one is written, and **Jump to latest** once you scroll up.
   The **+** in the message box holds **New chat**, **Talk with Echo** and **Chat settings**.
   Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and **Send** sends.
@@ -219,7 +226,7 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
   A conversation with Echo is a chat too, marked with a sound-wave icon ([ADR 0146](adr/0146-echo-saves-its-conversations-in-chat-history-and-carries-chats-on.md)).
 - **Continue with Echo**, above the open chat, opens Voice ready to carry that chat on by voice; what is said there is added to it.
 - Replies come from the configured chat model: this computer's, a [model connection](configuration.md#model-connections) or a company's.
-  When a connection is away, this computer's model answers and a line under the reply says so ([rules](configuration.md#when-a-connection-is-away)).
+  When a connection is away and the question has no pictures, this computer's model can answer and a line under the reply says so ([rules](configuration.md#when-a-connection-is-away)).
   Memory searches and reads it makes show as rows that expand to their results.
   Three or more in a row fold into one row with their count, the count of each kind and the lines they changed, which opens to each of them and stays open while the reply is written; while the run still grows, its newest call shows under it, and a failed call always does.
   The first message to a local model sets it up and shows the download and load progress.

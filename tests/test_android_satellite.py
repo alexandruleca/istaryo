@@ -89,6 +89,32 @@ class DashboardTests(unittest.TestCase):
         finally:
             client.close()
 
+    def test_stopped_for_a_picker_denies_requests_even_with_the_pages_token(self):
+        self.server.locked = True
+        self.assertEqual(self.request('/satellite/')[0], 403)
+        self.assertEqual(self.request('/api/satellite/ask/home', {})[0], 403)
+        self.server.locked = False
+        self.assertEqual(self.request('/api/satellite/ask/home', {})[0], 200)
+
+    def test_only_chat_allows_uploads_above_two_mib_and_stops_before_sixteen(self):
+        # Refuse by declared size before reading a byte, even on a slow client.
+        for route, size in [('ask/home', (2 << 20) + 1), ('change/comment', (2 << 20) + 1), ('chat', 16 << 20)]:
+            with self.subTest(route=route):
+                status, error = self.request('/api/satellite/' + route, {}, **{'Content-Length': str(size)})
+                self.assertEqual(status, 413)
+                if route == 'chat':
+                    self.assertIn('16 MB', json.loads(error)['error'])
+        file = {'name': 'photo.png', 'mime': 'image/png',
+                'data': base64.b64encode(PNG.ljust(2 << 20, b'x')).decode('ascii')}
+        def parts(body, device):
+            yield {'type': 'chat', 'id': 'new'}
+
+        with patch.object(live_link, 'home_device', return_value='fp'), patch.object(live_link, 'peers', return_value=[]), \
+                patch.object(live_link, 'home_chat_parts', side_effect=parts) as send:
+            status, _ = self.request('/api/satellite/chat', {'attachments': [file]})
+        self.assertEqual(status, 200)
+        send.assert_called_once_with({'message': '', 'chat': '', 'attachments': [file]}, device='fp')
+
     def test_the_page_may_play_the_phones_own_audio(self):
         """The page's policy lets an <audio> element load from its own origin,
         so Listen plays a recording through the audio route (T-w5ck9); the
@@ -1060,8 +1086,12 @@ class RotationTests(unittest.TestCase):
         activity = (android / 'src/main/kotlin/com/istaryo/satellite/MainActivity.kt').read_text(encoding='utf-8')
         stop = activity[activity.index('override fun onStop()'):]
         stop = stop[:stop.index('super.onStop()')]
-        self.assertIn('it.destroy()', stop)
-        self.assertIn('unlock.visibility = View.VISIBLE', stop)
+        self.assertIn('picker.choices.active && !pickerLocked && !isFinishing', stop)
+        self.assertIn('dashboard?.put("locked", true)', stop)
+        self.assertIn('else closeDashboard()', stop)
+        close = activity[activity.index('private fun closeDashboard()'):activity.index('override fun onDestroy()')]
+        self.assertIn('it.destroy()', close)
+        self.assertIn('unlock.visibility = View.VISIBLE', close)
 
 
 class WorkerTests(unittest.TestCase):

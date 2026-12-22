@@ -9,21 +9,25 @@ page, or sends it anywhere but the connection's own address.
 
 The phone has no ``openai`` or ``anthropic`` package (Chaquopy installs only
 what the sync core needs), so a turn is one streamed HTTPS request with the
-standard library: Anthropic's Messages API for Anthropic, the chat
-completions API every other kind speaks.
+standard library: Anthropic Messages, Gemini's native stream for attachments,
+and chat completions otherwise.
 """
 from __future__ import annotations
 
+import base64
+import html
 import json
 import ssl
 import urllib.error
 import urllib.request
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
-from imprint import connections
+from imprint import chat_attachments, connections
 from imprint.redaction import redact
 
 KINDS = ('anthropic', 'openai', 'gemini', 'server')
+DOCUMENT_NOTE = ('Ranyar can read documents only through your laptop. '
+                 'Send its text, or ask when your laptop is reachable.')
 TIMEOUT = 120  # seconds without a byte: a thinking model may be quiet for a while
 ANTHROPIC_TOKENS = 64000
 OTHER_TOKENS = connections.MAX_TOKENS
@@ -101,6 +105,35 @@ def clear(keys) -> None:
     keys.clear()
 
 
+def _content(kind: str, message: str, files: list[chat_attachments.Upload]):
+    """Redact the words and file names separately. Pixels go only to the chosen provider."""
+    if not files:
+        return redact(message)
+    blocks = [redact(message)] if message else []
+    pictures = []
+    for file in files:
+        info = file.info
+        if info['kind'] == 'document':
+            raise CloudError(DOCUMENT_NOTE)
+        if info['kind'] == 'text':
+            name = html.escape(redact(info['name']))
+            blocks.append(f'<attachment name="{name}">{redact(file.text)}</attachment>')
+            continue
+        mime, data = info['mime'], base64.b64encode(file.data).decode('ascii')
+        if kind == 'anthropic':
+            pictures.append({'type': 'image', 'source': {'type': 'base64', 'media_type': mime, 'data': data}})
+        elif kind == 'gemini':
+            pictures.append({'inlineData': {'mimeType': mime, 'data': data}})
+        else:
+            pictures.append({'type': 'image_url', 'image_url': {'url': f'data:{mime};base64,{data}'}})
+    text = '\n\n'.join(blocks)
+    if kind == 'gemini':
+        return ([{'text': text}] if text else []) + pictures
+    if not pictures:
+        return text
+    return ([{'type': 'text', 'text': text}] if text else []) + pictures
+
+
 def _request(found: dict, system: str, messages: list[dict]) -> urllib.request.Request:
     if found['kind'] == 'anthropic':
         body = {'model': found['model'], 'max_tokens': ANTHROPIC_TOKENS, 'system': system,
@@ -111,6 +144,16 @@ def _request(found: dict, system: str, messages: list[dict]) -> urllib.request.R
             body['fallbacks'] = 'default'
             headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'
         url = found['url'] + '/messages'
+    elif found['kind'] == 'gemini' and any(isinstance(m['content'], list) for m in messages):
+        # The saved Gemini connection ends in /openai. inlineData is a native Gemini part.
+        contents = [{'role': 'model' if m['role'] == 'assistant' else 'user',
+                     'parts': m['content'] if isinstance(m['content'], list) else [{'text': m['content']}]}
+                    for m in messages]
+        body = {'systemInstruction': {'parts': [{'text': system}]}, 'contents': contents,
+                'generationConfig': {'maxOutputTokens': OTHER_TOKENS}}
+        headers = {'x-goog-api-key': found['key']}
+        model = quote(found['model'].removeprefix('models/'), safe='')
+        url = found['url'].removesuffix('/openai') + f'/models/{model}:streamGenerateContent?alt=sse'
     else:
         body = {'model': found['model'], 'max_tokens': OTHER_TOKENS, 'stream': True,
                 'messages': [{'role': 'system', 'content': system}, *messages]}
@@ -168,6 +211,17 @@ def _text_of(kind: str, event: dict):
         if event.get('type') == 'message_delta' and delta.get('stop_reason') == 'refusal':
             raise CloudError('The provider declined to answer this.')
         return ''
+    if kind == 'gemini' and 'choices' not in event:
+        if (event.get('promptFeedback') or {}).get('blockReason'):
+            raise CloudError('The provider declined to answer this.')
+        candidates = event.get('candidates') or []
+        if not candidates:
+            return ''
+        candidate = candidates[0]
+        if candidate.get('finishReason') in ('SAFETY', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'RECITATION'):
+            raise CloudError('The provider declined to answer this.')
+        parts = (candidate.get('content') or {}).get('parts') or []
+        return ''.join(part.get('text', '') for part in parts if not part.get('thought'))
     choices = event.get('choices')
     if isinstance(choices, list) and choices and isinstance(choices[0], dict):
         delta = choices[0].get('delta')
@@ -176,14 +230,15 @@ def _text_of(kind: str, event: dict):
     return ''
 
 
-def stream(keys, message: str, history: list[dict]):
+def stream(keys, message: str, history: list[dict], files=None):
     """Yield the reply's text as it comes. Every message is redacted first;
     the connection never sees a tool, a memory or the phone's local data."""
     found = load(keys)
     if not found:
         raise CloudError('No cloud key is set on this phone')
-    messages = [{'role': m['role'], 'content': redact(m['content'])} for m in history]
-    messages.append({'role': 'user', 'content': redact(message)})
+    kind = found['kind']
+    messages = [{'role': m['role'], 'content': _content(kind, m['content'], m.get('files', []))} for m in history]
+    messages.append({'role': 'user', 'content': _content(kind, message, files or [])})
     request = _request(found, SYSTEM, messages)
     try:
         response = _opener().open(request, timeout=TIMEOUT)

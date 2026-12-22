@@ -17,6 +17,8 @@ import math
 import re
 from typing import Callable
 
+from .chat_attachments import plain
+
 TOOL = "conversation_history"
 READ_CHARS = 4000       # one read, like other tools' results
 RESULTS = 5             # messages a search returns
@@ -59,6 +61,11 @@ _STOP = frozenset("""a an and are as at be but by can could did do does for from
 just me my of on or our please so that the their them then there these this those to us was we were what when where
 which who why will with would you your about again earlier before previous previously pasted paste said say told
 mentioned mention message messages conversation chat find show remember recall look""".split())
+
+
+def text_only(messages: list[dict]) -> list[dict]:
+    """Keep only an image's display name for lookups, summaries and local models."""
+    return [{**m, "content": plain(m["content"])} if isinstance(m.get("content"), list) else m for m in messages]
 
 
 def numbered(messages: list[dict]) -> list[dict]:
@@ -116,7 +123,7 @@ class History:
     no model; the user refers back with the words the message used."""
 
     def __init__(self, messages: list[dict]):
-        self.messages = numbered(messages)
+        self.messages = text_only(numbered(messages))
         self.by_seq = {message["seq"]: message for message in self.messages}
 
     def run(self, workspace: str = "", query: str = "", message: int | None = None, start: int = 0) -> str:
@@ -300,7 +307,7 @@ def materials(covered: list[dict], limit: int = 6) -> str:
     """What the covered messages hold that a later turn may ask about:
     long pasted messages and tool results, by number."""
     items = []
-    for message in [m for m in covered if m.get("role") == "user" and len(m.get("content") or "") >= PASTE_CHARS][-limit:]:
+    for message in [m for m in text_only(covered) if m.get("role") == "user" and len(m.get("content") or "") >= PASTE_CHARS][-limit:]:
         items.append(f"#{message['seq']} the user pasted {len(message['content']):,} characters "
                      f"(“{_first_line(message['content'], 60)}”)")
     tools = [m for m in covered if m.get("role") == "tool"][-limit:]
@@ -335,7 +342,7 @@ def _transcript(previous: str, shown: list[dict], omitted: list[dict], cap: int)
     if omitted:
         parts.append(f"[#{omitted[0]['seq']}–#{omitted[-1]['seq']}: too long to include here]")
     for message in shown:
-        text = message.get("content") or ""
+        text = plain(message.get("content"))
         if message.get("role") == "tool":
             parts.append(f"[#{message['seq']} {label(message)}: {len(text):,} characters of results, not shown]")
         else:
