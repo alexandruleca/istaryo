@@ -94,3 +94,31 @@ export function phonePeers(pairs: StatusPair[] = []) {
     last_seen: pair.last ?? now, last_sync: pair.last ?? null, last_checked: pair.checked ?? null, last_error: pair.error ?? '',
   }));
 }
+
+/** Whether typing `text` into `box` renders `target` again (T-w81en). React
+ * gives a host element a new props object only when the component that
+ * renders it runs again, so the same object after typing means the
+ * conversation stayed as it was while only the box changed. It first waits
+ * for `target` to settle: a reply's words gather for a while after it ends. */
+export async function rendersWhileTyping(target: Locator, box: Locator, text: string) {
+  const mark = () => target.evaluate(element => {
+    const key = Object.keys(element).find(name => name.startsWith('__reactProps$'))!;
+    (window as unknown as { probe: unknown[] }).probe = [element, (element as unknown as Record<string, unknown>)[key]];
+  });
+  const rendered = () => target.evaluate(element => {
+    const [probed, props] = (window as unknown as { probe: unknown[] }).probe;
+    const key = Object.keys(element).find(name => name.startsWith('__reactProps$'))!;
+    return probed !== element || (element as unknown as Record<string, unknown>)[key] !== props;
+  });
+  await expect.poll(async () => {
+    await mark();
+    await target.page().waitForTimeout(500);
+    return rendered();
+  }, { timeout: 10_000 }).toBe(false);
+  await box.focus();
+  await mark();
+  const before = await box.inputValue();
+  await box.pressSequentially(text);
+  await expect(box).toHaveValue(before + text);
+  return rendered();
+}
