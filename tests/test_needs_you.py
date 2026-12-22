@@ -5,7 +5,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from imprint import agents_live, needs_you, tasks
+from imprint import agents_live, device, needs_you, tasks
 from imprint.dispatch import dispatched, guards, mend_log, mending, status, store, waiting
 from imprint.tasks.actors import SYSTEM
 
@@ -25,6 +25,40 @@ class NeedsYouCase(DispatchApiCase):
 
     def dismiss(self, row):
         return self.api.post('/api/tasks/needs-you/dismiss', json={'id': row['id'], 'workspace': row['workspace']}).json()
+
+
+class MendDevicesTests(NeedsYouCase):
+    def test_local_switches_win_over_this_devices_announcement(self):
+        here = device.current()
+        tasks.announce_dispatching(here['id'], 'Old name', True, roles=['mend'], decides=True)
+        store.set_mend_decides('default', True)
+        self.assertEqual(needs_you.mend_devices('default'), [])  # Mend itself is off
+        store.set_roles('default', {'mend'})
+        self.assertEqual(needs_you.mend_devices('default'), [{'name': here['name'], 'here': True}])
+        with patch('imprint.board_device.enabled', return_value=False):
+            self.assertEqual(needs_you.mend_devices('default'), [])
+        store.set_mend_decides('default', False)
+        self.assertEqual(needs_you.mend_devices('default'), [])
+
+    def test_the_list_names_only_devices_deciding_in_the_active_workspace(self):
+        from imprint import config
+        config.register_workspace('other')
+        tasks.assign(self.task, add=['user'], actor=SYSTEM)
+        tasks.announce_dispatching('disabled', 'Offline', False, roles=['mend'], decides=True)
+        tasks.announce_dispatching('worker', 'Worker', True, roles=['work'], decides=True)
+        tasks.announce_dispatching('repair', 'Repair', True, roles=['mend'])
+        tasks.announce_dispatching('elsewhere', 'Elsewhere', True, workspace='other', roles=['mend'], decides=True)
+        self.assertEqual(self.api.get('/api/tasks/needs-you').json()['mend'], {'devices': []})
+
+        tasks.announce_dispatching('north', 'Northrend', True, roles=['mend'], decides=True)
+        shown = self.api.get('/api/tasks/needs-you').json()
+        north = {'name': 'Northrend', 'here': False}
+        self.assertEqual(shown['mend'], {'devices': [north]})
+        self.assertEqual(shown['rows'][0]['mend']['state'], 'looking')
+        status.set_roles('default', {'mend'})
+        status.set_mend_decides('default', True)
+        here = {'name': device.current()['name'], 'here': True}
+        self.assertEqual(self.api.get('/api/tasks/needs-you').json()['mend'], {'devices': [here, north]})
 
 
 class ReasonTests(NeedsYouCase):

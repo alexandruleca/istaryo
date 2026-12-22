@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import {
-  TASK_STATUSES, type BoardData, type BoardTask, type NeedsYouRow, type TaskDetails, type TaskProgress,
+  TASK_STATUSES, type BoardData, type BoardTask, type NeedsYouList, type NeedsYouRow, type TaskDetails, type TaskProgress,
 } from "@/lib/api";
 import type { Api, LocalApi } from "@/lib/data-source";
 import { BoardView } from "@/components/agents/board/board";
@@ -21,6 +21,14 @@ type SeeNeeds = (kind?: NeedsYouRow["kind"]) => void;
 const BOARD = "The workspace's Tasks, shared by every connected agent and kept on this device: what is ready, who is working on what, and what is stuck or waiting for you.";
 
 const task = (id: string) => readView<TaskDetails>("task", { id });
+
+/** The phone's synced Board knows which devices decide, even offline.
+ * Earlier hosts return just the rows. */
+export async function readBoardNeeds(): Promise<NeedsYouList> {
+  const board = await readView<NeedsYouList | NeedsYouRow[]>("needs", { mend: true });
+  if (Array.isArray(board)) return { workspace: "default", rows: board };
+  return { workspace: "default", rows: board.rows ?? [], mend: board.mend };
+}
 
 /** A Question's answer and a dismissal: the phone's change/* views, written
  * to the phone's Board at once, offline too, and synced at the next exchange.
@@ -50,7 +58,7 @@ const BOARD_API: LocalApi = {
     await change(action, { id, ...body });
     return { task: (await task(id)).task };
   },
-  getNeedsYou: async () => ({ workspace: "default", rows: await readView<NeedsYouRow[]>("needs") }),
+  getNeedsYou: readBoardNeeds,
   ...NEEDS_WRITES,
 };
 

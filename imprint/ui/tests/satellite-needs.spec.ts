@@ -188,6 +188,23 @@ for (const size of ['tablet', 'phone'] as const) {
   });
 }
 
+for (const { devices, line } of [
+  { devices: [{ name: 'Northrend', here: false }], line: 'Mend decides for you on Northrend' },
+  { devices: [], line: "No device's Mend decides for you: what waits stays with you" },
+]) {
+  test(`the phone shows the last synced Mend choices offline — ${line}`, async ({ page }) => {
+    const needs = ({ mend }: { mend?: boolean }) => mend ? { workspace: 'default', rows: NEEDS, mend: { devices } } : NEEDS;
+    const phone = await open(page, 'phone', { live: [], needs });
+    await expect(counted(page, 2)).toBeVisible();
+    await expect(homeNeeds(page).getByText(line, { exact: true })).toBeVisible();
+    await reachNeeds(page);
+    await expect(page.getByText(line, { exact: true })).toBeVisible();
+    await expect(list(page).getByRole('listitem')).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(SIZES.phone.width);
+    expect(phone.laptop).toEqual([]);
+  });
+}
+
 test('paired devices add read-only rows once to Home, the shell count and Needs you', async ({ page }) => {
   const symptom = { kind: 'symptom', id: 'symptom:ci', task: null, title: 'Checks on main', reason: 'Two checks failed.',
     workspace: 'team', since: now - 60 };

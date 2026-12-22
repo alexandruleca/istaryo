@@ -26,10 +26,12 @@ function rows(): Row[] {
 }
 
 /** The list and its dismissals; with `fail`, every dismissal is refused. */
-async function mockNeedsYou(page: Page, list: Row[] = rows(), { fail = false } = {}) {
+async function mockNeedsYou(page: Page, list: Row[] = rows(), { fail = false, devices = [] }: {
+  fail?: boolean; devices?: { name: string; here: boolean }[];
+} = {}) {
   const dismissed: Record<string, unknown>[] = [];
   let current = [...list];
-  await page.route('**/api/tasks/needs-you', route => route.fulfill({ json: { workspace: 'default', rows: current } }));
+  await page.route('**/api/tasks/needs-you', route => route.fulfill({ json: { workspace: 'default', rows: current, mend: { devices } } }));
   await page.route('**/api/tasks/needs-you/dismiss', route => {
     const body = JSON.parse(route.request().postData() ?? '{}');
     dismissed.push(body);
@@ -43,6 +45,36 @@ async function mockNeedsYou(page: Page, list: Row[] = rows(), { fail = false } =
     options: { projects: [], tags: [], assignees: [], holders: [], features: [] } } }));
   return dismissed;
 }
+
+const none = "No device's Mend decides for you: what waits stays with you";
+for (const { devices, line } of [
+  { devices: [{ name: 'Northrend', here: false }], line: 'Mend decides for you on Northrend' },
+  { devices: [], line: none },
+]) {
+  test(`Home and Needs you show who decides while entries wait — ${line}`, async ({ page }) => {
+    await base(page, { mode: 'advanced', tutorials: false });
+    await mockNeedsYou(page, rows(), { devices });
+    await page.goto('/');
+    const card = page.locator('[data-tour="home-needs-you"]');
+    await expect(card.getByText(line, { exact: true })).toBeVisible();
+    await card.getByRole('button', { name: 'See all 14' }).click();
+    await expect(page.getByRole('toolbar', { name: 'Needs-you filters' })).toBeVisible();
+    await expect(page.getByText(line, { exact: true })).toBeVisible();
+    await page.getByLabel('Find in what needs you').fill('nothing matches this');
+    await expect(page.getByText('Nothing matches', { exact: true })).toBeVisible();
+    await expect(page.getByText(line, { exact: true })).toHaveCount(0);
+  });
+}
+
+test('Mend looks first names this device and its peer above the waiting entries', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const devices = [{ name: 'Outpost', here: true }, { name: 'Northrend', here: false }];
+  const waiting = { ...row({ id: 'c1', kind: 'comment', task: 'T-waits' }), mend: { state: 'looking', why: null } };
+  await mockNeedsYou(page, [waiting], { devices });
+  await page.goto('/agents/?show=looking#needs-you');
+  await expect(page.getByRole('list', { name: 'What Mend looks at first' })).toBeVisible();
+  await expect(page.getByText('Mend decides for you on this device, Northrend', { exact: true })).toBeVisible();
+});
 
 test('a linked device names its rows and only its granted prompt can be answered here', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
@@ -316,9 +348,14 @@ test('a list that cannot be read says why on Home and the tab, and Retry reads i
 test('the simple dashboard lists the Needs-you tab too', async ({ page }) => {
   await base(page, { mode: 'simple', tutorials: false });
   await mockNeedsYou(page, []);
+  await page.goto('/');
+  const card = page.locator('[data-tour="home-needs-you"]');
+  await expect(card.getByText('Nothing waits for you.')).toBeVisible();
+  await expect(card.getByText(none)).toHaveCount(0);
   await page.goto('/agents/#needs-you');
   await expect(agentsTab(page, /Needs you/)).toHaveAttribute('aria-current', 'page');
   await expect(page.getByText('Nothing waits for you.')).toBeVisible();
+  await expect(page.getByText(none)).toHaveCount(0);
 });
 
 test('a Question is answered in its entry: an option, or the person\'s own words (ADR 0256)', async ({ page }) => {

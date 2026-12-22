@@ -425,8 +425,8 @@ def set_roles(workspace: str, wanted, *, legacy: set[str] | None = None, review_
 
 def mend_decides(workspace: str) -> bool:
     """Whether the person lets Mend decide for them in ``workspace`` on this
-    device (ADR 0491); off until they switch it on. It is not a role: paired
-    devices are not told, and it says nothing while Mend is off."""
+    device (ADR 0491). The switch defaults to off and stays local. The
+    Dispatcher announces it on the Board and peers count it only with Mend on."""
     with closing(_connect()) as conn:
         row = conn.execute('SELECT decides FROM mend_policy WHERE workspace = ?', (workspace,)).fetchone()
     return bool(row and row['decides'])
