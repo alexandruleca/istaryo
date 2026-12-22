@@ -96,7 +96,7 @@ test('a seventh file, an oversized one and an unknown type are refused with a to
   await expect(page.getByText("Can't attach seventh.txt")).toBeVisible();
   await expect(page.getByText('A message takes up to 6 files.')).toBeVisible();
   await expect(page.getByText("Can't attach tool.exe")).toBeVisible();
-  await expect(page.getByText('You can attach images, text and code files, and PDF and Word documents.')).toBeVisible();
+  await expect(page.getByText('You can attach images, text and code files, and documents such as PDF, Word and Excel files.')).toBeVisible();
   await expect(chips(page)).toHaveCount(6);
 
   await page.getByRole('button', { name: 'Remove part1.txt' }).click();
@@ -109,6 +109,14 @@ test('a seventh file, an oversized one and an unknown type are refused with a to
   await expect(page.getByText("Can't attach noise.png")).toBeVisible();
   await expect(page.getByText(/^An image, once made smaller, can be up to 2 KB; this one is \d+ KB\.$/)).toBeVisible();
   await expect(chips(page)).toHaveCount(4);
+
+  // A message and its files, in base64, stay under the 16 MB a request may carry.
+  const pdf = (name: string) => ({ name, mimeType: 'application/pdf', buffer: Buffer.alloc(6 * MB, 0x25) });
+  await attach(page, [pdf('report.pdf'), pdf('appendix.pdf')]);
+  await expect(page.getByText("Can't attach appendix.pdf")).toBeVisible();
+  await expect(page.getByText('The files of one message can take up to 16 MB together once encoded.')).toBeVisible();
+  await expect(chips(page)).toHaveCount(5);
+  await expect(chips(page).last()).toContainText('report.pdf');
 });
 
 test('with a mouse, a pasted image and files dropped on the conversation are attached', async ({ page }) => {
@@ -188,7 +196,8 @@ test('a stored turn shows its image, which opens full size, and its file, which 
 });
 
 test('a model that reads no images refuses one with the reason and a way to Chat settings', async ({ page }) => {
-  const note = 'This computer\'s model reads no images. Choose a model connection that does in Chat settings.';
+  // The laptop's own words for its local model (imprint/chat_attachments.py).
+  const note = "The local model can't read images. Choose a cloud model in Chat settings to send them.";
   const bodies = await chat(page, { attachments: { ...TAKES, images: false, note } });
   await page.goto('/chat/');
   await attach(page, [image('photo.png', 100, 100), text('todo.txt', 'pack')]);

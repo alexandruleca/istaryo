@@ -59,9 +59,20 @@ const TEXT_TYPES = new Set([
   "application/json", "application/xml", "application/yaml", "application/x-yaml", "application/toml",
   "application/javascript", "application/x-sh", "application/sql",
 ]);
+/** The documents the laptop has readers for (imprint/chat_attachments.py); status says whether any is installed. */
 const DOCUMENT_TYPES: Record<string, string> = {
   pdf: "application/pdf",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  rtf: "application/rtf",
+  epub: "application/epub+zip",
+  doc: "application/msword",
+  xls: "application/vnd.ms-excel",
+  ppt: "application/vnd.ms-powerpoint",
+  odt: "application/vnd.oasis.opendocument.text",
+  ods: "application/vnd.oasis.opendocument.spreadsheet",
+  odp: "application/vnd.oasis.opendocument.presentation",
 };
 
 const extension = (name: string) => (name.includes(".") ? name.split(".").pop()!.toLowerCase() : "");
@@ -97,6 +108,11 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / MB).toFixed(bytes < 10 * MB ? 1 : 0).replace(/\.0$/, "")} MB`;
 }
 
+/** A whole request, its files in base64 and its text, stays under 16 MB; this leaves room for the text. */
+export const MAX_FILES_IN_REQUEST = 16 * MB - 256 * KB;
+/** What a file of this many bytes takes in the request, as base64. */
+export const encodedBytes = (bytes: number) => Math.ceil(bytes / 3) * 4;
+
 /** Why a file of this kind and size does not fit, or null when it does. */
 export function tooLarge(kind: AttachmentKind, bytes: number, limits: AttachLimits): string | null {
   const max = kind === "image" ? limits.maxImageBytes : kind === "text" ? limits.maxTextBytes : limits.maxDocumentBytes;
@@ -107,7 +123,8 @@ export function tooLarge(kind: AttachmentKind, bytes: number, limits: AttachLimi
 
 /** What the box takes, for a file it refuses. */
 export function acceptedKinds(limits: AttachLimits): string {
-  const kinds = [limits.images && "images", "text and code files", limits.documents && "PDF and Word documents"].filter(Boolean);
+  const kinds = [limits.images && "images", "text and code files", limits.documents && "documents such as PDF, Word and Excel files"]
+    .filter(Boolean);
   return `You can attach ${kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")}, and ${kinds.at(-1)}` : kinds[0]}.`;
 }
 

@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { API_BASE } from "@/lib/api-base";
 import { cn } from "@/lib/utils";
 import {
-  acceptedKinds, base64, dataUrl, formatBytes, kindOf, mimeOf, renamed, scaleImage, tooLarge,
+  acceptedKinds, base64, dataUrl, encodedBytes, formatBytes, kindOf, MAX_FILES_IN_REQUEST, mimeOf, renamed, scaleImage, tooLarge,
   type AttachLimits, type AttachmentKind, type OutgoingAttachment,
 } from "./attachments";
 import type { Attachment } from "./types";
@@ -69,6 +69,9 @@ export function useDraftFiles(options: AttachOptions | undefined) {
   function add(picked: Iterable<File>) {
     if (!options) return;
     const { limits, openSettings } = options;
+    // What a file takes in the request; an image still being made smaller, the most it may take.
+    const carries = (kind: AttachmentKind, size: number, ready: boolean) =>
+      encodedBytes(kind === "image" && !ready ? Math.min(size, limits.maxImageBytes) : size);
     for (const file of picked) {
       const name = file.name || "Pasted image";
       const kind = kindOf(file);
@@ -80,6 +83,11 @@ export function useDraftFiles(options: AttachOptions | undefined) {
       if (live.current.length >= limits.maxFiles) { refuse(name, `A message takes up to ${limits.maxFiles} files.`); continue; }
       const over = kind === "image" ? null : tooLarge(kind, file.size, limits);
       if (over) { refuse(name, over); continue; }
+      const carried = live.current.reduce((sum, item) => sum + carries(item.kind, item.size, item.data !== undefined), 0);
+      if (carried + carries(kind, file.size, false) > MAX_FILES_IN_REQUEST) {
+        refuse(name, `The files of one message can take up to ${formatBytes(16 * 1024 * 1024)} together once encoded.`);
+        continue;
+      }
       const id = ++next.current;
       update((all) => [...all, { id, name, kind, mime: mimeOf(file, kind), size: file.size }]);
       void prepare(id, file, kind, limits);
