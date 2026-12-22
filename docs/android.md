@@ -276,6 +276,9 @@ The laptop needs `sync.recordings` on (**Share recordings between my devices** i
 
 **Recordings** then shows it with its transcript, plays and downloads its audio, and offers another laptop while it waits ([page by page](#page-by-page)).
 The audio is mono WebM/Opus, about 14 MB an hour, and stays on the phone.
+Some Android recorders write a seek index for a track that does not exist and leave a large area of unused padding.
+Before sync, the phone groups the recorded Opus packets into short clusters and writes a seek index for the actual audio track, without re-encoding the sound.
+If the phone cannot rebuild the index, it keeps the original recording, which may play only from the beginning.
 The phone holds no memories of the transcript, and a laptop's own meetings are not sent to it ([ADR 0522](adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).
 
 ## Reminders
