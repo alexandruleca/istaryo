@@ -550,6 +550,8 @@ On wide screens both scroll on their own and the header stays put; below that th
 
 **Picking a path.** Folder and file pickers browse the server's filesystem, so paths are the service's own: on a Windows installation, WSL folders are under `\\wsl.localhost\<distribution>`.
 
+**Choosing from a long list.** Pickers of projects, workspaces, devices, Features, Versions and other lists from your data open with a search box that ignores case and accents, and Enter takes the first match; on a touch screen the list opens as a sheet at the top of the screen.
+
 **Copying or moving between workspaces.** **Copy to workspace…** on Topics and Projects and for selected sources, **Copy or move to a workspace…** in a source's menu, and **Copy or move memories…** in Workspaces open one dialog: what (any number of projects, topics or sources, searched, from the workspace the dashboard shows), where to (another workspace or a new one, created by the run) and how (copy, the default, or move).
 A preview counts the memories and sources it takes, how many the target already holds (updated in place, not duplicated) and what a move removes, before anything runs.
 Each selection then runs as a queued `migrate` job with its own progress and result; after a move, **Move back…** previews the reverse ([ADR 0150](adr/0150-topics-page-on-the-server-and-workspace-copies-are-previewed.md)).
