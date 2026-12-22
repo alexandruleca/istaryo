@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from imprint import agent_activity, processes, session_env, tasks, workspace_policy
-from imprint.dispatch import guards, mending, repairs, store
+from imprint.dispatch import git, guards, mending, repairs, store
 from imprint.tasks.actors import SYSTEM
 
 from gone_process import gone_pid as _gone_pid
@@ -354,6 +354,30 @@ class RepointHandoffTests(RepairCase):
         self.assertTrue(result['performed'], result)
         self.assertEqual(tasks.handoff(self.task)['commit'], pushed)
 
+    def test_missing_checkpoint_with_hundreds_of_tips_sharing_history(self):
+        branch, pushed, _ = self.unpushed_checkpoint()
+        tasks.system_checkpoint(self.task, 'different device', branch=branch, commit='a' * 40)
+        # Give the second remote 478 distinct children of the pushed tip in one import.
+        commits = ''.join(
+            f'commit refs/heads/topic/{n}\ncommitter Alex <alex@example.test> {1_700_000_000 + n} +0000\n'
+            f'data 3\ntip\nfrom {pushed}\n\n' for n in range(478)
+        )
+        subprocess.run(['git', '-C', str(self.repo), 'fast-import', '--quiet'],
+                       input=commits.encode(), check=True)
+        backup = self.root / 'backup.git'
+        _git(self.root, 'init', '-q', '--bare', str(backup))
+        _git(self.repo, 'remote', 'add', 'backup', str(backup))
+        _git(self.repo, 'push', '-q', 'backup', 'refs/heads/topic/*:refs/heads/topic/*')
+
+        with patch.object(git, 'result', wraps=git.result) as calls:
+            result = self.ask('repoint_handoff', task=self.task)
+        self.assertTrue(result['performed'], result)
+        self.assertEqual(tasks.handoff(self.task)['commit'], pushed)
+        commands = [call.args[1:] for call in calls.call_args_list]
+        self.assertIn(('ls-remote', 'backup'), commands)
+        self.assertIn(('ls-remote', 'origin'), commands)
+        self.assertLessEqual(calls.call_count, 24)  # includes project and upstream lookup
+
     def test_commit_reachable_on_second_remote_is_refused(self):
         branch, _, recorded = self.unpushed_checkpoint()
         backup = self.root / 'backup.git'
@@ -365,6 +389,27 @@ class RepointHandoffTests(RepairCase):
         self.assertFalse(result['performed'])
         self.assertIn('already on a reachable remote (backup)', result['reason'])
         self.assertEqual(tasks.handoff(self.task)['commit'], recorded)
+
+    def test_abbreviated_checkpoint_reachable_through_an_annotated_tag_is_refused(self):
+        branch, pushed, recorded = self.unpushed_checkpoint()
+        tasks.system_checkpoint(self.task, 'short id', branch=branch, commit=recorded[:12])
+        _commit(self.repo, 'c.txt', 'descendant', 'release')
+        _git(self.repo, 'tag', '-a', 'release', '-m', 'release')
+        # Advertise only the tag object, without a separate peeled entry.
+        refs = {f'refs/heads/{branch}': pushed, 'refs/tags/release': _git(self.repo, 'rev-parse', 'release')}
+        with patch.object(repairs, '_remote_refs', return_value=refs):
+            result = self.ask('repoint_handoff', task=self.task)
+        self.assertFalse(result['performed'])
+        self.assertIn('already on a reachable remote (origin)', result['reason'])
+        self.assertEqual(tasks.handoff(self.task)['commit'], recorded[:12])
+
+    def test_unresolved_abbreviation_cannot_prove_absence(self):
+        branch, _, _ = self.unpushed_checkpoint()
+        tasks.system_checkpoint(self.task, 'short id', branch=branch, commit='a' * 12)
+        result = self.ask('repoint_handoff', task=self.task)
+        self.assertFalse(result['performed'])
+        self.assertIn('could not prove', result['reason'])
+        self.assertEqual(tasks.handoff(self.task)['commit'], 'a' * 12)
 
     def test_a_remote_named_like_an_option_is_refused_and_never_asked(self):
         """git would read the name as an option to ls-remote (ADR 0394)."""
@@ -386,6 +431,27 @@ class RepointHandoffTests(RepairCase):
 
         with patch.object(repairs, '_remote_refs', side_effect=refs):
             result = self.ask('repoint_handoff', task=self.task)
+        self.assertFalse(result['performed'])
+        self.assertIn('could not prove', result['reason'])
+        self.assertIn('origin', result['reason'])
+        self.assertIn('refs/heads/unknown', result['reason'])
+        self.assertIn('a' * 40, result['reason'])
+        self.assertEqual(tasks.handoff(self.task)['commit'], recorded)
+
+    def test_shallow_history_cannot_prove_absence(self):
+        _, pushed, recorded = self.unpushed_checkpoint()
+        (self.repo / '.git' / 'shallow').write_text(pushed + '\n', encoding='ascii')
+        result = self.ask('repoint_handoff', task=self.task)
+        self.assertFalse(result['performed'])
+        self.assertIn('shallow', result['reason'])
+        self.assertEqual(tasks.handoff(self.task)['commit'], recorded)
+
+    def test_missing_parent_below_an_available_tip_cannot_prove_absence(self):
+        branch, _, recorded = self.unpushed_checkpoint()
+        _commit(self.repo, 'c.txt', 'descendant', 'advance the tip')
+        _git(self.repo, 'push', '-q', 'origin', branch)
+        (self.repo / '.git' / 'objects' / recorded[:2] / recorded[2:]).rename(self.root / 'missing')
+        result = self.ask('repoint_handoff', task=self.task)
         self.assertFalse(result['performed'])
         self.assertIn('could not prove', result['reason'])
         self.assertEqual(tasks.handoff(self.task)['commit'], recorded)

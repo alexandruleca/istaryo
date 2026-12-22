@@ -526,12 +526,12 @@ def diagnostic(out: str, err: str, fallback: str) -> str:
 
 
 def run(path: str, *args: str, timeout: float = TIMEOUT, network: bool = False,
-        upload_pack: str | None = None) -> str:
+        stdin: str | None = None, upload_pack: str | None = None) -> str:
     """git's standard output, stripped; GitError when git is missing, slow or
     fails. ``network``: a fetch or push, which never prompts for credentials.
     ``upload_pack``: the program a fetch from a repository on this machine
     runs there, given by Imprint itself."""
-    code, out, err = result(path, *args, timeout=timeout, network=network, upload_pack=upload_pack)
+    code, out, err = result(path, *args, timeout=timeout, network=network, stdin=stdin, upload_pack=upload_pack)
     if code:
         raise GitError(diagnostic(out, err, f'git exited with {code}'))
     return out
