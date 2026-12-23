@@ -1282,7 +1282,11 @@ def build_command_args(command: str, body: dict) -> list[str]:
         return [str(x) for x in passthrough]
 
     args: list[str] = []
-    if command == 'associate-projects':
+    if command == 'transcribe-recording':
+        # _build_argv runs the recording module directly. Its id also
+        # distinguishes two meetings waiting in the same workspace.
+        args.append(str(body.get('id', '')))
+    elif command == 'associate-projects':
         if body.get('model'):
             args.append('--model')
     elif command == 'organize':

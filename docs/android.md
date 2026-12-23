@@ -185,7 +185,9 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Its **Transcript** opens the laptop's transcript dialog, by speaker; renaming speakers stays on the laptop, and so does the count of memories a recording made.
   **Listen** plays the phone's own audio and **Download** saves it in Downloads, named after the meeting; the phone's server serves it only to its page, at an address made for each recording at each unlock ([ADR 0562](adr/0562-the-phone-serves-a-recordings-audio-to-its-page-under-a-per-recording-key-and-saves-a-download-in-downloads.md)).
   A recording that waits says which laptop transcribes it and warns when that laptop does not take recordings.
-  **Transcribe again** then names the laptop a stop would choose, the most recently seen one that syncs recordings; with two or more such laptops, **Transcribe on** chooses another.
+  **Transcribe again** also requests a [new transcript](audio-ingestion.md#transcribing-on-a-paired-device) after a successful or failed attempt while the phone still has the audio.
+  It asks the same laptop if possible, otherwise the most recently seen laptop that syncs recordings.
+  Use **Transcribe on** to choose another laptop.
   **Delete audio**, for a transcribed recording, asks first and keeps the transcript; as on a laptop, the laptops that sync recordings delete their copy at the next exchange.
   A whole recording, with its memories, is deleted on the laptop.
 - **Reminders** is the laptop's Reminders page on the phone's own schedule ([ADR 0564](adr/0564-ranyars-reminders-page-is-the-desktops-and-sets-reminders-and-timers-on-the-phones-own-schedule.md)).

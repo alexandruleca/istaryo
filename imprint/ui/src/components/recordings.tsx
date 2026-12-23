@@ -237,7 +237,12 @@ function Row({ recording, live, device, onChange, onTranscript, onDelete }: {
             </>
           )}
           {retranscribes && (
-            <Button size="sm" variant="ghost" onClick={async () => { if (await attempt(() => api.transcribeRecording(recording.id), "Could not queue it")) { toast.success("Transcription queued"); await onChange(); } }}>
+            <Button size="sm" variant="ghost" onClick={async () => {
+              if (await attempt(() => api.transcribeRecording(recording.id), "Could not queue it")) {
+                toast.success(device ? "Transcription requested" : "Transcription queued");
+                await onChange();
+              }
+            }}>
               <RotateCcw /> Transcribe again
             </Button>
           )}

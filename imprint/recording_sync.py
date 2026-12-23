@@ -154,6 +154,10 @@ def _peer_fields(meta) -> dict:
     named = meta.get('transcribe_on')
     if isinstance(named, str) and recordings._FINGERPRINT.fullmatch(named):
         kept['transcribe_on'] = named
+        request = meta.get('transcribe_request')
+        if (meta.get('status') in ('ready', 'failed') and isinstance(request, str)
+                and recordings._ID.fullmatch(request)):
+            kept['transcribe_request'] = request
     there = meta.get('transcribe_workspace')
     if isinstance(there, str) and there:
         from .workspace_policy import workspace_name
@@ -178,17 +182,36 @@ def _speakers(names) -> dict:
     return {'speakers': kept} if kept else {}
 
 
+def _stale_retry(local: dict, incoming: dict) -> bool:
+    """A retry carries the previous transcript. A late copy must not
+    overwrite the new result, nor an old result erase a newer request."""
+    request = incoming.get('transcribe_request')
+    if not request and not local.get('transcribe_request'):
+        return False
+    if request and request == local.get('transcribe_queued_request'):
+        return True
+    return local.get('status') == 'transcribing' or recordings.version(incoming) < recordings.version(local)
+
+
 def import_records(records: list[dict]) -> dict[str, int]:
     """Store pieces of recordings another device sent. A piece out of order
     is skipped, and a finished audio file that does not match its size and
     checksum is dropped: the next sync resumes from what is held, as the
     manifest says, without holding up the rest of the sync."""
-    stats = {'completed': 0, 'skipped': 0}
     if not enabled():
-        stats['skipped'] += len(records)
-        return stats
+        return {'completed': 0, 'skipped': len(records)}
+    # A simultaneous import or start-up scan must not write an older copy
+    # of the local queue receipt over the one just saved.
+    with recordings._request_lock:
+        stats = _import_records(records)
+    recordings.queue_named_here()
+    return stats
+
+
+def _import_records(records: list[dict]) -> dict[str, int]:
     from . import sync_deletions
     from .config_schema import resolve
+    stats = {'completed': 0, 'skipped': 0}
     deleted = sync_deletions.held(None, 'recordings', refusals=True)
     deleted_copies = sync_deletions.deleted_copies(None, 'recordings', refusals=True)
     limit = int(resolve('audio.max_file_size_mb')[0]) * 1024 * 1024
@@ -210,8 +233,17 @@ def import_records(records: list[dict]) -> dict[str, int]:
         folder = recordings.root() / rid
         folder.mkdir(parents=True, exist_ok=True)
         audio, part = folder / 'audio.webm', folder / PART
+        if details.get('transcribe_request') or record.get('final'):
+            try:
+                local = recordings.get(rid)
+            except KeyError:
+                local = {}
+            if _stale_retry(local, details):
+                stats['skipped'] += 1
+                continue
         if size == 0:
             # No audio there: deleted on that device, so here too.
+            details.pop('transcribe_request', None)
             audio.unlink(missing_ok=True)
             part.unlink(missing_ok=True)
         elif data:
@@ -254,21 +286,15 @@ def import_records(records: list[dict]) -> dict[str, int]:
         if isinstance(segments, str) and len(segments.encode('utf-8')) <= MAX_TRANSCRIPT and _parts_ok(segments):
             (folder / 'segments.json').write_text(segments, encoding='utf-8')
         kept = {'id': rid, **details}
-        try:
-            queued_at = recordings.get(rid).get('transcribe_queued_at')
-        except KeyError:
-            queued_at = None
-        if queued_at:
-            kept['transcribe_queued_at'] = queued_at
+        for key in ('transcribe_queued_at', 'transcribe_queued_request'):
+            if local.get(key):
+                kept[key] = local[key]
         recordings._write_meta(kept)
         if arrived:
             # Audio from a release before ADR 0184 states no length: indexed
             # here, a newer version, it goes back to the device that sent it.
             recordings.index_audio(rid)
         stats['completed'] += 1
-    # A recording that arrived naming this device is transcribed here, once
-    # (ADR 0514). Catch-up after a restart runs from the same path.
-    recordings.queue_named_here()
     return stats
 
 

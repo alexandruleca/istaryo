@@ -35,14 +35,15 @@ def devices():
     """Active paired devices by fingerprint, from the public pair fields:
     their name and whether they take recordings."""
     found = {}
-    for pair in sync_pairs.pairs(public=True):
+    pairs = sync_pairs.pairs(public=True)
+    eligible = recordings.transcribers(pairs)
+    for pair in pairs:
         peer = pair.get('peer') or {}
         if not (pair['enabled'] and pair['state'] == 'active' and peer.get('fingerprint')):
             continue
-        device = found.setdefault(peer['fingerprint'], {'fingerprint': peer['fingerprint'],
-                                                        'name': peer.get('hostname') or 'Paired device',
-                                                        'recordings': False})
-        device['recordings'] = device['recordings'] or pair.get('peer_recordings') is True
+        found[peer['fingerprint']] = {'fingerprint': peer['fingerprint'],
+                                      'name': peer.get('hostname') or 'Paired device',
+                                      'recordings': peer['fingerprint'] in eligible}
     return found
 
 
@@ -52,19 +53,13 @@ def recording_row(meta, known, files=None):
     the unlock's ``files`` secret, ``audio`` is where Listen and Download
     read its audio (satellite_audio), empty when it has none to play."""
     device = known.get(meta.get('transcribe_on') or '')
+    # Show a pending retry as waiting and keep the last transcript available.
+    # On the wire it stays ready/failed so an older laptop cannot mistake it for a first pass.
     return {**{key: meta.get(key) for key in RECORDING}, 'speakers': sorted((meta.get('speakers') or {}).values()),
+            'status': 'stopped' if meta.get('transcribe_request') else meta['status'],
+            'retry_pending': bool(meta.get('transcribe_request')),
             'transcriber': device['name'] if device else '', 'takes_recordings': bool(device and device['recordings']),
             'audio': satellite_audio.address(files, meta) if files else ''}
-
-
-def transcribe_again(recording_id, fingerprint=None):
-    """Name the paired device that transcribes a recording that waits: the
-    one chosen, or the one a stop would name (the most recently seen device
-    that syncs recordings), refusing when there is none (ADR 0514)."""
-    meta = recordings.get(recording_id)
-    if not fingerprint and not recordings.default_transcriber(meta.get('workspace'))[0]:
-        raise ValueError('No paired laptop syncs recordings yet: turn it on there in Devices and sync.')
-    recordings.leave_waiting(meta['id'], fingerprint or None)
 
 
 def delete_audio(recording_id):
@@ -439,7 +434,7 @@ def change(action, body, pairing):
         config_schema.set_value('ui.satellite_theme', body['theme'])
         return
     elif action == 'transcriber':
-        transcribe_again(body['id'], body.get('fingerprint'))
+        recordings.request_transcription(body['id'], body.get('fingerprint'))
     elif action == 'delete-audio':
         delete_audio(body['id'])
     elif action == 'reminder':

@@ -554,6 +554,24 @@ class RecordingTests(unittest.TestCase):
             with patch.dict(os.environ, {'IMPRINT_SYNC_SATELLITE': '1', 'IMPRINT_RECORDINGS_TRANSCRIBE_HERE': '1'}):
                 self.assertTrue(recordings.transcribe_here())
 
+    def test_only_a_finished_retry_for_a_named_device_crosses_sync(self):
+        from imprint import recording_sync
+        request = 'b' * 32
+        meta = {'transcribe_on': 'laptopfingerprint', 'transcribe_request': request,
+                'transcribe_queued_request': request, 'transcribe_queued_at': 10, 'status': 'ready'}
+        self.assertIn('transcribe_request', recordings.SYNCED)
+        for status in ('ready', 'failed'):
+            kept = recording_sync._details(dict(meta, status=status))
+            self.assertEqual(kept['transcribe_request'], request)
+            for local in ('transcribe_queued_request', 'transcribe_queued_at'):
+                self.assertNotIn(local, kept)
+                self.assertNotIn(local, recordings.SYNCED)
+        for bad in (None, True, 1, [], {}, '', '../x', 'f' * 33, 'z' * 32):
+            with self.subTest(bad=bad):
+                self.assertNotIn('transcribe_request', recording_sync._details(dict(meta, transcribe_request=bad)))
+        for changes in ({'transcribe_on': '../x'}, {'status': 'stopped'}, {'status': 'transcribing'}):
+            self.assertNotIn('transcribe_request', recording_sync._details({**meta, **changes}))
+
     def test_an_explicit_workspace_persists_when_a_recording_is_transcribed(self):
         with patch.object(config, 'get_known_workspaces', return_value=['default', 'reviews']):
             meta = recordings.start('Design review', consent=True, workspace='reviews')

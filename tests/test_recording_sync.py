@@ -41,13 +41,13 @@ class RecordingSyncTests(unittest.TestCase):
         recordings.update(meta['id'], status='ready', transcribed_at=time.time())
         return meta['id']
 
-    def send(self, keys=None):
-        """Plan and export on a, from b's manifest, as a sync does."""
-        remote = self.on('b', recording_sync.manifest)
-        local = self.on('a', recording_sync.manifest)
+    def send(self, keys=None, sender='a', receiver='b'):
+        """Plan and export from the other device's manifest, as a sync does."""
+        remote = self.on(receiver, recording_sync.manifest)
+        local = self.on(sender, recording_sync.manifest)
         wanted = keys if keys is not None else [k for k, v in local.items() if k not in remote or v > remote[k]]
-        planned = self.on('a', recording_sync.plan, wanted, remote)
-        return planned, list(self.on('a', lambda: list(recording_sync.export(planned))))
+        planned = self.on(sender, recording_sync.plan, wanted, remote)
+        return planned, list(self.on(sender, lambda: list(recording_sync.export(planned))))
 
     def test_the_manifest_lists_finished_recordings_their_audio_and_downloads_only_when_on(self):
         rid = self.on('a', self.recorded)
@@ -279,6 +279,107 @@ class RecordingSyncTests(unittest.TestCase):
             self.on('b', recording_sync.import_records, records)
             self.on('b', recordings.queue_named_here)
             self.assertEqual(submit.call_count, 1)
+
+    def test_a_failed_recording_without_a_transcript_waits_for_the_named_laptop_with_sync_on(self):
+        from imprint import queue as job_queue
+        self.identities()
+        rid = self.waiting('devicebbbb')
+        recordings.update(rid, status='failed', transcribe_request='a' * 32)
+        retry = self.send()[1]
+        with patch.object(job_queue, 'submit') as submit:
+            with patch.dict(os.environ, IMPRINT_SYNC_RECORDINGS='0'):
+                self.assertEqual(self.on('b', recording_sync.import_records, retry)['skipped'], len(retry))
+            with patch.object(recordings, 'own_fingerprint', return_value='otherdevice'):
+                self.on('b', recording_sync.import_records, retry)
+            with patch.dict(os.environ, IMPRINT_SYNC_RECORDINGS='0'):
+                self.on('b', recordings.after_boot)
+            submit.assert_not_called()
+            # The worker may still be exiting after writing the previous failure.
+            previous = {'command': 'transcribe-recording', 'body': {'id': rid}}
+            with patch.object(job_queue, 'list_queue', return_value={'active': previous, 'queued': []}):
+                self.on('b', recordings.after_boot)
+            self.on('b', recordings.after_boot)
+            submit.assert_called_once()
+
+    def test_a_retry_is_queued_once_and_both_results_return_as_newer_versions(self):
+        from imprint import queue as job_queue
+        self.identities()
+        rid = self.recorded()
+        self.on('b', recording_sync.import_records, self.send()[1])
+        self.on('b', lambda: recordings.update(rid, transcribe_queued_at=123))
+        initial = self.send(sender='b', receiver='a')[1]
+        self.on('a', recording_sync.import_records, initial)
+        # A request goes with the recording, even though b has its audio, a transcript
+        # and a local receipt for the first transcription.
+        first = '1' * 32
+        recordings.update(rid, transcribe_on='devicebbbb', transcribe_workspace='default', transcribe_request=first)
+        self.on('a', recording_sync.import_records, initial)  # a late result cannot erase the request
+        planned, retry = self.send()
+        self.assertEqual(planned, [f'{rid}@10'])
+        self.assertEqual(retry[0]['meta']['transcribe_request'], first)
+        with patch.object(job_queue, 'submit') as submit, patch.object(recordings, '_transcription_queued', return_value=False):
+            self.on('b', recording_sync.import_records, retry)
+            self.on('b', recording_sync.import_records, retry)
+            self.on('b', recordings.after_boot)
+            self.on('b', recordings.assign_waiting)
+            submit.assert_called_once_with('transcribe-recording', {'id': rid, 'workspace': 'default',
+                                                                   'transcribe_request': first})
+            self.assertEqual(self.on('b', recordings.get, rid)['transcribe_queued_at'], 123)
+
+            with patch.object(recordings, 'split_channels', side_effect=ValueError('Cannot decode audio')), \
+                    self.assertRaisesRegex(ValueError, 'Cannot decode audio'):
+                self.on('b', recordings.transcribe, rid)
+            # A late copy of the request must not overwrite the error.
+            self.on('b', recording_sync.import_records, retry)
+            self.on('a', recording_sync.import_records, self.send(sender='b', receiver='a')[1])
+            failed = recordings.get(rid)
+            self.assertEqual((failed['status'], failed['error']), ('failed', 'Cannot decode audio'))
+            self.assertFalse(failed.get('transcribe_request'))
+            self.assertTrue(failed['transcript'])
+            self.assertEqual(submit.call_count, 1)
+
+            recordings.update(rid, transcribe_request='2' * 32)
+            second = self.send()[1]
+            self.on('b', recording_sync.import_records, second)
+            self.assertEqual(submit.call_count, 2)
+            speech = ([{'start': 0.0, 'end': 1.0, 'text': 'New transcript'}], {'transcription_model': 'test'})
+            with patch.object(recordings, 'split_channels', return_value=[('You', Path('room.wav'))]), \
+                    patch.object(recordings, '_turns', return_value=None), \
+                    patch('imprint.audio_ingest.transcribe', return_value=speech), \
+                    patch('imprint.ingest_core.store_inline_content', return_value=(2, 'stored')) as store:
+                self.on('b', recordings.transcribe, rid)
+            self.assertEqual(store.call_args.kwargs['source_key'], 'recording/' + rid)
+            self.assertIn('New transcript', store.call_args.args[0])
+            self.on('b', recording_sync.import_records, retry)
+            self.on('b', recording_sync.import_records, second)
+            self.on('b', recordings.after_boot)
+            self.assertEqual(submit.call_count, 2)
+            planned, answer = self.send(sender='b', receiver='a')
+            self.assertEqual(planned, [f'{rid}@10'])
+            self.assertNotIn('transcribe_queued_request', answer[0]['meta'])
+            self.on('a', recording_sync.import_records, answer)
+            done = recordings.get(rid)
+            self.assertEqual((done['status'], done['error'], done['speakers']), ('ready', '', {'mic-1': 'You'}))
+            self.assertFalse(done.get('transcribe_request'))
+            folder = recordings.root() / rid
+            self.assertEqual((folder / 'transcript.md').read_text(encoding='utf-8'), store.call_args.args[0])
+            self.assertIn('New transcript', (folder / 'segments.json').read_text(encoding='utf-8'))
+
+    def test_two_retries_in_one_sync_queue_both_recordings_in_the_same_workspace(self):
+        from imprint import queue as job_queue
+        self.identities()
+        ids = [self.recorded(), self.recorded()]
+        for rid in ids:
+            recordings.update(rid, transcribe_on='devicebbbb', transcribe_request='a' * 32)
+        with patch.object(job_queue, '_notify_dispatcher'):
+            self.on('b', recording_sync.import_records, self.send()[1])
+            # A restart after submission but before its local receipt was written
+            # finds the job in the durable queue and does not submit it again.
+            self.on('b', lambda: recordings.update(ids[0], transcribe_queued_request=None))
+            self.on('b', recordings.after_boot)
+            jobs = self.on('b', job_queue.list_queue)['queued']
+        self.assertCountEqual([job['body']['id'] for job in jobs], ids)
+        self.assertFalse(any(job['body'].get('_merged') for job in jobs))
 
     def test_a_recording_stopped_before_the_first_handshake_is_named_by_it_and_transcribed_there(self):
         """A stops a recording while its pair has never synced, so no paired device

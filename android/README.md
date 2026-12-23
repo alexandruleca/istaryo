@@ -128,6 +128,7 @@ The laptop needs **Sync recordings** on in **Devices and sync**; the phone turns
 
 The recording's page says which laptop transcribes it, and warns when that laptop does not take recordings.
 While it waits, another paired laptop that syncs recordings can be chosen.
+After a successful or failed transcription, use **Transcribe again** to [ask for a fresh transcript](../docs/audio-ingestion.md#transcribing-on-a-paired-device) while the audio is still on the phone.
 The audio is mono WebM/Opus, about 14 MB an hour, and stays on the phone.
 Android does not let apps record the audio of calls held in other apps, such as the phone app, Meet, Zoom or Teams: record those calls on the laptop.
 The laptop's own meetings are not sent to the phone ([ADR 0522](../docs/adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).

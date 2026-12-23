@@ -23,6 +23,7 @@ import math
 import re
 import shutil
 import tempfile
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -38,7 +39,7 @@ _ID = re.compile(r'[0-9a-f]{32}')
 # The details paired devices receive with a recording (ADR 0177).
 SYNCED = ('title', 'project', 'others', 'consent', 'status', 'started_at', 'stopped_at', 'duration', 'error',
           'memories', 'transcribed_at', 'updated_at', 'audio_removed_at', 'speakers', 'transcribe_on',
-          'transcribe_workspace')
+          'transcribe_workspace', 'transcribe_request')
 _RATE = 16000
 # A device fingerprint, as sync names a paired device.
 _FINGERPRINT = re.compile(r'[A-Za-z0-9_-]{8,128}')
@@ -183,20 +184,18 @@ def peer_takes_recordings(fingerprint: str) -> bool:
     return False
 
 
-def default_transcriber(workspace: str | None = None) -> tuple[str, str]:
-    """The most recently seen active paired device that syncs recordings, and
-    the name its pair gives the workspace there: (fingerprint, workspace), or
-    empty strings."""
-    from . import config as config_mod
-    from . import recording_sync, sync_pairs
+def transcribers(pairs: list[dict], workspace: str | None = None) -> dict[str, str]:
+    """Eligible laptops and their workspaces, most recently seen first.
+    The phone offers the same choices it will accept when the person asks."""
+    from . import recording_sync
     if not recording_sync.enabled():
-        return '', ''
-    want = workspace or config_mod.get_active_workspace()
-    chosen, there, seen = '', '', -1.0
-    for pair in sync_pairs.pairs():
-        if not pair.get('enabled', True) or pair.get('state') != 'active':
+        return {}
+    want = workspace or config.get_active_workspace()
+    choices = []
+    for pair in pairs:
+        if not pair.get('enabled', True) or pair.get('state') != 'active' or pair.get('peer_paused'):
             continue
-        if pair.get('peer_recordings') is not True:
+        if pair.get('peer_recordings') is not True or pair.get('peer_satellite'):
             continue
         if want and pair.get('workspace') != want:
             continue
@@ -204,9 +203,45 @@ def default_transcriber(workspace: str | None = None) -> tuple[str, str]:
         fingerprint = (pair.get('peer') or {}).get('fingerprint') or ''
         if type(last) not in (int, float) or not _FINGERPRINT.fullmatch(fingerprint):
             continue
-        if float(last) > seen:
-            chosen, there, seen = fingerprint, str(pair.get('remote_workspace') or ''), float(last)
-    return chosen, there
+        choices.append((last, fingerprint, str(pair.get('remote_workspace') or '')))
+    result = {}
+    for _, fingerprint, there in sorted(choices, key=lambda item: item[0], reverse=True):
+        result.setdefault(fingerprint, there)
+    return result
+
+
+def default_transcriber(workspace: str | None = None) -> tuple[str, str]:
+    """The most recently seen eligible pair's fingerprint and workspace."""
+    from . import sync_pairs
+    return next(iter(transcribers(sync_pairs.pairs(public=True), workspace).items()), ('', ''))
+
+
+_request_lock = threading.Lock()
+
+
+def request_transcription(recording_id: str, fingerprint: str | None = None) -> dict:
+    """The phone names a laptop for a waiting recording or asks for another
+    pass. Keep the last result readable until a newer one comes back."""
+    from . import sync_pairs
+    with _request_lock:
+        meta = get(recording_id)
+        if not meta['audio_bytes']:
+            raise ValueError('This recording has no audio to transcribe.')
+        choices = transcribers(sync_pairs.pairs(public=True), meta.get('workspace'))
+        if not choices:
+            raise ValueError('No paired laptop syncs recordings yet. Turn it on in Devices and sync.')
+        if fingerprint is not None and (not isinstance(fingerprint, str) or fingerprint not in choices):
+            raise ValueError('That paired laptop does not sync recordings. Choose another laptop.')
+        if meta['status'] == 'stopped' and not meta['transcript']:
+            return leave_waiting(recording_id, fingerprint)
+        if meta['status'] not in ('ready', 'failed'):
+            raise ValueError('Wait until the recording has finished.')
+        previous = meta.get('transcribe_on')
+        if meta.get('transcribe_request') and previous in choices:
+            raise ValueError('That laptop has already been asked to transcribe this recording.')
+        named = fingerprint or (previous if previous in choices else next(iter(choices)))
+        return update(recording_id, transcribe_on=named, transcribe_workspace=choices[named] or None,
+                      transcribe_request=uuid.uuid4().hex)
 
 
 def leave_waiting(recording_id: str, fingerprint: str | None = None) -> dict:
@@ -239,41 +274,55 @@ def waiting_report(meta: dict) -> dict:
     return {**meta, 'takes_recordings': peer_takes_recordings(named) if named else False}
 
 
-def _transcription_queued(recording_id: str) -> bool:
-    """Whether this recording's transcription is already waiting or running."""
+def _transcription_queued(recording_id: str, request: str | None = None) -> bool:
+    """A previous worker can still be exiting after saving its result.
+    Only a job for this request can stand in for the new submission."""
     from . import queue as job_queue
     listed = job_queue.list_queue()
     jobs = ([listed['active']] if listed['active'] else []) + listed['queued']
-    return any(job.get('command') == 'transcribe-recording' and (job.get('body') or {}).get('id') == recording_id
-               for job in jobs)
+    for job in jobs:
+        body = job.get('body') or {}
+        if job.get('command') == 'transcribe-recording' and body.get('id') == recording_id:
+            if not request or body.get('transcribe_request') == request:
+                return True
+    return False
 
 
 def queue_named_here() -> int:
-    """Queue transcription of recordings that arrived naming this device.
-
-    A recording that already has a transcript, is transcribing, or is already
-    queued is left alone, so a repeated sync or a restart does not start it
-    again (ADR 0514)."""
-    if not transcribe_here():
+    """Submit once for the first pass and once per explicit retry (ADR 0514).
+    A sync and the start-up scan can find the same request concurrently."""
+    from . import recording_sync
+    if not recording_sync.enabled() or not transcribe_here():
         return 0
+    with _request_lock:
+        return _queue_named_here()
+
+
+def _queue_named_here() -> int:
     from . import queue as job_queue
     mine = own_fingerprint()
     queued = 0
     for meta in list_all():
-        if meta.get('transcribe_on') != mine:
+        if meta.get('transcribe_on') != mine or not meta['audio_bytes']:
             continue
-        if meta['status'] != 'stopped' or meta['transcript'] or not meta['audio_bytes']:
-            continue
-        if meta.get('transcribe_queued_at') or _transcription_queued(meta['id']):
-            if not meta.get('transcribe_queued_at'):
-                update(meta['id'], transcribe_queued_at=time.time())
+        request = meta.get('transcribe_request')
+        if request and meta['status'] in ('ready', 'failed'):
+            if request == meta.get('transcribe_queued_request'):
+                continue
+            receipt = {'transcribe_queued_request': request}
+        elif meta['status'] == 'stopped' and not meta['transcript'] and not meta.get('transcribe_queued_at'):
+            receipt = {'transcribe_queued_at': time.time()}
+        else:
             continue
         workspace = _known_workspace(meta.get('transcribe_workspace')) or _known_workspace(meta.get('workspace'))
         body = {'id': meta['id'], **({'workspace': workspace} if workspace else {})}
+        if request:
+            body['transcribe_request'] = request
         try:
-            job_queue.submit('transcribe-recording', body)
-            update(meta['id'], transcribe_queued_at=time.time())
-            queued += 1
+            if not _transcription_queued(meta['id'], request):
+                job_queue.submit('transcribe-recording', body)
+                queued += 1
+            update(meta['id'], **receipt)
         except (OSError, ValueError) as error:
             log.warning('Recording %s waits to be transcribed here: %s', meta['id'], error)
     return queued
@@ -312,7 +361,7 @@ def remove_audio(recording_id: str) -> dict:
         raise ValueError('Wait until the recording is stopped and transcribed')
     (_folder(recording_id) / 'audio.webm').unlink(missing_ok=True)
     # A newer version: paired devices that sync recordings delete it too (ADR 0177).
-    return update(recording_id, audio_removed_at=time.time())
+    return update(recording_id, audio_removed_at=time.time(), transcribe_request=None)
 
 
 # Where the indexed copy is written before it replaces the audio; not the
@@ -740,7 +789,12 @@ def transcribe(recording_id: str, workspace: str | None = None) -> dict:
     if not audio.exists() or not audio.stat().st_size:
         raise ValueError('The recording has no audio to transcribe')
     workspace = workspace_name(workspace or meta.get('workspace'))
-    update(recording_id, status='transcribing', error='')
+    # This pass answers the named laptop's request on failure as well as
+    # success. A manual transcription on another laptop cannot consume it.
+    changes = {}
+    if meta.get('transcribe_request') and meta.get('transcribe_on') == own_fingerprint():
+        changes = {'transcribe_request': None, 'transcribe_queued_request': meta['transcribe_request']}
+    update(recording_id, status='transcribing', error='', **changes)
     try:
         with Task('transcribe-recording', phase='transcribing_audio', unit='seconds') as task, \
                 tempfile.TemporaryDirectory() as scratch:
