@@ -3,7 +3,7 @@
 // header: it asks the chosen device what it lets this phone start there (its
 // workspaces, projects, clients and modes), and the start goes through
 // Android's own confirmation to that device, which checks its grant again.
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -110,6 +110,12 @@ function StartForm({ peers, target, close, started }: {
   const [form, setForm] = useState<Form>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState("");
+  // A start may outlast the sheet: the person can close it and go on elsewhere meanwhile.
+  const showing = useRef(true);
+  useEffect(() => {
+    showing.current = true;
+    return () => { showing.current = false; };
+  }, []);
   const ready = !refusal;
   // Where that device lets this phone answer its agents, which a started session needs to be driven from here.
   const answering = (peer?.answer_workspaces ?? []).join("\n");
@@ -156,9 +162,13 @@ function StartForm({ peers, target, close, started }: {
     setFailed("");
     try {
       const { session } = await nativeAction(peer.fingerprint, "start", { request: asking });
-      toast.success(`Started on ${name}`, { description: asking.idea ? `In a new folder for “${asking.idea}”` : `In ${asking.project}` });
-      close();
-      started(peer, session.id);
+      const open = () => started(peer, session.id);
+      toast.success(`Started on ${name}`, { description: asking.idea ? `In a new folder for “${asking.idea}”` : `In ${asking.project}`,
+        action: showing.current ? undefined : { label: "Open", onClick: open } });
+      if (showing.current) {
+        close();
+        open();
+      }
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
       setFailed(`Not started: ${why}`);
@@ -240,7 +250,8 @@ function StartForm({ peers, target, close, started }: {
     </div>
     <div className="flex min-w-0 items-center gap-3 border-t border-border px-4 py-3">
       <p data-testid="start-note" aria-live="polite" className={cn("min-w-0 flex-1 text-xs", note && !refusal ? "text-foreground" : "text-muted-foreground")}>
-        {refusal ? "" : note || "Android asks you to confirm the start."}
+        {busy ? `Starting on ${name}… This can take up to 90 seconds. You can close this meanwhile.`
+          : refusal ? "" : note || "Android asks you to confirm the start."}
       </p>
       <Button type="submit" className="min-h-11 shrink-0 rounded-full px-5" disabled={!!note || busy || !peer}>
         {busy ? "Starting…" : "Start"}

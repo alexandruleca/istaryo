@@ -824,6 +824,42 @@ class LinkTests(LinkHarness):
         self.assertTrue(a.online and b.online)
         self.assertEqual((await a.request('live'))['agents'][0]['id'], 'b1')
 
+    async def test_files_go_only_to_a_device_that_said_it_takes_them(self):
+        from test_chat_attachments import upload
+        body = {'agent': 'b1', 'text': 'Look', 'attachments': [upload('a.txt', b'a')]}
+        with patch.object(Link, '_capabilities', lambda link: {'serves': []}):   # an earlier release's hello
+            a, b = await self.linked()
+        self.assertFalse(a.state()['attachments'])
+        frames = self.spy(b)
+        for op in ('prompt', 'message'):
+            with self.assertRaisesRegex(live_link.Refused, 'earlier Istaryo, which takes no files with a message: update it'):
+                await a.request(op, body)
+        await a.request('live')
+        self.assertEqual([m['op'] for _, m in frames], ['live'])   # nothing of the message went, its text included
+        for task in self.tasks:
+            task.cancel()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
+        a, b = await self.linked()
+        self.assertTrue(a.state()['attachments'])
+
+    async def test_only_a_message_with_files_may_outgrow_a_frame_between_laptops(self):
+        await self.asyncTearDown()
+        self.server = await serve(self.relay.handler, '127.0.0.1', 0, max_size=80 << 20)
+        self.endpoint = f'ws://127.0.0.1:{self.server.sockets[0].getsockname()[1]}'
+        self.tasks = []
+        a, b = await self.linked()
+        big = [{'name': 'a', 'mime': '', 'data': 'x' * live_link.FRAME_LIMIT}]
+        for op, body in (('live', {'attachments': big}), ('chat', {'attachments': big}), ('answer', {'attachments': big}),
+                         ('prompt', {'text': big[0]['data']})):
+            before = a.refusals
+            await a._send_bytes(json.dumps({'id': 'x', 'op': op, 'body': body}).encode(), checked=False)
+            self.assertTrue(await until(lambda: a.refusals == before + 1), op)
+        with self.assertRaisesRegex(LinkError, 'not shared'):   # it arrived, and is checked as any other
+            await a.request('prompt', {'agent': 'nobody', 'attachments': big})
+        with self.assertRaisesRegex(live_link.FrameTooLarge, 'less than 16 MB'):
+            await a.request('prompt', {'agent': 'nobody', 'attachments': big * 4})
+        self.assertTrue(a.online and b.online)
+
     async def test_a_device_without_prompt_and_cancel_refuses_them_as_ops_it_does_not_know(self):
         """An earlier release has neither (ADR 0530): the refusal any unknown op
         gets, and the link stays."""
@@ -1054,7 +1090,7 @@ class ActionApiTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
 
-        async def refuse(fingerprint, op, body):
+        async def refuse(fingerprint, op, body, timeout):
             raise live_link.Refused(f'unknown op {op!r}' if body.get('text') != 'known' else 'That agent is not shared')
 
         with patch.dict(os.environ, {'IMPRINT_DATA_DIR': temp.name}), patch.object(live_link, 'request', new=refuse), \
@@ -1385,7 +1421,9 @@ async def main():
             def call(self, method, params):
                 turn = concurrent.futures.Future()
                 self.turns.append(turn)
-                say(event='acp_call', method=method, text=''.join(b['text'] for b in params['prompt']))
+                pictures = [b['data'] for b in params['prompt'] if b['type'] == 'image']
+                say(event='acp_call', method=method, text=''.join(b.get('text', '') for b in params['prompt']),
+                    **({'images': pictures} if pictures else {}))
                 if len(self.turns) == 1:  # the first turn asks before it runs a command
                     session._permission('permission', {
                         'toolCall': {'title': 'Run the tests', 'kind': 'execute'},
@@ -1405,6 +1443,7 @@ async def main():
 
         session = sessions.Session(clients.CURSOR, 'fixture', 'default', None, None)
         session.conn, session.acp_session, session.state = ACP(), 'acp-1', 'ready'
+        session.takes = {'image': True}
         sessions._sessions[session.id] = session
         say(event='fixture', agent=session.id)
         await live_link.run()  # the dashboard server's real Live report
@@ -1630,7 +1669,8 @@ class TwoDeviceTests(unittest.TestCase):
         port = []
 
         async def main():
-            async with serve(DroppingRelay().handler, '127.0.0.1', 0) as server:
+            # The paired Go relay's limit, rather than websockets' 1 MiB.
+            async with serve(DroppingRelay().handler, '127.0.0.1', 0, max_size=80 << 20) as server:
                 port.append(server.sockets[0].getsockname()[1])
                 ready.set()
                 await stop.wait()
@@ -1840,6 +1880,61 @@ class TwoDeviceTests(unittest.TestCase):
         self.assertIn('You chose Allow once from device-b', [e['text'] for e in changed if e['kind'] == 'permission'])
         self.assertIn('You stopped the turn from device-b', [e['text'] for e in changed if e['kind'] == 'notice'])
         self.assertEqual(request('conversation', {'agent': 'nobody'}), {'refused': 'That agent is not shared with this device'})
+
+    def test_a_laptop_and_a_phone_send_files_to_a_hosted_session_under_the_same_grant(self):
+        """ADR 0596 over a local relay: through the viewer's dashboard API and
+        the Android app's native confirmation, a message carries more than a
+        usual frame of files, only while the host lets that device answer."""
+        from test_chat_attachments import CREDENTIAL, picture, upload
+        image = upload('screen.png', picture().ljust(1536 << 10, b'0'), 'image/png')
+        files = {'attachments': [image, upload('notes.txt', f'key {CREDENTIAL}'.encode()), image, image]}
+        self.assertGreater(len(json.dumps(files)), live_link.FRAME_LIMIT)
+        server = self._start(A, 'serve_turns', B, {})
+        sid = self._events(server, 'fixture')[-1]['agent']
+        kept = Path(self.env[A]['IMPRINT_DATA_DIR']) / 'hosted' / f'{sid}.files'
+        for mode in ('dashboard', 'phone'):
+            with self.subTest(mode), self._as(A):
+                sync_pairs.set_lets_peer_answer(P1, False)
+                self.env[B]['IMPRINT_SYNC_SATELLITE'] = str(mode == 'phone').lower()
+                viewer = self._start(B, mode, A, {'agents': []})
+                self._events(viewer, 'online')
+
+                def request(op, body=None):
+                    viewer.stdin.write(json.dumps([op, {'agent': sid, **(body or {})}]) + '\n')
+                    viewer.stdin.flush()
+                    return self._events(viewer, 'reply')[-1]
+
+                before = sorted(kept.glob('*'))
+                self.assertIn("doesn't let device-b answer", request('prompt', files)['body']['error'])
+                self.assertEqual(sorted(kept.glob('*')), before)
+                sync_pairs.set_lets_peer_answer(P1, True)
+
+                sent = request('prompt', files)['body']['prompt']
+                self.assertEqual((sent['state'], sent['text']), ('sent', 'From device-b'))
+                self.assertEqual([(f['name'], f['kind']) for f in sent['attachments']],
+                                 [('screen.png', 'image'), ('notes.txt', 'text'), ('screen.png', 'image'), ('screen.png', 'image')])
+                heard = self._events(server, 'acp_call')[-1]
+                self.assertEqual(heard['images'], [image['data']] * 3)
+                self.assertIn('<attachment name="notes.txt">key [REDACTED:', heard['text'])
+                self.assertNotIn(CREDENTIAL, heard['text'])
+                message = request('message', {'text': 'And this', 'attachments': [upload('b.txt', b'two')]})['body']['message']
+                self.assertEqual((message['state'], [f['name'] for f in message['attachments']]), ('waiting', ['b.txt']))
+
+                over = request('prompt', {'text': 'x', 'attachments': [image] * 8})
+                self.assertIn('less than 16 MB', over['body']['error'])
+                if mode == 'dashboard':
+                    self.assertEqual(over['status'], 413)
+                self.assertIn('at most 6 files', request('prompt', {'attachments': [upload('a', b'a')] * 7})['body']['error'])
+                self.assertNotIn(image['data'][:200], json.dumps(request('live')))
+
+                self.assertEqual(request('cancel')['body'], {'cancelled': True})   # then the waiting one goes
+                self.assertIn('<attachment name="b.txt">two</attachment>', self._events(server, 'acp_call')[-1]['text'])
+                deadline = time.monotonic() + slack(8)
+                while request('cancel')['body'] != {'cancelled': False}:
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(.05)
+                viewer.kill()
+                viewer.wait()
 
     def test_a_phone_starts_a_session_only_where_the_laptop_lets_it_and_drives_what_it_started(self):
         """ADR 0542 over a local relay, through the Android app's own entry

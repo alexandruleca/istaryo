@@ -7,7 +7,7 @@ it names a Linux path, the login shell's PATH, then the binary its VS Code
 Server extension bundles). The client runs under ``setsid --wait`` with its
 process group written to a file, so Stop and the time limit end the
 session inside the distribution, not only the ``wsl.exe`` that started it.
-``WSLENV`` carries the Task's workspace to the client and on to the Imprint
+``WSLENV`` carries the workspace, run and deadline to the client and on to the Imprint
 server its WSL profile starts on Windows.
 """
 
@@ -20,12 +20,13 @@ import subprocess
 import sys
 from functools import lru_cache
 
+from .. import session_env
 from ..wsl_paths import linux_to_windows
 from . import keeper
 
 TIMEOUT = 30
 # The variables Dispatched sessions get, carried into the distribution and back to Windows.
-CARRIED = ('IMPRINT_WORKSPACE', 'IMPRINT_DISPATCH_RUN', 'GIT_NO_REPLACE_OBJECTS', 'GIT_GRAFT_FILE')
+CARRIED = (*session_env.FORWARDED, 'GIT_NO_REPLACE_OBJECTS', 'GIT_GRAFT_FILE')
 # Carried into the distribution only: a Linux path that names another file on Windows (git_isolation).
 INTO_ONLY = frozenset({'GIT_GRAFT_FILE'})
 # The variable that marks a run's processes, whatever group they end up in; hosted sessions have their own (ADR 0278).

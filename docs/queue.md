@@ -190,7 +190,8 @@ already indexing; multi-message captures can partly complete before a failure.
 
 On dashboard startup on a Mac, a workspace that holds the retired MLX vectors receives a **Reindex workspace embeddings** job.
 It uses the same queue lock and progress reporting as ingestion.
-It embeds nothing: in minutes it marks each vector for a paired device's next sync to replace, and upkeep re-embeds the rest.
-A rerun marks again from the start.
-Workspace payloads and IDs stay in place.
+The job reuses known GGUF vectors and marks retired or uncertain vectors for replacement by sync or upkeep.
+It writes the workspace's upkeep marker before switching the embedding identity.
+If the job stops before the switch, a rerun scans from the start.
+Memory content and IDs stay in place.
 [Upgrade details](embeddings.md#apple-silicon-upgrades) · [ADR 0405](adr/0405-reindex-apple-silicon-workspaces-in-place.md)

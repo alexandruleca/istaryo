@@ -199,6 +199,10 @@ A workspace's Artifacts travel with it too, as the extra dataset `artifacts`, wh
 Your [Notes](notes.md) in a workspace travel with it as the extra dataset `notes`, while **`sync.notes`** is on, as it is by default, at both ends ([ADR 0444](adr/0444-notes-sync-by-which-edits-each-device-has-seen.md)).
 A Note goes in its exact words, secrets included, with its versions and its place in the Trash, in batches of at most 4 MiB; one longer than that goes without its oldest versions.
 Each Note carries when each device last edited its words, so a device can tell an edit that saw the other device's words from one that did not, and keeps the second kind as a version.
+The Note carries its project and whether you picked it, even on a satellite that exchanges no placement rules ([ADR 0586](adr/0586-a-notes-project-travels-with-the-note.md)).
+The latest pick wins independently of the words, and a Note from an older release without a project leaves the local choice alone.
+If you picked a project offline, even a later automatic move shared between laptops leaves your choice intact once the Note reaches them.
+For a Note you have not placed yourself, devices compare when Organize moved it, so editing the words elsewhere leaves that move intact.
 A Note deleted for good leaves a marker for 180 days, so a device that was away does not bring it back; one away for longer can, and so can the sender of a one-way pairing after that time.
 A one-time session and snapshot files carry no Notes.
 
@@ -471,8 +475,8 @@ It carries another device's agents, token use and what waits for you there, clai
   A device sends its Live report every 3 seconds while the other device's Live page watches, and every 15 while only Needs you or Tokens watches.
   It shares only the workspaces both devices have on in the direction it sends.
   Board holders of other devices, prompts of sessions Live does not show and Live's all-workspace `today` totals stay on the device.
-  A frame carries at most 4 MiB except for a satellite's `chat` request with attachments ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)).
-  That request's body must be under 16 MiB, with up to 1 KiB more for the envelope and 16 bytes for sealing.
+  A frame carries at most 4 MiB except for a request with attachments: a satellite's `chat` ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)), and a `prompt` or `message` to an agent from any linked device ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
+  Such a request's body must be under 16 MiB, with up to 1 KiB more for the envelope and 16 bytes for sealing.
   A larger frame or one the device cannot read is refused and the link stays.
 - **Needs you.** The report's `needs_you` holds up to 50 of this device's undismissed Dispatcher Symptoms, Mend digests and requests for folder approval ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
   Each reason is at most 240 characters.
@@ -499,6 +503,10 @@ It carries another device's agents, token use and what waits for you there, clai
   The conversation names the asking device on the prompt and in a notice for the stop.
   A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
+- **Files with a message.** `prompt`, and `message` to a hosted session, take `attachments` as the [hosted messages API](api.md) does ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
+  A device that takes them says `attachments: true` in its hello.
+  To one that does not, this device sends nothing of the message and says to update that device.
+  A session started in a terminal and a browser controller take and send none.
 - **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start`, and the asking device's own, need **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
   `automode` takes `{on: true, hours}` for 1, 8 or 24 hours.
   With `extend: true` it adds those hours to the current end, up to 24 hours from now, or starts automode if it is off ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
@@ -854,11 +862,12 @@ Other peers, including older releases that send no identity, receive the searcha
 Only one vector travels with each memory.
 For example, a Linux device can forward an old Mac's MLX vector to a second old Mac even after upkeep, so the second Mac can use it without embedding the memory again.
 
-A Mac that converts its retired vectors ([Apple Silicon upgrades](embeddings.md#apple-silicon-upgrades)) asks its paired devices for them.
+A Mac [upgrading its workspace](embeddings.md#apple-silicon-upgrades) asks paired devices for vectors it could neither keep nor restore locally.
 Its manifest lists each memory marked `vector_from_peer` at version -1, below any copy, so a paired device of any release that holds the memory sends it with its vector.
 The Mac keeps a received vector of its own identity in place of the old one and drops the markers.
 Otherwise it asks no more for that memory and leaves it to upkeep, so a memory is sent again at most once.
-A memory the paired device lacks still goes to it, labelled with the retired identity.
+A memory the paired device lacks still goes to it with the retired identity if known.
+Vectors of uncertain identity after an interrupted reindex travel as `re-embedding`, so the receiver embeds the text locally.
 
 Set `sync.reembed_received=false` to keep using received vectors on this device.
 The default is `true`, and turning it back on lets upkeep catch up.
@@ -892,8 +901,17 @@ Nothing besides the memories themselves travels, and nothing derived from a secr
 
 ## Exchanging at once for the Dispatcher
 
-A device's Dispatcher ([Dispatcher claims](dispatcher/sessions.md)) claims a Task before it starts an agent, and asks the sync worker to exchange with the paired devices of that workspace at once rather than at its next attempt. Each pair's record keeps when its last completed exchange began, so the Dispatcher can wait until an exchange that began after its claim has completed with every pair seen in the last 10 minutes, at most 2 minutes, before it starts the agent. A request to exchange at once is honoured for 150 seconds, so a device that does not answer is not asked again in a loop ([ADR 0224](adr/0224-a-dispatched-session-starts-only-after-its-claim-has-reached-the-paired-devices.md)). A device with a live link answers the claim over that link instead, and no exchange is asked for ([ADR 0451](adr/0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md)). Only the dashboard server holds the links: a claim made in a terminal asks the server to carry it, through its loopback route `/api/live-link/claims` ([ADR 0508](adr/0508-a-claim-made-in-a-terminal-goes-over-the-dashboard-servers-live-link.md)).
-A satellite runs no agents and cannot hold a competing claim, so the Dispatcher leaves it out: it neither waits for one, nor holds claims because its exchange failed, nor sends it the claim ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
+Before starting an agent, the [Dispatcher](dispatcher/sessions.md) claims a Task and brings the claim to the workspace's paired devices ([ADR 0224](adr/0224-a-dispatched-session-starts-only-after-its-claim-has-reached-the-paired-devices.md)).
+A device that answers over the live link needs no sync for the claim ([ADR 0451](adr/0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md)).
+Only the dashboard server holds the links, so a terminal asks the server to carry its claim through the loopback route `/api/live-link/claims` ([ADR 0508](adr/0508-a-claim-made-in-a-terminal-goes-over-the-dashboard-servers-live-link.md)).
+A satellite runs no agents, so the Dispatcher sends it no claims and never waits for it ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
+
+For each other enabled pair seen in the last ten minutes, or if the link fails, the Dispatcher requests an immediate exchange.
+Each request expires after 150 seconds.
+If a sync that began before the claim is still running, the Dispatcher renews the request so the worker starts the next exchange as soon as the first ends.
+The first snapshot can miss the claim.
+Only a completed exchange that began at or after the claim and reconciled the Board outbound confirms delivery ([ADR 0352](adr/0352-dispatch-waits-for-outbound-board-delivery.md)).
+After two minutes the Dispatcher keeps waiting only while each outstanding pair has reported a session event in the last 60 seconds, up to ten minutes from the claim ([ADR 0597](adr/0597-a-dispatched-claim-follows-a-running-sync.md)).
 
 Only this device starts out of turn: the other one keeps its own minute between attempts.
 When this device joins the paired room (the higher device id), it waits 90 seconds for the other one to answer, longer than that minute, so the exchange meets the other device's next attempt.

@@ -35,6 +35,7 @@ The app updates only to an APK signed with the same certificate as the installed
 Ranyar opens only after a strong biometric or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
 When the app leaves the screen it closes the dashboard, and the next opening asks again.
 If Android stops Ranyar while you pick a file or take a picture, unlock again to return to the same draft ([ADR 0571](adr/0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
+Leaving Ranyar locks it at once; behind the lock, the page gets up to a second to save the last words of a Note ([ADR 0593](adr/0593-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md)).
 Turning the device or attaching a keyboard keeps it open, on the same page.
 Its window is secure, so screenshots show it blank.
 
@@ -188,13 +189,16 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   At 1024 px and wider the note opens beside the list, and on narrower screens **Back** returns to the list ([ADR 0538](adr/0538-the-phone-and-tablet-app-shows-the-desktops-notes-page-over-the-phones-own-store.md)).
   Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.
   The project filter and picker use the projects of notes on this phone.
+  A project you pick here or on a paired laptop travels with the Note, and Organize respects your choice on both devices ([ADR 0586](adr/0586-a-notes-project-travels-with-the-note.md)).
   Tap the microphone under the text to dictate one phrase at the cursor with Android's speech recognizer.
   **Summarize** and **Tidy up** ask a laptop ([below](#ask-a-laptop-search-chat-and-echo)).
 - **Recordings** is the laptop's Recordings page on the phone's own recordings: each one with its title, state, length and project, and **New recording** to [record a meeting](#record-a-meeting).
   Its **Transcript** opens the laptop's transcript dialog, by speaker; renaming speakers stays on the laptop, and so does the count of memories a recording made.
   **Listen** plays the phone's own audio and **Download** saves it in Downloads, named after the meeting; the phone's server serves it only to its page, at an address made for each recording at each unlock ([ADR 0562](adr/0562-the-phone-serves-a-recordings-audio-to-its-page-under-a-per-recording-key-and-saves-a-download-in-downloads.md)).
   A recording that waits says which laptop transcribes it and warns when that laptop does not take recordings.
-  **Transcribe again** then names the laptop a stop would choose, the most recently seen one that syncs recordings; with two or more such laptops, **Transcribe on** chooses another.
+  **Transcribe again** also requests a [new transcript](audio-ingestion.md#transcribing-on-a-paired-device) after a successful or failed attempt while the phone still has the audio.
+  It asks the same laptop if possible, otherwise the most recently seen laptop that syncs recordings.
+  Use **Transcribe on** to choose another laptop.
   **Delete audio**, for a transcribed recording, asks first and keeps the transcript; as on a laptop, the laptops that sync recordings delete their copy at the next exchange.
   A whole recording, with its memories, is deleted on the laptop.
 - **Reminders** is the laptop's Reminders page on the phone's own schedule ([ADR 0564](adr/0564-ranyars-reminders-page-is-the-desktops-and-sets-reminders-and-timers-on-the-phones-own-schedule.md)).
@@ -203,11 +207,17 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   **New** sets a reminder or a timer, and the pencil changes one, in the laptop's editor; the phone rings it with its own alarm ([Reminders](#reminders)) and sends it to your laptops at the next exchange.
   Scheduled jobs and questions for Istaryo are set on a laptop, since only a laptop runs a job or answers a question; on the phone you can change a laptop's question and cancel its job.
 - **[Core memories](dashboard.md#core-memories)** on a tablet is the laptop's page over the core memories kept on the phone: the session budget, the **Conflicts**, **Guidelines**, **Proposed**, **Recorded** and **Retired** tabs, and their search and filters.
-  You can write a guideline, which applies to every project as a preference, and edit any core memory's text, as on a phone.
-  An edit is saved only to the version you opened.
-  When another device changed it meanwhile, the page says so and keeps your text open, with the newer text above it: **Save** again puts yours in its place, **Cancel** keeps the newer.
-  Approving, rejecting, retiring and restoring, settling a conflict, making a guideline from recorded ones, and changing a kind or where one applies happen on your laptop: the page shows those buttons and fields disabled and says so.
-  A phone keeps its short list, where tapping a core memory opens its text to edit.
+  From 768 px you can approve or reject proposals, retire or restore core memories, settle conflicts and accept or decline rewrites, from a row, a selection or the [desktop shortcuts](dashboard.md#core-memories).
+  Tap **Undo** or press `z` to take back a decision, including reopening a conflict and restoring what the decision retired.
+  Write a guideline or make one from one or more recorded core memories.
+  You can edit the text, kind and where it applies, choosing **Every project** or a project known from the synced Board or core memories.
+  Approvals, restores and edits apply only to the version you saw ([ADR 0382](adr/0382-a-review-decision-applies-only-to-the-version-the-person-was-shown.md)).
+  If another device changed it, the page shows the newer text and why the change was refused.
+  **Retry** decides on that version.
+  For a text edit the newer text appears above your draft, so you can **Save** again to replace it or **Cancel** to keep it.
+  Changes work offline and sync at the next exchange.
+  Open the original sources on your laptop.
+  Below 768 px, a phone keeps its short list, where you can write a new preference for every project or tap a core memory to edit its text.
 - **[Skills and personas](skills.md)** on a tablet is the laptop's Skills page over the skills and personas kept on the phone: the **Skills**, **Personas**, **Built-in skills** and **Removed** lists and each one's details, files, earlier versions and a fork's difference from its built-in.
   At 1024 px and wider the open one shows beside the list; on narrower screens it takes the page and **All skills and personas** returns to the list.
   You can write a new skill or persona and edit its instructions, its `SKILL.md` or `PERSONA.md`, as on a phone; an edit is saved only to the version you opened, and when another device changed it meanwhile your text stays until **Revert** shows the newer one.
@@ -236,6 +246,8 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
 4. Choose the client and its mode, write the first prompt (for a new idea, an empty prompt sends the idea), and tap **Start**.
 5. Confirm with your fingerprint or screen lock.
    The device checks its switch again, starts a hosted session with remote control on, named as started from this phone, and the app opens it as a chat.
+   This can take up to 90 seconds when that device has to start WSL first.
+   Close the sheet to go on meanwhile; a notice then offers **Open** once the session has started ([ADR 0594](adr/0594-ranyar-answers-each-agent-action-with-a-token-and-sends-the-page-its-reply-later.md)).
 
 To write to the new session, answer it or stop it from the phone, the device's **Let … answer my agents** switch must be on too; the sheet says when it is not.
 
@@ -331,6 +343,8 @@ An alert due while Ranyar's notifications or its Reminders channel are off keeps
 Done or snoozed on the phone reaches your other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
 **Reminders** (under **More** on a phone) shows what waits and what is to come, and sets reminders and timers on the phone ([page by page](#page-by-page)).
 The app uses exact alarms, which an APK installed directly may use, and sets them again after the phone restarts.
+When the phone changes time zone, reminders that repeat at a time of day in the zone it left keep that time on the new clock, on your other devices too ([ADR 0589](adr/0589-a-phone-that-changes-time-zone-takes-its-daily-reminders-to-the-new-clock.md)).
+One-time reminders and timers still ring at the same moment.
 
 ## Push notifications
 

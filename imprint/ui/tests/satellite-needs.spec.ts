@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
-import { phoneBoard, phonePeers, phoneTask, phoneWaitingAgents } from './satellite-fixtures';
+import { answerNative, phoneBoard, phonePeers, phoneTask, phoneWaitingAgents } from './satellite-fixtures';
 
 // Ranyar's Needs you (T-qh2jr): the desktop's Needs-you list on its own page
 // and on Home, read from the phone's views through the data seam (ADR 0556).
@@ -207,7 +207,7 @@ for (const size of ['tablet', 'phone'] as const) {
         confirmations.push(JSON.parse(dialog.defaultValue()));
         // Workstation takes the answer: its agent goes on.
         phone.views.live = phoneWaitingAgents(false);
-        await dialog.accept('{"state":"delivered"}');
+        await answerNative(dialog, { state: 'delivered' });
       });
       await expect(counted(page, 4)).toBeVisible();
       await reachNeeds(page);

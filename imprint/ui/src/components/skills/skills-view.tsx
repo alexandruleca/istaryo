@@ -6,7 +6,6 @@ import {
   ArrowLeft, FolderDown, GitFork, History, Package, Plus, Power, PowerOff, Puzzle, RefreshCw, RotateCcw, Save, Trash2,
   TriangleAlert, Undo2, UserRound,
 } from "lucide-react";
-import { LAPTOP_ONLY, ON_YOUR_LAPTOP } from "@/components/core/core-row";
 import { ListSkeleton } from "@/components/loaders";
 import { PageHeader, PaneHeading, PaneItem, SplitPage } from "@/components/split-page";
 import { Timestamp, useNow } from "@/components/timestamp";
@@ -533,7 +532,7 @@ function ItemDetails({ item, now, main, instructionsOnly, problems, onChanged, o
 
   // On another device what only the laptop changes is shown disabled, and says where it changes.
   const laptop = (className?: string) => (instructionsOnly
-    ? { disabled: true, focusableWhenDisabled: true, title: ON_YOUR_LAPTOP, className: cn(className, LAPTOP_ONLY.className) }
+    ? { disabled: true, focusableWhenDisabled: true, title: "Changes on your laptop", className: cn(className, "data-disabled:opacity-50") }
     : { disabled: busy, className });
   const resetButton = (
     <Button size="sm" variant="outline" {...laptop()}

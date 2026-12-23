@@ -93,8 +93,8 @@ func TestCursorSetupWritesItsHooksBesideTheUsersOwn(t *testing.T) {
 }
 
 // Cursor CLI starts stdio MCP servers with a reduced environment, so Imprint's
-// entry forwards the session's workspace pin and Dispatcher run marker through
-// ${env:…} references (ADR 0264). Setup adds them to an earlier entry, keeps the
+// entry forwards the session's workspace, run and deadline through
+// ${env:…} references (ADRs 0264, 0591). Setup adds them to an earlier entry, keeps the
 // user's own variables and other servers, and a second setup changes nothing.
 func TestCursorMCPEntryForwardsTheSessionsImprintVariables(t *testing.T) {
 	home := t.TempDir()
@@ -106,7 +106,7 @@ func TestCursorMCPEntryForwardsTheSessionsImprintVariables(t *testing.T) {
 	registry := platform.CursorMCPPath()
 	earlier, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{
 		"other": map[string]any{"command": "keep-other"},
-		"imprint": map[string]any{"command": bp.VenvPython, "args": []any{"-m", "imprint"},
+		"imprint": map[string]any{"command": bp.VenvPython, "args": []any{"-P", "-m", "imprint"},
 			"env": map[string]any{"PYTHONPATH": project, "IMPRINT_DATA_DIR": bp.DataDir, "MY_VAR": "mine"}},
 	}})
 	writeCleanupFixture(t, registry, string(earlier))
@@ -128,11 +128,12 @@ func TestCursorMCPEntryForwardsTheSessionsImprintVariables(t *testing.T) {
 	entry := servers["imprint"].(map[string]any)
 	got, _ := json.Marshal(entry["env"])
 	want, _ := json.Marshal(map[string]any{
-		"IMPRINT_DATA_DIR":     bp.DataDir,
-		"IMPRINT_DISPATCH_RUN": "${env:IMPRINT_DISPATCH_RUN}",
-		"IMPRINT_WORKSPACE":    "${env:IMPRINT_WORKSPACE}",
-		"MY_VAR":               "mine",
-		"PYTHONPATH":           project,
+		"IMPRINT_DATA_DIR":          bp.DataDir,
+		"IMPRINT_DISPATCH_DEADLINE": "${env:IMPRINT_DISPATCH_DEADLINE}",
+		"IMPRINT_DISPATCH_RUN":      "${env:IMPRINT_DISPATCH_RUN}",
+		"IMPRINT_WORKSPACE":         "${env:IMPRINT_WORKSPACE}",
+		"MY_VAR":                    "mine",
+		"PYTHONPATH":                project,
 	})
 	if string(got) != string(want) || servers["other"] == nil {
 		t.Fatalf("mcp.json = %s\nwant env %s", first, want)

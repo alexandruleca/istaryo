@@ -5,8 +5,15 @@ title: Dispatcher clients and sandboxes
 A dispatched session receives its claim token in a prompt carrying the built-in `imprint-dispatch` skill.
 The launchers in [`runners.py`](../../imprint/dispatch/runners.py) use `claude -p --permission-mode auto`, `codex exec --approve-for-me`, `cursor-agent -p --sandbox enabled --trust` and, inside Istaryo's own sandbox, `opencode run --standalone` and `grok -p --permission-mode auto` (on a Mac, in Grok's own sandbox alone) for their respective clients.
 The Cursor settings copy is selected with `CURSOR_CONFIG_DIR`.
-Cursor CLI is `cursor-agent`, else `agent`, on PATH, only when that program is Cursor's: its file lies in Cursor's install folder, or its `--version` reads like `2026.12.14-b001b4d`.
-Another program with the name, such as Grok, is passed over for the newest version in `~/.local/share/cursor-agent/versions`; with none there, the client list names the program that holds the name ([ADR 0440](../adr/0440-cursor-cli-is-told-from-other-programs-that-take-its-name.md)).
+
+Unless you set a client's command, the Dispatcher looks for it on PATH first.
+On macOS it then checks Homebrew's `/opt/homebrew/bin` and `/usr/local/bin` for every client before trying the client's installer folders or a binary bundled with a VS Code extension.
+This lets the dashboard find Homebrew clients when Istaryo.app starts it with a shorter PATH than your terminal uses.
+
+For Cursor CLI, the Dispatcher looks for `cursor-agent`, then `agent`.
+It skips other programs with those names, such as Grok, and accepts a program in Cursor's install folder or one whose `--version` reads like `2026.12.14-b001b4d`.
+If neither name leads to Cursor CLI, the Dispatcher tries the newest version in `~/.local/share/cursor-agent/versions`.
+If that also fails, the client list names any program it found in Cursor's place ([ADR 0440](../adr/0440-cursor-cli-is-told-from-other-programs-that-take-its-name.md)).
 `dispatch.cursor.command`, when set, is used as it is.
 
 It hands Tasks assigned to no client to the clients you allow in turn, one after another, and each review to the next client that did not do the work; set `dispatch.default_client` to send every unassigned Task to one client instead ([ADR 0261](../adr/0261-the-dispatcher-hands-new-work-to-its-clients-in-turn.md)).
@@ -26,11 +33,21 @@ Codex gets no write access to the repository's git folder, which holds the setti
 Cursor CLI runs only where its sandbox can (on Linux, a kernel with Landlock; on macOS, Seatbelt, [ADR 0269](../adr/0269-the-dispatcher-starts-cursor-cli-on-macos-where-its-sandbox-runs.md); never on native Windows), with a copy of your Cursor settings that keeps its allow-list, allows Istaryo's tools and attributes no commit to Cursor; your own settings file is never written ([ADR 0247](../adr/0247-the-dispatcher-starts-cursor-cli-with-its-own-settings-in-its-sandbox.md)).
 On Linux and in WSL, Cursor CLI is available only where a command in its sandbox runs and can write: once its sandbox helper's own check passes, the Dispatcher runs a command through the helper in a fresh temporary folder, which writes to `/dev/null` and to a file in that folder.
 Where that command does not run, as with Cursor CLI 2026.12.15 in WSL, or cannot write, the client list shows Cursor CLI unavailable with the helper's message, and work goes to your other clients ([ADR 0547](../adr/0547-cursor-cli-is-available-only-where-a-command-in-its-sandbox-runs-and-writes.md)).
-Cursor CLI and Codex are available only while Istaryo's entry forwards `IMPRINT_WORKSPACE` and `IMPRINT_DISPATCH_RUN` to the server: without them a session's server cannot tell which run it serves, and a mending's `mend_repair` is refused.
-Cursor's entry in `~/.cursor/mcp.json` forwards them as references, and Codex's in its `config.toml` (in `CODEX_HOME` when that is set) names them in `env_vars`.
-An entry written before Istaryo forwarded them makes the client list say to run `istaryo connect cursor` or `istaryo connect codex` ([ADR 0546](../adr/0546-the-dispatcher-starts-cursor-cli-only-when-istaryos-entry-forwards-the-sessions-run.md), [ADR 0550](../adr/0550-the-dispatcher-checks-codexs-istaryo-entry-for-the-sessions-run-and-not-groks.md)).
-Grok's entry is not checked: a Dispatched Grok session's server is Istaryo's own, started with the run's environment.
-Neither are the entries in a WSL distribution.
+
+On the system running Istaryo, the Dispatcher checks that Cursor CLI and Codex forward `IMPRINT_WORKSPACE` and `IMPRINT_DISPATCH_RUN` to the server so it knows which run it serves ([ADR 0546](../adr/0546-the-dispatcher-starts-cursor-cli-only-when-istaryos-entry-forwards-the-sessions-run.md)).
+Cursor CLI must also forward `IMPRINT_DISPATCH_DEADLINE` so the server stops renewing the claim and requests a stop at the first renewal after expiry, even without the dashboard or watcher ([ADR 0591](../adr/0591-cursor-cli-forwards-the-session-deadline-to-istaryos-server.md)).
+
+- **Cursor CLI** forwards all three as references in `~/.cursor/mcp.json`.
+  If the client list says a reference is missing, run `istaryo connect cursor` once.
+  The Dispatcher skips Cursor CLI until the next check finds all three.
+- **Codex** lists variables in `env_vars` in its `config.toml` (in `CODEX_HOME` when set).
+  Setup includes the deadline, but the check still requires only the workspace and run.
+  Run `istaryo connect codex` if either is missing ([ADR 0550](../adr/0550-the-dispatcher-checks-codexs-istaryo-entry-for-the-sessions-run-and-not-groks.md)).
+- **WSL profiles registered from Windows** keep the existing check for an Istaryo entry.
+  The Dispatcher does not check which variables it forwards.
+  Run `istaryo wsl setup --distribution <name> --target cursor` from Windows to update the Cursor entry and its launcher together.
+- **Grok** uses a server Istaryo starts with the run's environment, so the Dispatcher skips the forwarding check.
+
 On Linux and inside WSL, a Linux build of Codex runs with its network proxy and a permission profile that lets commands bind and connect on a loopback of their own, so tests that start their own local servers (Playwright, API tests) run, while the services running on your computer and every outside address stay out of reach; on Windows Codex's sandbox already allows loopback, so its command line is unchanged there, as it is for a Windows Codex that WSL would start, a Codex started through a wrapper script,
 or one whose node comes from an empty or relative PATH entry ([ADR 0260](../adr/0260-dispatched-codex-sessions-may-reach-loopback-addresses.md)).
 
@@ -39,7 +56,13 @@ It uses the `model` your `opencode.json` sets, and is unavailable, with the reas
 Each session gets copies of your settings and sign-in that end with it; your own files are not changed.
 An action your settings or the project's ask about for everything, such as any edit, is allowed inside the sandbox; one they single out, such as `git push *`, is refused, and what they refuse stays refused.
 Your other MCP servers, and OpenCode's tools that publish pages or make pictures and videos, are off.
-OpenCode is found on PATH or in a folder its installers use, such as `~/.opencode/bin`; `dispatch.opencode.command` names another place.
+Istaryo's server runs outside the sandbox and reaches the session through pipes in its temp folder.
+OpenCode waits about two seconds for a server's tools and then starts its first turn without them.
+So before a session starts, Istaryo's server has to list `tasks`, `task_edit` and `search` inside the sandbox within that time.
+When it does not, the run ends with "could not start: Istaryo's tools do not reach it: …", and its claim is released for another client.
+The hourly check and the check before each claim do the same, and OpenCode leaves the client list, with that reason, until the tools come in time ([ADR 0592](../adr/0592-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md)).
+The Dispatcher also checks OpenCode's installer folders, such as `~/.opencode/bin`.
+Use `dispatch.opencode.command` to name another location.
 Once Istaryo is connected to it, OpenCode takes its turn among your clients: untick it on the Board's strip when its model is too small for your Tasks.
 
 Grok has a sandbox and a check of each action, in which its model reviews what reaches beyond the project, but its sandbox leaves your keys, Docker and Windows programs in reach, so it runs inside Istaryo's too, in the same places as OpenCode ([ADR 0463](../adr/0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md)).
@@ -58,10 +81,11 @@ The hourly check and the check before each claim list the tools in the same way,
 An answer you gave in one of Grok's prompts stays behind too, so put a command no session may run under `[permission] deny` in `~/.grok/config.toml`.
 When an action needs an approval, Grok is told that nobody can give one and goes another way.
 Your sign-in is shown to the session and never copied (on a Mac, Grok's folder for the session holds a copy that goes with it), and a session never renews it, so no session runs past the sign-in's end ([ADR 0555](../adr/0555-a-dispatched-grok-session-gets-the-time-its-sign-in-leaves.md)).
-When the sign-in ends before `dispatch.session_minutes` would, a session gets what the sign-in leaves less ten minutes, and the first line of its log and the Dispatcher's log say so, for example "Grok's sign-in ends on 2026-12-21 at 18:40, so this session has 95 minutes, not the 360 of dispatch.session_minutes".
+When the sign-in cannot cover the [session's time limit](sessions.md#session-time-limit) plus ten minutes, Grok gets what the sign-in leaves less ten minutes.
+The first line of the session's log and the Dispatcher's log give the shorter limit and the reason.
 The shortest session worth starting is half an hour, or `dispatch.session_minutes` when that is shorter: the client list offers Grok while one would still fit an hour and a half from now, since a session may start any time before the next hourly check, and otherwise says when the sign-in ends.
 It says to run `grok login`, or to open Grok once, only when the sign-in has ended or has less than half an hour left, because only then does a new one help.
-`dispatch.grok.command` names Grok's binary when it is neither on PATH nor in `~/.grok/bin`.
+The Dispatcher also checks `~/.grok/bin` for Grok, and you can set `dispatch.grok.command` to name another location.
 Once Istaryo is connected to it, Grok takes its turn among your clients; untick it on the Board's strip to leave it out.
 
 Before claiming work, the Dispatcher checks that the selected client command still matches the detected command and runs the client's sandbox check again where it has one.
@@ -87,7 +111,7 @@ It cannot open applications or send Apple events, since macOS would run those ou
 Grok runs in its own sandbox alone ([ADR 0510](../adr/0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md)): the launcher writes the run's Grok profile with the same folders, denies by path what that profile cannot leave out, and runs the check inside Grok's sandbox.
 Its git works in a copy of the worktree's git folder, which goes back when the session ends, and the links and stray refs a session left where git writes are removed then.
 Unlike Istaryo's profile, Grok's lets a command reach a Unix socket it does not deny by path; ADR 0510 lists that and the other gaps.
-Istaryo's server stays outside and connects through named pipes.
+Istaryo's server stays outside and connects through named pipes: as on Linux, each connection gets a pair of its own and a server already started for it ([ADR 0592](../adr/0592-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md)).
 Hosted Grok and OpenCode sessions remain unavailable on macOS.
 
 On 2026-12-19, on an Apple Silicon Mac with macOS 26.7.3, a real Dispatched session of OpenCode 2.5.1 in Istaryo's profile and one of Grok 1.0.116 in its own each committed on its Task branch, used Istaryo's tools and moved its Task to Review, and writes outside the worktree were refused ([ADR 0510](../adr/0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md)).

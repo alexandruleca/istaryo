@@ -257,6 +257,27 @@ def apply(text: str, spans) -> str:
     return text
 
 
+def shorten(text: str, chars: int) -> str:
+    """The first ``chars`` characters of redacted ``text``, or fewer where
+    that would cut a placeholder in two."""
+    if len(text) <= chars:
+        return text
+    cut = next((m.start() for m in _PLACEHOLDER.finditer(text) if m.start() < chars < m.end()), chars)
+    return text[:cut]
+
+
+def clean_name(text: str, unsafe: str) -> str:
+    """Redacted ``text`` without control characters and those in ``unsafe``,
+    its placeholders kept whole."""
+    def plain(part: str) -> str:
+        return ''.join(c for c in part if c.isprintable() and c not in unsafe)
+    out, at = [], 0
+    for mark in _PLACEHOLDER.finditer(text):
+        out += [plain(text[at:mark.start()]), mark.group()]
+        at = mark.end()
+    return ''.join(out) + plain(text[at:])
+
+
 def redact_all(texts: list[str], filtered: list[bool] | None = None) -> list[str]:
     """``texts`` with their secrets replaced (ADR 0060). ``filtered`` marks
     the texts this device's Privacy Filter has already gone over (a paired

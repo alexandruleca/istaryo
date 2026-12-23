@@ -8,7 +8,9 @@ description: The Dispatcher sends a claim's Task to a paired device over their l
 - Amends:
   - [ADR 0224](0224-a-dispatched-session-starts-only-after-its-claim-has-reached-the-paired-devices.md) — how a claim reaches a paired device, and which devices are waited for
   - [ADR 0352](0352-dispatch-waits-for-outbound-board-delivery.md) — what confirms delivery to a linked device, when its failed sync holds claims, and where a hold is kept
-- Amended by: [ADR 0508](0508-a-claim-made-in-a-terminal-goes-over-the-dashboard-servers-live-link.md) — which process carries a claim over the live link
+- Amended by:
+  - [ADR 0508](0508-a-claim-made-in-a-terminal-goes-over-the-dashboard-servers-live-link.md) — which process carries a claim over the live link
+  - [ADR 0597](0597-a-dispatched-claim-follows-a-running-sync.md) — how long the Dispatcher waits when the live link cannot carry a claim
 - Related: [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) (the live link), [ADR 0209](0209-a-tasks-history-is-a-log-of-events-that-devices-merge-by-union.md) (the order that decides between claims), [Dispatcher sessions](../dispatcher/sessions.md)
 
 ## Context

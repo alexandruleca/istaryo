@@ -79,6 +79,12 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Only the system sends this one too, also to an app that is not running. -->
+        <receiver android:name=".ZoneReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <!-- Forcing a rotation on return can recreate the Activity during unlock. -->
         <activity
             android:name="com.journeyapps.barcodescanner.CaptureActivity"

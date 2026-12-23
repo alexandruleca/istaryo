@@ -21,13 +21,14 @@ import { SatellitePage } from "./frame";
 type Row = {
   id: string; title: string; project: string; status: RecordingStatus; started_at: number; duration: number; error: string;
   audio_bytes: number; transcript: boolean; speakers: string[]; transcriber: string; takes_recordings: boolean; audio: string;
+  retry_pending: boolean;
 };
 type Device = { fingerprint: string; name: string };
 type Listed = { recordings: Row[]; devices: Device[] };
 type Detail = Row & { parts: { speaker: string; start: number; text: string }[]; text: string };
 /** A recording as the desktop page reads it, with what the phone knows besides: who transcribes it and which
  * paired laptops take recordings. How many memories it made only the laptop knows, so it says none. */
-type PhoneRecording = Recording & Pick<Row, "transcriber" | "takes_recordings" | "audio"> & { devices: Device[] };
+type PhoneRecording = Recording & Pick<Row, "transcriber" | "takes_recordings" | "audio" | "retry_pending"> & { devices: Device[] };
 
 const RECORDINGS = "Meetings recorded on this device. A paired laptop transcribes each one and tells the voices apart.";
 
@@ -53,7 +54,7 @@ const RECORDINGS_API: LocalApi = {
     return { text: parts.length ? parts.map(part => `**${part.speaker}** (${at(part.start)}): ${part.text}`).join("\n\n") : text, speakers: {} };
   },
   async transcribeRecording(id) {
-    // The phone transcribes nothing: it names the laptop a stop would, the most recently seen one that syncs recordings.
+    // The phone asks the named laptop again if it can, otherwise the one a stop would choose.
     await change("transcriber", { id });
     return { job: { job_id: "", position: 0 } };
   },
@@ -115,18 +116,26 @@ function Recorder({ active, refresh }: { active?: Recording; refresh: () => Prom
   </Card>;
 }
 
-/** Stopped and not transcribed: it waits for a paired laptop (ADR 0514). */
-const waits = (r: Recording) => r.status === "stopped" && !r.transcript && r.audio_bytes > 0;
+const waits = (r: PhoneRecording) => r.status === "stopped" && (!r.transcript || r.retry_pending) && r.audio_bytes > 0;
+const canRetry = (r: Recording) => (r.status === "ready" || r.status === "failed") && r.audio_bytes > 0;
 
-/** Who transcribes a recording that waits, and a laptop that never will; with two laptops or more that take
- * recordings, another can be chosen. */
-function Waiting({ recording, refresh }: { recording: PhoneRecording; refresh: () => Promise<void> }) {
+/** Name the laptop that will get the request, or explain why it needs another. */
+function Transcriber({ recording, refresh }: { recording: PhoneRecording; refresh: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
-  if (!waits(recording)) return null;
+  if (!waits(recording) && !canRetry(recording)) return null;
   const { transcriber, takes_recordings: takes, devices } = recording;
-  const text = !transcriber ? "Waiting for a paired laptop that syncs recordings."
-    : takes ? `Waiting for ${transcriber} to transcribe it.`
-      : `${transcriber} does not sync recordings: turn it on there in Devices and sync, or transcribe it on another laptop.`;
+  const chooseAnother = devices.length > 0 && !takes && !!transcriber;
+  const canChoose = chooseAnother || (devices.length > 1 && !recording.retry_pending);
+  let text = "";
+  if (transcriber && !takes) {
+    text = `${transcriber} does not sync recordings. Turn it on in Devices and sync.`;
+  } else if (!devices.length) {
+    text = "No paired laptop syncs recordings yet. Turn it on in Devices and sync.";
+  } else if (waits(recording)) {
+    text = transcriber ? `Waiting for ${transcriber} to transcribe it.` : "Waiting for a paired laptop that syncs recordings.";
+  } else if (transcriber) {
+    text = `Transcribe again will ask ${transcriber}.`;
+  }
   async function choose(fingerprint: string) {
     setBusy(true);
     try {
@@ -137,8 +146,8 @@ function Waiting({ recording, refresh }: { recording: PhoneRecording; refresh: (
     finally { setBusy(false); }
   }
   return <div className="flex flex-wrap items-center gap-2">
-    <p role="status" className={hint}>{text}</p>
-    {devices.length > 1 && <SearchSelect aria-label="Transcribe on" placeholder="Transcribe on…" searchPlaceholder="Find a laptop" disabled={busy}
+    {text && <p role="status" className={hint}>{text}</p>}
+    {canChoose && <SearchSelect aria-label="Transcribe on" placeholder="Transcribe on…" searchPlaceholder="Find a laptop" disabled={busy}
       className="min-w-0 bg-card data-[size=default]:h-9" items={devices.map(device => ({ value: device.fingerprint, label: device.name }))}
       value={null} onValueChange={fingerprint => void choose(fingerprint)} />}
   </div>;
@@ -151,10 +160,11 @@ const PHONE: DeviceRecordings = {
     const address = (recording as PhoneRecording).audio;
     return address && download ? address + "?download=1" : address;
   },
-  // Naming a laptop is all the phone can do: Transcribe again shows when the one named will not, and another will.
-  transcribes: recording => waits(recording) && !(recording as PhoneRecording).takes_recordings
-    && (recording as PhoneRecording).devices.length > 0,
-  detail: (recording, refresh) => <Waiting recording={recording as PhoneRecording} refresh={refresh} />,
+  transcribes: recording => {
+    const phone = recording as PhoneRecording;
+    return phone.devices.length > 0 && (canRetry(phone) || (waits(phone) && !phone.takes_recordings));
+  },
+  detail: (recording, refresh) => <Transcriber recording={recording as PhoneRecording} refresh={refresh} />,
 };
 
 /** The page frame, with the count of the list the page below reads (the same cached read). */
