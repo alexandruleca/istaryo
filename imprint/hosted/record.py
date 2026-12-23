@@ -336,9 +336,12 @@ class Record:
 
     def attachment(self, attachment_id: str) -> dict | None:
         """What the record says of a file sent with a prompt."""
+        return next((info for info in self.attachments() if info['id'] == attachment_id), None)
+
+    def attachments(self) -> list[dict]:
+        """What the record says of every file sent."""
         with self._lock:
-            return next((info for entry in self._entries.values() for info in entry.get('attachments') or []
-                         if info['id'] == attachment_id), None)
+            return [info for entry in self._entries.values() for info in entry.get('attachments') or []]
 
     def last_at(self) -> float | None:
         with self._lock:

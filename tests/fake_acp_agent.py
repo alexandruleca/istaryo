@@ -14,7 +14,8 @@ What a prompt does depends on its text:
 - ``plan`` sends ``cursor/create_plan``, which Imprint does not implement, a
   ``cursor/ask_question`` with no question, and a fire-and-forget
   ``cursor/update_todos``;
-- ``refuse`` is refused, as Codex refuses a picture its model does not take;
+- ``refuse`` is refused, as Codex refuses a picture its model does not take,
+  and ``refuse, quoting`` with the prompt as JSON in the error's details;
 - anything else is answered "Hello there".
 
 Like Cursor it starts helpers of its own (a child in its process group and a
@@ -71,7 +72,6 @@ def ask(method, params, timeout=60.0):
 def prompt(request_id, params):
     session = params.get('sessionId')
     text = ''.join(b.get('text', '') for b in params.get('prompt') or [] if isinstance(b, dict))
-    cancelled.clear()
     update(session, {'sessionUpdate': 'agent_thought_chunk', 'content': {'type': 'text', 'text': 'Thinking hard'}})
     if text.startswith('run: '):
         command = text[5:]
@@ -119,8 +119,10 @@ def prompt(request_id, params):
         said = f"Chose {', '.join(chosen)}." if outcome.get('outcome') == 'answered' else f"Outcome: {outcome.get('outcome')}."
         update(session, {'sessionUpdate': 'agent_message_chunk', 'content': {'type': 'text', 'text': said}})
     elif text.startswith('refuse'):
-        send({'jsonrpc': '2.0', 'id': request_id, 'error': {'code': -32603, 'message': 'Internal error',
-                                                            'data': {'message': 'This model takes no images'}}})
+        data = {'message': 'This model takes no images'}
+        if text.startswith('refuse, quoting'):
+            data = {'details': 'Rejected: ' + json.dumps(params['prompt']).replace('/', '\\/')}   # as PHP and others write JSON
+        send({'jsonrpc': '2.0', 'id': request_id, 'error': {'code': -32603, 'message': 'Internal error', 'data': data}})
         return
     elif text == 'elicit':
         # Claude Code's AskUserQuestion as claude-agent-acp sends it: a titled oneOf, an array of anyOf, and the
@@ -216,6 +218,7 @@ def handle(message):
         update(params.get('sessionId'), {'sessionUpdate': 'current_mode_update', 'currentModeId': params.get('modeId')})
         send({'jsonrpc': '2.0', 'id': number, 'result': {}})
     elif method == 'session/prompt':
+        cancelled.clear()   # here, not on its thread: a cancel read right after must stand
         threading.Thread(target=prompt, args=(number, params), daemon=True).start()
     elif method == 'session/cancel':
         cancelled.set()

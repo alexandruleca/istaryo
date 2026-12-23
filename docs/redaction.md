@@ -43,8 +43,9 @@ It sends pictures unchanged only to the person's selected remote model, with jus
 Chat never indexes the pictures or puts them in memory.
 
 Files sent [with a message to a hosted session](agents/hosted-cursor.md#images-and-files) are handled the same way ([ADR 0574](adr/0574-a-hosted-session-takes-images-and-files-with-a-message.md)).
-The text of files and documents, and every file name, is redacted before the agent gets it; what you typed goes as written.
+The text of files and documents, and every file name, is redacted before the agent gets it, and before a long text or name is shortened; what you typed goes as written.
 Pictures go unchanged to the agent you sent them to, when its client takes images, and to nothing else: the conversation's record, memory and a Task's copy hold only their names.
+When an agent refuses a message and quotes a picture in its reason, Istaryo takes the picture data out before recording it.
 The original files stay on disk and can contain secrets until 30 days after the session ended.
 
 A Note's own words, secrets included, stay in `person_notes.sqlite3` on their device, which only their dashboard reads ([ADR 0441](adr/0441-notes-are-the-persons-documents-with-a-redacted-searchable-copy.md)).

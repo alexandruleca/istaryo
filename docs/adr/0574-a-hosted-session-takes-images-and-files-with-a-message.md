@@ -25,7 +25,7 @@ The text may be empty when there is a file.
 Everything is checked and redacted before anything is kept: a refused request queues and saves nothing.
 
 - **Text and documents** go into the prompt's text as named `<attachment>` blocks, in the order sent.
-  Their text and all file names pass through the redaction step first.
+  Their text and all file names pass through the redaction step first: a name as it was given, before unsafe characters are taken out or it is shortened, and a long document's text from past the point where it is cut, so a secret that crosses the cut is recognized whole.
   No file has to be readable inside a client's sandbox.
 - **Pictures** go as ACP `image` blocks after the text, which names each one in its place among the files.
   Istaryo sends them only when the running client advertises `promptCapabilities.image`, and refuses them otherwise with a reason that names the client.
@@ -35,13 +35,15 @@ Everything is checked and redacted before anything is kept: a refused request qu
 The session's view and its Live card say what a message may carry, in the shape of Chat's status.
 A client can advertise images while the chosen model takes none: then the agent refuses the prompt or says so itself.
 A refused prompt ends its turn with the agent's reason in the conversation, and the session goes on.
+An agent may quote the prompt it refuses: picture data in its reason is replaced with `[image data]` before anything keeps it.
 
 **The originals stay beside the session's record.**
 `data/hosted/<session>.files`, open only to its owner on Linux and macOS, holds each file under a random id.
 The queue, the record, what is learned from it and a Task's copy of the message hold names and other metadata, never content.
+A Task's copy names the files in Markdown code, so an `@name` in one addresses nobody, and shortens a text that would leave no room for them.
 The dashboard serves a session's own files by id with Chat's headers.
 Istaryo removes the folder 30 days after the session ended, the time it also keeps what reopening a session needs; a reopened session starts that time again when it ends.
-Files of a message that was still waiting when the session ended go at once.
+Files of a message that was still waiting when the session ended go at once; when the server itself ended first, its next start removes them, keeping those the record says were sent.
 
 **A paired device sends them under the grant it already needs.**
 The ops `prompt` and `message` with files may take a frame of up to 16 MiB plus 1 KiB for the envelope, from a satellite or a laptop, and wait 60 seconds for the answer instead of 10.

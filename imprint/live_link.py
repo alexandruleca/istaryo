@@ -609,13 +609,12 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -
         if agent.get('hosted'):
             from . import hosted
             from .hosted import attachments
+            from .tasks.validation import TEXT_CHARS
             session = hosted.get(agent_id)
             if session.workspace != workspace:
                 raise LinkError('That agent is not shared with this device')
             message = session.send(text, remote_device=source, files=attached)
-            copy = message['text']
-            if message.get('attachments'):
-                copy += '\n\n' + attachments.names(message['attachments'])
+            copy = attachments.task_copy(message['text'], message.get('attachments', []), TEXT_CHARS)
             task = agent_messages.copy_to_task(agent['board_session'], workspace, copy)
             return {'message': {**message, 'state': 'waiting' if message['state'] == 'waiting' else 'delivered',
                                 'via': None, 'delivered_at': None, 'note': None, 'task': task}}

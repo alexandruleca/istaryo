@@ -136,6 +136,7 @@ The dashboard's message box does not offer them yet.
 - When one file is refused, nothing of the message is sent.
 - Files wait with their message while a turn runs, and the conversation lists them by name.
 - Istaryo keeps the originals for 30 days after the session ended.
+  Files of a message that was never sent go when the session ends, or at the next start when the dashboard server ended first.
 - A paired device that may answer your agents can send them too, once both run a release that has this.
 
 The first message of a session, **Work on this**, a continued terminal conversation and browser controllers take no files.

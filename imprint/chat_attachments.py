@@ -19,6 +19,7 @@ MAX_DOCUMENT = 10 << 20
 IMAGE_TURNS = 3
 LOCAL_NOTE = "The local model can't read images. Choose a cloud model in Chat settings to send them."
 TOO_LARGE = "Send a message and files totaling less than 16 MB, including base64."
+UNSAFE = '<>:"|?*'  # what a file name may not hold on Windows
 CUT = "\n[Extracted text cut at 256 KB.]"
 
 # Only document readers. In particular, never dispatch a claimed image, archive
@@ -54,6 +55,7 @@ class Upload:
     info: dict
     data: bytes
     text: str = ''
+    given: str = ''  # the name as sent, before it was made safe and short
 
 
 def _kreuzberg() -> bool:
@@ -82,10 +84,16 @@ def _document(name: str, data: bytes, mime: str, reader: str | None) -> str:
         raise Refused(f"Could not read {name}. Send its text instead.") from None
     if not text.strip():
         raise Refused(f"Could not find any text in {name}.")
-    raw = text.encode('utf-8')
-    if len(raw) > MAX_TEXT:
-        return raw[:MAX_TEXT - len(CUT)].decode('utf-8', errors='ignore') + CUT
     return text
+
+
+def shown_chars(text: str) -> int:
+    """How many characters of a document's text fit before the note that it was cut."""
+    return len(text.encode('utf-8')[:MAX_TEXT - len(CUT)].decode('utf-8', errors='ignore'))
+
+
+def _cut(text: str) -> str:
+    return text[:shown_chars(text)] + CUT if len(text.encode('utf-8')) > MAX_TEXT else text
 
 
 def _image_mime(data: bytes) -> str | None:
@@ -118,7 +126,7 @@ def _upload(item: dict) -> Upload:
     if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ('name', 'mime', 'data')):
         raise Refused("Each file needs a name, type and base64 data.")
     leaf = item['name'].replace('\\', '/').rsplit('/', 1)[-1]
-    name = ''.join(c for c in leaf if c.isprintable() and c not in '<>:"|?*').strip(' .')[:128].rstrip(' .')
+    name = ''.join(c for c in leaf if c.isprintable() and c not in UNSAFE).strip(' .')[:128].rstrip(' .')
     if not name:
         name = 'attachment'
     try:
@@ -129,7 +137,7 @@ def _upload(item: dict) -> Upload:
     if image := _image_mime(data):
         if len(data) > MAX_IMAGE:
             raise TooLarge(f"{name} is over the 2 MB image limit.")
-        return Upload({**info, 'kind': 'image', 'mime': image}, data)
+        return Upload({**info, 'kind': 'image', 'mime': image}, data, given=item['name'])
     ext = leaf.lower().rpartition('.')[2] if '.' in leaf else ''
     mime = item['mime'].partition(';')[0].strip().lower()
     if mime.startswith('image/') or ext in ('png', 'jpeg', 'jpg', 'gif', 'webp'):
@@ -138,7 +146,7 @@ def _upload(item: dict) -> Upload:
     if document in _READERS:
         if len(data) > MAX_DOCUMENT:
             raise TooLarge(f"{name} is over the 10 MB document limit.")
-        return Upload({**info, 'kind': 'document', 'mime': document}, data)
+        return Upload({**info, 'kind': 'document', 'mime': document}, data, given=item['name'])
     try:
         text = data.decode('utf-8')
     except UnicodeDecodeError:
@@ -149,7 +157,7 @@ def _upload(item: dict) -> Upload:
         raise TooLarge(f"{name} is over the 256 KB text limit.")
     if not re.fullmatch(r'[a-z0-9.+-]{1,64}/[a-z0-9.+-]{1,64}', mime):
         mime = 'text/plain'
-    return Upload({**info, 'kind': 'text', 'mime': mime}, data, text)
+    return Upload({**info, 'kind': 'text', 'mime': mime}, data, text, given=item['name'])
 
 
 def unpack(body: dict) -> list[Upload]:
@@ -164,15 +172,17 @@ def unpack(body: dict) -> list[Upload]:
     return [_upload(item) for item in items]
 
 
-def validate(body: dict, images: bool, note: str = LOCAL_NOTE) -> list[Upload]:
-    """``note`` says why images are refused when ``images`` is false."""
+def validate(body: dict, images: bool, note: str = LOCAL_NOTE, *, whole: bool = False) -> list[Upload]:
+    """``note`` says why images are refused when ``images`` is false. With
+    ``whole`` a document's text is not cut: the caller does, once it is redacted."""
     files = unpack(body)
     for file in files:
         info = file.info
         if info['kind'] == 'image':
             info.update(_image(file.data, info['name'], images, note))
         elif info['kind'] == 'document':
-            file.text = _document(info['name'], file.data, info['mime'], _READERS[info['mime']])
+            text = _document(info['name'], file.data, info['mime'], _READERS[info['mime']])
+            file.text = text if whole else _cut(text)
     return files
 
 

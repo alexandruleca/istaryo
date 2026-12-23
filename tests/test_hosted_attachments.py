@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from imprint import agents_live, chat_attachments, dashboard_auth, hosted, live_link
+from emulation import slack
+from imprint import agent_messages, agents_live, chat_attachments, dashboard_auth, hosted, live_link, redaction, tasks
 from imprint.api import app
 from imprint.hosted import attachments, learn, record, sessions
 from test_chat_attachments import CREDENTIAL, picture, upload
@@ -158,11 +159,11 @@ class SendTests(AttachmentCase):
 
         def held(*args):
             writing.set()
-            go.wait(10)
+            go.wait(slack(10))
             return pictures(*args)
         with patch.object(attachments, 'pictures', held):
             self.post(session, upload('a.png', picture()), text='wait')
-            self.assertTrue(writing.wait(10))
+            self.assertTrue(writing.wait(slack(10)))
             self.assertTrue(session.cancel())
             time.sleep(.1)
             self.assertFalse([m for m in self.received() if m.get('method') == 'session/cancel'])
@@ -186,13 +187,97 @@ class SendTests(AttachmentCase):
         self.wait_state(session, 'waiting')
         self.assertEqual(self.entries(session)[-1]['status'], 'end_turn')
 
+    def test_a_refusal_that_quotes_the_prompt_is_kept_without_its_pictures(self):
+        session = self.ready()
+        [sent] = self.post(session, item := upload('a.png', picture()), text='refuse, quoting')['attachments']
+        wait_until(lambda: self.entries(session)[-1].get('error'), what='the refusal')
+        self.assertEqual(sent['kind'], 'image')
+        status = self.entries(session)[-1]['status']
+        self.assertIn('Internal error: Rejected: ', status)
+        self.assertIn('"data": "[image data]"', status)
+        # A later turn's error may quote a picture of an earlier one.
+        self.post(session, text='Go on')
+        self.wait_state(session, 'waiting')
+        self.assertEqual(self.entries(session)[-1]['status'], 'end_turn')
+        path = sessions.folder() / f'{session.id}.jsonl'
+        kept = path.read_text(encoding='utf-8') + learn.document(path, project='shop', session_id=session.id)['text']
+        plain = kept.replace('\\', '')
+        for at in range(0, len(item['data']) - 16):
+            self.assertNotIn(item['data'][at:at + 16], plain)
+
+    def test_only_picture_data_is_taken_out_of_an_error(self):
+        data = upload('a.png', picture())['data']
+        with patch.object(attachments, 'read', return_value=picture()):
+            def shown(text):
+                return attachments.without_pictures(text, None, 's', [{'id': 'x', 'kind': 'image'}])
+            path = 'Not found: /home/someone/projects/imprint/modules/models'
+            self.assertEqual(shown(path), path)
+            self.assertEqual(shown(f'part {data[20:60]} of it'), 'part [image data] of it')
+            wrapped = '\\n'.join(data[at:at + 40] for at in range(0, len(data), 40))
+            self.assertNotIn(data[44:60], shown(wrapped))
+            self.assertEqual(shown('A1b2' * 60), '[image data]')
+
+    def test_a_secret_in_a_name_or_across_a_documents_cut_is_redacted_whole(self):
+        limit = chat_attachments.MAX_TEXT
+        token = CREDENTIAL
+        long = 'x' * 100 + token + '.txt'
+        for given, name in (
+                ('password:hunter2hunter2', 'password[REDACTED:password:14]'),
+                (token[:9] + '\u200b' + token[9:], '[REDACTED:github-token:40]'),
+                ('password=ab/cdef1234567', 'password=[REDACTED:password:14]'),
+                (f'C:\\tmp\\a?b {token}.txt', 'ab [REDACTED:github-token:40].txt'),
+                ('safe: name.txt', 'safe name.txt'), (long, 'x' * 100 + '[REDACTED:github-token:40].t'),
+                ('x' * 120 + '-' + token, 'x' * 120 + '-'), ('n' * 200, 'n' * 128), ('..', 'attachment')):
+            with self.subTest(given=given):
+                [file] = attachments.check([upload(given, b'a')], True, '')
+                self.assertEqual(file.info['name'], name)
+        cut = chat_attachments.CUT
+        for before in (limit - len(cut) - 20, limit + attachments.MARGIN - 20):
+            for text in ('y' * (before - 1) + ' ' + token + ' ' + 'z ' * attachments.MARGIN,
+                         (f'{token} ' * (before // 41)).ljust(before) + token + ' z' * attachments.MARGIN):
+                with patch.object(chat_attachments, '_document', return_value=text):
+                    [file] = attachments.check([upload('a.rtf', RTF)], True, '')
+                self.assertNotIn(token[:8], file.text)
+                self.assertLessEqual(len(file.text.encode()), limit)
+                self.assertTrue(file.text.endswith(cut))
+                self.assertNotIn('[REDACTED', redaction._PLACEHOLDER.sub('', file.text))
+        with patch.object(chat_attachments, '_document', return_value='ü' * (limit // 2)):
+            self.assertEqual(attachments.check([upload('a.rtf', RTF)], True, '')[0].text, 'ü' * (limit // 2))
+
+    def test_a_task_copy_reaches_only_whom_the_message_addresses_and_fits(self):
+        session = self.ready()
+        task = tasks.create('Work', project='shop', workspace='default', actor={'kind': 'user'})['id']
+        agent = {**session.live_card(), 'workspace': session.workspace}
+
+        def copy(text, *names):
+            files = [upload(name, b'a') for name in names]
+            with patch.object(agent_messages, '_held_task', return_value={'id': task}):
+                done = live_link.act(agent, 'message', {'text': text, 'attachments': files}, 'laptop', files=True)
+            self.assertEqual(done['message']['task'], task)
+            self.wait_state(session, 'waiting')
+            return tasks.get(task, workspace='default')['comments'][-1]
+        said = copy('See', 'for @codex (1).txt', 'a`b @cursor``.txt', f'@{"m" * 80}.txt', '`@grok`')
+        self.assertEqual(said['to'], ['holder'])
+        self.assertIn('`for @codex (1).txt`', said['text'])
+        self.assertEqual(copy('Ask @codex', 'a.txt')['to'], ['holder', 'codex'])
+        words = 'a ' * 9990
+        said = copy(words, 'readme.txt')
+        self.assertTrue(said['text'].endswith('…\n\n[Files: `readme.txt`]'), said['text'][-60:])
+        self.assertLessEqual(len(said['text']), 20_000)
+        self.assertIn(words.strip(), self.prompts(4)[-1][0]['text'])   # the agent gets all of it
+        for tail in ('@codexfoo and more words here', '`code @codex and more words here` end'):
+            text = ('b ' * 9990)[:20_000 - 32 - len(tail)] + tail
+            self.assertEqual(attachments.task_copy(text, [{'name': 'readme.txt'}], 20_000).count('readme.txt'), 1)
+            self.assertEqual(copy(text, 'readme.txt')['to'][:1], ['holder'])
+            self.assertNotIn('codex', copy(text, 'readme.txt')['to'])
+
     def test_a_task_copy_names_the_files_and_a_controllers_files_are_refused(self):
         session = self.ready()
         image = upload('a.png', picture())
         agent = {**session.live_card(), 'workspace': session.workspace}
         with patch('imprint.agent_messages.copy_to_task', return_value='T-1') as copied:
             live_link.act(agent, 'message', {'text': 'See', 'attachments': [image]}, 'laptop', files=True)
-            self.assertEqual(copied.call_args.args[2], 'From laptop: See\n\n[Files: a.png]')
+            self.assertEqual(copied.call_args.args[2], 'From laptop: See\n\n[Files: `a.png`]')
             self.wait_state(session, 'waiting')
             for op in ('prompt', 'message'):
                 with self.assertRaisesRegex(live_link.LinkError, 'Files cannot be sent from here'):
@@ -251,6 +336,33 @@ class KeptTests(AttachmentCase):
         self.assertEqual(self.api.get(f'/api/agents/hosted/{session.id}/attachments/{sent["id"]}').status_code, 404)
         entries = record.load(sessions.folder() / f'{session.id}.jsonl')
         self.assertEqual([e['attachments'][0]['name'] for e in entries if e.get('attachments')], ['a.txt'])
+
+
+    def test_a_restart_removes_the_files_that_were_never_sent(self):
+        session = self.ready()
+        [sent] = self.post(session, upload('a.txt', b'a'), text='wait')['attachments']
+        self.prompts(2)
+        self.post(session, upload('b.txt', b'b'), text='never sent')
+        self.assertEqual(len(self.kept(session)), 2)
+        meta = sessions.folder() / f'{session.id}.json'
+        self.assertEqual(sessions.sweep(), [])   # this server's own session
+        self.assertEqual(len(self.kept(session)), 2)
+        crashed = meta.read_bytes()
+        with patch.dict(sessions._sessions, clear=True):   # as the next server finds it
+            self.assertEqual(sessions.sweep(), [session.id])
+            self.assertEqual(self.kept(session), [sent['id']])
+            # A record that cannot be read says nothing of what was sent.
+            meta.write_bytes(crashed)
+            attachments.save(sessions.folder(), session.id, [chat_attachments.Upload({'id': 'f' * 32}, b'c')])
+            kept, opened = self.kept(session), open
+
+            def refused(file, mode='r', *args, **kwargs):
+                if str(file).endswith('.jsonl') and 'r' in mode:
+                    raise PermissionError(13, 'Permission denied')
+                return opened(file, mode, *args, **kwargs)
+            with patch('builtins.open', refused):
+                sessions.sweep()
+            self.assertEqual(self.kept(session), kept)
 
 
 class NoImageTests(AttachmentCase):

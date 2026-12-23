@@ -366,7 +366,9 @@ class Session:
         except acp.Closed:
             status, failed, closed = None, True, True
         except acp.AcpError as error:
-            status, failed = clean(error.reason(), TOOL_CHARS) or 'error', True
+            # An agent may quote the prompt it refuses, pictures included (ADR 0574).
+            reason = attachments.without_pictures(error.reason(), folder(), self.id, self.record.attachments())
+            status, failed = clean(reason, TOOL_CHARS) or 'error', True
         with self._lock:
             self.turn, self.turn_at, self.active_at = False, None, time.time()
             self._unanswered('the turn ended')
@@ -1241,11 +1243,27 @@ def sweep() -> list[str]:
             continue
         meta.update(ended_at=time.time(), outcome='ended',
                     detail='The dashboard server ended before it stopped this session; its next start ended it.')
-        Record.reopened(folder() / f"{meta['id']}.jsonl").notice(meta['detail'])
+        record = Record.reopened(folder() / f"{meta['id']}.jsonl")
+        _drop_unsent(meta['id'], record)
+        record.notice(meta['detail'])
         _write(path, meta)
         ended.append(meta['id'])
     tidy()
     return ended
+
+
+def _drop_unsent(session_id: str, record: Record) -> None:
+    """Remove the files of messages that still waited when an earlier server
+    ended: its queue went with it, and the record names those that were sent."""
+    try:
+        if record.path.exists():
+            with open(record.path, 'rb'):   # one that cannot be read names none, and says nothing of what was sent
+                pass
+        with _lock:
+            if session_id not in _sessions:   # reopened meanwhile
+                attachments.keep_only(folder(), session_id, record.attachments())
+    except OSError as error:   # they go with the session's folder
+        print(f'[imprint] the unsent files of hosted session {session_id} were not removed: {error}', file=sys.stderr, flush=True)
 
 
 def _tidy_files(now: float) -> None:
