@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { agentsTab, base } from './ui-fixtures';
 import { slack } from './slack';
+import { checkStatistics, taskStats } from './task-stats';
 
 // The Board tab of the Agents page (ADRs 0208-0212): the workspace's Tasks by
 // status, moved by dragging or from a card's menu, filtered and grouped, and
@@ -432,6 +433,22 @@ test("the drawer says a Feature and its Tasks are taken only when asked (ADR 021
   }
   await page.goto('/agents/#board');
   await expect(page.getByRole('combobox', { name: /Agents take unasked/ })).toContainText('Standalone Ready and Stale tasks');
+});
+
+test('Task statistics includes archived projects even with no visible Tasks', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  await mockBoard(page, []);
+  const projects: (string | null)[] = [];
+  await page.route('**/api/tasks/stats*', route => {
+    const project = new URL(route.request().url()).searchParams.get('project');
+    projects.push(project);
+    return route.fulfill({ json: taskStats(project ?? undefined) });
+  });
+  await page.goto('/agents/#board');
+  await expect(page.getByRole('button', { name: 'Statistics', exact: true })).toBeVisible();
+  expect(projects).toEqual([]);
+  await checkStatistics(page);
+  expect(projects).toEqual([null, 'old project']);
 });
 
 test("a Feature has no card on the Board, and Progress says how long is left", async ({ page }) => {

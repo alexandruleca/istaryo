@@ -80,7 +80,7 @@ If a Task conflicts with the Feature branch, a [landing session](#landing-sessio
 Istaryo checks the merge parents, publishes the resolution as a fast-forward of the Task branch, records the new checkpoint and returns the Task to Review.
 The Feature branch stays unchanged until the new review passes or you move the Task to Done ([ADR 0461](../adr/0461-a-feature-branch-conflict-returns-the-task-to-review.md)).
 
-A merged Task shows **on the Feature branch** until its Feature lands on the project base.
+A merged Task shows **on the Feature branch** until its Feature lands on the project base or Git confirms the Task reached that base in a [manual merge](../tasks.md#statistics).
 It stays out of **Waiting to land**.
 A finished Feature awaiting landing counts once per project toward the pause on new Work, so an unfinished Feature can still start its remaining Tasks.
 

@@ -1768,6 +1768,13 @@ export type TaskProgress = {
   projects: (ProgressEntry & { name: string })[];
   features: (ProgressEntry & { id: string; title: string; project: string })[];
 };
+export type TaskStats = {
+  project: string | null;
+  projects: string[];
+  periods: { days: number; new: number; started: number; review: number; landed: number; unknown: number }[];
+  /** Thirty rolling 24-hour intervals per stage, oldest first. */
+  daily: Record<"new" | "started" | "review" | "landed" | "unknown", number[]>;
+};
 export type BoardOptions = { projects: string[]; tags: string[]; assignees: string[]; holders: string[]; features: { id: string; title: string }[] };
 export type Autonomy = "off" | "stale" | "ready";
 export type BoardData = { workspace: string; columns: Record<TaskStatus, BoardTask[]>; total: number; options: BoardOptions; autonomy: Autonomy };
@@ -1942,6 +1949,9 @@ export function getProgress(filters: { project?: string; feature?: string } = {}
   if (filters.project) qs.set("project", filters.project);
   if (filters.feature) qs.set("feature", filters.feature);
   return fetchAPI<TaskProgress>(`/api/tasks/progress${qs.size ? `?${qs}` : ""}`);
+}
+export function getTaskStats(project?: string) {
+  return fetchAPI<TaskStats>(`/api/tasks/stats${project ? `?${new URLSearchParams({ project })}` : ""}`);
 }
 export function setAutonomy(value: Autonomy) {
   return fetchAPI<{ autonomy: Autonomy }>("/api/tasks/autonomy", { method: "PUT", body: JSON.stringify({ value }) });
