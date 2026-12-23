@@ -73,6 +73,9 @@ Pair only workspaces you mean to combine.
 The pairing sends no whole workspace: the paired exchange brings the small datasets, and a laptop sends the phone no memories, facts or source snapshots ([sync](sync.md#automatic-sync-between-paired-devices)).
 
 A Task, comment or Note you save without a connection stays on the phone and syncs when both devices reconnect.
+When you unlock Ranyar, it opens a [live link](sync.md#live-link-between-paired-devices) to each online paired laptop.
+As soon as the laptop receives the phone's greeting, it starts the first exchange on its next two-second check, even if its next regular attempt is a minute away.
+If the link reconnects, the laptop keeps any exchange already queued or running and waits at least 10 seconds between requests for the same pair.
 While the app is open, it exchanges with your laptops; while it is closed, Android runs a periodic sync no more often than every 15 minutes, when a network is there.
 
 ## What the phone does

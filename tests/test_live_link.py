@@ -299,6 +299,77 @@ class LinkHarness(unittest.IsolatedAsyncioTestCase):
 
 
 class LinkTests(LinkHarness):
+    async def test_a_laptop_hello_does_not_request_an_exchange(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
+        sync_pairs.save({**pair('p1', B), 'peer_satellite': True})  # the previous hello said otherwise
+        await self.linked()
+        self.assertIsNone(sync_pairs.get('p1').get('exchange_requested'))
+
+    async def test_a_satellite_hello_requests_an_exchange_only_for_its_shared_pairs(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
+        sync_pairs.save(pair('p1', B))
+        sync_pairs.save(pair('p2', B, workspace='private'))  # paused on the phone
+        sync_pairs.save(pair('p3', B, workspace='paused', enabled=False))
+        sync_pairs.save(pair('p4', 'cccccccc'))
+        laptop = self.link(A, B, pairs=BOTH)
+        phone = self.link(B, A, pairs=scope(('p1', 'default', 'default'), ('p3', 'paused', 'paused'),
+                                           ('p4', 'other', 'other')))
+        phone._capabilities = lambda: {'satellite': True}
+        self.assertTrue(await until(lambda: laptop.online and phone.online), (laptop.error, phone.error))
+        self.assertEqual([p['id'] for p in sync_pairs.pairs() if p.get('exchange_requested')], ['p1'])
+
+    async def test_a_satellite_hello_wakes_the_worker_between_periodic_attempts(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
+        sync_pairs.save(pair('p1', B))
+
+        async def idle(*args, **kwargs):
+            yield {'type': 'idle'}
+
+        self.enterContext(patch.object(live_link.sync_ws, 'get_device_identity', return_value=identity(A)))
+        self.enterContext(patch.object(live_link.sync_ws, 'serve_session', idle))
+        self.tasks.append(asyncio.create_task(sync_pairs.watch(tick=.02)))
+        first = await until(lambda: sync_pairs.get('p1').get('last_exchange_began'))
+        self.assertTrue(first)
+        laptop = self.link(A, B)
+        phone = self.link(B, A)
+        phone._capabilities = lambda: {'satellite': True}
+        self.assertTrue(await until(lambda: sync_pairs.get('p1')['last_exchange_began'] > first),
+                        (laptop.error, phone.error))
+
+    async def test_satellite_reconnects_space_requests_per_pair_and_keep_pending_or_running_exchanges(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
+        clock = self.enterContext(patch.object(sync_pairs, 'time'))
+        clock.time.return_value = 1000
+        sync_pairs.save(pair('p1', B))
+        sync_pairs.save({**pair('p2', B, workspace='private'), 'activity': {'stage': 'connecting'}})
+        laptop = self.link(A, B, pairs=BOTH)
+        phone = self.link(B, A, pairs=BOTH)
+        phone._capabilities = lambda: {'satellite': True}
+        self.assertTrue(await until(lambda: laptop.online and phone.online), (laptop.error, phone.error))
+        self.assertEqual(sync_pairs.get('p1')['exchange_requested'], 1000)
+        self.assertIsNone(sync_pairs.get('p2').get('exchange_requested'))
+
+        async def reconnect(now):
+            clock.time.return_value = now
+            previous = laptop.since
+            await self.relay.drop()
+            self.assertTrue(await until(lambda: laptop.online and laptop.since != previous), laptop.error)
+
+        sync_pairs.update('p1', last_exchange_began=1001)
+        sync_pairs.update('p2', activity=None)
+        await reconnect(1009)
+        self.assertEqual(sync_pairs.get('p1')['exchange_requested'], 1000)
+        self.assertEqual(sync_pairs.get('p2')['exchange_requested'], 1009)
+        await reconnect(1010)
+        self.assertEqual(sync_pairs.get('p1')['exchange_requested'], 1010)
+        await reconnect(1021)  # both requests still wait for the worker
+        self.assertEqual(sync_pairs.get('p1')['exchange_requested'], 1010)
+        self.assertEqual(sync_pairs.get('p2')['exchange_requested'], 1009)
+
     async def test_extending_automode_checks_both_switches_again(self):
         data = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))

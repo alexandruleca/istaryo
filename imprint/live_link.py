@@ -337,11 +337,13 @@ async def _claim(link: 'Link', body: dict):
     return await asyncio.to_thread(_take_claim, link, body)
 
 
-def _remember_satellite(fingerprint: str, is_satellite: bool, hostname: str = '') -> bool:
+def _remember_satellite(fingerprint: str, is_satellite: bool, hostname: str = '',
+                        peer_pairs: frozenset[str] = frozenset()) -> bool:
     """Write what a live hello said, satellite or not, into this device's
     records of every pair with that device, as a paired handshake would, so
     the Dispatcher in any process leaves a satellite out before its first
-    sync completes (ADR 0511). Return whether the authenticated greeting
+    sync completes (ADR 0511). Ask for an exchange on the two-way pairs
+    the satellite has open too. Return whether the authenticated greeting
     supplied a name for an Android pairing saved as localhost."""
     from . import sync_pairs
     renamed = False
@@ -356,6 +358,8 @@ def _remember_satellite(fingerprint: str, is_satellite: bool, hostname: str = ''
                 renamed = True
             elif record.get('peer_satellite', False) is not is_satellite:
                 sync_pairs.update(record['id'], peer_satellite=is_satellite)
+        if is_satellite and peer_pairs and not satellite.enabled():
+            sync_pairs.request_exchange(peer_pairs, satellite_hello=fingerprint)
     except (sqlite3.Error, OSError, ValueError) as error:  # the link still knows; the next hello or sync writes it
         print(f'[imprint] live link could not update satellite details for {fingerprint[:8]}: {error}',
               file=sys.stderr, flush=True)
@@ -1084,7 +1088,8 @@ class Link:
             self._narrow()
             self.peer_satellite = theirs.get('satellite') is True
             self.claims = theirs.get('claims') is True and not self.peer_satellite
-            renamed = await asyncio.to_thread(_remember_satellite, plan.fingerprint, self.peer_satellite, peer['hostname'])
+            renamed = await asyncio.to_thread(_remember_satellite, plan.fingerprint, self.peer_satellite,
+                                              peer['hostname'], pairs['sends'] & pairs['receives'])
             if renamed and plan.hostname == 'localhost':
                 # Actions use the saved pair name. Keep this link on the updated plan.
                 self.plan = replace(plan, hostname=peer['hostname'])
