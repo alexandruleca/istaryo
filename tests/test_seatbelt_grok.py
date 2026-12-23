@@ -15,6 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from imprint import sandbox_macos as mac
+from test_sandbox import check_late_reconnect, late_reconnect
 
 
 def held(entry: str, path: str) -> bool:
@@ -348,6 +349,13 @@ class BrokerTests(unittest.TestCase):
         started = {pid: float(at) for at, pid, what in notes if what == 'start'}
         ended = {pid: float(at) for at, pid, what in notes if what == 'end'}
         self.assertLess(started[answers[1][0]], ended[answers[0][0]])  # ready before the first one had ended
+
+    def test_an_unused_spare_ends_and_its_replacement_waits_for_the_previous_server(self):
+        with patch.object(mac, 'BROKER', mac.BROKER.replace('spare=60', 'spare=1')):
+            done, notes = self.run_client(late_reconnect(f'sh {self.tmp}/.tools/connect'),
+                                          'for line in sys.stdin: print(f"{os.getpid()} " + line.strip(), flush=True)\nnote("end")\n')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        check_late_reconnect(self, done.stdout, notes)
 
     def test_a_server_that_does_not_answer_later_is_let_go_and_tried_again(self):
         connect = f'sh {self.tmp}/.tools/connect'

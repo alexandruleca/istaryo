@@ -162,6 +162,10 @@ class Runner:
         None. ``call(argv)`` runs a command there: (exit code, output)."""
         return None
 
+    def launch_problem(self, binary: str, call, where: str | None = None) -> str | None:
+        """Repeat the availability check before a claim. A runner can defer steps to prepare."""
+        return self.problem(binary, call, where)
+
     def refused(self, argv: list[str]) -> str | None:
         """Why this client never runs with ``argv``, whatever flags it holds
         (outside the sandbox it depends on), or None (``check``)."""
@@ -507,8 +511,13 @@ class Grok(Runner):
         return {'grok': grok.read(binary, where)}
 
     def prepare(self, folder: Path, context: dict, where: str | None = None) -> dict[str, str]:
-        from .clients import _call  # nothing goes into ``folder``, as for OpenCode
-        grok.prepare(context, lambda argv: _call(argv, where), where)
+        from . import clients
+        try:
+            grok.prepare(context, lambda argv: clients._call(argv, where), where)
+        except grok.Unready:
+            # A persistent tools failure must take Grok off the list before another claim.
+            clients.forget(where)
+            raise
         return {}
 
     def heading(self, context: dict) -> str:
@@ -525,6 +534,9 @@ class Grok(Runner):
 
     def problem(self, binary: str, call, where: str | None = None) -> str | None:
         return grok.problem(binary, call, where)
+
+    def launch_problem(self, binary: str, call, where: str | None = None) -> str | None:
+        return grok.problem(binary, call, where, list_tools=False)
 
 
 def program(path: str, said: str) -> str:

@@ -452,11 +452,12 @@ def prepare(context: dict, call, where: str | None = None) -> None:
         raise Unready(why)
 
 
-def problem(binary: str, call, where: str | None = None) -> str | None:
+def problem(binary: str, call, where: str | None = None, *, list_tools: bool = True) -> str | None:
     """Why Grok cannot work unattended here, found by having it list its
     models, then Istaryo's tools (``tools``), inside both sandboxes as a
-    session would; None when it can. Where Istaryo is not connected to Grok
-    the tools are not tried: the client list says to connect it."""
+    session would. At launch, prepare lists the tools from the session's
+    own home, so only detection needs a listing from this scratch home.
+    Where Istaryo is not connected the client list says to connect it."""
     def attempt(work: str, tmp: str) -> str | None:
         person = read(binary, where)
         if why := outlasted(person, spare=BETWEEN):
@@ -464,12 +465,12 @@ def problem(binary: str, call, where: str | None = None) -> str | None:
         lay_out(person, work, tmp, where)
         if alone(where) and (open_ := check(person, call, cwd=work, tmp=tmp, where=where)):
             return open_
-        try:  # Istaryo's server starts for the tools, which come next
+        try:
             said = _run(where, confine(person, [person.binary, '--sandbox', PROFILE, 'models'], cwd=work, tmp=tmp),
                         limit=sandbox.STARTING + TIMEOUT)
         except Unready as error:
             raise Unready(f'it does not start inside the sandbox: {error}') from None
         if any(mark in said for mark in SIGNED_OUT):
             return 'it is not signed in here: run `grok login`'
-        return tools(person, cwd=work, tmp=tmp, where=where) if person.server else None
+        return tools(person, cwd=work, tmp=tmp, where=where) if list_tools and person.server else None
     return tried(call, SHOWN, attempt, check=not alone(where))

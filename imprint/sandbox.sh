@@ -58,27 +58,28 @@ where_head_is() { branch=$(git -C "$cwd" symbolic-ref -q HEAD 2>/dev/null) && he
 
 keeper='' held='' swept=''
 ended() {
-	if [ -n "$keeper" ]; then
+	if [ -n "$keeper" ]; then (
 		# A server that answers after this opens no pipe. What waits at one already goes on, finds nobody there, and
 		# ends with its server; what was about to wait does after a moment.
-		true >"$tools/over"
+		cd "$ipc" || exit
+		: >over
 		kill "$keeper"
-		read -r last <"$tools/now" || last=0
+		read -r last <now || last=0
 		for pause in .1 0; do
 			at=1
 			while [ "$at" -le "$last" ]; do
 				# <> would recreate a pipe as a regular file if the connection just unlinked it.
-				# Wake through hard links outside the folder being removed. If either link fails
+				# Wake through hard links outside the folder being removed. If a link fails
 				# because cleanup has started, the connection has already finished.
-				if [ -d "$tools/$at" ]; then
-					ln -- "$tools/$at/in" "$tools/$at/out" "$tools" && true <>"$tools/in" 3<>"$tools/out"
-					rm -f -- "$tools/in" "$tools/out"
+				if [ -d "$at" ]; then
+					ln "$at/in" "$at/out" "$at/bell" . && echo stop 1<>bell 3<>in 5<>out
+					rm -f in out bell
 				fi
 				at=$((at + 1))
 			done
 			sleep $pause
 		done
-	fi 2>/dev/null
+	) fi 2>/dev/null
 	IFS=$lines
 	if [ -n "$swept" ]; then
 		# The person may keep a pack behind a link of theirs, so there only what came since the start goes.
@@ -94,24 +95,30 @@ trap 'exit 143' TERM INT HUP
 
 # Istaryo's server outside, the client inside. The pipes' folder is read-only inside, where a pipe can still be
 # written to: a session that could replace `out` with a link would choose what the server outside writes to.
-# Each connection has pipes of its own (ADR 0567). Only a server that answered the ping offers them. It withdraws
-# the offer before forwarding the first request, so even if `now` still names that folder, removing its contents
-# cannot make it look available again (T-72xj9).
-tools=$tmp/.tools
+# Each connection has pipes of its own (ADR 0567). Ask for a ready pair and wait for the broker to rename ready
+# to taken. If the offer expired instead, retry without ever opening the retiring pipes (T-72xj9, T-ywmz4).
+ipc=$tmp/.tools
 if [ -n "$server" ]; then
-	rm -rf -- "$tools" && mkdir -- "$tools" || fail 'the pipes to its tools could not be made'
-	printf '%s\n' '#!/bin/sh' 'dir=${0%/*} waited=0' \
-		'until read -r now <"$dir/now" && [ -e "$dir/$now/ready" ]; do' \
-		'	[ $waited -lt 300 ] || exit 1; sleep .1; waited=$((waited + 1))' \
-		'done' \
-		'dir=$dir/$now; exec 3<&0; cat <&3 >"$dir/in" & exec 3<&-; exec cat <"$dir/out"' >"$tools/connect"
-	chmod 700 "$tools/connect"
+	rm -rf -- "$ipc" && mkdir -- "$ipc" || fail 'the pipes to its tools could not be made'
+	printf '%s\n' '#!/bin/sh' '
+cd "${0%/*}" || exit 1
+i=300
+pause() { [ $((i-=1)) -gt 0 ] || exit 1; sleep "$1"; }
+while :; do
+	if read -r n <now && [ -e "$n/ready" ] && echo take 1<>"$n/bell"; then
+		while [ -e "$n/ready" ]; do pause .01; done
+		[ -e "$n/taken" ] && break
+	fi
+	pause .1
+done
+exec 3<&0; cat <&3 >"$n/in" & exec 3<&-; exec cat <"$n/out"' >"$ipc/connect"
+	chmod 700 "$ipc/connect"
 fi
 umask "$mask"
 within() { for outer in $2; do case $1/ in "$outer"/*) return 0 ;; esac; done; return 1; }
 
 set -- --chdir "$cwd" -- "$@"
-[ -z "$server" ] || set -- --ro-bind "$tools" "$tools" "$@"
+[ -z "$server" ] || set -- --ro-bind "$ipc" "$ipc" "$@"
 
 # What is shown in place of something else.
 IFS=$lines
@@ -365,46 +372,54 @@ if [ -n "$server" ]; then
 	# Grok does when a session starts, finds a server that answers at once and never the one before it, which may still
 	# be ending (ADR 0567).
 	(umask 077
-	n=0
-	while [ ! -e "$tools/over" ]; do
-		n=$((n + 1)) pipes=$tools/$n
-		mkdir -- "$pipes" && mkfifo -- "$pipes/in" "$pipes/out" "$pipes/bell" && exec 4<>"$pipes/bell" &&
-			anew "$tools/now.new" "$n" && mv -f -- "$tools/now.new" "$tools/now" || exit
-		# The bell says which came first: a connection, or the end of a server that did not answer.
+	n=0 prev='' spare=60
+	while [ ! -e "$ipc/over" ]; do
+		n=$((n + 1)) p=$ipc/$n
+		mkdir -- "$p" && mkfifo -- "$p/in" "$p/out" "$p/bell" && exec 4<>"$p/bell" &&
+			anew "$ipc/now.new" "$n" && mv -f -- "$ipc/now.new" "$ipc/now" || exit
+		# First the server rings the bell after its ping, then a connector asks for this pair.
 		{
 			umask "$mask"
 			{
 				printf '%s\n' '{"jsonrpc":"2.0","id":"istaryo-ready","method":"ping"}'
-				[ -e "$tools/over" ] || {
-					exec <"$pipes/in"
-					rm -f -- "$pipes/ready" || exit 1
-					[ -e "$pipes/down" ] || echo taken 1<>"$pipes/bell"
-					exec cat
-				}
-			} | sh -c "$server" 2>>"$tools/server.log" | {
+				[ -e "$ipc/over" ] || exec cat "$p/in"
+			} | sh -c "$server" 2>>"$ipc/server.log" | {
 				read -r first
-				[ ! -e "$tools/over" ] || exit 0
+				[ ! -e "$ipc/over" ] || exit 0
 				case $first in
-				*istaryo-ready*) true >"$pipes/ready" && true >"$tools/up" && exec cat >"$pipes/out" ;;
+				*istaryo-ready*) echo up 1<>"$p/bell"; exec cat >"$p/out" ;;
 				*)
-					true >"$pipes/down" && true >"$tools/down"
-					echo down 1<>"$pipes/bell"
-					true 1<>"$pipes/in" 3<>"$pipes/out"
+					: >"$ipc/down"
+					echo down 1<>"$p/bell"
+					: 1<>"$p/in" 3<>"$p/out"
 					;;
 				esac
 			}
-			rm -rf -- "$pipes"
+			rm -rf -- "$p"
 		} 4<&- &
-		read -r came <&4 && [ "$came" = taken ] || sleep 1
+		pid=$!
+		read -r came <&4 && [ "$came" = up ] || { sleep 1; continue; }
+		: >"$p/ready" && : >"$ipc/up" || exit
+		# Only a spare expires. The broker owns both outcomes, so a request racing the
+		# timeout either gets this server or retries on the next pair, never both.
+		if [ -z "$prev" ] && read -r x <&4 || timeout --foreground "$spare" sh -c 'read -r x' <&4; then
+			mv "$p/ready" "$p/taken" || exit
+			prev=$pid
+		else
+			rm -f -- "$p/ready"
+			: >"$p/in" <"$p/out"
+			wait "$prev"
+			prev=''
+		fi
 	done) &
-	keeper=$! waited=0
-	until [ -e "$tools/up" ]; do
-		if [ -e "$tools/down" ] || [ $waited -ge 600 ]; then
-			said=$(tail -n 1 -- "$tools/server.log" 2>/dev/null | cut -c1-200)
+	keeper=$! i=0
+	until [ -e "$ipc/up" ]; do
+		if [ -e "$ipc/down" ] || [ $i -ge 600 ]; then
+			said=$(tail -n 1 -- "$ipc/server.log" 2>/dev/null | cut -c1-200)
 			fail "Istaryo's tools did not start: ${said:-their server did not answer}"
 		fi
 		sleep .1
-		waited=$((waited + 1))
+		i=$((i + 1))
 	done
 fi
 bwrap "$@"

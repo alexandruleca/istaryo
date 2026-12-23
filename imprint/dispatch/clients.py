@@ -389,7 +389,7 @@ def status_snapshot(places, *, refresh: bool, seconds: float):
 
 def launch_problem(runner: runners.Runner, binary: str, where: str | None = None) -> str | None:
     """Check that the selected executable still meets the runner's requirements."""
-    problem = runner.problem(binary, lambda argv: _call(argv, where), where)
+    problem = runner.launch_problem(binary, lambda argv: _call(argv, where), where)
     if problem:
         forget(where)
     return problem

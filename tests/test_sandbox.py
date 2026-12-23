@@ -21,6 +21,39 @@ def _runs() -> bool:
     return subprocess.run(['bwrap', '--unshare-pid', '--ro-bind', '/', '/', '--proc', '/proc', 'true'], capture_output=True).returncode == 0
 
 
+def late_reconnect(connect):
+    """Keep the first connection open across expiry. Only the unused server
+    can have ended when we use the first connection a second time."""
+    return f'''
+    mkfifo requests
+    {connect} <requests >first & client=$!
+    exec 3>requests
+    echo one >&3
+    for i in $(seq {int(slack(15) * 20)}); do
+        grep -q ' end$' said && break
+        sleep .05
+    done
+    grep -q ' end$' said || exit 1
+    echo two | {connect} 3>&- >second & late=$!
+    echo still-here >&3
+    exec 3>&-
+    wait "$client" || exit 1
+    wait "$late" || exit 1
+    cat first second
+    '''
+
+
+def check_late_reconnect(test, output, notes):
+    answers = [line.split() for line in output.splitlines()]
+    test.assertEqual([word for _, word in answers], ['one', 'still-here', 'two'], output)
+    first, same, new = (pid for pid, _ in answers)
+    test.assertEqual(first, same)
+    events = [(pid, what) for _, pid, what in notes]
+    spare = events[1][0]
+    test.assertEqual(len({first, spare, new}), 3)
+    test.assertEqual(events[:5], [(first, 'start'), (spare, 'start'), (spare, 'end'), (first, 'end'), (new, 'start')])
+
+
 class CommandLineTests(unittest.TestCase):
     def test_the_client_and_its_folders_are_arguments_never_shell_text(self):
         argv = sandbox.wrap(['grok', '-p', '$(touch x); "quoted"'], cwd='/w t', tmp='/t', writable=('/a', '/b'), shown=('.grok',),
@@ -679,6 +712,33 @@ class RealSandboxTests(unittest.TestCase):
         self.assertNotEqual(first, second)
         self.assertLess(started[second], ended[first])  # it was ready before the first one had ended
         self.assertEqual(self.left([int(pid) for pid in started]), [])  # and the one still waiting ends with the run
+
+    def test_an_unused_spare_ends_and_its_replacement_waits_for_the_previous_server(self):
+        said = self.tree / 'said'
+        server = self.home / 'idle.py'
+        server.write_text('import os, sys, time\n'
+                          f'note = lambda what: open({str(said)!r}, "a").write(f"{{time.time()}} {{os.getpid()}} {{what}}\\n")\n'
+                          'note("start")\n'
+                          'for line in sys.stdin: print(f"{os.getpid()} " + line.strip(), flush=True)\n'
+                          'note("end")\n', encoding='utf-8')
+        script = sandbox.script().replace('spare=60', 'spare=1')
+        with patch.object(sandbox, 'script', return_value=script):
+            code, output = self.inside(late_reconnect(' '.join(sandbox.connect(str(self.tmp)))), server=f'exec {sys.executable} {server}')
+        self.assertEqual(code, 0, output)
+        notes = [line.split() for line in said.read_text(encoding='utf-8').splitlines()]
+        check_late_reconnect(self, output, notes)
+        self.assertEqual(self.left([int(pid) for _, pid, _ in notes]), [])
+
+    def test_a_request_that_races_expiry_retries_on_the_next_pair(self):
+        # Return the same status as a timeout just as the read takes the request.
+        timer = self.home / 'timeout'
+        timer.write_text('#!/bin/sh\nread -r request\necho "$request" >>"$HOME/race"\nexit 124\n', encoding='utf-8')
+        timer.chmod(0o700)
+        connect = ' '.join(sandbox.connect(str(self.tmp)))
+        code, output = self.inside(f'echo one | {connect}; echo two | {connect}', server='exec cat',
+                                   env={'PATH': f'{self.home}:{self.env["PATH"]}', 'WSL_DISTRO_NAME': ''})
+        self.assertEqual((code, output), (0, 'one\ntwo\n'))
+        self.assertIn('take', (self.home / 'race').read_text(encoding='utf-8').splitlines())
 
     def test_the_client_starts_once_its_tools_answer_and_not_without_them(self):
         """OpenCode gives a server two seconds before it goes on without its tools; from Windows one takes longer."""
