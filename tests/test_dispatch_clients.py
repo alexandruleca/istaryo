@@ -87,6 +87,9 @@ CODEX_ENTRY = codex_entry('["IMPRINT_DISPATCH_DEADLINE", "IMPRINT_DISPATCH_RUN",
 class ClientsCase(DispatchCase):
     def setUp(self):
         super().setUp()
+        # Keep real Homebrew installations out of client detection on a Mac.
+        brew = tuple(str(self.root / folder.lstrip('/')) for folder in runners.HOMEBREW_BINS)
+        self.enterContext(patch.object(runners, 'HOMEBREW_BINS', brew))
         self.codex = self.root / 'bin' / 'codex'
         self.write_codex(CODEX_HELP)
         (self.home / '.codex').mkdir()
@@ -198,6 +201,36 @@ class DetectionTests(ClientsCase):
         with patch.dict(os.environ, {'IMPRINT_DISPATCH_CODEX_COMMAND': ''}), \
              patch.object(runners.shutil, 'which', return_value=None):
             self.assertEqual(runners.find(runners.CODEX), str(target))
+
+    def test_macos_finds_homebrew_clients_with_the_apps_path_before_bundled_clients(self):
+        arm, intel = self.root / 'opt/homebrew/bin', self.root / 'usr/local/bin'
+        arm.mkdir(parents=True)
+        intel.mkdir(parents=True)
+        env = {'PATH': '/usr/bin:/bin:/usr/sbin:/sbin', 'IMPRINT_DISPATCH_OPENCODE_COMMAND': '',
+               'IMPRINT_DISPATCH_GROK_COMMAND': '', 'IMPRINT_DISPATCH_CLAUDE_CODE_COMMAND': '',
+               'IMPRINT_DISPATCH_CODEX_COMMAND': ''}
+        with patch.object(sys, 'platform', 'darwin'), patch.dict(os.environ, env), \
+             patch.object(runners.Runner, 'bundled', return_value=['bundle']):
+            for runner, folder in ((runners.OPENCODE, arm), (runners.GROK, intel),
+                                   (runners.CLAUDE_CODE, arm), (runners.CODEX, intel)):
+                with self.subTest(client=runner.client):
+                    target = executable(folder / runner.binary, '#!/bin/sh\n')
+                    self.assertEqual(runners.lookup(runner).binary, str(target))
+
+    def test_only_macos_checks_homebrew_between_path_and_the_installer(self):
+        brew = self.root / 'opt/homebrew/bin'
+        installer = self.home / '.opencode/bin'
+        brew.mkdir(parents=True)
+        installer.mkdir(parents=True)
+        with patch.dict(os.environ, {'IMPRINT_DISPATCH_OPENCODE_COMMAND': '', 'PATH': str(self.root / 'bin')}), \
+             patch.object(sys, 'platform', 'darwin'):
+            installed = executable(installer / 'opencode', '#!/bin/sh\n')
+            brewed = executable(brew / 'opencode', '#!/bin/sh\n')
+            with patch.object(sys, 'platform', 'linux'):
+                self.assertEqual(runners.lookup(runners.OPENCODE).binary, str(installed))
+            self.assertEqual(runners.lookup(runners.OPENCODE).binary, str(brewed))
+            on_path = executable(self.root / 'bin/opencode', '#!/bin/sh\n')
+            self.assertEqual(runners.lookup(runners.OPENCODE).binary, str(on_path))
 
     def test_clients_without_a_safe_unattended_mode_show_but_never_start(self):
         real_which = clients.shutil.which
@@ -1209,6 +1242,24 @@ class CursorIdentityTests(CursorCase):
         cursor_agent = self.link('cursor-agent', elsewhere)
         self.assertEqual(runners.find(runners.CURSOR), str(cursor_agent))
         self.assertEqual(self.questions(), ['opt --version'])
+
+    def test_macos_checks_cursors_identity_in_homebrew_before_using_the_installer(self):
+        self.install('2026.12.14-b001b4d')
+        brew = self.root / 'opt/homebrew/bin'
+        cursor = self.stub(brew / 'agent', 'cursor', '2026.12.10-bbb5732')
+        self.link('cursor-agent', self.grok, brew)
+        with patch.object(sys, 'platform', 'darwin'):
+            self.assertEqual(runners.lookup(runners.CURSOR).binary, str(cursor))
+        self.assertEqual(self.questions(), ['grok --version', 'cursor --version'])
+
+    def test_macos_names_the_homebrew_folder_when_another_program_holds_cursors_name(self):
+        brew = self.root / 'usr/local/bin'
+        brew.mkdir(parents=True)
+        self.link('cursor-agent', self.grok, brew)
+        with patch.object(sys, 'platform', 'darwin'):
+            found = runners.lookup(runners.CURSOR)
+        self.assertIsNone(found.binary)
+        self.assertIn(f'cursor-agent in {brew} is {GROK_VERSION}', found.foreign.reason(runners.CURSOR))
 
     def test_a_set_command_is_used_without_looking_further(self):
         self.link('cursor-agent', self.grok)
