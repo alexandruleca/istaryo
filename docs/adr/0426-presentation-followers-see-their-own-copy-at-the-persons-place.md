@@ -8,8 +8,8 @@ description: A visitor following a Presentation sees their own live copy of the 
 - Amends: [ADR 0418](0418-presentations-let-a-public-links-visitors-follow-the-person-live.md) — what a following visitor sees: their own copy kept at the person's place by default, the scaled replica only in the Exact view
 - Amended by:
   - [ADR 0473](0473-a-deck-presentation-names-the-slide-in-each-chapter.md) — following the current slide in a deck
-  - [ADR 0583](0583-a-spot-in-a-boxs-gap-names-the-content-beside-it.md) — which element the place and the pointer name when they fall between blocks
-  - [ADR 0584](0584-the-persons-pointer-scrolls-a-box-that-a-followers-copy-scrolls-sideways.md) — the person's pointer may scroll a box sideways in the copy
+  - [ADR 0584](0584-a-spot-in-a-boxs-gap-names-the-content-beside-it.md) — which element the place and the pointer name when they fall between blocks
+  - [ADR 0585](0585-the-persons-pointer-scrolls-a-box-that-a-followers-copy-scrolls-sideways.md) — the person's pointer may scroll a box sideways in the copy
 - Related: [ADR 0425](0425-presentation-visitors-share-their-pointers-and-pings-through-the-persons-device.md) (presence, content-anchored spots, the pin tool on every page), [ADR 0419](0419-a-demo-is-a-saved-presentation-kept-as-an-artifact.md) (Demos), [ADR 0417](0417-the-person-and-public-link-visitors-comment-on-artifact-versions.md) (the pin protocol's spots)
 
 ## Context

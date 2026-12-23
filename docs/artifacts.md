@@ -418,8 +418,8 @@ A visitor who follows sees their own copy of the page, laid out for their window
 
 - **Your place.** Their copy stays on the page you show, scrolled so that what is at the top of your view is at the top of theirs, and moves as you scroll.
   They can scroll away to look around; your next move brings them back.
-  Your place and pointer are the content they are at, so a phone that stacks cards or wraps text otherwise lands on the same paragraph, heading or card: in a margin or a gap between blocks, the block beside it ([ADR 0583](adr/0583-a-spot-in-a-boxs-gap-names-the-content-beside-it.md)).
-  When you point at a column of a table that is wider than their screen, their table scrolls sideways to it, until they scroll the page themselves ([ADR 0584](adr/0584-the-persons-pointer-scrolls-a-box-that-a-followers-copy-scrolls-sideways.md)).
+  Your place and pointer are the content they are at, so a phone that stacks cards or wraps text otherwise lands on the same paragraph, heading or card: in a margin or a gap between blocks, the block beside it ([ADR 0584](adr/0584-a-spot-in-a-boxs-gap-names-the-content-beside-it.md)).
+  When you point at a column of a table that is wider than their screen, their table scrolls sideways to it, until they scroll the page themselves ([ADR 0585](adr/0585-the-persons-pointer-scrolls-a-box-that-a-followers-copy-scrolls-sideways.md)).
   Content you show side by side, such as a row of mock-ups, comes one below the other on a phone: they are brought to the one at the middle of your view, or to the first of the row when the middle falls between two.
 - **What you show** is drawn over their copy by their viewer: your pointer with your name and a **presenting** badge, your Annotations and the Comments' pins.
 - **Exact view** shows your window itself, scaled whole into theirs, as you see it, for what only that shows: a tab you opened, text you type, a canvas you draw on.

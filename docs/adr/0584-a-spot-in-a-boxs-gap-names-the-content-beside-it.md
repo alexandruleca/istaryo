@@ -1,12 +1,12 @@
 ---
-title: ADR 0583 — A spot in a box's gap names the content beside it
+title: ADR 0584 — A spot in a box's gap names the content beside it
 description: When the person's place, their pointer, or a spot for a Comment, Annotation or ping falls in a gap of a box that holds no text of its own, the spot names the nearest content inside that box, at its edge, rather than a fraction of the box, so a visitor whose window lays the page out at another width lands on the same content.
 ---
 
 - Status: Accepted
 - Date: 2026-12-23
 - Amends: [ADR 0426](0426-presentation-followers-see-their-own-copy-at-the-persons-place.md) — which element the place and the pointer name when they fall between blocks
-- Related: [ADR 0584](0584-the-persons-pointer-scrolls-a-box-that-a-followers-copy-scrolls-sideways.md) (the pointer in a box that scrolls sideways), [ADR 0425](0425-presentation-visitors-share-their-pointers-and-pings-through-the-persons-device.md) (content-anchored spots), [ADR 0417](0417-the-person-and-public-link-visitors-comment-on-artifact-versions.md) (the pin protocol's spots)
+- Related: [ADR 0585](0585-the-persons-pointer-scrolls-a-box-that-a-followers-copy-scrolls-sideways.md) (the pointer in a box that scrolls sideways), [ADR 0425](0425-presentation-visitors-share-their-pointers-and-pings-through-the-persons-device.md) (content-anchored spots), [ADR 0417](0417-the-person-and-public-link-visitors-comment-on-artifact-versions.md) (the pin protocol's spots)
 
 ## Context
 
@@ -30,7 +30,7 @@ The pointer is sampled over a grid of 35 points in the person's view at each ste
 
 Every place that landed a whole section away named `main:nth-of-type(1)` and a fraction of it, for example `y=0.4433` at the person's heading "Sesiune nouă de pe telefon", which put the phone under "Prima dată: împerecherea telefonului".
 Nearly every far pointer named `main` as well (252 of A-vqzz5's misses).
-The pointer past the phone's edge is [ADR 0584](0584-the-persons-pointer-scrolls-a-box-that-a-followers-copy-scrolls-sideways.md)'s case.
+The pointer past the phone's edge is [ADR 0585](0585-the-persons-pointer-scrolls-a-box-that-a-followers-copy-scrolls-sideways.md)'s case.
 
 ## Decision
 
@@ -61,7 +61,7 @@ The pointer past the phone's edge is [ADR 0584](0584-the-persons-pointer-scrolls
 
 ## Consequences
 
-Measured after the change on the same pages and in the same way, with [ADR 0584](0584-the-persons-pointer-scrolls-a-box-that-a-followers-copy-scrolls-sideways.md)'s scroll applied:
+Measured after the change on the same pages and in the same way, with [ADR 0585](0585-the-persons-pointer-scrolls-a-box-that-a-followers-copy-scrolls-sideways.md)'s scroll applied:
 
 | Page | Place under another heading | Pointer off by more than 250 characters | Pointer past the phone's edge |
 | --- | --- | --- | --- |

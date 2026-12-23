@@ -1,17 +1,17 @@
 ---
-title: ADR 0584 — The person's pointer scrolls a box that a follower's copy scrolls sideways
+title: ADR 0585 — The person's pointer scrolls a box that a follower's copy scrolls sideways
 description: While a following visitor's copy is kept at the person's place, the person's pointer inside a box that scrolls sideways in that copy, such as a wide table on a phone, scrolls that box so the pointer is in its visible part; the view itself never moves for it, and once the visitor moves on their own nothing does.
 ---
 
 - Status: Accepted
 - Date: 2026-12-23
 - Amends: [ADR 0426](0426-presentation-followers-see-their-own-copy-at-the-persons-place.md) — what of the person's input reaches the copy: their pointer may scroll a box sideways
-- Related: [ADR 0583](0583-a-spot-in-a-boxs-gap-names-the-content-beside-it.md) (the spots the place and pointer name)
+- Related: [ADR 0584](0584-a-spot-in-a-boxs-gap-names-the-content-beside-it.md) (the spots the place and pointer name)
 
 ## Context
 
 On 2026-12-23 Alex reported that a phone following his desktop Presentation was "off".
-Besides the place landing on other content ([ADR 0583](0583-a-spot-in-a-boxs-gap-names-the-content-beside-it.md)), the person's pointer was often not on the phone at all: a table wider than a phone sits in a box of its own that scrolls sideways (`overflow-x: auto`), as the pages agents publish lay their tables out.
+Besides the place landing on other content ([ADR 0584](0584-a-spot-in-a-boxs-gap-names-the-content-beside-it.md)), the person's pointer was often not on the phone at all: a table wider than a phone sits in a box of its own that scrolls sideways (`overflow-x: auto`), as the pages agents publish lay their tables out.
 At 1280 pixels the person points at a cell of the fourth column, and in the visitor's 390-pixel copy that cell lies past the box's visible part.
 The viewer draws the person's pointer at the cell, which is at or past the phone's right edge, over other content of the table.
 
