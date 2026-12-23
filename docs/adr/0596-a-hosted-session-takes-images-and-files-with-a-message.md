@@ -3,10 +3,11 @@ title: ADR 0596 — A hosted session takes images and files with a message
 description: A message to a hosted agent session carries Chat's kinds of files, text as redacted blocks in the prompt and pictures as ACP image blocks where the client takes them, from this device or a paired one that may answer its agents.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-23
 - Scope: Messages to a running hosted session; the composers are Task T-nxm5g and sessions started in a terminal are Task T-69z54
 - Amends: [ADR 0570](0570-chat-keeps-attachments-with-the-message.md) — which live-link requests may exceed 4 MiB
+- Amended by: [ADR 0598](0598-a-session-in-a-terminal-gets-a-messages-files-as-paths.md) — the live link's `message` with files also reaches a session started in a terminal
 - Related: [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md), [ADR 0278](0278-imprint-hosts-cursor-sessions-over-acp-that-only-the-person-starts.md), [ADR 0477](0477-hosted-grok-and-opencode-run-in-istaryos-sandbox-and-keep-only-the-conversation.md), [ADR 0529](0529-a-controller-reaches-its-device-on-the-relays-remote-channel-which-keeps-nothing.md), [ADR 0530](0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md), [redaction](../redaction.md#text-sent-to-models)
 
 ## Context

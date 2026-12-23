@@ -48,6 +48,10 @@ Pictures go unchanged to the agent you sent them to, when its client takes image
 When an agent refuses a message and quotes a picture in its reason, Istaryo takes the picture data out before recording it.
 The original files stay on disk and can contain secrets until 30 days after the session ended.
 
+Files sent [with a message to a session started in a terminal](agents/live.md) are written to disk for the agent to open ([ADR 0598](adr/0598-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)).
+Text files, the text read from documents, and every file name are redacted before they are written, and Istaryo does not keep the files as you sent them.
+Pictures are written unchanged.
+
 A Note's own words, secrets included, stay in `person_notes.sqlite3` on their device, which only their dashboard reads ([ADR 0441](adr/0441-notes-are-the-persons-documents-with-a-redacted-searchable-copy.md)).
 `istaryo scrub` does not change them.
 
@@ -138,7 +142,7 @@ In a workspace synced both ways, one scrub is enough. A memory that only one dev
 
 - Each placeholder shows how many characters the secret had. Nothing that could confirm a guess of the secret is stored.
 - Source keys and URLs are not redacted; refresh needs them to re-fetch.
-- Recall prompts and what you type in dashboard Chat are sent as written; files attached to a Chat message or a hosted session's are redacted (see [Text sent to models](#text-sent-to-models)).
+- Recall prompts and what you type in dashboard Chat are sent as written; files attached to a Chat message or to a message to an agent session are redacted (see [Text sent to models](#text-sent-to-models)).
 - An embedded token with an ambiguous prefix can be mistaken for an identifier when its body also looks like ordinary words.
   Separate it from the preceding word with a space, dot or slash and the identifier check no longer applies.
 - A password that is not assigned to a credential-named key, or a token in a format the rules do not know, passes the rules. Privacy Filter narrows that gap, but it is a redaction aid, not a guarantee.
