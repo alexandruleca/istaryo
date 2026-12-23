@@ -27,6 +27,10 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   - what it is doing and for how long: Editing *file*, Building, Testing, Running *command*, Reading code, Searching the web, Searching or Saving to Istaryo, Updating the Board, Delegating or Thinking, else Waiting for you (15 minutes after its turn ends), then Idle;
   - the Task it holds, as Working on, Reviewing or Taking over, with its last checkpoint's next step;
   - its context in use (with a bar where the client reports its window, as Codex does), its tokens in one line (all input with its cached share, and output; the split and thinking in the tooltip), and its last three actions.
+- Every Live card shows a Task only if the session holds it on the Board of the card's current workspace ([ADR 0251](../adr/0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
+  A card without a workspace shows no Task.
+  If the session claims a Task in another workspace or switches workspaces after claiming it, the Task's Board still shows who holds it.
+  When the session switches back, the Task appears on the card again if the session still holds it.
 - Each local session has its own **Remote control** switch on its card and in its conversation panel when available ([ADR 0527](../adr/0527-remote-control-is-a-switch-on-each-agent-session.md)).
   When it is on, the line below the switch says who turned it on (you, the agent or a setting) and how long ago.
   If Istaryo does not know the session's folder, you can see the switch but cannot change it here.
@@ -49,10 +53,9 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Their conversations are found by the hook's records: each one that no session of its own holds, and that was written while the host ran, is the host's.
   The host's card shows its conversation at work, else the one its hooks named last, else the one written last, in that conversation's folder.
   Every other one written in the last 15 minutes, or in a turn under way, has a card of its own, with its conversation panel.
-  A host that serves none shows no card, unless it holds a Task.
+  A host that serves none has a card only if it holds a Task on the Board of its server's workspace.
   Each card is in the workspace of its conversation's folder, not the server's: a paired device sees it and reads its conversation only when that folder belongs to a workspace shared with that device.
   A card whose folder no workspace claims, or whose project file asks for a workspace this device has not approved, shows on this device only, until you run `istaryo workspace use <name>` in that folder.
-  A card shows the Task its conversation holds only when that Task is on its own workspace's Board; a host's conversations claim through the host's server, so a Task on the server's workspace's Board shows on a card of that workspace only.
   Each of those other cards goes by its own conversation, and so does the host's card once Cursor's hooks name conversations to its server ([ADR 0551](../adr/0551-a-message-to-a-cursor-hosts-conversation-names-it-and-waits-for-its-hook.md)).
   A message to one waits for that conversation, which hears it once the hook has named it to the server, after its next Istaryo call.
   A paired device can send a message only when the conversation's folder belongs to a workspace shared with that device.
