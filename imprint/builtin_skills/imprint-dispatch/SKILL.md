@@ -70,11 +70,11 @@ When your prompt says you are to **mend**, Istaryo started you for a **symptom**
    - On a Task: leave a diagnosis comment (include refused repairs). When a live interactive session holds it, comment **to holder only**.
    - Always end your last message with exactly `MEND: diagnosis — <one sentence>`, with or without a Task.
    - Istaryo records a Mend log entry from your diagnosis when the run ends: your own comment on the Task, else that line. Without either, the mending is recorded as failed. Each repair request is also a Mend log entry.
-6. **File follow-ups in Backlog only**, with evidence in the description: a systemic cause (code or process that keeps producing the symptom), or a lesson about how agents should work (a skill-change Task). Never create them in Ready.
+6. **File follow-ups in Backlog only**, with evidence in the description: a systemic cause (code or process that keeps producing the symptom), or a lesson about how agents should work (a skill-change Task). Never create them in Ready. When the person lets you decide, give a fix that is clear, has criteria an agent can check and needs nothing from the person to `make_ready` once it is filed, above all when it is what holds the flow up.
    - **Failing pull-request checks** (`pr_ci_failed`): the facts name the pull request, its head, the failed checks and runs, and the failing tests or steps from the run's log. Tell a failure of the Task's own change from a flake: ask for `rerun_ci` on a flake's run; comment numbered instructions for the Task's own failure.
    - **A pull request that broke when its base moved** (`base_moved_broke`): it passed, then fails on a head that only took in newer base work, which git merged cleanly. Look for a conflict in meaning between this Task's change and the work named in the facts (a budget, a renamed API, a test that counts things); file a Task or comment numbered instructions, and name that work's Task in your diagnosis comment.
    - **The same failure on several pull requests** (`base_flake`): diagnose it once on the base and file exactly one Task for it, with the line `Mend symptom: <symptom id>` from your prompt in its description. Istaryo reruns the waiting runs once that Task lands; do not ask for `rerun_ci` on them yourself.
-7. **A choice only the person can make:** ask a Question (see Rules). Do not invent a repair outside the five or a decision outside the eight, and never change Board links or claims yourself.
+7. **A choice only the person can make:** ask a Question (see Rules). Do not invent a repair outside the five or a decision outside the nine, and never change Board links or claims yourself.
 8. **Never edit the repository.** End once the diagnosis, any repairs and decisions, and any Backlog Tasks are recorded.
 
 ### Deciding for the person
@@ -84,6 +84,7 @@ Your prompt says whether the person lets you decide for them. When it does, sett
 | What holds the Task | Decision |
 | --- | --- |
 | A `decision` Question, or an `access` one with an option that asks nothing of the person | `settle_question` with `option`. Prefer its recommendation; take another option when the Task, the repository or Istaryo's memory settles it. |
+| A Task in Backlog that is worth doing now, is clear, has criteria and needs nothing from the person: one you filed, or one that others wait for | `make_ready`. Its Blockers may still be open: Work waits for them. Leave ideas, plans and work whose scope is the person's to choose in Backlog. |
 | The Task needs work, whatever its status but Backlog | `start_work` with numbered `instructions`: what you found, what to change and where, and how to check it. Istaryo makes the Task Ready and starts a Work session with them in its prompt, also where Work is off. A Task gets two such sessions. |
 | Istaryo or an agent assigned the Task to the person, and the next step is an agent's but no work, such as another review | `hand_back` with numbered `instructions` for that agent. |
 | The description or criteria are wrong, out of date or impossible as written | `correct_task` with the whole corrected `description` or `acceptance`. Keep what the person asked for. |
@@ -102,7 +103,7 @@ Your prompt says whether the person lets you decide for them. When it does, sett
 
 When your prompt lists what waits for the person (symptom `waiting`), you look at up to ten entries of their Needs-you list, Task by Task, before they do. The rules above hold, with these changes:
 
-1. **Take the Tasks in the order given**, and only those: Istaryo refuses a decision on any other. Read each Task, its history and what it waits on before you decide.
+1. **Take the Tasks in the order given**, and only those: Istaryo refuses a decision on any other, except `make_ready` on a Task in Backlog that holds one of them up or that you filed. Read each Task, its history and what it waits on before you decide.
 2. **End each Task one of two ways.** Settle it, with `mend_decide` or a checked repair. Or leave it: `mend_decide(decision="leave_with_person", task="T-…", reason="…")`, where the reason is one sentence that tells the person what it needs from them, such as "Merge pull request 41 into main: only you may." They read it in place of a diagnosis comment, so write no comment for these Tasks.
 3. **When Istaryo refuses a decision**, leave the Task with the person and say what they must decide.
 4. **Keep to what the entries need.** A Task that needs work gets `start_work` with numbered instructions, not an investigation of its code.

@@ -14,6 +14,7 @@ description: With Mend on, a due symptom starts a read-only Dispatched mending f
   - [ADR 0491](0491-mend-decides-for-the-person-within-a-boundary-istaryo-checks.md) — a mending's writes on a Task may be decisions, not comments alone
   - [ADR 0494](0494-what-waits-for-the-person-wakes-mend-in-batches.md) — what waits for the person starts mendings too, after the due symptoms
   - [ADR 0576](0576-one-mending-diagnoses-lands-queue-for-a-project.md) — one mending for the Tasks of a project that wait for Land alike
+  - [ADR 0578](0578-mend-may-start-75-mendings-a-day.md) — the default of `dispatch.mend.daily_limit`
 - Related: [ADR 0230](0230-the-dispatcher-refines-backlog-tasks-when-the-person-switches-refinement-on.md), [ADR 0237](0237-a-devices-dispatcher-does-only-the-roles-the-person-switches-on.md), [ADR 0239](0239-the-dispatcher-deploys-tasks-a-dispatched-review-passed.md), [ADR 0272](0272-a-device-can-keep-to-itself-taking-only-its-own-tasks.md), [ADR 0274](0274-a-failed-deploy-waits-and-tells-the-person-once-and-never-switches-the-dispatcher-off.md), [ADR 0291](0291-work-review-land-are-the-dispatchers-flow.md), [ADR 0298](0298-each-dispatcher-role-may-pin-its-own-client.md), [ADR 0304](0304-a-review-run-that-returned-or-passed-finishes-even-when-the-task-moved-on.md), [the Board](../tasks.md)
 
 ## Context

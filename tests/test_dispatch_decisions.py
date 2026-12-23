@@ -50,7 +50,7 @@ class DecisionCase(RepairCase):
             'settle_question': {'option': '1'}, 'hand_back': {'instructions': '1. Go on'},
             'correct_task': {'description': 'Corrected'}, 'correct_blockers': {'add_blockers': [self.other()]},
             'clear_block': {}, 'release_follow_up': {}, 'settle_comments': {'comments': ['0' * 32]},
-            'start_work': {'instructions': '1. Go on'},
+            'start_work': {'instructions': '1. Go on'}, 'make_ready': {},
         }
 
     def other(self):
@@ -424,6 +424,63 @@ class CorrectTests(DecisionCase):
         tasks.block(self.task, 'Not before the holidays')
         self.assertRefused(self.decide('clear_block'), 'only they take the mark off')
         self.assertTrue(tasks.get(self.task)['blocked'])
+
+
+class MakeReadyTests(DecisionCase):
+    def parked(self, title='Fix the cause', acceptance=('It is fixed',), actor=AGENT, **given):
+        return tasks.create(title, project='shop', acceptance=list(acceptance), actor=actor, **given)['id']
+
+    def test_a_task_goes_from_backlog_to_ready_and_blockers_still_hold_it(self):
+        for actor in (AGENT, tasks.USER):  # filed by an agent, or by the person and never scheduled
+            with self.subTest(actor['kind']):
+                task = self.parked(actor=actor, blockers=[self.other()])
+                self.assertPerformed(self.decide('make_ready', task=task))
+                state = tasks.get(task)
+                self.assertEqual((state['status'], len(state['open_blockers'])), ('ready', 1))
+                self.assertIn('Mend moved this Task from Backlog to Ready', state['comments'][-1]['text'])
+                self.assertRefused(self.decide('make_ready', task=task), 'is not in Backlog')
+
+    def test_what_the_person_put_back_in_backlog_stays_there(self):
+        task = self.parked()
+        self.assertPerformed(self.decide('make_ready', task=task))
+        tasks.move(task, 'backlog')
+        self.assertRefused(self.decide('make_ready', task=task), 'The person moved')
+        self.assertEqual(tasks.get(task)['status'], 'backlog')
+
+    def test_what_agents_could_not_work_is_refused(self):
+        self.assertRefused(self.decide('make_ready', task=self.parked(acceptance=())), 'no acceptance criteria')
+        blocked = self.parked()
+        tasks.block(blocked, 'Waits for a part', actor=AGENT)
+        self.assertRefused(self.decide('make_ready', task=blocked), 'clear_block first')
+        spending = self.parked()
+        self.ask('spending', task=spending)
+        self.assertRefused(self.decide('make_ready', task=spending), 'only the person answers it')
+        theirs = self.parked()
+        tasks.assign(theirs, add=['user'])
+        self.assertRefused(self.decide('make_ready', task=theirs), 'assigned')
+        with patch.object(tasks, 'autonomy', return_value='ask'):
+            self.assertRefused(self.decide('make_ready', task=self.parked()), 'autonomy')
+
+    def test_a_batch_may_ready_a_task_outside_it_but_decide_nothing_else_there(self):
+        task = self.parked()
+        with patch.object(mending, 'symptom_of', return_value={'kind': 'waiting', 'rows': []}), \
+                patch.object(decisions.waiting, 'open_rows', return_value=[]):
+            self.assertRefused(self.decide('correct_task', task=task, description='Other'), 'not among the Tasks')
+            self.assertPerformed(self.decide('make_ready', task=task))
+
+    def test_the_person_can_undo_it_until_work_begins(self):
+        task = self.parked()
+        self.decide('make_ready', task=task)
+        with patch.dict(os.environ, {'IMPRINT_DISPATCH_RUN': ''}):
+            entry = settled.decisions('default')['entries'][0]
+            self.assertIn('undo', entry['ways'])
+            settled.change(task, entry['id'], 'undo', workspace='default')
+        self.assertEqual(tasks.get(task)['status'], 'backlog')
+        begun = self.parked('Another')
+        self.decide('make_ready', task=begun)
+        tasks.claim(begun, actor=AGENT)
+        entry = settled.decisions('default')['entries'][0]
+        self.assertNotIn('undo', entry['ways'])
 
 
 class FollowUpTests(DecisionCase):

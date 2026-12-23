@@ -105,8 +105,14 @@ def _comments_back(conn, uid, state, events, made, view):
     return [('comment', {'text': f'You took this back from Mend.\n\n{quoted}', 'to': ['user']})]
 
 
+def _to_backlog(conn, uid, state, events, made, view):
+    if state['status'] != 'ready' or state['holder']:
+        raise ValueError('It is no longer waiting in Ready')
+    return [('moved', {'status': 'backlog'})]
+
+
 _UNDO = {'correct_task': _uncorrect, 'correct_blockers': _unlink, 'clear_block': _block_again,
-         'settle_comments': _comments_back}
+         'settle_comments': _comments_back, 'make_ready': _to_backlog}
 
 
 def _take(state: dict, events: list[dict], made: dict) -> list[tuple[str, dict]]:

@@ -27,7 +27,7 @@ MEND_MARK = 'Dispatched to mend'
 # The person's own request, with or without a symptom (ADR 0314): each request is its own attempt.
 ASKED = 'asked'
 
-DEFAULT_DAILY = 6
+DEFAULT_DAILY = 75  # ADR 0578
 # Attempts outlive a symptom's brief absence (a claim clears the pass-over; status
 # polls and later passes must not forget the mending). Facts in the key already
 # change when the cause does; age alone retires the row.

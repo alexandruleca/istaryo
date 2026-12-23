@@ -397,7 +397,8 @@ def prompt_lines(symptom: dict) -> list[str]:
         name = f"comment {row['id'][:settlements.COMMENT_REF]}" if row['kind'] == 'comment' else row['kind']
         lines.append(f"    - {name}: {_line(row['reason'])}")
     return [*lines,
-            '- Go through these Tasks and no others. For each, either settle it (mend_decide, or mend_repair when a '
+            '- Go through these Tasks and no others, except to make a clear Task in Backlog Ready (make_ready) when one '
+            'of these waits for it or you filed it. For each, either settle it (mend_decide, or mend_repair when a '
             'checked repair applies) or leave it with mend_decide(decision="leave_with_person", task="T-…", '
             'reason="<one sentence that tells the person what it needs from them>"). Istaryo refuses what stays with '
             'the person.',

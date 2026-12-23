@@ -245,8 +245,8 @@ A Task symptom is mended only from a copy of the Task's own project, and only on
 The first device to reserve a Task symptom through the Board mends it, and other devices pass it over.
 Tasks of one project that wait for Land with the same facts share one mending a day, since Land holds them all ([ADR 0576](adr/0576-one-mending-diagnoses-lands-queue-for-a-project.md)).
 A device symptom is mended only on the affected device and reads its first available project when the symptom has no project of its own.
-`dispatch.mend.daily_limit` defaults to 6 and includes failed starts.
-Mendings share `dispatch.concurrency` and `dispatch.daily_limit`, and their outcomes leave the Dispatcher's failure streak unchanged.
+`dispatch.mend.daily_limit` defaults to 75 and includes failed starts ([ADR 0578](adr/0578-mend-may-start-75-mendings-a-day.md)).
+Mendings share `dispatch.concurrency` and `dispatch.daily_limit` (10 by default, so raise that one too for Mend to use its own), and their outcomes leave the Dispatcher's failure streak unchanged.
 
 For GitHub bases that Land does not already check, Mend checks completed push runs for the current remote head and reports one `ci_failed` symptom per failing commit.
 The entry lists the failed, timed-out, startup-failure and action-required workflows; Land supplies the verdict for bases it already checks.
@@ -262,7 +262,7 @@ A Stale claim repair preserves the Task's status.
 Mend reserves a CI run before submitting the rerun and keeps the reservation if submission fails or its result is uncertain.
 Nothing else is repairable, and no repair touches a Task a live interactive session holds, merges, pushes, deletes, moves a status, changes settings or touches the person's checkout.
 When you let it, a mending also settles what waits for you but does not need you ([Deciding for you](#deciding-for-you)).
-Systemic causes and lessons for agents become **Backlog** Tasks with evidence.
+Systemic causes and lessons for agents become **Backlog** Tasks with evidence, which Mend may make Ready when you let it decide.
 A reservation is for the symptom, so the mending can comment while the Task's Handoff and any live or Stale claim stay.
 On a Task held by a live interactive session, it comments to that holder only.
 See [ADR 0311](adr/0311-the-mend-role-starts-mending-sessions-that-diagnose-symptoms.md), [ADR 0312](adr/0312-mend-survives-switch-offs-and-coordinates-attempts.md) and [ADR 0313](adr/0313-a-mending-asks-for-one-of-five-repairs-and-imprint-performs-it-only-when-its-own-check-holds.md).
@@ -286,6 +286,8 @@ The session asks through `mend_decide` with its reason, and Istaryo checks the r
 - **Send to work** a Task that needs work, with numbered instructions from what the mending found.
   Istaryo makes it Ready and starts an ordinary Work session on it with those instructions in its prompt, on this device also while Work is off here ([ADR 0496](adr/0496-mend-sends-a-task-that-needs-work-to-a-work-session.md)).
   The session keeps every limit of Work and ends in Review; a Task gets at most two, on all paired devices together, and then waits for you.
+- **Make ready** a Task in Backlog that is clear, has acceptance criteria and needs nothing from you, such as a fix Mend filed itself.
+  Work then takes it like any Ready Task, after its Blockers ([ADR 0577](adr/0577-mend-moves-a-task-from-backlog-to-ready.md)).
 - **Correct** a Task's description or acceptance criteria, or its Blockers.
 - **Clear** a Blocked mark whose reason is over.
 - **Release** a follow-up of a follow-up, which otherwise waits for you.
@@ -304,7 +306,7 @@ Once the reservations reach the paired devices, the first reservation in Board o
 These stay with you:
 
 - a Task that waits on a `security`, `data-loss` or `spending` Question, and an `access` option that names something of yours, such as a sign-in, a grant or an install;
-- a Task you assigned to yourself, one in Backlog that needs work, and one a live session holds;
+- a Task you assigned to yourself, one you moved to Backlog, and one a live session holds;
 - a Blocker you linked, a Blocked mark you set, and text you edited after Mend did;
 - a Task on which Mend has made the same kind of decision twice;
 - moves to Done, merges, releases, deletes, roles and settings, which Mend never makes.
@@ -319,7 +321,7 @@ Under **Mend looks first** are entries a mending has still to look at: the tray 
 **Change** offers what is still possible:
 
 - give a settled Question another answer, as for any Assumption;
-- **Undo it**, which puts back the text, the Blockers, the Blocked mark or the comments, unless someone changed the same thing since;
+- **Undo it**, which puts back the text, the Blockers, the Blocked mark, the comments or the place in Backlog, unless someone changed the same thing since;
 - **Give me the task**, which assigns it to you and stops a session at work on it;
 - on a Done Task, say what you want instead, which becomes a Ready Task.
 

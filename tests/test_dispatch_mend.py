@@ -481,7 +481,7 @@ class RunTests(LoopCase):
     def test_mend_daily_limit_holds_further_mendings(self):
         from imprint import config_schema
         config_schema.set_value('dispatch.mend.daily_limit', '1')
-        self.addCleanup(lambda: config_schema.set_value('dispatch.mend.daily_limit', '6'))
+        self.addCleanup(lambda: config_schema.set_value('dispatch.mend.daily_limit', '75'))
         self._symptom()
         store.add({'id': 'mend0', 'workspace': 'default', 'task': self.task, 'title': 't',
                    'project': 'shop', 'client': 'claude-code', 'role': 'mend',

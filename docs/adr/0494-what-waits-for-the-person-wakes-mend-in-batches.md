@@ -9,6 +9,7 @@ description: With "Decides for you" on, Needs-you rows that have waited a while 
   - [ADR 0312](0312-mend-survives-switch-offs-and-coordinates-attempts.md) — one mending may hold reservations on several Tasks, whose results stand for good
   - [ADR 0491](0491-mend-decides-for-the-person-within-a-boundary-istaryo-checks.md) — what waits starts a mending, which decides only on the Tasks it was given and may leave one with the person
 - Amended by: [ADR 0576](0576-one-mending-diagnoses-lands-queue-for-a-project.md) — work that only waits for Land is not offered
+  - [ADR 0577](0577-mend-moves-a-task-from-backlog-to-ready.md) — a batch may make a Task Ready that is not in it
 - Related: [ADR 0224](0224-a-dispatched-session-starts-only-after-its-claim-has-reached-the-paired-devices.md), [ADR 0241](0241-a-needs-you-list-shows-what-waits-for-the-person.md), [ADR 0302](0302-a-read-answers-landing-from-what-it-knows-and-refreshes-the-rest-in-the-background.md), [the Board](../tasks.md#deciding-for-you)
 
 ## Context
