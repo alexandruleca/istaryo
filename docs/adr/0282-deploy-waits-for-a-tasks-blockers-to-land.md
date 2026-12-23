@@ -10,7 +10,7 @@ description: Deploy and the Shepherd's merge leave a reviewed Task until every B
   - [ADR 0270](0270-a-shepherd-role-merges-reviewed-work-never-into-main-and-flags-the-rest.md) — its merge: a Task whose pull request is approved waits for its Blockers the same way
 - Amended by:
   - [ADR 0318](0318-a-tasks-own-block-holds-landing.md) — the Task’s own block also holds landing
-  - [ADR 0574](0574-land-keeps-settled-pull-request-answers-across-restarts.md) — Land may ask about a pull request before checking the Task’s Blockers
+  - [ADR 0581](0581-land-keeps-settled-pull-request-answers-across-restarts.md) — Land may ask about a pull request before checking the Task’s Blockers
 - Related: [ADR 0254](0254-a-tasks-branch-takes-in-its-base-before-each-run-and-a-blocker-counts-once-its-work-is-in-the-base.md) (when a Blocker counts as landed), [ADR 0274](0274-a-failed-deploy-waits-and-tells-the-person-once-and-never-switches-the-dispatcher-off.md) (`PROBE_EVERY`), [ADR 0280](0280-deploy-skips-settled-prs-and-lasting-refusals-until-the-task-changes.md) (what else deploy skips each pass), [ADR 0221](0221-dispatched-sessions-review-tasks-in-review-with-another-client.md) (reviews skip a Task waiting on another)
 
 ## Context

@@ -44,7 +44,7 @@ The CLI accepts the old `deploy` and `shepherd` names with a migration note for 
 Each pass resolves a project's folder and remote once for pull requests.
 Land checks open pull requests about every five minutes.
 When only an approved pull request could land a Task, Land looks for it before checking Blockers or earlier deployment failures and refusals.
-The device remembers a missing, merged or closed pull request across dashboard restarts and skips those checks until the Task or its branch changes ([ADR 0574](../adr/0574-land-keeps-settled-pull-request-answers-across-restarts.md)).
+The device remembers a missing, merged or closed pull request across dashboard restarts and skips those checks until the Task or its branch changes ([ADR 0581](../adr/0581-land-keeps-settled-pull-request-answers-across-restarts.md)).
 To ask Land to look again, comment on the Task.
 A lasting refusal (a Task's branch as base, no upstream remote, or a default branch not allowed) waits until the Task changes or you list the base for Land ([ADR 0280](../adr/0280-deploy-skips-settled-prs-and-lasting-refusals-until-the-task-changes.md)).
 

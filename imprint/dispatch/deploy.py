@@ -30,7 +30,7 @@ in ``dispatch.deploy_branches``. A device migrated from Shepherd alone
 lands only approved pull requests into non-default branches. A pass
 resolves each project's remote once for PR lookup. Where only a PR could
 land the Task, a merged, closed or missing PR skips Blockers and holds
-until the Task or its branch changes, even after a restart (ADR 0574).
+until the Task or its branch changes, even after a restart (ADR 0581).
 
 Where Land cannot push directly, a Task a Dispatched review passed gets
 one pull request (ADR 0290). Without ``gh`` or on a non-GitHub host it waits

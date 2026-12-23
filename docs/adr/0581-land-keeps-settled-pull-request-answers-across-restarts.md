@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — Land keeps settled pull request answers across restarts
+title: ADR 0581 — Land keeps settled pull request answers across restarts
 description: Land checks the pull request before a Task’s Blockers and holds when only a pull request could land it, and remembers missing, merged and closed answers on the device.
 ---
 
