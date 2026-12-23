@@ -366,7 +366,7 @@ class Session:
         except acp.Closed:
             status, failed, closed = None, True, True
         except acp.AcpError as error:
-            # An agent may quote the prompt it refuses, pictures included (ADR 0574).
+            # An agent may quote the prompt it refuses, pictures included (ADR 0596).
             reason = attachments.without_pictures(error.reason(), folder(), self.id, self.record.attachments())
             status, failed = clean(reason, TOOL_CHARS) or 'error', True
         with self._lock:
@@ -394,7 +394,7 @@ class Session:
     def send(self, text, *, now: bool = False, remote_device: str | None = None, files=None) -> dict:
         """The person's message: sent at once when no turn runs, else kept for
         the turn's end; ``now`` cancels the running turn and sends it next.
-        ``files`` are uploads as Chat takes them (ADR 0574): a message with one
+        ``files`` are uploads as Chat takes them (ADR 0596): a message with one
         that is refused is not sent, and nothing of it is kept."""
         text = _message(text, files=bool(files))
         with self._lock:
@@ -801,7 +801,7 @@ class Session:
             }
 
     def _attachments(self) -> dict | None:
-        """What a message to it may carry, as Chat's status says it (ADR 0574);
+        """What a message to it may carry, as Chat's status says it (ADR 0596);
         None once it has ended."""
         return None if self.state in ('stopping', 'ended') else chat_attachments.capabilities(*self._images())
 

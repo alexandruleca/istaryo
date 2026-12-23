@@ -215,7 +215,7 @@ async def hosted_message(session_id: str, request: Request):
     """The person's message: sent now when no turn runs, else when the turn
     ends; with ``now``, the running turn is cancelled and it goes next.
     ``attachments`` are files as Chat takes them, with or without a text
-    (ADR 0574): 400 or 413 says which one is refused, and nothing is sent."""
+    (ADR 0596): 400 or 413 says which one is refused, and nothing is sent."""
     try:
         data = await chat_attachments.read_body(request)
         message = await asyncio.to_thread(_send, session_id, data)

@@ -340,7 +340,7 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread { if (web === view) result.confirm(response) }
             }
             // Off the shared executor: a start may wait up to 90 s for a device to begin the
-            // session, and files up to 60 s to arrive (ADR 0574), while pairing, closing and unlock work queue there.
+            // session, and files up to 60 s to arrive (ADR 0596), while pairing, closing and unlock work queue there.
             val slow = op == "start" || (body?.optJSONArray("attachments")?.length() ?: 0) > 0
             if (slow) Thread(act, "istaryo-action").start() else Satellite.executor.execute(act)
         }, { result.cancel() })

@@ -1821,7 +1821,7 @@ async def api_remote_agent_action(fingerprint: str, session_id: str, action: str
     """Forward an action. Only the agent's device can authorize it (ADR 0252).
     ``prompt`` and ``cancel`` reach its hosted sessions (ADR 0530); a device
     of an earlier release refuses them as ops it does not know. ``prompt``, and
-    ``message`` to a hosted session, take ``attachments`` as Chat does (ADR 0574)."""
+    ``message`` to a hosted session, take ``attachments`` as Chat does (ADR 0596)."""
     from . import live_link
     if action not in {"answer", "message", "stop", "prompt", "cancel"}:
         return JSONResponse({"error": "Unknown agent action"}, status_code=404)

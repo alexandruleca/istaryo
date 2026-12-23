@@ -10,7 +10,7 @@ Nothing of a report is stored: links, reports and their state live in this proce
 Under the person's grant (ADR 0252) a device also answers ``answer``,
 ``message`` and ``stop`` for its agents, and ``prompt`` and ``cancel`` for
 its hosted sessions (ADR 0530); a ``prompt``, or a ``message`` to a hosted
-session, may carry files (ADR 0574). Under its grant "Let <device> start sessions
+session, may carry files (ADR 0596). Under its grant "Let <device> start sessions
 here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542). It
 refuses an op it does not know, and the link stays.
 
@@ -45,7 +45,7 @@ either device hides that pair's workspace on both (ADR 0251).
 
 A frame over ``FRAME_LIMIT`` is opened (each direction counts its frames)
 and refused unless it is a satellite's Chat upload (ADR 0570) or a message
-with files to an agent (ADR 0574). The link stays. One over ``SOCKET_LIMIT`` closes it. A frame
+with files to an agent (ADR 0596). The link stays. One over ``SOCKET_LIMIT`` closes it. A frame
 this device cannot read is refused too and the link stays: not a JSON
 object, a request or answer without an id of 1 to 64 characters, an answer
 whose ``ok`` is not a boolean, malformed pairs, an unknown kind. A frame
@@ -580,7 +580,7 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -
     controller once the remote host checked it (ADR 0528).
     ``prompt`` and ``cancel`` reach only a hosted session (ADR 0530).
     ``files``: whether ``source`` may send some with a message, as a paired
-    device may (ADR 0574). Those of any other are refused, never dropped."""
+    device may (ADR 0596). Those of any other are refused, never dropped."""
     from . import agent_messages, config, permission_prompts
     workspace = agent['workspace']
     agent_id = agent['id']
@@ -1411,7 +1411,7 @@ class Link:
         if not self.online:
             raise LinkError(f'{self.name} is offline')
         if op in FILE_OPS and body and body.get('attachments'):
-            if not self.takes_files:  # an earlier release would deliver the text and drop them (ADR 0574)
+            if not self.takes_files:  # an earlier release would deliver the text and drop them (ADR 0596)
                 raise Refused(f'{self.name} runs an earlier Istaryo, which takes no files with a message: update it')
             if len(_compact(body)) >= MAX_REQUEST:
                 raise FrameTooLarge(TOO_LARGE)

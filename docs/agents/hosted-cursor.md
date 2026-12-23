@@ -127,7 +127,7 @@ You can keep typing while a send is pending, and your edits stay in the message 
 
 ### Images and files
 
-The API takes up to six files with a message, with or without a text: images up to 2 MB, text files up to 256 KB and documents such as PDF or DOCX up to 10 MB, under 16 MB together ([ADR 0574](../adr/0574-a-hosted-session-takes-images-and-files-with-a-message.md)).
+The API takes up to six files with a message, with or without a text: images up to 2 MB, text files up to 256 KB and documents such as PDF or DOCX up to 10 MB, under 16 MB together ([ADR 0596](../adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
 The dashboard's message box does not offer them yet.
 
 - The agent gets the text of files and documents in its prompt, with secrets replaced ([redaction](../redaction.md#text-sent-to-models)).

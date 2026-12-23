@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — A hosted session takes images and files with a message
+title: ADR 0596 — A hosted session takes images and files with a message
 description: A message to a hosted agent session carries Chat's kinds of files, text as redacted blocks in the prompt and pictures as ACP image blocks where the client takes them, from this device or a paired one that may answer its agents.
 ---
 

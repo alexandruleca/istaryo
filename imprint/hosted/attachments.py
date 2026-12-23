@@ -1,4 +1,4 @@
-"""Images and files sent with a message to a hosted session (ADR 0574).
+"""Images and files sent with a message to a hosted session (ADR 0596).
 
 The checks and limits are Chat's (:mod:`imprint.chat_attachments`). What the
 agent gets differs: the text of files and documents goes into the prompt as

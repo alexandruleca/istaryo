@@ -1811,7 +1811,7 @@ class TwoDeviceTests(unittest.TestCase):
         self.assertEqual(request('conversation', {'agent': 'nobody'}), {'refused': 'That agent is not shared with this device'})
 
     def test_a_laptop_and_a_phone_send_files_to_a_hosted_session_under_the_same_grant(self):
-        """ADR 0574 over a local relay: through the viewer's dashboard API and
+        """ADR 0596 over a local relay: through the viewer's dashboard API and
         the Android app's native confirmation, a message carries more than a
         usual frame of files, only while the host lets that device answer."""
         from test_chat_attachments import CREDENTIAL, picture, upload

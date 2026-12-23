@@ -1,4 +1,4 @@
-"""Images and files sent with a message to a hosted session (ADR 0574),
+"""Images and files sent with a message to a hosted session (ADR 0596),
 through the dashboard's API to a stand-in ACP agent (``fake_acp_agent.py``)."""
 import json
 import os

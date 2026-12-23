@@ -182,7 +182,7 @@ class Record:
 
     def prompt(self, text: str, attachments: list[dict] | None = None) -> dict:
         """The person's message, with what is known of its files, never their
-        content (ADR 0574)."""
+        content (ADR 0596)."""
         with self._lock:
             self._close_reply()
             return dict(self._add('p', {'kind': 'prompt', 'text': clean(text, TEXT_CHARS),

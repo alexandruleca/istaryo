@@ -9,7 +9,7 @@ go to it as prompts, and its permission requests and questions wait in ADR
 - :mod:`.acp`: JSON-RPC over a process's standard input and output.
 - :mod:`.clients`: which clients are hosted, how each starts and where.
 - :mod:`.record`: the conversation as Imprint records it.
-- :mod:`.attachments`: the images and files sent with a message (ADR 0574).
+- :mod:`.attachments`: the images and files sent with a message (ADR 0596).
 - :mod:`.sessions`: the running sessions, their turns, requests and ends.
 """
 
