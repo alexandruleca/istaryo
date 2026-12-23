@@ -9,6 +9,7 @@ import argparse
 import asyncio
 import base64
 import contextlib
+from dataclasses import dataclass
 import json
 import os
 import platform
@@ -19,6 +20,57 @@ import tempfile
 import time
 import wave
 from unittest.mock import patch
+
+
+@dataclass
+class Reply:
+    heard: str = ""
+    text: str = ""
+    samples: int = 0
+    first_audio_seconds: float | None = None
+
+
+async def start_stream(ws, token: str) -> int:
+    """A model switch can resume the conversation. Start after its last turn."""
+    await ws.send(json.dumps({"token": token}))
+    connecting = json.loads(await ws.recv())
+    assert connecting["type"] == "connecting", connecting
+    ready = json.loads(await ws.recv())
+    assert ready["type"] == "ready", ready
+    return ready["last_id"] + 1
+
+
+async def ask(ws, turn_id: int, *, stop_at_first_audio=False, **question) -> Reply:
+    """Consume one turn, or just its first chunk for the cancellation check."""
+    reply = Reply()
+    start = time.monotonic()
+    spoken = "audio" in question
+    await ws.send(json.dumps({"type": "turn", "id": turn_id, **question}))
+    while True:
+        event = json.loads(await asyncio.wait_for(ws.recv(), 120 if spoken else 60))
+        kind = event["type"]
+        if spoken and kind in {"state", "user", "error"}:
+            print(f"Speech turn +{time.monotonic() - start:.2f}s: {event}", flush=True)
+        if kind == "error":
+            raise RuntimeError(event["error"])
+        if event.get("id") != turn_id:
+            raise RuntimeError(f"Unexpected event for turn {event.get('id')} while waiting for turn {turn_id}")
+        if kind == "user":
+            reply.heard = event["text"]
+        elif kind == "text":
+            reply.text += event["text"]
+        elif kind == "audio":
+            if reply.first_audio_seconds is None:
+                reply.first_audio_seconds = time.monotonic() - start
+            # This smoke consumes PCM16 immediately, without scheduling it on a speaker.
+            reply.samples += len(base64.b64decode(event["data"], validate=True)) // 2
+            await ws.send(json.dumps({"type": "playback", "id": turn_id, "samples": reply.samples}))
+            if stop_at_first_audio:
+                return reply
+        elif kind == "done":
+            if stop_at_first_audio:
+                raise RuntimeError("The story ended before the cancellation check received audio")
+            return reply
 
 
 async def run(runtime: Path, output: Path):
@@ -75,40 +127,17 @@ async def run(runtime: Path, output: Path):
                 token = (await http.post("/api/voice/sessions", json={"engine": "lfm", "workspace": "default"})).json()["token"]
                 config.switch_workspace("other")
                 async with connect(address.replace("http:", "ws:") + "/api/voice/stream", origin=address, max_size=2_000_000) as ws:
-                    await ws.send(json.dumps({"token": token}))
-                    assert json.loads(await ws.recv())["type"] == "connecting"
-                    assert json.loads(await ws.recv())["type"] == "ready"
-                    start = time.monotonic(); first = None; text = ""; generated = bytearray(); heard = ""
-                    await ws.send(json.dumps({"type": "turn", "id": 1, "audio": question}))
-                    while True:
-                        event = json.loads(await asyncio.wait_for(ws.recv(), 120))
-                        if event["type"] in {"state", "user", "error"}:
-                            print(f"Speech turn +{time.monotonic() - start:.2f}s: {event}", flush=True)
-                        if event["type"] == "error":
-                            raise RuntimeError(event["error"])
-                        if event["type"] == "user":
-                            heard = event["text"]
-                        if event["type"] == "text":
-                            text += event["text"]
-                        if event["type"] == "audio":
-                            first = first or time.monotonic() - start
-                            generated.extend(base64.b64decode(event["data"]))
-                        if event["type"] == "done":
-                            break
-                    assert "mascot" in heard.lower() and "nimbus" in text.lower() and "cedar" not in text.lower()
-                    assert first is not None and len(generated) > 4800
+                    first_id = await start_stream(ws, token)
+                    start = time.monotonic()
+                    reply = await ask(ws, first_id, audio=question)
+                    assert "mascot" in reply.heard.lower() and "nimbus" in reply.text.lower() and "cedar" not in reply.text.lower()
+                    assert reply.first_audio_seconds is not None and reply.samples > 2400
                     assert retrieval.call_args.kwargs["workspace"] == "default"
-                    results["speech_question"] = {"recognized": heard, "answer": text, "first_audio_seconds": first,
+                    results["speech_question"] = {"recognized": reply.heard, "answer": reply.text,
+                                                  "first_audio_seconds": reply.first_audio_seconds,
                                                   "whole_turn_seconds": time.monotonic() - start,
-                                                  "audio_seconds": len(generated) / 48000}
-                    await ws.send(json.dumps({"type": "played", "id": 1}))
-                    await ws.send(json.dumps({"type": "turn", "id": 2, "text": "Tell me a long story about Nimbus."}))
-                    while True:
-                        event = json.loads(await asyncio.wait_for(ws.recv(), 60))
-                        if event["type"] == "audio":
-                            break
-                        if event["type"] == "error":
-                            raise RuntimeError(event["error"])
+                                                  "audio_seconds": reply.samples / 24000}
+                    await ask(ws, first_id + 1, text="Tell me a long story about Nimbus.", stop_at_first_audio=True)
                     before = voice.sessions.worker.process
                     start = time.monotonic()
                     await ws.send(json.dumps({"type": "cancel"}))
@@ -118,17 +147,9 @@ async def run(runtime: Path, output: Path):
                     assert before is not None and before.returncode is not None
                     assert voice.sessions.worker.process is None
                     results["checks"]["mid_speech_cancellation_stops_owned_process"] = True
-                    await ws.send(json.dumps({"type": "turn", "id": 3, "text": "What is two plus two?"}))
-                    after = ""; n = 0
-                    while True:
-                        event = json.loads(await asyncio.wait_for(ws.recv(), 60))
-                        if event.get("id") not in {None, 3}:
-                            raise RuntimeError("Stale generation after cancellation")
-                        if event["type"] == "text": after += event["text"]
-                        if event["type"] == "audio": n += 1
-                        if event["type"] == "error": raise RuntimeError(event["error"])
-                        if event["type"] == "done": break
-                    assert "four" in after.lower() and n > 0
+                    # The interrupted story stays in history. Make the new question explicit.
+                    after = await ask(ws, first_id + 2, text="What is two plus two? Answer this math question in words.")
+                    assert "four" in after.text.lower() and after.samples > 0, after
                     results["checks"]["fresh_turn_after_cancel"] = True
             # Let socket cleanup finish before obtaining the next exclusive lease.
             for _ in range(100):
@@ -141,16 +162,9 @@ async def run(runtime: Path, output: Path):
             with patch.object(chat, "stream_reply", side_effect=reasoning):
                 token = (await http.post("/api/voice/sessions", json={"engine": "chat", "workspace": "default"})).json()["token"]
                 async with connect(address.replace("http:", "ws:") + "/api/voice/stream", origin=address) as ws:
-                    await ws.send(json.dumps({"token": token})); await ws.recv(); await ws.recv()
-                    await ws.send(json.dumps({"type": "turn", "id": 1, "text": "Hello"}))
-                    audio_chunks, text = 0, ""
-                    while True:
-                        event = json.loads(await asyncio.wait_for(ws.recv(), 60))
-                        if event["type"] == "text": text += event["text"]
-                        if event["type"] == "audio": audio_chunks += 1
-                        if event["type"] == "error": raise RuntimeError(event["error"])
-                        if event["type"] == "done": break
-                    assert audio_chunks > 0 and "chat model" in text
+                    chat_id = await start_stream(ws, token)
+                    reply = await ask(ws, chat_id, text="Hello")
+                    assert reply.samples > 0 and "chat model" in reply.text
                     results["checks"]["chat_routing_with_real_streamed_tts_and_fixture_reasoning"] = True
         results["checks"]["workspace_pinned_across_dashboard_switch"] = True
         results["limitations"] = ["synthetic microphone input", "retrieval storage fixture", "chat reasoning fixture",
