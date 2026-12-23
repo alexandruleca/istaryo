@@ -136,7 +136,7 @@ h2{margin:80px 0 16px} .cards{display:grid;grid-template-columns:repeat(3,1fr);g
 <div class="tall"></div>
 </main></body></html>`;
 
-test('a place or pointer in a gap between blocks names the content beside it, never the box around it (ADR 0582)', async ({ page }) => {
+test('a place or pointer in a gap between blocks names the content beside it, never the box around it (ADR 0583)', async ({ page }) => {
   const state = await mockPresent(page, { name: 'Alex', entry: GAPS });
   const frame = await startPresenting(page, state);
   const places = () => events(state).flatMap(e => (e.k === 'place' ? [e] : []));

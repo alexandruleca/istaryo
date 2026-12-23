@@ -65,7 +65,7 @@
  *     scrollbar dragged, the page's own script). A spot not on this page
  *     leaves the view as it is.
  *   {type: "reveal", pin}
- *     Following (ADR 0583): the person's pointer is at the element spot
+ *     Following (ADR 0584): the person's pointer is at the element spot
  *     `pin`. While a "top" keeps the person's place, scroll every box around
  *     the spot that scrolls sideways (a wide table on a phone) so the spot is
  *     inside its visible part, never the view; otherwise do nothing.
@@ -344,7 +344,7 @@
     return document.querySelector('body img, body svg');
   }
 
-  // -- Content, not a box's gap (ADR 0582): as present.js settle, the same code --
+  // -- Content, not a box's gap (ADR 0583): as present.js settle, the same code --
 
   // Elements that are content whole, whatever they hold: a spot stays on them rather than moving inside.
   var WHOLE = /^(button|canvas|embed|iframe|img|input|object|picture|select|svg|textarea|video)$/;

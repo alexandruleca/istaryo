@@ -1,6 +1,6 @@
 // Measures how well a visitor who follows a Presentation in their own copy
 // lands on the person's content when the two windows lay the page out at
-// different widths (ADRs 0426, 0582 and 0583). The person is at 1280x800 and
+// different widths (ADRs 0426, 0583 and 0584). The person is at 1280x800 and
 // the visitor a 390x844 phone, both headless Chromium, on one HTML page.
 //
 //   node cmd/share/testdata/measure-follow.mjs --page PAGE.html \
@@ -55,7 +55,7 @@ const personSrc = [constant(bridge, 'MAX_STEPS'), constant(bridge, 'STEP'), cut(
 
 // The visitor's side: the pin tool's lookup and reveal, its glide taken at once.
 const visitorSrc = [constant(pin, 'MAX_STEPS'), constant(pin, 'STEP'), constant(pin, 'REVEAL_EDGE'), cut(pin, 'elementAt'),
-  // A pin tool from before ADR 0583 has no reveal: the pointer stays where the box leaves it.
+  // A pin tool from before ADR 0584 has no reveal: the pointer stays where the box leaves it.
   cut(pin, 'scrollsSideways', ''), cut(pin, 'reveal', 'function reveal() {}'), `
 function where(item) {
   var element = elementAt(item.pin.path);

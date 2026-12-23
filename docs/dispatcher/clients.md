@@ -16,6 +16,8 @@ When Review is pinned to the client that did the work, the next allowed client r
 When a role's pinned client cannot run here, that role falls back to the clients in turn and the strip says so ([ADR 0261](../adr/0261-the-dispatcher-hands-new-work-to-its-clients-in-turn.md), [ADR 0298](../adr/0298-each-dispatcher-role-may-pin-its-own-client.md)).
 It starts Claude Code, Codex, Cursor CLI, OpenCode and Grok, each only through a one-shot mode with an OS sandbox or a check of each action and never with a bypass flag ([ADR 0222](../adr/0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md)).
 Dispatched OpenCode and Grok use bubblewrap on Linux and in WSL.
+Istaryo hides Windows drives even when WSL identifies them by a tag at a path such as `/mnt/c` or under a custom automount root.
+It also hides other virtiofs shares except WSL's driver mount at `/usr/lib/wsl/drivers` ([ADR 0582](../adr/0582-the-sandbox-recognises-windows-drives-by-mount-point.md)).
 On Apple Silicon Macs OpenCode runs in Istaryo's Seatbelt profile ([ADR 0499](../adr/0499-seatbelt-confines-dispatched-clients-on-apple-silicon.md)), and Grok in its own sandbox under a profile Istaryo writes for the run ([ADR 0510](../adr/0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md)).
 They remain unavailable on native Windows.
 Clients still without a safe mode, such as Cline and OpenClaw, are listed where they are installed and never started.

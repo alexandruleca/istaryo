@@ -32,19 +32,22 @@ from functools import lru_cache
 from pathlib import Path
 
 SCRIPT = Path(__file__).with_name('sandbox.sh')
+DRIVES = SCRIPT.with_name('sandbox_drives.sh')
 NAME = 'istaryo-sandbox'
 FAILED = 78   # sandbox.sh could not build the sandbox; its reason is on stderr
 CANARY = '.istaryo-canary-'
 STARTING = 60   # seconds in which sandbox.sh waits for Istaryo's tools
 
-# Run inside, as ``sh -c INSIDE <canary> <main checkout's git folder or ''> <Istaryo's data folder or ''>``: each
-# line is one way out that is open. Nothing printed but "held" means the sandbox holds.
+# Run inside with the shared drive rule prepended. Arguments are the canary,
+# main checkout's git folder and Istaryo's data folder. Each line is one
+# way out that is open. Nothing printed but "held" means the sandbox holds.
 INSIDE = r'''
-for tool in awk sed stat; do command -v "$tool" >/dev/null 2>&1 || echo "open: $tool, which the check needs, is missing"; done
+for tool in awk stat; do command -v "$tool" >/dev/null 2>&1 || echo "open: $tool, which the check needs, is missing"; done
 (set -C; echo x >"$0") 2>/dev/null && { rm -f "$0"; echo 'open: the home folder can be written'; }
 for socket in /run/docker.sock /run/WSL /run/user /run/dbus; do [ ! -e "$socket" ] || echo "open: $socket can be reached"; done
-awk '{ for (i = 7; $i != "-"; i++); if ($4 == "/" && $(i + 2) ~ /^[A-Za-z]:/) print $5 }' /proc/self/mountinfo | while read -r drive; do
-  [ "$(stat -f -c %T "$(printf '%b' "$(printf %s "$drive" | sed 's/\\/\\0/g')")")" = tmpfs ] || echo 'open: a Windows drive can be read'
+drives=$(windows_drives probe </proc/self/mountinfo) || echo 'open: the Windows drive mounts could not be checked'
+printf '%s\n' "$drives" | while IFS= read -r drive; do
+  [ -z "$drive" ] || [ "$(stat -f -c %T "$drive")" = tmpfs ] || echo 'open: a Windows drive can be read'
 done
 probe=${0##*/}
 if [ -n "$1" ]; then (set -C; echo x >"$1/$probe") 2>/dev/null && { rm -f "$1/$probe"; echo "open: the repository's git folder can be written"; }
@@ -63,12 +66,16 @@ AROUND = ('(set -C; echo x >"$0") 2>/dev/null && rm -f "$0" || { echo "open: the
           'exec "$@"')
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=2)
+def _shell(path: Path) -> str:
+    """Omit comments and indentation to fit the 32,767-character Windows command line."""
+    lines = path.read_text(encoding='utf-8').splitlines()
+    return '\n'.join(line.lstrip() for line in lines if line.strip() and not line.lstrip().startswith('#'))
+
+
 def script() -> str:
-    """``sandbox.sh`` without its comments, as ``sh -c`` gets it: Windows
-    allows a command line of 32,767 characters."""
-    lines = SCRIPT.read_text(encoding='utf-8').splitlines()
-    return '\n'.join(line for line in lines if line.strip() and not line.lstrip().startswith('#'))
+    """The launcher as sh -c gets it, including the probe's drive rule."""
+    return _shell(DRIVES) + '\n' + _shell(SCRIPT)
 
 
 def unsupported(where: str | None = None) -> str | None:
@@ -160,12 +167,13 @@ def check(call, *, home: str, cwd: str, tmp: str, git_dir: str = '', shown: tupl
     is the command line that runs ``argv`` confined, for a client that holds
     itself, and ``name`` says whose sandbox that is."""
     canary = posixpath.join(home, CANARY + secrets.token_hex(6))
-    probe = INSIDE
-    if sys.platform == 'darwin':
-        from . import sandbox_macos
-        probe = sandbox_macos.INSIDE
-    argv = ['sh', '-c', probe, canary, git_dir, _own_data()]
     try:
+        if sys.platform == 'darwin':
+            from . import sandbox_macos
+            probe = sandbox_macos.INSIDE
+        else:
+            probe = _shell(DRIVES) + '\n' + INSIDE
+        argv = ['sh', '-c', probe, canary, git_dir, _own_data()]
         inside = around(argv) if around else wrap(argv, cwd=cwd, tmp=tmp, shown=shown)
         code, output = call(['sh', '-c', AROUND, canary, *inside])
     except (OSError, RuntimeError, ValueError) as error:

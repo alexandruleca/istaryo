@@ -106,7 +106,7 @@
  * Both spots name an element by its path from the body, cut to the pin
  * protocol's 64 steps and 2048 characters (the nearest ancestor that fits),
  * and the point as fractions of its box, to 4 places. A point in a box's gap
- * names the content nearest it inside the box, never the box (ADR 0582,
+ * names the content nearest it inside the box, never the box (ADR 0583,
  * settle): the place, the first block that reaches below the top of the
  * view; the pointer, the nearest one, at its edge. They let a visitor's
  * own copy, laid out at the visitor's size, show the same content at the top
@@ -385,7 +385,7 @@
     return node === document.body ? steps.slice(0, MAX_STEPS) : null;
   }
 
-  // -- Content, not a box's gap (ADR 0582): as pin.js settle, the same code --
+  // -- Content, not a box's gap (ADR 0583): as pin.js settle, the same code --
 
   // Elements that are content whole, whatever they hold: a spot stays on them rather than moving inside.
   var WHOLE = /^(button|canvas|embed|iframe|img|input|object|picture|select|svg|textarea|video)$/;
