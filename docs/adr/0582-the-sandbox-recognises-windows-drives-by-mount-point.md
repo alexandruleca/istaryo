@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — The sandbox recognises Windows drives by mount point
+title: ADR 0582 — The sandbox recognises Windows drives by mount point
 description: The Linux sandbox hides tagged drives under the WSL automount root and treats unknown virtiofs shares as drives.
 ---
 
