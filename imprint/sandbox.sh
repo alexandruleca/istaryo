@@ -298,11 +298,9 @@ hidden='.ssh
 .local/share/imprint/data
 .imprint/git-settings
 .imprint/tmp'
-# The Windows drives a WSL distribution mounts, one per line.
-drives=$(while IFS=' ' read -r source target kind rest; do
-	case $source in [A-Za-z]:*) ;; *) continue ;; esac
-	case $kind in 9p | drvfs | virtiofs) printf '%b\n' "$(printf %s "$target" | sed 's/\\/\\0/g')" ;; esac
-done </proc/mounts)
+# The Windows drives a WSL distribution mounts, one per line. The preflight
+# check uses the same rule (sandbox.py supplies sandbox_drives.sh to both).
+drives=$(windows_drives </proc/mounts) || fail 'the Windows drive mounts could not be checked'
 for name in $shown; do
 	case $name in */*) inside=$home/${name%/*} ;; *) continue ;; esac
 	case "$lines$hidden$lines" in *"$lines$name$lines"*) continue ;; esac
