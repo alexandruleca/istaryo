@@ -63,7 +63,7 @@ _ci_cache: dict[tuple[str, str], tuple[float, str, dict[int, dict]]] = {}
 # workspace -> (when, [(project, repo, base, latest decided run per workflow)]): what the last check that
 # asked found, which Needs you reads without asking GitHub or git itself (ADR 0299).
 _ci_found: dict[str, tuple[float, list[tuple[str | None, str, str, dict]]]] = {}
-_ci_checking: set[str] = set()  # workspaces whose check runs in the background now
+_ci_checking: dict[str, threading.Thread] = {}  # background check per workspace
 _ci_lock = threading.Lock()
 # How a read gets the CI answer: ask now (the CLI, the strip's refresh), start a check in the
 # background and show the last answer (the strip), or only the last answer (Needs you).
@@ -79,7 +79,11 @@ def _setting(key: str):
 
 
 def reset() -> None:
-    """Forget the CI cache (tests)."""
+    """Wait for background checks before forgetting their answers (tests)."""
+    with _ci_lock:
+        checks = list(_ci_checking.values())
+    for thread in checks:
+        thread.join()
     _ci_cache.clear()
     _ci_found.clear()
     pr_ci.reset()
@@ -401,11 +405,6 @@ def _ci_runs(workspace: str, *, ci: str) -> list[tuple[str | None, str, str, dic
 
 
 def _check_soon(workspace: str) -> None:
-    with _ci_lock:
-        if workspace in _ci_checking:
-            return
-        _ci_checking.add(workspace)
-
     def check():
         try:
             _check_ci(workspace)
@@ -413,8 +412,14 @@ def _check_soon(workspace: str) -> None:
             print(f'[imprint] mend could not check CI in {workspace}: {error}', file=sys.stderr, flush=True)
         finally:
             with _ci_lock:
-                _ci_checking.discard(workspace)
-    threading.Thread(target=check, name=f'mend-ci-{workspace}', daemon=True).start()
+                _ci_checking.pop(workspace)
+
+    with _ci_lock:
+        if workspace in _ci_checking:
+            return
+        thread = threading.Thread(target=check, name=f'mend-ci-{workspace}', daemon=True)
+        thread.start()
+        _ci_checking[workspace] = thread
 
 
 def _ci_head(repo: str, base: str) -> str:
