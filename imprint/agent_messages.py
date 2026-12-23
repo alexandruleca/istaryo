@@ -161,7 +161,8 @@ def send(board_session: str, text: str | None, *, remote_device: str | None = No
     the session reads it, is not sent and leaves nothing."""
     if text is not None and not isinstance(text, str):
         raise ValueError('The message must be text')
-    text = redact((text or '').strip())
+    text = (text or '').strip()
+    text = redact(text) if text else ''
     if not text and not files:
         raise ValueError('Write a message first')
     if len(text) > TEXT_CHARS:
