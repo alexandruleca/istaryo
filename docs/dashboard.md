@@ -109,8 +109,8 @@ Nothing is turned off in either, and every address works in both.
   Answer Claude Code prompts and hosted sessions' requests and questions in the entry ([ADR 0241](adr/0241-a-needs-you-list-shows-what-waits-for-the-person.md), [ADR 0249](adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md), [ADR 0281](adr/0281-a-hosted-sessions-requests-and-questions-wait-in-the-prompt-store-with-cursors-own-choices.md)).
   You can deny a Cursor CLI call or allow or deny a Codex request before the client asks in its terminal ([ADR 0277](adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md), [ADR 0533](adr/0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
   A Task's reasons are one entry, the newest reason first and the others under **N more** ([ADR 0248](adr/0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md)).
-  Agents waiting for an answer come first.
-  Home shows the first five, one line each, with a count per reason that opens the Agents page's **Needs you** tab filtered to it, and **See all**.
+  Agents waiting for an answer come first, with [each agent's first prompt](agents/needs-you.md) ready to answer in the same Task entry.
+  Home shows the first five entries, with a count per reason that opens the Agents page's **Needs you** tab filtered to it, and **See all**.
   With **Decides for you** on, an entry says why it needs you, and Home says how many more Mend looks at before they reach you ([ADR 0497](adr/0497-needs-you-says-why-an-entry-needs-the-person-and-lists-what-mend-settled.md)).
   An entry opens its Task.
   **×** dismisses its reasons, marking a comment read or declining a local folder request.

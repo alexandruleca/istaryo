@@ -114,7 +114,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
 - **Home.**
   Once a laptop is paired, the app opens on **Home**: the ask box, a card for each paired device with what runs on it, and the desktop Home's **Needs you** list, with Questions and agents' prompts to answer there.
   Home counts what needs you as the laptop's Needs you does: one entry per Task, else one per agent or request ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
-  It shows the first five, on a phone with each title and reason wrapped, and **See all** or a reason's count opens **Needs you** on them.
+  It shows the first five, with titles and reasons wrapping in narrow columns, and **See all** or a reason's count opens **Needs you** on them.
   Each card's **New session** starts a session on that device, or says why it cannot: the device is not reachable, or it does not let this device start sessions (its **Let … start sessions here** switch, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)); see [Start a session on a device](#start-a-session-on-a-device).
   From 768 px the paired laptop's memory follows them: **Your memory**, with the desktop's Memories chart, its Projects, Sources, Topics and Languages tiles, **Newest Artifacts** and **Recently added**, the laptop's newest sources, which open nothing on the phone.
   From 1024 px, as on a tablet in landscape, Home has two columns that scroll on their own: the ask box, your devices and what needs you on the left, the laptop's memory on the right.
@@ -145,6 +145,8 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Approve or decline a folder on the device that asked.
   Answer a Question in place by tapping one of its options, the recommended one marked, or by writing your own, offline too; the answer syncs at the next exchange.
   An agent's request is answered in place with your fingerprint or screen lock, as in its session; a device that does not let this phone answer its agents shows the agent and says so.
+  When several agents wait on one Task, you can answer each agent's first prompt in any order here, on Home or in the tablet Board's strip.
+  An agent's next prompt appears once you answer its first.
   An entry's title opens the waiting agent's session at its request, otherwise its Task: on a tablet in the Board's drawer, on a phone as a page whose **Back** returns to the list.
   Dismissing an agent puts it away on this phone until it asks again or the app locks; a Board request is dismissed on the Board, which syncs.
 - **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state, client, project and device, whose line wraps rather than cut the device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
