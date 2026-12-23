@@ -43,7 +43,8 @@ func main(){
         if (-not $child.WaitForExit(30000 * $slack)) { taskkill /PID $child.Id /T /F; throw 'Cleanup timed out' }
         $child.Refresh()
         if ($child.ExitCode -ne $fail) { throw "Expected exit $fail, got $($child.ExitCode)" }
-        $calls = @(Get-Content "$root/calls.json" -Raw | ConvertFrom-Json)
+        # Windows PowerShell 5.1 returns the JSON array as one pipeline object.
+        $calls = Get-Content "$root/calls.json" -Raw | ConvertFrom-Json
         if (($calls -join ' ') -ne $case.Expected) { throw "Expected '$($case.Expected)', got '$($calls -join ' ')'" }
         if ((Get-Content "$root/uninstall-cleanup.log" -Raw) -notmatch 'ordinary cleanup diagnostics') { throw 'Missing diagnostic log' }
         $warning = '[!] Istaryo model connection "first https://b' + [char]0xfc + 'ro.example:443"'
