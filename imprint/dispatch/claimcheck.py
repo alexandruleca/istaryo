@@ -6,8 +6,9 @@ its claim to every enabled pair of the Task's workspace that has a live link
 now or was seen in the last ``SEEN_WITHIN`` seconds, and theirs to this
 device; another pair is not waited for. A device with a live link answers
 the claim itself, with its own record of the Task. For any other, and when
-that fails, sync exchanges at once and the Dispatcher waits, at most
-``WAIT_SECONDS``, until an exchange that began after its claim completed.
+that fails, the Dispatcher asks for a sync at once. It waits beyond
+``WAIT_SECONDS`` only while sync makes progress. Only a completed outbound
+Board exchange begun at or after the claim confirms delivery.
 Then it starts the client only if its claim still holds. While
 the session runs, the Dispatcher checks the claim and stops it when lost
 to another session's claim, released, or ended by the person (ADR 0225).
@@ -34,6 +35,7 @@ from ..tasks import travel
 from . import store
 
 WAIT_SECONDS = 120.0
+PROGRESS_SECONDS = 60.0
 SEEN_WITHIN = 600.0
 LINK_SECONDS = 30.0  # for a linked device to store a claim and answer it; a busy one took 13 s
 SERVER_SECONDS = LINK_SECONDS + 10  # for the dashboard server to carry it: one deadline for the whole request
@@ -340,6 +342,30 @@ def _cut(connection: http.client.HTTPConnection) -> None:
     connection.close()
 
 
+def _moving(pair: dict, claimed_at: float, now: float) -> bool:
+    if activity := pair.get('activity'):
+        return 0 <= now - activity['at'] <= PROGRESS_SECONDS
+    # Between attempts the worker clears activity. The old exchange's final
+    # event still counts as progress until the worker starts the requested one.
+    checked = pair.get('last_checked') or 0
+    return checked >= claimed_at and 0 <= now - checked <= PROGRESS_SECONDS
+
+
+def _timeout(pairs: list[dict]) -> str:
+    reasons, silent = [], []
+    for pair in pairs:
+        name = pair['peer'].get('hostname') or pair['id']
+        if activity := pair.get('activity'):
+            began = time.strftime('%H:%M', time.localtime(activity['since']))
+            moved = time.strftime('%H:%M', time.localtime(activity['at']))
+            reasons.append(f'waiting for the sync with {name} that began {began} and last moved {moved}')
+        else:
+            silent.append(name)
+    if silent:
+        reasons.append('confirming Board delivery to ' + ', '.join(silent))
+    return 'timed out ' + ' and '.join(reasons)
+
+
 def exchange(workspace: str, claimed_at: float, *, task: str, on_wait=None, wait: float = WAIT_SECONDS) -> str | None:
     """Bring this device's claim on ``task`` to the paired devices to wait for
     and theirs here, over the live link or else by a sync. Returns why it
@@ -349,7 +375,10 @@ def exchange(workspace: str, claimed_at: float, *, task: str, on_wait=None, wait
     if not ids:
         return None
     sync_pairs.request_exchange(ids)
-    deadline = time.monotonic() + wait
+    start = time.monotonic()
+    deadline = start + wait
+    # Time already spent trying the live link counts towards the hard limit.
+    limit = start + sync_pairs.ATTEMPT_LIMIT - max(0, time.time() - claimed_at)
     while True:
         pending = [pair for pair in sync_pairs.pairs() if pair['id'] in ids and pair['enabled']
                    and pair['state'] == 'active' and float(pair.get('last_board_exchange_began') or 0) < claimed_at]
@@ -361,9 +390,20 @@ def exchange(workspace: str, claimed_at: float, *, task: str, on_wait=None, wait
             name = pair['peer'].get('hostname') or pair['id']
             if float(pair.get('last_exchange_began') or 0) >= claimed_at:
                 return f'sync with {name} ended without confirming Board delivery'
-        if time.monotonic() >= deadline:
-            names = ', '.join(pair['peer'].get('hostname') or pair['id'] for pair in pending)
-            return f'timed out confirming Board delivery to {names}'
+        tick = time.monotonic()
+        if tick >= limit:
+            return _timeout(pending)
+        if tick >= deadline:
+            now = time.time()
+            if stalled := [pair for pair in pending if not _moving(pair, claimed_at, now)]:
+                return _timeout(stalled)
+            # Keep the request alive behind an older attempt (ADR 0584).
+            # Asking again during the exchange carrying the claim would
+            # schedule yet another exchange after it.
+            renew = {p['id'] for p in pending if p.get('activity') and p['activity']['since'] < claimed_at
+                     and now - (p.get('exchange_requested') or 0) >= sync_pairs.EXCHANGE_NOW_SECONDS / 2}
+            if renew:
+                sync_pairs.request_exchange(renew)
         if on_wait:
             on_wait()
-        time.sleep(POLL)
+        time.sleep(min(POLL, limit - tick))
