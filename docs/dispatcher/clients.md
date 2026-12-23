@@ -26,7 +26,7 @@ On Linux and in WSL, Cursor CLI is available only where a command in its sandbox
 Where that command does not run, as with Cursor CLI 2026.12.15 in WSL, or cannot write, the client list shows Cursor CLI unavailable with the helper's message, and work goes to your other clients ([ADR 0547](../adr/0547-cursor-cli-is-available-only-where-a-command-in-its-sandbox-runs-and-writes.md)).
 
 On the system running Istaryo, the Dispatcher checks that Cursor CLI and Codex forward `IMPRINT_WORKSPACE` and `IMPRINT_DISPATCH_RUN` to the server so it knows which run it serves ([ADR 0546](../adr/0546-the-dispatcher-starts-cursor-cli-only-when-istaryos-entry-forwards-the-sessions-run.md)).
-Cursor CLI must also forward `IMPRINT_DISPATCH_DEADLINE` so the server stops renewing the claim and requests a stop at the first renewal after expiry, even without the dashboard or watcher ([ADR 0580](../adr/0580-cursor-cli-forwards-the-session-deadline-to-istaryos-server.md)).
+Cursor CLI must also forward `IMPRINT_DISPATCH_DEADLINE` so the server stops renewing the claim and requests a stop at the first renewal after expiry, even without the dashboard or watcher ([ADR 0591](../adr/0591-cursor-cli-forwards-the-session-deadline-to-istaryos-server.md)).
 
 - **Cursor CLI** forwards all three as references in `~/.cursor/mcp.json`.
   If the client list says a reference is missing, run `istaryo connect cursor` once.

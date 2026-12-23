@@ -174,7 +174,7 @@ def _cursor_mcp_json() -> Path:
 
 
 def _cursor_forwards(text: str | None) -> bool:
-    """Cursor CLI starts the server with a reduced environment (ADRs 0264, 0580).
+    """Cursor CLI starts the server with a reduced environment (ADRs 0264, 0591).
     It needs the run for Mend repairs (ADR 0546) and the deadline to stop
     renewing even if the watcher disappears (ADR 0376)."""
     try:
