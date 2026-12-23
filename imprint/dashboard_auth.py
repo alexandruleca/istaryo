@@ -25,14 +25,16 @@ ENV = "IMPRINT_DASHBOARD_SECRET"
 FILE_ENV = "IMPRINT_DASHBOARD_SECRET_FILE"
 FRAGMENT = "dashboard"
 
+# The API forwards only these actions. Each acts for the person, including
+# starting and cancelling turns in a hosted session on a paired device (ADR 0530).
+REMOTE_AGENT_ACTIONS = ("answer", "message", "stop", "prompt", "cancel")
+
 # Person-acting writes named by T-ew8n2 / ADR 0320 and ADR 0344. Path is matched after the
 # query string is stripped; hosted session ids and prompt ids are opaque.
-# Remote ``message`` and ``stop`` mirror hosted send and Dispatcher stop on a
-# paired device (live_link._act), so they take the same gate as the local routes.
 _WRITES = ("POST", "PUT", "PATCH", "DELETE")
 _PERSON_ACTIONS = (
     ("POST", re.compile(r"^/api/agents/prompts/[^/]+/answer$")),
-    ("POST", re.compile(r"^/api/agents/remote/[^/]+/[^/]+/actions/(answer|message|stop)$")),
+    ("POST", re.compile(rf"^/api/agents/remote/[^/]+/[^/]+/actions/({'|'.join(REMOTE_AGENT_ACTIONS)})$")),
     ("POST", re.compile(r"^/api/agents/hosted$")),
     ("POST", re.compile(r"^/api/agents/hosted/[^/]+/(messages|cancel|stop|reopen)$")),
     # The person's message to a running session on this device (ADR 0245).

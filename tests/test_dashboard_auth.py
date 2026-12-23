@@ -19,12 +19,10 @@ class RouteMatchTests(unittest.TestCase):
         self.assertTrue(dashboard_auth.person_action('POST', '/api/tasks/T-abc12/pickup'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/tasks/T-abc12/dispatch'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/prompts/deadbeef/answer'))
-        self.assertTrue(dashboard_auth.person_action(
-            'POST', '/api/agents/remote/fp/session/actions/answer'))
-        self.assertTrue(dashboard_auth.person_action(
-            'POST', '/api/agents/remote/fp/session/actions/message'))
-        self.assertTrue(dashboard_auth.person_action(
-            'POST', '/api/agents/remote/fp/session/actions/stop'))
+        for action in ('answer', 'message', 'stop', 'prompt', 'cancel'):
+            with self.subTest(action=action):
+                self.assertTrue(dashboard_auth.person_action(
+                    'POST', f'/api/agents/remote/fp/session/actions/{action}'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/hosted'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/hosted/sid/stop'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/hosted/sid/messages'))
@@ -217,19 +215,24 @@ class PersonActingBoundaryTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(answer.status_code, 403)
 
-        remote_stop = await self.request(
-            'POST', '/api/agents/remote/fp/session/actions/stop',
-            headers={'Content-Type': 'application/json'},
-            json={'run': 'r1'},
-        )
-        self.assertEqual(remote_stop.status_code, 403)
+    async def test_only_the_dashboard_can_forward_remote_agent_actions(self):
+        from imprint.api import app
 
-        remote_message = await self.request(
-            'POST', '/api/agents/remote/fp/session/actions/message',
-            headers={'Content-Type': 'application/json'},
-            json={'text': 'hi'},
-        )
-        self.assertEqual(remote_message.status_code, 403)
+        for action, body in (
+                ('answer', {'prompt': 'p1', 'answer': {'decision': 'allow'}}),
+                ('message', {'text': 'hi'}), ('stop', {'run': 'r1'}),
+                ('prompt', {'text': 'Go on'}), ('cancel', {})):
+            path = f'/api/agents/remote/fp/session/actions/{action}'
+            with self.subTest(action=action), patch('imprint.live_link.request', return_value={}) as forward:
+                for headers in ({}, {dashboard_auth.HEADER: 'not-the-secret'}):
+                    refused = await self.request('POST', path, headers=headers, json=body)
+                    self.assertEqual(refused.status_code, 403, headers)
+                    self.assertIn("person's dashboard", refused.json()['detail'])
+                forward.assert_not_called()
+                allowed = await self.request('POST', path, json=body,
+                                             headers={dashboard_auth.HEADER: app.state.dashboard_secret})
+                self.assertEqual(allowed.status_code, 200, allowed.text)
+                forward.assert_awaited_once_with('fp', action, {**body, 'agent': 'session'})
 
     async def test_an_agent_cannot_approve_its_own_workspace_request(self):
         # ADR 0386: only the person's dashboard approves a folder an agent asked for.
