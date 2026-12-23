@@ -261,19 +261,19 @@ def poke(board_sessions) -> None:
             pass  # The renewal a minute later carries it.
 
 
-def write(found: Files, keys: list[str], text: str) -> None:
+def write(found: Files, keys: list[str], text: str, *, workspace: str | None = None) -> None:
     """The notice first, then its keys, so a keys file never claims a notice
     that was not there to print."""
     found.folder.mkdir(parents=True, exist_ok=True)
     _write(found.notice, json.dumps(text))
-    _write(found.keys, json.dumps(keys))
+    _write(found.keys, json.dumps({'workspace': workspace, 'keys': keys} if workspace else keys))
 
 
-def take_back(found: Files) -> tuple[list[str], str | None, float | None]:
+def take_back(found: Files) -> tuple[list[str], str | None, float | None, str | None]:
     """Take the notice back, or learn that a hook printed it: (keys the hook
-    printed, via, at). A notice still waiting is removed with its keys and
+    printed, via, at, original workspace). A notice still waiting is removed with its keys and
     told nothing. On Windows a hook may hold the file this moment: then
-    nothing is decided and ([], None, None) comes back."""
+    nothing is decided."""
     taken = found.notice.with_name(f'{found.notice.name}.{os.getpid()}.back')
     try:
         os.replace(found.notice, taken)
@@ -282,12 +282,14 @@ def take_back(found: Files) -> tuple[list[str], str | None, float | None]:
     except FileNotFoundError:
         printed = True
     except OSError:
-        return [], None, None
+        return [], None, None, None
     said: list[str] = []
-    via = at = None
+    via = at = workspace = None
     if printed and found.keys.exists():
         try:
             loaded = json.loads(found.keys.read_text(encoding='utf-8'))
+            if isinstance(loaded, dict) and isinstance(loaded.get('workspace'), str):
+                workspace, loaded = loaded['workspace'], loaded.get('keys')
             said = [key for key in loaded if isinstance(key, str)] if isinstance(loaded, list) else []
         except (OSError, ValueError):
             said = []
@@ -298,7 +300,7 @@ def take_back(found: Files) -> tuple[list[str], str | None, float | None]:
             via, at = 'prompt', None
     found.keys.unlink(missing_ok=True)
     found.by.unlink(missing_ok=True)
-    return said, via, at
+    return said, via, at, workspace
 
 
 def _write(path: Path, text: str) -> None:

@@ -100,7 +100,14 @@ func PromptNoticesCommand(bp Paths) string { return sourcedNotices(bp, "") }
 // The three clients get one text for an event, since Cursor and Grok also run
 // Claude Code's hooks and run a command they know from both once.
 func ToolNoticesCommand(bp Paths, event string) string {
-	return sourcedNotices(bp, "IMPRINT_NOTICE_EVENT="+event+" ")
+	settings := "IMPRINT_NOTICE_EVENT=" + event + " "
+	if event == "PreToolUse" && runtime.GOOS != "windows" {
+		// Only a shared Cursor host needs to rewrite the full JSON input.
+		// Use the installation's interpreter even with a minimal GUI PATH.
+		settings += "IMPRINT_NOTICE_PYTHON=" + quote(bp.VenvPython) +
+			" IMPRINT_CURSOR_HOOK=" + quote(filepath.Join(bp.ProjectDir, "imprint", "cursor_call.py")) + " "
+	}
+	return sourcedNotices(bp, settings)
 }
 
 func sourcedNotices(bp Paths, event string) string {

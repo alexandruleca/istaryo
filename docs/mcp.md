@@ -19,9 +19,31 @@ Compact search is the default: it returns focused evidence without automatically
 
 `purge_sources(target, workspace, kind="source", recursive=False, apply=False)` previews a file/directory cleanup. After user confirmation, repeat with `apply=True` and the explicit reviewed workspace. `kind="path"` matches recorded absolute paths; source mode also supports legacy/synced records. Apply deletes indexed copies, removes matching source-linked graph facts and excludes re-ingestion until restored. It is annotated as destructive even though preview is the default. Original files, other workspaces, logs and backups are unaffected. See [workspaces](workspaces.md).
 
-The MCP process pins its default workspace at startup: the workspace of the directory it serves ([ADR 0072](adr/0072-projects-name-their-workspace-and-each-device-approves-it.md)). That is `IMPRINT_WORKSPACE` from the client environment when set (Cursor's entry forwards it from the session; an empty value or a reference the client left unexpanded counts as unset, [ADR 0264](adr/0264-cursors-imprint-entry-forwards-the-sessions-workspace-and-dispatcher-run.md)), else the project's `.imprint/workspace.json` when this device approved it, else the most specific approved root, else `workspace.unassigned` (the active workspace unless set). Another window's workspace switch does not move a running session; explicit tool `workspace` parameters still win per call. See [workspace per project](workspaces.md#workspace-per-project).
+Most MCP processes pin a default workspace at startup for the directory they serve ([ADR 0072](adr/0072-projects-name-their-workspace-and-each-device-approves-it.md)).
+An explicit `IMPRINT_WORKSPACE` in the client environment wins.
+Cursor's entry forwards it from the session and ignores an empty value or an unexpanded reference ([ADR 0264](adr/0264-cursors-imprint-entry-forwards-the-sessions-workspace-and-dispatcher-run.md)).
+Otherwise Istaryo uses the project's approved `.imprint/workspace.json`, then the most specific approved root, then `workspace.unassigned`, which follows the active workspace unless set.
+Another window's workspace switch leaves a running session alone.
+An explicit tool `workspace` wins for that call.
+See [workspace per project](workspaces.md#workspace-per-project).
 
-In a core session, ask the person to run `istaryo workspace use <name>` in the project folder and reconnect. In a full session, `use_workspace(name, allow_overlap=False)` acts on the user's choice of workspace for the session's project. When a session's project has no workspace, or its file names one this device has not approved, the first tool result of the session begins with a one-time `Istaryo:` notice asking the agent to ask the user and call `use_workspace`. In a project (a git repository or a folder with `.imprint/workspace.json`) that a root of the workspace already contains, the tool writes `.imprint/workspace.json` and switches the running session; committing the file is the user's choice. Any other project folder needs the person ([ADR 0386](adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)): the tool creates the workspace if new, approves no root and writes no file, and records a request the person approves or declines on the dashboard's Needs you list, or settles by running `istaryo workspace use <name>` in the folder; the reply says so, and the agent calls again once approved to switch. Other workspaces' roots on the folder need the user's confirmation and a second call with `allow_overlap=True`. Without a project folder (a desktop app, whose server every chat shares) it only creates the workspace and tells the agent to pass `workspace` on every later call. It is annotated as destructive because it can replace an existing project file.
+On a [shared Cursor host](workspaces.md#shared-cursor-hosts), each workspace tool uses the calling conversation's approved project file or most specific approved root.
+`device_context` shows that call's effective workspace in `session.workspace` even though the process directory belongs to the host.
+If the conversation or workspace is unclear, pass `workspace="client-acme"` on each call or [assign the project](workspaces.md#assign-a-project) and reconnect missing hooks.
+A valid explicit workspace applies once and cannot identify the caller for a claim or a name.
+On these hosts `use_workspace` can create the workspace but leaves the project file, root approvals and server default alone.
+
+For servers that keep a startup workspace, the agent can ask the person to run `istaryo workspace use <name>` in the project folder and reconnect.
+In a full session, `use_workspace(name, allow_overlap=False)` acts on the user's choice of workspace for the session's project.
+When a project's workspace is missing or unapproved, the first tool result carries a one-time notice asking the agent to check with the user.
+In a project already covered by an approved root, the tool writes `.imprint/workspace.json` and switches the session.
+The user decides whether to commit that file.
+Elsewhere the tool creates the workspace if new and leaves the folder and approvals alone ([ADR 0386](adr/0386-an-agents-use-workspace-for-an-unapproved-folder-waits-for-the-person.md)).
+For a project folder it also records a request the person can approve or decline on the dashboard's **Needs you** list, or settle by running `istaryo workspace use <name>` in the folder.
+After approval the agent calls the tool again to switch.
+Overlapping roots need the user's confirmation and a second call with `allow_overlap=True`.
+Without a project folder the tool tells the agent to pass `workspace` on every later call.
+The tool is annotated as destructive because it can replace an existing project file.
 
 The read-only `device_context(workspace="")` tool reports the current device, process cwd, the session's workspace and why, and approved roots. The handshake includes current device/cwd; retrieval labels origin and foreign-versus-local paths. Shared conversations stay searchable across devices. See [device provenance](devices.md).
 
@@ -117,7 +139,8 @@ The user's skills and personas ([skills](skills.md)) reach every MCP client thro
 | `status` | Memory count, active-facts count, per-project breakdown. |
 | `device_context` | Read-only. The current device and its platform (`platform`: OS and version, architecture, Apple Silicon, WSL distribution, where embeddings run), the process's working directory, the session's workspace and why, and approved roots. See [above](#mcp-tools). |
 
-Every tool except `use_workspace` and `remote_control` accepts an optional `workspace` argument — omit it to target the session's workspace (see above).
+Workspace tools accept an optional `workspace` argument, with the selection rules [above](#mcp-tools).
+`skills`, `skill_edit`, `use_workspace` and `remote_control` have no such argument.
 
 ### Not exposed as MCP
 

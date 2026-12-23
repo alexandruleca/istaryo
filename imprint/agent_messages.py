@@ -230,7 +230,12 @@ def _waiting(board_session: str) -> list[dict]:
 
 def _section(me: dict, workspace: str | None):
     """The messages a session has not been told, for the notice registry."""
+    from . import client_session
     pending = _waiting(me['session'])
+    if client_session.cursor_host():
+        # A local message to this conversation while its folder was
+        # unassigned can wait for an owner. A workspace's message stays there.
+        pending = [message for message in pending if message.get('workspace') in (None, workspace)]
     if not pending:
         return None
     lines = []
