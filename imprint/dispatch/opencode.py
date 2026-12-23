@@ -18,7 +18,7 @@ whatever reads it. What the project adds is read inside.
 No session starts without Istaryo's tools. OpenCode waits two seconds for its
 MCP servers, then has the model start without those of a later one, so before
 a session, and in the check of whether OpenCode can work here, Istaryo's
-server has to list them in that time, inside the sandbox (ADR 0574).
+server has to list them in that time, inside the sandbox (ADR 0592).
 """
 
 from __future__ import annotations
@@ -335,7 +335,7 @@ def listed(said: str) -> set[str]:
 def tools(person: Person, *, cwd: str, tmp: str, where: str | None = None) -> str | None:
     """Why a session that starts now would lack Istaryo's tools, or None:
     its server, started as for a session, lists them inside the sandbox as
-    fast as OpenCode wants them (ADR 0574)."""
+    fast as OpenCode wants them (ADR 0592)."""
     if not person.server:
         return "Istaryo's tools would not reach it: Istaryo is not connected to OpenCode here"
     asked = sandbox.wrap(['sh', '-c', LISTED, 'sh', str(PATIENCE), *sandbox.connect(tmp)], cwd=cwd, tmp=tmp, shown=SHOWN,

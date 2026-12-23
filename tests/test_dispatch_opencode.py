@@ -257,7 +257,7 @@ UNLISTED = ("Istaryo's tools do not reach it: its server did not list tasks, tas
 
 class ToolsTests(unittest.TestCase):
     """No session starts without Istaryo's tools. OpenCode 2.5.1 took those of a server that listed them within some
-    1.7 seconds of its start, and none of one that took 1.8 or more (T-z9prf, ADR 0574)."""
+    1.7 seconds of its start, and none of one that took 1.8 or more (T-z9prf, ADR 0592)."""
 
     def tools(self, said='', person=ME, **raised):
         calls = []

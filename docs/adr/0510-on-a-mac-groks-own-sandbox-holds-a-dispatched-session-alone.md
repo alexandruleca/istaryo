@@ -9,7 +9,7 @@ description: On Apple Silicon, a Dispatched Grok session runs in Grok's own sand
 - Amends:
   - [ADR 0463](0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md) — its "Two sandboxes and a check of each action" and its sign-in shown read-only: on a Mac Grok runs in its own sandbox alone, and the run's home holds a copy of the sign-in
   - [ADR 0499](0499-seatbelt-confines-dispatched-clients-on-apple-silicon.md) — Grok inside Istaryo's Seatbelt profile: Grok no longer runs inside it
-- Amended by: [ADR 0574](0574-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md) — its "Istaryo's tools and the sign-in": each connection has two pipes of its own
+- Amended by: [ADR 0592](0592-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md) — its "Istaryo's tools and the sign-in": each connection has two pipes of its own
 - Related: [ADR 0448](0448-a-client-without-a-full-sandbox-runs-inside-istaryos.md) (Istaryo's sandbox), [ADR 0476](0476-istaryos-sandbox-trusts-nothing-a-client-left-behind.md) (what a run leaves behind), [ADR 0222](0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md) (no `--sandbox off`), [ADR 0488](0488-bound-macos-client-checks-with-process-groups.md) (Mac client checks)
 
 ## Context

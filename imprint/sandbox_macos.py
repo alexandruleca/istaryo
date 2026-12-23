@@ -206,7 +206,7 @@ def _profile(cwd, tmp, options, shown, env):
 
 
 # Each connection of the client to Istaryo's server joins the pipes that
-# ``now`` names, one pair per connection (ADR 0574). At the last pair's end
+# ``now`` names, one pair per connection (ADR 0592). At the last pair's end
 # there is none left to join, and the client is told so at once. ``cat``
 # opens ``out`` itself: macOS's shell gives up a pipe it waits to open when
 # its child ends, which the other ``cat`` does once the client's input is over.
@@ -485,7 +485,7 @@ def _named(number):
 # Istaryo's server outside, the client in the profile, which also denies the
 # server's flags and log. The client starts once the first server answers a
 # ping, and each connection finds a server of its own that already did: the
-# next one starts as soon as a connection takes one (ADR 0574). What the
+# next one starts as soon as a connection takes one (ADR 0592). What the
 # session left in the shared git folders is settled when it ends, however it
 # ends.
 BROKER = r'''

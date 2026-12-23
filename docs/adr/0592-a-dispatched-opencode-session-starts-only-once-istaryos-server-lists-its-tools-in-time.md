@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — A Dispatched OpenCode session starts only once Istaryo's server lists its tools in time
+title: ADR 0592 — A Dispatched OpenCode session starts only once Istaryo's server lists its tools in time
 description: Before a Dispatched OpenCode session starts, and in the check of whether OpenCode can work here, Istaryo's server has to list tasks, task_edit and search inside the sandbox within the two seconds OpenCode waits, and on macOS each connection gets a server of its own, started ahead.
 ---
 

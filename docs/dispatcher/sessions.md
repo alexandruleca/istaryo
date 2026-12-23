@@ -51,7 +51,7 @@ Before the session starts, Grok lists the server's tools from that folder, twice
 When `tasks`, `task_edit` or `search` is missing, the session does not start: its run ends with "could not start: Istaryo's tools do not reach it: …", the Task's claim is released for another client, and the start counts as a failed one.
 The hourly check and the check before each claim list them too, so Grok leaves the client list with that reason before it claims anything ([ADR 0568](../adr/0568-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md), [clients](clients.md)).
 
-A Dispatched OpenCode session does not start either when Istaryo's server has not listed those tools inside the sandbox within the two seconds OpenCode waits for them ([ADR 0574](../adr/0574-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md)).
+A Dispatched OpenCode session does not start either when Istaryo's server has not listed those tools inside the sandbox within the two seconds OpenCode waits for them ([ADR 0592](../adr/0592-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md)).
 
 When a Cursor CLI run fails or stops, the Board comment uses the text of its last assistant event when available.
 If that event has no text, the Dispatcher uses its usual result and log fallbacks.
