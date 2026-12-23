@@ -206,9 +206,9 @@ func TestWSLLauncherShellSyntaxAndDataIsolation(t *testing.T) {
 		// Claude Code's conversation, so the Windows server holds claims as it (ADR 0210).
 		"--client-session \"${CLAUDE_CODE_SESSION_ID:-${IMPRINT_CLIENT_SESSION:-}}\"",
 		// Claude Code's inbox reaches the Windows server, which relays messages to it (ADR 0245).
-		// and a Dispatched run's marker, so its hooks leave its calls alone (ADR 0277),
+		// and a Dispatched run's marker for its hooks and deadline for renewal (ADRs 0277, 0376),
 		// and what Grok's entry says of its session (ADR 0446).
-		"export WSLENV=\"${WSLENV:+$WSLENV:}CLAUDE_CODE_MESSAGING_SOCKET:CLAUDE_CODE_MESSAGING_TOKEN:CLAUDE_CODE_ENTRYPOINT:CLAUDE_CODE_SESSION_ATTENDED:IMPRINT_DISPATCH_RUN:IMPRINT_WORKSPACE:IMPRINT_CLIENT\"",
+		"export WSLENV=\"${WSLENV:+$WSLENV:}CLAUDE_CODE_MESSAGING_SOCKET:CLAUDE_CODE_MESSAGING_TOKEN:CLAUDE_CODE_ENTRYPOINT:CLAUDE_CODE_SESSION_ATTENDED:IMPRINT_DISPATCH_RUN:IMPRINT_DISPATCH_DEADLINE:IMPRINT_WORKSPACE:IMPRINT_CLIENT\"",
 		// The launcher's process, whose ancestors hold Cursor's command line (ADR 0277).
 		"--client-pid \"$$\""} {
 		if !strings.Contains(script, part) {
@@ -779,7 +779,12 @@ func TestWSLCursorCLIRegistrationWritesItsMCPEntryRuleAndHooks(t *testing.T) {
 	userRule := local(path.Join(p.CursorHome, "rules", "mine.mdc"))
 	hooksFile := local(path.Join(p.CursorHome, "hooks.json"))
 	launcher := path.Join(p.CursorHome, "imprint-wsl")
-	writeCleanupFixture(t, registry, `{"mcpServers":{"other":{"command":"keep-other","args":["serve"]}},"keep":true}`)
+	writeCleanupFixture(t, local(launcher), "#!/bin/sh\n"+wslBridgeMarker+" (imprint-wsl).\nexport WSLENV=IMPRINT_DISPATCH_RUN:IMPRINT_WORKSPACE\n")
+	writeCleanupFixture(t, registry, `{"mcpServers":{
+		"other":{"command":"keep-other","args":["serve"]},
+		"imprint":{"command":"/home/test/.cursor/imprint-wsl","args":["mcp"],
+			"env":{"IMPRINT_WORKSPACE":"${env:IMPRINT_WORKSPACE}","IMPRINT_DISPATCH_RUN":"${env:IMPRINT_DISPATCH_RUN}","MY_VAR":"mine"}}
+	},"keep":true}`)
 	writeCleanupFixture(t, userRule, "User rule.\n")
 	writeCleanupFixture(t, former, "an earlier release's rule")
 	writeCleanupFixture(t, hooksFile, `{"version":1,"hooks":{"stop":[{"command":"./mine.sh"}]}}`)
@@ -817,11 +822,12 @@ func TestWSLCursorCLIRegistrationWritesItsMCPEntryRuleAndHooks(t *testing.T) {
 	if entry["command"] != launcher || !slices.Equal(entry["args"].([]any), []any{"mcp"}) || servers["other"] == nil || data["keep"] != true {
 		t.Fatalf("mcp.json = %v", data)
 	}
-	// It forwards the session's workspace pin and run marker as the native entry does (ADR 0264).
-	if env, _ := json.Marshal(entry["env"]); string(env) != `{"IMPRINT_DISPATCH_RUN":"${env:IMPRINT_DISPATCH_RUN}","IMPRINT_WORKSPACE":"${env:IMPRINT_WORKSPACE}"}` {
+	// It forwards the same values as the native entry and keeps the user's own variables.
+	if env, _ := json.Marshal(entry["env"]); string(env) != `{"IMPRINT_DISPATCH_DEADLINE":"${env:IMPRINT_DISPATCH_DEADLINE}","IMPRINT_DISPATCH_RUN":"${env:IMPRINT_DISPATCH_RUN}","IMPRINT_WORKSPACE":"${env:IMPRINT_WORKSPACE}","MY_VAR":"mine"}` {
 		t.Fatalf("mcp.json env = %s", env)
 	}
-	if !strings.HasPrefix(first[2], "#!/bin/sh\n"+wslBridgeMarker+" (imprint-wsl).\n") || !strings.Contains(first[2], shellQuote(wslBridge(project))) {
+	if !strings.HasPrefix(first[2], "#!/bin/sh\n"+wslBridgeMarker+" (imprint-wsl).\n") ||
+		!strings.Contains(first[2], shellQuote(wslBridge(project))) || !strings.Contains(first[2], ":IMPRINT_DISPATCH_DEADLINE:") {
 		t.Fatalf("launcher = %s", first[2])
 	}
 	// Cursor loads skills, so it gets the short block unless full_rules lists it (ADR 0214).

@@ -30,6 +30,33 @@ test('a Needs-you row answers the prompt it carries and leaves once answered', a
   await expect(page.getByText('Nothing waits for you.')).toBeVisible();  // the list asks again once answered
 });
 
+test('two agents on one Task can be answered in either order in the same entry', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  const first = { kind: 'answer', id: 'answer:a:1', task: 'T-shop1', title: 'Update the cart', workspace: 'default',
+    reason: 'Ada asks: Edit the cart?', since: now - 30, prompt };
+  const second = { ...first, id: 'answer:b:2', reason: 'Bo asks: Edit the tests?', since: now - 60,
+    prompt: { ...prompt, id: 'bbbb000011112222', preview: 'src/test_cart.py', session: 'c0nv2' } };
+  let rows = [first, second];
+  await page.route('**/api/tasks/needs-you', route => route.fulfill({ json: { workspace: 'default', rows } }));
+  const answers: unknown[] = [];
+  await page.route('**/api/agents/prompts/*/answer', route => {
+    answers.push([new URL(route.request().url()).pathname, route.request().postDataJSON()]);
+    rows = [first];
+    return route.fulfill({ json: { state: 'delivered' } });
+  });
+  await page.goto('/agents/#needs-you');
+  const entry = page.getByRole('list', { name: 'What needs you' }).getByRole('listitem');
+  await expect(entry).toHaveCount(1);
+  const prompts = entry.getByTestId('prompt-answer');
+  await expect(prompts).toHaveCount(2);
+  await expect(entry.getByText('Bo asks: Edit the tests?')).toBeVisible();
+  await prompts.filter({ hasText: 'src/test_cart.py' }).getByRole('button', { name: 'Allow', exact: true }).click();
+  await expect(prompts).toHaveCount(1);
+  await expect(prompts).toContainText('TAX = 0.2');
+  await expect(entry.getByText('Bo asks: Edit the tests?')).toHaveCount(0);
+  expect(answers).toEqual([['/api/agents/prompts/bbbb000011112222/answer', { decision: 'allow' }]]);
+});
+
 // A hosted Cursor session's request (ADR 0281): Cursor's own choices, Allow always naming the entry it adds.
 const hosted = { id: 'dddd000011112222', tool: 'Shell', kind: 'permission', description: 'Not in allowlist: echo', preview: 'echo hi',
   questions: [], suggestions: ["Always allow `Shell(echo)` (adds it to Cursor's allowlist for every session)"], created_at: now - 20,

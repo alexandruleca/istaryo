@@ -3,12 +3,13 @@ title: ADR 0455 — Dispatched OpenCode works on copies, with a model the person
 description: The Dispatcher starts OpenCode inside Istaryo's sandbox on copies of the person's settings and sign-in that end with the run, with the model they set, what they want to be asked about left undone, and Istaryo's tools answering before it starts.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-16
 - Scope: Dispatched sessions on Linux and in WSL. Hosted OpenCode sessions (T-533de) and learning a Dispatched session's conversation (T-9mb7s) are not decided here.
 - Amends:
   - [ADR 0222](0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md) — its "Runners" and its list of clients that are never started: OpenCode has a runner, and `opencode run` without Istaryo's sandbox or without `--standalone` is refused
   - [ADR 0448](0448-a-client-without-a-full-sandbox-runs-inside-istaryos.md) — its "Istaryo's tools": the server starts before the client, which starts only once the server answers
+- Amended by: [ADR 0592](0592-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md) — its availability: Istaryo's server lists the tools in OpenCode's time before each session and in each check, or no session starts
 - Related: [ADR 0449](0449-istaryo-starts-grok-and-opencode-only-where-its-sandbox-holds.md) (where OpenCode is started at all), [ADR 0247](0247-the-dispatcher-starts-cursor-cli-with-its-own-settings-in-its-sandbox.md) (Cursor CLI's settings copy), [ADR 0261](0261-the-dispatcher-hands-new-work-to-its-clients-in-turn.md) (the clients in turn), [ADR 0255](0255-four-review-rounds-before-the-person-and-failures-that-are-not-the-tasks-do-not-count.md) (failures outside a Task)
 
 ## Context

@@ -2,10 +2,20 @@
 title: Dispatcher claims, stopping, failures and limits
 ---
 
-Before it starts one, its claim must reach the paired devices. A device with a [live link](../sync.md#live-link-between-paired-devices) stores the claim and answers with its own record of the Task and its Blockers, and is asked the same before a Stale Task is taken over ([ADR 0451](../adr/0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md)).
-Only the dashboard server holds the live links. A start made in a terminal, `istaryo tasks dispatch run`, asks the server to carry its claim over them, so it waits for a sync only while the server does not run or has no link with that device ([ADR 0508](../adr/0508-a-claim-made-in-a-terminal-goes-over-the-dashboard-servers-live-link.md)).
-For every other enabled peer seen in the last ten minutes, or when the link fails, the Dispatcher requests an exchange and waits up to two minutes for it to confirm outbound Board reconciliation. A local receive-only pairing or a peer's confirmed pause holds claims before a Task is taken, even when the server's last report still names a link with that device.
-If delivery fails during a claim, the Dispatcher releases the Task and waits two minutes before retrying. The CLI status and Board strip show which peer holds claims in the workspace ([ADR 0352](../adr/0352-dispatch-waits-for-outbound-board-delivery.md)).
+Before the Dispatcher starts a session, its claim must reach the paired devices.
+A device with a [live link](../sync.md#live-link-between-paired-devices) stores the claim and answers with its own record of the Task and its Blockers, and is asked the same before a Stale Task is taken over ([ADR 0451](../adr/0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md)).
+Only the dashboard server holds the live links.
+A start made in a terminal, `istaryo tasks dispatch run`, asks the server to carry its claim over them ([ADR 0508](../adr/0508-a-claim-made-in-a-terminal-goes-over-the-dashboard-servers-live-link.md)).
+
+For every other enabled peer seen in the last ten minutes, or when the link fails, the Dispatcher [requests an immediate exchange](../sync.md#exchanging-at-once-for-the-dispatcher).
+If a sync began before the claim, the worker finishes it and starts the next exchange at once.
+The Dispatcher waits for that fresh snapshot to reach the peer and for outbound Board reconciliation to finish.
+It waits beyond two minutes only while each remaining sync has reported an event in the last 60 seconds, up to ten minutes from the claim ([ADR 0597](../adr/0597-a-dispatched-claim-follows-a-running-sync.md)).
+If the wait expires during a sync, the run's reason and `istaryo tasks dispatch status` name the peer and show when the sync began and last made progress.
+
+A local receive-only pairing or a peer's confirmed pause holds claims before a Task is taken, even when the server's last report still names a link with that device.
+If delivery fails during a claim, the Dispatcher releases the Task and waits two minutes before retrying.
+The CLI status and Board strip show which peer holds claims in the workspace ([ADR 0352](../adr/0352-dispatch-waits-for-outbound-board-delivery.md)).
 The Dispatcher also leaves the client unstarted when another device's earlier claim won, you switch the Dispatcher off, or the dashboard server stops while the claim travels.
 At the start of a controlled dashboard shutdown, the server records the stop reason for sessions it watches, before waiting for HTTP requests.
 If it exits before recording their final outcomes, the next Dispatcher records the interrupted sessions as stopped without counting them toward failure limits ([ADR 0220](../adr/0220-a-dispatcher-starts-agent-sessions-for-board-tasks-when-the-person-switches-it-on.md)).
@@ -18,6 +28,17 @@ When a session's client ends, whatever it left running in its process group ends
 On Linux and inside WSL the client runs under a [keeper](../adr/0501-a-keeper-ends-what-a-sessions-client-leaves-running.md), a small process that also finds and ends what hides from both, even when the dashboard has restarted.
 Istaryo's learner and its Qdrant server, which a session may start, are left running.
 An automatic update waits while a Dispatched session runs or is being started on the device, whoever started it, since a session can work for a long stretch without calling Istaryo ([ADR 0175](../adr/0175-releases-install-by-themselves-when-nothing-would-be-interrupted.md)).
+
+## Session time limit
+
+The clock starts when the client starts, after the claim reaches paired devices.
+The default is `dispatch.session_minutes` (60 minutes).
+Use `istaryo tasks dispatch run T-… --minutes 120` or `istaryo tasks mend T-… --minutes 120` to give one session two hours.
+You can also give it less time than the default.
+[Grok](clients.md) can shorten either limit if its sign-in ends sooner.
+The session's server deadline, a Dispatcher that takes over after a restart and the check of runs without a watcher all use the limit recorded for that run ([ADR 0595](../adr/0595-a-dispatched-run-keeps-the-time-limit-it-was-given.md)).
+If the watcher stops the run at its limit, it counts as a failure.
+If the server or the check of unwatched runs stops it first, the Board records a stop.
 
 ## Temp folders and free space
 
@@ -50,6 +71,8 @@ A Dispatched Grok session gets Istaryo's server from the `requirements.toml` of 
 Before the session starts, Grok lists the server's tools from that folder, twice, as a session connects twice.
 When `tasks`, `task_edit` or `search` is missing, the session does not start: its run ends with "could not start: Istaryo's tools do not reach it: …", the Task's claim is released for another client, and the start counts as a failed one.
 The hourly check and the check before each claim list them too, so Grok leaves the client list with that reason before it claims anything ([ADR 0568](../adr/0568-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md), [clients](clients.md)).
+
+A Dispatched OpenCode session does not start either when Istaryo's server has not listed those tools inside the sandbox within the two seconds OpenCode waits for them ([ADR 0592](../adr/0592-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md)).
 
 When a Cursor CLI run fails or stops, the Board comment uses the text of its last assistant event when available.
 If that event has no text, the Dispatcher uses its usual result and log fallbacks.

@@ -10,6 +10,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -40,6 +42,12 @@ class MainActivity : ComponentActivity() {
     private var signal: CancellationSignal? = null
     private var dashboard: PyObject? = null
     private var web: WebView? = null
+    // Pages already locked away that may still save a Note's last words (ADR 0593).
+    private val leaving = mutableMapOf<WebView, PageClose>()
+    private val main = Handler(Looper.getMainLooper())
+    // The page's address without its fragment, and the agent actions it waits for.
+    private var page: String? = null
+    private val replies = AgentReplies()
     private var generation = 0
     private var scanned: String? = null
     private lateinit var frame: FrameLayout
@@ -129,6 +137,7 @@ class MainActivity : ComponentActivity() {
         if (picker.choices.active && !pickerLocked && !isFinishing) {
             pickerLocked = true
             picker.choices.suspendResult()
+            replies.suspend()
             dashboard?.put("locked", true)
             web?.visibility = View.INVISIBLE
             web?.onPause()
@@ -143,19 +152,35 @@ class MainActivity : ComponentActivity() {
         web?.onResume()
         web?.visibility = View.VISIBLE
         picker.choices.resumeResult()
+        replies.resume().forEach(::deliver)
         target?.let { web?.evaluateJavascript("location.hash = ${JSONObject.quote("open=$it")}", null) }
         target = null
         if (offerUpdate) Updates.offer(this)
         offerUpdate = false
     }
 
+    /** Locks at once: the page is hidden and no longer [web], so it cannot show or ask the app for anything again.
+     * Only its removal, and its server's, waits for a Note's last words. */
     private fun closeDashboard() {
+        val canSave = !pickerLocked  // The server refuses a page kept for the picker.
         pickerLocked = false
+        replies.clear()
         picker.close()
-        web?.let { frame.removeView(it); it.destroy() }
+        val view = web
+        val server = dashboard
         web = null
-        dashboard?.let { Satellite.executor.execute { it.callAttr("close") } }
         dashboard = null
+        if (view != null) {
+            view.visibility = View.INVISIBLE
+            val close = PageClose({ ms, run -> main.postDelayed(run, ms) }) {
+                leaving.remove(view)
+                frame.removeView(view)
+                view.destroy()
+                server?.let { Satellite.executor.execute { it.callAttr("close") } }
+            }
+            leaving[view] = close
+            if (canSave) view.evaluateJavascript(PageClose.SAVE, close::asked) else close.now()
+        }
         unlock.visibility = View.VISIBLE
         unlock.isEnabled = true
         showBars(null)
@@ -230,7 +255,7 @@ class MainActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun showDashboard(url: String) {
-        val page = url.substringBefore('#')
+        val page = url.substringBefore('#').also { this.page = it }
         val origin = page.removeSuffix("satellite/")
         val inputs = FileInputs("application/x-ranyar-" + UUID.randomUUID())
         fun ownPage(view: WebView) = !pickerLocked && web === view && view.url?.substringBefore('#') == page
@@ -269,7 +294,11 @@ class MainActivity : ComponentActivity() {
 
                 override fun onJsPrompt(view: WebView, url: String, message: String, value: String?,
                                         result: JsPromptResult): Boolean {
-                    if (!ownPage(view) || url.substringBefore('#') != page) {
+                    val close = leaving[view]
+                    if (close != null && message == PageClose.SAVED && url.substringBefore('#') == page) {
+                        result.confirm("")
+                        close.saved()
+                    } else if (!ownPage(view) || url.substringBefore('#') != page) {
                         result.cancel()
                     } else if (message == "listen") {
                         echo.listen(result)
@@ -281,7 +310,7 @@ class MainActivity : ComponentActivity() {
                         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                             .setOrientationLocked(false).setBeepEnabled(false).setPrompt("Scan the code on your laptop"))
                     } else if (message == "agent" && value != null) {
-                        confirmAction(view, value, result)
+                        confirmAction(value, result)
                     } else if (message == "update") {
                         update(value, result)
                     } else if (message == "record" && value != null) {
@@ -313,7 +342,9 @@ class MainActivity : ComponentActivity() {
         }, "istaryo-download").start()
     }
 
-    private fun confirmAction(view: WebView, payload: String, result: JsPromptResult) {
+    /** The prompt is answered at once with a token, so the page goes on while Android
+     * confirms and the action runs; its reply reaches the page under that token (ADR 0594). */
+    private fun confirmAction(payload: String, result: JsPromptResult) {
         val op = runCatching { JSONObject(payload).getString("op") }.getOrNull()
         val body = runCatching { JSONObject(payload).getJSONObject("body") }.getOrNull()
         val title = when (op) {
@@ -330,19 +361,28 @@ class MainActivity : ComponentActivity() {
             } ?: "Turn off automode?"
             else -> return result.cancel()
         }
+        val token = replies.ask()
+        result.confirm(token)
         authenticate(title, {
+            replies.confirmed(token)
             val act = Runnable {
                 val response = try {
                     Satellite.python(this).callAttr("confirmed_action", payload).toString()
                 } catch (_: Exception) {
                     """{"error":"Could not reach this agent."}"""
                 }
-                runOnUiThread { if (web === view) result.confirm(response) }
+                runOnUiThread { deliver(replies.reply(token, response)) }
             }
             // Off the shared executor: a start may wait up to 90 s for a device to begin the
-            // session, while pairing, closing and unlock work queue there.
-            if (op == "start") Thread(act, "istaryo-start").start() else Satellite.executor.execute(act)
-        }, { result.cancel() })
+            // session, and files up to 60 s to arrive (ADR 0596), while pairing, closing and unlock work queue there.
+            val slow = op == "start" || (body?.optJSONArray("attachments")?.length() ?: 0) > 0
+            if (slow) Thread(act, "istaryo-action").start() else Satellite.executor.execute(act)
+        }, { deliver(replies.reply(token, null)) })
+    }
+
+    /** Runs a reply's script in the page that asked, and in no other. */
+    private fun deliver(script: String?) {
+        if (script != null) web?.takeIf { it.url?.substringBefore('#') == page }?.evaluateJavascript(script, null)
     }
 
     /** Push, updates and the reminders' alarm start with the first unlock: there is nothing to sync before pairing. */

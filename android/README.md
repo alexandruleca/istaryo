@@ -128,6 +128,7 @@ The laptop needs **Sync recordings** on in **Devices and sync**; the phone turns
 
 The recording's page says which laptop transcribes it, and warns when that laptop does not take recordings.
 While it waits, another paired laptop that syncs recordings can be chosen.
+After a successful or failed transcription, use **Transcribe again** to [ask for a fresh transcript](../docs/audio-ingestion.md#transcribing-on-a-paired-device) while the audio is still on the phone.
 The audio is mono WebM/Opus, about 14 MB an hour, and stays on the phone.
 Android does not let apps record the audio of calls held in other apps, such as the phone app, Meet, Zoom or Teams: record those calls on the laptop.
 The laptop's own meetings are not sent to the phone ([ADR 0522](../docs/adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).
@@ -141,6 +142,8 @@ Each alert is a notification with **Done** and **Snooze** (ten minutes); its tex
 Done or snoozed on the phone reaches the other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
 **More → Reminders** lists the alerts waiting and the reminders to come.
 The app uses exact alarms through `USE_EXACT_ALARM`, which an APK installed directly may use, and sets them again after the phone restarts.
+When the phone changes time zone, reminders that repeat at a time of day in the zone it left keep that time on the new clock, on your other devices too ([ADR 0589](../docs/adr/0589-a-phone-that-changes-time-zone-takes-its-daily-reminders-to-the-new-clock.md)).
+One-time reminders and timers still ring at the same moment.
 Scheduled jobs run only on the device that made them and never ring on the phone.
 A job or question that another device runs names that device on the Reminders page, and a question's notification says which device's chat answered it.
 

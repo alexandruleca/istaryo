@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectPageFrame, phoneBoard, phoneTask, rendersWhileTyping } from './satellite-fixtures';
+import { expectPageFrame, native, phoneBoard, phoneTask, rendersWhileTyping } from './satellite-fixtures';
 import { slack } from './slack';
 
 // Agents in the phone and tablet app (T-yqjw8, ADR 0539): the sessions on every
@@ -105,20 +105,6 @@ async function open(page: Page, viewport: { width: number; height: number }, ext
   await page.goto('about:blank');
   await page.goto('/satellite/#dashboard=unlock' + fragment);
   return { writes, asked, data };
-}
-
-/** Answers each native confirmation with `reply(payload)` and keeps the payloads. */
-function native(page: Page, reply: (payload: { op: string; body: Record<string, unknown> }) => unknown) {
-  const payloads: { op: string; fingerprint: string; body: Record<string, unknown> }[] = [];
-  page.on('dialog', async dialog => {
-    expect(dialog.message()).toBe('agent');
-    const payload = JSON.parse(dialog.defaultValue());
-    payloads.push(payload);
-    const answer = reply(payload);
-    if (answer === null) await dialog.dismiss();
-    else await dialog.accept(JSON.stringify(answer));
-  });
-  return payloads;
 }
 
 const session = (page: Page, title: string) => page.getByRole('heading', { name: title, level: 1 });
@@ -307,6 +293,32 @@ test.describe('on a landscape tablet', () => {
     await expect(page.getByText('Not sent')).toBeVisible();
     await expect(box).toHaveValue('Use a burst of 20');
     expect(payloads).toHaveLength(1);
+  });
+
+  test('while a stop and a message wait for the laptop, the page goes on and neither is sent twice', async ({ page }) => {
+    await open(page, TABLET);
+    const waiting = new Map<string, (answer: unknown) => void>();
+    const payloads = native(page, payload => new Promise(done => waiting.set(payload.op, done)));
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Rate limits for uploads');
+    await page.getByRole('button', { name: 'Stop run' }).click();
+    const stopping = page.getByRole('button', { name: 'Stopping…' });
+    await expect(stopping).toBeVisible();
+    await stopping.click();
+    // A second action beside the first: each reply finds its own.
+    const box = page.getByLabel('Message to Ada');
+    await box.fill('Use a burst of 20');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect.poll(() => payloads.map(p => p.op)).toEqual(['stop', 'message']);
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
+    waiting.get('message')!({ error: 'Workstation refused the message.' });
+    await expect(page.getByText('Workstation refused the message.')).toBeVisible();
+    await expect(box).toHaveValue('Use a burst of 20');
+    await expect(stopping).toBeVisible();
+    waiting.get('stop')!({ stopped: true });
+    await expect(page.getByText('Stopping Ada')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Stop run' })).toBeVisible();
+    expect(payloads).toHaveLength(2);
   });
 
   test('a session that ends keeps what was read, stops reading it and shows no failed read', async ({ page }) => {

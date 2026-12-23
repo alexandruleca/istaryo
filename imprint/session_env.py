@@ -1,14 +1,14 @@
-"""The session variables a client's MCP entry forwards to Imprint's server (ADR 0264).
+"""The session variables a client's MCP entry forwards to Imprint's server (ADRs 0264, 0591).
 
 Cursor CLI starts stdio MCP servers with a reduced environment, so Imprint's
-Cursor entries forward ``IMPRINT_WORKSPACE`` and ``IMPRINT_DISPATCH_RUN``
-from the session through ``${env:NAME}`` references. Cursor CLI 2026.11.22
+Cursor entries forward the workspace, run and deadline from the session
+through ``${env:NAME}`` references. Cursor CLI 2026.11.22
 leaves a reference to an unset variable as written: an interactive session's
 server would see ``IMPRINT_WORKSPACE=${env:IMPRINT_WORKSPACE}``, an unknown
 workspace, and ``IMPRINT_DISPATCH_RUN`` would mark it as a Dispatched
 session. Such a value, or an empty one, means the variable is unset. Grok
 passes a server none of the session's environment either, and its entry
-forwards the same variables as ``${NAME}``, with the same result when unset
+forwards the workspace and run as ``${NAME}``, with the same result when unset
 (ADR 0446).
 
 Grok's entry also names the client in ``IMPRINT_CLIENT``, because Grok
@@ -21,7 +21,8 @@ import os
 import re
 from collections.abc import MutableMapping
 
-FORWARDED = ('IMPRINT_WORKSPACE', 'IMPRINT_DISPATCH_RUN')
+WORKSPACE_AND_RUN = ('IMPRINT_WORKSPACE', 'IMPRINT_DISPATCH_RUN')
+FORWARDED = (*WORKSPACE_AND_RUN, 'IMPRINT_DISPATCH_DEADLINE')
 # ${env:NAME} or ${NAME}, the two forms Cursor expands in mcp.json.
 _REFERENCE = re.compile(r'\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}')
 _CLIENT = re.compile(r'[a-z0-9][a-z0-9-]{0,39}')

@@ -99,6 +99,7 @@ A satellite, as the Android app is, treats an unset value as off, because the tr
 Off takes effect only while `sync.recordings` is on here, since nothing else carries a recording to a paired device.
 Stopping a recording names the paired device that syncs recordings and was seen last.
 A recording stopped before any paired device was known to take recordings is named by the first handshake that learns one does, or at the next start.
+If the only laptop that takes recordings is paused, the phone names it when sync resumes.
 
 ```bash
 istaryo config set sync.recordings true
@@ -112,9 +113,19 @@ The stop and the recording's details say when that device does not take recordin
 
 The named device, when it receives a recording that is still untranscribed and names it, queues the same transcription and diarization it would after stopping a recording of its own, in the workspace the stopping device's pair names on this device, or the active one when there is none.
 Any other device that receives the recording leaves it alone.
-A recording that already has a transcript, is transcribing, or was already queued is not queued again.
+Repeated syncs and restarts do not queue another transcription.
 The transcript, the speakers' names and the transcript's memories travel back by sync, as recordings and memories already do.
 A satellite takes no memories, and a laptop sends it back only the recordings it made, never the laptop's own meetings ([ADR 0522](adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).
+
+On Ranyar, **Transcribe again** asks for a fresh pass on a transcribed or failed recording that still has audio ([ADR 0590](adr/0590-ranyar-can-ask-a-paired-laptop-to-transcribe-a-recording-again.md)).
+With `sync.recordings` on at both ends, the named laptop queues each request once when it receives it and can transcribe locally.
+Update older laptops to support these requests.
+The previous transcript stays readable while you wait.
+A speaker rename on another laptop cannot cancel the request or reopen it after the named laptop answers.
+Success replaces the transcript and its memories and returns the new transcript and speakers to the phone.
+If the attempt fails, the phone shows the error and you can ask again.
+The laptop checks for interrupted requests at startup and when preparing to sync.
+If you cancel the job or the worker stops before saving its result, the phone shows that transcription was interrupted and offers **Transcribe again**.
 
 The Android app records a meeting in the room with the phone's microphone, as mono WebM/Opus, also with the screen off ([ADR 0523](adr/0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md), [the app's README](../android/README.md#record-a-meeting)).
 A recording with one channel is the room alone: it is transcribed and diarized as the microphone, with no computer's audio to tell apart.
