@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — A phone that changes time zone takes its daily reminders to the new clock
+title: ADR 0589 — A phone that changes time zone takes its daily reminders to the new clock
 description: When Ranyar's phone enters another time zone, reminders that repeat at a time of day in the zone it left keep that time on the new zone's clock, on every paired device, and alerts on the phone read in its own zone.
 ---
 

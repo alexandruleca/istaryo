@@ -904,7 +904,7 @@ def update(entry_id: str, changes: dict, now: float | None = None) -> dict:
 def move_reminders(left: str, entered: str, now: float | None = None) -> int:
     """The person's device went from the zone ``left`` to ``entered``: each
     upcoming reminder that repeats at a time of day in ``left`` keeps that time
-    on the new zone's clock (ADR 0574). Its next date stays, so one whose time
+    on the new zone's clock (ADR 0589). Its next date stays, so one whose time
     has passed there fires at once, late, rather than being skipped. One-time
     reminders, timers and intervals are instants and stay; so do jobs and
     questions, which run on the device that made them. Returns how many moved."""

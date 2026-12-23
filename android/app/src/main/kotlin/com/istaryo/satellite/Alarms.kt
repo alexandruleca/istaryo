@@ -197,7 +197,7 @@ class BootReceiver : BroadcastReceiver() {
 
 /** The phone changed its time zone, by travel or by hand: Python takes the new
  * zone and moves the reminders that keep a time of day, then the alarm is set
- * again (ADR 0574). Android starts the process for this when it is not running. */
+ * again (ADR 0589). Android starts the process for this when it is not running. */
 class ZoneReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_TIMEZONE_CHANGED) return

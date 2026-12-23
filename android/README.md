@@ -141,7 +141,7 @@ Each alert is a notification with **Done** and **Snooze** (ten minutes); its tex
 Done or snoozed on the phone reaches the other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
 **More → Reminders** lists the alerts waiting and the reminders to come.
 The app uses exact alarms through `USE_EXACT_ALARM`, which an APK installed directly may use, and sets them again after the phone restarts.
-When the phone changes time zone, reminders that repeat at a time of day in the zone it left keep that time on the new clock, on your other devices too ([ADR 0574](../docs/adr/0574-a-phone-that-changes-time-zone-takes-its-daily-reminders-to-the-new-clock.md)).
+When the phone changes time zone, reminders that repeat at a time of day in the zone it left keep that time on the new clock, on your other devices too ([ADR 0589](../docs/adr/0589-a-phone-that-changes-time-zone-takes-its-daily-reminders-to-the-new-clock.md)).
 One-time reminders and timers still ring at the same moment.
 Scheduled jobs run only on the device that made them and never ring on the phone.
 A job or question that another device runs names that device on the Reminders page, and a question's notification says which device's chat answered it.

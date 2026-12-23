@@ -218,7 +218,7 @@ def _zone_path():
 def set_zone(zone):
     """The phone's time zone, at each start and when Android says it changed.
     Alerts are described in it, and reminders repeating at a time of day in
-    the zone the phone left move to its clock (ADR 0574). The zone is kept in
+    the zone the phone left move to its clock (ADR 0589). The zone is kept in
     a file, so a change while no process ran is noticed at the next start."""
     from imprint import schedule, sync_pairs
     zone = str(zone)
