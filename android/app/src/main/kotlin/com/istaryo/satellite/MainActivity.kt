@@ -10,6 +10,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -40,6 +42,9 @@ class MainActivity : ComponentActivity() {
     private var signal: CancellationSignal? = null
     private var dashboard: PyObject? = null
     private var web: WebView? = null
+    // Pages already locked away that may still save a Note's last words (ADR 0593).
+    private val leaving = mutableMapOf<WebView, PageClose>()
+    private val main = Handler(Looper.getMainLooper())
     private var generation = 0
     private var scanned: String? = null
     private lateinit var frame: FrameLayout
@@ -149,13 +154,27 @@ class MainActivity : ComponentActivity() {
         offerUpdate = false
     }
 
+    /** Locks at once: the page is hidden and no longer [web], so it cannot show or ask the app for anything again.
+     * Only its removal, and its server's, waits for a Note's last words. */
     private fun closeDashboard() {
+        val canSave = !pickerLocked  // The server refuses a page kept for the picker.
         pickerLocked = false
         picker.close()
-        web?.let { frame.removeView(it); it.destroy() }
+        val view = web
+        val server = dashboard
         web = null
-        dashboard?.let { Satellite.executor.execute { it.callAttr("close") } }
         dashboard = null
+        if (view != null) {
+            view.visibility = View.INVISIBLE
+            val close = PageClose({ ms, run -> main.postDelayed(run, ms) }) {
+                leaving.remove(view)
+                frame.removeView(view)
+                view.destroy()
+                server?.let { Satellite.executor.execute { it.callAttr("close") } }
+            }
+            leaving[view] = close
+            if (canSave) view.evaluateJavascript(PageClose.SAVE, close::asked) else close.now()
+        }
         unlock.visibility = View.VISIBLE
         unlock.isEnabled = true
         showBars(null)
@@ -269,7 +288,11 @@ class MainActivity : ComponentActivity() {
 
                 override fun onJsPrompt(view: WebView, url: String, message: String, value: String?,
                                         result: JsPromptResult): Boolean {
-                    if (!ownPage(view) || url.substringBefore('#') != page) {
+                    val close = leaving[view]
+                    if (close != null && message == PageClose.SAVED && url.substringBefore('#') == page) {
+                        result.confirm("")
+                        close.saved()
+                    } else if (!ownPage(view) || url.substringBefore('#') != page) {
                         result.cancel()
                     } else if (message == "listen") {
                         echo.listen(result)

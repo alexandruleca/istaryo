@@ -6,8 +6,15 @@ import { insertAtCaret } from "@/components/dictate";
 import { NotesView, useNotesQuery, type NotesQuery } from "@/components/notes/notes-view";
 import { Button } from "@/components/ui/button";
 import { ApiError, personHeaders, readNotePages, SENT_ON, type NoteList, type NoteVersion } from "@/lib/api";
-import type { NoteStore } from "@/lib/note-draft";
+import { saveDrafts, type NoteStore } from "@/lib/note-draft";
 import { LastExchange } from "./local";
+
+declare global {
+  interface Window {
+    /** Ranyar calls it as it leaves the screen, and waits for it up to a second before it removes the page (PageClose.kt). */
+    ranyarSaveNotes?: () => Promise<void>;
+  }
+}
 
 /** One request to the phone's Notes store; a refusal is the ApiError, with its code, that note-draft knows. */
 async function post<T>(op: string, fields: object): Promise<T> {
@@ -133,6 +140,8 @@ function AndroidDictate({ field, onActive }: {
 export function Notes() {
   const filter = useNotesQuery();
   const list = useLocalNotes(filter);
+  // It stays while another page is shown, where words of a Note that was left may still wait.
+  useEffect(() => { window.ranyarSaveNotes = () => saveDrafts(true); }, []);
   return <NotesView workspace="satellite" store={SATELLITE_NOTES} filter={filter} list={list}
     projects={Object.keys(list.data?.projects ?? {})} dictation={AndroidDictate} headingLevel={2} />;
 }
