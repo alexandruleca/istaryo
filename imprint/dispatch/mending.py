@@ -3,7 +3,7 @@
 With the Mend role on, a due symptom starts a read-only Dispatched session
 first in a pass. The session diagnoses and writes it down; repairs come later
 (Mend 4). Limits: one mending at a time on this device, one diagnosis plus a retry after failure per symptom, and ``dispatch.mend.daily_limit``.
-Each mending counts toward ``dispatch.concurrency`` and ``dispatch.daily_limit``.
+Each mending counts toward ``dispatch.concurrency``, not ``dispatch.daily_limit`` (ADR 0579).
 """
 
 from __future__ import annotations

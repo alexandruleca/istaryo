@@ -246,7 +246,8 @@ The first device to reserve a Task symptom through the Board mends it, and other
 Tasks of one project that wait for Land with the same facts share one mending a day, since Land holds them all ([ADR 0576](adr/0576-one-mending-diagnoses-lands-queue-for-a-project.md)).
 A device symptom is mended only on the affected device and reads its first available project when the symptom has no project of its own.
 `dispatch.mend.daily_limit` defaults to 75 and includes failed starts ([ADR 0578](adr/0578-mend-may-start-75-mendings-a-day.md)).
-Mendings share `dispatch.concurrency` and `dispatch.daily_limit` (10 by default, so raise that one too for Mend to use its own), and their outcomes leave the Dispatcher's failure streak unchanged.
+Mendings count only toward that limit, not `dispatch.daily_limit`, and go on when that one is reached ([ADR 0579](adr/0579-mendings-have-a-daily-limit-of-their-own.md)).
+They share `dispatch.concurrency`, the sessions that run at once, with the other roles, and their outcomes leave the Dispatcher's failure streak unchanged.
 
 For GitHub bases that Land does not already check, Mend checks completed push runs for the current remote head and reports one `ci_failed` symptom per failing commit.
 The entry lists the failed, timed-out, startup-failure and action-required workflows; Land supplies the verdict for bases it already checks.
@@ -335,7 +336,7 @@ See [ADR 0491](adr/0491-mend-decides-for-the-person-within-a-boundary-istaryo-ch
 **Mend this task**, on a Task card's menu and at the top of its drawer, or `istaryo tasks mend T-…`, starts a mending of that Task on this device now.
 It needs no symptom, and Mend need not be on.
 Only you ask for one: the command is refused inside a Dispatched session, as switching a role on is ([ADR 0229](adr/0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md)), and no MCP tool starts a mending.
-`dispatch.daily_limit` and `dispatch.concurrency` apply first, then one mending at a time on the device and `dispatch.mend.daily_limit`.
+`dispatch.concurrency` applies first, then one mending at a time on the device and `dispatch.mend.daily_limit`.
 A Feature, a Cancelled Task and a Task that Keep to this device leaves to another device are refused, each with the reason.
 The mending is like the others: it reads a throwaway copy of the Task's project, never claims, and comments its diagnosis on the Task.
 Its prompt names the Task's symptoms of the moment, or says it shows none.

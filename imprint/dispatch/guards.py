@@ -1,6 +1,7 @@
 """What bounds the Dispatcher's spending (ADR 0220, "Limits", "Failures", "Its own Tasks").
 
-- ``dispatch.daily_limit`` sessions start a day on this device;
+- ``dispatch.daily_limit`` sessions start a day on this device, mendings
+  aside: Mend has a daily limit of its own (``mending.held``, ADR 0579);
 - after ``dispatch.failure_limit`` failures in a row, sessions that failed
   to start counted once per Task, the Dispatcher switches itself off and
   tells the person (ADR 0228 as amended); a failed deploy does not count
@@ -24,6 +25,7 @@ import datetime
 import re
 import sys
 import time
+from contextlib import closing
 
 from .. import tasks
 from ..tasks.actors import SYSTEM
@@ -44,20 +46,22 @@ _setting = limit
 
 
 def started_today(now: float | None = None) -> int:
-    """Sessions started on this device since local midnight: runs whose
-    client started, and runs still starting. A run refused, lost, stopped
+    """Sessions started on this device since local midnight, mendings aside
+    (ADR 0579): runs whose client started, and runs still starting. A run refused, lost, stopped
     or failed before its client started spent no session (T-2tsmh)."""
     midnight = datetime.datetime.combine(datetime.date.fromtimestamp(now or time.time()), datetime.time()).timestamp()
-    return sum(1 for run in store.recent(500)
-               if run['started_at'] >= midnight and (run['pid'] is not None or run['ended_at'] is None))
+    with closing(store._connect()) as conn:
+        return conn.execute("SELECT count(*) FROM runs WHERE role IS NOT 'mend' AND started_at >= ? "
+                            'AND (pid IS NOT NULL OR ended_at IS NULL)', (midnight,)).fetchone()[0]
 
 
 def held() -> str | None:
-    """Why the Dispatcher starts nothing now despite being on, or None: the
-    daily limit, or a temp filesystem too full for a run (ADR 0325)."""
+    """Why the Dispatcher starts nothing but mendings now despite being on, or
+    None: the daily limit, or a temp filesystem too full for a run (ADR 0325),
+    which holds mendings too."""
     limit = _setting('dispatch.daily_limit')
     if started_today() >= limit:
-        return (f'{limit} Dispatched sessions started today, the daily limit (dispatch.daily_limit): '
+        return (f'{limit} Dispatched sessions started today besides mendings, the daily limit (dispatch.daily_limit): '
                 'more start tomorrow')
     from . import run_temp
     return run_temp.full()

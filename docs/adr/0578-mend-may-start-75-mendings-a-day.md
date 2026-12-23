@@ -3,9 +3,10 @@ title: ADR 0578 — Mend may start 75 mendings a day
 description: dispatch.mend.daily_limit defaults to 75 instead of 6, still within dispatch.daily_limit.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-23
 - Amends: [ADR 0311](0311-the-mend-role-starts-mending-sessions-that-diagnose-symptoms.md) — the default of `dispatch.mend.daily_limit`
+- Amended by: [ADR 0579](0579-mendings-have-a-daily-limit-of-their-own.md) — `dispatch.daily_limit` no longer covers mendings
 - Related: [ADR 0576](0576-one-mending-diagnoses-lands-queue-for-a-project.md), [ADR 0577](0577-mend-moves-a-task-from-backlog-to-ready.md), [Mending](../tasks.md#mending)
 
 ## Context

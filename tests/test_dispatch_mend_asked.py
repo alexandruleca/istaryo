@@ -103,6 +103,12 @@ class AskTests(BoardCase):
         with self.assertRaisesRegex(PermissionError, 'a mending is already running'):
             mend_ask.ask(self.task, 'default')
 
+    def test_the_dispatchers_daily_limit_does_not_refuse_the_person(self):
+        config_schema.set_value('dispatch.daily_limit', '0')
+        self.addCleanup(lambda: config_schema.set_value('dispatch.daily_limit', '10'))
+        state, _ = mend_ask.ask(self.task, 'default')
+        self.assertEqual(state['id'], self.task)
+
     def test_no_mcp_tool_starts_a_mending(self):
         from imprint import server
         tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
