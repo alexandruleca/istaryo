@@ -4,6 +4,7 @@ removed once they are kept no longer."""
 import asyncio
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
@@ -147,13 +148,14 @@ class SendTests(FilesCase):
                 self.assertLessEqual(len(told), cap)
                 self.assertIn(text, told.replace('\n  ', '\n'))
                 for number, path in enumerate(self.paths(first)):
-                    self.assertRegex(told, rf'- {number}report[^\n]*: {path}(\n|$)')
+                    self.assertRegex(told, rf'- {number}report[^\n]*: {re.escape(str(path))}(\n|$)')
                 notices.settle(keys, BOARD, 'tool')
                 keys += notices.gather(me, 'default', cap)[0]
                 self.assertEqual(sorted(keys), sorted(f"msg:{m['id']}" for m in (first, second)))
                 notices.settle(keys, BOARD, 'tool')
                 aa.end_session()
 
+    @unittest.skipIf(sys.platform == 'win32', 'a folder this deep needs long paths switched on')
     def test_a_message_that_no_notice_could_hold_is_refused(self):
         self.long_home(260)
         sid = self.session(client='cursor')
@@ -178,7 +180,7 @@ class SendTests(FilesCase):
         within = project / 'packages' / 'inner'
         subprocess.run(['git', 'init', '-q', str(within)], check=True)
         linked = self.home / 'work'
-        for directory in (project, within, linked):
+        for directory in (project, within, *([linked] if sys.platform != 'win32' else [])):   # there a link takes a privilege
             with self.subTest(directory.name):
                 if directory == linked:   # what is in the way of the folder is a link into the project
                     project.rename(linked)
