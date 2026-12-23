@@ -607,10 +607,11 @@ class PresentToolTests(ArtifactsTestCase):
     def test_the_bridge_finds_spots_as_the_pin_tool_does(self):
         pin = origin.pin_script().decode().replace('\r\n', '\n')  # as read_text reads a Windows checkout's
         script = (origin.Path(origin.__file__).with_name('present.js')).read_text()
-        for name in ('readText', 'commonEnd', 'commonStart', 'findPassage', 'rangeOf', 'elementAt', 'picture', 'validPin'):
+        for name in ('readText', 'commonEnd', 'commonStart', 'findPassage', 'rangeOf', 'elementAt', 'picture', 'validPin',
+                     'ownText', 'settle'):
             with self.subTest(name=name):
                 self.assertEqual(_function(script, name), _function(pin, name))
-        for constant in ('QUOTE_CHARS', 'MAX_STEPS', 'STEP', 'SPACE', 'UNREAD'):
+        for constant in ('QUOTE_CHARS', 'MAX_STEPS', 'STEP', 'SPACE', 'UNREAD', 'WHOLE', 'UNSEEN'):
             with self.subTest(constant=constant):
                 line = next(line for line in pin.splitlines() if line.strip().startswith(f'var {constant} ='))
                 self.assertTrue(line in script.splitlines(), f'present.js should have {line.strip()}')

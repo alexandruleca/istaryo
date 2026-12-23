@@ -669,6 +669,15 @@
     // the copy, so the person moved since.
     const placeMoved = () => !!personPlace && placeKey(personPlace) !== applied;
 
+    // revealPointer asks the pin tool, while it holds the person's place in
+    // the copy, to scroll a box that scrolls sideways (a wide table on a
+    // phone) so the person's pointer is in its visible part (ADR 0585). The
+    // pin tool does nothing once the visitor moved on their own.
+    function revealPointer() {
+      if (!holding || view() !== 'copy' || !personPointer || personPointer.page !== personPage) return;
+      if (personPointer.spot.type === 'element') tellPin({type: 'reveal', pin: personPointer.spot});
+    }
+
     // letGo ends the pin tool's hold of the person's place once the copy no
     // longer follows (Follow off, the Exact view, the end), so a page that
     // changes its layout later does not move the visitor's view.
@@ -1550,6 +1559,7 @@
           } else {
             personPointer = event.at && {page: event.at.page, spot: event.at.spot};
             redraw();
+            revealPointer();
           }
         };
         if (delays[i] > 0) setTimeout(apply, delays[i]);
