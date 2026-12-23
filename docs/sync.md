@@ -848,11 +848,12 @@ Other peers, including older releases that send no identity, receive the searcha
 Only one vector travels with each memory.
 For example, a Linux device can forward an old Mac's MLX vector to a second old Mac even after upkeep, so the second Mac can use it without embedding the memory again.
 
-A Mac that converts its retired vectors ([Apple Silicon upgrades](embeddings.md#apple-silicon-upgrades)) asks its paired devices for them.
+A Mac [upgrading its workspace](embeddings.md#apple-silicon-upgrades) asks paired devices for vectors it could neither keep nor restore locally.
 Its manifest lists each memory marked `vector_from_peer` at version -1, below any copy, so a paired device of any release that holds the memory sends it with its vector.
 The Mac keeps a received vector of its own identity in place of the old one and drops the markers.
 Otherwise it asks no more for that memory and leaves it to upkeep, so a memory is sent again at most once.
-A memory the paired device lacks still goes to it, labelled with the retired identity.
+A memory the paired device lacks still goes to it with the retired identity if known.
+Vectors of uncertain identity after an interrupted reindex travel as `re-embedding`, so the receiver embeds the text locally.
 
 Set `sync.reembed_received=false` to keep using received vectors on this device.
 The default is `true`, and turning it back on lets upkeep catch up.

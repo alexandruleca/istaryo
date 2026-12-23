@@ -1,18 +1,22 @@
+import base64
 import copy
+import struct
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 
-from qdrant_client import models
+from qdrant_client import QdrantClient, models
 
-from imprint import config, embedding_migration as migration, mlx_runtime, queue, vectorstore
+from imprint import config, embedding_migration as migration, mlx_runtime, queue, upkeep, vectorstore
 
 
 class AppleSiliconConversionTests(unittest.TestCase):
     def setUp(self):
         directory = self.enterContext(TemporaryDirectory())
-        self.enterContext(patch.dict("os.environ", {"IMPRINT_DATA_DIR": directory}))
+        self.enterContext(patch.dict("os.environ", {"IMPRINT_DATA_DIR": directory, "IMPRINT_WORKSPACE": "default",
+                                                    "IMPRINT_SYNC_REEMBED_RECEIVED": "true"}))
+        self.addCleanup(upkeep.reset)
         self.enterContext(patch.object(mlx_runtime, "enabled", return_value=True))
         self.enterContext(patch.multiple(config, MODEL_NAME=mlx_runtime.EMBEDDING[0],
                                         MODEL_REVISION=mlx_runtime.EMBEDDING[1],
@@ -29,7 +33,17 @@ class AppleSiliconConversionTests(unittest.TestCase):
         self.client.set_payload.return_value.status = models.UpdateStatus.COMPLETED
         self.client.delete_payload.return_value.status = models.UpdateStatus.COMPLETED
         self.client.update_collection.side_effect = self.save_metadata
-        self.enterContext(patch.object(vectorstore, "_get_client", return_value=self.client))
+        self.get_client = self.enterContext(patch.object(vectorstore, "_get_client", return_value=self.client))
+
+    def collection(self, points):
+        client = QdrantClient(":memory:")
+        self.addCleanup(client.close)
+        self.get_client.return_value = client
+        name = config.collection_name()
+        client.create_collection(name, metadata=self.info.config.metadata, vectors_config={
+            config.QDRANT_VECTOR_NAME: models.VectorParams(size=2, distance=models.Distance.COSINE)})
+        client.upsert(name, points)
+        return client, name
 
     def save_metadata(self, name, metadata):
         self.info.config.metadata = copy.deepcopy(metadata)
@@ -42,8 +56,8 @@ class AppleSiliconConversionTests(unittest.TestCase):
         self.assertEqual(config.sibling_identity(), self.retired)
 
     def test_conversion_marks_every_vector_but_the_ggufs_and_takes_the_shared_identity(self):
-        self.client.scroll.side_effect = [([SimpleNamespace(id=1), SimpleNamespace(id=2)], 2),
-                                          ([SimpleNamespace(id=3)], None)]
+        self.client.scroll.side_effect = [([models.Record(id=1), models.Record(id=2)], 2),
+                                          ([models.Record(id=3)], None)]
         marker = config.get_data_dir() / "provisional-vectors-default"
         migration.run()
 
@@ -57,20 +71,24 @@ class AppleSiliconConversionTests(unittest.TestCase):
             self.assertEqual(call.kwargs["scroll_filter"], models.Filter(must_not=[shared]))
             self.assertFalse(call.kwargs["with_vectors"])
         # ...which lose their markers: they are this device's kind now.
-        name, keys, selector = self.client.delete_payload.call_args.args
-        self.assertEqual((keys, selector), (vectorstore.PROVISIONAL_MARKERS, models.Filter(must=[shared])))
+        cleared = []
+        for call in self.client.delete_payload.call_args_list:
+            _, keys, selector = call.args
+            self.assertEqual(selector, models.Filter(must=[shared]))
+            cleared.extend(keys)
+        self.assertCountEqual(cleared, vectorstore.PROVISIONAL_FIELDS)
         self.assertEqual(self.info.config.metadata["imprint_embedding_identity"], target)
         self.assertIsNone(self.info.config.metadata["imprint_embedding_migration"])
         self.assertEqual(self.info.config.metadata["other"], "keep")
         self.assertFalse(migration.pending(self.info))
-        self.assertTrue(marker.read_text())  # upkeep re-embeds what no paired device sends
+        self.assertTrue(marker.read_text(encoding="utf-8"))  # upkeep re-embeds what no paired device sends
         self.client.update_vectors.assert_not_called()
         self.client.upsert.assert_not_called()
         self.client.delete.assert_not_called()
 
     def test_a_stop_while_marking_keeps_the_old_identity_and_a_rerun_finishes(self):
-        self.client.scroll.side_effect = [([SimpleNamespace(id=1)], 2), RuntimeError("interrupted"),
-                                          ([SimpleNamespace(id=1)], 2), ([SimpleNamespace(id=2)], None)]
+        self.client.scroll.side_effect = [([models.Record(id=1)], 2), RuntimeError("interrupted"),
+                                          ([models.Record(id=1)], 2), ([models.Record(id=2)], None)]
         with self.assertRaisesRegex(RuntimeError, "interrupted"):
             migration.run()
         self.assertEqual(self.info.config.metadata["imprint_embedding_identity"], self.retired)
@@ -79,14 +97,92 @@ class AppleSiliconConversionTests(unittest.TestCase):
         self.assertEqual(self.info.config.metadata["imprint_embedding_identity"], config.embedding_identity())
         self.assertEqual([call.kwargs["offset"] for call in self.client.scroll.call_args_list], [None, 2, None, 2])
 
+    def test_conversion_reuses_only_valid_saved_gguf_vectors_even_on_retry(self):
+        target = config.embedding_identity()
+        saved = base64.b64encode(struct.pack("<2e", 0., 1.)).decode("ascii")
+        # An old Mac's upkeep already replaced the GGUF vector with its own.
+        client, name = self.collection([
+            models.PointStruct(id=i, vector={config.QDRANT_VECTOR_NAME: [1., 0.]}, payload={
+                "content": f"memory {i}", "received_identity": identity, "received_vector": encoded})
+            for i, (identity, encoded) in enumerate([(target, saved), (target, "damaged"), (self.retired, saved)])
+        ])
+        with patch.object(client, "update_collection", return_value=False):
+            with self.assertRaisesRegex(RuntimeError, "did not save"):
+                migration.run()
+        self.assertTrue(migration.pending(client.get_collection(name)))
+        migration.run()
+        kept, damaged, other = client.scroll(name, with_vectors=True)[0]
+        self.assertEqual(kept.vector[config.QDRANT_VECTOR_NAME], [0., 1.])
+        self.assertEqual(kept.payload, {"content": "memory 0"})
+        for point in (damaged, other):
+            self.assertEqual(point.vector[config.QDRANT_VECTOR_NAME], [1., 0.])
+            self.assertIs(point.payload["vector_provisional"], True)
+            self.assertIs(point.payload["vector_from_peer"], True)
+
+    def test_a_stop_just_after_the_identity_switch_leaves_provisional_upkeep_due(self):
+        client, name = self.collection([models.PointStruct(
+            id=1, vector={config.QDRANT_VECTOR_NAME: [1., 0.]}, payload={"content": "only here"})])
+        update = client.update_collection
+
+        def stop_after_update(*args, **kwargs):
+            update(*args, **kwargs)
+            raise TimeoutError("interrupted")
+
+        with patch.object(client, "update_collection", side_effect=stop_after_update):
+            with self.assertRaisesRegex(TimeoutError, "interrupted"):
+                migration.run()
+        self.assertFalse(migration.pending(client.get_collection(name)))
+        migration.run()  # The job already sees the shared identity.
+        self.assertEqual(client.count(name, count_filter=vectorstore.provisional_filter()).count, 1)
+        self.assertIn(("default", "provisional-vectors"), upkeep.due(fresh=True))
+
     def test_a_half_done_gguf_to_mlx_reindex_converts_too(self):
         self.info.config.metadata.update(imprint_embedding_identity=f"reindexing:{self.retired}",
                                          imprint_embedding_migration={"offset": 7, "done": 7})
         self.assertTrue(migration.pending(self.info))
-        self.client.scroll.return_value = ([SimpleNamespace(id=1)], None)
+        self.client.scroll.return_value = ([models.Record(id=1)], None)
         migration.run()
         self.assertEqual(self.info.config.metadata["imprint_embedding_identity"], config.embedding_identity())
         self.assertIsNone(self.info.config.metadata["imprint_embedding_migration"])
+
+    def test_interrupted_reindex_keeps_gguf_vectors_beyond_the_unconfirmed_batch(self):
+        self.info.config.metadata.update(imprint_embedding_identity=f"reindexing:{self.retired}",
+                                         imprint_embedding_migration={
+                                             "source": config.embedding_identity(), "target": self.retired,
+                                             "offset": 33, "done": 32})
+        # The old job could have written 33-64 without saving another cursor.
+        # 65 is still GGUF. 66 had arrived from an old Mac before the reindex.
+        client, name = self.collection([
+            models.PointStruct(id=i, vector={config.QDRANT_VECTOR_NAME: [1., 0.] if i <= 64 else [0., 1.]},
+                               payload={"content": str(i)}) for i in range(1, 67)])
+        client.set_payload(name, {"vector_provisional": True, "vector_identity": self.retired}, [66])
+        with patch.object(migration, "PAGE", 20):
+            migration.run()
+        points = {p.id: p for p in client.scroll(name, limit=100, with_vectors=True)[0]}
+        self.assertEqual(points[65].payload, {"content": "65"})
+        self.assertEqual(points[65].vector[config.QDRANT_VECTOR_NAME], [0., 1.])
+        for i in (32, 33, 64, 66):
+            self.assertIs(points[i].payload["vector_provisional"], True)
+            self.assertIs(points[i].payload["vector_from_peer"], True)
+        for i in (32, 66):
+            self.assertEqual(points[i].payload["vector_identity"], self.retired)
+        for i in (33, 64):
+            self.assertEqual(points[i].payload["vector_identity"], vectorstore.REEMBEDDING)
+
+    def test_an_incomplete_or_inconsistent_checkpoint_cannot_exempt_a_vector(self):
+        for cursor in ({}, {"offset": 1}):
+            with self.subTest(cursor=cursor):
+                self.info.config.metadata.update(imprint_embedding_identity=f"reindexing:{self.retired}",
+                                                 imprint_embedding_migration={
+                                                     "source": config.embedding_identity(), "target": self.retired,
+                                                     "done": 0, **cursor})
+                client, name = self.collection([
+                    models.PointStruct(id=i, vector={config.QDRANT_VECTOR_NAME: [1., 0.]})
+                    for i in range(33)])
+                migration.run()
+                last, = client.retrieve(name, [32])
+                self.assertIs(last.payload.get("vector_provisional"), True)
+                self.assertEqual(last.payload["vector_identity"], vectorstore.REEMBEDDING)
 
     def test_gguf_collections_and_custom_checkpoints_are_left_alone(self):
         self.info.config.metadata["imprint_embedding_identity"] = config._embedding_identity(*config._GGUF)
