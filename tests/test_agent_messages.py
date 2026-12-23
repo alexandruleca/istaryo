@@ -226,7 +226,10 @@ class HostTests(MessagesCase):
         super().setUp()
         self.host = self.session(board=None, client='Cursor')
         self.card = f'{self.host}~{CONVERSATION}'
-        shown = patch.dict(agents_live._hosted, {self.host: f'process:{self.host}', self.card: BOARD}, clear=True)
+        shown = patch.object(agents_live, '_hosted', {
+            self.host: agents_live._HostConversation(f'process:{self.host}', 'main.jsonl', None),
+            self.card: agents_live._HostConversation(BOARD, 'other.jsonl', None),
+        })
         shown.start()
         self.addCleanup(shown.stop)
         client_session.forget()
@@ -240,7 +243,7 @@ class HostTests(MessagesCase):
         # The host last named the main conversation. The further card takes
         # the fallback route, even when both belong to the same project.
         aa.set_board('conversation:main')
-        agents_live._hosted[self.host] = 'conversation:main'
+        agents_live._hosted[self.host] = agents_live._HostConversation('conversation:main', 'main.jsonl', str(private))
         for card, name in [(self.host, 'main'), (self.card, CONVERSATION)]:
             with self.subTest(card=card), patch.dict(os.environ, {'IMPRINT_WORKSPACE': 'default'}):
                 aa.record_transcript(name, 'cursor', str(private), '')
