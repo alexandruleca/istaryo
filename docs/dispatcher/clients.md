@@ -5,8 +5,15 @@ title: Dispatcher clients and sandboxes
 A dispatched session receives its claim token in a prompt carrying the built-in `imprint-dispatch` skill.
 The launchers in [`runners.py`](../../imprint/dispatch/runners.py) use `claude -p --permission-mode auto`, `codex exec --approve-for-me`, `cursor-agent -p --sandbox enabled --trust` and, inside Istaryo's own sandbox, `opencode run --standalone` and `grok -p --permission-mode auto` (on a Mac, in Grok's own sandbox alone) for their respective clients.
 The Cursor settings copy is selected with `CURSOR_CONFIG_DIR`.
-Cursor CLI is `cursor-agent`, else `agent`, on PATH, only when that program is Cursor's: its file lies in Cursor's install folder, or its `--version` reads like `2026.12.14-b001b4d`.
-Another program with the name, such as Grok, is passed over for the newest version in `~/.local/share/cursor-agent/versions`; with none there, the client list names the program that holds the name ([ADR 0440](../adr/0440-cursor-cli-is-told-from-other-programs-that-take-its-name.md)).
+
+Unless you set a client's command, the Dispatcher looks for it on PATH first.
+On macOS it then checks Homebrew's `/opt/homebrew/bin` and `/usr/local/bin` for every client before trying the client's installer folders or a binary bundled with a VS Code extension.
+This lets the dashboard find Homebrew clients when Istaryo.app starts it with a shorter PATH than your terminal uses.
+
+For Cursor CLI, the Dispatcher looks for `cursor-agent`, then `agent`.
+It skips other programs with those names, such as Grok, and accepts a program in Cursor's install folder or one whose `--version` reads like `2026.12.14-b001b4d`.
+If neither name leads to Cursor CLI, the Dispatcher tries the newest version in `~/.local/share/cursor-agent/versions`.
+If that also fails, the client list names any program it found in Cursor's place ([ADR 0440](../adr/0440-cursor-cli-is-told-from-other-programs-that-take-its-name.md)).
 `dispatch.cursor.command`, when set, is used as it is.
 
 It hands Tasks assigned to no client to the clients you allow in turn, one after another, and each review to the next client that did not do the work; set `dispatch.default_client` to send every unassigned Task to one client instead ([ADR 0261](../adr/0261-the-dispatcher-hands-new-work-to-its-clients-in-turn.md)).
@@ -39,7 +46,8 @@ It uses the `model` your `opencode.json` sets, and is unavailable, with the reas
 Each session gets copies of your settings and sign-in that end with it; your own files are not changed.
 An action your settings or the project's ask about for everything, such as any edit, is allowed inside the sandbox; one they single out, such as `git push *`, is refused, and what they refuse stays refused.
 Your other MCP servers, and OpenCode's tools that publish pages or make pictures and videos, are off.
-OpenCode is found on PATH or in a folder its installers use, such as `~/.opencode/bin`; `dispatch.opencode.command` names another place.
+The Dispatcher also checks OpenCode's installer folders, such as `~/.opencode/bin`.
+Use `dispatch.opencode.command` to name another location.
 Once Istaryo is connected to it, OpenCode takes its turn among your clients: untick it on the Board's strip when its model is too small for your Tasks.
 
 Grok has a sandbox and a check of each action, in which its model reviews what reaches beyond the project, but its sandbox leaves your keys, Docker and Windows programs in reach, so it runs inside Istaryo's too, in the same places as OpenCode ([ADR 0463](../adr/0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md)).
@@ -59,7 +67,7 @@ Your sign-in is shown to the session and never copied (on a Mac, Grok's folder f
 When the sign-in ends before `dispatch.session_minutes` would, a session gets what the sign-in leaves less ten minutes, and the first line of its log and the Dispatcher's log say so, for example "Grok's sign-in ends on 2026-12-21 at 18:40, so this session has 95 minutes, not the 360 of dispatch.session_minutes".
 The shortest session worth starting is half an hour, or `dispatch.session_minutes` when that is shorter: the client list offers Grok while one would still fit an hour and a half from now, since a session may start any time before the next hourly check, and otherwise says when the sign-in ends.
 It says to run `grok login`, or to open Grok once, only when the sign-in has ended or has less than half an hour left, because only then does a new one help.
-`dispatch.grok.command` names Grok's binary when it is neither on PATH nor in `~/.grok/bin`.
+The Dispatcher also checks `~/.grok/bin` for Grok, and you can set `dispatch.grok.command` to name another location.
 Once Istaryo is connected to it, Grok takes its turn among your clients; untick it on the Board's strip to leave it out.
 
 Before claiming work, the Dispatcher checks that the selected client command still matches the detected command and runs the client's sandbox check again where it has one.
