@@ -1232,12 +1232,12 @@ class LaptopSummaryTests(unittest.TestCase):
         """A laptop online serving ``ops``: home_call answers ``answer`` or raises ``error``."""
         import contextlib
 
-        def home_device(op, workspace=''):
+        def home_pair(op, workspace=''):
             if op not in ops:
                 raise live_link.LinkError(f'No linked device serves {op} for this workspace')
-            return 'laptop'
+            return 'laptop', 'pair-1'
         stack = contextlib.ExitStack()
-        stack.enter_context(patch.object(live_link, 'home_device', side_effect=home_device))
+        stack.enter_context(patch.object(live_link, 'home_pair', side_effect=home_pair))
         stack.enter_context(patch.object(live_link, 'peers', return_value=[self.LAPTOP]))
         self.call = stack.enter_context(patch.object(live_link, 'home_call', return_value=answer, side_effect=error))
         return stack
@@ -1247,7 +1247,7 @@ class LaptopSummaryTests(unittest.TestCase):
         self.pair()
         with self.laptop('search', 'summary', answer=self.answer()):
             live = self.api('read/summary')
-        self.call.assert_called_once_with('summary', {}, satellite_home.SEARCH_TIMEOUT, device='laptop')
+        self.call.assert_called_once_with('summary', {}, satellite_home.SEARCH_TIMEOUT, device='laptop', pair_id='pair-1')
         self.assertEqual(set(live), {'state', 'received_at', 'summary'})
         self.assertEqual(live['state'], 'live')
         self.assertAlmostEqual(live['received_at'], time.time(), delta=30)
