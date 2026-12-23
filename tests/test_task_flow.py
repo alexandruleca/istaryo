@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from imprint import cli_tasks, config, landing, task_flow, tasks
 from dashboard_client import dashboard_client
+from test_dispatch_deploy import DeployCase, _git
 
 DAY = 86400
 NOW = 1_800_000_000.0
@@ -255,6 +256,90 @@ class TaskFlowTests(unittest.TestCase):
         lines = printed.getvalue().splitlines()
         self.assertEqual(lines[-4].split(), ['3', '1', '1', '0', '0', '0'])
         self.assertEqual(lines[-1].split(), ['0', '1', '0', '1', '1', '1'])
+
+
+class TaskFlowLandingTests(DeployCase):
+    """A desktop with a checkout and another device's landing answers."""
+
+    def setUp(self):
+        super().setUp()
+        landing.reset()
+        self.addCleanup(landing.reset)
+        self.enterContext(patch.object(landing, '_refresh_later'))
+
+    def peer_answer(self, **answer):
+        state = tasks.get(self.task)
+        landing._write_setting(self.task, {'device': 'other-desktop', **answer}, 'default',
+                               inputs=landing._inputs(state))
+
+    def assert_reports_match(self, *, landed, unknown):
+        from imprint.api import app
+        api = dashboard_client(app)
+        self.addCleanup(api.close)
+        warm = api.get('/api/tasks/stats', params={'project': 'shop'}).json()
+        landing.reset()  # A separate CLI process starts without the desktop cache.
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.assertEqual(cli_tasks.main(['stats', '--project', 'shop', '--json']), 0)
+        cold = json.loads(printed.getvalue())
+        self.assertEqual(warm, cold)
+        self.assertEqual(warm, task_flow.flow(project='shop', synced_only=True))
+        for period in warm['periods']:
+            self.assertEqual((period['landed'], period['unknown']), (landed, unknown))
+
+    def test_an_unknown_refresh_keeps_a_manual_merge_confirmed_elsewhere(self):
+        commit = self.move_base('tax.txt', 'merged elsewhere')
+        tasks.system_checkpoint(self.task, 'Merged by hand', branch='task/tax', commit=commit)
+        tasks.move(self.task, 'done')
+        self.peer_answer(landed=True)
+        self.assertTrue(landing.refresh(force=True)[self.task]['unknown'])
+        self.assert_reports_match(landed=1, unknown=0)
+
+    def test_a_paired_device_can_confirm_a_merge_after_the_last_local_fetch(self):
+        work = self.person_done()
+        _git(self.other, 'fetch', 'origin', work['branch'])
+        _git(self.other, 'push', 'origin', 'FETCH_HEAD:refs/heads/dev')
+        self.peer_answer(landed=True)
+        self.assertTrue(landing.waits(landing.refresh(force=True)[self.task]))
+        self.assert_reports_match(landed=1, unknown=0)
+
+    def test_a_reopened_task_cannot_reuse_a_cached_landing_for_other_work(self):
+        tasks.system_checkpoint(self.task, 'Initial merge', branch='task/tax', commit=self.remote('dev'))
+        tasks.move(self.task, 'done')
+        self.assertTrue(landing.refresh(force=True)[self.task]['landed'])
+        tasks.move(self.task, 'ready')
+        tasks.system_checkpoint(self.task, 'New work', branch='task/tax', commit='a' * 40)
+        tasks.move(self.task, 'done')
+        self.assert_reports_match(landed=0, unknown=1)
+
+    def test_a_feature_hold_without_a_checkpoint_commit_survives_a_restart(self):
+        self.enterContext(patch.dict(os.environ, {'IMPRINT_DISPATCH_FEATURE_BRANCHES': 'true'}))
+        feature = tasks.create('Shop launch', project='shop', kind='feature')['id']
+        shared = f'feature/{feature[2:]}-shop-launch'
+        tasks.link(self.task, feature=feature)
+        tasks.feature_branches.record(feature, 'shop', branch=shared, base='dev', actor=tasks.USER)
+        branch = f'task/{self.task[2:]}-prototype'
+        _git(self.repo, 'checkout', '-qb', branch)
+        _git(self.repo, 'commit', '--allow-empty', '-qm', 'Prototype')
+        _git(self.repo, 'push', 'origin', f'HEAD:refs/heads/{shared}')
+        agent = tasks.agent('dispatch:worker')
+        tasks.claim(self.task, actor=agent)
+        tasks.checkpoint(self.task, f'Start, made from {shared} at {self.remote("dev")}.',
+                         branch=branch, actor=agent)
+        tasks.move(self.task, 'review')
+        tasks.move(self.task, 'done')
+
+        # Older devices stored the hold without the project base's fetch time.
+        self.peer_answer(landed=False, reason=landing.ON_FEATURE)
+        answer = landing.refresh(force=True)[self.task]
+        self.assertEqual(answer['reason'], landing.ON_FEATURE)
+        self.assert_reports_match(landed=0, unknown=0)
+
+        # A desktop upgrading its own old answer must also repair it for peers.
+        landing._write_setting(self.task, {**answer, 'fetched': None}, 'default',
+                               inputs=landing._inputs(tasks.get(self.task)))
+        landing.refresh(force=True)
+        self.assert_reports_match(landed=0, unknown=0)
 
 
 if __name__ == '__main__':

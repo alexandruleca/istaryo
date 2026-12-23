@@ -72,12 +72,13 @@ def _reached(state: dict, events: list[dict], answer: dict | None) -> dict[str, 
 
 
 def _answers(states: list[dict], workspace: str, synced_only: bool) -> dict[str, dict]:
-    """Only a desktop has a landing cache. It leaves out archived Tasks."""
+    """Include archived Tasks and merges confirmed on another device."""
     done = [s for s in states if s['status'] == 'done']
     with landing.cached_only():
         cached = landing.refresh(workspace) if done and not synced_only else {}
-    missing = [s for s in done if s['id'] not in cached]
-    return cached | landing.portable_answers(missing, workspace) if missing else cached
+    # This checkout may lack the work or predate a merge a peer confirmed.
+    unconfirmed = [s for s in done if not cached.get(s['id'], {}).get('landed')]
+    return cached | landing.portable_answers(unconfirmed, workspace) if unconfirmed else cached
 
 
 def flow(*, project: str | None = None, workspace: str | None = None, synced_only: bool = False) -> dict:

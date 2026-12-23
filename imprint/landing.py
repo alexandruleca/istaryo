@@ -205,8 +205,10 @@ def _trusted(row: dict | None, state: dict) -> bool:
         return False
     if row.get('inputs') is not None and row['inputs'] != _inputs(state):
         return False
-    if row.get('landed'):
-        return True
+    return bool(row.get('landed')) or _fresh_when_checked(row)
+
+
+def _fresh_when_checked(row: dict) -> bool:
     fetched = row.get('fetched')
     return isinstance(fetched, (int, float)) and float(row.get('computed_at') or 0) - fetched < FRESH_FOR
 
@@ -595,20 +597,23 @@ def _feature_base_ref(entry: dict, listing: dict | None) -> str | None:
     return None
 
 
-def _feature_on_base(state: dict, commit: str, folder: dict, listing: dict | None,
+def _feature_on_base(state: dict, commit: str | None, folder: dict, listing: dict | None,
                      memo: dict, where: dict) -> bool:
     """A manual merge can reach the project base without updating the
     Feature or leaving its shared ref here. Only published history counts."""
     ref = _feature_base_ref(state['feature_branch'], listing)
     if not listing or not ref or not (tip := listing['remotes'].get(ref)):
         return False
-    if _one_question.get() and memo.get(BLOCKER_COMMITS, {}).get(commit):
-        raise guards.Deferred(f'{state["id"]}: check the Feature against the project base in the background')
-    path = folder['path']
-    if guards.recorded_landing(path, state, commit, tip) or (
-            re.fullmatch('[0-9a-f]{7,64}', commit) and guards.in_history(path, commit, tip, memo=memo)):
-        where.update(target=_target(path, ref), tip=tip)
-        return True
+    if commit:
+        if _one_question.get() and memo.get(BLOCKER_COMMITS, {}).get(commit):
+            raise guards.Deferred(f'{state["id"]}: check the Feature against the project base in the background')
+        path = folder['path']
+        if guards.recorded_landing(path, state, commit, tip) or (
+                re.fullmatch('[0-9a-f]{7,64}', commit) and guards.in_history(path, commit, tip, memo=memo)):
+            where.update(target=_target(path, ref), tip=tip)
+            return True
+    # A Task branch can prove a Feature hold even without a checkpoint
+    # commit. Peers still need the base's fetch time to trust it (ADR 0306).
     remote = git.listed_remote(listing, state['feature_branch']['base']) or 'origin'
     base = ref.removeprefix(f'refs/remotes/{remote}/')
     where['fetched'] = _fetched_at(folder, remote, base, memo)
@@ -645,7 +650,7 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
         listing = guards._listing(memo, path)  # noqa: SLF001
         entry = state.get('feature_branch')
         recorded, made = _landing_origin(state, workspace)
-        if entry and commit and recorded == entry.get('branch'):
+        if entry and recorded and recorded == entry.get('branch'):
             if _feature_on_base(state, commit, folder, listing, memo, where):
                 return _answer(landed=True, since=since)
             if merged:
@@ -964,10 +969,9 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
              budget: float | None, fetch: bool = False) -> dict[str, dict]:
     started = time.time()
     done = [s for s in tasks.listing(status='done', workspace=active) if s.get('kind') != 'feature']
-    done_ids = {s['id'] for s in done}
-    # A Task may stay Done while Land publishes it and while the whole Feature lands.
-    # Both changes must reach warm Board reads without waiting for a Git refresh.
-    feature_inputs = {s['id']: _inputs(s) for s in done if s.get('feature_branch')}
+    # A Task may reopen and finish new work between reads. Land can also
+    # publish a Task or its whole Feature while the Task stays Done.
+    inputs = {s['id']: _inputs(s) for s in done}
     deploy_on = 'land' in store.roles(active) and not store.pr_only(active)
     with _lock:
         held = _cache.get(active)
@@ -975,8 +979,8 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
     # has not flipped (a new review pass or role change must not wait for TTL).
     if (held and fresh_ok and started - held['at'] < TTL_SEC
             and held.get('deploy_on') == deploy_on
-            and held.get('shared', {}) == feature_inputs and done_ids <= set(held['by_id'])):
-        return {task_id: held['by_id'][task_id] for task_id in done_ids}
+            and held.get('inputs', inputs) == inputs and inputs.keys() <= held['by_id'].keys()):
+        return {task_id: held['by_id'][task_id] for task_id in inputs}
     previous = dict(held['by_id']) if held else {}
     before = dict(held.get('inputs') or {}) if held else {}
     old_only = held is not None and held.get('deploy_on') == deploy_on  # held answers are current but for time
@@ -986,27 +990,27 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
         _fetch_stale(active, done, shared)
     deadline = None if budget is None else time.monotonic() + budget
     by_id: dict[str, dict] = {}
-    inputs: dict[str, str | None] = {}
     later: list[str] = []
     for state in done:
-        task_id, key = state['id'], _inputs(state)
+        task_id = state['id']
+        key = inputs[task_id]
         if _merged_task(state) and state['feature_branch'].get('landing') == 'landed':
-            by_id[task_id], inputs[task_id] = _on_feature(state), key
+            by_id[task_id] = _on_feature(state)
             continue
         known, kept = previous.get(task_id), stored.get(task_id)
-        if task_id in feature_inputs and before.get(task_id) != key:
+        if before.get(task_id) != key:
             known = None
-        landed_known = reuse and bool(known) and bool(known.get('landed')) and before.get(task_id) == key
+        landed_known = reuse and bool(known) and bool(known.get('landed'))
         landed_kept = reuse and bool(kept) and kept.get('landed') is True and kept.get('inputs') == key
         if budget is not None:
             # A read serves what it has as it stands, a landed answer for the same work too, and
             # leaves checking it to the background refresh: no git on a read for an answer it has.
             if landed_known or (known is not None and old_only):
-                by_id[task_id], inputs[task_id] = known, before.get(task_id)
+                by_id[task_id] = known
                 later.append(task_id)
                 continue
             if landed_kept:
-                by_id[task_id], inputs[task_id] = _from_stored(kept, state, active), key
+                by_id[task_id] = _from_stored(kept, state, active)
                 later.append(task_id)
                 continue
         elif landed_known or landed_kept:
@@ -1017,7 +1021,7 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
             if now and target == now[0]:
                 # Kept, with whether the Blocker check may take it as it reads the base now (ADR 0303).
                 held_answer = {**(known if landed_known else _from_stored(kept, state, active)), 'as_guard': now[1]}
-                by_id[task_id], inputs[task_id] = held_answer, key
+                by_id[task_id] = held_answer
                 if kept is not None and bool(kept.get('as_guard')) != now[1]:
                     try:
                         _write_setting(task_id, held_answer, active, inputs=key)
@@ -1033,10 +1037,9 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
             if kept and not (portable or known) and kept.get('inputs') in (None, key):
                 portable = _setting_answer(kept)
             by_id[task_id] = portable or known or _answer(landed=False, reason=UNKNOWN, since=_since(state), unknown=True)
-            inputs[task_id] = before.get(task_id) if known else None
             later.append(task_id)
             continue
-        by_id[task_id], inputs[task_id] = answer, key
+        by_id[task_id] = answer
         if _changed(kept, answer, key) and _may_write(kept, peers.get(task_id), answer, key):
             try:
                 _write_setting(task_id, answer, active, inputs=key)
@@ -1046,12 +1049,10 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
         current = _cache.get(active)
         if later and current and current['at'] > started:
             # A background refresh finished while this read ran: its answers are newer.
-            for task_id in [t for t in later if t in current['by_id']]:
+            for task_id in [t for t in later if current.get('inputs', {}).get(t) == inputs[t]]:
                 by_id[task_id] = current['by_id'][task_id]
-                inputs[task_id] = (current.get('inputs') or {}).get(task_id)
                 later.remove(task_id)
-        _cache[active] = {'at': time.time(), 'by_id': by_id, 'deploy_on': deploy_on, 'inputs': inputs,
-                          'shared': feature_inputs}
+        _cache[active] = {'at': time.time(), 'by_id': by_id, 'deploy_on': deploy_on, 'inputs': inputs}
     if later:
         _refresh_later(active)
     return by_id
@@ -1093,6 +1094,9 @@ def _changed(kept: dict | None, answer: dict, inputs: str) -> bool:
     """Whether ``answer`` differs from this device's persisted one, so
     unchanged answers are not written (and synced) again every refresh."""
     if kept is None:
+        return True
+    # Upgrade an answer peers could not trust, without syncing every fetch.
+    if not answer.get('landed') and _fresh_when_checked(answer) and not _fresh_when_checked(kept):
         return True
     shown = ('landed', 'reason', 'action', 'since', 'unknown')
     return (any(kept.get(k) != answer.get(k) for k in shown) or (kept.get('links') or []) != (answer.get('links') or [])

@@ -391,6 +391,7 @@ Landed counts a Task when Land merges its work into the project base.
 For a [shared Feature branch](#features), Land records the day it publishes the Feature to the project base in that repository.
 A merge into the shared branch alone does not count.
 Work merged by hand counts on the day its Task became Done, once this device or a paired one confirms the work on the project base.
+That confirmation still counts if this desktop lacks the commit or last fetched the base before the merge.
 This includes a Feature merged by hand while its Board entry still says open.
 Istaryo checks the Task's recorded merge or checkpoint commit in the history of the remote project base, even after the shared branch is gone.
 Done Tasks whose work no device could check are left out of Landed, and the answer says how many there are.
