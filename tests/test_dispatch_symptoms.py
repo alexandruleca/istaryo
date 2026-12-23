@@ -13,9 +13,11 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from queue import Queue
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from emulation import slack
 from imprint import agent_activity, landing, needs_you, tasks, workspace_policy
 from imprint.dispatch import loop, mending, status, store, symptoms
 from imprint.tasks.actors import SYSTEM
@@ -26,7 +28,6 @@ class BoardCase(unittest.TestCase):
 
     def setUp(self):
         symptoms.reset()
-        self.addCleanup(symptoms.reset)
         landing.reset()
         self.addCleanup(landing.reset)
         temp = tempfile.TemporaryDirectory()
@@ -53,6 +54,9 @@ class BoardCase(unittest.TestCase):
         previous = loop._dispatcher
         loop._dispatcher = self.dispatcher
         self.addCleanup(lambda: setattr(loop, '_dispatcher', previous))
+        # A status read can still be opening Board databases on the CI thread.
+        # Join it before closing stores, restoring the environment or removing data.
+        self.addCleanup(symptoms.reset)
 
     def _seed_pass_over(self, task: str, reason: str, *, since: float, workspace: str = 'default',
                         check: str = loop.START_CHECK):
@@ -541,6 +545,37 @@ class CiFailedTests(BoardCase):
 
 
 class CiInNeedsYouTests(BoardCase):
+    def test_status_ci_check_finishes_while_the_board_data_folder_is_still_available(self):
+        started = Queue()
+        release = threading.Event()
+        writes = []
+
+        def check(workspace):
+            started.put(threading.current_thread())
+            if release.wait(slack(10)):
+                data = self.root / 'data'
+                (data / 'late-write').touch()
+                writes.append(Path(os.environ['IMPRINT_DATA_DIR']))
+
+        with patch.object(symptoms, '_check_ci', check), patch.object(status.clients, 'listing', return_value=[]):
+            status.status('default', projects=False)
+            worker = started.get(timeout=slack(10))
+            join = worker.join
+
+            def finish():
+                # Hold the last write until cleanup actually waits for this check.
+                release.set()
+                join(slack(10))
+
+            try:
+                with patch.object(worker, 'join', finish):
+                    self.doCleanups()
+            finally:
+                release.set()
+                join(slack(10))
+        self.assertEqual(writes, [self.root / 'data'])
+        self.assertFalse(self.root.exists())
+
     def test_needs_you_shows_what_the_last_check_found_and_never_asks_gh(self):
         """Needs you answers in about a second (T-9chy8): no gh or git for CI there."""
         project = {'ok': True, 'path': '/tmp/repo', 'project': 'shop', 'branch': 'dev'}
