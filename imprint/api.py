@@ -284,6 +284,9 @@ async def _start_queue_dispatcher():
     # Hosted sessions an earlier server left running end now (ADR 0278).
     from . import hosted
     app.state.hosted_sweep = asyncio.create_task(asyncio.to_thread(hosted.sweep))
+    # Files sent to sessions started in a terminal go once they are kept no longer (ADR 0597).
+    from . import message_files
+    app.state.message_files = asyncio.create_task(message_files.run())
     # Skills and personas: written into the clients, edits there taken back (ADR 0169).
     from . import registry_files
     app.state.registry_pass = asyncio.create_task(registry_files.loop())
@@ -307,7 +310,7 @@ async def _stop_sync_worker():
     from . import hosted
     await asyncio.to_thread(hosted.stop_all)
     chat_replies.stop_all()
-    for name in ('sync_worker', 'live_links', 'token_meter', 'share_provider', 'registry_pass'):
+    for name in ('sync_worker', 'live_links', 'token_meter', 'share_provider', 'registry_pass', 'message_files'):
         task = getattr(app.state, name, None)
         if task:
             task.cancel()
@@ -1743,23 +1746,44 @@ def api_set_remote_control(body: dict):
 @app.post("/api/agents/{session_id}/messages")
 async def api_agent_message(session_id: str, request: Request):
     """The person's message to a running agent session on this device
-    (ADR 0245): kept with the session and told on its next Istaryo call."""
+    (ADR 0245): kept with the session and told on its next Istaryo call.
+    ``attachments`` are files as Chat takes them, with or without a text
+    (ADR 0597): written where the session runs, whose agent gets their paths."""
     from . import agent_messages
     try:
-        body = await request.json()
-    except ValueError:
+        body = json.loads(await chat_attachments.read_body(request))
+    except chat_attachments.TooLarge as error:
+        return JSONResponse({"error": str(error)}, status_code=error.status)
+    except (ValueError, RecursionError):
+        body = {}
+    if not isinstance(body, dict):
         body = {}
     board_session = agent_messages.board_session_of(session_id)
     if board_session is None:
         return JSONResponse({"error": "That agent's session has ended on this device, so it can no longer be told anything"},
                             status_code=409)
     try:
-        message = agent_messages.send(board_session, str((body or {}).get("text") or ""))
+        message = await asyncio.to_thread(agent_messages.send, board_session, str(body.get("text") or ""),
+                                          files=body.get("attachments"))
     except LookupError as error:
         return JSONResponse({"error": str(error)}, status_code=409)
     except ValueError as error:
-        return JSONResponse({"error": str(error)}, status_code=400)
+        return JSONResponse({"error": str(error)}, status_code=getattr(error, "status", 400))
     return {"message": message}
+
+
+@app.get("/api/agents/{session_id}/attachments/{attachment_id}")
+def api_agent_attachment(session_id: str, attachment_id: str):
+    """A file sent to this session with a message, as its agent got it: an
+    image inline, any other as a download (ADR 0597). 404 for another
+    session's, or once it is no longer kept."""
+    from . import agent_messages
+    board_session = agent_messages.board_session_of(session_id, running=False)
+    try:
+        data, headers = agent_messages.attachment(board_session or "", attachment_id)
+    except OSError:
+        return JSONResponse({"error": "Attachment not found."}, status_code=404)
+    return Response(data, headers=headers)
 
 
 @app.get("/api/agents/{session_id}/messages")

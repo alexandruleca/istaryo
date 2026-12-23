@@ -117,6 +117,7 @@ _netrc
 .local/share/jupyter/runtime
 .password-store
 .imprint/git-settings
+.imprint/message-files
 .imprint/tmp
 AppData/Local/Temp
 AppData/Local/Packages

@@ -622,12 +622,11 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -
             task = agent_messages.copy_to_task(agent['board_session'], workspace, copy)
             return {'message': {**message, 'state': 'waiting' if message['state'] == 'waiting' else 'delivered',
                                 'via': None, 'delivered_at': None, 'note': None, 'task': task}}
-        if attached:
-            raise LinkError('That session was started in a terminal, so it takes no files from elsewhere')
         board_session = agent_messages.board_session_of(agent_id)
         if board_session is None:
             raise LinkError("That agent's session has ended on this device")
-        return {'message': agent_messages.send(board_session, text, remote_device=source, expected_workspace=workspace)}
+        return {'message': agent_messages.send(board_session, text, remote_device=source, expected_workspace=workspace,
+                                                files=attached)}
     if op != 'stop':
         raise LinkError(f'This device does not do {sync_ws._printable(op, 40)!r} for an agent')
 

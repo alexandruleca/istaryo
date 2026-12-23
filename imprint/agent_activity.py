@@ -149,7 +149,8 @@ def _connect() -> sqlite3.Connection:
             note          TEXT,
             task          TEXT,
             workspace     TEXT,
-            inbox_at      REAL
+            inbox_at      REAL,
+            files         TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_agent_messages_session
             ON agent_messages(board_session, sent_at);
@@ -162,6 +163,8 @@ def _connect() -> sqlite3.Connection:
     message_columns = {row[1] for row in conn.execute("PRAGMA table_info(agent_messages)")}
     if "inbox_at" not in message_columns:  # When a message went to Claude Code's inbox (ADR 0245).
         conn.execute("ALTER TABLE agent_messages ADD COLUMN inbox_at REAL")
+    if "files" not in message_columns:  # What came with a message, and where its agent reads it (ADR 0597).
+        conn.execute("ALTER TABLE agent_messages ADD COLUMN files TEXT")
     # A finished session's model and token totals, read once from its transcript (ADR 0233).
     for column, kind in (("model", "TEXT"), ("transcript", "TEXT"), ("tokens_new", "INTEGER"), ("tokens_cached", "INTEGER"),
                          ("tokens_out", "INTEGER"), ("totals_at", "REAL")):
@@ -174,7 +177,9 @@ def _connect() -> sqlite3.Connection:
             conn.execute(f"ALTER TABLE agent_sessions ADD COLUMN {column} TEXT")
     # ADR 0478: the processes above a Grok session's server, one of which its conversation's
     # lease names; and, for a conversation an OpenCode server held, that server's session.
-    for column in ("client_pids", "served_by"):
+    # ADR 0597: where the session's agent runs, from its own server; none from an earlier
+    # release, which would tell a message without its files.
+    for column in ("client_pids", "served_by", "place"):
         if column not in columns:
             conn.execute(f"ALTER TABLE agent_sessions ADD COLUMN {column} TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_agent_sessions_served ON agent_sessions(served_by)")
@@ -206,6 +211,16 @@ def _write(sql: str, params: tuple) -> None:
 
 # ── Recording, in the MCP server process ──────────────────────────────────
 
+def _place() -> str:
+    """Where the client of this server runs, for the files sent to it (ADR
+    0597): its WSL distribution and home folder, whether the server is in a
+    container that the client may be outside of, and its Dispatched run."""
+    distro = os.environ.get('IMPRINT_WSL_DISTRO', '').strip()
+    return json.dumps({'distro': distro or None, 'home': os.environ.get('IMPRINT_WSL_HOME') if distro else None,
+                       'container': any(map(os.path.exists, ('/.dockerenv', '/run/.containerenv'))),
+                       'run': os.environ.get('IMPRINT_DISPATCH_RUN') or None})
+
+
 def start_session(directory: str | None, workspace: str | None) -> str:
     """Record this process as a session; its client is named at initialize.
 
@@ -222,13 +237,14 @@ def start_session(directory: str | None, workspace: str | None) -> str:
     above = ','.join(map(str, ancestors())) if session_env.client_name(None) == 'grok' else None
     _write("DELETE FROM agent_sessions WHERE last_seen < ?", (now - RETENTION_DAYS * 86400,))
     _write("DELETE FROM agent_transcripts WHERE recorded_at < ?", (now - RETENTION_DAYS * 86400,))
-    _write("DELETE FROM agent_messages WHERE sent_at < ?", (now - RETENTION_DAYS * 86400,))
+    # One with files goes with them (message_files.tidy).
+    _write("DELETE FROM agent_messages WHERE sent_at < ? AND files IS NULL", (now - RETENTION_DAYS * 86400,))
     try:
         with connection() as conn, conn:
             conn.execute(
-                "INSERT INTO agent_sessions (id, pid, directory, workspace, started_at, last_seen, hosted_run, client_pids) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (_session_id, os.getpid(), directory, workspace, now, now, hosted_run, above),
+                "INSERT INTO agent_sessions (id, pid, directory, workspace, started_at, last_seen, hosted_run, client_pids, place) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (_session_id, os.getpid(), directory, workspace, now, now, hosted_run, above, _place()),
             )
             if not hosted_run:
                 remote_control.start(conn, _session_id, dispatched=bool(os.environ.get('IMPRINT_DISPATCH_RUN')))

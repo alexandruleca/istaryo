@@ -21,6 +21,9 @@ is ``held`` (Claude Code may hold it for approval or refuse it; the two
 cannot be told apart), and one that could not be written is ``failed``;
 both go to the notice path.
 
+A message may come with files (ADR 0597). They are written where the session
+runs (``message_files``), and what tells the message lists their paths.
+
 A message's state is ``waiting`` until it is told, then ``delivered`` with
 how (``via``: ``reply``, ``tool``, ``prompt`` or ``inbox``) and when.
 """
@@ -34,7 +37,7 @@ import sys
 import time
 import uuid
 
-from . import agent_activity, notices, tasks
+from . import agent_activity, message_files, notices, tasks
 from .redaction import redact
 
 PREFIX = 'msg'
@@ -44,12 +47,13 @@ STATES = ('waiting', 'inbox', 'delivered', 'held', 'refused', 'failed')
 UNNAMED = ("Cursor's hooks have not named this conversation to Istaryo, so its server cannot tell a message for it "
            'from one for its other conversations: run `istaryo connect cursor`, restart Cursor, and send it again '
            'once the agent has taken a step')
+ENDED = "That agent's session has ended on this device, so it can no longer be told anything"
 INBOX_WAIT = 30.0     # seconds a message may be out in Claude Code's inbox before the notice path takes it
 HELD_NOTE = ("Claude Code has not taken it in: it may be holding it for your approval in the session, or refusing "
              "messages from other sessions. It hears it on its next Istaryo call instead.")
 
 
-def _running(board_session: str) -> dict | None:
+def running(board_session: str) -> dict | None:
     """The running session on this device that ``board_session`` names, if
     any: also a server that serves it as one of several conversations
     (OpenCode, and Cursor's hosts, ADR 0551)."""
@@ -147,36 +151,114 @@ def copy_to_task(board_session: str, workspace: str | None, text: str) -> str | 
         return None
 
 
-def send(board_session: str, text: str, *, remote_device: str | None = None,
-         expected_workspace: str | None = None) -> dict:
+def send(board_session: str, text: str | None, *, remote_device: str | None = None,
+         expected_workspace: str | None = None, files=None) -> dict:
     """Store the person's message to a running session and have its server
     tell it within seconds; a copy goes on the Task it holds. Refused, with
-    the reason, when the text is empty or the session no longer runs here."""
+    the reason, when the text is empty or the session no longer runs here.
+    ``files`` are uploads as Chat takes them (ADR 0597), with or without a
+    text: a message with one that is refused, or that cannot be written where
+    the session reads it, is not sent and leaves nothing."""
+    if text is not None and not isinstance(text, str):
+        raise ValueError('The message must be text')
     text = redact((text or '').strip())
-    if not text:
+    if not text and not files:
         raise ValueError('Write a message first')
     if len(text) > TEXT_CHARS:
         raise ValueError(f'A message is at most {TEXT_CHARS} characters')
-    session = _running(board_session)
+    session = running(board_session)
     if session is None:
-        raise LookupError("That agent's session has ended on this device, so it can no longer be told anything")
+        raise LookupError(ENDED)
     workspace = _target_workspace(board_session, session)
     if ((expected_workspace is not None and workspace != expected_workspace)
             or (remote_device is not None and not expected_workspace)):
         raise LookupError('That agent is not shared with this device')
     _addressable(board_session, session)
+    uploads = _checked(files, board_session, session) if files is not None else []
     if remote_device:
-        text = f'From {remote_device}: {text}'
-    message = {'id': uuid.uuid4().hex, 'board_session': board_session, 'text': text, 'sent_at': time.time(),
-               'state': 'waiting', 'via': None, 'delivered_at': None, 'seen_at': None, 'note': None,
-               'task': copy_to_task(board_session, workspace, text) if workspace else None, 'workspace': workspace}
-    with agent_activity.connection() as conn:
-        conn.execute('INSERT INTO agent_messages (id, board_session, text, sent_at, state, task, workspace) '
-                     'VALUES (?, ?, ?, ?, ?, ?, ?)',
-                     (message['id'], board_session, text, message['sent_at'], 'waiting', message['task'], workspace))
-        conn.commit()
+        text = f'From {remote_device}: {text}' if text else f'From {remote_device}'
+    message_id = uuid.uuid4().hex
+    kept = message_files.save(message_id, uploads, session) if uploads else []
+    try:
+        message = {'id': message_id, 'board_session': board_session, 'text': text, 'sent_at': time.time(),
+                   'state': 'waiting', 'via': None, 'delivered_at': None, 'seen_at': None, 'note': None,
+                   'task': copy_to_task(board_session, workspace, _task_copy(text, kept)) if workspace else None,
+                   'workspace': workspace, 'files': json.dumps(kept, ensure_ascii=False) if kept else None}
+        with agent_activity.connection() as conn:
+            conn.execute('INSERT INTO agent_messages (id, board_session, text, sent_at, state, task, workspace, files) '
+                         'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                         (message_id, board_session, text, message['sent_at'], 'waiting', message['task'], workspace,
+                          message['files']))
+            conn.commit()
+    except BaseException:
+        if kept:
+            message_files.discard(message_id)
+        raise
     notices.poke([board_session])
+    return _view(message)
+
+
+def _checked(files, board_session: str, session: dict) -> list:
+    """The files of a message, checked and redacted as a hosted session's are (ADR 0596)."""
+    from .hosted import attachments
+    if files and (refused := message_files.refusal(session)):
+        raise LookupError(refused)
+    uploads = attachments.check(files, True, '')
+    if uploads and running(board_session) is None:   # reading them can take a while
+        raise LookupError(ENDED)
+    return uploads
+
+
+def _task_copy(text: str, files: list[dict]) -> str:
+    if not files:
+        return text
+    from .hosted import attachments
+    from .tasks.validation import TEXT_CHARS as COMMENT_CHARS
+    return attachments.task_copy(text, files, COMMENT_CHARS).strip()
+
+
+def _files(row) -> list[dict]:
+    """The files of a stored message, each with the path its agent is told."""
+    return json.loads(row['files']) if row['files'] else []
+
+
+def _view(row) -> dict:
+    """A message as the dashboard and paired devices see it: its files without their paths."""
+    message = dict(row)
+    files = _files(message)
+    del message['files']
+    if files:
+        message['attachments'] = [{key: value for key, value in file.items() if key != 'path'} for file in files]
     return message
+
+
+def _told(message: dict) -> str:
+    """What the agent reads: the person's text, then where the files are."""
+    files = _files(message)
+    return '\n\n'.join([*([message['text']] if message['text'] else []), *([message_files.told(files)] if files else [])])
+
+
+def snippet(message: dict) -> str:
+    """What shows, in a transcript, that the agent got ``message``: the start
+    of its text, or its id, which is in the path of each of its files."""
+    if message.get('files') or message.get('attachments'):
+        return message['id']
+    text = message['text'].strip()
+    return text.splitlines()[0][:60] if text else ''
+
+
+def attachment(board_session: str, attachment_id: str) -> tuple[bytes, dict]:
+    """A file sent to this session, as its agent got it, and the headers it
+    is served with; FileNotFoundError when it is not this session's or is no longer kept."""
+    if agent_activity._db_path().exists():
+        with agent_activity.connection() as conn:
+            rows = conn.execute('SELECT id, files FROM agent_messages WHERE board_session = ? AND files IS NOT NULL',
+                                (board_session,)).fetchall()
+        for row in rows:
+            for info in _files(row):
+                if info['id'] == attachment_id:
+                    return message_files.read(row['id'], info)
+    raise FileNotFoundError('No such attachment in this session')
 
 
 def follow(before: str, now: str) -> None:
@@ -197,7 +279,7 @@ def messages(board_session: str, *, limit: int = 200) -> list[dict]:
     with agent_activity.connection() as conn:
         rows = conn.execute('SELECT * FROM agent_messages WHERE board_session = ? ORDER BY sent_at DESC LIMIT ?',
                             (board_session, limit)).fetchall()
-    return [dict(row) for row in reversed(rows)]
+    return [_view(row) for row in reversed(rows)]
 
 
 def recent(board_sessions: list[str], per_session: int = 3) -> dict[str, list[dict]]:
@@ -212,7 +294,7 @@ def recent(board_sessions: list[str], per_session: int = 3) -> dict[str, list[di
     for row in rows:
         shown = found.setdefault(row['board_session'], [])
         if len(shown) < per_session:
-            shown.insert(0, dict(row))
+            shown.insert(0, _view(row))
     return found
 
 
@@ -240,8 +322,7 @@ def _section(me: dict, workspace: str | None):
         return None
     lines = []
     for message in pending:
-        lines.append(f"- {message['text']}" if '\n' not in message['text']
-                     else '- ' + message['text'].replace('\n', '\n  '))
+        lines.append('- ' + _told(message).replace('\n', '\n  '))
     return notices.Section(HEADING, [f"{PREFIX}:{m['id']}" for m in pending], lines,
                            more="More messages from the user wait: they are on Istaryo's dashboard.")
 
@@ -284,11 +365,11 @@ def mark_seen(message_ids: list[str], at: float | None = None) -> None:
         conn.commit()
 
 
-def _queued(raw: bytes, text: str) -> bool:
+def _queued(raw: bytes, first: str) -> bool:
     """Whether a part of a Claude Code transcript shows the inbox message
-    ``text`` queued for the agent: an enqueue, a queued command or a turn
-    started on it. A notice about a held message does not count."""
-    first = text.strip().splitlines()[0][:60] if text.strip() else ''
+    that holds ``first`` (``snippet``) queued for the agent: an enqueue, a
+    queued command or a turn started on it. A notice about a held message
+    does not count."""
     needle = json.dumps(first, ensure_ascii=False)[1:-1].encode('utf-8') if first else b''
     if not needle or needle not in raw:
         return False
@@ -348,7 +429,7 @@ def by_inbox(board_session: str, now: float | None = None) -> None:
     if out:
         raw = _tail(path) if path else b''
         for message in out:
-            if _queued(raw, message['text']):
+            if _queued(raw, snippet(message)):
                 _settle([f"{PREFIX}:{message['id']}"], board_session, 'inbox', now)
             elif now - (message['inbox_at'] or now) > INBOX_WAIT:
                 mark(message['id'], 'held', HELD_NOTE)
@@ -362,7 +443,7 @@ def by_inbox(board_session: str, now: float | None = None) -> None:
         if not claimed:
             continue  # A reply told it meanwhile.
         try:
-            claude_inbox.send(message['text'], inbox)
+            claude_inbox.send(_told(message), inbox)
         except (OSError, subprocess.SubprocessError, ValueError) as error:
             mark(message['id'], 'failed', f'Its inbox could not be reached ({error}). It hears it on its next Istaryo call instead.')
 
