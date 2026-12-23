@@ -919,6 +919,105 @@ class LiveTests(LiveCase):
         from imprint import live_link
         return asyncio.run(live_link._trail(link, {'agent': card}))
 
+    def test_a_shared_trail_cannot_follow_a_cursor_host_into_a_private_conversation(self):
+        import asyncio
+        from imprint import agent_messages, live_link, notices, remote_control, remote_forward, remote_host, workspace_policy
+
+        now = float(int(time.time()))
+        ours, private = self.home / 'ours', self.home / 'private'
+        for folder, workspace in ((ours, 'default'), (private, 'private')):
+            folder.mkdir()
+            workspace_policy.use_workspace(workspace, str(folder))
+        daemon = str(self.home / '.grok' / 'agent-host-daemon' / 'daemon-cwd')
+        host = self.session('Cursor', daemon, board='conversation:c-ours', started=now - 600)
+        remote_control.set_for_person(daemon, 'on')
+        self.host_conversation('c-ours', str(ours), [cursor_prompt('Our request', now - 90), cursor_step(text='Our reply'), CURSOR_END],
+                               recorded=now - 500, written=now - 60)
+        records = [cursor_prompt('Private request', now - 100), cursor_step(text='Private reply')]
+        secret = self.host_conversation('c-private', str(private), records + [CURSOR_END], recorded=now - 400, written=now - 80)
+        report = agents_live.live(now)
+        link = self.paired(report, 'default')
+        link._channel = object()
+        notices.leave_stamp('c-private', 'PostToolUse')
+        agent_messages.send('conversation:c-private', 'Private message')
+        agent_messages.send('conversation:c-ours', 'Our message')
+        further = json.dumps(self.trail(self.paired(report, 'private'), f'{host}~c-private'))
+        self.assertIn('Private reply', further)
+        self.assertIn('Private message', further)
+        self.assertNotIn('Our ', further)
+        body = {'agent': host}
+        controller = {'name': 'Phone', 'workspaces': ['default']}
+        join = remote_host.Join(None, 1, 'controller', 'phone', '')
+        forwarded = {'controller': controller, 'workspaces': ['default'], 'op': 'trail', 'body': body}
+        read = live_link.read_trail
+
+        def private_turn():
+            self.transcript(secret, records)
+            changed = agents_live.live(now)
+            main = next(a for a in changed['agents'] if a['id'] == host)
+            self.assertEqual((main['workspace'], main['board_session']), ('private', 'conversation:c-private'))
+
+        async def switch(agent, *args, **kwargs):
+            # The caller has checked the shared card. A turn starts elsewhere on the same host.
+            self.assertEqual((agent['id'], agent['workspace']), (host, 'default'))
+            private_turn()
+            try:
+                return await read(agent, *args, **kwargs)
+            finally:
+                self.transcript(secret, records + [CURSOR_END])
+                agents_live.live(now)
+
+        with (patch.object(join, '_controller', return_value=controller), patch.object(live_link, '_report', return_value=report),
+              patch.object(remote_forward, 'granted', return_value=link.workspaces)):
+            for caller, request in (('peer', lambda: live_link._trail(link, body)),
+                                    ('controller', lambda: join._answer('trail', body)),
+                                    ('forwarded', lambda: remote_forward.serve(link, forwarded))):
+                with self.subTest(caller=caller):
+                    page = json.dumps(asyncio.run(request()))
+                    for text in ('Our request', 'Our reply', 'Our message'):
+                        self.assertIn(text, page)
+                    self.assertNotIn('Private', page)
+                    with patch.object(live_link, 'read_trail', switch), self.assertRaisesRegex(live_link.LinkError, 'not shared'):
+                        asyncio.run(request())
+
+        # If Live switches during the folder check itself, the path and messages must stay together.
+        owner = agents_live.conversation_workspace
+
+        def switch_during_check(folder):
+            with patch.object(agents_live, 'conversation_workspace', owner):
+                private_turn()
+            return owner(folder)
+
+        with patch.object(agents_live, 'conversation_workspace', switch_during_check):
+            page = json.dumps(self.trail(link, host))
+        self.assertEqual(agents_live.host_board(host), 'conversation:c-private')
+        self.assertIn('Our reply', page)
+        self.assertIn('Our message', page)
+        self.assertNotIn('Private', page)
+
+    def test_a_hosts_process_address_does_not_authorize_a_new_conversations_folder(self):
+        # Before any hook names a conversation to the server, the Board session never changes.
+        from imprint import live_link, workspace_policy
+        now = float(int(time.time()))
+        ours, private = self.home / 'ours', self.home / 'private'
+        for folder, workspace in ((ours, 'default'), (private, 'private')):
+            folder.mkdir()
+            workspace_policy.use_workspace(workspace, str(folder))
+        host = self.session('Cursor', str(self.home / '.grok' / 'agent-host-daemon' / 'daemon-cwd'), started=now - 600)
+        self.host_conversation('c-ours', str(ours), [cursor_prompt('Our request', now - 60), CURSOR_END],
+                               recorded=now - 500, written=now - 40)
+        report = agents_live.live(now)
+        link = self.paired(report, 'default')
+        self.assertIn('Our request', json.dumps(self.trail(link, host)))
+        self.host_conversation('c-private', str(private), [cursor_prompt('Private request', now - 30)],
+                               recorded=now - 30, written=now - 10)
+        changed = agents_live.live(now)
+        main = next(a for a in changed['agents'] if a['id'] == host)
+        self.assertEqual(main['board_session'], report['agents'][0]['board_session'])
+        self.assertEqual(main['workspace'], 'private')
+        with self.assertRaisesRegex(live_link.LinkError, 'not shared'):
+            self.trail(link, host)
+
     def test_a_hosts_conversations_in_a_private_project_are_never_shared_under_the_hosts_workspace(self):
         # A host started in default serves conversations in a project this device assigned to private (ADR 0549):
         # a device paired for default sees neither card nor reads either conversation (ADR 0251).
