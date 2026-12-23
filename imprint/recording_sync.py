@@ -201,7 +201,7 @@ def _merge_retry(local: dict, incoming: dict) -> dict | None:
 
     An edit to the previous transcript is still useful while a request waits.
     Once answered, that transcript and its speaker keys belong to the old pass.
-    Advance the merged version past both copies so it travels back too (ADR 0574).
+    Advance the merged version past both copies so it travels back too (ADR 0580).
     """
     here, there = _retry_version(local), _retry_version(incoming)
     if not (here or there):

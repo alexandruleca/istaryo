@@ -18,6 +18,12 @@ const noteId = expect.stringMatching(/^[0-9a-f]{32}$/);
 const settle = async (page: Page) => { await page.clock.runFor(1000); await expect(saved(page)).toBeVisible(); };
 /** Whether closing or reloading the page now asks the person first. */
 const asks = (page: Page) => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+const serviceStopped = (page: Page) => page.evaluate(() =>
+  !window.dispatchEvent(new CustomEvent('beforeunload', { cancelable: true, detail: 'service-stopped' })));
+const serviceBack = (page: Page) => page.evaluate(() => {
+  Object.assign(window.electronAPI!, { personActingSecret: () => 'replacement-secret' });
+  return window.__imprintSaveNotes?.();
+});
 /** The page in the desktop app, whose preload script says what the app can do. */
 const desktop = (page: Page, can = {}) => page.addInitScript(can => Object.assign(window, {
   electronAPI: { isElectron: true, platform: 'win32', close() {}, quit() {}, minimize() {}, maximize() {}, ...can },
@@ -191,6 +197,76 @@ test.describe('writing', () => {
     expect(await asks(page)).toBe(false);
     await text(page).fill('long '.repeat(20_000));
     expect(await asks(page)).toBe(true);
+  });
+
+  test('a service failure before autosave keeps even short edits for Try again', async ({ page }) => {
+    const api = new NotesApi();
+    await desktop(page, { asksBeforeLeaving: true });
+    await openNotes(page, api);
+    await text(page).fill('The last line.');
+    expect(await asks(page)).toBe(false);
+    expect(await serviceStopped(page)).toBe(true);
+    await page.clock.runFor(6000);
+    expect(api.saves).toEqual([]);
+    // Missing IPC cannot authorize a save with the stale secret.
+    expect(await page.evaluate(() => window.__imprintSaveNotes?.())).toBe(false);
+    expect(await asks(page)).toBe(true);
+    expect(api.saves).toEqual([]);
+    api.secret = 'replacement-secret';
+    expect(await serviceBack(page)).toBe(true);
+    expect(await asks(page)).toBe(false);
+    expect(api.get('tour').body).toBe('The last line.');
+    expect(page.url()).not.toContain(api.secret);
+    api.secret = 'test-dashboard-secret'; // The fixture supplies this on every load.
+    await page.reload();
+    await expect(text(page)).toHaveValue('The last line.');
+    expect(await serviceStopped(page)).toBe(false);
+  });
+
+  test('Try again waits out an old request and retries the latest words with the new service', async ({ page }) => {
+    const api = new NotesApi();
+    await desktop(page, { asksBeforeLeaving: true });
+    await openNotes(page, api);
+    await expect(text(page)).toHaveValue(/band saw/);
+    let request: Route | undefined;
+    await page.route('**/api/notes/tour**', route => { request = route; }, { times: 1 });
+    await text(page).fill('Already sent.');
+    await page.clock.runFor(1000);
+    await expect.poll(() => request?.request().method()).toBe('PATCH');
+    await text(page).fill('More before the answer.');
+    expect(await serviceStopped(page)).toBe(true);
+    api.secret = 'replacement-secret';
+    const resuming = serviceBack(page);
+    // Let recovery join the old save before the old connection breaks.
+    await page.waitForFunction(() => !!window.electronAPI?.personActingSecret);
+    await request!.abort('connectionreset');
+    expect(await resuming).toBe(true);
+    expect(api.get('tour').body).toBe('More before the answer.');
+  });
+
+  test('Try again saves every waiting Note and a refusal leaves its words in the editor', async ({ page }) => {
+    const api = new NotesApi();
+    await desktop(page, { asksBeforeLeaving: true });
+    await openNotes(page, api);
+    api.fail = { method: 'PATCH', path: /tour/, with: 'down' };
+    await text(page).fill('Keep this too.');
+    await page.clock.runFor(1000);
+    await expect(bar(page).getByRole('alert')).toBeVisible();
+    await page.getByRole('button', { name: 'New note' }).click();
+    await text(page).fill('My new note.');
+    expect(await serviceStopped(page)).toBe(true);
+    api.secret = 'replacement-secret';
+    api.fail = { method: 'POST', path: /^$/, with: 500, error: 'Store locked' };
+    expect(await serviceBack(page)).toBe(false);
+    expect(api.get('tour').body).toBe('Keep this too.');
+    await expect(text(page)).toHaveValue('My new note.');
+    await expect(bar(page).getByRole('alert')).toContainText('Store locked');
+    expect(await asks(page)).toBe(true);
+    api.fail = null;
+    await bar(page).getByRole('button', { name: 'Try again' }).click();
+    await expect(saved(page)).toBeVisible();
+    expect(api.notes.at(-1)?.body).toBe('My new note.');
+    expect(await asks(page)).toBe(false);
   });
 
   test('words of a note that was left are still asked about, and saved, on another page', async ({ page }) => {

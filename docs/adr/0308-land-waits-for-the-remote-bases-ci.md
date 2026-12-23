@@ -3,11 +3,12 @@ title: ADR 0308 — Land waits for the remote base's CI
 description: Land checks the current GitHub base against its push CI before advancing it and holds known failures until that base passes.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-01
 - Amends:
   - [ADR 0239](0239-the-dispatcher-deploys-tasks-a-dispatched-review-passed.md) — a base-changing push requires the base CI gate
   - [ADR 0274](0274-a-failed-deploy-waits-and-tells-the-person-once-and-never-switches-the-dispatcher-off.md) — CI deferral has its own recovery policy and Needs you entry
+- Amended by: [ADR 0574](0574-land-asks-again-in-the-same-pass-when-a-green-answer-has-expired.md) — how a green answer that has expired is renewed
 - Related: [ADR 0270](0270-a-shepherd-role-merges-reviewed-work-never-into-main-and-flags-the-rest.md) (approved pull requests), [ADR 0291](0291-work-review-land-are-the-dispatchers-flow.md) (Land), [ADR 0293](0293-dev-prereleases-are-published-on-demand.md) (manual prereleases), [ADR 0294](0294-ci-on-dev-and-main-runs-to-completion.md) (CI concurrency), [ADR 0299](0299-mend-symptoms-are-detected-and-shown-whether-or-not-mend-is-on.md) (Dispatcher symptoms)
 
 ## Context

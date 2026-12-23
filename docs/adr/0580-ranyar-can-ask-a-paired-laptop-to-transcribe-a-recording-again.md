@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — Ranyar can ask a paired laptop to transcribe a recording again
+title: ADR 0580 — Ranyar can ask a paired laptop to transcribe a recording again
 description: An explicit request travels with a ready or failed recording, and only the named laptop queues another pass, once for that request.
 ---
 

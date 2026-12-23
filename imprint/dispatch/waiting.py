@@ -22,7 +22,7 @@ import threading
 import time
 from collections import defaultdict
 
-from .. import tasks
+from .. import landing, tasks
 from ..device import current
 from ..page_reading import page_reading
 from ..tasks import mend as board_mend
@@ -81,6 +81,8 @@ def _persons(row: dict, state: dict, events: list[dict]) -> str | None:
     offered: it would only spend a session."""
     if state.get('kind') == 'feature' or state['status'] == 'cancelled' or state.get('holder'):
         return ''
+    if (row.get('landing') or {}).get('reason') == landing.WAITING_DEPLOY:
+        return ''  # it waits for Land, not the person; its not_landed symptom starts a mending (ADR 0576)
     asked = tasks.pending_question(state)
     if asked and asked.get('category') not in settlements.CATEGORIES:
         return f"Only you answer a question about {_ABOUT.get(asked.get('category'), asked.get('category'))}."
@@ -395,7 +397,8 @@ def prompt_lines(symptom: dict) -> list[str]:
         name = f"comment {row['id'][:settlements.COMMENT_REF]}" if row['kind'] == 'comment' else row['kind']
         lines.append(f"    - {name}: {_line(row['reason'])}")
     return [*lines,
-            '- Go through these Tasks and no others. For each, either settle it (mend_decide, or mend_repair when a '
+            '- Go through these Tasks and no others, except to make a clear Task in Backlog Ready (make_ready) when one '
+            'of these waits for it or you filed it. For each, either settle it (mend_decide, or mend_repair when a '
             'checked repair applies) or leave it with mend_decide(decision="leave_with_person", task="T-…", '
             'reason="<one sentence that tells the person what it needs from them>"). Istaryo refuses what stays with '
             'the person.',

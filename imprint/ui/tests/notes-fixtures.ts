@@ -36,6 +36,7 @@ export const NOTES = (): Stored[] => [
 /** `/api/notes` in memory, with its revisions, versions and refusals. */
 export class NotesApi {
   notes: Stored[];
+  secret = 'test-dashboard-secret';
   model = true;
   /** Every request, as "PATCH /tour". */
   calls: string[] = [];
@@ -77,7 +78,7 @@ export class NotesApi {
   async answer(route: Route) {
     const request = route.request(), url = new URL(request.url());
     const path = url.pathname.replace(/^\/api\/notes/, ''), method = request.method();
-    const allowed = request.headers()['x-imprint-dashboard'] === 'test-dashboard-secret';
+    const allowed = request.headers()['x-imprint-dashboard'] === this.secret;
     return this.send(route, await this.respond(method, path, url.searchParams, request.postDataJSON() ?? {}, allowed));
   }
 

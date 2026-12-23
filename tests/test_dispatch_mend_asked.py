@@ -95,13 +95,19 @@ class AskTests(BoardCase):
 
     def test_the_limits_refuse_with_their_reason(self):
         config_schema.set_value('dispatch.mend.daily_limit', '0')
-        self.addCleanup(lambda: config_schema.set_value('dispatch.mend.daily_limit', '6'))
+        self.addCleanup(lambda: config_schema.set_value('dispatch.mend.daily_limit', '75'))
         with self.assertRaisesRegex(PermissionError, 'Not started: dispatch.mend.daily_limit is 0'):
             mend_ask.ask(self.task, 'default')
-        config_schema.set_value('dispatch.mend.daily_limit', '6')
+        config_schema.set_value('dispatch.mend.daily_limit', '75')
         _run('running1', task=self.task, ended=False)
         with self.assertRaisesRegex(PermissionError, 'a mending is already running'):
             mend_ask.ask(self.task, 'default')
+
+    def test_the_dispatchers_daily_limit_does_not_refuse_the_person(self):
+        config_schema.set_value('dispatch.daily_limit', '0')
+        self.addCleanup(lambda: config_schema.set_value('dispatch.daily_limit', '10'))
+        state, _ = mend_ask.ask(self.task, 'default')
+        self.assertEqual(state['id'], self.task)
 
     def test_no_mcp_tool_starts_a_mending(self):
         from imprint import server

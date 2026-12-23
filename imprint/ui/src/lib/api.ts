@@ -88,15 +88,19 @@ function ensureDashboardSecret() {
   const moved = early.__imprintDashboard;
   delete early.__imprintDashboard;
   dashboardSecret = moved !== undefined ? moved || null : takeSecretFromLocation();
-  // Desktop reload that left the fragment off the address: the launcher still
-  // holds the secret and seeds it over IPC (ADR 0368). Browser tabs have no API.
-  if (!dashboardSecret) {
-    try {
-      const seeded = window.electronAPI?.personActingSecret?.();
-      if (typeof seeded === "string" && seeded) dashboardSecret = seeded;
-    } catch {
-      // Preload absent or IPC refused: stay read-only.
-    }
+  if (!dashboardSecret) refreshDesktopSecret();
+}
+
+/** The trusted desktop frame can ask again after a reload without a fragment
+ * or when Try again started a replacement service (ADR 0368). */
+export function refreshDesktopSecret(): boolean {
+  try {
+    const seeded = window.electronAPI?.personActingSecret?.();
+    if (typeof seeded !== "string" || !seeded) return false;
+    dashboardSecret = seeded;
+    return true;
+  } catch {
+    return false; // Preload absent or IPC refused.
   }
 }
 
@@ -1967,11 +1971,12 @@ export type DispatchStatus = {
   roles?: DispatchRole[];
   /** Whether the Refine role, Backlog refinement, is on for this device (ADR 0230). */
   refine: boolean;
-  /** Why it starts nothing now although it is on, such as the daily limit. */
+  /** Why it starts nothing now although it is on, such as the daily limit, which leaves mendings going. */
   held: string | null;
   claim_hold?: string | null;
-  /** Sessions started today against `dispatch.daily_limit`, and `dispatch.concurrency`; an older API omits it. */
-  limits?: { today: number; daily: number; concurrency: number };
+  /** Sessions started today against `dispatch.daily_limit`, mendings against `dispatch.mend.daily_limit`,
+   * and `dispatch.concurrency`; an older API omits it, or the mendings. */
+  limits?: { today: number; daily: number; mend_today?: number; mend_daily?: number; concurrency: number };
   /** The clients the person unticked (dispatch.excluded_clients), also those this device cannot start right now. */
   excluded?: string[];
   next: { id: string; title: string; project: string; client: string; role: DispatchRole; handback?: boolean }[];

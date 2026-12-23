@@ -14,11 +14,12 @@ import { useApi } from "@/lib/data-source";
 import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
 
-/** What each of Mend's decisions is called (ADRs 0491, 0496). */
+/** What each of Mend's decisions is called (ADRs 0491, 0496, 0577). */
 export const DECISIONS: Record<string, string> = {
   settle_question: "Answered a question", hand_back: "Handed it back", correct_task: "Corrected the task",
   correct_blockers: "Changed its blockers", clear_block: "Took off the block", release_follow_up: "Let agents take it",
   settle_comments: "Settled comments", start_work: "Sent it to a work session",
+  make_ready: "Moved it to ready",
 };
 /** How the person changed a decision (ADR 0497). */
 const CHANGED: Record<string, string> = {

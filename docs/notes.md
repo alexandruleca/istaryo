@@ -27,6 +27,10 @@ Your notes are listed on the left, newest first, with the one that is open besid
   If you stay after an update, the dashboard waits for you to reload it once you have saved your work.
   Quitting the desktop app asks too, while its background service still runs, and **Cancel** shows the page that says why.
   A page that does not answer within a second is not waited for.
+- If the desktop app's background service stops unexpectedly, the app keeps the page with your unsaved words in memory behind the startup screen.
+  Choose **Try again** to restart the service and save those words before the page reloads.
+  If a save fails or the page does not answer in time, **Stay** keeps the page open and **Leave** discards any unsaved changes.
+  This protects your work while the app and its page are still running.
 - Saves less than ten minutes apart count as one sitting, for at most an hour. Istaryo keeps the text each sitting started from.
 - When more than half of the longest text of a sitting is gone, that text is kept too, whether one save deleted it or many. An accidental paste over everything can be undone later.
 - The last ten versions of a Note can be read and restored. Restoring one keeps the text it replaces.

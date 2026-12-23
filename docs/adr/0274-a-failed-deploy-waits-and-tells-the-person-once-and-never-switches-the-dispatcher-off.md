@@ -11,6 +11,7 @@ description: A deploy that fails counts toward no limit, tells the person once f
 - Amended by:
   - [ADR 0280](0280-deploy-skips-settled-prs-and-lasting-refusals-until-the-task-changes.md) — lasting refusals skipped in candidates until the Task or deploy_branches changes
   - [ADR 0308](0308-land-waits-for-the-remote-bases-ci.md) — Land waits on the current base CI
+  - [ADR 0575](0575-a-deploy-whose-connection-failed-is-tried-again-after-a-growing-wait.md) — a failed connection is tried again as time passes
 - Related: [ADR 0228](0228-a-dispatched-session-that-fails-to-start-ends-the-pass-and-counts-toward-switching-off.md) (failed starts count), [ADR 0255](0255-four-review-rounds-before-the-person-and-failures-that-are-not-the-tasks-do-not-count.md) (failures outside the Task), [ADR 0268](0268-new-task-branches-start-from-the-projects-main-branch-never-a-tasks-own.md) (never a Task's branch as base), [ADR 0270](0270-a-shepherd-role-merges-reviewed-work-never-into-main-and-flags-the-rest.md) (Ready to merge on Needs you)
 
 ## Context
