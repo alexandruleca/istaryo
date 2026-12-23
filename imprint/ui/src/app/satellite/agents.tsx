@@ -64,13 +64,29 @@ export const STATES: Record<LiveAgent["state"], { label: string; dot: string; or
 
 /** Ask the Android host to confirm `op` and send it to that device over the
  * live link; only the host can, after a fresh biometric or screen-lock
- * confirmation. No HTTP action or reusable approval. */
+ * confirmation. No HTTP action or reusable approval. The host answers the
+ * prompt at once with a token and sends the reply under it later, so the page
+ * stays live while the person confirms and the device works (ADR 0594). */
 export async function nativeAction(fingerprint: string, op: string, body: object) {
-  const reply = window.prompt("agent", JSON.stringify({ op, fingerprint, body }));
+  const token = window.prompt("agent", JSON.stringify({ op, fingerprint, body }));
+  const reply = token && await nativeReply(token);
   if (!reply) throw Error("Confirmation canceled.");
   const result = JSON.parse(reply);
   if (result.error) throw Error(result.error);
   return result;
+}
+
+/** The host's reply for `token` (AgentReplies.kt), null when Android's confirmation was canceled. */
+function nativeReply(token: string) {
+  return new Promise<string | null>(resolve => {
+    const hear = (event: Event) => {
+      const { detail } = event as CustomEvent<{ token: string; reply: string | null }>;
+      if (detail.token !== token) return;
+      window.removeEventListener("ranyar-agent-reply", hear);
+      resolve(detail.reply);
+    };
+    window.addEventListener("ranyar-agent-reply", hear);
+  });
 }
 
 /** `nativeAction` for one of that device's agents. */
@@ -119,7 +135,8 @@ const AUTOMODE_HOURS = [1, 8, 24];
  * The device allows its agents' permission requests by itself, also while this phone is locked. */
 function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
   const [told, setTold] = useState<Record<string, AutomodeState>>({});
-  const [busy, setBusy] = useState<string | null>(null);
+  // One change at a time, on whichever device: Android confirms one action at a time.
+  const [busy, setBusy] = useState(false);
   // An answer stands only until the device's report overtakes it, so a later Off from the device (its own Turn off,
   // a switch taken back) shows at once. Dropped as the report arrives, while rendering, as React adjusts state to props.
   const overtaken = Object.keys(told).filter(fingerprint =>
@@ -129,7 +146,8 @@ function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
   }
   if (!peers.length) return null;
   async function change(peer: Peer, body: { on: false } | { on: true; hours: number; extend?: true }) {
-    setBusy(peer.fingerprint);
+    if (busy) return;
+    setBusy(true);
     try {
       const state = await nativeAction(peer.fingerprint, "automode", body) as AutomodeState;
       setTold(was => ({ ...was, [peer.fingerprint]: state }));
@@ -138,7 +156,7 @@ function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
         toast.error("Automode did not change", { description: error instanceof Error ? error.message : String(error) });
       }
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
   // One compact row per device, at the top of the page (Alex, 2026-12-22): its name and state, then its actions.
@@ -152,7 +170,6 @@ function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
         const state = mine && !automodeReported(reported, mine) ? mine : reported;
         const on = !!state?.on && !!state.until && state.until * 1000 > now.getTime();
         const allowed = !!peer.automode_workspaces?.length;
-        const busyHere = busy === peer.fingerprint;
         const hours = (n: number) => `${n} ${n === 1 ? "hour" : "hours"}`;
         return <li key={peer.fingerprint} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2.5 last:border-b-0">
           <span className="grid min-w-0 flex-1 basis-32">
@@ -163,7 +180,7 @@ function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
           </span>
           {on ? <span className="flex shrink-0 gap-2">
             <DropdownMenu>
-              <DropdownMenuTrigger disabled={busyHere} render={<Button variant="outline" className="min-h-11" aria-label={`Extend automode on ${peer.name}`} />}>
+              <DropdownMenuTrigger disabled={busy} render={<Button variant="outline" className="min-h-11" aria-label={`Extend automode on ${peer.name}`} />}>
                 Extend <ChevronDown aria-hidden />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-auto min-w-36">
@@ -171,9 +188,9 @@ function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
                   onClick={() => void change(peer, { on: true, hours: n, extend: true })}>+{n} h</DropdownMenuItem>)}
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button variant="outline" className="min-h-11" disabled={busyHere} onClick={() => void change(peer, { on: false })}>Turn off</Button>
+            <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => void change(peer, { on: false })}>Turn off</Button>
           </span> : allowed && <span role="group" aria-label={`Turn on automode on ${peer.name}`} className="flex shrink-0 gap-2">
-            {AUTOMODE_HOURS.map(n => <Button key={n} variant="outline" className="min-h-11 min-w-11 px-2.5" disabled={busyHere}
+            {AUTOMODE_HOURS.map(n => <Button key={n} variant="outline" className="min-h-11 min-w-11 px-2.5" disabled={busy}
               aria-label={`Turn on automode on ${peer.name} for ${hours(n)}`}
               onClick={() => void change(peer, { on: true, hours: n })}>{n} h</Button>)}
           </span>}
@@ -378,6 +395,7 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
   const now = useNow(30_000);
   const view = useRef<ConversationViewHandle>(null);
   const [busy, setBusy] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const name = agent.name || clientName(agent.client);
   // An ended session is no longer served by its device: keep what was read, stop reading.
   const trail = useAgentTrail(agent, at => readTrail(peer.fingerprint, agent.id, at), peer.fingerprint, { paused: ended });
@@ -387,7 +405,7 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
       : !allowed ? `On ${peer.name}, allow this device to answer agents in Devices and sync.` : undefined;
   // A Dispatched run, or a hosted session's running turn (ADR 0530).
   const stop = stops(agent, true);
-  const stopOff = refusal ?? (stop === "turn" ? noTurn(agent) : undefined);
+  const stopOff = refusal ?? (stopping ? "Stopping…" : stop === "turn" ? noTurn(agent) : undefined);
   const prompts = agent.prompts ?? [];
   const question = agent.state === "needs_answer" && !prompts.length
     ? agent.question || agent.activity?.question || "It is waiting for your answer." : null;
@@ -415,6 +433,8 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
   }
 
   async function stopIt() {
+    if (stopping) return;
+    setStopping(true);
     try {
       if (stop === "turn") {
         const { cancelled } = await confirmed(peer, agent, "cancel", {});
@@ -427,6 +447,8 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
       changed();
     } catch (e) {
       toast.error("Not stopped", { description: errorText(e) });
+    } finally {
+      setStopping(false);
     }
   }
 
@@ -455,8 +477,8 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
       before={<TrailNotes trail={trail} remote={peer} />}
       prompt={asks}
       composer={<SessionComposer onSend={send} busy={busy} disabled={!!refusal}
-        running={!!stop && !stopOff} onStop={stop && !stopOff ? () => void stopIt() : undefined} sendWhileRunning
-        label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" stopLabel={stop === "turn" ? "Stop the turn" : "Stop run"}
+        running={!!stop && (stopping || !stopOff)} onStop={stop && (stopping || !stopOff) ? () => void stopIt() : undefined} sendWhileRunning
+        label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" stopLabel={stopping ? "Stopping…" : stop === "turn" ? "Stop the turn" : "Stop run"}
         voice={false} maxLength={4000} footnote={<p data-testid="message-note">{refusal ?? arrives(agent, true)}</p>} />} />
     <SessionSheet open={details} onOpenChange={setDetails} peer={peer} agent={agent} trail={trail} stop={stop} stopOff={stopOff}
       onStop={() => void stopIt()} openTask={openTask} />

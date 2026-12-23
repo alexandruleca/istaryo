@@ -238,6 +238,8 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
 4. Choose the client and its mode, write the first prompt (for a new idea, an empty prompt sends the idea), and tap **Start**.
 5. Confirm with your fingerprint or screen lock.
    The device checks its switch again, starts a hosted session with remote control on, named as started from this phone, and the app opens it as a chat.
+   This can take up to 90 seconds when that device has to start WSL first.
+   Close the sheet to go on meanwhile; a notice then offers **Open** once the session has started ([ADR 0594](adr/0594-ranyar-answers-each-agent-action-with-a-token-and-sends-the-page-its-reply-later.md)).
 
 To write to the new session, answer it or stop it from the phone, the device's **Let … answer my agents** switch must be on too; the sheet says when it is not.
 

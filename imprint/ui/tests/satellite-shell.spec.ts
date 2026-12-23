@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NotesApi, stored } from './notes-fixtures';
-import { phoneBoard, phonePeers, phoneTask } from './satellite-fixtures';
+import { answerNative, phoneBoard, phonePeers, phoneTask } from './satellite-fixtures';
 
 // The phone and tablet app's shell (T-adgbt): B's sidebar on a landscape
 // tablet, A's rail in portrait, C's bottom bar on a phone, and Home.
@@ -428,7 +428,7 @@ test.describe('on a portrait tablet', () => {
       // The laptop takes the answer: its agent no longer asks.
       data.live = [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: ['team'],
         report: { agents: [agent('a1', 'Rate limits', 'working'), agent('a2', 'Schema move', 'working')] } }];
-      await dialog.accept('{"state":"delivered"}');
+      await answerNative(dialog, { state: 'delivered' });
     });
     const rail = page.getByRole('navigation', { name: 'Pages' });
     await rail.getByRole('button', { name: 'Needs you, 2' }).click();
