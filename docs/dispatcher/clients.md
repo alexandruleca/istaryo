@@ -48,6 +48,8 @@ Everything else stays behind: what you always approve, hooks, plugins, your othe
 Istaryo's server is the only one, named `imprint` in the `requirements.toml` of the session's Grok folder, where Grok starts it and no project's entry of that name replaces it.
 The server runs outside the sandbox and reaches the session through pipes in its temp folder.
 Grok connects to it twice as a session starts, once to list its tools and once to work, so each connection gets pipes of its own and a server already started for it ([ADR 0567](../adr/0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md)).
+On Linux and in WSL, a reconnect gives up after about 30 seconds if no fresh server answers its startup ping.
+The sandbox marks the pipes ready when the server answers and clears that mark before forwarding the first request, so cleanup cannot offer the same pipes twice.
 Before a session starts, Grok lists Istaryo's tools from the session's Grok folder inside both sandboxes, connecting twice as a session does.
 Without `tasks`, `task_edit` and `search` in both lists, no session starts: the run ends with "could not start: Istaryo's tools do not reach it: …", and its claim is released for another client.
 The hourly check and the check before each claim list the tools in the same way, and Grok leaves the client list, with that reason, until they come ([ADR 0568](../adr/0568-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md)).
