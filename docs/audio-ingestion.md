@@ -117,7 +117,7 @@ Repeated syncs and restarts do not queue another transcription.
 The transcript, the speakers' names and the transcript's memories travel back by sync, as recordings and memories already do.
 A satellite takes no memories, and a laptop sends it back only the recordings it made, never the laptop's own meetings ([ADR 0522](adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).
 
-On Ranyar, **Transcribe again** asks for a fresh pass on a transcribed or failed recording that still has audio ([ADR 0580](adr/0580-ranyar-can-ask-a-paired-laptop-to-transcribe-a-recording-again.md)).
+On Ranyar, **Transcribe again** asks for a fresh pass on a transcribed or failed recording that still has audio ([ADR 0590](adr/0590-ranyar-can-ask-a-paired-laptop-to-transcribe-a-recording-again.md)).
 With `sync.recordings` on at both ends, the named laptop queues each request once when it receives it and can transcribe locally.
 Update older laptops to support these requests.
 The previous transcript stays readable while you wait.
