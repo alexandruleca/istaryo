@@ -21,7 +21,7 @@ function harness({ alreadyUp = false, failSpawn = false, trayAvailable = true, d
   mediaStatus = 'granted', consent = async () => true, activity = null, servicePending = false, messageBox = async () => ({ response: 1 }),
   wakeFile = null, onBattery = false, themeFile = null, floatingOrb = true, waiting = () => ({ count: 0, agents: [] }), notifyWaiting = false,
   stubborn = false, claim = () => ({ job: null, next_poll: 20 }), leave = () => false, startRequest = () => ({ request: null }),
-  pageAnswer = () => false } = {}) {
+  pageAnswer = () => false, serviceSecrets = [] } = {}) {
   // The orb tests run with the floating orb turned on; Imprint's default is off (ADR 0174), tested on its own.
   // `alreadyUp`: a server this window did not start answers, registered in imprint_ui.json as pid 4242;
   // `stubborn` keeps it answering after it is killed.
@@ -96,6 +96,7 @@ function harness({ alreadyUp = false, failSpawn = false, trayAvailable = true, d
     constructor(options) { Object.assign(this, options); this.logPath = '/tmp/desktop.log'; services.push(this); }
     start(onFailure) {
       calls.push('service');
+      this.secret ??= serviceSecrets.shift();
       this.onFailure = onFailure;
       if (failSpawn) queueMicrotask(() => onFailure('Missing Python'));
     }
@@ -605,6 +606,7 @@ test('service failure shows recovery screen and retry waits for old service', as
   const h = harness();
   await settle();
   h.services[0].onFailure('Service exited');
+  await settle();
   assert.equal(h.windows[1].destroyed, true);
   const error = h.windows[2];
   assert.equal(error.visible, true);
@@ -613,6 +615,105 @@ test('service failure shows recovery screen and retry waits for old service', as
   assert.equal(h.services[0].stopped, true);
   assert.equal(h.services.length, 2);
   assert.equal(h.windows[3].visible, true);
+});
+
+test('Try again lets the hidden dashboard save with the new service before loading the Note again', async () => {
+  let saved, authorized, dirty = true;
+  const saving = new Promise(resolve => { saved = resolve; });
+  const h = harness({ serviceSecrets: ['old', 'new'], pageAnswer: (window, script) => vm.runInNewContext(script, {
+    Event, CustomEvent, dispatchEvent: event => !(dirty && event.type === 'beforeunload' && event.detail === 'service-stopped'),
+    window: { async __imprintSaveNotes() {
+      const request = { sender: window.webContents, senderFrame: window.webContents.mainFrame };
+      h.ipcMain.emit('dashboard-person-acting-secret', request);
+      authorized = request.returnValue;
+      await saving;
+      dirty = false;
+      return true;
+    } },
+  }) });
+  await settle();
+  const dashboard = h.windows[1];
+  dashboard.webContents.mainFrame = {};
+  dashboard.url = `${ORIGIN}/notes/?note=tour`;
+  h.services[0].onFailure('Service exited');
+  await settle();
+  const error = h.windows[2];
+  assert.equal(error.visible, true);
+  assert.equal(dashboard.destroyed, false, 'the only copy of the last words is in the page');
+  assert.equal(dashboard.visible, false);
+  h.emit('startup-retry', error);
+  await settle();
+  assert.equal(authorized, 'new');
+  assert.equal(h.calls.filter(call => call === 'dashboard').length, 1, 'no load during the save');
+  saved();
+  await settle();
+  assert.equal(error.destroyed, true);
+  assert.equal(dashboard.visible, true);
+  assert.equal(dashboard.url, `${ORIGIN}/notes/?note=tour`);
+  assert.equal(h.calls.filter(call => call === 'dashboard').length, 2);
+  assert.equal(h.calls.some(call => call[0] === 'dialog'), false);
+});
+
+test('a refused save on Try again offers Stay or Leave, even after an earlier Stay', async () => {
+  let leave = false;
+  const h = harness({ leave: () => leave, pageAnswer: (_, script) => !script.includes('__imprintSaveNotes') });
+  await settle();
+  const dashboard = h.windows[1];
+  for (leave of [false, true]) {
+    h.services.at(-1).onFailure('Service exited');
+    const error = h.windows.at(-1);
+    h.emit('startup-retry', error);
+    await new Promise(setImmediate);
+    assert.equal(error.destroyed, true);
+    assert.equal(dashboard.destroyed, leave);
+    assert.equal(h.calls.filter(call => call[1] === 'Leave without saving?').length, leave ? 2 : 1);
+    assert.equal(h.calls.filter(call => call === 'dashboard').length, leave ? 2 : 1);
+    assert.equal(leave ? h.windows.at(-1).visible : dashboard.visible, true);
+  }
+});
+
+test('an unresponsive page gets a bounded wait and a choice before it is lost', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = harness({ pageAnswer: () => new Promise(() => {}) });
+  await settle();
+  const dashboard = h.windows[1];
+  h.services[0].onFailure('Service exited');
+  const error = h.windows[2];
+  h.emit('startup-retry', error);
+  await settle();
+  t.mock.timers.tick(1000);
+  await settle();
+  assert.equal(dashboard.destroyed, false);
+  assert.equal(dashboard.visible, false);
+  t.mock.timers.tick(5000);
+  await settle();
+  assert.deepEqual(h.calls.filter(call => call[0] === 'dialog'), [['dialog', 'Leave without saving?']]);
+  assert.equal(error.destroyed, true);
+  assert.equal(dashboard.visible, true, 'Stay shows the original page');
+});
+
+test('a second failure during recovery keeps the page and ignores the earlier save reply', async () => {
+  let finish;
+  const saving = new Promise(resolve => { finish = resolve; });
+  const h = harness({ pageAnswer: (_, script) => script.includes('__imprintSaveNotes') && h.services.length === 2 ? saving : true });
+  await settle();
+  const dashboard = h.windows[1];
+  h.services[0].onFailure('Service exited');
+  const error = h.windows[2];
+  h.emit('startup-retry', error);
+  await settle();
+  assert.ok(dashboard.scripts.some(script => script.includes('__imprintSaveNotes')));
+  h.services[1].onFailure('Service exited');
+  finish(true);
+  await settle();
+  assert.equal(dashboard.destroyed, false);
+  assert.equal(dashboard.visible, false);
+  assert.equal(error.destroyed, false);
+  assert.equal(h.calls.filter(call => call === 'dashboard').length, 1);
+  h.emit('startup-retry', error);
+  await new Promise(setImmediate);
+  assert.equal(dashboard.visible, true);
+  assert.equal(error.destroyed, true);
 });
 
 test('missing interpreter produces an error screen without opening dashboard', async () => {
