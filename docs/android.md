@@ -140,6 +140,8 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   A card opens the desktop's Task drawer: move the Task, comment on it, to its holder or whom you name, and answer its Question.
   Editing a Task's fields, tags, assignees and links, deleting it, and the Dispatcher stay on your laptop, so the drawer leaves them out.
   Below 768 px the Board shows a list without the strip, one status at a time, and a Task opens as a page.
+  On phones and tablets, **[Statistics](tasks.md#statistics)** shows the same four tiles as the dashboard, from the Board and landing answers synced to the device.
+  It works offline and picks up confirmed manual merges on the next sync.
 - **Needs you** is the desktop's list, at every width ([ADR 0563](adr/0563-ranyars-needs-you-is-the-desktops-list-over-the-phones-board-and-the-live-link-with-prompts-confirmed-natively.md)): one entry per Task, the agents waiting for an answer first, with each reason's count, search, pages and **Dismiss**.
   The Board's requests and Questions come from the Board on the phone, the agents from your paired devices while they are reachable.
   You can also read each device's Dispatcher Symptoms, Mend digests and requests for folder approval ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).

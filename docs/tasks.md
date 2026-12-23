@@ -109,7 +109,7 @@ The claim, `tasks(action="get")` and Handoff name the branch the Task starts fro
 The Handoff also gives the Task’s own work branch and commit for a takeover.
 You can move a Task with existing Git work into a branched Feature or repository only if its recorded base matches that Feature branch.
 After approval, [Land merges each Task into that branch](dispatcher/landing.md#tasks-on-a-feature-branch).
-The Board and CLI show **on the Feature branch** until the Feature lands.
+The Board and CLI show **on the Feature branch** until the Feature lands or Git confirms the Task's work reached the remote project base by hand.
 A [trial merge](dispatcher/landing.md#conflicts-between-features) can add `branch_warnings` to both Features and to their Tasks in the affected project.
 Each entry names the project, the other Feature, the conflicting files and the Tasks known to have changed them.
 Warnings leave eligibility and Blockers unchanged.
@@ -377,6 +377,35 @@ A project counts its Tasks, not the Features that group them; a Feature counts i
 How long is left is the Tasks still open divided by the pace of the last 14 days (Tasks finished a day), given once at least 3 were finished in that time; with fewer it says there is not enough finished work to estimate yet.
 `istaryo tasks progress`, `tasks(action="progress")` and the Board's **Progress** button show it, and a Feature's card and drawer show its own.
 
+## Statistics
+
+Open **Statistics** on the Board in the dashboard or Ranyar to see how many Tasks were new, started, went to review and landed.
+Choose **24 hours**, **7 days** (the default) or **30 days**.
+The card starts with the Board's project filter or **All projects**.
+You can change the project in the card without changing the Board.
+Other Board filters do not affect the counts.
+
+Each bar covers 24 hours, with the most recent on the right.
+The 24-hour view shows seven days of bars for context and totals just the last 24 hours.
+All four tiles use the same scale.
+If a Task went to review twice, only its latest visit contributes to the bars and the total.
+The same rule applies to each stage.
+Features and deleted Tasks do not count.
+Started means it moved to In progress, by a claim or by hand.
+
+Landed counts a Task when Land merges its work into the project base.
+For a [shared Feature branch](#features), Land records the day it publishes the Feature to the project base in that repository.
+A merge into the shared branch alone does not count.
+Work merged by hand counts on the day its Task became Done, once this device or a paired one confirms the work on the project base.
+That confirmation still counts if this desktop lacks the commit or last fetched the base before the merge.
+This includes a Feature merged by hand while its Board entry still says open.
+Istaryo checks the Task's recorded merge or checkpoint commit in the history of the project base's configured upstream, even after the shared branch is gone.
+If the upstream is missing or Git cannot read it, this device cannot confirm that manual merge from its local copy.
+Done Tasks whose work no device could check are left out of Landed, and the answer says how many there are.
+
+`istaryo tasks stats` prints all three periods and the daily counts for the last 30 days, including archived Tasks.
+Use `--project shop` to see one project or `--json` for the same report as [the API](api.md#the-board).
+
 ## Agent names
 
 Each agent session chooses a name before its first claim or comment, such as `grimforge`: 2 to 24 letters, digits and hyphens, unique among the workspace's live sessions.
@@ -486,6 +515,7 @@ istaryo tasks pickup T-7f3kq                   # Ready for pickup: back to agent
 istaryo tasks block T-7f3kq "Keep old exports?" --option Keep --option Migrate --recommend 2 --category decision  # a Question (ADR 0256)
 istaryo tasks answer T-7f3kq --option 1         # answer its Question; or in your own words: istaryo tasks answer T-7f3kq "Drop them"
 istaryo tasks comment T-7f3kq "Use the new tax table" --to codex
+istaryo tasks stats --project shop             # new, started, in review and landed in the last 24 hours, 7 and 30 days
 istaryo tasks next --feature T-2b9hd           # a Feature's frontier: what can be taken now
 istaryo tasks delete T-7f3kq --yes             # gone here, leaving a tombstone
 istaryo tasks dispatch roles review,land     # what this device's Dispatcher does for this workspace: refine, work, review, land, or none (ADR 0291)
