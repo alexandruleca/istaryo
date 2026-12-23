@@ -8,8 +8,8 @@ project, and open to the person alone. A picture is written as it was sent; a
 text file, and what was read of a document, redacted.
 
 ``data/message-files/<message id>`` keeps the same copies, named by their
-ids, for the dashboard to show, and ``place.json``, which says where the
-session's copies are until those are gone (:func:`tidy`).
+ids, for the dashboard to show, and ``place.json``, which names the folder
+the session's copies went to until those are gone (:func:`tidy`).
 """
 
 from __future__ import annotations
@@ -26,9 +26,10 @@ from pathlib import Path
 
 from . import agent_activity, chat_attachments, config
 from .chat_attachments import Upload
+from .message_paths import FOLDER
+from .redaction import shorten
 
 KEPT_DAYS = agent_activity.RETENTION_DAYS
-FOLDER = 'message-files'
 PLACE = 'place.json'
 SENDING = 3600   # seconds in which a folder no message names may belong to one being sent
 TIDY_CHECK = 3600.0
@@ -76,13 +77,16 @@ def _kept(message_id: str) -> Path:
     return Path(config.get_data_dir()) / FOLDER / message_id
 
 
-def _here(message_id: str) -> Path:
-    return Path.home() / '.imprint' / FOLDER / message_id
-
-
-def _inside(distro: str, message_id: str) -> str:
+def _folder(place: dict, message_id: str) -> str:
+    """The folder a session at ``place`` reads a message's files in, as it sees it."""
+    distro, home = place.get('distro'), place.get('home')
+    if not distro:
+        return str(Path.home() / '.imprint' / FOLDER / message_id)
     from .dispatch import wsl
-    return posixpath.join(wsl.home(distro), '.imprint', FOLDER, message_id)
+    own = wsl.home(distro)
+    if posixpath.normpath(home or '/') != posixpath.normpath(own):
+        raise RuntimeError(f"it runs as another user of {distro} than the distribution's own, or with another home folder")
+    return posixpath.join(own, '.imprint', FOLDER, message_id)
 
 
 def _name(number: int, info: dict) -> str:
@@ -103,12 +107,14 @@ def save(message_id: str, files: list[Upload], session: dict) -> list[dict]:
     contents = [(file, file.data if file.info['kind'] == 'image' else file.text.encode('utf-8')) for file in files]
     kept = _kept(message_id)
     try:
+        folder = _folder(place, message_id)   # before anything is written: it may have none
         kept.mkdir(mode=0o700, parents=True)
-        _write(kept / PLACE, json.dumps({'distro': distro}).encode('utf-8'))   # first: it finds what a crash leaves
+        # First: it finds what a crash leaves, also once the distribution's home is another.
+        _write(kept / PLACE, json.dumps({'distro': distro, 'folder': folder}).encode('utf-8'))
         for file, data in contents:
             _write(kept / file.info['id'], data)
         named = [(_name(number, file.info), data) for number, (file, data) in enumerate(contents, 1)]
-        paths = _write_inside(distro, place.get('home'), message_id, named) if distro else _write_here(message_id, named)
+        paths = _write_inside(distro, folder, named) if distro else _write_here(Path(folder), named)
     except (OSError, RuntimeError) as error:
         discard(message_id)
         raise LookupError(f'The files could not be written where that session runs, so nothing was sent: {_reason(error)}') from error
@@ -128,8 +134,7 @@ def _write(path: Path, data: bytes) -> None:
         target.write(data)
 
 
-def _write_here(message_id: str, named: list[tuple[str, bytes]]) -> list[str]:
-    folder = _here(message_id)
+def _write_here(folder: Path, named: list[tuple[str, bytes]]) -> list[str]:
     folder.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     folder.mkdir(mode=0o700)
     for name, data in named:
@@ -137,13 +142,10 @@ def _write_here(message_id: str, named: list[tuple[str, bytes]]) -> list[str]:
     return [str(folder / name) for name, _ in named]
 
 
-def _write_inside(distro: str, home: str | None, message_id: str, named: list[tuple[str, bytes]]) -> list[str]:
+def _write_inside(distro: str, folder: str, named: list[tuple[str, bytes]]) -> list[str]:
     """Written by a shell in the distribution: a file made through its
     share would be open to every user there."""
     from .dispatch import wsl
-    if posixpath.normpath(home or '/') != posixpath.normpath(wsl.home(distro)):
-        raise RuntimeError(f"it runs as another user of {distro} than the distribution's own, or with another home folder")
-    folder = _inside(distro, message_id)
 
     def ask(script: str, path: str, given: bytes = b'') -> None:
         code, _, said = wsl.call(distro, ['sh', '-c', f'umask 077; {script}', 'sh', path], given=given)
@@ -156,10 +158,10 @@ def _write_inside(distro: str, home: str | None, message_id: str, named: list[tu
     return paths
 
 
-def told(files: list[dict]) -> str:
-    """The files of a message, as the agent reads of them."""
+def told(files: list[dict], name_chars: int | None = None) -> str:
+    """The files of a message, as the agent reads of them, each name within ``name_chars``."""
     them = 'a file: open it at its path' if len(files) == 1 else f'{len(files)} files: open them at their paths'
-    return '\n'.join([f'The user sent {them}.', *(f"- {f['name']} ({_TOLD[f['kind']]}): {f['path']}" for f in files)])
+    return '\n'.join([f'The user sent {them}.', *(f"- {shorten(f['name'], name_chars) if name_chars else f['name']} ({_TOLD[f['kind']]}): {f['path']}" for f in files)])
 
 
 def read(message_id: str, info: dict) -> tuple[bytes, dict]:
@@ -182,40 +184,44 @@ def discard(message_id: str) -> None:
 
 
 def _remove(message_id: str) -> None:
-    """Remove a message's files: the session's copies first, since
-    ``place.json`` finds them. In a distribution that is not running they
-    wait for a later call, as looking there would start it (ADR 0201)."""
+    """Remove a message's files: this device's copies at once, whatever
+    becomes of the session's, and ``place.json``, which finds those, last. In
+    a distribution that is not running they wait for a later call, as looking
+    there would start it (ADR 0201)."""
     kept = _kept(message_id)
+    if not kept.exists():
+        return
     try:
-        distro = json.loads((kept / PLACE).read_text(encoding='utf-8')).get('distro')
-    except FileNotFoundError:   # nothing was written before it
-        shutil.rmtree(kept, ignore_errors=True)
-        return
-    except ValueError:   # cut short by a crash, so nothing was written after it
-        distro = None
-    if not distro:
-        _remove_tree(_here(message_id))
-    elif not _remove_inside(distro, message_id):
-        for path in kept.iterdir():
-            if path.name != PLACE:
-                path.unlink(missing_ok=True)
-        return
-    _remove_tree(kept)
+        place = json.loads((kept / PLACE).read_text(encoding='utf-8'))
+    except (FileNotFoundError, ValueError):   # a crash came before it, or cut it short: nothing was written after it
+        place = None
+    for path in kept.iterdir():
+        if path.name != PLACE:
+            path.unlink(missing_ok=True)
+    if place is None or _remove_copies(place, message_id):
+        shutil.rmtree(kept)
 
 
-def _remove_tree(folder: Path) -> None:
-    if folder.exists():
+def _remove_copies(place: dict, message_id: str) -> bool:
+    """Whether the session's copies, in the folder ``place`` names, are gone."""
+    distro, folder = place['distro'], place['folder']
+    if folder.replace('\\', '/').split('/')[-3:] != ['.imprint', FOLDER, message_id]:
+        raise RuntimeError(f'{PLACE} names a folder that is not of this message')
+    if distro:
+        return _remove_inside(distro, folder)
+    if Path(folder).exists():
         shutil.rmtree(folder)
+    return True
 
 
-def _remove_inside(distro: str, message_id: str) -> bool:
+def _remove_inside(distro: str, folder: str) -> bool:
     """Whether the copies in ``distro`` are gone."""
     from . import wsl_paths
     from .dispatch import wsl
     if distro.lower() not in {name.lower() for name in wsl_paths.running_distributions() or []}:
         registered = wsl_paths.distributions()   # empty also when WSL does not answer
         return bool(registered) and distro.lower() not in {name.lower() for name in registered}
-    code, _, said = wsl.call(distro, ['rm', '-rf', '--', _inside(distro, message_id)])
+    code, _, said = wsl.call(distro, ['rm', '-rf', '--', folder])
     if code:
         raise RuntimeError(said.strip() or f'rm ended with exit code {code} in {distro}')
     return True
@@ -246,15 +252,17 @@ async def run() -> None:
 
 def _over(kept: Path, now: float) -> bool:
     """Whether a message's files may go; forgets the message when they may."""
-    from . import agent_messages
+    from . import agent_messages, agents_live
     with agent_activity.connection() as conn:
         row = conn.execute('SELECT * FROM agent_messages WHERE id = ?', (kept.name,)).fetchone()
     if row is None:
         return now - kept.stat().st_mtime >= SENDING
     if now - max(row['sent_at'], row['delivered_at'] or 0) < KEPT_DAYS * 86400:
         return False
-    if row['state'] != 'delivered' and agent_messages.running(row['board_session']) is not None:
-        return False
+    if row['state'] != 'delivered':
+        agents_live.live()   # after a start, only this finds the conversations one server serves (ADR 0551)
+        if agent_messages.running(row['board_session']) is not None:
+            return False
     with agent_activity.connection() as conn:
         conn.execute('DELETE FROM agent_messages WHERE id = ?', (kept.name,))
         conn.commit()

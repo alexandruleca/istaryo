@@ -98,6 +98,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   The card lists your last messages with how far each got: waiting for its next tool call, delivered (as a peer message, after its next tool call, with its next prompt or on its next Istaryo reply), held, refused or failed.
   The API also takes images and files with a message, up to six, with the kinds and limits of [a hosted session's](hosted-cursor.md#images-and-files) ([ADR 0598](../adr/0598-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)); the message box does not send them yet.
   Istaryo writes them to `~/.imprint/message-files/<message id>` where the session runs, in its WSL distribution or on this device, open to you alone and never in the project, and the agent gets each one's name and path.
+  The conversation panel and paired devices show the files' names without that path.
   Text files, and the text read from documents, are redacted first; pictures are written as you sent them.
   The agent opens them with its own tools: Claude Code may ask you before it reads outside its project, and whether the agent sees a picture depends on its client and model.
   A message with files is refused, with the reason, when the session could not open them: it runs in Istaryo's sandbox (Dispatched OpenCode and Grok), its Istaryo server runs in a container or was started by an earlier release, or the files cannot be written there.

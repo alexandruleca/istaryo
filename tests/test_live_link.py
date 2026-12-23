@@ -1501,6 +1501,7 @@ async def main():
         from imprint import agent_activity, config, permission_prompts, processes, tasks
         from imprint.dispatch import store
         board = 'conversation:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+        agent_activity._in_container = lambda: False   # a CI runner is one, where files are refused (ADR 0598)
         sid = agent_activity.start_session(None, 'default')
         agent_activity.name_client('claude-code', '2.1')
         agent_activity.set_board(board)
@@ -2080,7 +2081,7 @@ class TwoDeviceTests(unittest.TestCase):
         self.assertEqual((with_files['text'], [f['name'] for f in with_files['attachments']]), ('From device-b', ['screen.png'] * 3))
         written = home / '.imprint' / 'message-files'
         self.assertEqual([p.name for p in sorted((written / with_files['id']).iterdir())], ['1.png', '2.png', '3.png'])
-        self.assertNotIn('message-files', json.dumps([with_files, request('trail')['body']['messages']]))
+        self.assertNotIn('message-files', json.dumps([with_files, request('trail')['body']]))
         self.assertEqual(request(*actions[2])['body'], {'stopped': True})
         self.assertNotEqual(self._events(server, 'child_exit')[-1]['code'], 0)
         self.assertIn('Stop requested from device-b', [a['text'] for a in request('trail')['body']['remote_actions']])

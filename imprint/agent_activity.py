@@ -217,8 +217,31 @@ def _place() -> str:
     container that the client may be outside of, and its Dispatched run."""
     distro = os.environ.get('IMPRINT_WSL_DISTRO', '').strip()
     return json.dumps({'distro': distro or None, 'home': os.environ.get('IMPRINT_WSL_HOME') if distro else None,
-                       'container': any(map(os.path.exists, ('/.dockerenv', '/run/.containerenv'))),
+                       'container': _in_container(),
                        'run': os.environ.get('IMPRINT_DISPATCH_RUN') or None})
+
+
+def _in_container() -> bool:
+    return any(map(os.path.exists, ('/.dockerenv', '/run/.containerenv')))
+
+
+def _forget(before: float) -> None:
+    """Forget the sessions last seen, and the transcripts and messages
+    recorded, before ``before``. While a message with files waits (ADR 0598)
+    the running sessions stay, and its conversation's transcript: they say
+    whom it is for. It goes with its files (``message_files.tidy``)."""
+    waiting = "SELECT board_session FROM agent_messages WHERE files IS NOT NULL AND state != 'delivered'"
+    try:
+        with connection() as conn, conn:
+            running = _running(conn) if conn.execute(f'{waiting} LIMIT 1').fetchone() else ()
+            conn.executemany('DELETE FROM agent_sessions WHERE id = ?', [
+                (row['id'],) for row in conn.execute('SELECT id FROM agent_sessions WHERE last_seen < ?', (before,)).fetchall()
+                if row['id'] not in running])
+            conn.execute(f"DELETE FROM agent_transcripts WHERE recorded_at < ? AND 'conversation:' || conversation NOT IN ({waiting})",
+                         (before,))
+            conn.execute('DELETE FROM agent_messages WHERE sent_at < ? AND files IS NULL', (before,))
+    except (sqlite3.Error, OSError):
+        pass
 
 
 def start_session(directory: str | None, workspace: str | None) -> str:
@@ -235,10 +258,7 @@ def start_session(directory: str | None, workspace: str | None) -> str:
     hosted_run = (os.environ.get('IMPRINT_HOSTED_SESSION') or '').strip() or None
     # Asking costs a moment, and only Grok's leases name a process.
     above = ','.join(map(str, ancestors())) if session_env.client_name(None) == 'grok' else None
-    _write("DELETE FROM agent_sessions WHERE last_seen < ?", (now - RETENTION_DAYS * 86400,))
-    _write("DELETE FROM agent_transcripts WHERE recorded_at < ?", (now - RETENTION_DAYS * 86400,))
-    # One with files goes with them (message_files.tidy).
-    _write("DELETE FROM agent_messages WHERE sent_at < ? AND files IS NULL", (now - RETENTION_DAYS * 86400,))
+    _forget(now - RETENTION_DAYS * 86400)
     try:
         with connection() as conn, conn:
             conn.execute(

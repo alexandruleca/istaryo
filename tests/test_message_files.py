@@ -1,6 +1,7 @@
 """Files sent with a message to a session started in a terminal (ADR 0598):
 written where the session runs, told as paths, shown without them, and
 removed once they are kept no longer."""
+import asyncio
 import json
 import os
 import stat
@@ -12,7 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from imprint import agent_activity as aa
-from imprint import agent_conversation, agent_messages, agents_live, chat_attachments, live_link, message_files, sandbox, tasks, tasks_tool, wsl_paths
+from imprint import agent_conversation, agent_messages, agents_live, chat_attachments, live_link, message_files, message_paths, notices, sandbox, tasks, tasks_tool, wsl_paths
 from imprint.dispatch import wsl
 from test_agent_messages import BOARD, CONVERSATION, MessagesCase
 from test_chat_attachments import CREDENTIAL, picture, upload
@@ -30,6 +31,7 @@ class FilesCase(MessagesCase):
         self.home.mkdir()
         self.enterContext(patch.dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), IMPRINT_DISPATCH_RUN='',
                                      IMPRINT_WSL_DISTRO='', IMPRINT_HOSTED_SESSION=''))
+        self.in_container = self.enterContext(patch.object(aa, '_in_container', return_value=False))   # a CI runner is one
         from dashboard_client import dashboard_client
         from imprint.api import app
         self.api = dashboard_client(app)
@@ -102,6 +104,25 @@ class SendTests(FilesCase):
         # As much as a message can hold still fits what Cursor's hook may say, or it would wait for ever.
         self.assertLess(len(told), 6000 - len(str(self.here)))
 
+    def test_the_fullest_message_of_many_lines_fits_every_clients_notice(self):
+        sid = self.session()
+        text = ('abcde\n' * 700)[:agent_messages.TEXT_CHARS - 1] + 'x'
+        items = [upload(f'{n}{"n" * 200}.txt', b'a') for n in range(6)]
+        for cap in (notices.HOOK_CAPS['cursor'], notices.CAP):
+            with self.subTest(cap):
+                first = self.post(sid, *items, text=text)
+                second = self.post(sid, text='And then this')
+                me = {'session': BOARD}
+                keys, told = notices.gather(me, 'default', cap)
+                self.assertEqual(keys[0], f"msg:{first['id']}")
+                self.assertLessEqual(len(told), cap)
+                for path in self.paths(first):
+                    self.assertEqual(told.count(str(path)), 1)
+                notices.settle(keys, BOARD, 'tool')
+                later, _ = notices.gather(me, 'default', cap)
+                self.assertEqual({*keys, *later}, {f"msg:{first['id']}", f"msg:{second['id']}"})
+                notices.settle(later, BOARD, 'tool')
+
     def test_no_name_leaves_the_folder(self):
         sid = self.session()
         names = ['../../up.sh', '/etc/passwd', 'C:\\Windows\\system.ini', 'CON', '..', 'a.b/c.$(id)']
@@ -149,6 +170,54 @@ class SendTests(FilesCase):
             agent_messages.send(BOARD, '', files=[upload('a.txt', b'a')])
         self.nothing_is_left()
 
+    def test_a_message_follows_the_conversation_its_server_learns_while_its_files_are_read(self):
+        from imprint.hosted import attachments
+        sid = self.session(board=None)
+        check = attachments.check
+
+        def learned(*given):
+            agent_messages.follow(f'process:{sid}', BOARD)
+            aa.set_board(BOARD)
+            return check(*given)
+        with patch.object(attachments, 'check', learned):
+            message = self.post(sid, upload('a.txt', b'a'), text='Look')
+        self.assertEqual([m['id'] for m in agent_messages.messages(BOARD)], [message['id']])
+        self.assertEqual(self.api.get(f"/api/agents/{sid}/attachments/{message['attachments'][0]['id']}").status_code, 200)
+        self.assertIn(str(self.paths(message)[0]), self.told())
+
+    def test_a_message_follows_a_conversation_learned_as_it_is_stored(self):
+        sid = self.session(board=None)
+        with patch.object(agent_messages, 'copy_to_task', side_effect=lambda *_: aa.set_board(BOARD)):
+            agent_messages.send(f'process:{sid}', 'Look', files=[upload('a.txt', b'a')])
+        self.assertIn('a.txt', self.told())
+
+    def test_a_session_that_ends_or_moves_while_its_files_are_written_gets_none(self):
+        real = message_files.save
+
+        def moved():
+            aa._write('UPDATE agent_sessions SET place = ?', (json.dumps({'distro': DISTRO, 'home': '/home/me'}),))
+        for change, why in ((aa.end_session, 'has ended'), (moved, 'changed while')):
+            with self.subTest(why):
+                self.session()
+
+                def save(*given):
+                    kept = real(*given)
+                    change()
+                    return kept
+                with patch.object(message_files, 'save', save), patch.object(agent_messages, 'copy_to_task') as copied, \
+                        self.assertRaisesRegex(LookupError, why):
+                    agent_messages.send(BOARD, 'Look', files=[upload('a.txt', b'a')])
+                copied.assert_not_called()
+                self.nothing_is_left()
+                aa.end_session()
+
+    def test_a_text_that_is_not_text_is_refused_with_or_without_files(self):
+        sid = self.session()
+        for items in ((), (upload('a.txt', b'a'),)):
+            with self.subTest(files=len(items)):
+                self.assertIn('must be text', self.post(sid, *items, text=['example'], status=400))
+        self.nothing_is_left()
+
     def test_a_session_that_could_not_open_the_files_is_refused_with_the_reason(self):
         note = upload('a.txt', b'a')
         sid = self.session()
@@ -166,6 +235,10 @@ class SendTests(FilesCase):
                 if not values['hosted_run']:
                     self.assertIsNone(agents_live.live()['agents'][0]['attachments'])
         self.nothing_is_left()
+        self.in_container.return_value = True
+        self.assertIn('container', self.post(self.session(), note, status=409))
+        self.in_container.return_value = False
+        sid = self.session()
         aa._write('UPDATE agent_sessions SET place = ?, hosted_run = NULL, client = ? WHERE id = ?', ('{"run": "r1"}', 'codex-mcp-client', sid))
         self.post(sid, note)   # its sandbox reads the home folder
 
@@ -173,11 +246,13 @@ class SendTests(FilesCase):
         hidden = sandbox.script().partition("hidden='")[2].partition("'")[0].splitlines()
         self.assertIn(f'.imprint/{message_files.FOLDER}', hidden)
 
+
+class PlaceTests(unittest.TestCase):
     def test_a_servers_own_record_says_where_its_client_runs(self):
         env = {'IMPRINT_WSL_DISTRO': DISTRO, 'IMPRINT_WSL_HOME': '/home/me', 'IMPRINT_DISPATCH_RUN': 'r1'}
         with patch.dict(os.environ, env), patch('os.path.exists', return_value=False):
             self.assertEqual(json.loads(aa._place()), {'distro': DISTRO, 'home': '/home/me', 'container': False, 'run': 'r1'})
-        with patch('os.path.exists', side_effect=lambda path: path == '/.dockerenv'):
+        with patch.dict(os.environ, {name: '' for name in env}), patch('os.path.exists', side_effect=lambda path: path == '/.dockerenv'):
             self.assertEqual(json.loads(aa._place()), {'distro': None, 'home': None, 'container': True, 'run': None})
 
 
@@ -269,6 +344,45 @@ class ViewTests(FilesCase):
         self.assertIn(f'From Tablet\n  \n  The user sent a file: open it at its path.\n  - a.txt (text): {self.paths(message)[0]}', self.told())
 
 
+    def test_no_view_of_the_conversation_or_a_prompt_shows_where_the_files_are(self):
+        sid = self.session(client='codex-mcp-client')
+        message = self.post(sid, upload('a.txt', b'a'), text='Look')
+        path = str(self.paths(message)[0])
+        told = self.told()
+        self.assertIn(path, told)
+        transcript = self.data / 'rollout.jsonl'
+        items = [{'type': 'function_call_output', 'call_id': 'c1', 'output': told},
+                 {'type': 'function_call_output', 'call_id': 'c2', 'output': 'x' * (agent_conversation.TOOL_CHARS - 40) + ' ' + path},
+                 {'type': 'function_call', 'call_id': 'c3', 'name': 'shell', 'arguments': json.dumps({'command': ['cat', path]})}]
+        transcript.write_text(''.join(json.dumps({'type': 'response_item', 'payload': item}) + '\n' for item in items), encoding='utf-8')
+        prompt = {'id': 'p1', 'preview': json.dumps({'file_path': path})}
+        with patch.object(agents_live, 'transcript_for', return_value=(str(transcript), 'codex')):
+            page = asyncio.run(live_link.read_trail({'id': sid, 'client': 'codex'}, None, None))
+        live = agents_live.live()
+        live['agents'][0]['prompts'] = [prompt]
+        with patch.object(agents_live, 'live', return_value=live):
+            report = live_link._report()
+        self.assertEqual(report['agents'][0]['prompts'], [{'id': 'p1', 'preview': '{"file_path": "[message files]/1.txt"}'}])
+        self.assertEqual(live['agents'][0]['prompts'], [prompt])   # whoever answers it here sees the whole path
+        self.assertIn('- a.txt (text): [message files]/1.txt', page['entries'][0]['text'])
+        self.assertEqual([m['id'] for m in page['messages'] if m['seen_at']], [message['id']])
+        for view in (page, report):
+            for part in (message_files.FOLDER, str(self.home), '.imprint'):
+                self.assertNotIn(part, json.dumps(view))
+
+    def test_a_path_is_cut_to_its_file_whatever_home_it_is_in(self):
+        folder = f'.imprint/{message_files.FOLDER}/{"a" * 32}'
+        windows = folder.replace('/', '\\')
+        for given, shown in ((f'cat /home/me/{folder}/1.png now', 'cat [message files]/1.png now'),
+                             (f'and/or see /Users/my name/{folder}/2.py.', 'and/or see [message files]/2.py.'),
+                             (f'in C:\\Users\\My Name\\{windows}\\1.txt', 'in [message files]/1.txt'),
+                             (json.dumps({'p': f'C:\\Users\\me\\{windows}\\1.txt'}), '{"p": "[message files]/1.txt"}'),
+                             (f'ls ~/{folder}', 'ls [message files]'), (f'/home/me/{folder[:-20]}…', '[message files]…'),
+                             (f'~/.imprint/{message_files.FOLDER}/<message id>',) * 2, ('/home/me/a.py',) * 2):
+            with self.subTest(given):
+                self.assertEqual(message_paths.hidden(given), shown)
+
+
 class RemovalTests(FilesCase):
     def after(self, days):
         message_files.tidy(time.time() + days * DAY)
@@ -290,6 +404,22 @@ class RemovalTests(FilesCase):
         self.assertFalse(folder.exists())
         self.nothing_is_left()
 
+    def test_a_message_that_waits_for_a_running_session_outlives_another_sessions_start(self):
+        old = time.time() - 31 * DAY
+        sid = self.session()
+        self.post(sid, upload('a.txt', b'a'))
+        aa.record_transcript(CONVERSATION, 'claude-code', '/home/alex/code/shop', '/t.jsonl')
+        for change in ('agent_sessions SET last_seen', 'agent_messages SET sent_at', 'agent_transcripts SET recorded_at'):
+            aa._write(f'UPDATE {change} = ?', (old,))
+        self.session(board='conversation:another-0000')
+        message_files.tidy()
+        self.assertEqual([m['state'] for m in agent_messages.messages(BOARD)], ['waiting'])
+        self.assertEqual(len(aa.transcripts([CONVERSATION])), 1)
+        self.assertIn('a.txt', self.told())
+        self.session(board='conversation:third-00000')   # told, so nothing holds the old session here
+        with aa.connection() as conn:
+            self.assertIsNone(conn.execute('SELECT 1 FROM agent_sessions WHERE id = ?', (sid,)).fetchone())
+
     def test_a_message_whose_session_ended_waits_no_longer_than_that(self):
         sid = self.session()
         self.post(sid, upload('a.txt', b'a'))
@@ -300,7 +430,7 @@ class RemovalTests(FilesCase):
         self.nothing_is_left()
 
     def test_what_a_crash_left_goes_but_not_a_message_being_sent_or_a_folder_of_another_name(self):
-        for name, place in (('a' * 32, '{"distro": null}'), ('b' * 32, None), ('c' * 32, '{"dis'), ('notes', None)):
+        for name, place in (('a' * 32, json.dumps({'distro': None, 'folder': str(self.here / ('a' * 32))})), ('b' * 32, None), ('c' * 32, '{"dis'), ('notes', None)):
             (self.kept / name).mkdir(parents=True)
             if place:
                 (self.kept / name / message_files.PLACE).write_text(place, encoding='utf-8')
@@ -357,12 +487,31 @@ class WslTests(FilesCase):
         with patch.object(wsl, 'call', side_effect=RuntimeError('wsl.exe did not answer')):
             wsl.home.cache_clear()
             self.assertIn('did not answer', self.post(self.sid, note, status=409))
+        self.nothing_is_left()
+        aa._write('UPDATE agent_sessions SET place = ? WHERE id = ?', (json.dumps({'distro': DISTRO, 'home': wsl.home(DISTRO)}), self.sid))
+        with patch.object(wsl, 'call', side_effect=RuntimeError('wsl.exe did not answer')):   # nor to remove them
+            self.assertIn('did not answer', self.post(self.sid, note, status=409))
+        self.assertEqual([p.name for p in self.kept.glob('*/*')], [message_files.PLACE])
         self.after_all()
         self.nothing_is_left()
         self.assertEqual(list(self.inside.glob('*')), [])
 
     def after_all(self):
         message_files.tidy(time.time() + 31 * DAY)
+
+    def test_the_files_go_from_the_home_they_went_to_when_the_distribution_has_another(self):
+        message = self.post(self.sid, upload('a.txt', b'a'))
+        self.told()
+        folder = self.inside / message['id']
+        self.linux = self.data / 'other home'
+        self.linux.mkdir()
+        wsl.home.cache_clear()
+        with patch.object(message_files, '_remove_inside', side_effect=RuntimeError('Permission denied')):
+            self.after_all()
+        self.assertEqual([p.name for p in self.kept.glob('*/*')], [message_files.PLACE])
+        self.after_all()
+        self.assertFalse(folder.exists())
+        self.nothing_is_left()
 
     def test_a_stopped_distributions_files_wait_until_it_runs_and_an_unregistered_ones_do_not(self):
         for gone in (False, True):

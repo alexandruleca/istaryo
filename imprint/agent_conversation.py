@@ -32,6 +32,7 @@ from functools import partial
 
 from . import transcripts
 from .live_transcripts import EXPORTED, _cursor_tool, classify, exported_at, exported_tool, prompt_time
+from .message_paths import hidden
 from .redaction import redact
 
 TAIL_BYTES = 2 * 1024 * 1024   # the first read takes this much from the end
@@ -56,7 +57,7 @@ def _at(record: dict) -> float | None:
 
 def _text(value, limit: int) -> str:
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
-    text = redact(text)
+    text = hidden(redact(text))
     return text if len(text) <= limit else text[:limit] + f'… ({len(text) - limit} more characters)'
 
 

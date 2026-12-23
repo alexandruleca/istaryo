@@ -33,11 +33,13 @@ Pictures are written as sent, text files redacted, and a document as the redacte
 
 **The agent is told each file's name, kind and absolute path** under the person's text, on either path of ADR 0245, once.
 The list does not count against the person's 4,000 characters.
+Where a notice has too little room for the message, it is told without indentation and with long file names cut, so it never blocks the messages after it.
 The message's id is in every path, and Istaryo recognizes the message by it in the transcript, also when it has no text.
 
 **A path the session could not use is never told.**
 The session's server records where its client runs: the distribution and home folder, a container, a Dispatched run.
 Istaryo refuses the message, with the reason and nothing kept, when the files cannot be written there, when the session runs as another user of the distribution, when its server runs in a container, when Dispatched OpenCode or Grok runs in Istaryo's sandbox, and when its server recorded nothing because an earlier release started it.
+Istaryo looks again once the files are written: a session that ended or runs elsewhere by then gets nothing and the files go, and one that has learned its conversation meanwhile gets the message under that name.
 That sandbox now hides `~/.imprint/message-files`, as it hides other runs' temp folders.
 
 **Views name the files without their paths.**
@@ -45,12 +47,15 @@ A message lists each file's id, name, kind, type and size.
 `data/message-files/<message id>` holds a second copy, the same redacted one, from which the dashboard serves a file by its id with Chat's headers; a document comes as its text.
 Istaryo does not keep what was sent, so no secret it recognizes reaches the disk.
 A Task's copy names the files, as ADR 0596's does.
+The agent's transcript repeats the paths it was told, so the conversation panel, Live and what paired devices and controllers read show `[message files]/1.png` in their place.
+A permission prompt shows the whole path on its own device, where the person decides about it, and the short one elsewhere.
 
 **They go 30 days after the message was told**, or after it was sent when its session ended without hearing it.
 The message goes with them.
-While the message waits for a session that runs, both stay, however long.
+While the message waits for a session that runs, both stay, however long, and so does the record of that session.
+This device's copies go first, whatever becomes of the session's.
 The dashboard server looks when it starts and every hour.
-In a distribution that is not running, the session's copies wait until it runs, and a small note of where they are stays in the data folder; when the distribution is no longer registered, the note goes too.
+In a distribution that is not running, the session's copies wait until it runs, and a small note of the folder they went to stays in the data folder, which also finds them once the distribution has another home; when the distribution is no longer registered, the note goes too.
 
 **A paired device sends them under the grant and limits of ADR 0596.** A browser controller's message with files is refused, as there.
 
@@ -78,7 +83,7 @@ A picture's pixels cannot be redacted.
 
 ## Validation
 
-`tests/test_message_files.py` covers the API, both ways to the agent, hostile names, permissions, refusals, failed writes and removal, with a WSL distribution stood in for by the local shell.
+`tests/test_message_files.py` covers the API, both ways to the agent, hostile names, permissions, refusals, failed writes, a session that ends, moves or learns its conversation while the files are written, the fullest message in each client's notice, paths kept out of views, and removal, with a WSL distribution stood in for by the local shell.
 It passed on Linux in WSL and, without the stand-in's tests, on native Windows 11.
 `tests/test_live_link.py` sent more than 4 MiB of files to a terminal session's record between two device processes through a local relay, with and without the grant and over the limits.
 On Windows 11 the real `wsl.exe` wrote a 2 MB file and a text file into Ubuntu 26.04 with the permissions above, removed them, and refused a session of another home folder.

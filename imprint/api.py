@@ -1763,7 +1763,7 @@ async def api_agent_message(session_id: str, request: Request):
         return JSONResponse({"error": "That agent's session has ended on this device, so it can no longer be told anything"},
                             status_code=409)
     try:
-        message = await asyncio.to_thread(agent_messages.send, board_session, str(body.get("text") or ""),
+        message = await asyncio.to_thread(agent_messages.send, board_session, body.get("text"),
                                           files=body.get("attachments"))
     except LookupError as error:
         return JSONResponse({"error": str(error)}, status_code=409)

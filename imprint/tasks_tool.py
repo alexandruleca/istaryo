@@ -51,13 +51,13 @@ def _learned(client: str | None, first: bool) -> None:
     """Show the conversation this server now serves on the Agents page, which
     finds its transcript by it (ADR 0233), and let it hear what the person
     wrote to this process before it was known."""
-    if first:
-        _hears_for(_process())
     try:
         from . import agent_activity
         agent_activity.set_board(session(), actor(client).get('name'))
     except Exception:  # It may not cost the agent its call.
         pass
+    if first:  # Once the name is recorded: a message sent from now on goes to it (agent_messages.send).
+        _hears_for(_process())
 
 
 def _hears_for(former: str) -> None:

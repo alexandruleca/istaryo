@@ -33,7 +33,7 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
@@ -54,11 +54,13 @@ CONVERSATION_ID = re.compile(r'[A-Za-z0-9_-]{8,128}')
 class Section:
     """One provider's part of a notice: what it says under its heading,
     and the keys that settle it. ``more`` is said instead when the section
-    does not fit under the cap; its keys then stay pending."""
+    does not fit under the cap; its keys then stay pending. ``tight`` are the
+    same lines, shorter, for a cap that ``lines`` do not fit."""
     heading: str
     keys: list[str]
     lines: list[str]
     more: str = ''
+    tight: list[str] = field(default_factory=list)
 
 
 Provider = Callable[[dict, 'str | None'], 'Section | None']  # (the session's actor, workspace)
@@ -91,10 +93,11 @@ def compose(sections: list[Section], cap: int = CAP) -> tuple[list[str], str]:
         if not section.keys:
             continue
         pointer = section.more or f'{section.heading} More is waiting.'
-        choices = [(len(section.keys), [section.heading, *section.lines])]
+        ways = [section.lines, section.tight] if section.tight else [section.lines]
+        choices = [(len(section.keys), [section.heading, *lines]) for lines in ways]
         if len(section.keys) == len(section.lines):
-            choices += [(told, [section.heading, *section.lines[:told], pointer])
-                        for told in range(len(section.lines) - 1, 0, -1)]
+            choices += [(told, [section.heading, *lines[:told], pointer])
+                        for told in range(len(section.lines) - 1, 0, -1) for lines in ways]
         choices.append((0, [pointer]))
         for told, lines in choices:
             longer = '\n\n'.join([*([text] if text else []), '\n'.join(lines)])

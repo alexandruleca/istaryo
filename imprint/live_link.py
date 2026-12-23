@@ -73,6 +73,7 @@ from websockets.asyncio.client import connect as ws_connect
 from . import chat_replies, satellite, sync_ws
 from .chat_attachments import MAX_REQUEST, TOO_LARGE
 from .device import device_name
+from .message_paths import hidden_in
 from .sync_crypto import FrameError
 
 VERSION = 1              # the live protocol this release speaks
@@ -285,9 +286,11 @@ def _report(workspaces: frozenset | None = None) -> dict:
     """Only a live push or answer needs this device's Needs-you rows and token use.
     Trail, action and controller checks read just the agents."""
     from . import agents_live, shared_reads, token_days
+    def shared(report: dict) -> dict:   # a permission prompt may quote where a message's file is (ADR 0598)
+        return {**report, 'agents': hidden_in(report.get('agents') or [])}
     if workspaces is None:
-        return agents_live.live()
-    report = shared_reads.shared('live', agents_live.live)
+        return shared(agents_live.live())
+    report = shared(shared_reads.shared('live', agents_live.live))
     from . import needs_you
     try:
         rows = needs_you.device_rows(workspaces)

@@ -42,11 +42,13 @@ from .redaction import redact
 
 PREFIX = 'msg'
 TEXT_CHARS = 4000
+TIGHT_NAME = 40      # of a file, where a notice has little room
 HEADING = "From the user, sent from Istaryo's dashboard:"
 STATES = ('waiting', 'inbox', 'delivered', 'held', 'refused', 'failed')
 UNNAMED = ("Cursor's hooks have not named this conversation to Istaryo, so its server cannot tell a message for it "
            'from one for its other conversations: run `istaryo connect cursor`, restart Cursor, and send it again '
            'once the agent has taken a step')
+MOVED = "That agent's session changed while the files were prepared, so nothing was sent: send it again"
 ENDED = "That agent's session has ended on this device, so it can no longer be told anything"
 INBOX_WAIT = 30.0     # seconds a message may be out in Claude Code's inbox before the notice path takes it
 HELD_NOTE = ("Claude Code has not taken it in: it may be holding it for your approval in the session, or refusing "
@@ -170,33 +172,60 @@ def send(board_session: str, text: str | None, *, remote_device: str | None = No
     session = running(board_session)
     if session is None:
         raise LookupError(ENDED)
-    workspace = _target_workspace(board_session, session)
-    if ((expected_workspace is not None and workspace != expected_workspace)
-            or (remote_device is not None and not expected_workspace)):
-        raise LookupError('That agent is not shared with this device')
-    _addressable(board_session, session)
+    workspace = _checked_workspace(board_session, session, remote_device, expected_workspace)
     uploads = _checked(files, board_session, session) if files is not None else []
     if remote_device:
         text = f'From {remote_device}: {text}' if text else f'From {remote_device}'
     message_id = uuid.uuid4().hex
     kept = message_files.save(message_id, uploads, session) if uploads else []
     try:
+        if kept:   # preparing them can take a while
+            board_session, now = _still(board_session, session)
+            workspace = _checked_workspace(board_session, now, remote_device, expected_workspace)
         message = {'id': message_id, 'board_session': board_session, 'text': text, 'sent_at': time.time(),
                    'state': 'waiting', 'via': None, 'delivered_at': None, 'seen_at': None, 'note': None,
                    'task': copy_to_task(board_session, workspace, _task_copy(text, kept)) if workspace else None,
                    'workspace': workspace, 'files': json.dumps(kept, ensure_ascii=False) if kept else None}
         with agent_activity.connection() as conn:
+            # In one statement: a server that learns its conversation now has either
+            # recorded it, or hands on this message afterwards (follow).
             conn.execute('INSERT INTO agent_messages (id, board_session, text, sent_at, state, task, workspace, files) '
-                         'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                         (message_id, board_session, text, message['sent_at'], 'waiting', message['task'], workspace,
-                          message['files']))
+                         "VALUES (?, COALESCE((SELECT board_session FROM agent_sessions WHERE 'process:' || id = ?), ?),"
+                         ' ?, ?, ?, ?, ?, ?)',
+                         (message_id, board_session, board_session, text, message['sent_at'], 'waiting', message['task'],
+                          workspace, message['files']))
+            [[message['board_session']]] = conn.execute('SELECT board_session FROM agent_messages WHERE id = ?',
+                                                        (message_id,)).fetchall()
             conn.commit()
     except BaseException:
         if kept:
             message_files.discard(message_id)
         raise
-    notices.poke([board_session])
+    notices.poke([message['board_session']])
     return _view(message)
+
+
+def _checked_workspace(board_session: str, session: dict, remote_device: str | None, expected: str | None) -> str | None:
+    """The workspace of a session that may be written to from ``remote_device``; LookupError when it may not."""
+    workspace = _target_workspace(board_session, session)
+    if (expected is not None and workspace != expected) or (remote_device is not None and not expected):
+        raise LookupError('That agent is not shared with this device')
+    _addressable(board_session, session)
+    return workspace
+
+
+def _still(board_session: str, session: dict) -> tuple[str, dict]:
+    """The address and record of ``session`` now that its files are written:
+    it may have learned its conversation since. LookupError when it ended, or
+    now runs where the files are not."""
+    now = running(board_session)
+    if now is None:
+        raise LookupError(ENDED)
+    if now.get('place') != session.get('place') or message_files.refusal(now):
+        raise LookupError(MOVED)
+    if board_session == f"process:{now['id']}":
+        board_session = now.get('board_session') or board_session
+    return board_session, now
 
 
 def _checked(files, board_session: str, session: dict) -> list:
@@ -233,10 +262,11 @@ def _view(row) -> dict:
     return message
 
 
-def _told(message: dict) -> str:
-    """What the agent reads: the person's text, then where the files are."""
+def _told(message: dict, name_chars: int | None = None) -> str:
+    """What the agent reads: the person's text, then where the files are,
+    their names within ``name_chars``."""
     files = _files(message)
-    return '\n\n'.join([*([message['text']] if message['text'] else []), *([message_files.told(files)] if files else [])])
+    return '\n\n'.join([*([message['text']] if message['text'] else []), *([message_files.told(files, name_chars)] if files else [])])
 
 
 def snippet(message: dict) -> str:
@@ -321,11 +351,11 @@ def _section(me: dict, workspace: str | None):
         pending = [message for message in pending if message.get('workspace') in (None, workspace)]
     if not pending:
         return None
-    lines = []
-    for message in pending:
-        lines.append('- ' + _told(message).replace('\n', '\n  '))
+    lines = ['- ' + _told(message).replace('\n', '\n  ') for message in pending]
+    # Indenting many short lines can outgrow a notice that the message itself fits.
+    tight = ['- ' + _told(message, TIGHT_NAME) for message in pending]
     return notices.Section(HEADING, [f"{PREFIX}:{m['id']}" for m in pending], lines,
-                           more="More messages from the user wait: they are on Istaryo's dashboard.")
+                           more="More messages from the user wait: they are on Istaryo's dashboard.", tight=tight)
 
 
 def _settle(keys: list[str], session: str, via: str, at: float, *, workspace: str | None = None) -> list[str]:
