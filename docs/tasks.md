@@ -120,6 +120,8 @@ Leave the setting off or opt out before starting to continue landing per Task.
 To keep that workflow for selected projects, list their names in `dispatch.per_task_pr_projects`.
 The Board remembers the mode chosen at first start even if a different device continues the Feature.
 The person opts a Feature out, or pauses its landing, with `istaryo tasks branches FEATURE opt-out|pause|resume` (refused inside a Dispatched session).
+To [record an existing shared branch](dispatcher/worktrees.md#manual-work-on-a-feature), fetch it and the project base, then run `istaryo tasks branches FEATURE branch --name NAME --project PROJECT` yourself.
+This command requires the full `feature/<id>-<slug>` name and is refused inside a Dispatched session.
 
 Cancelling a Feature stops Land and preserves its branches.
 Tasks merged only into those branches show **not landed**.
@@ -162,6 +164,10 @@ Missing folders, Git errors and timeouts leave the checkpoint saved without a wa
 The checkpoint stores `pushed` (boolean) and `stacked_on` (Task IDs) when those checks can answer.
 It records `commit_missing` only when Git confirms that the named commit is missing.
 Landing can show the missing checkpoint commit on the device that checked it if it still cannot locate the work. [ADR 0287](adr/0287-agent-checkpoints-record-local-git-observations.md) and [ADR 0361](adr/0361-checkpoints-identify-missing-commits.md).
+
+Create each Task in the project whose repository will hold its commits.
+When work spans repositories, keep the other project's landing evidence in the checkpoint text or link its Task.
+If a commit is missing, check the Task's project and verify the branch and full commit against that project's remote before closing the Task.
 
 Before Review, an interactive agent frees its temporary Task checkout after verifying the published commit, a clean worktree and exclusive use.
 It checks `git worktree list --porcelain` again and reports any remaining checkout and reason on the Task.
@@ -258,7 +264,11 @@ Istaryo records the result in the device's Mend log.
 When a checked repair applies, the session asks through `mend_repair`; Istaryo re-runs its own check and performs only one of five repairs: remove a Blocker proven landed, repoint a handoff to the pushed tip, release a Stale claim whose process is gone, re-run a CI job once, or comment numbered instructions.
 Each request, performed or refused, is a Mend log entry.
 Istaryo includes refusal reasons in the final diagnosis comment and log, and a run still needs its own diagnosis to count as mended.
-Handoff repair checks every configured remote and refuses if it cannot prove the recorded commit is absent.
+To repoint a Handoff to the pushed branch tip, Istaryo must prove the recorded commit is absent from every configured remote.
+It checks each remote's advertised objects in a batch and walks their shared commit history once.
+All remotes share a 30-second budget for this local verification.
+If an advertised object is unavailable locally, the refusal names the remote, ref and object ID.
+Istaryo also leaves the Handoff untouched if the checkout is shallow, history is incomplete, Git cannot resolve an abbreviated commit ID or the Checkpoint changes during verification.
 A Stale claim repair preserves the Task's status.
 Mend reserves a CI run before submitting the rerun and keeps the reservation if submission fails or its result is uncertain.
 Nothing else is repairable, and no repair touches a Task a live interactive session holds, merges, pushes, deletes, moves a status, changes settings or touches the person's checkout.
@@ -492,6 +502,7 @@ istaryo tasks dispatch mend-decides on         # with Mend on: let it settle wha
 istaryo tasks dispatch feature T-2b9h0 on      # let every device's Dispatcher work this Feature's Tasks; off stops it (ADR 0258)
 istaryo tasks branches T-2b9h0 opt-out         # each Task of this Feature lands on the base (ADR 0453)
 istaryo tasks branches T-2b9h0 pause           # hold the Feature's landing; resume continues it
+istaryo tasks branches T-2b9h0 branch --name feature/2b9h0-shop-launch --project shop
 istaryo tasks dispatch status                  # its roles, running sessions, what it would take next
 istaryo tasks dispatch run T-7f3kq             # start a Dispatched session on it now and wait, within the daily and concurrency limits; --client codex, cursor, opencode or grok, --review (ADRs 0220, 0229)
 istaryo tasks dispatch stop 46b07b86f855       # stop a running Dispatched session

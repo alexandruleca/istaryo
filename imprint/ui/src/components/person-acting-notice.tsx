@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { Lock } from "lucide-react";
 import { canActForPerson, PERSON_ACTING_CLOSED } from "@/lib/api";
 
-/** The secret is fixed for the life of a page load; no subscription needed. */
+/** A desktop service restart can replace the secret without changing access. */
 function subscribe() {
   return () => {};
 }

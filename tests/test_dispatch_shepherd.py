@@ -99,7 +99,7 @@ class MergeTests(DeployCase):
                                                                'headRefOid': work['commit']}) as asked:
             self.assertEqual(deploy.candidates('default', pull_requests=True), [])
             self.assertIsNone(self.dispatcher.land())
-            asked.assert_not_called()  # a Task that waits asks GitHub nothing
+            self.assertEqual(asked.call_count, 2)  # each pass finds the open PR, then waits for its Blocker
             [waiting] = deploy.lined_up('default', pull_requests=True)[1]
             self.assertEqual((waiting['id'], waiting['via']), (self.task, 'pr'))
             self.assertEqual(waiting['waits'], f'waits for {blocker} to land')
@@ -122,9 +122,9 @@ class MergeTests(DeployCase):
                     tasks.comment(self.task, 'Look again', actor=tasks.USER)  # the Task changed: ask once more
                     checked.reset_mock()
                     self.assertEqual(deploy.candidates('default', pull_requests=True), [])
-                    self.assertEqual((checked.call_count, asked.call_count), (1, 1))
+                    self.assertEqual((checked.call_count, asked.call_count), (0, 1))
                     self.assertEqual(deploy.candidates('default', pull_requests=True), [])
-                    self.assertEqual((checked.call_count, asked.call_count), (1, 1))  # nothing checked again
+                    self.assertEqual((checked.call_count, asked.call_count), (0, 1))  # nothing checked again
 
     def assert_block_holds_approved_pr(self, work, via):
         approved = {**PR, 'headRefName': work['branch'], 'headRefOid': work['commit']}

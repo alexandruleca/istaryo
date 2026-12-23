@@ -2,16 +2,14 @@
 // disposable fixture API (ADR 0070). No model download, client profile, user
 // memory or physical microphone.
 // Usage: node ui-electron/smoke-companion-controls.mjs [dashboard-out] [screenshot-directory]
-import { _electron as electron } from '../imprint/ui/node_modules/@playwright/test/index.mjs';
+import { launchSmoke, waitForDashboard } from './smoke-desktop.mjs';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-const require = createRequire(import.meta.url);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const bundle = path.resolve(process.argv[2] || path.join(root, '../imprint/ui/out'));
 const output = process.argv[3];
@@ -25,6 +23,7 @@ const sessions = [];
 function json(response, value) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(value)); }
 const server = http.createServer(async (request, response) => {
   const pathname = new URL(request.url, 'http://fixture').pathname;
+  if (pathname === '/api/config/desktop.floating_orb') return json(response, { value: true });
   if (pathname === '/api/config/voice.avatar' && request.method === 'PUT') {
     let body = ''; for await (const chunk of request) body += chunk;
     look = JSON.parse(body).value; json(response, { ok: true, value: look }); return;
@@ -79,27 +78,12 @@ server.on('upgrade', (request, socket) => {
     }
   });
 });
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const origin = `http://127.0.0.1:${server.address().port}`;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-let app;
+let app, origin;
 try {
-  const env = { ...process.env, XDG_CONFIG_HOME: profile }; delete env.ELECTRON_RUN_AS_NODE;
-  app = await electron.launch({ executablePath: require('electron'), env, args: [path.join(root, 'main.js'),
-    `--imprint-url=${origin}`, `--user-data-dir=${profile}`, '--use-fake-device-for-media-stream',
-    '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', ...process.platform === 'linux' ? ['--no-sandbox'] : []] });
-  assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), profile);
-  // Navigate only once the app has shown the dashboard and finished loading it;
-  // navigating while startup still loads or swaps windows aborts the request.
-  let dashboard;
-  for (let i = 0; i < 100; i++) {
-    dashboard = app.windows().find(page => page.url().startsWith(origin));
-    if (dashboard && await app.evaluate(({ BrowserWindow }, url) => BrowserWindow.getAllWindows().some(window =>
-      window.webContents.getURL().startsWith(url) && window.isVisible() && !window.webContents.isLoading()), origin)) break;
-    await pause(100);
-  }
-  assert.ok(dashboard, 'dashboard opened');
-  await dashboard.waitForLoadState();
+  ({ app, origin } = await launchSmoke(profile, server,
+    ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader']));
+  const dashboard = await waitForDashboard(app, origin);
   await dashboard.goto(origin + '/voice/');
   const opened = app.waitForEvent('window');
   await dashboard.evaluate(() => window.electronAPI.openCompanion());
@@ -138,7 +122,7 @@ try {
     await popup.getByRole('button', { name: 'Enable microphone' }).click();
     await popup.getByRole('button', { name: 'Hold to talk', exact: true }).waitFor();
     await popup.getByRole('button', { name: 'Companion settings' }).click();
-    await popup.getByRole('button', { name: 'Stop conversation and microphone' }).click();
+    await popup.getByRole('button', { name: 'End conversation' }).click();
     await popup.keyboard.press('Escape');
     // Remembered: the next conversation arms the microphone without another click.
     await popup.getByRole('button', { name: 'Start conversation' }).click();
@@ -167,9 +151,9 @@ try {
   assert.ok(launcher, 'closing the dashboard leaves the launcher'); await launcher.getByRole('button', { name: 'Istaryo' }).waitFor();
   const relative = value => ({ x: value.head.x - value.icon.x, y: value.head.y - value.icon.y });
   let before = await settledBounds();
-  assert.ok(before.head.x === before.icon.x + before.icon.width + 10
-    || before.icon.x === before.head.x + before.head.width + 10
-    || before.icon.y === before.head.y + before.head.height + 10, 'head docks beside the launcher');
+  assert.ok(before.head.x === before.icon.x + before.icon.width + 2
+    || before.icon.x === before.head.x + before.head.width + 2
+    || before.icon.y === before.head.y + before.head.height + 2, 'head docks beside the launcher');
   await launcher.mouse.move(28, 28); await launcher.mouse.down(); await launcher.mouse.move(68, 48, { steps: 4 }); await launcher.mouse.up();
   let after = await settledBounds(); assert.notDeepEqual(after.icon, before.icon); assert.deepEqual(relative(after), relative(before));
   before = after;

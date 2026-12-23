@@ -474,6 +474,7 @@ class DispatchRunTests(DispatchCase):
 
         self.assertIn(f'- Task: {self.task}: Add a done file', prompt)
         self.assertIn('- Workspace: default: pass workspace="default"', prompt)
+        self.assertIn('- Project: shop: pass project="shop" for Tasks in this repository', prompt)
         self.assertRegex(prompt, r'- Your claim token: \S{20,}')
         self.assertIn('from dev at ', prompt)
         self.assertIn('# You are a Dispatched session', prompt)

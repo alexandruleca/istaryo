@@ -428,9 +428,9 @@ class LiveCase(unittest.TestCase):
         for cache in (agents_live._found, agents_live._cursor_owners, agents_live._looked, agents_live._firsts, agents_live._projects):
             cache.clear()
 
-    def session(self, client, directory, board=None, name=None, started=None):
+    def session(self, client, directory, board=None, name=None, started=None, *, workspace='default'):
         aa._session_id = None
-        sid = aa.start_session(directory, 'default')
+        sid = aa.start_session(directory, workspace)
         aa.name_client(client, '1.0')
         if board:
             aa.set_board(board, name)
@@ -483,6 +483,80 @@ class LiveTests(LiveCase):
         self.assertEqual(agent['tokens']['context'], 1103)
         self.assertEqual(report['counts'], {'needs_answer': 0, 'waiting': 0, 'working': 1, 'idle': 0, 'others': 0})
         self.assertEqual(report['today'][0]['client'], 'claude-code')
+
+    def asking_session(self, conversation, workspace, now):
+        sid = self.session('claude-code', '/home/alex/code/shop', board=f'conversation:{conversation}',
+                           name='quill', workspace=workspace)
+        question = tool_use('c1', 'AskUserQuestion', {'questions': [{'question': 'Which day?'}]}, now - 10)
+        self.transcript(self.home / '.claude' / 'projects' / '-home-alex-code-shop' / f'{conversation}.jsonl',
+                        [prompt('Go', now - 30), question])
+        return sid
+
+    def test_a_session_holding_a_task_on_another_board_keeps_it_off_live_and_needs_you(self):
+        from imprint import live_link, needs_you
+        now = time.time()
+        config.register_workspace('private')
+        sid = self.asking_session('shop', 'default', now)
+        # Live reads both Boards because another session is pinned to private.
+        self.session('claude-code', '/home/alex/code/other', board='conversation:other', workspace='private')
+        actor = tasks.agent('conversation:shop', name='quill', client='claude-code')
+        made = tasks.create('Private release plan', project='shop', acceptance=['x'], status='ready', workspace='private')
+        tasks.claim(made['id'], actor=actor, workspace='private')
+        tasks.checkpoint(made['id'], 'Half way.', next_step='Check private dates', actor=actor, workspace='private')
+
+        report = agents_live.live(now)
+        answers = agents_live.answer_report(now)
+        [answer] = answers['agents']
+        self.assertEqual((answer['id'], answer['workspace'], answer['task']), (sid, 'default', None))
+        [row] = needs_you._answers('default', answers)
+        self.assertEqual((row['kind'], row['task'], row['title']), ('answer', None, 'quill'))
+        card = next(a for a in report['agents'] if a['id'] == sid)
+        self.assertIsNone(card['task'])
+        shared = live_link.shared(report, frozenset({'default'}))
+        self.assertEqual([a['id'] for a in shared['agents']], [sid])
+        sent = json.dumps(shared)
+        answer_row = json.dumps(row)
+        for detail in (made['id'], made['title'], 'Check private dates'):
+            self.assertNotIn(detail, sent)
+            self.assertNotIn(detail, answer_row)
+
+    def test_a_task_disappears_when_its_session_switches_workspace_and_returns_when_it_switches_back(self):
+        config.register_workspace('private')
+        sid = self.session('claude-code', '/home/alex/code/shop', board='conversation:shop')
+        made = tasks.create('Fix the total', project='shop', acceptance=['x'], status='ready', workspace='default')
+        tasks.claim(made['id'], actor=tasks.agent('conversation:shop', client='claude-code'), workspace='default')
+        [card] = agents_live.live()['agents']
+        self.assertEqual(card['task']['id'], made['id'])
+        with patch.object(aa, '_session_id', sid):
+            aa.record_call('use_workspace', time.time(), 1, ok=True, workspace='private')
+            [card] = agents_live.live()['agents']
+            self.assertEqual((card['workspace'], card['task']), ('private', None))
+            aa.record_call('use_workspace', time.time(), 1, ok=True, workspace='default')
+            [card] = agents_live.live()['agents']
+            self.assertEqual((card['workspace'], card['task']['id']), ('default', made['id']))
+
+    def test_a_session_holding_tasks_on_two_boards_shows_only_its_own_workspaces_task(self):
+        now = time.time()
+        config.register_workspace('private')
+        # Both sessions hold a Task on both Boards, so neither order of reading them can favour both cards.
+        expected = {}
+        for pin in ('default', 'private'):
+            sid = self.asking_session(pin, pin, now)
+            actor = tasks.agent(f'conversation:{pin}', client='claude-code')
+            for workspace in ('default', 'private'):
+                made = tasks.create(f'{pin} in {workspace}', project='shop', acceptance=['x'], status='ready', workspace=workspace)
+                tasks.claim(made['id'], actor=actor, workspace=workspace)
+                if workspace == pin:
+                    expected[sid] = made['id']
+        for report in (agents_live.live(now), agents_live.answer_report(now)):
+            self.assertEqual({a['id']: a['task']['id'] for a in report['agents']}, expected)
+
+    def test_a_session_without_a_workspace_shows_no_task_from_the_active_board(self):
+        self.session('claude-code', '/home/alex/code/shop', board='conversation:shop', workspace=None)
+        made = tasks.create('Fix the total', project='shop', acceptance=['x'], status='ready', workspace='default')
+        tasks.claim(made['id'], actor=tasks.agent('conversation:shop', client='claude-code'), workspace='default')
+        [card] = agents_live.live()['agents']
+        self.assertEqual((card['workspace'], card['task']), (None, None))
 
     def test_a_dispatched_review_shows_as_reviewing(self):
         now = time.time()
@@ -938,6 +1012,13 @@ class LiveTests(LiveCase):
         self.assertIsNone(agents_live.transcript_for(host))
         self.assertEqual([a['id'] for a in live_link.shared(report, frozenset({'default'}))['agents']], [host])
         self.assertNotIn('Private', json.dumps(self.trail(self.paired(report, 'default'), host)))
+
+    def test_a_host_serving_no_conversation_and_holding_only_another_boards_task_shows_no_card(self):
+        config.register_workspace('private')
+        host = self.session('Cursor', str(self.home / '.grok' / 'agent-host-daemon' / 'daemon-cwd'), workspace='private')
+        made = tasks.create('Held elsewhere', project='shop', acceptance=['x'], status='ready', workspace='default')
+        tasks.claim(made['id'], actor=tasks.agent(f'process:{host}', client='cursor'), workspace='default')
+        self.assertEqual(agents_live.live()['agents'], [])
 
     def test_a_hosts_conversation_whose_folder_no_workspace_claims_stays_on_this_device(self):
         # Its folder's project file asks for default, which this device never approved: who owns it is unknown, so no

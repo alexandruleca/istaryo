@@ -326,21 +326,26 @@ class Batching(GateCase):
         listed = [('--head' in args) for args in self.calls('pr', 'list')]
         self.assertEqual(listed, [False, True, True])  # the list once, then each branch alone
 
-    def test_land_never_settles_a_held_lookup_as_no_pull_request(self):
-        from imprint.dispatch import deploy
-        deploy.reset()
-        self.addCleanup(deploy.reset)
-        state = {'id': 'T-00001', 'project': 'shop'}
+    def test_land_never_settles_an_unavailable_or_held_lookup_as_no_pull_request(self):
+        from imprint import tasks
+        from imprint.dispatch import deploy, store
+        task = tasks.create('Waiting for GitHub', project='shop', status='ready', acceptance=['ok'])['id']
+        tasks.system_checkpoint(task, 'Worked', branch='task/00001-work', commit=self.open[0]['headRefOid'])
+        tasks.move(task, 'review', actor=tasks.USER)
+        self.open[0]['reviewDecision'] = 'APPROVED'
         self.budget = rate_limit(4000, 10, reset=self.reset_at)
-        with patch.object(deploy, '_branch_of', return_value='task/00001-work'), \
-                patch.object(deploy, '_task_stamp', return_value=1.0), \
-                patch.object(deploy, '_remote_url', return_value=self.URL):
-            self.assertIsNone(deploy._pull_request(state, 'default', history=[]))
-            self.assertNotIn('T-00001', deploy._settled_prs)
+        with patch.object(deploy, '_remote_url', return_value=self.URL):
+            with patch.object(prs, 'available', return_value=False):
+                self.assertEqual(deploy.candidates('default', pull_requests=True), [])
+                self.assertEqual(store.settled_prs('default'), {})
+            self.assertEqual(deploy.candidates('default', pull_requests=True), [])
+            self.assertTrue(prs.unanswered(self.URL, 'task/00001-work'))
+            self.assertEqual(store.settled_prs('default'), {})
             self.now = self.reset_at + 1
             self.budget = rate_limit(5000, 5000, reset=self.reset_at + HOUR)
             with patch.object(prs, 'TTL', 0.0):
-                self.assertEqual(deploy._pull_request(state, 'default', history=[])['number'], 1)
+                [candidate] = deploy.candidates('default', pull_requests=True)
+                self.assertEqual(candidate['approved_pr']['number'], 1)
 
     def test_polling_below_the_floor_reads_as_unanswered(self):
         self.budget = rate_limit(4000, 10, reset=self.reset_at)

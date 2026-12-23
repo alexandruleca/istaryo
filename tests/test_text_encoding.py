@@ -7,6 +7,7 @@ decodes it dies and its caller sees nothing.
 """
 
 import ast
+import io
 import json
 import os
 import subprocess
@@ -118,6 +119,25 @@ class TextEncodingTests(unittest.TestCase):
                 text = cli_summarize._extract_transcript_text(path, 1000)
                 self.assertIn(f'USER:\n{WORDS}', text)
                 self.assertIn('ASSISTANT:\nDone.', text)
+
+    def test_every_cli_writes_utf8_when_its_output_is_redirected(self):
+        missing = []
+        for path in sorted(RUNTIME.glob('cli_*.py')):
+            source = path.read_text(encoding='utf-8')
+            if 'utf8_output()' not in source:
+                missing.append(path.name)
+        self.assertEqual(missing, [], 'each CLI reconfigures stdout and stderr to UTF-8 before it prints')
+
+    def test_migrate_writes_utf8_when_its_output_is_redirected(self):
+        from imprint import cli_migrate
+        err = io.TextIOWrapper(io.BytesIO(), encoding='cp1252')
+        with patch.object(sys, 'argv', ['cli_migrate', '--from', 'default', '--to', 'team', '--project', 'payments', '--copy']), \
+                patch.object(cli_migrate, 'migrate', return_value=(0, 0, 0)), \
+                patch('sys.stderr', err), patch('sys.stdout', io.TextIOWrapper(io.BytesIO(), encoding='cp1252')):
+            cli_migrate.main()
+            err.flush()
+        printed = err.buffer.getvalue().decode('utf-8')
+        self.assertIn('default → team', printed)
 
     def test_a_transcript_that_starts_with_claude_codes_own_records_is_read_as_claude_codes(self):
         records = [{'type': 'session-owner', 'sessionId': 's'}, {'type': 'queue-operation', 'operation': 'enqueue'}, ['odd'],

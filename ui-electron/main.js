@@ -384,13 +384,24 @@ function showStartup() {
   updateStartup();
 }
 
-function showError(error) {
+// A retry (including a second launch) can start before the hidden page answers.
+// Keep it through failed starts until a replacement service can take its saves.
+let checkingDashboard = null;
+function showError(error, { serviceStopped = false } = {}) {
   if (quitting) return;
+  const check = serviceStopped && (phase === 'ready' || checkingDashboard);
   ++attempt; // Cancel readiness/load callbacks from the previous attempt.
   phase = 'error';
   message = error;
   showStartup();
-  if (win) win.destroy();
+  if (win && check) {
+    const window = win;
+    checkingDashboard = pageAnswer(window, SERVICE_STOPPED).then(holding => {
+      // Silence is not permission to throw the page away.
+      if (holding === false && window === win && !quitting) window.destroy();
+    });
+    window.hide();
+  } else if (!checkingDashboard) win?.destroy();
   companionWin?.destroy();
   closeHalo();
   if (recorder.phase !== 'idle') setRecorder(IDLE);
@@ -413,6 +424,12 @@ function loadInWindow(contents, url) {
 /** Windows whose page may hold words it could not save; Quit asks them first. */
 const leaveGuarded = new Set();
 
+function leaveWithoutSaving(window) {
+  return dialog.showMessageBoxSync(window, { type: 'warning', buttons: ['Stay', 'Leave'], defaultId: 0, cancelId: 0, noLink: true,
+    message: 'Leave without saving?',
+    detail: 'Your last words in a note are not saved. If you stay, the Notes page says why.' }) === 1;
+}
+
 /** A page asks to stay while it holds words it could not save (Notes).
  * Electron shows no question for that: a reload or link would do nothing, and
  * Quit would stop halfway, its service gone. So ask here, and never hold up a
@@ -424,9 +441,7 @@ function askBeforeLeavingUnsaved(window) {
   let left = 0; // A link the person leaves by is loaded again with the secret: one answer does for both.
   window.webContents.on('will-prevent-unload', event => {
     if (!quitting && Date.now() - left > 2000) {
-      if (dialog.showMessageBoxSync(window, { type: 'warning', buttons: ['Stay', 'Leave'], defaultId: 0, cancelId: 0, noLink: true,
-        message: 'Leave without saving?',
-        detail: 'Your last words in a note are not saved. If you stay, the Notes page says why.' }) !== 1) return;
+      if (!leaveWithoutSaving(window)) return;
       left = Date.now();
     }
     event.preventDefault(); // Electron's way to let the page go.
@@ -475,17 +490,19 @@ function keepPersonActingSecret(contents, { onCloseKey } = {}) {
   });
 }
 
-async function openDashboard(id) {
-  phase = 'loading';
-  message = 'Loading your dashboard…';
-  updateStartup();
+function createDashboard() {
   const window = new BrowserWindow({ ...windowOptions, width: 1400, height: 900, minWidth: 800, minHeight: 600 });
   win = window;
   // Keep the splash visible until the dashboard has actually loaded.
   window.on('close', e => {
     if (!quitting) { e.preventDefault(); closeWindow(window); }
   });
-  window.on('closed', () => { if (win === window) win = null; });
+  window.on('closed', () => {
+    if (win === window) {
+      win = null;
+      checkingDashboard = null;
+    }
+  });
   window.on('minimize', () => { if (!quitting && phase === 'ready') void hideDashboard({ minimized: true }); });
   window.webContents.setWindowOpenHandler(({ url }) => {
     // A load the person stayed away from, or another one overtook, is no failure.
@@ -495,13 +512,35 @@ async function openDashboard(id) {
   });
   keepPersonActingSecret(window.webContents);
   askBeforeLeavingUnsaved(window);
-  window.webContents.on('render-process-gone', () => showError('The dashboard stopped responding. Please try again.'));
-  // Person-acting secret stays in the fragment only (ADR 0320); never on HTTP.
-  await window.loadURL(authorizeURL(UI_URL));
+  window.webContents.on('render-process-gone', () => {
+    if (window !== win) return;
+    checkingDashboard = null; // No surviving document to save from.
+    showError('The dashboard stopped responding. Please try again.');
+  });
+  return window;
+}
+
+async function openDashboard(id) {
+  phase = 'loading';
+  message = 'Loading your dashboard…';
+  updateStartup();
+  if (checkingDashboard) {
+    await checkingDashboard;
+    if (quitting || id !== attempt) return;
+  }
+  if (win) {
+    // The old document asks for the new secret over trusted IPC (ADR 0368).
+    // Only after every save may we reload the address of the open Note.
+    const saved = await pageAnswer(win, SAVE_NOTES, 5000);
+    if (quitting || id !== attempt) return;
+    checkingDashboard = null;
+    if (saved === true) await win.loadURL(win.webContents.getURL());
+    else if (leaveWithoutSaving(startupWin)) win.destroy();
+  }
+  if (!win) await createDashboard().loadURL(authorizeURL(UI_URL));
   if (quitting || id !== attempt) return;
   phase = 'ready';
-  window.show();
-  window.focus();
+  showWindow();
   startupWin?.destroy();
   reconcileWake();
   void orbChoice().then(() => refreshTray(true));
@@ -523,7 +562,7 @@ function stopRegisteredServer(dir) {
 async function startOwnedService(runtime, id) {
   dataDir = runtime.dataDir;
   service = new DesktopService({ ...runtime, port: PORT, secret: NAMED_SECRET || undefined });
-  service.start(error => showError(error));
+  service.start(error => showError(error, { serviceStopped: true }));
   let deadline = Date.now() + 60000;
   while (!quitting && id === attempt) {
     if (await ping()) return;
@@ -1496,13 +1535,21 @@ app.on('window-all-closed', () => { if (!quitting) app.quit(); });
 // (note-draft.ts): a cancelable event it cancels. A page that does not answer
 // in time is let go, so a hung page never holds up quitting.
 const WOULD_ASK_TO_STAY = "!dispatchEvent(new Event('beforeunload', { cancelable: true }))";
-const PAGE_ANSWER_MS = 1000;
-function pageWouldAskToStay(window) {
+// Even words short enough for a last request need the page when its service
+// has gone. Check again after saving in case another edit still needs it.
+const SERVICE_STOPPED = "!dispatchEvent(new CustomEvent('beforeunload', { cancelable: true, detail: 'service-stopped' }))";
+const SAVE_NOTES = `(async () => await window.__imprintSaveNotes?.() === true && !(${WOULD_ASK_TO_STAY}))()`;
+
+async function pageAnswer(window, script, timeout = 1000) {
   let timer;
-  const late = new Promise(resolve => { timer = setTimeout(resolve, PAGE_ANSWER_MS, false); });
-  const answer = (async () => !window.isDestroyed() && await window.webContents.executeJavaScript(WOULD_ASK_TO_STAY) === true)()
-    .catch(() => false);
-  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+  const late = new Promise(resolve => { timer = setTimeout(resolve, timeout, null); });
+  try {
+    return await Promise.race([window.webContents.executeJavaScript(script), late]);
+  } catch {
+    return null; // No answer, as for a timeout.
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // Quitting lets every page go and stops the service a page saves through, so
@@ -1510,8 +1557,8 @@ function pageWouldAskToStay(window) {
 // Cancel shows the page, which says why.
 async function confirmQuitWithUnsaved() {
   const windows = [...leaveGuarded];
-  const answers = await Promise.all(windows.map(pageWouldAskToStay));
-  const holding = windows.find((window, index) => answers[index] && !window.isDestroyed());
+  const answers = await Promise.all(windows.map(window => pageAnswer(window, WOULD_ASK_TO_STAY)));
+  const holding = windows.find((window, index) => answers[index] === true && !window.isDestroyed());
   if (!holding) return true;
   const { response } = await dialog.showMessageBox({ type: 'warning', buttons: ['Quit', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
     message: 'Quit without saving?', detail: 'Your last words in a note are not saved. If you cancel, the Notes page says why.' });
