@@ -266,9 +266,11 @@ When a checked repair applies, the session asks through `mend_repair`; Istaryo r
 Each request, performed or refused, is a Mend log entry.
 Istaryo includes refusal reasons in the final diagnosis comment and log, and a run still needs its own diagnosis to count as mended.
 To repoint a Handoff to the pushed branch tip, Istaryo must prove the recorded commit is absent from every configured remote.
-It checks each remote's advertised objects in a batch and walks their shared commit history once.
+It checks each remote's advertised objects in a batch, including refs the clone normally skips, such as `refs/notes/semantic-release-*`.
+For each remote with missing objects, Istaryo fetches those exact object IDs together without updating local refs or `FETCH_HEAD`.
+It checks the fetched objects again and walks the shared commit history once per remote.
 All remotes share a 30-second budget for this local verification.
-If an advertised object is unavailable locally, the refusal names the remote, ref and object ID.
+If an advertised object remains unavailable, the refusal names the remote, ref and object ID.
 Istaryo also leaves the Handoff untouched if the checkout is shallow, history is incomplete, Git cannot resolve an abbreviated commit ID or the Checkpoint changes during verification.
 A Stale claim repair preserves the Task's status.
 Mend reserves a CI run before submitting the rerun and keeps the reservation if submission fails or its result is uncertain.
