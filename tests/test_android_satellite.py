@@ -1692,6 +1692,117 @@ class PhoneAlarmTests(unittest.TestCase):
             [alert] = json.loads(app.alarms())['alerts']
         self.assertEqual(alert['text'], 'Answered in chat on laptopfingerprint')
 
+    def in_zone(self, name):
+        """The phone starts in this zone, as setup() gives it."""
+        import time
+        from imprint import schedule
+        if not getattr(self, 'zone_kept', False):
+            self.zone_kept = True
+            held = os.environ.get('TZ')
+
+            def restore():
+                os.environ.pop('TZ', None)
+                if held is not None:
+                    os.environ['TZ'] = held
+                if hasattr(time, 'tzset'):
+                    time.tzset()
+                schedule.forget_local_zone()
+            self.addCleanup(restore)
+        app.set_zone(name)
+
+    @staticmethod
+    def at(zone, *when):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        return datetime(*when, tzinfo=ZoneInfo(zone)).timestamp()
+
+    def daily(self, zone, *when, **fields):
+        return self.from_laptop(due=self.at(zone, *when), timezone=zone,
+                                recurrence=json.dumps({'every': 'daily', 'time': f'{when[3]:02}:{when[4]:02}'}), **fields)
+
+    def test_a_daily_reminder_moves_to_the_new_zones_clock_while_the_process_lives(self):
+        from imprint import schedule
+        host = unittest.mock.Mock()
+        schedule.attach(app._Alarms(host))
+        self.now = self.at('Europe/Bucharest', 2030, 1, 15, 12, 0)
+        self.in_zone('Europe/Bucharest')
+        entry = self.daily('Europe/Bucharest', 2030, 1, 16, 9, 0)
+        self.assertEqual(schedule.local_zone_name(), 'Europe/Bucharest')  # looked up, and remembered
+        stamp = schedule.manifest()[schedule.entry_key(entry['id'])]
+        host.changed.reset_mock()
+        app.set_zone('America/New_York')
+        self.assertEqual((os.environ['TZ'], schedule.local_zone_name()), ('America/New_York',) * 2)
+        due = self.at('America/New_York', 2030, 1, 16, 9, 0)
+        self.assertEqual(json.loads(app.alarms())['next'], int(due * 1000))
+        host.changed.assert_called()
+        sync_pairs.request_exchange.assert_called()
+        self.assertGreater(schedule.manifest()[schedule.entry_key(entry['id'])], stamp)  # the laptops take it
+        # It rings and reads on the new clock, and so does the next day's.
+        self.now = due + 1
+        state = json.loads(app.alarms(fire=True))
+        self.assertEqual([a['text'] for a in state['alerts']], ['Due today 09:00'])
+        self.assertEqual(state['next'], int(self.at('America/New_York', 2030, 1, 17, 9, 0) * 1000))
+        # The same zone again changes nothing.
+        host.changed.reset_mock()
+        app.set_zone('America/New_York')
+        host.changed.assert_not_called()
+
+    def test_an_alert_reads_on_the_new_clock_and_only_times_of_day_in_the_old_zone_move(self):
+        from imprint import schedule
+        self.now = self.at('Europe/Bucharest', 2030, 1, 15, 12, 0)
+        self.in_zone('Europe/Bucharest')
+        rang = self.from_laptop(due=self.now - 5, timezone='Europe/Bucharest')
+        stay = [self.from_laptop(due=self.now + 3600, timezone='Europe/Bucharest'),
+                self.from_laptop(due=self.now + 3600, timezone='Europe/Bucharest',
+                                 recurrence=json.dumps({'every': 'interval', 'seconds': 7200})),
+                self.daily('Asia/Tokyo', 2030, 1, 16, 9, 0),
+                self.daily('Europe/Bucharest', 2030, 1, 16, 9, 0, kind='job'),
+                self.daily('Europe/Bucharest', 2030, 1, 16, 9, 0, kind='prompt', payload={'question': 'What did I do?'})]
+        app.alarms(fire=True)
+        app.set_zone('Europe/London')
+        [alert] = json.loads(app.alarms())['alerts']
+        self.assertEqual((alert['entry'], alert['text']), (rang['id'], 'Due today 09:59'))
+        for entry in stay:
+            held = schedule.get(entry['id'])
+            self.assertEqual((held['due_at'], held['timezone']), (entry['due_at'], entry['timezone']))
+
+    def test_a_reminder_whose_time_has_passed_in_the_new_zone_rings_at_once_and_none_rings_twice(self):
+        from imprint import schedule
+        self.now = self.at('Europe/London', 2030, 1, 15, 8, 0)
+        self.in_zone('Europe/London')
+        self.daily('Europe/London', 2030, 1, 15, 9, 0)
+        app.set_zone('Europe/Bucharest')  # 10:00 there: today's 9:00 is over
+        state = json.loads(app.alarms(fire=True))
+        self.assertEqual([a['text'] for a in state['alerts']], ['Was due today 09:00'])
+        tomorrow = self.at('Europe/Bucharest', 2030, 1, 16, 9, 0)
+        self.assertEqual(state['next'], int(tomorrow * 1000))
+        app.set_zone('Europe/London')  # 8:00 again: today's has already rung
+        self.assertEqual(json.loads(app.alarms())['next'], int((tomorrow + 7200) * 1000))
+        # One due but not fired yet keeps that occurrence, then follows the new clock.
+        due = self.at('Europe/London', 2030, 1, 16, 9, 0)
+        self.now = due + 5
+        app.set_zone('Europe/Bucharest')
+        [entry] = schedule.list_entries('upcoming', 25)['entries']
+        self.assertEqual((entry['due_at'], entry['timezone']), (due, 'Europe/Bucharest'))
+
+    def test_a_zone_changed_while_no_process_ran_is_noticed_at_the_next_start(self):
+        import sqlite3
+        from imprint import schedule
+        self.now = self.at('Europe/Bucharest', 2030, 1, 15, 12, 0)
+        self.in_zone('Europe/Bucharest')
+        entry = self.daily('Europe/Bucharest', 2030, 1, 16, 9, 0)
+        with patch.object(sync_pairs, 'set_secret_store'), patch.object(app, 'finish_orphans'):
+            # A start that cannot reach the schedule still opens the app, and the next one tries again.
+            with patch.object(schedule, 'move_reminders', side_effect=sqlite3.OperationalError('locked')), \
+                    self.assertLogs(level='WARNING'):
+                app.setup(str(self.root), None, None, 'Europe/London')
+            self.assertEqual(schedule.get(entry['id'])['timezone'], 'Europe/Bucharest')
+            app.setup(str(self.root), None, None, 'GMT+02:00')  # a zone without a name moves nothing
+            self.assertEqual(schedule.get(entry['id'])['timezone'], 'Europe/Bucharest')
+            app.setup(str(self.root), None, None, 'Europe/London')
+        held = schedule.get(entry['id'])
+        self.assertEqual((held['timezone'], held['due_at']), ('Europe/London', self.at('Europe/London', 2030, 1, 16, 9, 0)))
+
     def page(self):
         """The phone's dashboard, whose Reminders page reads and writes through these views."""
         server = app.open_dashboard(Assets())

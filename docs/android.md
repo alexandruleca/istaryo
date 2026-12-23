@@ -330,6 +330,8 @@ An alert due while Ranyar's notifications or its Reminders channel are off keeps
 Done or snoozed on the phone reaches your other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
 **Reminders** (under **More** on a phone) shows what waits and what is to come, and sets reminders and timers on the phone ([page by page](#page-by-page)).
 The app uses exact alarms, which an APK installed directly may use, and sets them again after the phone restarts.
+When the phone changes time zone, reminders that repeat at a time of day in the zone it left keep that time on the new clock, on your other devices too ([ADR 0589](adr/0589-a-phone-that-changes-time-zone-takes-its-daily-reminders-to-the-new-clock.md)).
+One-time reminders and timers still ring at the same moment.
 
 ## Push notifications
 
