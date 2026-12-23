@@ -442,7 +442,7 @@ async def read_trail(agent: dict, after: int | None, before: int | None, *, room
     try:
         if agent_activity.is_hosted(agent):
             return await asyncio.to_thread(_hosted_trail, agent_id, after, before, room)
-        page = await asyncio.to_thread(agents_live.conversation, agent_id, after=after, before=before)
+        page = await asyncio.to_thread(agents_live.shared_conversation, agent, after=after, before=before)
         return _fitted(page, polling=after is not None, room=room)
     except OSError as error:
         raise LinkError(f'Its transcript could not be read: {error}') from error
