@@ -230,9 +230,10 @@ An Artifact's page runs there in a sandbox at an opaque origin: it cannot read t
 Its scripts, styles and fonts load from its own files and from cdnjs, jsDelivr, unpkg and Google Fonts; links open in a new tab of your browser.
 Each address holds a token drawn when the dashboard server starts, so only the dashboard and the pages it shows know them, and they change when the server restarts.
 A Version that is not a page is shown through a viewer page Istaryo renders, so a document, code or picture reads offline.
-The Artifacts page asks for a Version with `?pin=<key>`, a key it draws each time it opens the Version, and the origin then adds Istaryo's pin tool to its entry page as an inline script, which takes the spot of a Comment and draws the pins; every other response is served as stored.
+The Artifacts page asks for a Version with `?pin=<key>`, a key it draws each time it opens the Version, and the origin then adds Istaryo's pin tool to its entry page as an inline script, which takes the spot of a Comment and draws the pins.
 The dashboard takes the pin tool's messages only from the frame's own window and only in their documented shapes, and never sends the frame a Comment's text.
 It sends the pins, Comment mode and a pin to show only to a page whose pin tool answered with that key, so a site you follow a link to in the frame gets none of them, even one that poses as the pin tool.
+On a canvas, each screen's frame gets its own pins, Comment mode, a pin to show and its prototype links only when its pin tool answers with the key for this open of the Version.
 When another program holds the port, the Artifacts page and `istaryo doctor` say so; choose another with `istaryo config set artifacts.port <port>`.
 In the container image, publish the port next to the dashboard's, `-p 127.0.0.1:8421:8421` (see [Docker](docker.md)).
 
@@ -418,6 +419,9 @@ A visitor who follows sees their own copy of the page, laid out for their window
 
 - **Your place.** Their copy stays on the page you show, scrolled so that what is at the top of your view is at the top of theirs, and moves as you scroll.
   They can scroll away to look around; your next move brings them back.
+  Your place and pointer are the content they are at, so a phone that stacks cards or wraps text otherwise lands on the same paragraph, heading or card: in a margin or a gap between blocks, the block beside it ([ADR 0584](adr/0584-a-spot-in-a-boxs-gap-names-the-content-beside-it.md)).
+  When you point at a column of a table that is wider than their screen, their table scrolls sideways to it, until they scroll the page themselves ([ADR 0585](adr/0585-the-persons-pointer-scrolls-a-box-that-a-followers-copy-scrolls-sideways.md)).
+  Content you show side by side, such as a row of mock-ups, comes one below the other on a phone: they are brought to the one at the middle of your view, or to the first of the row when the middle falls between two.
 - **What you show** is drawn over their copy by their viewer: your pointer with your name and a **presenting** badge, your Annotations and the Comments' pins.
 - **Exact view** shows your window itself, scaled whole into theirs, as you see it, for what only that shows: a tab you opened, text you type, a canvas you draw on.
   It keeps Follow on, and their choice stays for the tab.

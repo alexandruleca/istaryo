@@ -252,6 +252,8 @@ def _dispatch_status_text(status: dict) -> str:
              f"Agents take unasked here: {status['autonomy']}"]
     if status['on'] and status['held']:
         lines.append(f"On hold: {status['held']}")
+    if status.get('mend_held') and status['mend_held'] != status['held']:
+        lines.append(f"Mend on hold: {status['mend_held']}")
     if status.get('on') and (hold := status.get('claim_hold')):
         lines.append(f'Dispatched claims on hold: {hold}')
     for pause in status.get('paused') or []:
@@ -281,7 +283,7 @@ def _dispatch_status_text(status: dict) -> str:
     lines += [f"  {r['id']}  {r['task']} {r['title']} ({r['client']}, since "
               f"{time.strftime('%H:%M', time.localtime(r['started_at']))})" for r in status['running']]
     if status['next']:
-        lines.append('Next to take: ' + ', '.join(s['id'] for s in status['next']))
+        lines.append('Next to take: ' + ', '.join(s['id'] or s['title'] for s in status['next']))
     lines += [f"Passed over {s['id']}: {s['reason']}" for s in status.get('skipped', [])]
     if status.get('waiting'):
         lines.append('Waiting to land:')

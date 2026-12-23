@@ -127,6 +127,29 @@ class SandboxParityTests(unittest.TestCase):
               f'Refused {", ".join(denied)}, private reads and docker.sock. '
               f'Clients on PATH: {", ".join(name for name in ("grok", "opencode") if shutil.which(name)) or "none"}.')
 
+    def test_each_connection_to_istaryos_server_has_one_of_its_own_that_the_client_cannot_redirect(self):
+        with tempfile.TemporaryDirectory(dir='/var/tmp') as folder:
+            root = Path(folder).resolve()
+            tree, tmp, data, server = root / 'tree', root / 'scratch', root / 'data', root / 'server.py'
+            for made in (tree, tmp, data):
+                made.mkdir()
+            server.write_text('import os, sys\nfor line in sys.stdin: print(f"{os.getpid()} heard " + line.strip(), flush=True)\n', encoding='utf-8')
+            connect = ' '.join(sandbox.connect(str(tmp)))
+            script = (f'echo one | {connect}; echo two | {connect}; cd "$TMPDIR/.tools"; '
+                      'for name in now connect in/3 out/3 3/in 3/out; do [ -e "$name" ] || continue; '
+                      '(rm -f "$name" && echo "removed $name"; mv connect moved && echo "moved over $name") 2>/dev/null; done; '
+                      '(echo 9 >now && echo "wrote now") 2>/dev/null; (echo x >new && echo "made new") 2>/dev/null; '
+                      'cat ../.istaryo/pipes 2>/dev/null; :')
+            with patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(data)}):
+                command = sandbox.wrap(['/bin/sh', '-c', script], cwd=str(tree), tmp=str(tmp), client='opencode',
+                                       server=f'exec {sys.executable} {server}')
+            for _ in range(2):  # the check and then the session start in the same temp folder
+                done = subprocess.run(command, cwd=tree, env={'HOME': str(root), 'PATH': os.environ['PATH']}, stdin=subprocess.DEVNULL,
+                                      capture_output=True, text=True, timeout=60)
+                answers = [line.split(' ', 1) for line in done.stdout.splitlines()]
+                self.assertEqual([said[-1] for said in answers], ['heard one', 'heard two'], done.stdout + done.stderr)
+                self.assertNotEqual(answers[0][0], answers[1][0])
+
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS opens applications outside the profile of who asks')
     def test_no_application_is_opened_outside_for_the_client(self):
         with tempfile.TemporaryDirectory(dir='/var/tmp') as folder:

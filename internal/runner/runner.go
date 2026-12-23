@@ -2,10 +2,12 @@ package runner
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 // Run executes a command and streams stdout/stderr to the terminal.
@@ -46,8 +48,17 @@ func RunCapture(name string, args ...string) (string, error) {
 // folder it starts in before its own library, so a project's json.py would run
 // in place of the real one; -P leaves that folder out (ADR 0450).
 func Python(python string, args []string, env ...string) *exec.Cmd {
-	cmd := exec.Command(python, append([]string{"-P"}, args...)...)
+	return PythonContext(context.Background(), python, args, env...)
+}
+
+// PythonContext starts the same protected interpreter with a caller's deadline.
+func PythonContext(ctx context.Context, python string, args []string, env ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, python, append([]string{"-P"}, args...)...)
 	cmd.Env = append(os.Environ(), env...)
+	if _, bounded := ctx.Deadline(); bounded {
+		// A child of the Windows venv launcher can still hold the pipes.
+		cmd.WaitDelay = time.Second
+	}
 	return cmd
 }
 

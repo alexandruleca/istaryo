@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from . import attachments
 from .record import load
 
 
@@ -51,7 +52,8 @@ def _event(entry: dict) -> tuple[str | None, str | None, str]:
     kind = entry.get('kind')
     text = entry.get('text') or ''
     if kind == 'prompt':
-        return 'user', 'message', text
+        files = attachments.names(entry['attachments']) if entry.get('attachments') else ''
+        return 'user', 'message', '\n\n'.join(part for part in (text, files) if part)
     if kind == 'reply':
         return 'assistant', 'message', text
     if kind == 'tool':

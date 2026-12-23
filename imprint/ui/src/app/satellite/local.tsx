@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { personHeaders } from "@/lib/api";
 import { LocalSource, type LocalApi } from "@/lib/data-source";
 
-export async function request(path: string, body: string) {
+export async function request(path: string, body: string, init?: Pick<RequestInit, "keepalive">) {
   const response = await fetch("/api/satellite/" + path, {
-    method: "POST", headers: { ...personHeaders(), "Content-Type": "application/json" }, body,
+    method: "POST", headers: { ...personHeaders(), "Content-Type": "application/json" }, body, keepalive: init?.keepalive,
   });
   if (response.status === 403) throw Error("Lock and reopen Ranyar to continue.");
   const data = await response.json();
@@ -14,8 +14,8 @@ export async function request(path: string, body: string) {
   return data;
 }
 
-export function change(action: string, fields: object = {}) {
-  return request("change/" + action, JSON.stringify(fields));
+export function change(action: string, fields: object = {}, init?: Pick<RequestInit, "keepalive">) {
+  return request("change/" + action, JSON.stringify(fields), init);
 }
 
 /** One of the phone's read/* views, for a phone source's functions. */

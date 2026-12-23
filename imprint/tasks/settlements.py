@@ -328,9 +328,16 @@ def start_work(task: str, instructions: str, *, why: str, run: str, workspace: s
 
 
 def _put_back_by_person(events: list[dict]) -> bool:
-    """Whether the person moved the Task to Backlog and nothing has moved it since."""
-    moves = [event for event in events if event['kind'] in ('moved', 'released') and event['data'].get('status')]
-    return bool(moves) and moves[-1]['actor'] == 'user' and moves[-1]['data']['status'] == 'backlog'
+    """A release that leaves the Task in Backlog (e.g. after refinement)
+    does not undo the person's move there."""
+    for event in reversed(events):
+        if event['kind'] not in ('moved', 'released') or not event['data'].get('status'):
+            continue
+        if event['data']['status'] != 'backlog':
+            return False
+        if event['actor'] == 'user':
+            return True
+    return False
 
 
 def make_ready(task: str, *, why: str, run: str, workspace: str | None = None, check=None) -> dict:

@@ -74,6 +74,7 @@ ACTIONS = {
 WORK_NOT_HERE = ("This device's copy of the repository does not have the Task's commits; "
                  'a device that has them says whether they landed.')
 STALE_COPY = "This device last fetched {base} over a day ago; it says whether the Task landed once it fetches again."
+UPSTREAM_UNREADABLE = "Git could not read the upstream on this device. Istaryo will check again."
 # A device answers "not landed" only from a copy of the base fetched this recently, and
 # shows another device's "not landed" only when that device's copy was (ADR 0306).
 FRESH_FOR = 24 * 3600
@@ -367,11 +368,10 @@ def _portable_answer(state: dict, peer: dict | None, workspace: str) -> dict | N
     return {**trusted, 'label': shown(trusted)} if trusted else None
 
 
-def _deploy_may_push(folder: dict, base: str, workspace: str) -> bool:
+def _deploy_may_push(folder: dict, base: str, workspace: str, remote: str | None) -> bool:
     """Whether this device's Deploy role is on and may push to ``base``."""
     if 'land' not in store.roles(workspace) or store.pr_only(workspace):
         return False
-    remote = guards.remote_of(folder, base)
     if not remote:
         return False
     default = git.default_branch(folder['path'], remote, network=False)
@@ -620,6 +620,13 @@ def _feature_on_base(state: dict, commit: str | None, folder: dict, listing: dic
     return False
 
 
+def _landing_remote(folder: dict, into: str, workspace: str, memo: dict) -> str | None:
+    """Keep failed reads distinct from the Blocker check's best-effort remote lookup."""
+    return guards._once(memo, ('landing_remote', folder['path'], into),  # noqa: SLF001
+                        lambda: feature_work.upstream(folder, into, workspace, strict=True)
+                        if guards.is_feature_branch(into) else guards.remote_of(folder, into, strict=True))
+
+
 def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
     since = _since(state)
     if state.get('kind') == 'feature':
@@ -670,9 +677,10 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
     where['target'] = _target(path, into)
     if not commit and not state.get('landing_commit') and branch == into:
         return _answer(landed=True, since=since)  # work on the base itself, named by no commit: nothing to land
-    remote = guards._once(memo, ('remote', path, into),  # noqa: SLF001
-                          lambda: feature_work.upstream(folder, into, workspace) if guards.is_feature_branch(into)
-                          else guards.remote_of(folder, into))
+    try:
+        remote = _landing_remote(folder, into, workspace, memo)
+    except git.GitError:
+        return _answer(landed=False, reason=UNKNOWN, since=since, unknown=True, action=UPSTREAM_UNREADABLE)
     where['as_guard'] = _as_guard(listing, into, remote)
     if not remote and not guards.is_task_branch(into):
         # No upstream to land into on this device.
@@ -782,7 +790,7 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
         return _answer(landed=False, reason=WAITING_MERGE, since=note.get('at') or since,
                        action=action, links=links)
 
-    if _deploy_may_push(folder, into, workspace) and not guards.is_task_branch(base):
+    if _deploy_may_push(folder, into, workspace, remote) and not guards.is_task_branch(base):
         return _answer(landed=False, reason=WAITING_DEPLOY, since=since, links=links)
 
     action = ACTIONS[WAITING_MERGE]
@@ -889,7 +897,7 @@ def _target_now(state: dict, workspace: str, memo: dict) -> tuple[str, bool] | N
         into = base
         if guards.is_task_branch(base):
             into = guards.project_base(folder, workspace, network=False, listing=listing)
-        remote = guards._once(memo, ('remote', path, into), lambda: guards.remote_of(folder, into))  # noqa: SLF001
+        remote = _landing_remote(folder, into, workspace, memo)
         return _target(path, into), _as_guard(listing, into, remote)
     except (ValueError, git.GitError):
         return None
@@ -1072,7 +1080,7 @@ def _fetch_stale(active: str, done: list[dict], memo: dict) -> None:
                 continue
             path = folder['path']
             into = guards.project_base(folder, active, network=False, listing=guards._listing(memo, path))  # noqa: SLF001
-            remote = guards._once(memo, ('remote', path, into), lambda: guards.remote_of(folder, into))  # noqa: SLF001
+            remote = _landing_remote(folder, into, active, memo)
         except (ValueError, git.GitError):
             continue
         key = (path, remote or '', into)

@@ -21,7 +21,7 @@ import threading
 import time
 from concurrent.futures import Future
 
-from imprint import artifacts, chat_attachments, config, live_link, person_notes, sync_pairs, tasks
+from imprint import artifacts, chat_attachments, config, live_link, person_notes, satellite_summary, tasks
 from imprint.redaction import redact
 
 import satellite_cloud
@@ -239,17 +239,10 @@ def local_search(query: str) -> list[dict]:
 
 # ── The laptop's memory summary ──────────────────────────────
 
-SUMMARY = 'laptop-summary.json'  # beside the share outbox; no sync dataset reads it
 SUMMARY_RECENT, SUMMARY_TITLE, SUMMARY_NAME = 10, 120, 128  # live_home's bounds
 SUMMARY_COUNTS = ('total', 'added_7d', 'project_count', 'source_count', 'topic_count', 'lang_count')
 SUMMARY_MONTHS = 12
 NO_SUMMARY = 'No laptop has sent its memory summary to this phone yet.'
-
-_summary_lock = threading.Lock()
-
-
-def _summary_path():
-    return config.get_data_dir() / SUMMARY
 
 
 def _count(value) -> int:
@@ -285,61 +278,37 @@ def _laptop_summary(answer, name: str) -> dict:
     }
 
 
-def _paired(fingerprint) -> bool:
-    """Whether that laptop is still paired here, active and on."""
-    return any(pair['enabled'] and pair['state'] == 'active' and (pair.get('peer') or {}).get('fingerprint') == fingerprint
-               for pair in sync_pairs.pairs(public=True))
-
-
-def _kept_summary() -> dict | None:
-    """The last summary a laptop sent, while that laptop is still paired; one
-    from a laptop paused, forgotten or removed since is dropped."""
-    with _summary_lock:
-        try:
-            kept = json.loads(_summary_path().read_text(encoding='utf-8'))
-        except FileNotFoundError:
-            return None
-        except ValueError:
-            kept = None
-        if (isinstance(kept, dict) and isinstance(kept.get('summary'), dict) and _when(kept.get('received_at'))
-                and _paired(kept.get('fingerprint'))):
-            return kept
-        _summary_path().unlink(missing_ok=True)
-        return None
-
-
-def _keep_summary(fingerprint: str, received_at: float, laptop: dict) -> None:
-    path = _summary_path()
-    with _summary_lock:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_suffix('.tmp')
-        temporary.write_text(json.dumps({'fingerprint': fingerprint, 'received_at': received_at, 'summary': laptop}),
-                             encoding='utf-8')
-        os.replace(temporary, path)
-
-
 def summary() -> dict:
     """The home laptop's memory summary (ADR 0557): ``state`` ``live`` with
     the answer just received, ``kept`` with the last one when no laptop
     answers, marked with ``received_at`` and why, or ``none`` with only why
     when no laptop ever answered."""
-    found = _home_of('summary')
-    if found:
-        fingerprint, name = found
+    pair_id = None
+    try:
+        fingerprint, pair_id = live_link.home_pair('summary')
+    except live_link.LinkError:
         try:
-            answer = live_link.home_call('summary', {}, SEARCH_TIMEOUT, device=fingerprint)
-            laptop = _laptop_summary(answer, name)
+            fingerprint, pair_id = live_link.home_pair('search')
+        except live_link.LinkError:
+            reason = OFFLINE
+        else:
+            reason = f'{_peer_name(fingerprint)} runs an older Istaryo, which sends no memory summary. Update it to see one here.'
+    else:
+        name = _peer_name(fingerprint)
+
+        def ask():
+            answer = live_link.home_call('summary', {}, SEARCH_TIMEOUT, device=fingerprint, pair_id=pair_id)
+            return _laptop_summary(answer, name)
+
+        try:
+            answer = satellite_summary.refresh(pair_id, ask)
         except (live_link.LinkError, TimeoutError, ValueError) as error:
             reason = f'{name} could not answer: {error}'
         else:
-            received_at = time.time()
-            _keep_summary(fingerprint, received_at, laptop)
-            return {'state': 'live', 'received_at': received_at, 'summary': laptop}
-    elif (older := home('search')):
-        reason = f'{older} runs an older Istaryo, which sends no memory summary. Update it to see one here.'
-    else:
-        reason = OFFLINE
-    kept = _kept_summary()
+            if answer is not None:
+                return {'state': 'live', **answer}
+            reason = f'The pairing with {name} changed.'
+    kept = satellite_summary.read(pair_id)
     if kept is None:
         return {'state': 'none', 'reason': reason + ' ' + NO_SUMMARY}
     return {'state': 'kept', 'received_at': kept['received_at'], 'reason': reason, 'summary': kept['summary']}

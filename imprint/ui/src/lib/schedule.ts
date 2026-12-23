@@ -49,6 +49,8 @@ export type ScheduleEntry = {
   payload: { command?: string; dir?: string; question?: string; seconds?: number; [key: string]: unknown };
   status: ScheduleStatus;
   created_by: "chat" | "voice" | "dashboard";
+  /** Device that set a listed reminder, even when it rings here too. */
+  creator_name?: string;
   created_at: number;
   updated_at: number;
   last_fired_at: number | null;

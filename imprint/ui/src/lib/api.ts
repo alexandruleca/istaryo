@@ -461,6 +461,8 @@ export interface CoreMemory {
 }
 export interface CoreMemories {
   memories: CoreMemory[];
+  /** Ranyar supplies scope choices from its synced Board and core memories. */
+  projects?: string[];
   /** Tokens of guidelines each session receives. */
   budget: number;
   /** Tokens the active guidelines for every project take of it. */
@@ -1981,8 +1983,10 @@ export type DispatchStatus = {
   roles?: DispatchRole[];
   /** Whether the Refine role, Backlog refinement, is on for this device (ADR 0230). */
   refine: boolean;
-  /** Why it starts nothing now although it is on, such as the daily limit, which leaves mendings going. */
+  /** Why regular sessions must wait, such as the daily limit or a full temp disk. */
   held: string | null;
+  /** Why a due mending must wait. Older servers report only the shared hold. */
+  mend_held?: string | null;
   claim_hold?: string | null;
   /** Sessions started today against `dispatch.daily_limit`, mendings against `dispatch.mend.daily_limit`,
    * and `dispatch.concurrency`; an older API omits it, or the mendings. */

@@ -18,10 +18,18 @@ A Mac whose workspace still holds GGUF vectors keeps them: they are its own kind
 A workspace the retired MLX vectors fill, or that the earlier GGUF to MLX reindex left half done, is refused until it is converted.
 After upgrading and restarting connected Istaryo clients, open the dashboard to schedule **Reindex workspace embeddings** for each such workspace in local, Istaryo-managed Qdrant.
 Follow progress, cancel, or retry in **Queue**; restarting the dashboard also schedules an unfinished one.
-The job embeds nothing and takes minutes: it gives the workspace the shared identity and marks each vector not already the GGUF's as provisional, of the retired identity, and as one to ask a paired device for (`vector_from_peer`).
-It preserves point IDs, memory content, workspace names and data held in the other stores, and a stop leaves the old identity for a rerun.
-Search uses the retired vectors until each is replaced, holding their results to the earlier relevance rule ([ADR 0509](adr/0509-the-measured-relevance-cut-off-holds-for-the-shipped-checkpoint-on-mlx-too.md)).
-The next [sync](sync.md#embedding-profile-compatibility) brings the paired device's vector for each memory it holds, and [upkeep](queue.md) re-embeds the others here.
+The job runs without loading the embedding model and preserves point IDs, memory content, workspace names and data in the other stores.
+It keeps vectors labelled with the shared identity and restores valid GGUF copies that [upkeep saved](#vectors-received-through-sync) before the upgrade.
+
+If the earlier GGUF to MLX reindex stopped partway through, its checkpoint records how many vectors it finished.
+The old job could write up to 32 more vectors before saving the next checkpoint.
+Conversion treats that batch as uncertain and keeps the unlabelled GGUF vectors beyond it.
+Without a reliable checkpoint, even a GGUF vector may need replacement.
+
+Conversion marks retired and uncertain vectors as provisional and requests replacements from paired devices (`vector_from_peer`).
+It signals [upkeep](queue.md) before switching to the shared identity, so a stop before the switch allows a retry and a stop afterwards leaves upkeep scheduled.
+Search uses the provisional vectors until each is replaced, holding their results to the earlier relevance rule ([ADR 0509](adr/0509-the-measured-relevance-cut-off-holds-for-the-shipped-checkpoint-on-mlx-too.md)).
+The next [sync](sync.md#embedding-profile-compatibility) supplies matching vectors where available, and upkeep re-embeds the rest locally.
 The Apple Silicon upgrade requires macOS 14+.
 A backup taken before changing the embedding profile can be used to roll back to the previous runtime.
 Older precomputed vector snapshots retain their earlier profile.

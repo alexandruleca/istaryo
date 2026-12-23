@@ -8,7 +8,7 @@ import { fakePhone } from './phone-fixtures';
 
 const SIZES = { landscape: { width: 1500, height: 900 }, phone: { width: 412, height: 915 } } as const;
 const started = Math.floor(new Date('2026-12-18T09:30:00').getTime() / 1000);
-const ID = { standup: 'a'.repeat(32), retro: 'b'.repeat(32), muted: 'c'.repeat(32), live: 'd'.repeat(32) };
+const ID = { standup: 'a'.repeat(32), retro: 'b'.repeat(32), muted: 'c'.repeat(32), live: 'd'.repeat(32), update: 'e'.repeat(32) };
 const address = (id: string) => `/recording-audio/${'0'.repeat(64)}/${id}`;
 const row = (id: string, title: string, fields: Record<string, unknown> = {}) => ({
   id, title, project: 'orchard-api', status: 'ready', started_at: started, duration: 754, error: '', audio_bytes: 2_900_000,
@@ -24,6 +24,7 @@ const LISTED = {
       takes_recordings: false }),
     row(ID.muted, 'Supplier call', { project: 'harbor', status: 'failed', error: 'Audio ingestion is off; enable audio.enabled in Settings',
       transcript: false, speakers: [] }),
+    row(ID.update, 'Quick update', { duration: 20 }),
   ],
   devices: [{ fingerprint: 'fp-studio', name: 'Studio PC' }],
 };
@@ -56,7 +57,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 
     test('the desktop list shows each recording\'s title, project, length and state, and opens the transcript dialog', async ({ page }) => {
       const phone = await open(page);
-      if (size === 'landscape') await expect(page.getByRole('heading', { name: 'Recordings 4', level: 1 })).toBeVisible();
+      if (size === 'landscape') await expect(page.getByRole('heading', { name: 'Recordings 5', level: 1 })).toBeVisible();
+      await expect(page.getByRole('listitem', { name: 'Quick update' })).toContainText('20 s · orchard-api');
       const standup = page.getByRole('listitem', { name: 'Standup' });
       await expect(standup).toContainText('Transcribed');
       await expect(standup).toContainText('13 min · orchard-api');
@@ -105,11 +107,28 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       expect(phone.laptop).toEqual([]);
     });
 
+    test('Transcribe again asks for a fresh pass on ready and failed recordings without asking for consent again', async ({ page }) => {
+      const phone = await open(page);
+      const prompts: string[] = [];
+      page.on('dialog', dialog => { prompts.push(dialog.message()); void dialog.dismiss(); });
+      const standup = page.getByRole('listitem', { name: 'Standup' });
+      const failed = page.getByRole('listitem', { name: 'Supplier call' });
+      await expect(standup.getByRole('status')).toContainText('Studio PC');
+      phone.views.recordings = { ...LISTED, recordings: LISTED.recordings.map(r => r.id === ID.standup
+        ? { ...r, status: 'stopped', retry_pending: true } : r) };
+      await standup.getByRole('button', { name: 'Transcribe again' }).tap();
+      await expect(standup.getByRole('status')).toContainText('Waiting for Studio PC');
+      await expect(standup.getByRole('button', { name: 'Transcribe again' })).toHaveCount(0);
+      await expect(standup.getByRole('button', { name: 'Transcript' })).toBeVisible();
+      await failed.getByRole('button', { name: 'Transcribe again' }).tap();
+      await expect.poll(() => phone.writes).toEqual([['transcriber', { id: ID.standup }], ['transcriber', { id: ID.muted }]]);
+      expect(prompts).toEqual([]);
+      expect(phone.laptop).toEqual([]);
+    });
+
     test('Transcribe again names a laptop, and Delete audio asks first and keeps the transcript', async ({ page }) => {
       const phone = await open(page);
-      // The phone transcribes nothing: only a recording stuck on a laptop that will not gets Transcribe again.
-      for (const title of ['Standup', 'Supplier call', 'Kitchen planning'])
-        await expect(page.getByRole('listitem', { name: title }).getByRole('button', { name: 'Transcribe again' })).toHaveCount(0);
+      await expect(page.getByRole('listitem', { name: 'Kitchen planning' }).getByRole('button', { name: 'Transcribe again' })).toHaveCount(0);
       await page.getByRole('listitem', { name: 'Retro' }).getByRole('button', { name: 'Transcribe again' }).click();
       await expect.poll(() => phone.writes).toEqual([['transcriber', { id: ID.retro }]]);
 
@@ -130,12 +149,35 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(standup.getByRole('button', { name: 'Listen' })).toHaveCount(0);
       await expect(standup.getByRole('link', { name: 'Download' })).toHaveCount(0);
       await expect(standup.getByRole('button', { name: 'Delete audio' })).toHaveCount(0);
+      await expect(standup.getByRole('button', { name: 'Transcribe again' })).toHaveCount(0);
       await standup.getByRole('button', { name: 'Transcript' }).click();
       await expect(page.getByRole('dialog', { name: 'Standup' })).toContainText('Yes, after the review.');
       expect(phone.laptop).toEqual([]);
     });
   });
 }
+
+test.describe('A retry needs a laptop that syncs recordings', () => {
+  test.use({ viewport: SIZES.landscape, hasTouch: true });
+
+  test('the tablet explains when no paired laptop takes recordings', async ({ page }) => {
+    const phone = await open(page, { recordings: [row(ID.standup, 'Standup', { transcriber: '', takes_recordings: false })], devices: [] });
+    await expect(page.getByRole('listitem', { name: 'Standup' }).getByRole('status')).toContainText('No paired laptop syncs recordings');
+    await expect(page.getByRole('button', { name: 'Transcribe again' })).toHaveCount(0);
+    expect(phone.writes).toEqual([]);
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('the tablet offers a replacement when the named laptop no longer takes recordings', async ({ page }) => {
+    const phone = await open(page, { ...LISTED, recordings: [row(ID.standup, 'Standup', { transcriber: 'Old laptop', takes_recordings: false })] });
+    const standup = page.getByRole('listitem', { name: 'Standup' });
+    await expect(standup.getByRole('status')).toContainText('Old laptop does not sync recordings');
+    await standup.getByRole('combobox', { name: 'Transcribe on' }).tap();
+    await page.getByRole('option', { name: 'Studio PC' }).tap();
+    await expect.poll(() => phone.writes).toEqual([['transcriber', { id: ID.standup, fingerprint: 'fp-studio' }]]);
+    expect(phone.laptop).toEqual([]);
+  });
+});
 
 test.describe('Recordings with two laptops that take recordings', () => {
   test.use({ viewport: SIZES.phone, hasTouch: true });

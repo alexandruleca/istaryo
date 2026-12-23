@@ -20,6 +20,7 @@ import sys
 import tempfile
 import threading
 import uuid
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -221,17 +222,40 @@ def _drop_from_file(name: str) -> None:
         _write(_keys_path(), keys)
 
 
+def _delete_from_keychain(chain, name: str) -> None:
+    """A data directory copied from another computer can name an absent key."""
+    try:
+        if chain.get_password(SERVICE, name) is not None:
+            chain.delete_password(SERVICE, name)
+    except Exception as error:  # noqa: BLE001 — locked, or refused
+        raise ValueError("The system keychain did not let the key be deleted. Unlock it and try again") from error
+
+
 def _delete_key(found: Connection) -> None:
-    """Delete the key, or raise ValueError where it is still there afterwards.
-    A data directory copied from another computer names a key this keychain
-    never had, which is as good as deleted."""
     if found.key_in == "keychain" and (chain := _keychain()) is not None:
-        try:
-            if chain.get_password(SERVICE, _key_name(found)) is not None:
-                chain.delete_password(SERVICE, _key_name(found))
-        except Exception as error:  # noqa: BLE001 — locked, or refused
-            raise ValueError("The system keychain did not let the key be deleted. Unlock it and try again") from error
+        _delete_from_keychain(chain, _key_name(found))
     _drop_from_file(_key_name(found))
+
+
+def forget_keys() -> Iterator[str]:
+    """For uninstall, confirm each id as its key leaves the keychain.
+
+    Go warns about every unconfirmed entry, even if Python stops midway.
+    File keys go with the data directory.
+    """
+    from .dispatch import stopgaps
+    stopgaps.refuse_dispatched("removing model connection keys")
+    chain = _keychain()
+    if chain is None:
+        return
+    for found in every():
+        if found.key_in != "keychain":
+            continue
+        try:
+            _delete_from_keychain(chain, _key_name(found))
+        except ValueError:
+            continue
+        yield found.id
 
 
 class KeyUnavailable(ValueError):
@@ -679,3 +703,8 @@ def explain(found: Connection, error: Exception, partway: bool = False) -> str:
     if isinstance(error, openai.APIStatusError):
         return f"{found.name} answered with error {error.status_code}"
     return f"{found.name} could not answer: {error}"
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["forget-keys"]:
+    for connection_id in forget_keys():
+        print(json.dumps(connection_id), flush=True)

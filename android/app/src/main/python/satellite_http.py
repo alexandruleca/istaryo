@@ -20,6 +20,7 @@ from imprint import (artifacts, chat_attachments, core_memories, live_link, need
                      registry, schedule, sync_pairs, tasks)
 from imprint.artifacts.store import workspace_name
 from imprint.page_reading import page_reading
+from imprint.tasks.view import project_names
 
 import satellite_agents
 import satellite_audio
@@ -35,14 +36,15 @@ def devices():
     """Active paired devices by fingerprint, from the public pair fields:
     their name and whether they take recordings."""
     found = {}
-    for pair in sync_pairs.pairs(public=True):
+    pairs = sync_pairs.pairs(public=True)
+    eligible = recordings.transcribers(pairs)
+    for pair in pairs:
         peer = pair.get('peer') or {}
         if not (pair['enabled'] and pair['state'] == 'active' and peer.get('fingerprint')):
             continue
-        device = found.setdefault(peer['fingerprint'], {'fingerprint': peer['fingerprint'],
-                                                        'name': peer.get('hostname') or 'Paired device',
-                                                        'recordings': False})
-        device['recordings'] = device['recordings'] or pair.get('peer_recordings') is True
+        found[peer['fingerprint']] = {'fingerprint': peer['fingerprint'],
+                                      'name': peer.get('hostname') or 'Paired device',
+                                      'recordings': peer['fingerprint'] in eligible}
     return found
 
 
@@ -52,19 +54,13 @@ def recording_row(meta, known, files=None):
     the unlock's ``files`` secret, ``audio`` is where Listen and Download
     read its audio (satellite_audio), empty when it has none to play."""
     device = known.get(meta.get('transcribe_on') or '')
+    # Show a pending retry as waiting and keep the last transcript available.
+    # On the wire it stays ready/failed so an older laptop cannot mistake it for a first pass.
     return {**{key: meta.get(key) for key in RECORDING}, 'speakers': sorted((meta.get('speakers') or {}).values()),
+            'status': 'stopped' if meta.get('transcribe_request') else meta['status'],
+            'retry_pending': bool(meta.get('transcribe_request')),
             'transcriber': device['name'] if device else '', 'takes_recordings': bool(device and device['recordings']),
             'audio': satellite_audio.address(files, meta) if files else ''}
-
-
-def transcribe_again(recording_id, fingerprint=None):
-    """Name the paired device that transcribes a recording that waits: the
-    one chosen, or the one a stop would name (the most recently seen device
-    that syncs recordings), refusing when there is none (ADR 0514)."""
-    meta = recordings.get(recording_id)
-    if not fingerprint and not recordings.default_transcriber(meta.get('workspace'))[0]:
-        raise ValueError('No paired laptop syncs recordings yet: turn it on there in Devices and sync.')
-    recordings.leave_waiting(meta['id'], fingerprint or None)
 
 
 def delete_audio(recording_id):
@@ -125,25 +121,60 @@ def artifact_thumbnail(artifact_id, version):
 
 
 def core(body):
-    """Every core memory and the session budget, as the desktop's GET
-    /api/core answers, for its Core memories page (ADR 0556)."""
+    """The desktop's GET /api/core shape plus the projects this device
+    knows from its Board and core memories, for the scope picker."""
     if body:
         raise ValueError(f'Unknown fields: {", ".join(sorted(body))}')
-    return {'memories': core_memories.list_all(), 'budget': core_memories.SESSION_BUDGET,
+    memories = core_memories.list_all()
+    projects = project_names('default')
+    for memory in memories:
+        projects.add(memory['scope'])
+        projects.update(item['project'] for item in memory['evidence'] if item.get('project'))
+    return {'memories': memories, 'projects': sorted(projects - {'', core_memories.EVERYWHERE}),
+            'budget': core_memories.SESSION_BUDGET,
             'used': core_memories.used_budget(), 'kinds': list(core_memories.KINDS),
             'max_text': core_memories.MAX_TEXT}
 
 
-def save_core(body):
-    """Write a guideline's text, a preference for every project, or edit a
-    core memory's text at the version the page showed (ADR 0382). Returns the
-    core memory, as the desktop's POST and PATCH /api/core do."""
+def change_core(action, body):
+    """The desktop's add, change and resolve operations on the synced store.
+    Edits, approvals and restores name the version shown. Undo, including
+    undoing a retirement, sends just the previous state (ADR 0382)."""
+    adding = action == 'save-core' and 'id' not in body
+    if adding:
+        allowed = {'text', 'kind', 'scope', 'covers'}
+    elif action == 'resolve-core':
+        allowed = {'id', 'keep'}
+    else:
+        allowed = {'id', 'text', 'kind', 'scope', 'state', 'version'}
+    if unknown := set(body) - allowed:
+        raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
+    for key in body.keys() - {'version', 'covers'}:
+        if not isinstance(body[key], str):
+            raise ValueError(f'{key} must be a string')
+    if adding:
+        if 'text' not in body:
+            raise ValueError('Enter the text of the guideline')
+        covers = body.get('covers', [])
+        if not isinstance(covers, list) or not all(isinstance(item, str) for item in covers):
+            raise ValueError('covers is a list of recorded core memory ids')
+        return core_memories.add(**body)
+    if not body.get('id'):
+        raise ValueError('Choose a core memory')
     try:
-        if body.get('id'):
-            return core_memories.update(body['id'], text=body['text'], version=body['version'])
-        return core_memories.add(body['text'])
+        if action == 'resolve-core':
+            return {'changed': core_memories.resolve(body['id'], body.get('keep'))}
+        changes = {key: body[key] for key in ('text', 'kind', 'scope', 'state') if key in body}
+        if not changes:
+            raise ValueError('Choose what to change in the core memory')
+        version = body.get('version')
+        if ('version' in body or set(changes) != {'state'}) and type(version) not in (int, float):
+            raise ValueError('The version of the core memory must be a number')
+        return core_memories.update(body['id'], **changes, version=version)
     except core_memories.Changed as changed:
         raise ValueError(str(changed)) from None
+    except KeyError:
+        raise LookupError('This core memory is not on this device') from None
 
 
 def skills(body):
@@ -417,10 +448,8 @@ def change(action, body, pairing):
     elif action == 'artifact-comment':
         from imprint.artifacts import comments
         comments.add(body['id'], body['version'], body['text'])
-    elif action == 'save-core':
-        saved = save_core(body)
-        sync_pairs.request_exchange()
-        return saved
+    elif action in ('save-core', 'resolve-core'):
+        answer = change_core(action, body)
     elif action == 'save-skill':
         answer = save_skill(body)
     elif action == 'update-channel':
@@ -444,7 +473,7 @@ def change(action, body, pairing):
         config_schema.set_value('ui.satellite_theme', body['theme'])
         return
     elif action == 'transcriber':
-        transcribe_again(body['id'], body.get('fingerprint'))
+        recordings.request_transcription(body['id'], body.get('fingerprint'))
     elif action == 'delete-audio':
         delete_audio(body['id'])
     elif action == 'reminder':

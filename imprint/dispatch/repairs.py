@@ -172,30 +172,80 @@ def _remote_refs(path: str, remote: str) -> dict[str, str]:
     return refs
 
 
-def _remote_commits(path: str, remote: str, refs: dict[str, str]) -> set[str]:
-    """Peel advertised objects together, keeping a ref for each possible refusal."""
+def _remote_commits(path: str, remote: str, refs: dict[str, str]) -> tuple[set[str], dict[str, str]]:
+    """Peel advertised objects together, keeping one ref per missing object."""
     tips = {oid: ref for ref, oid in refs.items()}
     if not tips:
-        return set()
+        return set(), {}
+    for tip, ref in tips.items():
+        if not guards.is_oid(tip):
+            raise git.GitError(f'{remote} advertises {ref} with invalid object ID {tip}')
     # cat-file answers in input order, including a 'missing' row on success.
     rows = git.run(path, 'cat-file', '--batch-check=%(objectname) %(objecttype)',
                    stdin=''.join(f'{oid}^{{}}\n' for oid in tips)).splitlines()
     if len(rows) != len(tips):
         raise git.GitError(f'incomplete object check for {remote}')
     commits = set()
+    missing = {}
     for (tip, ref), row in zip(tips.items(), rows):
+        if row == f'{tip}^{{}} missing':
+            missing[ref] = tip
+            continue
         oid, _, kind = row.partition(' ')
         if not guards.is_oid(oid) or kind not in ('commit', 'tree', 'blob'):
             raise git.GitError(f'{remote} advertises {ref} at {tip}, which is unavailable locally')
         if kind == 'commit':
             commits.add(oid)
-    return commits
+    return commits, missing
+
+
+def _fetch_missing(path: str, remote: str, missing: dict[str, str]) -> None:
+    # Only the advertised IDs, even if a ref moves. No local destinations,
+    # tracking updates, tag following, pruning or change to FETCH_HEAD.
+    try:
+        git.run(path, 'fetch', '--quiet', '--no-tags', '--no-prune', '--no-write-fetch-head',
+                '--refmap=', '--stdin', '--', remote, stdin='\n'.join(missing.values()) + '\n',
+                network=True, timeout=git.NETWORK_TIMEOUT)
+    except git.GitError as error:
+        ref = next((name for name, oid in missing.items() if oid in str(error)), next(iter(missing)))
+        raise git.GitError(f'could not fetch {remote} {ref} at {missing[ref]}: {error}') from error
 
 
 def _verify_remote_absence(path: str, commit: str, remotes: dict[str, dict[str, str]]) -> None:
-    """Refuse if the commit is present or if local history cannot prove absence."""
-    if git.run(path, 'rev-parse', '--is-shallow-repository') == 'true':
-        raise ValueError('Cannot prove remote reachability from a shallow checkout')
+    """Check all advertised histories, including refs outside the clone's fetch refspec."""
+    def require_full_history():
+        if git.run(path, 'rev-parse', '--is-shallow-repository') == 'true':
+            raise ValueError('Cannot prove remote reachability from a shallow checkout')
+
+    started = time.monotonic()
+    with git.local_reads(git.TIMEOUT):
+        require_full_history()
+        tips = {}
+        needed = {}
+        for remote, refs in remotes.items():
+            if commit.lower() in refs.values():
+                raise ValueError(f"handoff commit {commit[:12]} is already on a reachable remote ({remote})")
+            tips[remote], missing = _remote_commits(path, remote, refs)
+            if missing:
+                needed[remote] = missing
+
+    # Keep one local budget across all remotes. Only explicit fetches may use the network.
+    remaining = git.TIMEOUT - (time.monotonic() - started)
+    for remote, missing in needed.items():
+        _fetch_missing(path, remote, missing)
+    with git.local_reads(remaining):
+        if needed:
+            require_full_history()
+        for remote, missing in needed.items():
+            fetched, unresolved = _remote_commits(path, remote, missing)
+            if unresolved:
+                ref, tip = next(iter(unresolved.items()))
+                raise git.GitError(f'{remote} advertises {ref} at {tip}, which is unavailable after fetching')
+            tips[remote].update(fetched)
+        _check_histories(path, commit, tips)
+
+
+def _check_histories(path: str, commit: str, remotes: dict[str, set[str]]) -> None:
     # Resolve abbreviated checkpoints before comparing them to full history IDs.
     # A full ID from another device may be absent locally.
     code, target, err = git.result(path, 'rev-parse', '--verify', '--quiet', '--end-of-options', f'{commit}^{{commit}}')
@@ -203,15 +253,13 @@ def _verify_remote_absence(path: str, commit: str, remotes: dict[str, dict[str, 
         if code != 1 or not guards.is_oid(commit.lower()):
             raise git.GitError(err or f'cannot resolve handoff commit {commit}')
         target = commit.lower()
-    for remote, refs in remotes.items():
-        present = commit in refs.values() or target in refs.values()
-        if not present and (tips := _remote_commits(path, remote, refs)):
+    for remote, tips in remotes.items():
+        if tips:
             # Walk shared ancestry once per remote. A missing parent fails the
             # whole walk, even when the checkpoint itself is unknown here.
             history = git.run(path, 'rev-list', '--stdin', stdin='\n'.join(tips) + '\n')
-            present = target in history.splitlines()
-        if present:
-            raise ValueError(f"handoff commit {commit[:12]} is already on a reachable remote ({remote})")
+            if target in history.splitlines():
+                raise ValueError(f"handoff commit {commit[:12]} is already on a reachable remote ({remote})")
 
 
 def _repoint_handoff(run: dict, *, task: str, evidence: str, workspace: str) -> tuple[bool, str]:
@@ -235,8 +283,7 @@ def _repoint_handoff(run: dict, *, task: str, evidence: str, workspace: str) -> 
         return False, f"{state['id']}'s project has a remote whose name git would read as an option: {odd[0]!r}"
     try:
         remotes = {name: _remote_refs(path, name) for name in names}
-        with git.local_reads(git.TIMEOUT):
-            _verify_remote_absence(path, recorded, remotes)
+        _verify_remote_absence(path, recorded, remotes)
     except git.GitError as error:
         return False, f"could not prove the handoff commit is absent from the remotes: {error}"
     tip = remotes.get(remote, {}).get(f'refs/heads/{branch}')

@@ -10,6 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from emulation import slack
 from imprint import sandbox
 
 
@@ -208,11 +209,12 @@ class DriveMountTests(unittest.TestCase):
 class RealSandboxTests(unittest.TestCase):
     """The script itself, with a home folder, a repository and a worktree of its own.
 
-    They are under /var/tmp: the sandbox gives each run its own empty /tmp,
+    They stay outside /tmp: the sandbox gives each run its own empty /tmp,
     so a refusal there would prove nothing."""
 
     def setUp(self):
-        folder = tempfile.TemporaryDirectory(dir='/var/tmp')
+        root = Path(tempfile.gettempdir()).resolve()
+        folder = tempfile.TemporaryDirectory(dir='/var/tmp' if root.is_relative_to('/tmp') else root)
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name).resolve() / 'home'
         self.repo, self.tree, self.tmp = self.home / 'repo', self.home / 'worktrees' / 'task', self.home / 'runs' / 'one'
@@ -618,6 +620,39 @@ class RealSandboxTests(unittest.TestCase):
             time.sleep(.05)
         self.assertEqual([pid for pid in started if Path(f'/proc/{pid}').exists()], [])
 
+    def test_a_client_reconnects_while_the_first_pipe_folder_is_being_removed(self):
+        """Pause cleanup while now still names the first folder and its input pipe still exists (T-72xj9)."""
+        def intercept(name, before):
+            path = self.home / name
+            path.write_text(f'#!/bin/sh\n{before}\nexec {shutil.which(name)} "$@"\n', encoding='utf-8')
+            path.chmod(0o700)
+
+        # Keep now at 1 and pause rm after it unlinks the old taken marker and out.
+        # The second connect's first sleep releases both operations.
+        def wait_for(name):
+            return (f'for i in $(seq {int(slack(10) * 50)}); do '
+                    f'[ -e "$TMPDIR/{name}" ] && break; [ -e "$TMPDIR/.tools/over" ] && break; sleep .02; done; '
+                    f'[ -e "$TMPDIR/{name}" ] || exit 1')
+
+        wait = wait_for('retried')
+        intercept('mv', f'if [ "$4" = "$TMPDIR/.tools/now" ] && [ "$(cat "$3")" = 2 ]; then {wait}; fi')
+        intercept('rm', 'if [ "$3" = "$TMPDIR/.tools/1" ]; then\n'
+                        '    rm -f "$3/taken" "$3/out"; touch "$TMPDIR/removing"\n'
+                        f'    {wait}\nfi')
+        intercept('sleep', '[ -z "$RECONNECT" ] || touch "$TMPDIR/retried"')
+        connect = ' '.join(sandbox.connect(str(self.tmp)))
+        script = (f'echo one | {connect} || exit 1; {wait_for("removing")}; '
+                  f'echo two | RECONNECT=1 {connect}')
+        server = ('echo $$ >>"$HOME/pids"; while IFS= read -r line; do '
+                  'echo "$$ $line" >>"$HOME/heard"; echo "answer to $line"; done')
+        code, output = self.inside(script, server=server, env={'PATH': f'{self.home}:{self.env["PATH"]}', 'WSL_DISTRO_NAME': ''})
+        self.assertEqual((code, output), (0, 'answer to one\nanswer to two\n'))
+        self.assertTrue((self.tmp / 'retried').exists())
+        heard = [line.split() for line in (self.home / 'heard').read_text().splitlines() if '"method":"ping"' not in line]
+        self.assertEqual([request for _, request in heard], ['one', 'two'])
+        self.assertNotEqual(heard[0][0], heard[1][0])
+        self.assertEqual(self.left([int(pid) for pid in (self.home / 'pids').read_text().split()]), [])
+
     def test_a_client_that_connects_again_gets_a_server_of_its_own_that_already_runs(self):
         """Grok 2.0.25 lists the tools on one connection and works on a second it opens as the first closes, and a
         server from Windows takes seconds to end and to start: the second met the first as it ended, and closed
@@ -666,9 +701,61 @@ class RealSandboxTests(unittest.TestCase):
         self.assertEqual(self.inside('echo done', server=f'exec {sys.executable} {server}'), (0, 'done\n'))
         self.assertEqual(self.left([int(pid) for pid in (self.home / 'pid').read_text(encoding='utf-8').split()]), [])
 
+    def finish_connection(self, *, leave_file=False):
+        """Stop the first connection's rm between unlink and rmdir until the launcher's exit trap has run."""
+        remove = self.home / 'rm'
+        remove.write_text('''#!/bin/sh
+if [ "$3" = "$TMPDIR/.tools/1" ]; then
+    /bin/rm -f -- "$3"/* || exit 1
+    echo "$$ $PPID" >"$TMPDIR/empty"
+    until [ -e "$TMPDIR/finish" ]; do sleep .01; done
+    exec rmdir -- "$3"
+fi
+exec /bin/rm "$@"
+''', encoding='utf-8')
+        remove.chmod(0o700)
+        env = {**self.env, 'PATH': f'{self.home}:{self.env["PATH"]}', 'WSL_DISTRO_NAME': ''}
+        # End with one connection midway through cleanup and the next server waiting for a client.
+        client = ('echo one | sh "$TMPDIR/.tools/connect"; '
+                  'until [ -e "$TMPDIR/empty" ] && [ "$(wc -l <"$TMPDIR/servers")" -ge 2 ]; do sleep .01; done')
+        server = 'echo $$ >>"$TMPDIR/servers"; exec cat'
+        argv = sandbox.wrap(['sh', '-c', client], cwd=str(self.tree), tmp=str(self.tmp), server=server)
+        folder = self.tmp / '.tools' / '1'
+        with subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, encoding='utf-8', start_new_session=True) as run:
+            try:
+                run.wait(timeout=slack(15))
+                try:
+                    remaining = list(folder.iterdir())
+                    if leave_file:
+                        (folder / 'other').touch()
+                finally:
+                    (self.tmp / 'finish').touch()
+                output = run.communicate(timeout=slack(10))[0]
+            except subprocess.TimeoutExpired:
+                os.killpg(run.pid, 9)
+                raise
+        self.assertEqual(run.returncode, 0, output)
+        self.assertEqual(remaining, [], output)
+        pids = [int(pid) for name in ('servers', 'empty') for pid in (self.tmp / name).read_text().split()]
+        self.assertEqual(self.left(pids), [])
+        return output
+
+    def test_shutdown_does_not_recreate_pipes_while_their_folder_is_being_removed(self):
+        self.assertEqual(self.finish_connection(), 'one\n')
+        tools = self.tmp / '.tools'
+        self.assertFalse((tools / '1').exists())
+        self.assertEqual([path for path in tools.rglob('*') if path.name in ('in', 'out')], [])
+
+    def test_shutdown_reports_a_pipe_folder_it_cannot_remove(self):
+        output = self.finish_connection(leave_file=True)
+        folder = self.tmp / '.tools' / '1'
+        self.assertTrue((folder / 'other').exists())
+        self.assertIn(str(folder), output)
+
     def left(self, pids):
         """Those of ``pids`` that still run after a while."""
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + slack(10)
         while (found := [pid for pid in pids if Path(f'/proc/{pid}').exists()]) and time.monotonic() < deadline:
             time.sleep(.05)
         return found

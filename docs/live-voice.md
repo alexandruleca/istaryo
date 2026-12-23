@@ -723,13 +723,12 @@ PYTHONPATH=. /path/to/imprint-python scripts/smoke-live-voice.py \
   --output-dir /path/to/new-private/live-smoke
 ```
 
-This runs a real loopback HTTP/WebSocket service and model, synthetic TTS→ASR,
-retrieval-conditioned streamed replies, mid-speech cancellation, a fresh turn after
-cancellation and real TTS around a fixture chat reasoner. It uses disposable data
-and a retrieval storage fixture. It does not benchmark the actual Qwen chat model,
-real microphones, speaker echo, pronunciation quality or full duplex audio-model
-reasoning. See [platform validation](platform-validation.md#native-echo-and-transparent-desktop-2026-10-24)
-and the checked-in evidence for executed results.
+This runs a real loopback HTTP/WebSocket service and model, synthetic TTS→ASR, retrieval-conditioned streamed replies, mid-speech cancellation, a fresh turn after cancellation and real TTS around a fixture chat reasoner.
+The smoke consumes each PCM16 chunk as it arrives and reports the cumulative sample count for that turn, so replies can continue past the ten-second playback window without a speaker.
+When the smoke switches to Chat, it numbers the next turn from the server's `last_id` so it can resume the conversation.
+It uses disposable data and a retrieval storage fixture.
+It does not benchmark the actual Qwen chat model, real microphones, speaker echo, pronunciation quality or full duplex audio-model reasoning.
+See [platform validation](platform-validation.md#native-echo-and-transparent-desktop-2026-10-24) and the checked-in evidence for executed results.
 
 The native Electron 45.0.0 graphical smoke checks the actual companion renderer,
 transparent screenshot pixels, separate window, pin and dashboard on/off session

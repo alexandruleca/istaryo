@@ -495,6 +495,7 @@ Records a call or meeting: your microphone and, if you choose, what this compute
   While recording, the button shows the time and a red rim, and its actions offer **Stop** and the levels.
   Quitting during a recording asks first and saves what was recorded ([ADR 0135](adr/0135-the-floating-launcher-is-a-handle-with-its-actions-around-it.md)).
 - Each recording lists its state, its transcript (who spoke, with times, a paragraph per turn; the microphone's echo of a call is left out, [ADR 0173](adr/0173-a-transcript-leaves-out-the-microphones-echo-of-the-call.md), and so are sentences the speech model likely invented, such as a "Thank you." in silence, [ADR 0181](adr/0181-a-recordings-transcript-leaves-out-what-whisper-likely-invented.md); the transcript's first lines count both), **Listen**, **Download** (the audio as a `.webm` file), **Transcribe again**, **Delete audio** (keeping the transcript) and delete.
+  On the desktop and in Ranyar, the list shows lengths under a minute in seconds and rounds the rest to the nearest minute.
   With **Settings → Device sync → Sync recordings** on here and on a paired device, recordings appear on both, and deleting one, or its audio, does so on both ([ADR 0177](adr/0177-recordings-travel-between-devices-that-both-turned-it-on.md)).
   A recording whose window closed shows **Finish and transcribe**.
 - Voices are told apart within each channel ([ADR 0180](adr/0180-a-recordings-transcript-tells-voices-apart-within-each-channel.md)).
@@ -519,11 +520,12 @@ Reminders, timers, scheduled jobs and questions for Istaryo ([ADR 0158](adr/0158
 They can also be set in Chat or by voice with Echo: "remind me at 10 to call Dan", "set a timer for 10 minutes", "every weekday at 9 re-index my code folder", "tomorrow at 8 summarize what I worked on yesterday".
 
 - **New** sets a reminder (a message), a timer (a duration), a scheduled job (re-index or index a folder, learn conversations, organize, refresh URLs, retag) or a question for Istaryo, at a date and time or in a duration, once or repeating every day, every weekday, weekly on chosen days, or every so many minutes or hours.
-  Entries made here keep the browser's time zone.
+  Entries made here keep the browser's time zone, except that a daily, weekday or weekly reminder follows a paired phone that leaves that zone ([ADR 0589](adr/0589-a-phone-that-changes-time-zone-takes-its-daily-reminders-to-the-new-clock.md)).
 - **Now** lists what rang and waits for you: **Done**, **Snooze** 5, 10 or 30 minutes, or **Open chat** for an answered question.
 - **Upcoming** groups entries by day (Today, Tomorrow, This week, Later); a timer counts down.
   Each can be edited or cancelled.
   **Past** lists what rang, was done, cancelled or missed, by period.
+  Both lists show how and where you set each reminder, for example “from chat on Studio PC”, “from voice on Studio PC” or “from dashboard on Kitchen phone”.
 - Whichever page is open, a reminder or timer that rings shows a toast with the snooze choices and **Done** until you choose; a job reports it was queued and a question links to the new chat with its answer.
   In the desktop app, a reminder also shows a system notification while the dashboard is hidden or in the background; clicking it opens the reminder here.
 - Entries live in `data/schedule.sqlite3` and sync to paired devices as the extra dataset `reminders` ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)).

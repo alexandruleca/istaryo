@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { native } from './satellite-fixtures';
 
 // New session on a paired device from the phone and tablet app (T-z9w5j, ADR
 // 0542): one start sheet from Home's device cards, the sidebar and a session's
@@ -83,20 +84,6 @@ async function open(page: Page, viewport: { width: number; height: number }, ext
   return { asked, writes, data };
 }
 
-/** Answers each native confirmation with `reply(payload)` (null cancels it) and keeps the payloads. */
-function native(page: Page, reply: (payload: { op: string; body: Record<string, unknown> }) => unknown) {
-  const payloads: { op: string; fingerprint: string; body: Record<string, unknown> }[] = [];
-  page.on('dialog', async dialog => {
-    expect(dialog.message()).toBe('agent');
-    const payload = JSON.parse(dialog.defaultValue());
-    payloads.push(payload);
-    const answer = reply(payload);
-    if (answer === null) await dialog.dismiss();
-    else await dialog.accept(JSON.stringify(answer));
-  });
-  return payloads;
-}
-
 const card = (page: Page, name: string) => page.getByRole('region', { name: 'Your devices' }).getByRole('article')
   .filter({ has: page.getByRole('heading', { name }) });
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'New session' });
@@ -155,6 +142,39 @@ test.describe('on a landscape tablet', () => {
     await expect(page.getByRole('textbox', { name: /^Message to/ })).toBeEnabled();
     // Nothing reached the host's HTTP change routes: the start is native-only.
     expect(writes).toEqual([]);
+  });
+
+  test('while the device takes its time to start, the sheet says so and the page still answers taps', async ({ page }) => {
+    await open(page, TABLET);
+    let started: (answer: unknown) => void = () => {};
+    const payloads = native(page, () => new Promise(done => { started = done; }));
+    const begin = async () => {
+      await card(page, 'Workstation').getByRole('button', { name: 'New session' }).click();
+      await sheet(page).getByLabel('First prompt').fill('Add a dark mode');
+      await sheet(page).getByRole('button', { name: 'Start' }).click();
+      await expect(sheet(page).getByTestId('start-note')).toHaveText(
+        'Starting on Workstation… This can take up to 90 seconds. You can close this meanwhile.');
+      await expect(sheet(page).getByRole('button', { name: 'Starting…' })).toBeDisabled();
+    };
+    await begin();
+    // The sheet still answers taps, and a refusal that comes late shows in it.
+    await sheet(page).getByText('A new idea', { exact: true }).click();
+    await expect(sheet(page).getByRole('radio', { name: 'A new idea' })).toBeChecked();
+    started({ error: 'Workstation did not respond.' });
+    await expect(sheet(page).getByRole('alert')).toHaveText('Not started: Workstation did not respond.');
+    await sheet(page).getByRole('button', { name: 'Close' }).click();
+    await begin();
+    // Closed while it starts: the page stays where the person went, and the session is one tap away.
+    await sheet(page).getByRole('button', { name: 'Close' }).click();
+    await expect(sheet(page)).toHaveCount(0);
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await expect(page.getByRole('heading', { name: 'Agents', level: 1 })).toBeVisible();
+    started({ session: { id: 'n1', state: 'starting' } });
+    await expect(page.getByText('Started on Workstation')).toBeVisible();
+    await expect(page.getByText('Looking for the session.')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(page.getByText('Looking for the session.')).toBeVisible();
+    expect(payloads).toHaveLength(2);
   });
 
   test('Escape closes only the open picker, also before its search box has focus, and leaves the sheet open', async ({ page }) => {
