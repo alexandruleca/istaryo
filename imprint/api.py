@@ -1778,9 +1778,8 @@ def api_agent_attachment(session_id: str, attachment_id: str):
     image inline, any other as a download (ADR 0599). 404 for another
     session's, or once it is no longer kept."""
     from . import agent_messages
-    board_session = agent_messages.board_session_of(session_id, running=False)
     try:
-        data, headers = agent_messages.attachment(board_session or "", attachment_id)
+        data, headers = agent_messages.attachment(session_id, attachment_id)
     except OSError:
         return JSONResponse({"error": "Attachment not found."}, status_code=404)
     return Response(data, headers=headers)

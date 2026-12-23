@@ -101,9 +101,11 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   The conversation panel and paired devices show the files' names without that path.
   Text files, and the text read from documents, are redacted first; pictures are written as you sent them.
   The agent opens them with its own tools: Claude Code may ask you before it reads outside its project, and whether the agent sees a picture depends on its client and model.
-  A message with files is refused, with the reason, when the session could not open them: it runs in Istaryo's sandbox (Dispatched OpenCode and Grok), its Istaryo server runs in a container or was started by an earlier release, or the files cannot be written there.
+  A message with files is refused, with the reason, when the session could not open them: it runs in Istaryo's sandbox (Dispatched OpenCode and Grok), its Istaryo server runs in a container or was started by an earlier release, or the files cannot be written there, also because that folder is inside its project.
+  So is one whose text and paths together are more than the session can be told at once, which takes a very long home folder.
+  When the session was resumed where it cannot open files sent before, the agent is told the text and the files' names, and the message says so.
   Istaryo does not know of a sandbox you set up yourself: an agent whose sandbox hides that folder cannot open the files.
-  The files go 30 days after the agent was told, or after you sent them when its session ended first; those in a WSL distribution that is not running go once it runs again.
+  The files go 30 days after the agent was told, or after you sent them when its session ended first and no server that could still tell it runs; those in a WSL distribution that is not running go once it runs again.
   A message does not answer a permission prompt or close a choice dialog.
 - **Conversation** opens a side panel with the agent's whole conversation, read from its client's transcript on this device while the panel is open ([ADR 0244](../adr/0244-an-agents-whole-conversation-shows-in-a-side-panel-while-it-is-open.md)): your prompts and its replies in full, each tool call as one line that opens to its input and result (cut at 2,000 characters), what the client added (another session's message, injected context) folded and named, and no thinking; everything redacted.
   Three or more tool calls in a row fold into one line, such as "40 tool calls · Read 20 · Search 10 · Edit 9 · Shell 1 · +18 −9", which opens to each of them and stays open while the agent works.

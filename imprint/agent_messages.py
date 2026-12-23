@@ -42,8 +42,10 @@ from .redaction import redact
 
 PREFIX = 'msg'
 TEXT_CHARS = 4000
-TIGHT_NAME = 40      # of a file, where a notice has little room
+# How the files are told where a notice has little room, widest first: the characters of each name, and whether with its kind.
+TIGHT = ((None, True), (40, True), (40, False), (24, False), (16, False), (8, False))
 HEADING = "From the user, sent from Istaryo's dashboard:"
+MORE = "More messages from the user wait: they are on Istaryo's dashboard."
 STATES = ('waiting', 'inbox', 'delivered', 'held', 'refused', 'failed')
 UNNAMED = ("Cursor's hooks have not named this conversation to Istaryo, so its server cannot tell a message for it "
            'from one for its other conversations: run `istaryo connect cursor`, restart Cursor, and send it again '
@@ -159,8 +161,9 @@ def send(board_session: str, text: str | None, *, remote_device: str | None = No
     tell it within seconds; a copy goes on the Task it holds. Refused, with
     the reason, when the text is empty or the session no longer runs here.
     ``files`` are uploads as Chat takes them (ADR 0599), with or without a
-    text: a message with one that is refused, or that cannot be written where
-    the session reads it, is not sent and leaves nothing."""
+    text: a message with one that is refused, that cannot be written where the
+    session reads it, or whose path does not fit a notice beside the text, is
+    not sent and leaves nothing."""
     if text is not None and not isinstance(text, str):
         raise ValueError('The message must be text')
     text = (text or '').strip()
@@ -177,9 +180,11 @@ def send(board_session: str, text: str | None, *, remote_device: str | None = No
     if remote_device:
         text = f'From {remote_device}: {text}' if text else f'From {remote_device}'
     message_id = uuid.uuid4().hex
-    kept = message_files.save(message_id, uploads, session) if uploads else []
+    kept = message_files.save(message_id, uploads, session, board_session) if uploads else []
     try:
-        if kept:   # preparing them can take a while
+        if kept:
+            _check_room(text, kept, session)
+            # Preparing them can take a while.
             board_session, now = _still(board_session, session)
             workspace = _checked_workspace(board_session, now, remote_device, expected_workspace)
         message = {'id': message_id, 'board_session': board_session, 'text': text, 'sent_at': time.time(),
@@ -239,6 +244,16 @@ def _checked(files, board_session: str, session: dict) -> list:
     return uploads
 
 
+def _check_room(text: str, files: list[dict], session: dict) -> None:
+    """Refuse a message that, told as briefly as it can be, would not fit one
+    notice of its client: it would wait for ever, and all after it."""
+    briefest = '- ' + _with_files(text, message_files.told(files, *TIGHT[-1]))
+    over = len('\n'.join([HEADING, briefest, MORE])) + notices.OTHERS - notices.cap_of(tasks.client_id(session.get('client')))
+    if over > 0:
+        raise ValueError(f'The text and the paths of its files do not fit in what that session can be told at once: '
+                         f'shorten the text by {over} characters, or send fewer files')
+
+
 def _task_copy(text: str, files: list[dict]) -> str:
     if not files:
         return text
@@ -262,29 +277,46 @@ def _view(row) -> dict:
     return message
 
 
-def _told(message: dict, name_chars: int | None = None) -> str:
-    """What the agent reads: the person's text, then where the files are,
-    their names within ``name_chars``."""
+def _told(message: dict, why: str | None = None, name_chars: int | None = None, kinds: bool = True) -> str:
+    """What the agent reads: the person's text, then where the files are or,
+    with ``why`` (:func:`_unreachable`), that it cannot open them."""
     files = _files(message)
-    return '\n\n'.join([*([message['text']] if message['text'] else []), *([message_files.told(files, name_chars)] if files else [])])
+    if not files:
+        return message['text']
+    return _with_files(message['text'], message_files.withheld(message['id'], files, why, name_chars) if why
+                       else message_files.told(files, name_chars, kinds))
+
+
+def _with_files(text: str, files: str) -> str:
+    return f'{text}\n\n{files}' if text else files
+
+
+def _unreachable(message: dict) -> str | None:
+    """In the session's own server: why its agent cannot open the files of a message, if it cannot."""
+    return message_files.unreachable(message['id'], agent_activity.own_session()) if message['files'] else None
 
 
 def snippet(message: dict) -> str:
     """What shows, in a transcript, that the agent got ``message``: the start
-    of its text, or its id, which is in the path of each of its files."""
+    of its text, or its id, which is told with its files."""
     if message.get('files') or message.get('attachments'):
         return message['id']
     text = message['text'].strip()
     return text.splitlines()[0][:60] if text else ''
 
 
-def attachment(board_session: str, attachment_id: str) -> tuple[bytes, dict]:
-    """A file sent to this session, as its agent got it, and the headers it
-    is served with; FileNotFoundError when it is not this session's or is no longer kept."""
+def attachment(session_id: str, attachment_id: str) -> tuple[bytes, dict]:
+    """A file sent to the session with this record id, as its agent got it,
+    and the headers it is served with; FileNotFoundError when it is not this
+    session's or is no longer kept. A card of one conversation among several
+    names it, so its files are found when Live no longer lists it."""
+    from .tasks.sessions import conversation
+    _, _, named = session_id.partition('~')
+    names = [board_session_of(session_id, running=False), f'process:{session_id}', conversation(named) if named else None]
     if agent_activity._db_path().exists():
         with agent_activity.connection() as conn:
-            rows = conn.execute('SELECT id, files FROM agent_messages WHERE board_session = ? AND files IS NOT NULL',
-                                (board_session,)).fetchall()
+            rows = conn.execute('SELECT id, files FROM agent_messages WHERE board_session IN (?, ?, ?) AND files IS NOT NULL',
+                                names).fetchall()
         for row in rows:
             for info in _files(row):
                 if info['id'] == attachment_id:
@@ -294,11 +326,13 @@ def attachment(board_session: str, attachment_id: str) -> tuple[bytes, dict]:
 
 def follow(before: str, now: str) -> None:
     """Hand what waits for a session under the name ``before`` to ``now``,
-    the name its server learned for it since."""
+    the name its server learned for it since, and the messages it was told
+    whose files are kept, which its page still shows."""
     if before == now or not agent_activity._db_path().exists():
         return
     with agent_activity.connection() as conn:
-        conn.execute("UPDATE agent_messages SET board_session = ? WHERE board_session = ? AND state != 'delivered'",
+        conn.execute("UPDATE agent_messages SET board_session = ? WHERE board_session = ?"
+                     " AND (state != 'delivered' OR files IS NOT NULL)",
                      (now, before))
         conn.commit()
 
@@ -351,27 +385,44 @@ def _section(me: dict, workspace: str | None):
         pending = [message for message in pending if message.get('workspace') in (None, workspace)]
     if not pending:
         return None
-    lines = ['- ' + _told(message).replace('\n', '\n  ') for message in pending]
-    # Indenting many short lines can outgrow a notice that the message itself fits.
-    tight = ['- ' + _told(message, TIGHT_NAME) for message in pending]
-    return notices.Section(HEADING, [f"{PREFIX}:{m['id']}" for m in pending], lines,
-                           more="More messages from the user wait: they are on Istaryo's dashboard.", tight=tight)
+    reasons = [_unreachable(message) for message in pending]
+    lines = ['- ' + _told(message, why).replace('\n', '\n  ') for message, why in zip(pending, reasons)]
+
+    def tight(told: int, room: int) -> list[str] | None:
+        """Not indented, as many short lines would outgrow a notice, and with
+        the files' names as long as there is room for."""
+        for name_chars, kinds in TIGHT:
+            shorter = ['- ' + _told(message, why, name_chars, kinds) for message, why in zip(pending[:told], reasons)]
+            if len('\n'.join(shorter)) <= room:
+                return shorter
+        return None
+    return notices.Section(HEADING, [f"{PREFIX}:{m['id']}" for m in pending], lines, more=MORE, tight=tight)
 
 
 def _settle(keys: list[str], session: str, via: str, at: float, *, workspace: str | None = None) -> list[str]:
     """Mark the messages ``keys`` name delivered to ``session`` by ``via``;
-    returns the keys newly marked, so no path tells a message twice."""
+    returns the keys newly marked, so no path tells a message twice. A
+    message whose files its agent could not open says so to the person."""
     told = []
     with agent_activity.connection() as conn:
         for key in keys:
             message_id = key.split(':', 1)[1]
-            cursor = conn.execute("UPDATE agent_messages SET state = 'delivered', via = ?, delivered_at = ?, note = NULL "
+            cursor = conn.execute("UPDATE agent_messages SET state = 'delivered', via = ?, delivered_at = ?, note = ? "
                                   "WHERE id = ? AND board_session = ? AND state != 'delivered'",
-                                  (via, at, message_id, session))
+                                  (via, at, _files_note(conn, message_id), message_id, session))
             if cursor.rowcount:
                 told.append(key)
         conn.commit()
     return told
+
+
+def _files_note(conn: sqlite3.Connection, message_id: str) -> str | None:
+    row = conn.execute('SELECT id, files FROM agent_messages WHERE id = ?', (message_id,)).fetchone()
+    try:
+        why = _unreachable(row) if row else None
+    except OSError:   # it was told all the same
+        return None
+    return f'Its files did not reach the agent. {why}' if why else None
 
 
 def mark(message_id: str, state: str, note: str | None = None) -> None:
@@ -474,7 +525,7 @@ def by_inbox(board_session: str, now: float | None = None) -> None:
         if not claimed:
             continue  # A reply told it meanwhile.
         try:
-            claude_inbox.send(_told(message), inbox)
+            claude_inbox.send(_told(message, _unreachable(message)), inbox)
         except (OSError, subprocess.SubprocessError, ValueError) as error:
             mark(message['id'], 'failed', f'Its inbox could not be reached ({error}). It hears it on its next Istaryo call instead.')
 

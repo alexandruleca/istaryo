@@ -227,15 +227,19 @@ def _in_container() -> bool:
 
 def _forget(before: float) -> None:
     """Forget the sessions last seen, and the transcripts and messages
-    recorded, before ``before``. While a message with files waits (ADR 0599)
-    the running sessions stay, and its conversation's transcript: they say
-    whom it is for. It goes with its files (``message_files.tidy``)."""
-    waiting = "SELECT board_session FROM agent_messages WHERE files IS NOT NULL AND state != 'delivered'"
+    recorded, before ``before``. While a message's files are kept (ADR 0599)
+    its session stays, by which they are shown, and the running ones; while
+    it waits, its conversation's transcript too: they say whom it is for. It
+    goes with its files (``message_files.tidy``)."""
+    kept = "SELECT board_session FROM agent_messages WHERE files IS NOT NULL"
+    waiting = f"{kept} AND state != 'delivered'"
     try:
         with connection() as conn, conn:
-            running = _running(conn) if conn.execute(f'{waiting} LIMIT 1').fetchone() else ()
+            running = _running(conn) if conn.execute(f'{kept} LIMIT 1').fetchone() else ()
             conn.executemany('DELETE FROM agent_sessions WHERE id = ?', [
-                (row['id'],) for row in conn.execute('SELECT id FROM agent_sessions WHERE last_seen < ?', (before,)).fetchall()
+                (row['id'],) for row in conn.execute(
+                    f"SELECT id FROM agent_sessions WHERE last_seen < ? AND 'process:' || id NOT IN ({kept})"
+                    f" AND COALESCE(board_session, '') NOT IN ({kept})", (before,)).fetchall()
                 if row['id'] not in running])
             conn.execute(f"DELETE FROM agent_transcripts WHERE recorded_at < ? AND 'conversation:' || conversation NOT IN ({waiting})",
                          (before,))
@@ -271,6 +275,16 @@ def start_session(directory: str | None, workspace: str | None) -> str:
     except (sqlite3.Error, OSError):
         pass
     return _session_id
+
+
+def own_session() -> dict:
+    """This process's session as it recorded itself: its client, and where that runs."""
+    if _session_id and _db_path().exists():
+        with connection() as conn:
+            row = conn.execute('SELECT * FROM agent_sessions WHERE id = ?', (_session_id,)).fetchone()
+        if row:
+            return dict(row)
+    return {'client': _client, 'place': _place(), 'hosted_run': os.environ.get('IMPRINT_HOSTED_SESSION') or None}
 
 
 def name_client(name: str | None, version: str | None) -> None:

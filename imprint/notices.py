@@ -33,7 +33,7 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
@@ -42,6 +42,8 @@ CAP = 8000
 # Cursor drops all that its hooks say about a call once that is over 10,000
 # characters together, so Istaryo's leaves room for the others'.
 HOOK_CAPS = {'cursor': 6000}
+# What the pointers of the other sources may take of a notice beside one item.
+OTHERS = 150
 VIAS = ('prompt', 'tool', 'reply', 'inbox')
 # The hook events the script answers, and the path each one is.
 EVENTS = {'UserPromptSubmit': 'prompt', 'PostToolUse': 'tool', 'PostToolUseFailure': 'tool'}
@@ -54,13 +56,19 @@ CONVERSATION_ID = re.compile(r'[A-Za-z0-9_-]{8,128}')
 class Section:
     """One provider's part of a notice: what it says under its heading,
     and the keys that settle it. ``more`` is said instead when the section
-    does not fit under the cap; its keys then stay pending. ``tight`` are the
-    same lines, shorter, for a cap that ``lines`` do not fit."""
+    does not fit under the cap; its keys then stay pending. ``tight`` gives
+    the first so many lines shorter, within so many characters together, or
+    None when it cannot."""
     heading: str
     keys: list[str]
     lines: list[str]
     more: str = ''
-    tight: list[str] = field(default_factory=list)
+    tight: 'Callable[[int, int], list[str] | None] | None' = None
+
+
+def cap_of(client: str | None) -> int:
+    """How much one notice to a session of ``client`` may hold."""
+    return HOOK_CAPS.get(client, CAP)
 
 
 Provider = Callable[[dict, 'str | None'], 'Section | None']  # (the session's actor, workspace)
@@ -92,19 +100,28 @@ def compose(sections: list[Section], cap: int = CAP) -> tuple[list[str], str]:
     for section in sections:
         if not section.keys:
             continue
-        pointer = section.more or f'{section.heading} More is waiting.'
-        ways = [section.lines, section.tight] if section.tight else [section.lines]
-        choices = [(len(section.keys), [section.heading, *lines]) for lines in ways]
-        if len(section.keys) == len(section.lines):
-            choices += [(told, [section.heading, *lines[:told], pointer])
-                        for told in range(len(section.lines) - 1, 0, -1) for lines in ways]
-        choices.append((0, [pointer]))
-        for told, lines in choices:
-            longer = '\n\n'.join([*([text] if text else []), '\n'.join(lines)])
+        before = f'{text}\n\n' if text else ''
+        for told, lines in _choices(section, cap - len(before)):
+            longer = before + '\n'.join(lines)
             if len(longer) <= cap:
                 keys, text = keys + section.keys[:told], longer
                 break
     return keys, text
+
+
+def _choices(section: Section, cap: int):
+    """What ``compose`` may say of a section, best first: how many keys it tells, and its lines."""
+    pointer = section.more or f'{section.heading} More is waiting.'
+    all_told = len(section.keys)
+    yield all_told, [section.heading, *section.lines]
+    counts = range(all_told, 0, -1) if all_told == len(section.lines) else ()
+    for told in counts:
+        end = [pointer] if told < all_told else []
+        if end:
+            yield told, [section.heading, *section.lines[:told], *end]
+        if section.tight and (lines := section.tight(told, cap - sum(len(part) + 1 for part in (section.heading, *end)))):
+            yield told, [section.heading, *lines, *end]
+    yield 0, [pointer]
 
 
 def gather(me: dict, workspace: str | None, cap: int = CAP) -> tuple[list[str], str]:

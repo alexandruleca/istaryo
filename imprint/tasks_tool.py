@@ -393,7 +393,7 @@ def _prepare(found, workspace: str | None, client: str | None) -> None:
     me = actor(client, workspace or '')
     workspace = workspace or None
     _settle_prompt_file(me['session'], workspace)
-    keys, text = registry.gather(me, workspace, registry.HOOK_CAPS.get(me.get('client'), registry.CAP))
+    keys, text = registry.gather(me, workspace, registry.cap_of(me.get('client')))
     if keys:
         registry.write(found, keys, text, workspace=workspace if client_session.cursor_host() else None)
 

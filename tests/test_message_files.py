@@ -123,6 +123,78 @@ class SendTests(FilesCase):
                 self.assertEqual({*keys, *later}, {f"msg:{first['id']}", f"msg:{second['id']}"})
                 notices.settle(later, BOARD, 'tool')
 
+    def long_home(self, chars):
+        """A home folder whose path is as long as ``chars``."""
+        home = self.data
+        while (left := chars - len(str(home)) - 1) > 200:
+            home /= 'h' * 100
+        home /= 'h' * left
+        home.mkdir(parents=True)
+        self.assertEqual(len(str(home)), chars)
+        self.enterContext(patch.dict(os.environ, HOME=str(home), USERPROFILE=str(home)))
+
+    def test_a_full_message_in_a_long_home_folder_is_told_and_so_is_the_next(self):
+        self.long_home(181)
+        text = 'abcde\n' * 666 + 'abcd'
+        items = [upload(f'{n}{"report" * 7}.rtf', RTF, 'application/rtf') for n in range(6)]
+        for client in ('cursor', 'claude-code'):
+            with self.subTest(client):
+                sid = self.session(client=client)
+                first, second = self.post(sid, *items, text=text), self.post(sid, text='And then this')
+                me, cap = {'session': BOARD, 'client': client}, notices.cap_of(client)
+                keys, told = notices.gather(me, 'default', cap)
+                self.assertEqual(keys[0], f"msg:{first['id']}")
+                self.assertLessEqual(len(told), cap)
+                self.assertIn(text, told.replace('\n  ', '\n'))
+                for number, path in enumerate(self.paths(first)):
+                    self.assertRegex(told, rf'- {number}report[^\n]*: {path}(\n|$)')
+                notices.settle(keys, BOARD, 'tool')
+                keys += notices.gather(me, 'default', cap)[0]
+                self.assertEqual(sorted(keys), sorted(f"msg:{m['id']}" for m in (first, second)))
+                notices.settle(keys, BOARD, 'tool')
+                aa.end_session()
+
+    def test_a_message_that_no_notice_could_hold_is_refused(self):
+        self.long_home(260)
+        sid = self.session(client='cursor')
+        items = [upload(f'{n}.txt', b'a') for n in range(6)]
+        with patch.object(agent_messages, 'copy_to_task') as copied:
+            why = self.post(sid, *items, text='x' * agent_messages.TEXT_CHARS, status=400)
+        copied.assert_not_called()
+        self.nothing_is_left()
+        over = int(why.partition('shorten the text by ')[2].split()[0])
+        self.assertIn('by 1 characters', self.post(sid, *items, text='x' * (agent_messages.TEXT_CHARS + 1 - over), status=400))
+        sent = self.post(sid, *items, text='x' * (agent_messages.TEXT_CHARS - over))
+        self.post(sid, text='next')
+        # The longest pointers of the other sources take their part too.
+        others = [notices.Section('Other:', ['o:1'], ['y' * notices.CAP], more='z' * (notices.OTHERS // 2 - 2)) for _ in range(2)]
+        mine = agent_messages._section({'session': BOARD}, None)
+        keys, _ = notices.compose([*others, mine], notices.cap_of('cursor'))
+        self.assertEqual(keys[0], f"msg:{sent['id']}")
+
+    def test_files_are_not_written_into_the_sessions_project(self):
+        project = self.home / '.imprint'
+        subprocess.run(['git', 'init', '-q', str(project)], check=True)
+        within = project / 'packages' / 'inner'
+        subprocess.run(['git', 'init', '-q', str(within)], check=True)
+        linked = self.home / 'work'
+        for directory in (project, within, linked):
+            with self.subTest(directory.name):
+                if directory == linked:   # what is in the way of the folder is a link into the project
+                    project.rename(linked)
+                    project.symlink_to(linked, target_is_directory=True)
+                sid = self.session()
+                aa._write('UPDATE agent_sessions SET directory = ? WHERE id = ?', (str(directory), sid))
+                self.assertIn("inside that session's project", self.post(sid, upload('a.txt', b'a'), text='Look', status=409))
+                self.nothing_is_left()
+                self.assertFalse(self.here.exists())
+        # Of a server with a folder of its own, the conversation's counts.
+        sid = self.session()
+        aa.record_transcript(CONVERSATION, 'cursor', str(project), '')
+        self.assertIn("inside that session's project", self.post(sid, upload('a.txt', b'a'), status=409))
+        aa.record_transcript(CONVERSATION, 'cursor', str(self.home), '')   # a home folder is no project
+        self.post(sid, upload('a.txt', b'a'))
+
     def test_no_name_leaves_the_folder(self):
         sid = self.session()
         names = ['../../up.sh', '/etc/passwd', 'C:\\Windows\\system.ini', 'CON', '..', 'a.b/c.$(id)']
@@ -287,6 +359,42 @@ class InboxTests(FilesCase):
                 self.assertEqual(self.told(), '')
                 self.assertEqual(agent_conversation.seen(line.encode(), [shown]), [message['id']])
 
+    def test_a_session_resumed_where_it_cannot_open_the_files_is_told_that(self):
+        elsewhere = json.dumps({'distro': DISTRO, 'home': '/home/me', 'container': False, 'run': None})
+        contained = json.dumps({'distro': None, 'home': None, 'container': True, 'run': None})
+        for place, why in ((elsewhere, 'another place'), (contained, 'runs in a container')):
+            for by_inbox in (True, False):
+                with self.subTest(why, by_inbox=by_inbox):
+                    self.sent.clear()
+                    message = self.post(self.sid, upload('a.txt', b'a'), text='Look at this')
+                    aa.end_session()
+                    self.sid = self.session()
+                    aa._write('UPDATE agent_sessions SET place = ? WHERE id = ?', (place, self.sid))
+                    if by_inbox:
+                        agent_messages.by_inbox(BOARD)
+                        [heard] = self.sent
+                        with self.transcript.open('a', encoding='utf-8') as transcript:
+                            transcript.write(json.dumps({'type': 'queue-operation', 'operation': 'enqueue', 'content': heard}) + '\n')
+                        agent_messages.by_inbox(BOARD)
+                    else:
+                        heard = self.told()
+                    self.assertIn('Look at this', heard)
+                    self.assertRegex(heard, f'cannot open: a.txt. .*{why}')
+                    self.assertNotIn(message_files.FOLDER, heard)
+                    shown = agent_messages.messages(BOARD)[-1]
+                    self.assertEqual((shown['id'], shown['state']), (message['id'], 'delivered'))
+                    self.assertRegex(shown['note'], f'^Its files did not reach the agent. .*{why}')
+                    self.assertEqual(self.told(), '')
+                    aa.end_session()
+                    self.sid = self.session()
+
+    def test_a_session_resumed_where_it_was_gets_the_paths(self):
+        message = self.post(self.sid, upload('a.txt', b'a'))
+        aa.end_session()
+        self.session()
+        self.assertIn(str(self.paths(message)[0]), self.told())
+        self.assertIsNone(agent_messages.messages(BOARD)[-1]['note'])
+
     def test_the_same_words_with_other_files_wait_for_their_own_delivery(self):
         for _ in range(2):
             self.post(self.sid, upload('a.txt', b'a'), text='Look')
@@ -316,6 +424,31 @@ class ViewTests(FilesCase):
         self.assertEqual(get(image, 'nobody').status_code, 404)
         aa.end_session()
         self.assertEqual(get(image).status_code, 200)
+
+    def test_a_files_address_holds_once_its_session_is_named_and_others_start(self):
+        sid = self.session(board=None, client='codex')
+        message = self.post(sid, upload('a.txt', b'mine'))
+        address = f"/api/agents/{sid}/attachments/{message['attachments'][0]['id']}"
+        self.assertIn('a.txt', tasks_tool.notices(client='codex'))   # to a call that named no conversation
+        self.assertEqual(self.api.get(address).content, b'mine')
+        aa.set_board(BOARD)
+        self.assertEqual(self.api.get(address).content, b'mine')
+        agent_messages.follow(f'process:{sid}', BOARD)
+        self.assertEqual(self.api.get(address).content, b'mine')
+        self.assertEqual(self.told(), '')
+        aa._write('UPDATE agent_sessions SET last_seen = ?', (time.time() - 31 * DAY,))
+        other = self.session(board='conversation:another-0000')
+        self.assertEqual(self.api.get(address).content, b'mine')
+        self.assertEqual(self.api.get(address.replace(sid, other)).status_code, 404)
+
+    def test_the_files_of_one_conversation_among_several_are_not_anothers(self):
+        sid = self.session(client='opencode')
+        message = agent_messages.send(BOARD, '', files=[upload('a.txt', b'mine')])
+        aa.set_board('conversation:ses_another')
+        for card, status in ((f'{sid}~{CONVERSATION}', 200), (f'{sid}~ses_another', 404), (sid, 404)):
+            with self.subTest(card):
+                answer = self.api.get(f"/api/agents/{card}/attachments/{message['attachments'][0]['id']}")
+                self.assertEqual(answer.status_code, status)
 
     def test_the_task_copy_names_the_files_without_a_path_and_is_told_once(self):
         self.session()
@@ -416,9 +549,50 @@ class RemovalTests(FilesCase):
         self.assertEqual([m['state'] for m in agent_messages.messages(BOARD)], ['waiting'])
         self.assertEqual(len(aa.transcripts([CONVERSATION])), 1)
         self.assertIn('a.txt', self.told())
-        self.session(board='conversation:third-00000')   # told, so nothing holds the old session here
-        with aa.connection() as conn:
-            self.assertIsNone(conn.execute('SELECT 1 FROM agent_sessions WHERE id = ?', (sid,)).fetchone())
+
+        def known():
+            self.session(board='conversation:third-00000')   # which forgets the old ones
+            with aa.connection() as conn:
+                return conn.execute('SELECT 1 FROM agent_sessions WHERE id = ?', (sid,)).fetchone() is not None
+        self.assertTrue(known())   # told, but its page still shows the file
+        aa._write('UPDATE agent_messages SET delivered_at = sent_at', ())
+        message_files.tidy()
+        self.assertFalse(known())
+
+    def test_a_message_told_or_handed_on_while_removal_looks_keeps_its_files(self):
+        def told():
+            self.assertIn('a.txt', self.told())
+            aa.end_session()
+        for meanwhile in (told, lambda: agent_messages.follow(BOARD, 'conversation:its-main-0000')):
+            self.session()
+            message = agent_messages.send(BOARD, '', files=[upload('a.txt', b'a')])
+            aa._write('UPDATE agent_messages SET sent_at = ? WHERE id = ?', (time.time() - 31 * DAY, message['id']))
+            with patch.object(message_files, '_awaited', side_effect=lambda row: meanwhile()):
+                message_files.tidy()
+            self.assertTrue(self.paths(message)[0].exists())
+            self.assertTrue((self.kept / message['id'] / message['attachments'][0]['id']).exists())
+
+    def test_a_message_waits_while_a_server_that_may_serve_its_conversation_runs(self):
+        """Live shows neither: nothing here says which conversations a server of several has (ADR 0551)."""
+        other = '/home/alex/.grok/agent-host-daemon/daemon-cwd'
+        for client, folder, waits in (('opencode', None, True), ('grok', None, True), ('Cursor', other, True),
+                                      ('Cursor', None, False), ('claude-code', None, False)):
+            with self.subTest(client, folder=folder):
+                self.session(client=client)
+                message = agent_messages.send(BOARD, '', files=[upload('a.txt', b'a')])
+                folder_there = self.paths(message)[0].parent
+                aa.set_board('conversation:called-later-00')   # the server it was sent through goes on with another
+                self.after(400)
+                self.assertTrue(folder_there.exists())
+                aa.end_session()
+                later = self.session(client=client, board='conversation:another-0000')   # one that may resume it
+                if folder:
+                    aa._write('UPDATE agent_sessions SET directory = ? WHERE id = ?', (folder, later))
+                self.after(400)
+                self.assertEqual(folder_there.exists(), waits)
+                aa.end_session()
+                self.after(400)
+                self.assertFalse(folder_there.exists())
 
     def test_a_message_whose_session_ended_waits_no_longer_than_that(self):
         sid = self.session()
@@ -459,6 +633,7 @@ class WslTests(FilesCase):
         with patch.dict(os.environ, IMPRINT_WSL_DISTRO=DISTRO, IMPRINT_WSL_HOME=str(self.linux)):
             self.sid = self.session()
         self.inside = self.linux / '.imprint' / message_files.FOLDER
+        self.enterContext(patch.object(wsl, 'native', side_effect=lambda path, distro: path))
 
     def call(self, distro, argv, timeout=30, cwd=None, given=b''):
         self.asked.append((distro, argv))
@@ -479,7 +654,8 @@ class WslTests(FilesCase):
     def test_files_it_cannot_write_or_read_there_are_refused(self):
         note = upload('a.txt', b'a')
         (self.linux / '.imprint').write_text('in the way', encoding='utf-8')
-        self.assertIn('nothing was sent: mkdir', self.post(self.sid, note, status=409))
+        self.assertRegex(self.post(self.sid, note, status=409), 'nothing was sent: [^/]*(Not a directory|File exists)$')
+        self.assertIn('nothing was sent', self.post(self.sid, note, status=409))
         self.nothing_is_left()
         (self.linux / '.imprint').unlink()
         aa._write('UPDATE agent_sessions SET place = ? WHERE id = ?', (json.dumps({'distro': DISTRO, 'home': '/root'}), self.sid))
@@ -495,6 +671,54 @@ class WslTests(FilesCase):
         self.after_all()
         self.nothing_is_left()
         self.assertEqual(list(self.inside.glob('*')), [])
+
+    def test_a_paired_device_is_told_no_path_of_what_failed(self):
+        call = self.call
+
+        def vanishes(distro, argv, **given):
+            answer = call(distro, argv, **given)
+            if 'mkdir' in argv[2]:
+                (self.inside / argv[4].rpartition('/')[2]).rmdir()
+            return answer
+        agent, body = {'id': self.sid, 'workspace': 'default'}, {'text': 'Look', 'attachments': [upload('a.txt', b'a')]}
+        long = f"sh: 1: cannot create {self.inside}/{'a' * 32}/1.txt"
+        for failing in ({'side_effect': vanishes}, {'return_value': (2, '', long)}, {'return_value': (2, '', f'{long}: Permission denied\n')},
+                        {'side_effect': RuntimeError(f'Failed to translate {self.linux}')}):
+            with self.subTest(failing), patch.object(wsl, 'call', **failing), \
+                    patch.object(wsl, 'home', return_value=str(self.linux)), self.assertRaises(LookupError) as raised:
+                live_link.act(agent, 'message', body, 'Tablet', files=True)
+            said = str(raised.exception)
+            self.assertRegex(said, 'nothing was sent: .+')
+            for part in ('/', 'linux home', '.imprint', message_files.FOLDER, '1.txt'):
+                self.assertNotIn(part, said)
+        self.assertEqual(agent_messages.messages(BOARD), [])
+
+    def test_files_are_not_written_into_a_project_there(self):
+        project = self.linux / '.imprint'
+        subprocess.run(['git', 'init', '-q', str(project)], check=True)
+        real = self.linux / 'real'
+        for linked in (False, True):
+            with self.subTest(linked=linked):
+                if linked:
+                    project.rename(real)
+                    project.symlink_to(real)
+                aa._write('UPDATE agent_sessions SET directory = ? WHERE id = ?', (str(real if linked else project), self.sid))
+                self.assertIn("inside that session's project", self.post(self.sid, upload('a.txt', b'a'), status=409))
+                self.assertFalse(self.inside.exists())
+                self.nothing_is_left()
+        subprocess.run(['git', 'init', '-q', str(self.linux)], check=True)   # a home kept in git is no project
+        aa._write('UPDATE agent_sessions SET directory = ? WHERE id = ?', (str(self.linux), self.sid))
+        self.post(self.sid, upload('a.txt', b'a'))
+
+    def test_a_session_resumed_with_another_home_there_is_not_told_the_paths(self):
+        for home, told in ((self.linux, True), (self.data, False)):
+            with self.subTest(told=told):
+                message = self.post(self.sid, upload('a.txt', b'a'))
+                aa.end_session()
+                with patch.dict(os.environ, IMPRINT_WSL_DISTRO=DISTRO, IMPRINT_WSL_HOME=str(home)):
+                    self.sid = self.session()
+                self.assertEqual(str(self.paths(message)[0]) in self.told(), told)
+                self.assertEqual(agent_messages.messages(BOARD)[-1]['note'] is None, told)
 
     def after_all(self):
         message_files.tidy(time.time() + 31 * DAY)
