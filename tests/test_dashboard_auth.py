@@ -216,6 +216,7 @@ class PersonActingBoundaryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer.status_code, 403)
 
     async def test_only_the_dashboard_can_forward_remote_agent_actions(self):
+        from imprint import live_link
         from imprint.api import app
 
         for action, body in (
@@ -232,7 +233,7 @@ class PersonActingBoundaryTests(unittest.IsolatedAsyncioTestCase):
                 allowed = await self.request('POST', path, json=body,
                                              headers={dashboard_auth.HEADER: app.state.dashboard_secret})
                 self.assertEqual(allowed.status_code, 200, allowed.text)
-                forward.assert_awaited_once_with('fp', action, {**body, 'agent': 'session'})
+                forward.assert_awaited_once_with('fp', action, {**body, 'agent': 'session'}, live_link.action_timeout(body))
 
     async def test_an_agent_cannot_approve_its_own_workspace_request(self):
         # ADR 0386: only the person's dashboard approves a folder an agent asked for.
