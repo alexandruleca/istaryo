@@ -199,7 +199,7 @@ A workspace's Artifacts travel with it too, as the extra dataset `artifacts`, wh
 Your [Notes](notes.md) in a workspace travel with it as the extra dataset `notes`, while **`sync.notes`** is on, as it is by default, at both ends ([ADR 0444](adr/0444-notes-sync-by-which-edits-each-device-has-seen.md)).
 A Note goes in its exact words, secrets included, with its versions and its place in the Trash, in batches of at most 4 MiB; one longer than that goes without its oldest versions.
 Each Note carries when each device last edited its words, so a device can tell an edit that saw the other device's words from one that did not, and keeps the second kind as a version.
-The Note carries its project and whether you picked it, even on a satellite that exchanges no placement rules ([ADR 0574](adr/0574-a-notes-project-travels-with-the-note.md)).
+The Note carries its project and whether you picked it, even on a satellite that exchanges no placement rules ([ADR 0586](adr/0586-a-notes-project-travels-with-the-note.md)).
 The latest pick wins independently of the words, and a Note from an older release without a project leaves the local choice alone.
 If you picked a project offline, even a later automatic move shared between laptops leaves your choice intact once the Note reaches them.
 For a Note you have not placed yourself, devices compare when Organize moved it, so editing the words elsewhere leaves that move intact.

@@ -179,7 +179,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   At 1024 px and wider the note opens beside the list, and on narrower screens **Back** returns to the list ([ADR 0538](adr/0538-the-phone-and-tablet-app-shows-the-desktops-notes-page-over-the-phones-own-store.md)).
   Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.
   The project filter and picker use the projects of notes on this phone.
-  A project you pick here or on a paired laptop travels with the Note, and Organize respects your choice on both devices ([ADR 0574](adr/0574-a-notes-project-travels-with-the-note.md)).
+  A project you pick here or on a paired laptop travels with the Note, and Organize respects your choice on both devices ([ADR 0586](adr/0586-a-notes-project-travels-with-the-note.md)).
   Tap the microphone under the text to dictate one phrase at the cursor with Android's speech recognizer.
   **Summarize** and **Tidy up** ask a laptop ([below](#ask-a-laptop-search-chat-and-echo)).
 - **Recordings** is the laptop's Recordings page on the phone's own recordings: each one with its title, state, length and project, and **New recording** to [record a meeting](#record-a-meeting).

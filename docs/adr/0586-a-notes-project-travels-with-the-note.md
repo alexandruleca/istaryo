@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — A Note's project travels with the Note
+title: ADR 0586 — A Note's project travels with the Note
 description: A paired device receives each Note's project and whether the person picked it, so Organize respects a choice made on the phone or the laptop.
 ---
 

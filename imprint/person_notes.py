@@ -449,7 +449,7 @@ def protect_picks(workspace: str, records: list):
     """Yield the picked Note keys in an incoming batch of rules or proposals.
 
     Both arrive before Notes. Only the Note can tell a later choice from
-    a later automatic move (ADR 0574). Take the Notes lock first, as a
+    a later automatic move (ADR 0586). Take the Notes lock first, as a
     pick does, so a pick cannot slip between this check and the import.
     """
     ids = set()

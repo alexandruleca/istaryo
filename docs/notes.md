@@ -109,7 +109,7 @@ About 20 seconds after you stop writing, Istaryo looks at which project it is ab
 - **A clear match moves the Note by itself.** It names one project's folder, or one project's distinctive name at least twice and no other's. The Note says where it went and why, and you can undo it. `organize.auto_move` turns these moves off.
 - **A weaker match is a suggestion**, which you take or decline on the Note.
 - **A project you picked stays**, including a choice to keep the Note in `notes`.
-  The choice travels with the Note between paired laptops, phones and tablets ([ADR 0574](adr/0574-a-notes-project-travels-with-the-note.md)).
+  The choice travels with the Note between paired laptops, phones and tablets ([ADR 0586](adr/0586-a-notes-project-travels-with-the-note.md)).
   Organize also leaves a Note alone on the device where you undid its move.
 
 This happens whether or not Organize runs in the background.
