@@ -12,6 +12,12 @@ If Git cannot read the base branch’s upstream, Landing shows **unknown here** 
 For a shared Feature branch, this check uses the Feature’s project base.
 If Git confirms that the base has no upstream, Landing still shows **no folder or remote** and suggests setting an upstream.
 
+When Git reported a missing commit at checkpoint time and the same device still cannot find the work, Landing shows **checkpoint commit missing from this project's local repository**.
+Without that local confirmation, Landing shows **unknown here** when it cannot find the work ([ADR 0361](../adr/0361-checkpoints-identify-missing-commits.md)).
+Check the Task branch and commit against the project's remote.
+If another project's repository holds the work, move the Task to that project.
+If the hash was wrong, correct the checkpoint with the output of `git rev-parse HEAD` on the Task branch.
+
 The flow is **Work → Review → Land** ([ADR 0291](../adr/0291-work-review-land-are-the-dispatchers-flow.md)).
 With **Land** on, a device merges clean work a Dispatched review passed or that you moved to Done ([ADR 0295](../adr/0295-the-persons-done-means-land-it.md)) into its base and pushes it with Istaryo's own Git commands: a fast-forward when that branch has not moved, else a merge commit with the repository's git identity, never forced, never touching your checkout, and never to the remote's default branch (usually `main`) unless `dispatch.deploy_branches` lists it.
 Land makes that merge in a repository of Istaryo's own, `~/.imprint/merge/<project>.git`, which reads only objects whose content matches their id, never your repository's shared object store ([ADR 0395](../adr/0395-deploy-and-land-merge-in-a-repository-of-imprints-own.md)).
