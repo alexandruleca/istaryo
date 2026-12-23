@@ -24,9 +24,21 @@ SPENT = 'Mend sent this Task to a Work session'
 
 
 def refusal(state: dict, workspace: str) -> str | None:
-    """Why no Work session would take ``state`` once it is Ready, or None:
+    """Why no Work session here would take ``state`` once it is Ready, or None:
     the rules of ``loop.candidates`` a decision must not go around."""
     from . import loop
+    if why := persons_say(state, workspace):
+        return why
+    folder = folders.resolve(state['project'], workspace)
+    if not folder['ok']:
+        return folder['reason']
+    if not loop._Places(workspace).fits(state):
+        return f"{state['id']} needs {tasks.platform_label(state['platform'])}, which its session here would not run on"
+    return None
+
+
+def persons_say(state: dict, workspace: str) -> str | None:
+    """Why no device's Work would take ``state`` once it is Ready until the person, or Mend for them, says so."""
     if tasks.autonomy(workspace) != 'ready':
         return ("This workspace's autonomy lets no agent take Ready Tasks unasked: only the person changes that")
     if state.get('feature'):
@@ -34,11 +46,6 @@ def refusal(state: dict, workspace: str) -> str | None:
             return (f"{state['id']} belongs to {state['feature']}, a Feature the person has not let the Dispatcher work")
     if guards.waits_for_person(state['id'], tasks.generations(workspace)):
         return f"{state['id']} is a follow-up of a follow-up: decide release_follow_up first, when it is worth doing"
-    folder = folders.resolve(state['project'], workspace)
-    if not folder['ok']:
-        return folder['reason']
-    if not loop._Places(workspace).fits(state):
-        return f"{state['id']} needs {tasks.platform_label(state['platform'])}, which its session here would not run on"
     return None
 
 

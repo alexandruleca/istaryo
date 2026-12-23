@@ -71,6 +71,8 @@ BASE_GONE = 'cannot deploy it: its base branch is gone from the remote'
 FAILED = 'could not deploy it'
 # How often, at most, the Dispatcher asks a remote whether a held Task's branch or base moved there (ADR 0274).
 PROBE_EVERY = 300.0
+# The longest wait before a deploy whose connection failed is tried again; the first is PROBE_EVERY (ADR 0575).
+RETRY_AT_MOST = 3600.0
 _probed: dict[str, float] = {}  # by failed deploy run: when the remote was last asked
 _base_fetched: dict[tuple[str, str, str], float] = {}  # by (folder, remote, base): when a waiting Task last fetched it
 _REJECTED = ('[rejected]', 'non-fast-forward', 'fetch first', 'failed to update ref', 'cannot lock ref', 'stale info')
@@ -289,10 +291,13 @@ def _held(state: dict, workspace: str, history: list[dict], *, probe: bool = Fal
     the person did, and neither the Task's branch nor its base moved, in
     this copy (read every time, without the network) or, with ``probe``, on
     the remote (asked at most every ``PROBE_EVERY``). A remote that could
-    not be asked when the deploy failed and answers now counts as moved. A
-    failure recorded before its refs were is tried once more."""
-    last = next((run for run in store.runs_of(state['id'])
-                 if run['role'] in store.LAND_ROLES and run['workspace'] == workspace and run['ended_at'] is not None), None)
+    not be asked when the deploy failed and answers now counts as moved, and
+    one whose connection failed though the remote answers is tried again
+    after a wait that doubles (``_retry_after``, ADR 0575). A failure
+    recorded before its refs were is tried once more."""
+    ended = [run for run in store.runs_of(state['id'])
+             if run['role'] in store.LAND_ROLES and run['workspace'] == workspace and run['ended_at'] is not None]
+    last = ended[0] if ended else None
     if last is None or last['outcome'] != 'failed':
         return False
     if _changed_since(history, last['ended_at']):
@@ -313,7 +318,22 @@ def _held(state: dict, workspace: str, history: list[dict], *, probe: bool = Fal
         return True
     _probed[last['id']] = now
     there = _refs_there(*where)
-    return there is None or there == stood.get('there')
+    if there is None or there != stood.get('there'):
+        return there is None
+    wait = _retry_after(ended)
+    return wait is None or now - last['ended_at'] < wait
+
+
+def _retry_after(ended: list[dict]) -> float | None:
+    """Seconds after the newest of ``ended`` (a Task's deploys, newest first)
+    at which it is tried again though nothing moved: only when its connection
+    failed, twice as long for each such failure in a row. None: not for time alone."""
+    row = 0
+    for run in ended:
+        if run['outcome'] != 'failed' or not git.unreached(run['detail'] or ''):
+            break
+        row += 1
+    return min(RETRY_AT_MOST, PROBE_EVERY * 2 ** min(row - 1, 10)) if row else None
 
 
 def _refs_here(path: str, remote: str, base: str, branch: str | None) -> dict[str, str] | None:
@@ -947,6 +967,7 @@ def _failed(task: str, workspace: str, run_id: str, folder: dict, remote: str, b
     if _said(task, workspace, first, since_moved=True):
         return
     then = ('Merge it yourself into the branch it should land in.' if gone else
+            'The connection failed, so it tries again by itself.' if git.unreached(error) else
             'It tries again when its branch or its base moves, or when you act on this Task; '
             'merge it yourself if it should land now.')
     _note(task, workspace, run_id, 'failed',
@@ -990,7 +1011,8 @@ def _merge_and_push(folder: dict, task: str, branch: str, commit: str, remote: s
         if code:
             if any(word in err for word in _REJECTED):
                 return None
-            raise git.GitError((err or f'git push exited with {code}').splitlines()[-1])
+            raise git.GitError(git.diagnostic('', err, f'git push exited with {code}') if git.unreached(err)
+                               else (err or f'git push exited with {code}').splitlines()[-1])
         return ('pushed', how, pushed)
     finally:
         merge_repo.forget(vault, task)

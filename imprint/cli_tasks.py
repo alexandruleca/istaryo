@@ -247,7 +247,7 @@ def _dispatch_status_text(status: dict) -> str:
              f"{'' if status['server'] or not status['on'] else ' (the dashboard server is not running: nothing is dispatched until it is)'}",
              f"Agents take unasked here: {status['autonomy']}"]
     if status['on'] and status['held']:
-        lines.append(f"Starting nothing now: {status['held']}")
+        lines.append(f"On hold: {status['held']}")
     if status.get('on') and (hold := status.get('claim_hold')):
         lines.append(f'Dispatched claims on hold: {hold}')
     for pause in status.get('paused') or []:

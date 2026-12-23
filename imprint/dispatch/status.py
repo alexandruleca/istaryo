@@ -12,7 +12,7 @@ from contextlib import nullcontext
 from .. import landing, tasks
 from ..device import current
 from ..page_reading import page_reading
-from . import base_ci, claimcheck, clients, folders, git, github, guards, loop, setup, store, symptoms, worktrees
+from . import base_ci, claimcheck, clients, folders, git, github, guards, loop, mending, setup, store, symptoms, worktrees
 
 
 def set_roles(workspace: str, roles, *, legacy: set[str] | None = None, review_branches: bool = False,
@@ -250,8 +250,9 @@ def _status(workspace: str, *, projects: bool, refresh: bool, places: list[str],
         # Only while a role is on: a backup/receive-only device with roles off
         # must not show a permanent "claims on hold" amber (T-dam8y).
         'claim_hold': claimcheck.hold_reason(workspace, server=loop.server_running()) if roles else None,
-        # Today's starts against the limits the person set in Settings (T-pngn6).
+        # Today's starts against the limits the person set in Settings (T-pngn6), mendings against their own (ADR 0579).
         'limits': {'today': guards.started_today(), 'daily': guards.limit('dispatch.daily_limit'),
+                   'mend_today': mending.started_today(), 'mend_daily': mending.daily_limit(),
                    'concurrency': guards.limit('dispatch.concurrency')},
         'clients': listed,
         # Projects this device is setting up, failed to set up, or set up (ADR 0253).

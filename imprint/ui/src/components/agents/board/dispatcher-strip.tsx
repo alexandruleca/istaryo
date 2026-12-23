@@ -198,7 +198,7 @@ function RunTask({ run, onOpen }: { run: DispatchRun; onOpen: (task: string) => 
 /** What the Dispatcher would take next, in a sentence, or why it takes nothing. */
 function NextLine({ data, roles, onOpen }: { data: DispatchStatus; roles: DispatchRole[]; onOpen: (task: string) => void }) {
   if (roles.length === 0) return <>Off. Switch on a role to let this device take the Board&apos;s tasks while nobody works on them.</>;
-  if (data.held) return <span className="text-amber-700 dark:text-amber-300">Starting nothing now: {data.held}.</span>;
+  if (data.held) return <span className="text-amber-700 dark:text-amber-300">On hold: {data.held}.</span>;
   const next = data.next[0];
   if (!next) return <>Nothing to take for its roles right now.</>;
   const client = clientLabel(data, next.client);
@@ -518,6 +518,11 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
           <span className="flex items-center gap-2">{title}<StatusPill data={data} roles={roles} /></span>
           <div className="ml-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
             <Usage data={data} />
+            {roles.includes("mend") && data.limits?.mend_daily !== undefined && (
+              <span className="tabular-nums" title={`${data.limits.mend_today ?? 0} of ${data.limits.mend_daily} mendings started today`}>
+                Mend {data.limits.mend_today ?? 0}/{data.limits.mend_daily}
+              </span>
+            )}
             {data.limits && <span>{data.limits.concurrency === 1 ? "one" : data.limits.concurrency} at a time</span>}
             <GitHubUsage github={data.github} />
             <ClientsPicker data={data} onChanged={() => void status.refresh()} />
