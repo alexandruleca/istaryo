@@ -60,6 +60,20 @@ def _observe(
 
     listing = git.branches(path)
     heads = listing['heads']
+    manual = not (os.environ.get('IMPRINT_DISPATCH_RUN') or actor['session'] in tasks.dispatched_sessions(workspace))
+    base = guards.recorded_base(state['id'], workspace)
+    recorded = base
+    start = None
+    if manual and not base and state.get('feature') and tasks.feature_branches.enabled():
+        from .branch_guide import manual_start
+        # A first Feature checkpoint needs this proof. Get it before optional
+        # warnings spend the shared Git budget on more processes (notably in WSL).
+        current = tasks.get(state['id'], workspace=workspace)
+        start = manual_start(current, branch, commit, listing, folder, workspace)
+        if start:
+            outcome['manual_start'] = start
+            outcome['pushed'] = True  # exact Task tip on the project remote
+
     remote_names = sorted(git.run(path, 'remote').splitlines(), key=len, reverse=True)
     tracking = []
     for ref, tip in listing['remotes'].items():
@@ -69,13 +83,12 @@ def _observe(
         remote = next((remote for remote in remote_names if name.startswith(f'{remote}/')), None)
         tracking.append((name[len(remote) + 1:] if remote else name.partition('/')[2], tip))
 
-    if not (os.environ.get('IMPRINT_DISPATCH_RUN') or actor['session'] in tasks.dispatched_sessions(workspace)):
-        # Nowhere to publish: leave pushed unknown instead of warning every time.
-        if remote_names:
-            outcome['pushed'] = any(
-                comparison('--is-ancestor', commit, tip)[0] == 0
-                for name, tip in tracking if name == branch
-            )
+    # Nowhere to publish: leave pushed unknown instead of warning every time.
+    if manual and not start and remote_names:
+        outcome['pushed'] = any(
+            comparison('--is-ancestor', commit, tip)[0] == 0
+            for name, tip in tracking if name == branch
+        )
 
     tip = heads.get(branch, (None,))[0]
     if tip is None:
@@ -85,15 +98,7 @@ def _observe(
             return
         tip = commit
 
-    base = guards.recorded_base(state['id'], workspace)
-    recorded = base
-    start = None
-    if not base and state.get('feature') and outcome.get('pushed') and tasks.feature_branches.enabled():
-        from .branch_guide import manual_start
-        current = tasks.get(state['id'], workspace=workspace)
-        start = manual_start(current, branch, commit, listing, folder, workspace)
     if start:
-        outcome['manual_start'] = start
         base_tip = start[2]
     elif guards.is_feature_branch(base):
         from ..dispatch import feature_work

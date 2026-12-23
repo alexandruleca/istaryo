@@ -32,6 +32,7 @@ Usage:
     python -m imprint.cli_tasks dispatch run TASK [--client claude-code] [--minutes N] [--review]
     python -m imprint.cli_tasks dispatch stop RUN
     python -m imprint.cli_tasks branches FEATURE opt-out|branch|pause|resume [--project P]
+    python -m imprint.cli_tasks branches FEATURE branch --name NAME [--project P]
 
 FILTERS: --project P --feature F --tag T --status S --priority P --assignee A --holder H --text T.
 Every command takes ``--workspace W`` (default: the active workspace) and
@@ -217,6 +218,7 @@ def _parser() -> argparse.ArgumentParser:
                           help='opt-out: each Task lands on the base; branch: use a Feature branch; '
                                'pause/resume: hold or continue landing; delete: retire a cancelled Feature branch')
     branches.add_argument('--confirm', help='For delete, type the full Feature branch name')
+    branches.add_argument('--name', help='For branch, record an existing fetched Feature branch by its full name')
     branches.add_argument('--project', help="The repository's project name when the Feature spans several "
                                             '(default: the Feature\'s first Task\'s project, or the Feature\'s)')
     return parser
@@ -481,10 +483,16 @@ def _branches_project(args, workspace: str | None) -> str:
 
 
 def _branches(args, workspace: str | None, as_json: bool) -> None:
-    """Opt out, opt back in, pause or resume a Feature's branch landing."""
+    """Manage a Feature's shared branch and landing for one project."""
     project = _branches_project(args, workspace)
     action = args.state
-    if action == 'delete':
+    if args.name is not None:
+        if action != 'branch':
+            raise ValueError('--name is only for branch')
+        from .tasks.branch_guide import register
+        state = register(args.task, project, args.name, workspace)
+        note = f"{state['id']}: recorded {args.name} for {project}."
+    elif action == 'delete':
         from .dispatch.feature_work import delete_cancelled
         state = delete_cancelled(args.task, project, args.confirm, workspace)
         note = f"{state['id']}: deleted {args.confirm} for {project}."
