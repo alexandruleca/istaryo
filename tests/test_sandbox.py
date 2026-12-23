@@ -209,11 +209,12 @@ class DriveMountTests(unittest.TestCase):
 class RealSandboxTests(unittest.TestCase):
     """The script itself, with a home folder, a repository and a worktree of its own.
 
-    They are under /var/tmp: the sandbox gives each run its own empty /tmp,
+    They stay outside /tmp: the sandbox gives each run its own empty /tmp,
     so a refusal there would prove nothing."""
 
     def setUp(self):
-        folder = tempfile.TemporaryDirectory(dir='/var/tmp')
+        root = Path(tempfile.gettempdir()).resolve()
+        folder = tempfile.TemporaryDirectory(dir='/var/tmp' if root.is_relative_to('/tmp') else root)
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name).resolve() / 'home'
         self.repo, self.tree, self.tmp = self.home / 'repo', self.home / 'worktrees' / 'task', self.home / 'runs' / 'one'
@@ -618,6 +619,39 @@ class RealSandboxTests(unittest.TestCase):
         while any(Path(f'/proc/{pid}').exists() for pid in started) and time.monotonic() < deadline:
             time.sleep(.05)
         self.assertEqual([pid for pid in started if Path(f'/proc/{pid}').exists()], [])
+
+    def test_a_client_reconnects_while_the_first_pipe_folder_is_being_removed(self):
+        """Pause cleanup while now still names the first folder and its input pipe still exists (T-72xj9)."""
+        def intercept(name, before):
+            path = self.home / name
+            path.write_text(f'#!/bin/sh\n{before}\nexec {shutil.which(name)} "$@"\n', encoding='utf-8')
+            path.chmod(0o700)
+
+        # Keep now at 1 and pause rm after it unlinks the old taken marker and out.
+        # The second connect's first sleep releases both operations.
+        def wait_for(name):
+            return (f'for i in $(seq {int(slack(10) * 50)}); do '
+                    f'[ -e "$TMPDIR/{name}" ] && break; [ -e "$TMPDIR/.tools/over" ] && break; sleep .02; done; '
+                    f'[ -e "$TMPDIR/{name}" ] || exit 1')
+
+        wait = wait_for('retried')
+        intercept('mv', f'if [ "$4" = "$TMPDIR/.tools/now" ] && [ "$(cat "$3")" = 2 ]; then {wait}; fi')
+        intercept('rm', 'if [ "$3" = "$TMPDIR/.tools/1" ]; then\n'
+                        '    rm -f "$3/taken" "$3/out"; touch "$TMPDIR/removing"\n'
+                        f'    {wait}\nfi')
+        intercept('sleep', '[ -z "$RECONNECT" ] || touch "$TMPDIR/retried"')
+        connect = ' '.join(sandbox.connect(str(self.tmp)))
+        script = (f'echo one | {connect} || exit 1; {wait_for("removing")}; '
+                  f'echo two | RECONNECT=1 {connect}')
+        server = ('echo $$ >>"$HOME/pids"; while IFS= read -r line; do '
+                  'echo "$$ $line" >>"$HOME/heard"; echo "answer to $line"; done')
+        code, output = self.inside(script, server=server, env={'PATH': f'{self.home}:{self.env["PATH"]}', 'WSL_DISTRO_NAME': ''})
+        self.assertEqual((code, output), (0, 'answer to one\nanswer to two\n'))
+        self.assertTrue((self.tmp / 'retried').exists())
+        heard = [line.split() for line in (self.home / 'heard').read_text().splitlines() if '"method":"ping"' not in line]
+        self.assertEqual([request for _, request in heard], ['one', 'two'])
+        self.assertNotEqual(heard[0][0], heard[1][0])
+        self.assertEqual(self.left([int(pid) for pid in (self.home / 'pids').read_text().split()]), [])
 
     def test_a_client_that_connects_again_gets_a_server_of_its_own_that_already_runs(self):
         """Grok 2.0.25 lists the tools on one connection and works on a second it opens as the first closes, and a
