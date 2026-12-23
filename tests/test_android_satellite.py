@@ -977,6 +977,24 @@ class PhoneBoardTests(unittest.TestCase):
         self.assertEqual([t['id'] for status in tasks.STATUSES for t in of_feature['columns'][status]], [held])
         self.assertEqual(self.request('/api/satellite/read/board', {'workspace': 'laptop'})[0], 400)
 
+    def test_statistics_read_the_synced_board_and_landing_answers_offline(self):
+        from imprint import landing
+        _, _, _, done = self.synced_board()
+        self.laptop_only()
+        self.enterContext(patch.object(landing, 'refresh', side_effect=AssertionError('laptop refresh')))
+        report = self.api('read/stats')
+        self.assertEqual(report['periods'][0], {'days': 1, 'new': 3, 'started': 1, 'review': 1,
+                                                'landed': 0, 'unknown': 1})
+        self.assertEqual(report['daily']['started'][-1], 1)
+        tasks.sync_import([{'type': 'setting', 'key': f'landing:{done}', 'updated_at': time.time(),
+                            'value': json.dumps({'landed': True, 'device': 'laptop-device'})}])
+        notes = self.api('read/stats', project='notes')
+        self.assertEqual(notes['project'], 'notes')
+        self.assertEqual(notes['daily']['landed'], [0] * 29 + [1])
+        self.assertEqual(notes['periods'][1], {'days': 7, 'new': 1, 'started': 0, 'review': 1,
+                                               'landed': 1, 'unknown': 0})
+        self.assertEqual(self.request('/api/satellite/read/stats', {'workspace': 'laptop'})[0], 400)
+
     def test_progress_counts_the_projects_and_features_of_the_synced_board(self):
         feature, held, waiting, done = self.synced_board()
         self.laptop_only()

@@ -373,16 +373,26 @@ How long is left is the Tasks still open divided by the pace of the last 14 days
 
 ## Statistics
 
-`istaryo tasks stats` says how many Tasks were new, started, went to review and landed in the last 24 hours, 7 days and 30 days, for every project or one (`--project`).
-The Board's events keep every move, so the numbers cover the past from the first time you ask.
+Open **Statistics** on the Board in the dashboard or Ranyar to see how many Tasks were new, started, went to review and landed.
+Choose **24 hours**, **7 days** (the default) or **30 days**.
+The card starts with the Board's project filter or **All projects**.
+You can change the project in the card without changing the Board.
+Other Board filters do not affect the counts.
 
-A Task counts once per stage and period, however often it went there: one returned from review and reviewed again is one Task in review.
+Each bar covers 24 hours, with the most recent on the right.
+The 24-hour view shows seven days of bars for context and totals just the last 24 hours.
+All four tiles use the same scale.
+If a Task went to review twice, only its latest visit contributes to the bars and the total.
+The same rule applies to each stage.
 Features and deleted Tasks do not count.
 Started means it moved to In progress, by a claim or by hand.
 
 Landed counts a Task when Land merged its work.
 Work merged by hand has no such record, so it counts when its Task became Done, once this device or a paired one knows the work is on its base.
 Done Tasks whose work no device could check are left out of Landed, and the answer says how many there are.
+
+`istaryo tasks stats` prints all three periods and the daily counts for the last 30 days, including archived Tasks.
+Use `--project shop` to see one project or `--json` for the same report as [the API](api.md#the-board).
 
 ## Agent names
 

@@ -20,6 +20,7 @@ from contextvars import ContextVar
 from functools import lru_cache
 
 from . import config, tasks
+from .sqlite_rows import fetch
 from .wsl_paths import linux_to_windows
 from .dispatch import deploy, feature_work, folders, guards, git, pr_landing, prs, store
 from .tasks import actors
@@ -758,7 +759,7 @@ def _rows(workspace: str) -> tuple[dict[str, dict], dict[str, dict]]:
     with _reading(workspace) as conn:
         if conn is None:
             return mine, others
-        rows = conn.execute("SELECT key, value, updated_at FROM settings WHERE key LIKE ?", (f'{SETTING}%',)).fetchall()
+        rows = fetch(conn, "SELECT key, value, updated_at FROM settings WHERE key LIKE ?", (f'{SETTING}%',))
     for row in rows:
         try:
             value = json.loads(row['value'])
@@ -768,6 +769,20 @@ def _rows(workspace: str) -> tuple[dict[str, dict], dict[str, dict]]:
             value['computed_at'] = float(row['updated_at'])
             (mine if value.get('device') == here else others)[row['key'][len(SETTING):]] = value
     return mine, others
+
+
+def portable_answers(states: list[dict], workspace: str) -> dict[str, dict]:
+    """The same fallback as `of` for a batch of Done Tasks outside the
+    desktop cache, including archived Tasks and a satellite's synced Board.
+    Never starts a refresh or asks Git."""
+    mine, peers = _rows(workspace)
+    answers = {}
+    for state in states:
+        task = state['id']
+        row = mine.get(task) or peers.get(task)
+        if answer := _portable_answer(state, _setting_answer(row) if row else None, workspace):
+            answers[task] = answer
+    return answers
 
 
 def _may_write(kept: dict | None, peer: dict | None, answer: dict, inputs: str) -> bool:

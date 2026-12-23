@@ -27,6 +27,7 @@ import { STATUS_HINTS, STATUS_LABELS } from "./format";
 import { DispatcherStrip } from "./dispatcher-strip";
 import { NewTaskDialog } from "./new-task-dialog";
 import { ProgressPanel } from "./progress";
+import { TaskStatistics } from "./statistics";
 import { TaskCard } from "./task-card";
 import { TaskSheet, useLinkedTask } from "./task-sheet";
 
@@ -243,7 +244,10 @@ export function BoardView({ onSeeAll, drawerContainer }: {
                 one yourself, or ask an agent to plan work onto the Board.
               </EmptyDescription>
             </EmptyHeader>
-            {desktop && <EmptyContent><Button onClick={() => setCreating(true)}><Plus aria-hidden /> New task</Button></EmptyContent>}
+            <EmptyContent>
+              {desktop && <Button onClick={() => setCreating(true)}><Plus aria-hidden /> New task</Button>}
+              <TaskStatistics />
+            </EmptyContent>
           </Empty>
         </div>
       ) : (
@@ -276,6 +280,7 @@ export function BoardView({ onSeeAll, drawerContainer }: {
               </PopoverContent>
             </Popover>
             <ProgressPanel />
+            <TaskStatistics project={view.filters.project} />
             <Filter label="Group by" all="No grouping" value={view.group === "none" ? undefined : view.group} inline
               onChange={(v) => setView((current) => ({ ...current, group: (v || "none") as Group }))}
               items={[{ value: "project", label: "Group by project" }, { value: "feature", label: "Group by Feature" }]} />

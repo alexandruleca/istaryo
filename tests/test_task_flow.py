@@ -42,6 +42,29 @@ class TaskFlowTests(unittest.TestCase):
 
     def test_an_empty_board_counts_nothing(self):
         self.assertEqual([self.counts(stage) for stage in task_flow.STAGES], [[0, 0, 0]] * 4)
+        for stage in task_flow.STAGES:
+            self.assertEqual(task_flow.flow()['daily'][stage], [0] * 30)
+
+    def test_bars_cover_rolling_days_oldest_first_with_inclusive_period_edges(self):
+        for days in (31, 30, 7.01, 7, 1.01, 1, 0):
+            self.at(days)
+            self.create()
+        report = task_flow.flow()
+        daily = report['daily']['new']
+        self.assertEqual(daily, [1] + [0] * 21 + [1, 1, 0, 0, 0, 0, 1, 2])
+        self.assertEqual([p['new'] for p in report['periods']], [2, 4, 6])
+
+    def test_the_latest_visit_supplies_the_bar_and_the_totals(self):
+        self.at(20)
+        task = self.create(acceptance=['Tax included'])
+        tasks.move(task, 'review')
+        tasks.move(task, 'ready')
+        self.at(2.5)
+        tasks.move(task, 'review')
+        self.at(0)
+        report = task_flow.flow()
+        self.assertEqual(report['daily']['review'], [0] * 27 + [1, 0, 0])
+        self.assertEqual([p['review'] for p in report['periods']], [0, 1, 1])
 
     def test_each_stage_counts_in_the_periods_it_was_reached_in(self):
         self.at(20)
@@ -92,6 +115,21 @@ class TaskFlowTests(unittest.TestCase):
         tasks.move(task, 'done')
         self.answers = {task: {'landed': True}}
         self.assertEqual(self.counts('landed'), [0, 1, 1])
+        self.assertEqual(task_flow.flow()['daily']['landed'][-7:], [0, 1, 0, 0, 0, 0, 0])
+
+    def test_a_project_only_in_the_archive_and_its_landing_still_count(self):
+        self.at(21.5)
+        task = self.create()
+        tasks.move(task, 'done')
+        tasks.sync_import([{'type': 'setting', 'key': f'landing:{task}', 'updated_at': self.clock,
+                            'value': json.dumps({'landed': True, 'device': 'laptop'})}])
+        self.at(0)
+        self.create(project='bakery')
+        report = task_flow.flow()
+        self.assertEqual(report['projects'], ['bakery', 'shop'])
+        self.assertEqual(report['daily']['landed'][8], 1)
+        self.assertEqual(self.counts('landed', project='shop'), [0, 0, 1])
+        self.assertEqual(self.counts('landed', project='bakery'), [0, 0, 0])
 
     def test_work_that_waits_to_land_is_not_landed_and_work_nobody_checked_says_so(self):
         self.at(0.5)
@@ -104,18 +142,35 @@ class TaskFlowTests(unittest.TestCase):
         self.assertIn('Not in Landed: 1 Done', task_flow.flow_text(task_flow.flow()))
 
     def test_the_api_and_the_command_give_the_same_numbers(self):
+        self.at(3.5)
+        task = self.create()
+        tasks.move(task, 'in_progress')
         self.at(0.5)
-        self.create()
+        tasks.move(task, 'review')
+        tasks.move(task, 'done')
+        self.answers = {task: {'landed': True}}
+        tasks.move(self.create(), 'done')
         self.create(project='bakery')
         self.clock = NOW
         from imprint.api import app
-        with dashboard_client(app) as api:
-            answered = api.get('/api/tasks/stats', params={'project': 'shop'}).json()
+        api = dashboard_client(app)
+        self.addCleanup(api.close)
+        answered = api.get('/api/tasks/stats', params={'project': 'shop'}).json()
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
             self.assertEqual(cli_tasks.main(['stats', '--project', 'shop', '--json']), 0)
         self.assertEqual(json.loads(printed.getvalue()), answered)
-        self.assertEqual(answered['periods'][0], {'days': 1, 'new': 1, 'started': 0, 'review': 0, 'landed': 0, 'unknown': 0})
+        self.assertEqual(answered['periods'][0], {'days': 1, 'new': 1, 'started': 0, 'review': 1, 'landed': 1, 'unknown': 1})
+        self.assertEqual(answered['daily']['new'], [0] * 26 + [1, 0, 0, 1])
+        for days, period in zip(task_flow.PERIODS, answered['periods']):
+            for stage in (*task_flow.STAGES, 'unknown'):
+                self.assertEqual(sum(answered['daily'][stage][-days:]), period[stage])
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.assertEqual(cli_tasks.main(['stats', '--project', 'shop']), 0)
+        lines = printed.getvalue().splitlines()
+        self.assertEqual(lines[-4].split(), ['3', '1', '1', '0', '0', '0'])
+        self.assertEqual(lines[-1].split(), ['0', '1', '0', '1', '1', '1'])
 
 
 if __name__ == '__main__':

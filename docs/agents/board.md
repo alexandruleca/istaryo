@@ -7,6 +7,8 @@ Each column fits the window's height and scrolls on its own, its name and count 
 
 - **Progress** shows each project and Feature with a bar of its Done Tasks, what is in progress, in review, blocked or Stale, and how long is left at the pace of the last 14 days ([the Board](../tasks.md#progress)).
   A Feature's card shows its bar too, and its drawer the estimate.
+- **[Statistics](../tasks.md#statistics)** shows New, Started, In review and Landed for the last 24 hours, 7 days or 30 days.
+  Choose a project or all projects to see each total and the daily bars below it.
 - **Show only**, under the toolbar beside the filters on, counts the Tasks with comments for you, waiting for your review, assigned to you, Stale, Stalling and Blocked; clicking a count shows only those Tasks.
 - Above the columns, **Needs you** shows the first five entries of the Needs-you list, one line each, folds (remembered in the browser), and **See all** opens the Needs-you tab.
   An empty Board shows it too.

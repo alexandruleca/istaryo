@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import {
-  TASK_STATUSES, type BoardData, type BoardTask, type NeedsYouList, type NeedsYouRow, type TaskDetails, type TaskProgress,
+  TASK_STATUSES, type BoardData, type BoardTask, type NeedsYouList, type NeedsYouRow, type TaskDetails, type TaskProgress, type TaskStats,
 } from "@/lib/api";
 import type { Api, LocalApi } from "@/lib/data-source";
 import { BoardView } from "@/components/agents/board/board";
+import { TaskStatistics } from "@/components/agents/board/statistics";
 import { linkTask } from "@/components/agents/board/task-sheet";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -52,6 +53,7 @@ export const NEEDS_WRITES: Pick<Api, "answerQuestion" | "dismissNeedsYou" | "dis
 const BOARD_API: LocalApi = {
   getBoard: filters => readView<PhoneBoard>("board", filters),
   getProgress: filters => readView<TaskProgress>("progress", filters),
+  getTaskStats: project => readView<TaskStats>("stats", { project }),
   getTask: task,
   changeTask: async (id, action, body = {}) => {
     if (action !== "move" && action !== "comment") throw Error(`This device does not ${action} a Task; a laptop's dashboard does.`);
@@ -141,7 +143,10 @@ export function Board({ task, seeAll }: { task?: string; seeAll: SeeNeeds }) {
   const [open, setOpen] = useState(task ?? "");
   const close = () => setOpen("");
   return <SatellitePage title="Board" description={BOARD} width="full"
-    actions={open !== "new" && (tablet || !open) && <Button className="h-11" onClick={() => setOpen("new")}>New Task</Button>}>
+    actions={open !== "new" && (tablet || !open) && <div className="flex items-center gap-2">
+      {!tablet && <PhoneSource api={BOARD_API}><TaskStatistics /></PhoneSource>}
+      <Button className="h-11 flex-1" onClick={() => setOpen("new")}>New Task</Button>
+    </div>}>
     {open === "new" ? <>
       <Back close={close} />
       <PageCard>

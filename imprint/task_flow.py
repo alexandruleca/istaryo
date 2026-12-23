@@ -12,13 +12,13 @@ out of ``landed`` and counted in ``unknown``, so a low number explains itself.
 
 from __future__ import annotations
 
+import math
 import time
 
-from . import landing, tasks
+from . import config, landing, tasks
 from .page_reading import page_reading
-from .sqlite_rows import fetch
 from .tasks.state import _fold
-from .tasks.store import _events_of, _reading
+from .tasks.validation import project_filter
 
 DAY = 86400
 PERIODS = (1, 7, 30)  # days
@@ -32,7 +32,7 @@ def _landed_by_land(event: dict) -> bool:
             and note.get('outcome') == 'deployed')
 
 
-def _reached(state: dict, events: list[dict]) -> dict[str, float]:
+def _reached(state: dict, events: list[dict], answer: dict | None) -> dict[str, float]:
     """When the Task last reached each stage, and ``unknown`` when it became
     Done and nothing says whether its work landed."""
     times: dict[str, float] = {}
@@ -50,7 +50,6 @@ def _reached(state: dict, events: list[dict]) -> dict[str, float]:
         if _landed_by_land(event):
             note('landed', event['recorded_at'])
     if 'landed' not in times and state['status'] == 'done' and state['ended_at']:
-        answer = state.get('landing')
         if answer and answer['landed']:
             note('landed', state['ended_at'])
         elif not answer or answer.get('unknown'):
@@ -58,32 +57,56 @@ def _reached(state: dict, events: list[dict]) -> dict[str, float]:
     return times
 
 
-def flow(*, project: str | None = None, workspace: str | None = None) -> dict:
-    """``{'project', 'periods': [{'days', 'new', 'started', 'review',
-    'landed', 'unknown'}]}`` for the last 24 hours, 7 days and 30 days."""
+def _answers(states: list[dict], workspace: str, synced_only: bool) -> dict[str, dict]:
+    """Only a desktop has a landing cache. It leaves out archived Tasks."""
+    done = [s for s in states if s['status'] == 'done']
+    with landing.cached_only():
+        cached = landing.refresh(workspace) if done and not synced_only else {}
+    missing = [s for s in done if s['id'] not in cached]
+    return cached | landing.portable_answers(missing, workspace) if missing else cached
+
+
+def flow(*, project: str | None = None, workspace: str | None = None, synced_only: bool = False) -> dict:
+    """Rolling 24-hour buckets, oldest first, and totals for their last 1, 7 and 30 days."""
     now = time.time()
+    workspace = workspace or config.get_active_workspace()
+    selected = project_filter(project)
     with page_reading():
-        # A Task nothing happened to in the longest period reached no stage in it.
-        states = [s for s in tasks.listing(project=project, archived=True, workspace=workspace)
-                  if s['kind'] != 'feature' and s['updated_at'] >= now - max(PERIODS) * DAY]
-        with landing.cached_only():
-            landing.attach(states, workspace)
-        with _reading(workspace) as conn:
-            uids = {row['id']: row['uid'] for row in fetch(conn, 'SELECT id, uid FROM tasks')} if conn else {}
-            events = _events_of(conn, [uids[s['id']] for s in states if s['id'] in uids]) if conn else {}
-    reached = [_reached(state, events[uids[state['id']]]) for state in states if state['id'] in uids]
-    return {'project': project or None, 'periods': [
-        {'days': days, **{stage: sum(1 for times in reached if times.get(stage, 0) >= now - days * DAY)
-                          for stage in (*STAGES, 'unknown')}}
-        for days in PERIODS]}
+        # A project may have only archived Tasks in the last 30 days.
+        board = [s for s in tasks.listing(archived=True, workspace=workspace) if s['kind'] != 'feature']
+        states = [s for s in board if (not selected or s['project'] == selected)
+                  and s['updated_at'] >= now - max(PERIODS) * DAY]
+        answers = _answers(states, workspace, synced_only)
+        events = tasks.histories((s['id'] for s in states), workspace=workspace)
+
+    daily = {stage: [0] * max(PERIODS) for stage in (*STAGES, 'unknown')}
+    for state in states:
+        task = state['id']
+        # Only the last visit contributes, so the bars add up even after a return from review.
+        for stage, at in _reached(state, events[task], answers.get(task)).items():
+            age = now - at
+            if 0 <= age <= max(PERIODS) * DAY:
+                # Exactly 24 hours ago belongs to the last 24 hours.
+                daily[stage][-max(1, math.ceil(age / DAY))] += 1
+    periods = [{'days': days, **{stage: sum(counts[-days:]) for stage, counts in daily.items()}}
+               for days in PERIODS]
+    return {'project': project or None, 'projects': sorted({s['project'] for s in board}),
+            'periods': periods, 'daily': daily}
 
 
 def flow_text(report: dict) -> str:
     names = {1: '24 hours', 7: '7 days', 30: '30 days'}
-    lines = [f"Tasks in {report['project'] or 'every project'}:",
-             f"{'Last':<10}{'New':>8}{'Started':>10}{'In review':>11}{'Landed':>9}"]
-    lines += [f"{names[p['days']]:<10}{p['new']:>8}{p['started']:>10}{p['review']:>11}{p['landed']:>9}"
-              for p in report['periods']]
+    columns = f"{'New':>8}{'Started':>10}{'In review':>11}{'Landed':>9}{'Unchecked':>12}"
+
+    def row(label, counts):
+        return (f"{label:<10}{counts['new']:>8}{counts['started']:>10}{counts['review']:>11}"
+                f"{counts['landed']:>9}{counts['unknown']:>12}")
+
+    lines = [f"Tasks in {report['project'] or 'every project'}:", f"{'Last':<10}{columns}"]
+    lines += [row(names[p['days']], p) for p in report['periods']]
     if unknown := report['periods'][-1]['unknown']:
         lines.append(f'Not in Landed: {unknown} Done in 30 days whose work no device could check.')
+    lines += ['', 'Day by day, ending with the last 24 hours:', f"{'Days ago':<10}{columns}"]
+    for ago in reversed(range(max(PERIODS))):
+        lines.append(row(ago, {stage: counts[-ago - 1] for stage, counts in report['daily'].items()}))
     return '\n'.join(lines)

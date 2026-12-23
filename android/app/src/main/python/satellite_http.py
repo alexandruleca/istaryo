@@ -336,6 +336,11 @@ def read(view, body, pairing, files=None):
         return board(body)
     if view == 'progress':
         return progress(body)
+    if view == 'stats':
+        from imprint import task_flow
+        if unknown := set(body) - {'project'}:
+            raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
+        return task_flow.flow(project=str(body.get('project') or ''), workspace='default', synced_only=True)
     if view == 'needs':
         rows = needs_you.portable_rows('default')
         if body.get('mend') is True:
