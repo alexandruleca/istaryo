@@ -124,6 +124,8 @@ The previous transcript stays readable while you wait.
 A speaker rename on another laptop cannot cancel the request or reopen it after the named laptop answers.
 Success replaces the transcript and its memories and returns the new transcript and speakers to the phone.
 If the attempt fails, the phone shows the error and you can ask again.
+The laptop checks for interrupted requests at startup and when preparing to sync.
+If you cancel the job or the worker stops before saving its result, the phone shows that transcription was interrupted and offers **Transcribe again**.
 
 The Android app records a meeting in the room with the phone's microphone, as mono WebM/Opus, also with the screen off ([ADR 0523](adr/0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md), [the app's README](../android/README.md#record-a-meeting)).
 A recording with one channel is the room alone: it is transcribed and diarized as the microphone, with no computer's audio to tell apart.

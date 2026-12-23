@@ -276,18 +276,39 @@ def waiting_report(meta: dict) -> dict:
     return {**meta, 'takes_recordings': peer_takes_recordings(named) if named else False}
 
 
-def _transcription_queued(recording_id: str, request: str | None = None) -> bool:
-    """A previous worker can still be exiting after saving its result.
-    Only a job for this request can stand in for the new submission."""
+def _transcription_queued(recording_id: str) -> bool:
+    """Whether a job for this recording is waiting or running."""
     from . import queue as job_queue
-    listed = job_queue.list_queue()
+    listed = job_queue.list_queue(recent_limit=0)
     jobs = ([listed['active']] if listed['active'] else []) + listed['queued']
-    for job in jobs:
-        body = job.get('body') or {}
-        if job.get('command') == 'transcribe-recording' and body.get('id') == recording_id:
-            if not request or body.get('transcribe_request') == request:
-                return True
-    return False
+    return any(job.get('command') == 'transcribe-recording' and (job.get('body') or {}).get('id') == recording_id
+               for job in jobs)
+
+
+def _recover_retry(meta: dict) -> dict:
+    """Finish an interrupted request, before or after the worker's start write.
+
+    Only the named laptop has a local queue receipt. A waiting desktop job
+    for the same recording can absorb a retry, so check for either job.
+    Call with _request_lock held to serialize this with imports and submissions.
+    """
+    receipt = meta.get('transcribe_queued_request')
+    if not receipt or (meta.get('transcribe_request') != receipt and meta['status'] != 'transcribing'):
+        return meta
+    if meta.get('transcribe_on') != own_fingerprint() or _transcription_queued(meta['id']):
+        return meta
+    # A worker may have written its answer between list_all and the queue read.
+    current = get(meta['id'])
+    if current != meta:
+        return current
+    return update(meta['id'], status='failed', transcribe_request=None,
+                  error='Transcription was interrupted on the laptop. You can ask again.')
+
+
+def for_sync() -> list[dict]:
+    """Report a cancelled or killed retry even when no further import or restart is due."""
+    with _request_lock:
+        return [_recover_retry(meta) for meta in list_all()]
 
 
 def queue_named_here() -> int:
@@ -307,6 +328,7 @@ def _queue_named_here() -> int:
     for meta in list_all():
         if meta.get('transcribe_on') != mine or not meta['audio_bytes']:
             continue
+        meta = _recover_retry(meta)
         request = meta.get('transcribe_request')
         if request and meta['status'] in ('ready', 'failed'):
             if request == meta.get('transcribe_queued_request'):
@@ -321,10 +343,16 @@ def _queue_named_here() -> int:
         if request:
             body['transcribe_request'] = request
         try:
-            if not _transcription_queued(meta['id'], request):
+            # A previous worker may still be exiting. Only the exact request
+            # can stand in for a retry whose receipt did not reach disk.
+            submitted = (job_queue.has_transcription_request(meta['id'], request) if request
+                         else _transcription_queued(meta['id']))
+            if not submitted:
                 job_queue.submit('transcribe-recording', body)
                 queued += 1
-            update(meta['id'], **receipt)
+            saved = update(meta['id'], **receipt)
+            if submitted and request:
+                _recover_retry(saved)
         except (OSError, ValueError) as error:
             log.warning('Recording %s waits to be transcribed here: %s', meta['id'], error)
     return queued
@@ -796,6 +824,9 @@ def transcribe(recording_id: str, workspace: str | None = None) -> dict:
     changes = {}
     if meta.get('transcribe_request') and meta.get('transcribe_on') == own_fingerprint():
         changes = {'transcribe_request': None, 'transcribe_queued_request': meta['transcribe_request']}
+    elif meta.get('transcribe_queued_request'):
+        # A later desktop pass is not the phone's earlier request.
+        changes = {'transcribe_queued_request': None}
     update(recording_id, status='transcribing', error='', **changes)
     try:
         with Task('transcribe-recording', phase='transcribing_audio', unit='seconds') as task, \

@@ -29,10 +29,14 @@ Both devices must enable `sync.recordings`.
 Only the named laptop, with local transcription enabled, queues the recording.
 It saves the ID locally as `transcribe_queued_request`, separately from the first transcription's `transcribe_queued_at`.
 The queued job also carries the ID so a restart can recognize the job before the laptop has saved its local copy, even if a previous worker is still exiting.
+A waiting desktop job that takes the request keeps its ID too.
+If the local receipt is missing, the laptop checks the queue history for that recording and request, including jobs that have already ended.
 Imports preserve both local values and discard late copies that would overwrite the result.
 Queue comparisons include the recording ID so two meetings in one exchange each get a job.
 
 The laptop clears the request when it starts the same transcription job the desktop uses.
+At startup and when preparing to sync, the named laptop checks for a queued request that never started or a worker that stopped before recording its result.
+If no job for that recording is waiting or running and the recording still has no answer, the laptop marks the attempt as failed with an interruption message.
 Success replaces the transcript and its memories under the existing recording source.
 The newer recording carries the transcript and speakers or the failure and its error back to the phone.
 Either outcome allows a new request.
@@ -64,6 +68,8 @@ If Ranyar gains local transcription, then revisit the choice of where another pa
 ## Validation
 
 On Linux under WSL, `tests/test_recording_sync.py` exercised repeat delivery, restart, the named device, sync off, failure followed by success and two meetings in the real queue.
+It simulated a worker stopping before and after it marked the recording as `transcribing`, a missing local receipt and cancellation without a restart.
+Each failure reached the phone and allowed a fresh request.
 It also checked a laptop resuming after a pause, a rename before the request arrived, equal timestamps, a second laptop editing the previous transcript after the reply and a reply arriving after audio deletion.
 The transcription test substituted speech recognition and memory storage and checked the replacement source and the transcript and speaker data returned to the phone.
 `tests/test_recordings.py` checked incoming fields and `tests/test_android_satellite.py` exercised requests and refusals.

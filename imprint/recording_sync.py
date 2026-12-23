@@ -51,7 +51,7 @@ def manifest() -> dict[str, float]:
     if not enabled():
         return {}
     listed: dict[str, float] = {}
-    for meta in recordings.list_all():
+    for meta in recordings.for_sync():
         if meta['status'] not in ARRIVING:
             continue
         listed[meta['id']] = recordings.version(meta)

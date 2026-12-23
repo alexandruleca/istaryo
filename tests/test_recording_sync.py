@@ -285,13 +285,22 @@ class RecordingSyncTests(unittest.TestCase):
             self.on('b', recordings.queue_named_here)
             self.assertEqual(submit.call_count, 1)
 
+    def mark_running(self, job_id):
+        """A running job without a surviving pid at the next boot."""
+        from imprint import queue as job_queue
+        with job_queue._db_lock, job_queue._connect() as conn:
+            conn.execute("UPDATE jobs SET status='running' WHERE id=?", (job_id,))
+
     def test_a_failed_recording_without_a_transcript_waits_for_the_named_laptop_with_sync_on(self):
         from imprint import queue as job_queue
         self.identities()
         rid = self.waiting('devicebbbb')
         recordings.update(rid, status='failed', transcribe_request='a' * 32, transcribe_attempt=1)
         retry = self.send()[1]
-        with patch.object(job_queue, 'submit') as submit:
+        # The previous worker may still be exiting after writing the failure.
+        previous = self.on('b', job_queue.enqueue, 'transcribe-recording', {'id': rid})
+        self.on('b', self.mark_running, previous)
+        with patch.object(job_queue, 'submit', wraps=job_queue.submit) as submit:
             with patch.dict(os.environ, IMPRINT_SYNC_RECORDINGS='0'):
                 self.assertEqual(self.on('b', recording_sync.import_records, retry)['skipped'], len(retry))
             with patch.object(recordings, 'own_fingerprint', return_value='otherdevice'):
@@ -299,10 +308,7 @@ class RecordingSyncTests(unittest.TestCase):
             with patch.dict(os.environ, IMPRINT_SYNC_RECORDINGS='0'):
                 self.on('b', recordings.after_boot)
             submit.assert_not_called()
-            # The worker may still be exiting after writing the previous failure.
-            previous = {'command': 'transcribe-recording', 'body': {'id': rid}}
-            with patch.object(job_queue, 'list_queue', return_value={'active': previous, 'queued': []}):
-                self.on('b', recordings.after_boot)
+            self.on('b', recordings.after_boot)
             self.on('b', recordings.after_boot)
             submit.assert_called_once()
 
@@ -321,7 +327,7 @@ class RecordingSyncTests(unittest.TestCase):
         planned, retry = self.send()
         self.assertEqual(planned, [f'{rid}@10'])
         self.assertEqual(retry[0]['meta']['transcribe_request'], first)
-        with patch.object(job_queue, 'submit') as submit, patch.object(recordings, '_transcription_queued', return_value=False):
+        with patch.object(job_queue, 'submit', wraps=job_queue.submit) as submit:
             self.on('b', recording_sync.import_records, retry)
             self.on('b', recording_sync.import_records, retry)
             self.on('b', recordings.after_boot)
@@ -329,10 +335,13 @@ class RecordingSyncTests(unittest.TestCase):
             submit.assert_called_once_with('transcribe-recording', {'id': rid, 'workspace': 'default',
                                                                    'transcribe_request': first})
             self.assertEqual(self.on('b', recordings.get, rid)['transcribe_queued_at'], 123)
+            job, = self.on('b', job_queue.list_queue)['queued']
+            self.assertEqual(self.on('b', recordings.get, rid)['transcribe_request'], first)
 
             with patch.object(recordings, 'split_channels', side_effect=ValueError('Cannot decode audio')), \
                     self.assertRaisesRegex(ValueError, 'Cannot decode audio'):
                 self.on('b', recordings.transcribe, rid)
+            self.on('b', lambda: job_queue._finalize(job['id'], status='failed', exit_code=1, error=None))
             # A late copy of the request must not overwrite the error.
             self.on('b', recording_sync.import_records, retry)
             self.on('a', recording_sync.import_records, self.send(sender='b', receiver='a')[1])
@@ -373,6 +382,101 @@ class RecordingSyncTests(unittest.TestCase):
             self.on('b', recordings.transcribe, rid)
         return store
 
+    def test_an_interrupted_retry_returns_a_failure_and_allows_a_fresh_request(self):
+        from imprint import queue as job_queue
+        self.pair_laptop()
+        for started in (False, True):
+            with self.subTest(started=started):
+                rid = self.recorded()
+                request = recordings.request_transcription(rid)['transcribe_request']
+                retry = self.send()[1]
+                self.on('b', recording_sync.import_records, retry)
+                job, = self.on('b', job_queue.list_queue)['queued']
+                self.assertEqual(job['body']['transcribe_request'], request)
+
+                self.on('b', self.mark_running, job['id'])
+                if started:
+                    # Leave the worker's real start write in place without
+                    # running its Exception handler, as a process kill would.
+                    with patch.object(recordings, 'split_channels', side_effect=SystemExit), \
+                            self.assertRaises(SystemExit):
+                        self.on('b', recordings.transcribe, rid)
+                self.on('b', recordings.after_boot)
+                self.transfer('b', 'a')
+                self.assertEqual(recordings.get(rid)['transcribe_request'], request)
+                self.assertEqual(self.on('b', job_queue.list_queue)['active']['id'], job['id'])
+
+                self.on('b', job_queue.recover_on_startup)
+                self.on('b', recordings.after_boot)
+                self.assertEqual(self.on('b', recordings.get, rid)['status'], 'failed')
+                self.on('b', recording_sync.import_records, retry)
+                self.assertEqual(self.on('b', job_queue.list_queue)['queued'], [])
+                self.transfer('b', 'a')
+                failed = recordings.get(rid)
+                self.assertEqual(failed['status'], 'failed')
+                self.assertIn('interrupted', failed['error'])
+                self.assertEqual(failed['transcribe_attempt'], 1)
+                self.assertFalse(failed.get('transcribe_request'))
+                self.assertTrue(failed['transcript'])
+                self.assertEqual(self.on('b', recording_sync.manifest), recording_sync.manifest())
+                self.assertEqual(recordings.request_transcription(rid)['transcribe_attempt'], 2)
+                self.transfer('a', 'b')
+                fresh, = self.on('b', job_queue.list_queue)['queued']
+                self.assertNotEqual(fresh['body']['transcribe_request'], request)
+                self.on('b', job_queue.cancel, fresh['id'])
+
+    def test_cancelling_a_queued_retry_reaches_the_phone_without_a_restart(self):
+        from imprint import queue as job_queue
+        self.pair_laptop()
+        rid = self.recorded()
+        request = recordings.request_transcription(rid)['transcribe_request']
+        self.transfer('a', 'b')
+        self.transfer('b', 'a')
+        self.assertEqual(recordings.get(rid)['transcribe_request'], request)
+        job, = self.on('b', job_queue.list_queue)['queued']
+        self.assertTrue(self.on('b', job_queue.cancel, job['id'])['ok'])
+        self.transfer('b', 'a')
+        self.assertEqual(recordings.get(rid)['status'], 'failed')
+        self.assertNotEqual(recordings.request_transcription(rid)['transcribe_request'], request)
+
+    def test_a_worker_finishing_during_the_queue_check_keeps_its_answer(self):
+        from imprint import queue as job_queue
+        self.pair_laptop()
+        rid = self.recorded()
+        recordings.request_transcription(rid)
+        self.transfer('a', 'b')
+        job, = self.on('b', job_queue.list_queue)['queued']
+
+        def finish(recording_id):
+            self.transcribe_on_laptop(recording_id)
+            job_queue._finalize(job['id'], status='done', exit_code=0, error=None)
+            return False
+
+        with patch.object(recordings, '_transcription_queued', side_effect=finish) as check:
+            self.transfer('b', 'a')
+            check.assert_called_once_with(rid)
+        self.assertEqual(recordings.get(rid)['status'], 'ready')
+        self.assertIn('New transcript', (recordings.root() / rid / 'transcript.md').read_text(encoding='utf-8'))
+
+    def test_a_dead_job_is_not_repeated_if_the_laptop_stopped_before_saving_its_receipt(self):
+        from imprint import queue as job_queue
+        self.pair_laptop()
+        rid = self.recorded()
+        self.transfer('a', 'b')
+        # An identical waiting desktop job can absorb the phone's request.
+        desktop = self.on('b', job_queue.enqueue, 'transcribe-recording', {'id': rid})
+        request = recordings.request_transcription(rid)['transcribe_request']
+        self.transfer('a', 'b')
+        job, = self.on('b', job_queue.list_queue)['queued']
+        self.assertEqual(job['id'], desktop)
+        self.on('b', lambda: recordings.update(rid, transcribe_queued_request=None))
+        self.on('b', lambda: job_queue._finalize(job['id'], status='failed', exit_code=1, error='api_restart'))
+        self.on('b', recordings.after_boot)
+        self.assertEqual(self.on('b', job_queue.list_queue)['queued'], [])
+        self.transfer('b', 'a')
+        self.assertEqual(recordings.get(rid)['status'], 'failed')
+        self.assertNotEqual(recordings.request_transcription(rid)['transcribe_request'], request)
+
     def transfer(self, sender, receiver):
         records = self.send(sender=sender, receiver=receiver)[1]
         if records:
@@ -384,12 +488,13 @@ class RecordingSyncTests(unittest.TestCase):
             self.on(side, recordings.rename_speakers, rid, {'call-1': 'Ana'})
 
     def test_an_edit_before_the_ask_arrives_keeps_the_ask_and_queues_it_once(self):
+        from imprint import queue as job_queue
         self.pair_laptop()
         rid, _ = self.recorded_with_speakers()
         self.transfer('a', 'b')
         asked = recordings.request_transcription(rid)
         self.rename_at('b', rid, recordings.version(asked) + 10)
-        with patch('imprint.queue.submit') as submit:
+        with patch.object(job_queue, 'submit', wraps=job_queue.submit) as submit:
             self.transfer('b', 'a')
             self.transfer('a', 'b')
             self.transfer('b', 'a')
@@ -403,13 +508,14 @@ class RecordingSyncTests(unittest.TestCase):
             self.assertIn('Ana', (self.dirs[side] / 'recordings' / rid / 'transcript.md').read_text())
 
     def test_a_request_still_reaches_a_laptop_whose_edit_has_the_same_timestamp(self):
+        from imprint import queue as job_queue
         self.pair_laptop()
         rid, _ = self.recorded_with_speakers()
         self.transfer('a', 'b')
         asked = recordings.request_transcription(rid)
         self.rename_at('b', rid, recordings.version(asked))
         self.assertEqual(recording_sync.manifest()[rid], self.on('b', recording_sync.manifest)[rid])
-        with patch('imprint.queue.submit') as submit:
+        with patch.object(job_queue, 'submit', wraps=job_queue.submit) as submit:
             self.transfer('a', 'b')
             self.transfer('b', 'a')
             submit.assert_called_once()
