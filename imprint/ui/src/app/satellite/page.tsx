@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
+import { linkTask } from "@/components/agents/board/task-sheet";
 import { cn } from "@/lib/utils";
 import { Board } from "./work";
-import { linkReason, Needs, type NeedsKind } from "./needs";
+import { linkReason, Needs, needsOpener, NeedsSource, type NeedsKind } from "./needs";
 import { AgentList, AgentSession, agentTitle, SessionActions, SessionChip, useOpenSession, type SessionTarget } from "./agents";
 import { Chat, ChatHistory, Find, Shares, useChats, type ChatRef } from "./ask";
 import type { KeptSearch } from "@/components/memory-search";
@@ -248,7 +249,10 @@ function App({ data, notice, reload, theme, chooseTheme }: ReturnType<typeof use
               openArtifact={openArtifactHere} artifacts={() => go("Artifacts")} seeNeeds={seeNeeds} />
           </SatellitePage>}
           {page === "Devices" && <Devices status={data} refresh={reload} theme={theme} chooseTheme={pickTheme} />}
-          {page === "Board" && <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined} seeAll={seeNeeds} />}
+          {page === "Board" && <NeedsSource activity={activity}>
+            <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined}
+              onOpenEntry={needsOpener(linkTask, openSession)} seeAll={seeNeeds} />
+          </NeedsSource>}
           {/* An answer, a stop, a message or a dismissal there brings the shell's counts up to date at once. */}
           {page === "Needs you" && <Needs activity={activity} openTask={openTask} openSession={openSession} />}
           {/* A conversation fills the page as a column, so its message box sits at the bottom however short it is. */}

@@ -132,10 +132,13 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   [Notifications](#push-notifications) and [Updates](#updates) follow.
 - **Board.**
   You can create Tasks, comment, move and approve them, offline too; each change syncs at the next exchange.
-  From 768 px the Board is the desktop's: its columns, cards, search, filters, grouping, **Progress** and what needs you, from the Board on the phone ([ADR 0561](adr/0561-ranyars-tablet-board-is-the-desktops-boardview-and-taskdrawer-without-what-only-a-laptop-does.md)).
+  From 768 px the Board has the desktop's columns, cards, search, filters, grouping and **Progress** for the Tasks on the phone ([ADR 0561](adr/0561-ranyars-tablet-board-is-the-desktops-boardview-and-taskdrawer-without-what-only-a-laptop-does.md)).
+  Its **Needs you** strip shows waiting agents on reachable devices alongside Board requests and Questions, as on Home.
+  Tap an agent's title to open its session or answer in the strip with Android's confirmation.
+  If the device does not allow answers from this phone, the strip tells you where to turn them on.
   A card opens the desktop's Task drawer: move the Task, comment on it, to its holder or whom you name, and answer its Question.
   Editing a Task's fields, tags, assignees and links, deleting it, and the Dispatcher stay on your laptop, so the drawer leaves them out.
-  On a phone the Board keeps its list, a status at a time, and a Task opens as a page.
+  Below 768 px the Board shows a list without the strip, one status at a time, and a Task opens as a page.
 - **Needs you** is the desktop's list, at every width ([ADR 0563](adr/0563-ranyars-needs-you-is-the-desktops-list-over-the-phones-board-and-the-live-link-with-prompts-confirmed-natively.md)): one entry per Task, the agents waiting for an answer first, with each reason's count, search, pages and **Dismiss**.
   The Board's requests and Questions come from the Board on the phone, the agents from your paired devices while they are reachable.
   You can also read each device's Dispatcher Symptoms, Mend digests and requests for folder approval ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).

@@ -95,6 +95,21 @@ export function phonePeers(pairs: StatusPair[] = []) {
   }));
 }
 
+const prompt = (id: string, preview: string) => ({ id, kind: 'permission', tool: 'Bash', description: null, preview, questions: [],
+  suggestions: [], created_at: NOW - 60, expires_at: null });
+const agent = (id: string, name: string, title: string, workspace: string, state = 'needs_answer', prompts: unknown[] = []) => ({
+  id, client: 'claude-code', name, project: 'harbor', workspace, state, title, task: null, since: NOW - 60,
+  question: state === 'needs_answer' ? `Bash: ${title}` : null, prompts,
+  activity: { kind: 'asking', label: 'Needs your answer', detail: '', since: NOW - 60, long: false },
+});
+/** Workstation lets this phone answer its agents in team; MacBook lets it answer none. */
+export const phoneWaitingAgents = (asking = true) => [
+  { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: [],
+    report: { agents: [agent('a1', 'Field agent', 'Rate limits', 'team', asking ? 'needs_answer' : 'working', [prompt('perm', 'npm test')])] } },
+  { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [],
+    report: { agents: [agent('a2', 'Bo', 'Docs pass', 'atlas', 'needs_answer', [prompt('docs', 'npm run docs')])] } },
+];
+
 /** Whether typing `text` into `box` renders `target` again (T-w81en). React
  * gives a host element a new props object only when the component that
  * renders it runs again, so the same object after typing means the

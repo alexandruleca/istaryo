@@ -1,5 +1,5 @@
 // Needs you in the phone and tablet app (T-qh2jr): the desktop's Needs-you
-// list on Home and on its own page, read from the phone's views through the
+// list on Home, the tablet Board and its own page, read from the phone's views through the
 // data seam (ADR 0556). Board requests and Questions come from read/needs, the
 // phone's synced Board, and are answered or dismissed through change/*, also
 // offline; agents waiting for an answer come from read/live, each paired
@@ -120,7 +120,7 @@ const LIST_KEY = "tasks-needs-you";
 /** The desktop's Needs you below, on the phone's views. A write there reads
  * the shell's counts again at once, and whenever the shell's reads change what
  * waits the list is read again, so the list and the counts agree. */
-function NeedsSource({ activity, children }: { activity: Activity; children: ReactNode }) {
+export function NeedsSource({ activity, children }: { activity: Activity; children: ReactNode }) {
   const { reload } = activity;
   // The desktop Needs you's readers and writers, each answered by the phone's
   // own views in the desktop function's shape (ADR 0556).
@@ -139,7 +139,7 @@ function NeedsSource({ activity, children }: { activity: Activity; children: Rea
 
 /** Where the phone opens an entry: the session of an agent that waits, at its
  * prompt, as the shell's Running list does; else its Task. */
-function opener(openTask: OpenTask, openSession: OpenSessionAt) {
+export function needsOpener(openTask: OpenTask, openSession: OpenSessionAt) {
   return (entry: NeedsYouEntry) => {
     const asker = (entry.rows as PhoneNeedsRow[]).find(row => row.asker)?.asker;
     if (asker) openSession(asker);
@@ -155,7 +155,7 @@ export function HomeNeeds({ activity, openTask, openSession, seeAll }: {
   const phone = useWidth(768) === false;
   return <section aria-labelledby="needs-you-title" className="grid min-w-0">
     <NeedsSource activity={activity}>
-      <NeedsYou onOpenEntry={opener(openTask, openSession)} onSeeAll={seeAll} dense={!phone} />
+      <NeedsYou onOpenEntry={needsOpener(openTask, openSession)} onSeeAll={seeAll} dense={!phone} />
     </NeedsSource>
   </section>;
 }
@@ -183,7 +183,7 @@ export function Needs({ activity, openTask, openSession }: { activity: Activity;
       : <NeedsSource activity={activity}>
         {/* The desktop list pads its own rows to the page's edge. */}
         <div className="-mx-4 text-sm md:-mx-8">
-          <NeedsYouView onOpenEntry={opener(tablet ? openTask : setOpen, openSession)} />
+          <NeedsYouView onOpenEntry={needsOpener(tablet ? openTask : setOpen, openSession)} />
         </div>
       </NeedsSource>}
   </SatellitePage>;
