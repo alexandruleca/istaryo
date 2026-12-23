@@ -1,7 +1,9 @@
 """A Dispatched session's claim across paired devices (ADR 0224, Dispatcher 9)."""
 
+import asyncio
 import json
 import os
+from contextlib import contextmanager
 from pathlib import Path
 import re
 import sqlite3
@@ -9,11 +11,11 @@ import subprocess
 import sys
 import threading
 import time
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from types import SimpleNamespace
 
-from imprint import config, live_link, sync_pairs, tasks
+from imprint import config, live_link, sync_pairs, sync_ws, tasks
 from imprint.dispatch import claimcheck, dispatched, loop, status, store
 from imprint.tasks import travel
 
@@ -96,6 +98,83 @@ class SyncRequestTests(DispatchCase):
         sync_pairs.request_exchange([pair['id']])
         later = time.time() + sync_pairs.EXCHANGE_NOW_SECONDS + 1
         self.assertFalse(sync_pairs._asked_now(sync_pairs.get(pair['id']), now=later))
+
+
+class LongSyncTests(DispatchCase):
+    @contextmanager
+    def syncing(self, *, chunks=10, stalls=False):
+        """Run the paired worker on the claim's clock. Only the relay session is fake."""
+        _pair()
+        self.began = time.time() - 10
+        self.elapsed = 0
+        self.starts = []
+
+        async def session(*args, **kwargs):
+            self.starts.append(self.elapsed)
+            if len(self.starts) == 1:
+                for n in range(1, chunks + 1):
+                    await asyncio.sleep(30)
+                    yield {'type': 'progress', 'phase': 'pull', 'dataset': 'memories', 'done': n, 'total': chunks}
+                if stalls:
+                    await asyncio.sleep(30)
+                    yield {'type': 'pull_complete', 'stats': {}}  # progress without changing the displayed stage
+                    await asyncio.Event().wait()
+            else:
+                await asyncio.sleep(5)
+            yield {'type': 'done', 'board_delivered': True}
+
+        def advance(seconds):
+            self.elapsed += seconds
+            self.assertLess(self.elapsed, 700, 'the claim wait never ended')
+            runner.run(asyncio.sleep(0))  # run the worker and any session events due now
+
+        clock = Mock(wraps=time)
+        clock.time.side_effect = lambda: self.began + self.elapsed
+        clock.monotonic.side_effect = lambda: self.elapsed
+        clock.sleep.side_effect = advance
+        with patch.object(sync_ws, 'get_device_identity', return_value={'fingerprint': 'device-a'}), \
+                patch.object(sync_ws, 'serve_session', session), patch.object(sync_pairs, 'time', clock), \
+                patch.object(claimcheck, 'time', clock), asyncio.Runner() as runner, \
+                patch.object(runner.get_loop(), 'time', clock.monotonic):
+            runner.get_loop().create_task(sync_pairs.watch(tick=7))
+            advance(0)
+            advance(10)  # make the claim ten seconds into the first exchange
+            yield clock.time()
+
+    def test_a_claim_during_a_long_sync_is_confirmed_by_the_next_exchange(self):
+        with self.syncing() as claimed_at:
+            tasks.claim(self.task, actor=tasks.agent('dispatch:waiting', client='claude-code'))
+            verdict = claimcheck.confirm(self.task, 'default', 'dispatch:waiting', claimed_at)
+            self.assertEqual(verdict, (claimcheck.HELD, None))
+            self.assertEqual(len(self.starts), 2)
+            self.assertIn(self.starts[1], range(300, 308))  # the very next worker tick, without the usual minute
+            self.assertEqual(self.elapsed, self.starts[1] + 5)  # only the second snapshot could carry the claim
+
+    def test_a_stalled_sync_names_the_attempt_in_the_stopped_run_and_status(self):
+        from imprint import cli_tasks
+        store.switch('default', True)
+        with self.syncing(chunks=5, stalls=True):
+            with self.assertRaises(dispatched.ClaimUnconfirmed):
+                dispatched.run(self.task)
+            report = status.status('default', projects=False)
+        began = time.strftime('%H:%M', time.localtime(self.began))
+        moved = time.strftime('%H:%M', time.localtime(self.began + 180))
+        reason = f'waiting for the sync with bedrock that began {began} and last moved {moved}'
+        run = store.recent(1)[0]
+        self.assertIn(reason, run['detail'])
+        self.assertEqual(run['outcome'], 'stopped')
+        self.assertFalse(self.record.exists())
+        self.assertIsNone(tasks.get(self.task)['holder'])
+        self.assertIn(reason, report['claim_hold'])
+        self.assertIn(reason, cli_tasks._dispatch_status_text(report))
+        self.assertIn(self.elapsed, (240, 241))  # one minute after pull_complete, within one poll
+
+    def test_even_continuous_progress_is_bounded_from_the_claim(self):
+        with self.syncing(chunks=30) as now:
+            # Five seconds have already gone by before the claim falls back to sync.
+            reason = claimcheck.exchange('default', now - 5, task=self.task)
+            self.assertIn('waiting for the sync with bedrock', reason)
+            self.assertEqual(self.elapsed, 5 + sync_pairs.ATTEMPT_LIMIT)
 
 
 class BeforeStartingTests(DispatchCase):
