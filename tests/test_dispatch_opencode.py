@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from imprint import sandbox, tasks
-from imprint.dispatch import clients, dispatched, opencode, runners, store
+from imprint.dispatch import clients, confined, dispatched, opencode, runners, store
 from test_dispatch_run import DispatchCase, _git, executable
 from test_sandbox import _runs
 
@@ -238,6 +238,90 @@ class SignInTests(unittest.TestCase):
                 self.lay_out(agents=agents)
 
 
+# An MCP server that answers a ping at once and what IMPRINT_LATE names after IMPRINT_LATE_BY seconds.
+LATE = textwrap.dedent('''\
+    import json, os, sys, time
+    for line in sys.stdin:
+        asked = json.loads(line)
+        if 'id' not in asked: continue
+        if asked['method'] == os.environ.get('IMPRINT_LATE'): time.sleep(float(os.environ['IMPRINT_LATE_BY']))
+        tools = [dict(name=name, inputSchema=dict(type='object')) for name in ('search', 'store', 'task_edit', 'tasks')]
+        result = dict(initialize=dict(protocolVersion='2025-11-25', capabilities=dict(tools=dict()), serverInfo=dict(name='x', version='1')),
+                      ping=dict()).get(asked['method'], dict(tools=tools) if asked['method'] == 'tools/list' else None)
+        answer = dict(error=dict(code=-32601, message='unknown')) if result is None else dict(result=result)
+        print(json.dumps(dict(jsonrpc='2.0', id=asked['id'], **answer)), flush=True)
+    ''')
+UNLISTED = ("Istaryo's tools do not reach it: its server did not list tasks, task_edit, search within 2 seconds, "
+            'and OpenCode starts without the tools of a server that takes longer')
+
+
+class ToolsTests(unittest.TestCase):
+    """No session starts without Istaryo's tools. OpenCode 2.5.1 took those of a server that listed them within some
+    1.7 seconds of its start, and none of one that took 1.8 or more (T-z9prf, ADR 0592)."""
+
+    def tools(self, said='', person=ME, **raised):
+        calls = []
+
+        def run(where, argv, given='', limit=60):
+            calls.append((where, argv, limit))
+            if raised:
+                raise confined.Unready(raised['error'])
+            return said
+        with patch.object(sandbox.sys, 'platform', 'linux'), patch.object(opencode, '_run', run):
+            return opencode.tools(person, cwd='/home/me/w', tmp='/home/me/t', where='Ubuntu'), calls
+
+    def answer(self, *names):
+        return ('{"jsonrpc":"2.0","id":"initialize","result":{}}\n'
+                + json.dumps({'jsonrpc': '2.0', 'id': 'list', 'result': {'tools': [{'name': name} for name in names]}}) + '\n')
+
+    def test_istaryos_server_lists_them_inside_the_sandbox_through_the_sessions_own_entry(self):
+        why, [(where, argv, limit)] = self.tools(self.answer('tasks', 'task_edit', 'search', 'store'))
+        self.assertIsNone(why)
+        self.assertEqual((where, limit), ('Ubuntu', sandbox.STARTING + confined.TIMEOUT))
+        with patch.object(sandbox.sys, 'platform', 'linux'):  # as it was made
+            self.assertTrue(sandbox.confined(argv))
+        self.assertEqual(argv[10], ME.server)
+        entry = opencode.settings(ME, '/home/me/t')['mcp']['servers']['imprint']['command']
+        self.assertEqual(sandbox.inner(argv), ['sh', '-c', opencode.LISTED, 'sh', '2', *entry])
+
+    def test_what_is_missing_is_named_and_nothing_else_counts_as_a_list(self):
+        self.assertIn('did not list task_edit within', self.tools(self.answer('tasks', 'search'))[0])
+        for said in ('', '{"jsonrpc":"2.0","id":"initialize","result":{}}\n', '{"id":"list","error":{"code":-32600}}\n',
+                     self.answer('tasks', 'task_edit', 'search')[:-9]):
+            self.assertEqual(self.tools(said)[0], UNLISTED)
+
+    def test_a_sandbox_that_fails_or_a_missing_server_says_so(self):
+        self.assertEqual(self.tools(error="istaryo-sandbox: Istaryo's tools did not start: x")[0],
+                         "Istaryo's tools do not reach it: istaryo-sandbox: Istaryo's tools did not start: x")
+        why, calls = self.tools(person=replace(ME, server=''))
+        self.assertEqual((why, calls), ("Istaryo's tools would not reach it: Istaryo is not connected to OpenCode here", []))
+
+    def test_a_session_starts_only_once_its_folders_are_laid_out_and_the_tools_are_listed(self):
+        order = []
+        with patch.object(opencode.sandbox, 'check', return_value=None), patch.object(opencode, 'lay_out', lambda *a: order.append('lay_out')), \
+                patch.object(opencode, 'tools', lambda person, **where: order.append(('tools', where)) or 'no tools'):
+            with self.assertRaisesRegex(confined.Unready, '^no tools$'):
+                opencode.prepare(dict(CONTEXT), 'call')
+        self.assertEqual(order, ['lay_out', ('tools', {'cwd': '/home/me/w', 'tmp': '/home/me/t', 'where': None})])
+
+    @unittest.skipIf(sys.platform == 'win32', 'POSIX shells')
+    def test_only_what_the_server_answers_in_time_counts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            server = Path(temp) / 'late.py'
+            server.write_text(LATE, encoding='utf-8')
+
+            def listed(seconds, **late):
+                done = subprocess.run(['sh', '-c', opencode.LISTED, 'sh', str(seconds), sys.executable, str(server)], capture_output=True,
+                                      encoding='utf-8', env={**os.environ, 'TMPDIR': temp, **late}, timeout=60)
+                self.assertEqual((done.returncode, os.listdir(temp)), (0, ['late.py']), done.stderr)
+                return opencode.listed(done.stdout)
+            self.assertEqual(listed(20), {'search', 'store', 'task_edit', 'tasks'})
+            for asked in ('server/discover', 'initialize', 'tools/list'):
+                self.assertEqual(listed(1, IMPRINT_LATE=asked, IMPRINT_LATE_BY='3'), set(), asked)
+            server.write_text('', encoding='utf-8')  # one that ends at once
+            self.assertEqual(listed(1), set())
+
+
 @unittest.skipUnless(sys.platform.startswith('linux') or sys.platform == 'darwin', 'needs POSIX process groups')
 class LimitTests(unittest.TestCase):
     def test_a_command_that_takes_too_long_ends_with_all_it_started(self):
@@ -442,6 +526,26 @@ class RunTests(DispatchCase):
             self.assertIn(said, self.last_comment())
             self.assertIn('Its last step: imprint_task_edit claim', self.last_comment())
             self.assertEqual(dispatched.marked(run['id']), [])
+
+    def test_a_server_that_answers_late_starts_no_session_and_leaves_the_task_free(self):
+        """OpenCode 2.5.1 on a Mac worked 26 minutes without the Board, as its server came in too late (T-z9prf)."""
+        server = self.home / 'late.py'
+        server.write_text(LATE, encoding='utf-8')
+        late = f"IMPRINT_LATE=initialize IMPRINT_LATE_BY=4 exec {sys.executable} {server}"
+        self.assertTrue(self.detected()['available'], self.detected()['reason'])
+        with patch.object(sandbox, 'server_command', return_value=late):
+            # It became slow between the check before the claim and the start: the run ends there, with why.
+            with patch.object(clients, 'launch_problem', return_value=None), self.assertRaises(dispatched.StartFailed) as failed:
+                dispatched.run(self.task, client='opencode')
+            run = store.get(failed.exception.run['id'])
+            self.assertEqual((run['outcome'], run['detail']), ('failed', f'could not start: {UNLISTED}'))
+            self.assertFalse(Path(store.log_path(run['id'])).exists())  # no session started
+            state = tasks.get(self.task)
+            self.assertEqual((state['status'], state.get('holder')), ('ready', None))
+            self.assertIn(UNLISTED, self.last_comment())
+            # And the check before each claim takes OpenCode off the list, saying why.
+            self.assertEqual(self.detected()['reason'], UNLISTED)
+        self.assertEqual(list((self.home / '.imprint' / 'tmp').iterdir()), [])
 
     def test_what_keeps_it_from_working_is_said_before_a_task_is_taken(self):
         (self.data / 'auth.json').write_text('"signed in"')

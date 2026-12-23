@@ -3,11 +3,12 @@ title: ADR 0567 — Each connection to Istaryo's server in the sandbox gets a se
 description: On Linux and in WSL, Istaryo's sandbox gives each MCP connection of a confined client its own pipes and a server started before the connection comes, so a client that connects again never meets the server of the connection before it.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-22
 - Scope: Istaryo's sandbox on Linux and in WSL (`imprint/sandbox.sh`), which Dispatched Grok and OpenCode sessions and hosted sessions run in. The Seatbelt sandbox on macOS and the sandbox on native Windows keep one pair of pipes and are not decided here.
 - Amends:
   - [ADR 0448](0448-a-client-without-a-full-sandbox-runs-inside-istaryos.md) — its "Istaryo's tools": each connection has pipes of its own in the read-only folder, and the next server starts as soon as a connection takes one
+- Amended by: [ADR 0592](0592-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md) — its scope: on macOS too each connection gets a server of its own, started ahead
 - Related: [ADR 0455](0455-dispatched-opencode-works-on-copies-with-a-model-the-person-set.md) (the client starts once the first server answers), [ADR 0463](0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md) (Dispatched Grok), [ADR 0568](0568-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md) (Grok lists the tools before a session starts), Task T-rj94b
 
 ## Context

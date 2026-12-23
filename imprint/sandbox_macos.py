@@ -205,50 +205,14 @@ def _profile(cwd, tmp, options, shown, env):
     return profile
 
 
-# The server runs outside Seatbelt and answers a ping before the client
-# starts. Keep both pipes and the connector immutable to that client.
-BROKER = r'''
-tools=$1 server=$2
-shift 2
-(
-  while [ ! -e "$tools/over" ]; do
-    {
-      printf '%s\n' '{"jsonrpc":"2.0","id":"istaryo-ready","method":"ping"}'
-      [ -e "$tools/over" ] || exec cat <"$tools/in"
-    } | /bin/sh -c "$server" 2>>"$tools/server.log" | {
-      read -r first
-      [ ! -e "$tools/over" ] || exit 0
-      case $first in
-        *istaryo-ready*) true >"$tools/up" && exec cat >"$tools/out" ;;
-        *) true >"$tools/down" && true >"$tools/out" ;;
-      esac
-    }
-    sleep 1
-  done
-) &
-keeper=$!
-finish() {
-  true >"$tools/over"
-  kill "$keeper" 2>/dev/null
-  for pause in .1 0; do
-    true <>"$tools/in" 3<>"$tools/out"
-    sleep "$pause"
-  done
-}
-trap finish EXIT
-trap 'exit 143' TERM INT HUP
-waited=0
-until [ -e "$tools/up" ]; do
-  if [ -e "$tools/down" ] || [ "$waited" -ge 600 ]; then
-    echo "istaryo-sandbox: Istaryo's tools did not start" >&2
-    exit 78
-  fi
-  sleep .1
-  waited=$((waited + 1))
-done
-"$@"
-'''
-CONNECT = 'dir=${0%/*}; exec 3<&0; cat <&3 >"$dir/in" & exec 3<&-; exec cat <"$dir/out"\n'
+# Each connection of the client to Istaryo's server joins the pipes that
+# ``now`` names, one pair per connection (ADR 0592). At the last pair's end
+# there is none left to join, and the client is told so at once. ``cat``
+# opens ``out`` itself: macOS's shell gives up a pipe it waits to open when
+# its child ends, which the other ``cat`` does once the client's input is over.
+PAIRS = 200
+CONNECT = ('dir=${0%/*}; read -r now <"$dir/now" && [ -p "$dir/in/$now" ] || exit 1; '
+           'exec 3<&0; cat <&3 >"$dir/in/$now" & exec 3<&-; exec cat "$dir/out/$now"\n')
 
 
 # Grok holds itself on a Mac (ADR 0510). Seatbelt cannot nest, and Grok
@@ -265,7 +229,7 @@ GROK_READS = ('/Applications', '/Library', '/System', '/Volumes', '/bin', '/dev'
 # and Emacs's folders, and Docker's.
 GROK_SOCKETS = ('/private/tmp', '/private/var/run/docker.sock')
 USER_TEMP = 65537           # _CS_DARWIN_USER_TEMP_DIR, which Python does not name: the person's own temp folder
-STATE = '.istaryo'          # in the temp folder: the broker's own, which the profile denies
+STATE = '.istaryo'          # in the temp folder: the broker's own, which either profile denies
 PRIVATE_GIT = '.istaryo-git'  # in the temp folder: the session's git folder
 # In the worktree's own git folder: what says where the repository is, which
 # only Istaryo writes. Everything else there takes the session's work back.
@@ -455,65 +419,115 @@ def _settle(state):
             _remove(own / name)
 
 
-def _pipe(mode, record, *paths):
-    """Open the run's pipes for the broker outside, by their path in the
-    temp folder, where a session may put anything in their place: never a
-    link, nor anything but the pipe this launcher made. ``in`` and ``out``
-    become ``cat``'s; ``close`` and ``wake`` let what waits on them go on."""
+def _pipe(mode, state, pipes, number='0'):
+    """What the broker outside does with the run's pipes, by their path in
+    the temp folder, where a Grok session may put anything in their place:
+    it opens never a link, nor anything but what this launcher made.
+
+    ``in`` and ``out`` become ``cat`` on one connection's pipe. Once a client
+    is at ``in``, ``now`` names the next pair and the broker is told.
+    ``down`` does that for a server that did not answer, and lets go who
+    waits for it. ``wake`` lets go whatever waits on any pipe."""
     # Built here, not on import: Windows, where tests import this module, has no O_NONBLOCK or O_NOFOLLOW.
-    flags = {'in': os.O_RDONLY, 'out': os.O_WRONLY, 'close': os.O_WRONLY, 'wake': os.O_RDWR | os.O_NONBLOCK}[mode] | os.O_NOFOLLOW
-    known = Path(record).read_text(encoding='utf-8').split()
-    ours = lambda info: stat.S_ISFIFO(info.st_mode) and f'{info.st_dev}:{info.st_ino}' in known
-    opened = []
-    for path in paths:
+    flags = {'in': os.O_RDONLY, 'out': os.O_WRONLY, 'wake': os.O_RDWR | os.O_NONBLOCK, 'now': os.O_WRONLY}
+    state, pipes, number = Path(state), Path(pipes), int(number)
+    known = set((state / 'pipes').read_text(encoding='utf-8').split())
+    kinds = {'now': stat.S_ISREG}
+
+    def opened(how, path):
+        ours = lambda info: kinds.get(how, stat.S_ISFIFO)(info.st_mode) and f'{info.st_dev}:{info.st_ino}' in known
         try:
             if ours(os.lstat(path)):
-                fd = os.open(path, flags)
-                (opened.append if ours(os.fstat(fd)) else os.close)(fd)
+                fd = os.open(path, flags[how] | os.O_NOFOLLOW)
+                if ours(os.fstat(fd)):
+                    return fd
+                os.close(fd)
         except OSError:
             pass
-    if mode in ('in', 'out'):
-        if len(opened) != 1:
-            sys.exit(1)
-        os.dup2(opened[0], 0 if mode == 'in' else 1)
-        os.close(opened[0])
-        os.execv('/bin/cat', ['cat'])
-    for fd in opened:
+        return None
+
+    def wake(numbers):
+        for each in numbers:
+            for side in ('in', 'out'):
+                if (fd := opened('wake', pipes / side / str(each))) is not None:
+                    os.close(fd)
+
+    def next_one(why):
+        if (fd := opened('now', pipes / 'now')) is not None:
+            os.write(fd, _named(number + 1))  # over the old name, which is as long, so a client never reads half of one
+            os.close(fd)
+        if why == 'down':
+            wake([number])
+        fd = os.open(state / 'bell', os.O_RDWR | os.O_NONBLOCK)
+        os.write(fd, f'{why} {number}\n'.encode())
         os.close(fd)
 
+    if mode == 'wake':
+        wake(range(1, PAIRS + 1))
+    elif mode == 'down':
+        next_one('down')
+    else:
+        fd = opened(mode, pipes / mode / str(number))
+        if mode == 'in':
+            next_one('taken' if fd is not None else 'down')
+        if fd is None:
+            sys.exit(1)
+        os.dup2(fd, 0 if mode == 'in' else 1)
+        os.close(fd)
+        os.execv('/bin/cat', ['cat'])
 
-# BROKER for Grok, which holds itself: the server's flags and log lie in a
-# folder the profile denies, the pipes are opened through ``_pipe``, and the
-# work in the session's git folder is settled when it ends, however it ends.
-GROK_BROKER = r'''
-state=$1 pipes=$2 py=$3 me=$4 server=$5
-shift 5
+
+def _named(number):
+    """What ``now`` holds: padded, and ``read`` takes the blanks away."""
+    return f'{number:<4}\n'.encode()
+
+
+# Istaryo's server outside, the client in the profile, which also denies the
+# server's flags and log. The client starts once the first server answers a
+# ping, and each connection finds a server of its own that already did: the
+# next one starts as soon as a connection takes one (ADR 0592). What the
+# session left in the shared git folders is settled when it ends, however it
+# ends.
+BROKER = r'''
+state=$1 pipes=$2 py=$3 me=$4 most=$5 server=$6
+shift 6
+pipe() { "$py" -I -S "$me" --pipe "$1" "$state" "$pipes" "$2"; }
 keeper=
 if [ -n "$server" ]; then
   (
-    while [ ! -e "$state/over" ]; do
+    exec 4<>"$state/bell"
+    n=0
+    while [ ! -e "$state/over" ] && [ "$n" -lt "$most" ]; do
+      n=$((n + 1))
       {
-        printf '%s\n' '{"jsonrpc":"2.0","id":"istaryo-ready","method":"ping"}'
-        [ -e "$state/over" ] || exec "$py" -I -S "$me" --pipe in "$state/pipes" "$pipes/in"
-      } | /bin/sh -c "$server" 2>>"$state/server.log" | {
-        read -r first
-        [ ! -e "$state/over" ] || exit 0
-        case $first in
-          *istaryo-ready*) true >"$state/up" && exec "$py" -I -S "$me" --pipe out "$state/pipes" "$pipes/out" ;;
-          *) true >"$state/down" && exec "$py" -I -S "$me" --pipe close "$state/pipes" "$pipes/out" ;;
+        {
+          printf '%s\n' '{"jsonrpc":"2.0","id":"istaryo-ready","method":"ping"}'
+          [ -e "$state/over" ] || pipe in "$n"
+        } | /bin/sh -c "$server" 2>>"$state/server.log" | {
+          read -r first
+          [ ! -e "$state/over" ] || exit 0
+          case $first in
+            *istaryo-ready*) true >"$state/up"; pipe out "$n" ;;
+            *) true >"$state/down"; pipe down "$n" ;;
+          esac
+        }
+      } 4<&- &
+      while read -r came <&4; do
+        case $came in
+          "taken $n") break ;;
+          "down $n") sleep 1; break ;;
         esac
-      }
-      sleep 1
+      done
     done
   ) &
   keeper=$!
 fi
 finish() {
   true >"$state/over"
-  [ -z "$keeper" ] || kill "$keeper" 2>/dev/null
-  if [ -n "$server" ]; then
+  if [ -n "$keeper" ]; then
+    kill "$keeper" 2>/dev/null
     for pause in .1 0; do
-      "$py" -I -S "$me" --pipe wake "$state/pipes" "$pipes/in" "$pipes/out"
+      pipe wake 0
       sleep "$pause"
     done
   fi
@@ -534,6 +548,34 @@ if [ -n "$server" ]; then
 fi
 "$@"
 '''
+
+
+def _lay_pipes(tmp):
+    """The pipes of every connection, made before the client starts, and in
+    the broker's own folder which they are: outside, nothing is ever made in
+    a folder a session may write."""
+    state, pipes = tmp / STATE, tmp / '.tools'
+    _fresh(pipes)
+    made = [pipes / side / str(number) for side in ('in', 'out') for number in range(1, PAIRS + 1)]
+    for side in ('in', 'out'):
+        (pipes / side).mkdir(mode=0o700)
+    for path in made:
+        os.mkfifo(path, mode=0o600)
+    os.mkfifo(state / 'bell', mode=0o600)
+    (pipes / 'now').write_bytes(_named(1))
+    (pipes / 'connect').write_text(CONNECT, encoding='utf-8')
+    _write(state / 'pipes', ' '.join(f'{info.st_dev}:{info.st_ino}' for info in map(os.lstat, [*made, pipes / 'now'])))
+
+
+def _broker(tmp, server, child, env, around=()):
+    """Become the broker of ``child``, run by ``around``; the run's state folder is made."""
+    if server:
+        _lay_pipes(tmp)
+    # Istaryo's server needs the real home; the client gets its own back.
+    child = [*around, '/usr/bin/env', 'HOME=' + env['HOME'], 'CFFIXED_USER_HOME=' + env.pop('CFFIXED_USER_HOME'), *child]
+    env['HOME'] = str(Path.home())
+    os.execve('/bin/sh', ['/bin/sh', '-c', BROKER, 'istaryo-sandbox', str(tmp / STATE), str(tmp / '.tools'), sys.executable,
+                          str(Path(__file__).resolve()), str(PAIRS), server, *child], env)
 
 
 def _write(path, text):
@@ -572,18 +614,7 @@ def _start_grok(cwd, tmp, options, shown, env, server, client):
                                 before=[name for name in os.listdir(ref.parent) if name.startswith(stem) and name not in kept])
     _write(state / 'settle.json', json.dumps(plan))
     _write(grok / 'sandbox.toml', _grok_profile(cwd, tmp, found, options, shown, home))
-    pipes = tmp / '.tools'
-    if server:
-        _fresh(pipes)
-        for name in ('in', 'out'):
-            os.mkfifo(pipes / name, mode=0o600)
-        _write(state / 'pipes', ' '.join(f'{info.st_dev}:{info.st_ino}' for info in (os.lstat(pipes / name) for name in ('in', 'out'))))
-        (pipes / 'connect').write_text(CONNECT, encoding='utf-8')
-    # Istaryo's server needs the real home; the client gets its own back.
-    child = ['/usr/bin/env', 'HOME=' + env['HOME'], 'CFFIXED_USER_HOME=' + env.pop('CFFIXED_USER_HOME'), *git, *client]
-    env['HOME'] = str(Path.home())
-    os.execve('/bin/sh', ['/bin/sh', '-c', GROK_BROKER, 'istaryo-sandbox', str(state), str(pipes), sys.executable,
-                          str(Path(__file__).resolve()), server, *child], env)
+    _broker(tmp, server, [*git, *client], env)
 
 
 def _start(words):
@@ -603,20 +634,15 @@ def _start(words):
     profile = _profile(cwd, tmp, options, shown.splitlines(), env)
     if not server:
         os.execve(EXEC, [*profile.command(), *client], env)
-    tools = tmp / '.tools'
-    tools.mkdir(mode=0o700)
-    for name in ('in', 'out'):
-        os.mkfifo(tools / name, mode=0o600)
-    (tools / 'connect').write_text(CONNECT, encoding='utf-8')
-    profile.rule('deny file-write*', tools, tree=True)
-    profile.rule('allow file-write-data', tools / 'in')
-    profile.rule('deny file-read*', tools / 'server.log')
-    # The broker needs the real home for Istaryo. Restore the private
-    # client home inside Seatbelt before starting the program.
-    child = [*profile.command(), '/usr/bin/env', 'HOME=' + env['HOME'],
-             'CFFIXED_USER_HOME=' + env.pop('CFFIXED_USER_HOME'), *client]
-    env['HOME'] = str(Path.home())
-    os.execve('/bin/sh', ['/bin/sh', '-c', BROKER, 'istaryo-sandbox', str(tools), server, *child], env)
+    state, pipes = tmp / STATE, tmp / '.tools'
+    _fresh(state)
+    _write(state / 'settle.json', '{}')
+    # The client writes into the pipes of its connections and changes nothing else of them.
+    profile.rule('deny file-write*', pipes, tree=True)
+    profile.rule('allow file-write-data', pipes / 'in', tree=True)
+    for action in ('deny file-read*', 'deny file-write*'):
+        profile.rule(action, state, tree=True)
+    _broker(tmp, server, client, env, profile.command())
 
 
 if __name__ == '__main__':
