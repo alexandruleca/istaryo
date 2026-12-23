@@ -263,10 +263,10 @@ function ScreenList({ board, page, picked, src, sandbox, onPage, onPick }: {
 /** One screen at its real size, scrolled when it is larger than the room. */
 function Alone({ screen, src, sandbox }: { screen: Screen; src: string; sandbox: string }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  useScreenPins(frame, screen.id);
+  const { address } = useScreenPins(frame, screen.id, src);
   return (
     <div className="flex size-full overflow-auto">
-      <iframe ref={frame} key={screen.id} title={screen.title} sandbox={sandbox} referrerPolicy="no-referrer" src={src + "?pin"} width={screen.width} height={screen.height}
+      <iframe ref={frame} key={screen.id} title={screen.title} sandbox={sandbox} referrerPolicy="no-referrer" src={address} width={screen.width} height={screen.height}
         className="m-auto block max-w-none shrink-0 bg-white shadow-xl ring-1 ring-border" />
     </div>
   );
