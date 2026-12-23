@@ -431,6 +431,8 @@ class WslStartTests(DispatchCase):
                                                 '--sandbox', 'enabled', '--trust', '--add-dir', temp])
         self.assertEqual(started['env']['CURSOR_CONFIG_DIR'], '/mnt/c/data/dispatch/r.client')
         self.assertIn('CURSOR_CONFIG_DIR', started['env']['WSLENV'].split(':'))
+        self.assertIn('IMPRINT_DISPATCH_DEADLINE', started['env']['WSLENV'].split(':'))
+        self.assertGreater(float(started['env']['IMPRINT_DISPATCH_DEADLINE']), run['started_at'])
         self.assertEqual(started['config']['approvalMode'], 'allowlist')
         self.assertEqual(started['config']['permissions'], {'allow': ['Mcp(imprint:*)'], 'deny': ['Shell(rm)']})
         self.assertFalse(dispatched.client_dir_path(run['id']).exists())  # gone with the run

@@ -684,9 +684,10 @@ PERSON_CURSOR = {'version': 1, 'approvalMode': 'unrestricted', 'model': {'modelI
                  'permissions': {'allow': ['Shell(ls)'], 'deny': ['Shell(rm)']},
                  'sandbox': {'mode': 'disabled', 'networkAccess': 'user_config_only'},
                  'attribution': {'attributeCommitsToAgent': True, 'attributePRsToAgent': True}}
-# What setup writes in Istaryo's Cursor entry since ADR 0264 (cmd/setup_cursor.go, cursorSessionEnv).
-CURSOR_ENTRY_ENV = {'IMPRINT_DATA_DIR': '/data', 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}',
-                    'IMPRINT_DISPATCH_RUN': '${env:IMPRINT_DISPATCH_RUN}'}
+# The user entry before and after setup adds the deadline (cmd/setup_cursor.go, cursorSessionEnv).
+OLD_CURSOR_ENV = {'IMPRINT_DATA_DIR': '/data', 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}',
+                  'IMPRINT_DISPATCH_RUN': '${env:IMPRINT_DISPATCH_RUN}'}
+CURSOR_ENTRY_ENV = {**OLD_CURSOR_ENV, 'IMPRINT_DISPATCH_DEADLINE': '${env:IMPRINT_DISPATCH_DEADLINE}'}
 # What Cursor CLI 2026.12.15's helper says in Northrend's WSL for every command, after its preflight passed (T-42fwf).
 CURSOR_BUSY = ("Error: Failed to restrict the command's calls: Failed to apply seccomp: "
                'Failed to start the .git broker: Resource busy (os error 16)')
@@ -819,22 +820,24 @@ class CursorDetectionTests(CursorCase):
         self.assertIn('Istaryo is not connected to Cursor CLI: run `istaryo connect cursor`', found['reason'])
         self.assertNotIn('cursor', clients.allowed())
 
-    def test_an_entry_that_does_not_forward_the_run_says_to_connect_again(self):
+    def test_an_entry_that_does_not_forward_the_session_variables_says_to_connect_again(self):
         # T-ensf0: an entry written before ADR 0264 started a mending's server without
         # IMPRINT_DISPATCH_RUN, and mend_repair refused it as no running mending.
         def entry(**env):
             self.mcp.write_text(json.dumps({'mcpServers': {'imprint': {'command': 'python', 'env': env}}}))
             return self.cursor_found()
         before = {'IMPRINT_DATA_DIR': '/data', 'PYTHONPATH': '/app'}
-        for env in (before,
-                    {**before, 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}'},  # the run is missing
-                    {**before, 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}', 'IMPRINT_DISPATCH_RUN': 'r-1'},
-                    {**before, 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}',
-                     'IMPRINT_DISPATCH_RUN': '${env:IMPRINT_WORKSPACE}'}):
+        for env in (before, OLD_CURSOR_ENV,
+                    {k: v for k, v in CURSOR_ENTRY_ENV.items() if k != 'IMPRINT_DISPATCH_RUN'},
+                    {k: v for k, v in CURSOR_ENTRY_ENV.items() if k != 'IMPRINT_WORKSPACE'},
+                    {**CURSOR_ENTRY_ENV, 'IMPRINT_DISPATCH_RUN': 'r-1'},
+                    {**CURSOR_ENTRY_ENV, 'IMPRINT_DISPATCH_RUN': '${env:IMPRINT_WORKSPACE}'},
+                    {**CURSOR_ENTRY_ENV, 'IMPRINT_DISPATCH_DEADLINE': '1234567890'},
+                    {**CURSOR_ENTRY_ENV, 'IMPRINT_DISPATCH_DEADLINE': '${env:IMPRINT_DISPATCH_RUN}'}):
             with self.subTest(env=env):
                 found = entry(**env)
                 self.assertFalse(found['available'])
-                self.assertIn("does not forward the session's workspace and run", found['reason'])
+                self.assertIn("workspace, run and deadline", found['reason'])
                 self.assertIn('run `istaryo connect cursor`', found['reason'])
                 self.assertNotIn('cursor', clients.allowed())
         self.mcp.write_text(json.dumps({'mcpServers': {'imprint': {'command': 'python'}}}))
@@ -842,7 +845,8 @@ class CursorDetectionTests(CursorCase):
         # Either form Cursor expands, as setup writes it or as Grok's entry does.
         self.assertTrue(entry(**CURSOR_ENTRY_ENV)['available'])
         self.assertTrue(entry(IMPRINT_WORKSPACE='${IMPRINT_WORKSPACE}',
-                              IMPRINT_DISPATCH_RUN=' ${IMPRINT_DISPATCH_RUN} ')['available'])
+                              IMPRINT_DISPATCH_RUN=' ${IMPRINT_DISPATCH_RUN} ',
+                              IMPRINT_DISPATCH_DEADLINE='${IMPRINT_DISPATCH_DEADLINE}')['available'])
         self.assertIn('cursor', clients.allowed())
 
     def test_in_a_distribution_the_entry_need_not_forward_them(self):
