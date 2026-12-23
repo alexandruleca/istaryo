@@ -8,7 +8,7 @@ import { fakePhone } from './phone-fixtures';
 
 const SIZES = { landscape: { width: 1500, height: 900 }, phone: { width: 412, height: 915 } } as const;
 const started = Math.floor(new Date('2026-12-18T09:30:00').getTime() / 1000);
-const ID = { standup: 'a'.repeat(32), retro: 'b'.repeat(32), muted: 'c'.repeat(32), live: 'd'.repeat(32) };
+const ID = { standup: 'a'.repeat(32), retro: 'b'.repeat(32), muted: 'c'.repeat(32), live: 'd'.repeat(32), update: 'e'.repeat(32) };
 const address = (id: string) => `/recording-audio/${'0'.repeat(64)}/${id}`;
 const row = (id: string, title: string, fields: Record<string, unknown> = {}) => ({
   id, title, project: 'orchard-api', status: 'ready', started_at: started, duration: 754, error: '', audio_bytes: 2_900_000,
@@ -24,6 +24,7 @@ const LISTED = {
       takes_recordings: false }),
     row(ID.muted, 'Supplier call', { project: 'harbor', status: 'failed', error: 'Audio ingestion is off; enable audio.enabled in Settings',
       transcript: false, speakers: [] }),
+    row(ID.update, 'Quick update', { duration: 20 }),
   ],
   devices: [{ fingerprint: 'fp-studio', name: 'Studio PC' }],
 };
@@ -56,7 +57,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 
     test('the desktop list shows each recording\'s title, project, length and state, and opens the transcript dialog', async ({ page }) => {
       const phone = await open(page);
-      if (size === 'landscape') await expect(page.getByRole('heading', { name: 'Recordings 4', level: 1 })).toBeVisible();
+      if (size === 'landscape') await expect(page.getByRole('heading', { name: 'Recordings 5', level: 1 })).toBeVisible();
+      await expect(page.getByRole('listitem', { name: 'Quick update' })).toContainText('20 s · orchard-api');
       const standup = page.getByRole('listitem', { name: 'Standup' });
       await expect(standup).toContainText('Transcribed');
       await expect(standup).toContainText('13 min · orchard-api');

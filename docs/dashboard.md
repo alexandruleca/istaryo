@@ -495,6 +495,7 @@ Records a call or meeting: your microphone and, if you choose, what this compute
   While recording, the button shows the time and a red rim, and its actions offer **Stop** and the levels.
   Quitting during a recording asks first and saves what was recorded ([ADR 0135](adr/0135-the-floating-launcher-is-a-handle-with-its-actions-around-it.md)).
 - Each recording lists its state, its transcript (who spoke, with times, a paragraph per turn; the microphone's echo of a call is left out, [ADR 0173](adr/0173-a-transcript-leaves-out-the-microphones-echo-of-the-call.md), and so are sentences the speech model likely invented, such as a "Thank you." in silence, [ADR 0181](adr/0181-a-recordings-transcript-leaves-out-what-whisper-likely-invented.md); the transcript's first lines count both), **Listen**, **Download** (the audio as a `.webm` file), **Transcribe again**, **Delete audio** (keeping the transcript) and delete.
+  On the desktop and in Ranyar, the list shows lengths under a minute in seconds and rounds the rest to the nearest minute.
   With **Settings → Device sync → Sync recordings** on here and on a paired device, recordings appear on both, and deleting one, or its audio, does so on both ([ADR 0177](adr/0177-recordings-travel-between-devices-that-both-turned-it-on.md)).
   A recording whose window closed shows **Finish and transcribe**.
 - Voices are told apart within each channel ([ADR 0180](adr/0180-a-recordings-transcript-tells-voices-apart-within-each-channel.md)).
