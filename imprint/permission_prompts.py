@@ -12,7 +12,8 @@ An answer the hook did not take when it ended was not delivered, and the API
 says so. It stops waiting when the terminal answers first (the tool call's
 result, an interrupt or a new prompt appears in the conversation's
 transcript), when Claude Code goes away, or after :data:`WAIT_SECONDS`, and
-removes the record and any answer it did not take as it ends.
+removes the record and any answer it did not take as it ends. What the person
+decided outlives it, in ``person_decisions`` (ADR 0580).
 
 The record holds only what the dashboard shows, redacted by Imprint's rules:
 the tool, a preview of its input, a question's text and options, and what
@@ -444,7 +445,8 @@ def take(path: Path, record: dict) -> dict | None:
     """The answer waiting beside a prompt's record, taken: renamed to the
     taken file, which tells the API it was delivered, and returned as kept.
     None while there is none or it is held open (Windows: looked at again
-    next time); an answer the record cannot take is removed."""
+    next time); an answer the record cannot take is removed. What the person
+    decided is kept (ADR 0580)."""
     answer_path, taken = _answer_paths(path)
     given = _read(answer_path)
     if given is None:
@@ -461,7 +463,21 @@ def take(path: Path, record: dict) -> dict | None:
         return None
     if given.get('remote_device'):
         kept.update(remote_device=given['remote_device'], remote_agent=given['remote_agent'])
+    # Neither automode's answer nor "ask me in the terminal" is a decision of the person's.
+    if not given.get('automatic') and kept['decision'] != 'terminal':
+        from imprint import person_decisions
+        person_decisions.keep(path.parent.parent, record, _own_words(kept), given.get('at') or time.time())
     return kept
+
+
+def _own_words(answer: dict) -> dict:
+    """The answer with what the person typed redacted, as it is kept."""
+    words = dict(answer)
+    if words.get('message'):
+        words['message'] = _redact(words['message'])
+    if words.get('answers'):
+        words['answers'] = [{**given, 'text': _redact(given.get('text') or '')} for given in words['answers']]
+    return words
 
 
 def _mark_answered(path: Path, record: dict, answer: dict | None = None) -> None:
@@ -494,12 +510,13 @@ def remote_answers(data_dir, agent_id: str) -> list[dict]:
 
 
 def answer(data_dir, prompt_id: str, given, now: float | None = None, settle: float = 3.0, *,
-           remote_device: str | None = None, remote_agent: str | None = None) -> dict:
+           remote_device: str | None = None, remote_agent: str | None = None, automatic: bool = False) -> dict:
     """Write the dashboard's answer for the hook. ``{"state": "delivered"}``
     once the hook took it within ``settle`` seconds, else ``"sent"``: it is
     waiting for the hook's next look. LookupError when the prompt was settled
     already, also when the terminal settled it while this answer was being
-    written; ValueError for an answer it cannot take."""
+    written; ValueError for an answer it cannot take. ``automatic`` is one
+    automode gives, not the person (ADR 0580)."""
     if not isinstance(prompt_id, str) or not _ID.fullmatch(prompt_id):
         raise LookupError('No such prompt')
     path = folder(data_dir) / f'{prompt_id}.json'
@@ -518,6 +535,8 @@ def answer(data_dir, prompt_id: str, given, now: float | None = None, settle: fl
     kept = check_answer(record, given)
     if remote_device:
         kept.update(remote_device=remote_device, remote_agent=remote_agent)
+    if automatic:
+        kept['automatic'] = True
     token = secrets.token_hex(8)
     try:
         _write(answer_path, {**kept, 'at': now, 'token': token}, exclusive=True)

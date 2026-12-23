@@ -19,6 +19,8 @@ class RouteMatchTests(unittest.TestCase):
         self.assertTrue(dashboard_auth.person_action('POST', '/api/tasks/T-abc12/pickup'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/tasks/T-abc12/dispatch'))
         self.assertTrue(dashboard_auth.person_action('POST', '/api/agents/prompts/deadbeef/answer'))
+        self.assertTrue(dashboard_auth.person_action('GET', '/api/agents/decisions'))
+        self.assertTrue(dashboard_auth.person_action('DELETE', '/api/agents/decisions/deadbeef'))
         self.assertTrue(dashboard_auth.person_action(
             'POST', '/api/agents/remote/fp/session/actions/answer'))
         self.assertTrue(dashboard_auth.person_action(

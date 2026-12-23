@@ -1,0 +1,88 @@
+"""What the person decided when an agent asked them (ADR 0580).
+
+Each answer they give from Istaryo to a permission prompt or a question is
+kept here, in ``data/person-decisions.sqlite3``: what was asked, as the
+dashboard showed it, what they chose and what they said in their own words.
+``permission_prompts.take`` writes it, the one place every such answer goes
+through, whichever client asked. An answer automode gave is not theirs and
+is not kept.
+
+A kept decision says what the person chose once. It allows nothing: no
+prompt is answered from it.
+
+Stdlib only, as ``permission_prompts`` is: a client's hook imports it. The
+text is redacted by the rules before it comes here.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import sys
+from contextlib import closing
+from pathlib import Path
+
+FILE = 'person-decisions.sqlite3'
+WAIT = 0.5          # seconds a hook waits for another writer; the agent waits for the hook
+PAGE = 50
+MAX_PAGE = 200
+_JSON = ('questions', 'suggestions', 'answers')
+_FIELDS = ('id', 'at', 'asked_at', 'client', 'session', 'cwd', 'tool', 'kind', 'description', 'preview',
+           'questions', 'suggestions', 'decision', 'answers', 'message', 'answered_from')
+
+
+def _open(data_dir, timeout: float) -> sqlite3.Connection:
+    path = Path(data_dir) / FILE
+    # Readable by this user only, in binary mode: see private_store.connect.
+    os.close(os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_BINARY', 0), 0o600))
+    conn = sqlite3.connect(path, timeout=timeout)
+    conn.row_factory = sqlite3.Row
+    conn.execute('CREATE TABLE IF NOT EXISTS decisions (id TEXT PRIMARY KEY, at REAL NOT NULL, asked_at REAL, '
+                 'client TEXT NOT NULL, session TEXT, cwd TEXT, tool TEXT, kind TEXT NOT NULL, description TEXT, '
+                 'preview TEXT, questions TEXT NOT NULL, suggestions TEXT NOT NULL, decision TEXT NOT NULL, '
+                 'answers TEXT NOT NULL, message TEXT, answered_from TEXT)')
+    return conn
+
+
+def keep(data_dir, record: dict, answer: dict, at: float) -> bool:
+    """Keep the person's ``answer`` to the prompt ``record``, once. Whether
+    it is kept; a failure is printed, for the answer matters more."""
+    row = {
+        'id': record['id'], 'at': at, 'asked_at': record.get('created_at'),
+        'client': record.get('client') or 'claude-code', 'session': record.get('session'), 'cwd': record.get('cwd'),
+        'tool': record.get('tool'), 'kind': record.get('kind') or 'permission',
+        'description': record.get('description'), 'preview': record.get('preview'),
+        'questions': record.get('questions') or [], 'suggestions': record.get('suggestions') or [],
+        'decision': answer['decision'], 'answers': answer.get('answers') or [],
+        'message': answer.get('message') or None, 'answered_from': answer.get('remote_device'),
+    }
+    values = [json.dumps(row[f], ensure_ascii=False) if f in _JSON else row[f] for f in _FIELDS]
+    try:
+        with closing(_open(data_dir, WAIT)) as conn, conn:
+            conn.execute(f'INSERT OR IGNORE INTO decisions ({", ".join(_FIELDS)}) '
+                         f'VALUES ({", ".join("?" * len(_FIELDS))})', values)
+    except (OSError, sqlite3.Error) as error:
+        print(f'Istaryo could not keep this decision: {error}', file=sys.stderr)
+        return False
+    return True
+
+
+def listing(data_dir, *, before: float | None = None, limit: int = PAGE) -> list[dict]:
+    """The kept decisions, newest first; ``before`` is the ``at`` of the last one read."""
+    if not (Path(data_dir) / FILE).exists():
+        return []
+    limit = max(1, min(MAX_PAGE, limit))
+    with closing(_open(data_dir, 10)) as conn:
+        rows = conn.execute('SELECT * FROM decisions WHERE ? IS NULL OR at < ? ORDER BY at DESC, id LIMIT ?',
+                            (before, before, limit)).fetchall()
+    return [{**dict(row), **{f: json.loads(row[f]) for f in _JSON}} for row in rows]
+
+
+def forget(data_dir, decision_id: str) -> bool:
+    """Delete one kept decision; whether it was there."""
+    if not (Path(data_dir) / FILE).exists():
+        return False
+    with closing(_open(data_dir, 10)) as conn, conn:
+        conn.execute('PRAGMA secure_delete = ON')
+        return conn.execute('DELETE FROM decisions WHERE id = ?', (decision_id,)).rowcount > 0
