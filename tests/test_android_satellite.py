@@ -1550,6 +1550,65 @@ class PhoneRecordingTests(unittest.TestCase):
         rows = {r['id']: r for r in satellite_http.read('recordings', {}, server.pairing, server.files)['recordings']}
         self.assertEqual(rows[kept['id']]['audio'], '')
 
+    def test_transcribe_again_asks_the_named_laptop_once_and_can_retry_a_failure(self):
+        from imprint import recordings
+        self.pair()
+        rid = self.record(b'opus')['id']
+        app.end_recording(rid, 3)
+        (recordings.root() / rid / 'transcript.md').write_text('First pass', encoding='utf-8')
+        ready = recordings.update(rid, status='ready')
+        server = self.dashboard()
+        # A more recently seen laptop does not change the default for this recording.
+        pair = sync_pairs.get('pair-1')
+        other = 'otherlaptop'
+        sync_pairs.save(dict(pair, id='pair-2', peer={'fingerprint': other, 'hostname': 'Other'},
+                             remote_workspace='studio', last_seen=time.time() + 1))
+        sync_pairs.request_exchange.reset_mock()
+        satellite_http.change('transcriber', {'id': rid}, server.pairing)
+        asked = recordings.get(rid)
+        self.assertEqual((asked['transcribe_on'], asked['transcribe_workspace']), (self.LAPTOP, 'team'))
+        self.assertGreater(recordings.version(asked), recordings.version(ready))
+        self.assertRegex(asked['transcribe_request'], '^[a-f0-9]{32}$')
+        self.assertTrue(asked['consent'])
+        row = satellite_http.read('recordings', {}, server.pairing)['recordings'][0]
+        self.assertEqual((row['status'], row['transcript'], row['transcriber']), ('stopped', True, 'Laptop'))
+        with self.assertRaisesRegex(ValueError, 'already'):
+            satellite_http.change('transcriber', {'id': rid}, server.pairing)
+        sync_pairs.request_exchange.assert_called_once()
+        recordings.update(rid, status='failed', transcribe_request=None, error='No model')
+        self.pair(takes_recordings=False)
+        row = satellite_http.read('recordings', {}, server.pairing)['recordings'][0]
+        self.assertEqual((row['status'], row['error'], row['takes_recordings']), ('failed', 'No model', False))
+        with self.assertRaisesRegex(ValueError, 'does not sync recordings'):
+            satellite_http.change('transcriber', {'id': rid, 'fingerprint': self.LAPTOP}, server.pairing)
+        satellite_http.change('transcriber', {'id': rid, 'fingerprint': other}, server.pairing)
+        retry = recordings.get(rid)
+        self.assertEqual((retry['transcribe_on'], retry['transcribe_workspace']), (other, 'studio'))
+        self.assertNotEqual(retry['transcribe_request'], asked['transcribe_request'])
+
+    def test_a_retry_needs_audio_and_a_laptop_that_syncs_recordings_with_this_phone(self):
+        from imprint import recordings
+        self.pair(takes_recordings=False)
+        rid = self.record(b'opus')['id']
+        app.end_recording(rid, 3)
+        recordings.update(rid, status='failed')
+        server = self.dashboard()
+        sync_pairs.request_exchange.reset_mock()
+        with self.assertRaisesRegex(ValueError, 'No paired laptop syncs recordings'):
+            satellite_http.change('transcriber', {'id': rid}, server.pairing)
+        self.pair()
+        with patch.dict(os.environ, IMPRINT_SYNC_RECORDINGS='0'):
+            self.assertEqual(satellite_http.read('recordings', {}, server.pairing)['devices'], [])
+            with self.assertRaisesRegex(ValueError, 'sync'):
+                satellite_http.change('transcriber', {'id': rid, 'fingerprint': self.LAPTOP}, server.pairing)
+        with self.assertRaisesRegex(ValueError, 'paired'):
+            satellite_http.change('transcriber', {'id': rid, 'fingerprint': 'notpaired'}, server.pairing)
+        recordings.remove_audio(rid)
+        with self.assertRaisesRegex(ValueError, 'audio'):
+            satellite_http.change('transcriber', {'id': rid}, server.pairing)
+        self.assertFalse(recordings.get(rid).get('transcribe_request'))
+        sync_pairs.request_exchange.assert_not_called()
+
     def test_delete_audio_asks_for_a_transcript_and_keeps_it_and_transcribe_again_names_a_laptop(self):
         from imprint import recordings
         self.pair(takes_recordings=False)
