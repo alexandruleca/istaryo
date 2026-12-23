@@ -28,9 +28,9 @@ Land can also take a GitHub pull request approved for the exact base and
 head being merged. The remote's default branch requires explicit listing
 in ``dispatch.deploy_branches``. A device migrated from Shepherd alone
 lands only approved pull requests into non-default branches. A pass
-resolves each project's remote once for PR lookup, and a merged, closed
-or missing PR is not asked again until the Task changes (ADR 0280); until
-then a pass checks nothing else about that Task either.
+resolves each project's remote once for PR lookup. Where only a PR could
+land the Task, a merged, closed or missing PR skips Blockers and holds
+until the Task or its branch changes, even after a restart (ADR 0581).
 
 Where Land cannot push directly, a Task a Dispatched review passed gets
 one pull request (ADR 0290). Without ``gh`` or on a non-GitHub host it waits
@@ -78,8 +78,6 @@ _base_fetched: dict[tuple[str, str, str], float] = {}  # by (folder, remote, bas
 _REJECTED = ('[rejected]', 'non-fast-forward', 'fetch first', 'failed to update ref', 'cannot lock ref', 'stale info')
 # Lasting refusals: skip the Task in candidates until it, or deploy_branches, changes (ADRs 0280, 0290).
 _LASTING = (TASK_BASE, FEATURE_LANDS, NO_REMOTE, DEFAULT_REFUSED, PR_ONLY_REFUSED, *pr_landing.LASTING)
-# Settled pull requests (merged, closed, or none) remembered until the Task changes (ADR 0280).
-_settled_prs: dict[str, tuple[float, str | None, dict | None]] = {}
 # By Task id: its change stamp when a refusal said before pull requests were possible was let through once (ADR 0290).
 _pr_retried: dict[str, float] = {}
 
@@ -124,8 +122,8 @@ def lined_up(workspace: str, *, pull_requests: bool = False,
     found, held_back = [], []
     kept = tasks.keeping(workspace)
     pr_only = pull_requests and store.pr_only(workspace)
-    # One folder resolve and remote URL per project for this pass (ADR 0280).
-    remotes: dict[str, str | None] = {}
+    lookups = _PullRequests(workspace, enabled=pull_requests)
+    remotes = lookups.remotes
     for state in [*tasks.listing(status='done', workspace=workspace),
                   *(tasks.listing(status='review', workspace=workspace) if pull_requests else [])]:
         if state.get('kind') == 'feature':
@@ -154,8 +152,11 @@ def lined_up(workspace: str, *, pull_requests: bool = False,
                 end['role'] == landing_session.ROLE and end['outcome'] == 'failed'
                 for end in guards.run_ends(state['id'], workspace).values()):
             continue  # Land handed this Task back after a failed landing session.
-        if via == 'pr' and _settled_without_pr(state, workspace, history):
-            continue  # nothing to land until the Task changes: no Blocker, hold or git check (ADR 0280)
+        answer = None
+        if via == 'pr':
+            answer = lookups.open(state, history)
+            if not answer:
+                continue  # no pull request to land, even if a Blocker or a hold would stop this Task
         blockers = unlanded(state, workspace, probe=probe)
         if blockers:
             held_back.append({**state, 'via': via, 'waits_for': blockers, 'waits': waits_text(blockers)})
@@ -169,16 +170,16 @@ def lined_up(workspace: str, *, pull_requests: bool = False,
         noted = pr_landing.noted_head(history) if via == 'review' else None
         held_pr = noted and pr_landing.held(
             state, history, _remote_url(state['project'], workspace, remotes), _task_stamp(history))
-        pr = None
-        if pull_requests and (via == 'pr' or held_pr or (via == 'review' and not noted and pr_only)):
-            answer = (prs.pull_request(_remote_url(state['project'], workspace, remotes), noted[1]) if held_pr
-                      else _pull_request(state, workspace, history, remotes))
-            if prs.approved(answer):
-                pr = answer
+        if pull_requests and held_pr:
+            answer = prs.pull_request(_remote_url(state['project'], workspace, remotes), noted[1])
+        elif via == 'review' and not noted and pr_only:
+            answer = lookups.open(state, history)
+        pr = answer if prs.approved(answer) else None
         if (via == 'pr' or held_pr) and not pr:
             continue
         found.append({**state, 'via': via, **({'approved_pr': pr, 'held_pr': bool(held_pr),
                          'pr_remote': _remote_url(state['project'], workspace, remotes) or ''} if pr else {})})
+    lookups.save()
     return sorted(found, key=lambda s: s['status_at']), sorted(held_back, key=lambda s: s['status_at'])
 
 
@@ -483,10 +484,11 @@ def _deployed_since_moved(history: list[dict]) -> bool:
 
 
 def _branch_of(history: list[dict]) -> str | None:
-    """The Task's branch from its latest checkpoint, without another history read."""
+    """Use the same checkpoint as tasks.handoff, without another history read."""
     for event in reversed(history):
-        if event['kind'] == 'checkpoint' and not event['data'].get('landing') and event['data'].get('branch'):
-            return event['data']['branch']
+        data = event['data']
+        if event['kind'] == 'checkpoint' and not data.get('landing') and (data.get('branch') or data.get('commit')):
+            return data.get('branch')
     return None
 
 def _task_stamp(history: list[dict]) -> float:
@@ -508,50 +510,48 @@ def _remote_url(project: str, workspace: str, remotes: dict[str, str | None]) ->
     remotes[project] = url.strip() if code == 0 else None
     return remotes[project]
 
-def _settled_without_pr(state: dict, workspace: str, history: list[dict]) -> bool:
-    """Whether ``_pull_request`` settled the Task's lookup, at its current change
-    stamp and branch, on no pull request or a merged or closed one. Until the
-    Task changes it has no pull request to land, so a pass leaves it out before
-    its Blocker, hold and git checks: hundreds of Done Tasks landed by hand or
-    on a host without pull requests would otherwise cost each pass minutes."""
-    held = _settled_prs.get(state['id'])
-    if held is None or held[0] != _task_stamp(history):
-        return False
-    return held[1] == (_branch_of(history) or tasks.handoff(state['id'], workspace=workspace).get('branch'))
 
+class _PullRequests:
+    """One Land pass. Only settled answers still in use survive the pass,
+    so deleted Tasks and obsolete stamps and branches fall out together."""
 
-def _pull_request(state: dict, workspace: str, history: list[dict] | None = None,
-                  remotes: dict[str, str | None] | None = None) -> dict | None:
-    """The GitHub pull request of the Task's branch, asked of the project's remote.
+    def __init__(self, workspace: str, *, enabled: bool):
+        self.workspace = workspace
+        self.remotes: dict[str, str | None] = {}  # one folder and remote resolve per project (ADR 0280)
+        self.previous = store.settled_prs(workspace) if enabled else {}
+        self.current: store.SettledPRs = {}
 
-    A merged or closed PR, or none, is remembered until the Task changes so the
-    Shepherd's pass does not resolve the folder again (ADR 0280). Open ones keep
-    ``prs.pull_request``'s short TTL. ``remotes`` caches one URL per project per pass.
-    """
-    history = history if history is not None else tasks.history(state['id'], workspace=workspace)
-    branch = _branch_of(history) or tasks.handoff(state['id'], workspace=workspace).get('branch')
-    if not branch:
+    def open(self, state: dict, history: list[dict]) -> dict | None:
+        """Return the open PR, leaving approval and the short TTL to prs."""
+        branch = _branch_of(history)
+        if not branch:
+            return None
+        uid = history[0]['task']  # stable across Board id collisions
+        stamp = _task_stamp(history)
+        saved = self.previous.get(uid)
+        if saved and saved[:2] == (stamp, branch):
+            self.current[uid] = saved
+            return None
+        url = _remote_url(state['project'], self.workspace, self.remotes)
+        if not url:
+            return None
+        found = prs.pull_request(url, branch)
+        if found is None:
+            if prs.unanswered(url, branch) or (prs.github_repo(url) and not prs.available()):
+                return None  # no answer, including a lookup held by the GitHub gate (ADR 0326)
+            self.current[uid] = (stamp, branch, 'NONE')
+        elif found.get('state') in ('MERGED', 'CLOSED'):
+            self.current[uid] = (stamp, branch, found['state'])
+        elif found.get('state') == 'OPEN':
+            return found
         return None
-    stamp = _task_stamp(history)
-    held = _settled_prs.get(state['id'])
-    if held and held[0] == stamp and held[1] == branch:
-        return held[2]
-    cache = remotes if remotes is not None else {}
-    url = _remote_url(state['project'], workspace, cache)
-    if not url:
-        return None
-    found = prs.pull_request(url, branch)
-    if found is None and prs.unanswered(url, branch):
-        return None  # GitHub did not answer, or the gate held it (ADR 0326): ask again, never settle it
-    if found is None or found.get('state') in ('MERGED', 'CLOSED'):
-        _settled_prs[state['id']] = (stamp, branch, found)
-    else:
-        _settled_prs.pop(state['id'], None)
-    return found
+
+    def save(self) -> None:
+        store.save_settled_prs(self.workspace, self.previous, self.current)
+
 
 def reset() -> None:
-    """Forget settled pull requests, landing answers and when waiting Tasks fetched their base (tests)."""
-    _settled_prs.clear()
+    """Forget landing answers and when waiting Tasks fetched their base (tests)."""
     guards._landing_cache.clear()
     _base_fetched.clear()
     _pr_retried.clear()
