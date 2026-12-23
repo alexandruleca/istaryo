@@ -65,7 +65,7 @@
  *     scrollbar dragged, the page's own script). A spot not on this page
  *     leaves the view as it is.
  *   {type: "reveal", pin}
- *     Following (ADR 0574): the person's pointer is at the element spot
+ *     Following (ADR 0583): the person's pointer is at the element spot
  *     `pin`. While a "top" keeps the person's place, scroll every box around
  *     the spot that scrolls sideways (a wide table on a phone) so the spot is
  *     inside its visible part, never the view; otherwise do nothing.
@@ -344,16 +344,12 @@
     return document.querySelector('body img, body svg');
   }
 
-  // -- Content, not a box's gap (ADR 0574): as present.js settle, the same code --
+  // -- Content, not a box's gap (ADR 0582): as present.js settle, the same code --
 
   // Elements that are content whole, whatever they hold: a spot stays on them rather than moving inside.
   var WHOLE = /^(button|canvas|embed|iframe|img|input|object|picture|select|svg|textarea|video)$/;
   // Children that are never content.
   var UNSEEN = /^(br|link|meta|noscript|script|style|template)$/;
-  // How far below the point a child must reach to be more than a last line left of it, in CSS pixels; and what
-  // being only that adds to how far it is.
-  var TAIL = 24;
-  var FAR = 1e6;
 
   /** Whether the element holds text of its own, not only inside its children. */
   function ownText(element) {
@@ -381,9 +377,8 @@
         if ((!box.width && !box.height) || (below && box.bottom <= y)) continue;
         var dx = x < box.left ? box.left - x : x > box.right ? x - box.right : 0;
         var dy = y < box.top ? box.top - y : y > box.bottom ? y - box.bottom : 0;
-        // Below: the nearest row, and in it the first child, past one whose last line alone is left (a column that
-        // ends before the one beside it); else the nearest child. The earlier wins a tie.
-        var far = below ? Math.round(dy) + (box.bottom - y < TAIL ? FAR : 0) : dx * dx + dy * dy;
+        // Below: the nearest row, and in it the first child; else the nearest child. The earlier wins a tie.
+        var far = below ? Math.round(dy) : dx * dx + dy * dy;
         if (far >= bestFar) continue;
         var position = getComputedStyle(kid).position;
         if (position === 'fixed' || position === 'sticky') continue;

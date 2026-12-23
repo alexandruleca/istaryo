@@ -607,7 +607,7 @@ class PresentToolTests(ArtifactsTestCase):
                      'ownText', 'settle'):
             with self.subTest(name=name):
                 self.assertEqual(_function(script, name), _function(pin, name))
-        for constant in ('QUOTE_CHARS', 'MAX_STEPS', 'STEP', 'SPACE', 'UNREAD', 'WHOLE', 'UNSEEN', 'TAIL', 'FAR'):
+        for constant in ('QUOTE_CHARS', 'MAX_STEPS', 'STEP', 'SPACE', 'UNREAD', 'WHOLE', 'UNSEEN'):
             with self.subTest(constant=constant):
                 line = next(line for line in pin.splitlines() if line.strip().startswith(f'var {constant} ='))
                 self.assertTrue(line in script.splitlines(), f'present.js should have {line.strip()}')

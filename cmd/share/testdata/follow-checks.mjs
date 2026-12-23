@@ -72,7 +72,7 @@ setTimeout(() => {
 </html>
 `;
 
-// A page laid out by width, as most are (ADR 0574): margins between blocks, three cards in a row that a phone
+// A page laid out by width, as most are (ADRs 0582 and 0583): margins between blocks, three cards in a row that a phone
 // stacks, and a table wider than a phone in a box of its own that scrolls sideways.
 const said = (n) => Array.from({length: n}, (_, i) => `<p>Paragraph ${i + 1} says what the plans hold, at a length that wraps ` +
   'to several lines on a phone and to fewer on a desktop.</p>').join('\n');
@@ -526,7 +526,7 @@ export async function checkFollowing({browser, port, host, check, waitFor, out, 
   check('Follow on goes back to the person\'s place', !top.missed, JSON.stringify(top));
   await late.page.screenshot({path: join(out, 'follow-late-375.png')});
 
-  // 9. Across layouts (ADR 0574): the person at 1280x800, their place and pointer found by the bridge's own code, a
+  // 9. Across layouts (ADRs 0582 and 0583): the person at 1280x800, their place and pointer found by the bridge's own code, a
   // phone visitor at 390x844 on the same content though the phone stacks the cards and scrolls the table sideways.
   const desk = await browser.newContext({viewport: {width: 1280, height: 800}});
   const personTab = await desk.newPage();

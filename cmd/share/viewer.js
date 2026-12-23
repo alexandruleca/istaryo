@@ -671,7 +671,7 @@
 
     // revealPointer asks the pin tool, while it holds the person's place in
     // the copy, to scroll a box that scrolls sideways (a wide table on a
-    // phone) so the person's pointer is in its visible part (ADR 0574). The
+    // phone) so the person's pointer is in its visible part (ADR 0583). The
     // pin tool does nothing once the visitor moved on their own.
     function revealPointer() {
       if (!holding || view() !== 'copy' || !personPointer || personPointer.page !== personPage) return;

@@ -134,7 +134,7 @@ h2{margin:80px 0 16px} .cards{display:grid;grid-template-columns:repeat(3,1fr);g
 <div class="tall"></div>
 </main></body></html>`;
 
-test('a place or pointer in a gap between blocks names the content beside it, never the box around it (ADR 0574)', async ({ page }) => {
+test('a place or pointer in a gap between blocks names the content beside it, never the box around it (ADR 0582)', async ({ page }) => {
   const state = await mockPresent(page, { name: 'Alex', entry: GAPS });
   const frame = await startPresenting(page, state);
   const places = () => events(state).flatMap(e => (e.k === 'place' ? [e] : []));
@@ -159,8 +159,10 @@ test('a place or pointer in a gap between blocks names the content beside it, ne
   });
   const box = (await page.locator('iframe').boundingBox())!;
   await page.mouse.move(box.x + gap.x, box.y + gap.y);
-  await expect.poll(() => pointers().at(-1)?.at?.spot.path).toMatch(/^main:nth-of-type\(1\) > div:nth-of-type\(1\) > div:nth-of-type\(2\)( > |$)/);
-  expect(pointers().at(-1)!.at!.spot.x).toBe(1);
+  const spot = () => pointers().at(-1)?.at?.spot;
+  await expect.poll(() => { const at = spot(); return at?.type === 'element' ? at.path : null; })
+    .toMatch(/^main:nth-of-type\(1\) > div:nth-of-type\(1\) > div:nth-of-type\(2\)( > |$)/);
+  expect(spot()!.x).toBe(1);
 });
 
 test('a visitor joining asks for a key batch that carries every Annotation, Comment and the Chapter, and nothing of Imprint\'s is recorded', async ({ page }) => {
