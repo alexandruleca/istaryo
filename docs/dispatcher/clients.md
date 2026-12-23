@@ -24,11 +24,21 @@ Codex gets no write access to the repository's git folder, which holds the setti
 Cursor CLI runs only where its sandbox can (on Linux, a kernel with Landlock; on macOS, Seatbelt, [ADR 0269](../adr/0269-the-dispatcher-starts-cursor-cli-on-macos-where-its-sandbox-runs.md); never on native Windows), with a copy of your Cursor settings that keeps its allow-list, allows Istaryo's tools and attributes no commit to Cursor; your own settings file is never written ([ADR 0247](../adr/0247-the-dispatcher-starts-cursor-cli-with-its-own-settings-in-its-sandbox.md)).
 On Linux and in WSL, Cursor CLI is available only where a command in its sandbox runs and can write: once its sandbox helper's own check passes, the Dispatcher runs a command through the helper in a fresh temporary folder, which writes to `/dev/null` and to a file in that folder.
 Where that command does not run, as with Cursor CLI 2026.12.15 in WSL, or cannot write, the client list shows Cursor CLI unavailable with the helper's message, and work goes to your other clients ([ADR 0547](../adr/0547-cursor-cli-is-available-only-where-a-command-in-its-sandbox-runs-and-writes.md)).
-Cursor CLI and Codex are available only while Istaryo's entry forwards `IMPRINT_WORKSPACE` and `IMPRINT_DISPATCH_RUN` to the server: without them a session's server cannot tell which run it serves, and a mending's `mend_repair` is refused.
-Cursor's entry in `~/.cursor/mcp.json` forwards them as references, and Codex's in its `config.toml` (in `CODEX_HOME` when that is set) names them in `env_vars`.
-An entry written before Istaryo forwarded them makes the client list say to run `istaryo connect cursor` or `istaryo connect codex` ([ADR 0546](../adr/0546-the-dispatcher-starts-cursor-cli-only-when-istaryos-entry-forwards-the-sessions-run.md), [ADR 0550](../adr/0550-the-dispatcher-checks-codexs-istaryo-entry-for-the-sessions-run-and-not-groks.md)).
-Grok's entry is not checked: a Dispatched Grok session's server is Istaryo's own, started with the run's environment.
-Neither are the entries in a WSL distribution.
+
+On the system running Istaryo, the Dispatcher checks that Cursor CLI and Codex forward `IMPRINT_WORKSPACE` and `IMPRINT_DISPATCH_RUN` to the server so it knows which run it serves ([ADR 0546](../adr/0546-the-dispatcher-starts-cursor-cli-only-when-istaryos-entry-forwards-the-sessions-run.md)).
+Cursor CLI must also forward `IMPRINT_DISPATCH_DEADLINE` so the server stops renewing the claim and requests a stop at the first renewal after expiry, even without the dashboard or watcher ([ADR 0574](../adr/0574-cursor-cli-forwards-the-session-deadline-to-istaryos-server.md)).
+
+- **Cursor CLI** forwards all three as references in `~/.cursor/mcp.json`.
+  If the client list says a reference is missing, run `istaryo connect cursor` once.
+  The Dispatcher skips Cursor CLI until the next check finds all three.
+- **Codex** lists variables in `env_vars` in its `config.toml` (in `CODEX_HOME` when set).
+  Setup includes the deadline, but the check still requires only the workspace and run.
+  Run `istaryo connect codex` if either is missing ([ADR 0550](../adr/0550-the-dispatcher-checks-codexs-istaryo-entry-for-the-sessions-run-and-not-groks.md)).
+- **WSL profiles registered from Windows** keep the existing check for an Istaryo entry.
+  The Dispatcher does not check which variables it forwards.
+  Run `istaryo wsl setup --distribution <name> --target cursor` from Windows to update the Cursor entry and its launcher together.
+- **Grok** uses a server Istaryo starts with the run's environment, so the Dispatcher skips the forwarding check.
+
 On Linux and inside WSL, a Linux build of Codex runs with its network proxy and a permission profile that lets commands bind and connect on a loopback of their own, so tests that start their own local servers (Playwright, API tests) run, while the services running on your computer and every outside address stay out of reach; on Windows Codex's sandbox already allows loopback, so its command line is unchanged there, as it is for a Windows Codex that WSL would start, a Codex started through a wrapper script,
 or one whose node comes from an empty or relative PATH entry ([ADR 0260](../adr/0260-dispatched-codex-sessions-may-reach-loopback-addresses.md)).
 

@@ -125,15 +125,16 @@ func SetupCursor(backend func() backendPaths) {
 }
 
 // cursorSessionEnv is the env that Imprint's Cursor MCP entries forward from
-// the session, natively and in a WSL profile (ADR 0264). Cursor CLI starts
-// stdio servers with a reduced environment, so the Dispatcher's workspace pin
-// and run marker reach the server only through these references. Cursor
+// the session, natively and in a WSL profile (ADRs 0264, 0574). Cursor CLI starts
+// stdio servers with a reduced environment, so the Dispatcher's workspace,
+// run and deadline reach the server through these references. Cursor
 // leaves a reference to an unset variable as written. The server treats that
 // value as unset (imprint/session_env.py).
 func cursorSessionEnv() map[string]any {
 	return map[string]any{
-		"IMPRINT_WORKSPACE":    "${env:IMPRINT_WORKSPACE}",
-		"IMPRINT_DISPATCH_RUN": "${env:IMPRINT_DISPATCH_RUN}",
+		"IMPRINT_WORKSPACE":         "${env:IMPRINT_WORKSPACE}",
+		"IMPRINT_DISPATCH_RUN":      "${env:IMPRINT_DISPATCH_RUN}",
+		"IMPRINT_DISPATCH_DEADLINE": "${env:IMPRINT_DISPATCH_DEADLINE}",
 	}
 }
 
