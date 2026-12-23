@@ -1824,11 +1824,11 @@ def api_remote_agent_conversation(fingerprint: str, session_id: str,
 
 @app.post("/api/agents/remote/{fingerprint}/{session_id}/actions/{action}")
 async def api_remote_agent_action(fingerprint: str, session_id: str, action: str, request: Request):
-    """Forward an action. Only the agent's device can authorize it (ADR 0252).
+    """Forward a dashboard action. The agent's device checks its grant (ADR 0252).
     ``prompt`` and ``cancel`` reach its hosted sessions (ADR 0530); a device
     of an earlier release refuses them as ops it does not know."""
     from . import live_link
-    if action not in {"answer", "message", "stop", "prompt", "cancel"}:
+    if action not in dashboard_auth.REMOTE_AGENT_ACTIONS:
         return JSONResponse({"error": "Unknown agent action"}, status_code=404)
     try:
         body = await request.json()

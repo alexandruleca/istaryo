@@ -418,6 +418,7 @@ test("the viewer can act in the permitted workspace and an open panel follows re
   } }));
   const actions: { path: string; body: unknown }[] = [];
   await page.route('**/api/agents/remote/bbbbbbbb/*/actions/*', route => {
+    expect(route.request().headers()['x-imprint-dashboard']).toBe('test-dashboard-secret');
     const path = new URL(route.request().url()).pathname;
     const body = route.request().postDataJSON();
     actions.push({ path, body });
@@ -751,6 +752,7 @@ test("a linked device's hosted session takes a prompt and Stop cancels its turn;
   } }));
   const actions: { path: string; body: unknown }[] = [];
   await page.route('**/api/agents/remote/bbbbbbbb/*/actions/*', route => {
+    expect(route.request().headers()['x-imprint-dashboard']).toBe('test-dashboard-secret');
     const path = new URL(route.request().url()).pathname;
     const body = route.request().postDataJSON();
     actions.push({ path, body });
