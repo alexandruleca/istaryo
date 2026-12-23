@@ -84,6 +84,10 @@ def idle_seconds(raw: Any) -> int:
     return _bounded_integer(raw, 0, 86400)
 
 
+def mlx_cache_mb(raw: Any) -> int:
+    return _bounded_integer(raw, 0, 65536)
+
+
 def tagging_concurrency(raw: Any) -> int:
     return _bounded_integer(raw, 1, 8)
 
@@ -512,6 +516,8 @@ SETTINGS: list[Setting] = [
             choices=(Choice(0, "Auto", "8 on a GPU, 1 on the CPU"),), custom=True),
     Setting("model.idle_seconds", "IMPRINT_MODEL_IDLE_SECONDS", 120,          idle_seconds, "Seconds without embedding after which a process frees the embedding model, 0 to 86400 (0 = never)",
             choices=(Choice(120, "2 minutes"), Choice(600, "10 minutes"), Choice(0, "Never", "Keep it loaded")), custom=True),
+    Setting("model.mlx_cache_mb", "IMPRINT_MLX_CACHE_MB", 256, mlx_cache_mb,
+            "MLX reusable buffer cache per process in MiB, 0 to 65536 (0 = no cache; Apple Silicon only)"),
     Setting("model.pooling",    "IMPRINT_POOLING",          "auto",           str,   "Pooling strategy: auto / cls / mean / last",
             choices=(Choice("auto", "Auto", "By model family, else the model's own"), Choice("cls", "CLS token"),
                      Choice("mean", "Mean"), Choice("last", "Last token"))),

@@ -12,6 +12,21 @@ Releases before this fix read the vector at the chat template's `<|im_end|>`, wi
 
 On Windows and Linux, the default is [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B), Apache-2.0, through Qwen's own [GGUF](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF), run by llama.cpp (llama-cpp-python 0.3.36). It runs on a GPU when llama.cpp finds one and on the CPU otherwise ([GPU embeddings](#gpu-embeddings), [ADR 0086](adr/0086-embeddings-run-on-llama-cpp-without-cuda.md)). The runtime uses 1024 dimensions and a 2048-token cap. The upstream model's advertised 32K context does not change this runtime cap. Weights download when first needed for a write or reindex. Search uses any available local checkpoint without downloading it.
 
+## MLX memory
+
+On Apple Silicon, `model.mlx_cache_mb` caps the reusable buffer cache in each process at 256 MiB by default.
+MLX otherwise lets freed buffers accumulate toward its memory limit, which can approach the machine's RAM; several agent servers and background upkeep each keep their own cache and can drive a 16 GB Mac into swap.
+The limit applies before an embedding or local text model loads, including CPU execution through MLX.
+It limits freed buffers retained for reuse, so active weights and inference allocations can still take more memory.
+MLX reclaims excess cached memory on a later allocation, so this is not a strict peak RSS limit.
+
+Use `istaryo config set model.mlx_cache_mb 512` or `IMPRINT_MLX_CACHE_MB=512` to allow a 512 MiB cache; 0 disables caching.
+Restart running processes to apply a changed value to models already loaded.
+The setting changes neither vectors nor embedding identity and requires no reindex.
+Windows and Linux ignore it.
+[ADR 0598](adr/0598-mlx-keeps-a-small-reusable-buffer-cache-per-process.md) records the cache policy.
+Idle embedding models still release their weights and clear the cache after `model.idle_seconds`.
+
 ## Apple Silicon upgrades
 
 A Mac whose workspace still holds GGUF vectors keeps them: they are its own kind.

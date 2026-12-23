@@ -1501,7 +1501,7 @@ async def main():
         from imprint import agent_activity, config, permission_prompts, processes, tasks
         from imprint.dispatch import store
         board = 'conversation:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
-        agent_activity._in_container = lambda: False   # a CI runner is one, where files are refused (ADR 0598)
+        agent_activity._in_container = lambda: False   # a CI runner is one, where files are refused (ADR 0599)
         sid = agent_activity.start_session(None, 'default')
         agent_activity.name_client('claude-code', '2.1')
         agent_activity.set_board(board)
@@ -2070,7 +2070,7 @@ class TwoDeviceTests(unittest.TestCase):
         trail = request('trail')['body']
         self.assertEqual(trail['remote_actions'][0]['text'], 'Answered from device-b')
         self.assertEqual(trail['messages'][0]['text'], 'From device-b: Check the fixture')
-        # Files go to a session in a terminal as paths there, past a usual frame's size (ADR 0598).
+        # Files go to a session in a terminal as paths there, past a usual frame's size (ADR 0599).
         from test_chat_attachments import picture, upload
         image = upload('screen.png', picture().ljust(1536 << 10, b'0'), 'image/png')
         attached = {'attachments': [image] * 3}

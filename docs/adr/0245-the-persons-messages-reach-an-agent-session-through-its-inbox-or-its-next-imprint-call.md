@@ -8,7 +8,7 @@ description: The person messages any running agent session on this device from L
 - Amends:
   - [ADR 0212](0212-agents-talk-through-comments-on-tasks.md) — its "Delivery": the person messages any running session, with or without a Task, and a message to a session holding a Task is copied there as a comment
   - [ADR 0240](0240-the-persons-comments-reach-a-working-agent-after-its-next-tool-call.md) — its notice registry gains a `msg:` source, and Claude Code's cross-session inbox, which it rejected for comments, carries the person's messages first
-- Amended by: [ADR 0598](0598-a-session-in-a-terminal-gets-a-messages-files-as-paths.md) — a message may carry files, and one with files is kept until they go
+- Amended by: [ADR 0599](0599-a-session-in-a-terminal-gets-a-messages-files-as-paths.md) — a message may carry files, and one with files is kept until they go
 - Related: [ADR 0222](0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md) (Dispatched sessions' flags, unchanged), [ADR 0244](0244-an-agents-whole-conversation-shows-in-a-side-panel-while-it-is-open.md) (the trail that shows the messages)
 
 ## Context
