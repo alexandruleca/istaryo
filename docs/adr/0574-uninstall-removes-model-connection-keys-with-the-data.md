@@ -27,7 +27,9 @@ Only the connection ID and server origin appear in the warning.
 Uninstall continues after a refusal or a timeout.
 The Windows uninstaller relays these warnings before deleting its cleanup log.
 
-The earlier calls to Python during uninstall also have a deadline.
+Uninstall gives the skills and personas cleanup five minutes and the Python command to stop Qdrant 30 seconds.
+Each deadline starts when its command runs, so disconnecting WSL profiles takes no time away from either command.
+The skills command can wait a minute for the registry lock and then make many calls into WSL to remove files as the registered Linux user.
 If Python cannot stop Qdrant, Go still checks and stops processes belonging to the installation.
 Failure to disconnect clients or stop those processes still halts removal before it reaches the keys.
 
@@ -43,6 +45,7 @@ The file `connection-keys.json` follows the rest of the data, and environment va
 ## Consequences
 
 The command never forwards key cleanup diagnostics that might contain a secret.
+If the skills command itself times out, uninstall warns and continues, so some managed skills or personas may remain in client folders.
 If the connection list is unreadable, uninstall can identify only the service.
 If removal of the runtime or data subsequently fails, any keys already removed must be entered again to use those connections.
 
@@ -54,8 +57,10 @@ If installations begin to share connection IDs deliberately, revisit ownership b
 ## Validation
 
 On Linux, `tests/test_connections.py` exercised a fake keychain, including a refusal among several entries and keys already absent.
-`TestUninstallConnectionKeys` ran uninstall in disposable installations with a stand-in for the installed Python, including missing and broken runtimes, file keys and `--keep-data`.
-The built CLI also ran with the real Python module and a fake keychain in a disposable installation.
+On Linux and Windows, `TestUninstallConnectionKeys` ran uninstall in disposable installations with a stand-in for the installed Python, including missing and broken runtimes, file keys and `--keep-data`.
+Its `slow-wsl` case advanced a fake clock past both deadlines during client cleanup and verified that skills cleanup, Qdrant shutdown and key removal still ran in order.
+On Linux the built CLI also ran with the real Python module and a fake keychain in a disposable installation.
+After a 32-second wait for the registry lock, uninstall removed managed skills, kept an unrelated skill, ran the Qdrant stop and named only the key the fake keychain refused to delete.
 When the second of three entries stalled, uninstall finished in 30.3 seconds and listed only the last two entries.
-Native installers and real Windows Credential Manager and macOS Keychain entries were not exercised on this Linux run.
+These checks did not exercise the native installers or real Windows Credential Manager and macOS Keychain entries.
 Task T-gny56 covers the real keychains.

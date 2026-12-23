@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"bufio"
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,11 +50,11 @@ func Uninstall(args []string) {
 	}
 	// A broken Python must not strand the keychain entries or prevent the
 	// native process check below. Inaccessible client profiles still abort.
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	if err := disable(ctx, project); err != nil {
+	// Skills may wait a minute for the registry lock and then make many
+	// WSL calls to remove files as the registered Linux user.
+	if err := disable(project, cleanupTimeouts{skills: 5 * time.Minute, qdrant: 30 * time.Second}); err != nil {
 		output.Warn("Python could not stop Qdrant. Checking running processes directly.")
 	}
-	cancel()
 	// The desktop shell, client-started MCP servers, jobs and Qdrant hold the
 	// files open; clients are disconnected now, so they will not restart them.
 	if err := stopOwnedProcesses(runtimeRoots(project), project); err != nil {

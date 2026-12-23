@@ -61,6 +61,10 @@ func fakeTool(log string, args []string) int {
 	case os.Getenv("IMPRINT_TEST_UNINSTALL") == "broken":
 		// The runtime fails even on the earlier Qdrant stop.
 		return 1
+	case slices.Equal(args, []string{"-m", "imprint.cli_skills", "apply", "--quiet", "--if-needed"}):
+		record("apply skills")
+	case len(args) == 2 && args[0] == "-c" && strings.Contains(args[1], "q.stop()"):
+		record("stop Qdrant")
 	case slices.Equal(args, []string{"-m", "imprint.connections", "forget-keys"}):
 		data := os.Getenv("IMPRINT_DATA_DIR")
 		if _, err := os.Stat(filepath.Join(data, "connections.json")); err != nil {

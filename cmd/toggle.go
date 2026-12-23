@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/hunter/imprint/internal/output"
 	"github.com/hunter/imprint/internal/platform"
@@ -14,21 +15,36 @@ func Disable(args []string) {
 	if len(args) != 0 {
 		output.Fail("Usage: istaryo disable")
 	}
-	if err := disable(context.Background(), platform.FindProjectDir()); err != nil {
+	if err := disable(platform.FindProjectDir(), cleanupTimeouts{}); err != nil {
 		output.Fail(err.Error())
 	}
 	output.Success("Disabled Istaryo. Runtime and memories preserved; run istaryo enable to reconnect.")
 }
 
+// Only uninstall limits the Python commands. Start each timer at the
+// command, so disconnecting WSL profiles cannot use up either limit.
+type cleanupTimeouts struct {
+	skills, qdrant time.Duration
+}
+
+func cleanupContext(timeout time.Duration) (context.Context, context.CancelFunc) {
+	if timeout == 0 {
+		return context.WithCancel(context.Background())
+	}
+	return context.WithTimeout(context.Background(), timeout)
+}
+
 // Client cleanup must succeed even on uninstall. Only the Python stop can
 // fall back to uninstall's independent check of every owned process.
-func disable(ctx context.Context, project string) error {
-	if err := disconnectClientsContext(ctx, clients, project); err != nil {
+func disable(project string, limits cleanupTimeouts) error {
+	if err := disconnectClientsWithSkillsTimeout(clients, project, limits.skills); err != nil {
 		output.Fail("Cleanup incomplete; runtime preserved for retry: " + err.Error())
 	}
 	uiStop(nil)
 	python := platform.VenvPython(project)
 	if platform.FileExists(python) {
+		ctx, cancel := cleanupContext(limits.qdrant)
+		defer cancel()
 		child := runner.PythonContext(ctx, python, []string{"-c", `from imprint import qdrant_runner as q; q.stop()`},
 			"PYTHONPATH="+project, "IMPRINT_DATA_DIR="+platform.DataDir(project))
 		if out, err := child.CombinedOutput(); err != nil {

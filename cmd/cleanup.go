@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/hunter/imprint/internal/configfile"
 	"github.com/hunter/imprint/internal/instructions"
@@ -414,10 +414,10 @@ func removePermission(file, permission string) error {
 // disconnectClients removes this runtime from the selected clients: their
 // local registrations and the WSL profiles recorded for them.
 func disconnectClients(selected []client, project string) error {
-	return disconnectClientsContext(context.Background(), selected, project)
+	return disconnectClientsWithSkillsTimeout(selected, project, 0)
 }
 
-func disconnectClientsContext(ctx context.Context, selected []client, project string) error {
+func disconnectClientsWithSkillsTimeout(selected []client, project string, skillsTimeout time.Duration) error {
 	var failures []error
 	names := make([]string, 0, len(selected))
 	for _, c := range selected {
@@ -435,7 +435,7 @@ func disconnectClientsContext(ctx context.Context, selected []client, project st
 		failures = append(failures, err)
 	}
 	// Skills and personas leave the folders no connected client reads now.
-	applySkillsContext(ctx, platform.VenvPython(project), project, platform.DataDir(project))
+	applySkillsWithTimeout(platform.VenvPython(project), project, platform.DataDir(project), skillsTimeout)
 	return errors.Join(failures...)
 }
 

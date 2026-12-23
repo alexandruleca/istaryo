@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/hunter/imprint/internal/platform"
 )
@@ -18,10 +20,37 @@ func TestUninstallConnectionKeys(t *testing.T) {
 		if platform.FindProjectDir() != filepath.Join(home, "runtime") || os.Getenv("IMPRINT_DATA_DIR") != filepath.Join(home, "my data") {
 			t.Fatal("expected a disposable installation")
 		}
+		if platform.IsWSL() {
+			// Desktop discovery in WSL can reach the Windows profile
+			// outside this child's disposable home.
+			clients, _ = selectClients("cursor")
+		}
 		t.Setenv("IMPRINT_FAKE_TOOL_LOG", filepath.Join(home, "calls"))
 		args := []string{"-y"}
 		if mode == "keep" {
 			args = append(args, "--keep-data")
+		}
+		if mode == "slow-wsl" {
+			// Advance the fake clock past both Python timeouts while
+			// disconnecting a recorded profile, before either command runs.
+			profile := wslProfile{Distribution: "Ubuntu", Home: "/home/test", CursorHome: "/home/test/.cursor"}
+			if err := saveWSLRegistration(platform.FindProjectDir(), wslRegistration{Profile: profile, Target: "cursor"}, false); err != nil {
+				t.Fatal(err)
+			}
+			synctest.Test(t, func(t *testing.T) {
+				local := func(path string) string { return filepath.Join(home, "wsl", filepath.FromSlash(path)) }
+				answer := answerWSL(local, nil)
+				start := time.Now()
+				runWSL = func(args ...string) (string, error) {
+					time.Sleep(10 * time.Minute)
+					return answer(args...)
+				}
+				Uninstall(args)
+				if time.Since(start) < 10*time.Minute {
+					t.Fatal("uninstall skipped the slow WSL profile")
+				}
+			})
+			return
 		}
 		Uninstall(args)
 		return
@@ -30,7 +59,7 @@ func TestUninstallConnectionKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mode := range []string{"delete", "keep", "refused", "missing", "broken", "crash", "file", "corrupt"} {
+	for _, mode := range []string{"delete", "keep", "refused", "missing", "broken", "crash", "file", "corrupt", "slow-wsl"} {
 		t.Run(mode, func(t *testing.T) {
 			home, err := filepath.EvalSymlinks(t.TempDir())
 			if err != nil {
@@ -82,11 +111,14 @@ func TestUninstallConnectionKeys(t *testing.T) {
 			}
 			calls, _ := os.ReadFile(filepath.Join(home, "calls"))
 			want := ""
-			if mode == "delete" || mode == "refused" || mode == "crash" {
-				want = "forget-keys " + project + " " + data + "\n"
+			if mode != "missing" && mode != "broken" {
+				want = "apply skills\nstop Qdrant\n"
+			}
+			if mode == "delete" || mode == "refused" || mode == "crash" || mode == "slow-wsl" {
+				want += "forget-keys " + project + " " + data + "\n"
 			}
 			if string(calls) != want {
-				t.Errorf("calls %q, want %q", calls, want)
+				t.Errorf("calls %q, want %q\n%s", calls, want, out)
 			}
 			failed := mode == "broken" || mode == "missing"
 			for phrase, shown := range map[string]bool{
