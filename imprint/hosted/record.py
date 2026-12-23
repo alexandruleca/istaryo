@@ -180,10 +180,13 @@ class Record:
         else:
             del self._entries[entry['id']]
 
-    def prompt(self, text: str) -> dict:
+    def prompt(self, text: str, attachments: list[dict] | None = None) -> dict:
+        """The person's message, with what is known of its files, never their
+        content (ADR 0574)."""
         with self._lock:
             self._close_reply()
-            return dict(self._add('p', {'kind': 'prompt', 'text': clean(text, TEXT_CHARS)}))
+            return dict(self._add('p', {'kind': 'prompt', 'text': clean(text, TEXT_CHARS),
+                                        **({'attachments': attachments} if attachments else {})}))
 
     def reply(self, text: str) -> None:
         """A piece of the agent's reply."""
@@ -330,6 +333,12 @@ class Record:
         with self._lock:
             changed = [self._shown(e) for e in self._entries.values() if e['v'] > version]
             return sorted(changed, key=lambda e: e['n']), self.version
+
+    def attachment(self, attachment_id: str) -> dict | None:
+        """What the record says of a file sent with a prompt."""
+        with self._lock:
+            return next((info for entry in self._entries.values() for info in entry.get('attachments') or []
+                         if info['id'] == attachment_id), None)
 
     def last_at(self) -> float | None:
         with self._lock:

@@ -49,11 +49,12 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from concurrent.futures import Future
 from pathlib import Path
 
-from .. import permission_prompts, processes
-from . import acp, adapters, clients, inside, task_tree
-from .record import Record, clean, load
+from .. import chat_attachments, permission_prompts, processes
+from . import acp, adapters, attachments, clients, inside, task_tree
+from .record import TOOL_CHARS, Record, clean, load
 
 MARKER = 'IMPRINT_HOSTED_SESSION'   # carried by the session's processes, whatever group they end up in
 NO_SANDBOX = 'No sandbox: commands outside your allowlist ask you'   # sessions from before ADR 0322
@@ -101,8 +102,11 @@ def limit() -> int:
         return int(SETTINGS_BY_KEY['agents.hosted_max'].default)
 
 
-def _message(text) -> str:
-    if not isinstance(text, str) or not text.strip():
+def _message(text, files: bool = False) -> str:
+    """The person's words, which only a message with ``files`` may go without."""
+    if files and text is None:
+        text = ''
+    if not isinstance(text, str) or not (text.strip() or files):
         raise ValueError('Write a message first')
     if len(text) > MESSAGE_CHARS:
         raise ValueError(f'A message is at most {MESSAGE_CHARS} characters')
@@ -169,6 +173,8 @@ class Session:
         self.state = 'starting'         # starting, ready, stopping, ended
         self.turn = False               # a prompt is out
         self.stopping_turn = False      # it was asked to stop, and has not ended yet
+        self._delivering = False        # the turn's prompt, with files, is still being written to the agent
+        self.takes: dict | None = None  # the client's promptCapabilities, once ``initialize`` answered
         self.turn_at: float | None = None
         self.active_at = time.time()    # last turn start or end: idle close and Live Idle use it
         self.queue: list[dict] = []
@@ -267,9 +273,12 @@ class Session:
             capabilities = {'fs': {'readTextFile': False, 'writeTextFile': False}, 'terminal': False}
             if self.client.elicits:   # without it Claude Code has no AskUserQuestion at all (Remote control 02)
                 capabilities['elicitation'] = {'form': {}}
-            self.conn.request('initialize', {
+            agent = self.conn.request('initialize', {
                 'protocolVersion': acp.PROTOCOL_VERSION, 'clientCapabilities': capabilities,
                 'clientInfo': {'name': 'imprint', 'title': 'Istaryo', 'version': acp.CLIENT_VERSION}}, timeout=START_TIMEOUT)
+            agent = agent.get('agentCapabilities') if isinstance(agent, dict) else None
+            takes = agent.get('promptCapabilities') if isinstance(agent, dict) else None
+            self.takes = takes if isinstance(takes, dict) else {}
             if self.load_id:
                 # Cursor replays its store as session/update while load runs; Imprint
                 # already has the conversation, so _update drops that content (ADR 0283).
@@ -319,10 +328,33 @@ class Session:
         if self.turn or self.state != 'ready' or not self.queue:
             return
         message = self.queue.pop(0)
-        self.record.prompt(message['text'])
+        self.record.prompt(message['text'], message.get('attachments'))
         self.turn, self.turn_at, self.active_at, self.stopping_turn = True, time.time(), time.time(), False
-        future = self.conn.call('session/prompt', {'sessionId': self.acp_session,
-                                                   'prompt': [{'type': 'text', 'text': message['text']}]})
+        if message.get('attachments'):
+            # Megabytes on the agent's input: written by the reader thread, or while it waits for the lock, they
+            # could block for good on an agent that waits for its own output to be read.
+            self._delivering = True
+            threading.Thread(target=self._deliver, name=f'hosted-{self.id}-deliver', daemon=True, args=(message,)).start()
+            return
+        self._prompt([{'type': 'text', 'text': message['text']}]).add_done_callback(self._turn_ended)
+
+    def _prompt(self, content: list[dict]) -> Future:
+        return self.conn.call('session/prompt', {'sessionId': self.acp_session, 'prompt': content})
+
+    def _deliver(self, message: dict) -> None:
+        """Send a message with files, on a thread of its own, without the lock."""
+        text = '\n\n'.join(part for part in (message['text'], message['blocks']) if part)
+        try:
+            pictures = attachments.pictures(folder(), self.id, message['attachments'])
+        except OSError as error:
+            future: Future = Future()
+            future.set_exception(acp.AcpError(f'Its files could not be read, so it was not sent: {error.strerror or error}'))
+        else:
+            future = self._prompt([{'type': 'text', 'text': text}, *pictures])
+        with self._lock:
+            self._delivering = False
+            if self.stopping_turn:   # asked for while it was written: the agent hears of it only after its prompt
+                self._tell_cancel()
         future.add_done_callback(self._turn_ended)
 
     def _turn_ended(self, future) -> None:
@@ -334,7 +366,7 @@ class Session:
         except acp.Closed:
             status, failed, closed = None, True, True
         except acp.AcpError as error:
-            status, failed = str(error) or 'error', True
+            status, failed = clean(error.reason(), TOOL_CHARS) or 'error', True
         with self._lock:
             self.turn, self.turn_at, self.active_at = False, None, time.time()
             self._unanswered('the turn ended')
@@ -344,38 +376,72 @@ class Session:
             self._save()
             self._next()
 
-    def send(self, text, *, now: bool = False, remote_device: str | None = None) -> dict:
+    def _open(self) -> None:
+        """Refuse a message the session cannot take now (held: the lock)."""
+        if self.state in ('stopping', 'ended'):
+            raise LookupError('This session has ended: start a new one')
+        if len(self.queue) >= QUEUE_MAX:
+            raise ValueError(f'{QUEUE_MAX} messages are waiting already: wait for the turn to end, or stop it')
+
+    def _images(self) -> tuple[bool, str]:
+        """Whether the running client takes images, and why not."""
+        if self.takes is None:
+            return False, f'{self.client.label} is still starting: send images once it has started'
+        return self.takes.get('image') is True, f'{self.client.label} takes no images here: send text or documents instead'
+
+    def send(self, text, *, now: bool = False, remote_device: str | None = None, files=None) -> dict:
         """The person's message: sent at once when no turn runs, else kept for
-        the turn's end; ``now`` cancels the running turn and sends it next."""
-        text = _message(text)
-        if remote_device:
-            text = f'From {remote_device}: {text}'
+        the turn's end; ``now`` cancels the running turn and sends it next.
+        ``files`` are uploads as Chat takes them (ADR 0574): a message with one
+        that is refused is not sent, and nothing of it is kept."""
+        text = _message(text, files=bool(files))
         with self._lock:
-            if self.state in ('stopping', 'ended'):
-                raise LookupError('This session has ended: start a new one')
-            if len(self.queue) >= QUEUE_MAX:
-                raise ValueError(f'{QUEUE_MAX} messages are waiting already: wait for the turn to end, or stop it')
-            message = {'id': secrets.token_hex(6), 'text': text, 'sent_at': time.time()}
-            if now:
-                self.queue.insert(0, message)
-                if self.turn:
-                    self._cancel()
-            else:
-                self.queue.append(message)
-            self._next()
-            return {**message, 'text': clean(text, MESSAGE_CHARS), 'state': 'waiting' if message in self.queue else 'sent'}
+            self._open()   # before the work of reading its files
+        # Off the lock: a document's text may take a while to read and redact.
+        uploads = attachments.check(files, *self._images()) if files is not None else []
+        infos = [upload.info for upload in uploads]
+        if remote_device:
+            text = f'From {remote_device}: {text}' if text else f'From {remote_device}'
+        message = {'id': secrets.token_hex(6), 'text': text, 'sent_at': time.time()}
+        if uploads:
+            message.update(attachments=infos, blocks=attachments.blocks(uploads))
+            attachments.save(folder(), self.id, uploads)
+        try:
+            with self._lock:
+                self._open()
+                if now:
+                    self.queue.insert(0, message)
+                    if self.turn:
+                        self._cancel()
+                else:
+                    self.queue.append(message)
+                self._next()
+                return {**_queued(message), 'state': 'waiting' if message in self.queue else 'sent'}
+        except (LookupError, ValueError):   # it ended, or filled up, meanwhile
+            attachments.discard(folder(), self.id, infos)
+            raise
+
+    def attachment(self, attachment_id: str) -> dict | None:
+        """What is known of a file sent to this session."""
+        with self._lock:
+            waiting = [info for message in self.queue for info in message.get('attachments', [])]
+        return next((info for info in waiting if info['id'] == attachment_id), None) or self.record.attachment(attachment_id)
 
     def _cancel(self, why: str = 'you stopped the turn') -> None:
         """Ask the agent to stop the running turn (held: the lock), and answer
         the requests it waits on as cancelled, as ACP asks; its prompt then
         ends ``cancelled``, which sends the next message."""
         self.stopping_turn = True
+        if not self._delivering:
+            self._tell_cancel()
+        self._unanswered(why)
+
+    def _tell_cancel(self) -> None:
         if self.acp_session and self.conn:
             try:
                 self.conn.notify('session/cancel', {'sessionId': self.acp_session})
             except acp.AcpError:
                 pass
-        self._unanswered(why)
 
     def cancel(self, *, remote_device: str | None = None) -> bool:
         """Stop the running turn, as Stop and send now does; False when none
@@ -585,7 +651,9 @@ class Session:
             self.state, self.turn, self.ended_at = 'ended', False, time.time()
             self.outcome, self.detail = outcome, detail
             dropped = len(self.queue)
+            unsent = [info for message in self.queue for info in message.get('attachments', [])]
             self.queue.clear()
+        attachments.discard(folder(), self.id, unsent)
         try:
             note = detail or 'The session ended.'
             if dropped:
@@ -723,11 +791,17 @@ class Session:
                 'started_at': self.started_at, 'ended_at': self.ended_at, 'outcome': self.outcome, 'detail': self.detail,
                 'last_at': self.record.last_at(), 'active_at': self.active_at, **self._sandbox(),
                 'hosted': True, 'reopenable': reopenable(self.meta()),
-                'queue': [{'id': m['id'], 'text': clean(m['text'], MESSAGE_CHARS), 'sent_at': m['sent_at']} for m in self.queue],
+                'attachments': self._attachments(),
+                'queue': [_queued(m) for m in self.queue],
                 # As Live and Needs you show them, answered through /api/agents/prompts (ADR 0281).
                 'prompts': [{key: p['record'].get(key) for key in SHOWN}
                             for p in sorted(self.prompts.values(), key=lambda p: p['record']['created_at'])],
             }
+
+    def _attachments(self) -> dict | None:
+        """What a message to it may carry, as Chat's status says it (ADR 0574);
+        None once it has ended."""
+        return None if self.state in ('stopping', 'ended') else chat_attachments.capabilities(*self._images())
 
     def live_card(self, now: float | None = None) -> dict:
         """A Live agent card for this session (ADR 0283): stream state, Board
@@ -759,7 +833,7 @@ class Session:
             'state': status, 'activity': doing, 'question': None, 'since': None,
             'task': agents_live._task(held.get(board), None), 'dispatched': None, 'actions': [],
             'tokens': None, 'transcript': True, 'last_call_at': None, 'messages': [], 'prompts': [],
-            'hosted': True, 'title': title,
+            'hosted': True, 'title': title, 'attachments': self._attachments(),
         }
 
     def idle_due(self, now: float | None = None) -> bool:
@@ -777,6 +851,12 @@ class Session:
         now = now if now is not None else time.time()
         ends = self.started.ends if self.started else None
         return self.state not in ('stopping', 'ended') and ends is not None and now >= ends - SIGN_IN_SPARE
+
+
+def _queued(message: dict) -> dict:
+    """A message as the dashboard sees it: its files by name and kind, never what the agent gets of them."""
+    return {'id': message['id'], 'text': clean(message['text'], MESSAGE_CHARS), 'sent_at': message['sent_at'],
+            **({'attachments': message['attachments']} if message.get('attachments') else {})}
 
 
 def reopenable(meta: dict) -> bool:
@@ -1082,8 +1162,25 @@ def conversation(session_id: str, after: int = 0) -> dict:
              'sandbox': meta.get('sandbox') is True, 'notice': meta.get('notice') or NO_SANDBOX,
              'sandbox_reason': meta.get('sandbox_reason'), 'hosted': True,
              'reopenable': reopenable(meta),
-             'queue': [], 'prompts': []}
+             'attachments': None, 'queue': [], 'prompts': []}
     return {'session': shown, 'entries': entries, 'version': max((e.get('n') or 0 for e in entries), default=0) or 1}
+
+
+def attachment(session_id: str, attachment_id: str) -> tuple[bytes, dict]:
+    """A file sent to a session and the headers it is served with, as Chat
+    serves its own; FileNotFoundError when it is not this session's, or its
+    files are no longer kept."""
+    with _lock:
+        session = _sessions.get(session_id)
+    if session is not None:
+        info = session.attachment(attachment_id)
+    elif session_id.isalnum():
+        info = Record.reopened(folder() / f'{session_id}.jsonl').attachment(attachment_id)
+    else:
+        info = None
+    if info is None:
+        raise FileNotFoundError('No such attachment in this session')
+    return attachments.read(folder(), session_id, attachment_id), chat_attachments.headers(info)
 
 
 def stop(session_id: str) -> dict:
@@ -1151,11 +1248,28 @@ def sweep() -> list[str]:
     return ended
 
 
+def _tidy_files(now: float) -> None:
+    for path in list(folder().glob(f'*{attachments.SUFFIX}')):
+        session_id = path.name.removesuffix(attachments.SUFFIX)
+        try:
+            meta = _read(folder() / f'{session_id}.json')
+            # Without a readable record, by when a file was last added.
+            ended = meta.get('ended_at') if meta else path.stat().st_mtime
+            with _lock:   # a reopen registers here before it starts, and its record still names the earlier end
+                current = _sessions.get(session_id)
+                if ended and now - ended >= attachments.KEPT_DAYS * 86400 and (current is None or current.state == 'ended'):
+                    attachments.remove(folder(), session_id)
+        except OSError as error:   # the next pass tries again
+            print(f'[imprint] the files of hosted session {session_id} were not removed: {error}', file=sys.stderr, flush=True)
+
+
 def tidy(now: float | None = None) -> None:
     """Look after the own folders of ended sessions (ADR 0477): put away what
     a server that ended early left open, and remove what was kept for
-    ``inside.KEPT_DAYS``. A distribution that is not running is left for later."""
+    ``inside.KEPT_DAYS``. A distribution that is not running is left for later.
+    The files sent to a session go ``attachments.KEPT_DAYS`` after its end."""
     now = now if now is not None else time.time()
+    _tidy_files(now)
     running_distros = None
     for path in list(folder().glob('*.json')):
         meta = _read(path)

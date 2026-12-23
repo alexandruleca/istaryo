@@ -1034,6 +1034,7 @@ def with_devices(report: dict, peers: list[dict] | None = None, now: float | Non
             'fingerprint': fingerprint, 'name': _short(peer.get('name'), 128) or fingerprint,
             'online': bool(peer.get('online')), 'since': _number(peer.get('since')), 'seen_at': _number(peer.get('seen_at')),
             'answer_workspaces': peer.get('answer_workspaces', []) if peer.get('online') else [],
+            'attachments': peer.get('attachments') is True,  # it takes files with a message (ADR 0574)
             'workspace_map': peer.get('workspace_map', {}),
             'needs_you': (pushed or {}).get('needs_you', []),
             'report_at': at if pushed is not None else None,
@@ -1109,6 +1110,8 @@ def _remote_agent(agent) -> dict | None:
         tokens = None
     messages = [m for m in _records(agent.get('messages'))
                 if isinstance(m.get('id'), str) and isinstance(m.get('text'), str) and _number(m.get('sent_at')) is not None]
+    if not isinstance(agent.get('attachments'), dict):  # what a message to a hosted session may carry
+        agent = {key: value for key, value in agent.items() if key != 'attachments'}
     dispatched = agent.get('dispatched')
     started = _number(agent.get('started_at'))
     return {**agent,

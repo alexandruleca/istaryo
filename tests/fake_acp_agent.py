@@ -14,13 +14,15 @@ What a prompt does depends on its text:
 - ``plan`` sends ``cursor/create_plan``, which Imprint does not implement, a
   ``cursor/ask_question`` with no question, and a fire-and-forget
   ``cursor/update_todos``;
+- ``refuse`` is refused, as Codex refuses a picture its model does not take;
 - anything else is answered "Hello there".
 
 Like Cursor it starts helpers of its own (a child in its process group and a
 grandchild in a session of its own, as Cursor's worker-server and language
 server), whose pids it writes to ``FAKE_ACP_PIDS``, and it does not exit when
 its input closes. Every message it reads is appended to ``FAKE_ACP_LOG``.
-``FAKE_ACP_EXIT`` makes it exit at once with that code.
+``FAKE_ACP_EXIT`` makes it exit at once with that code, and ``FAKE_ACP_IMAGES``
+advertise that its prompts take images.
 """
 
 import json
@@ -116,6 +118,10 @@ def prompt(request_id, params):
         chosen = [o for a in outcome.get('answers') or [] for o in a.get('selectedOptionIds') or []]
         said = f"Chose {', '.join(chosen)}." if outcome.get('outcome') == 'answered' else f"Outcome: {outcome.get('outcome')}."
         update(session, {'sessionUpdate': 'agent_message_chunk', 'content': {'type': 'text', 'text': said}})
+    elif text.startswith('refuse'):
+        send({'jsonrpc': '2.0', 'id': request_id, 'error': {'code': -32603, 'message': 'Internal error',
+                                                            'data': {'message': 'This model takes no images'}}})
+        return
     elif text == 'elicit':
         # Claude Code's AskUserQuestion as claude-agent-acp sends it: a titled oneOf, an array of anyOf, and the
         # optional free-text "Other" companions.
@@ -159,7 +165,7 @@ def prompt(request_id, params):
         send({'jsonrpc': '2.0', 'id': request_id,
               'result': {'stopReason': 'cancelled' if outcome.get('outcome') == 'cancelled' else 'end_turn'}})
         return
-    elif text == 'wait':
+    elif text.partition('\n')[0] == 'wait':
         update(session, {'sessionUpdate': 'agent_message_chunk', 'content': {'type': 'text', 'text': 'Working on it'}})
         cancelled.wait(60)
         send({'jsonrpc': '2.0', 'id': request_id, 'result': {'stopReason': 'cancelled' if cancelled.is_set() else 'end_turn'}})
@@ -186,7 +192,8 @@ def handle(message):
             answered.notify_all()
         return
     if method == 'initialize':
-        send({'jsonrpc': '2.0', 'id': number, 'result': {'protocolVersion': 1, 'agentCapabilities': {'loadSession': True},
+        send({'jsonrpc': '2.0', 'id': number, 'result': {'protocolVersion': 1, 'agentCapabilities': {
+            'loadSession': True, 'promptCapabilities': {'image': bool(os.environ.get('FAKE_ACP_IMAGES'))}},
                                                          'authMethods': []}})
     elif method == 'session/new':
         log({'cwd': params.get('cwd'), 'env_workspace': os.environ.get('IMPRINT_WORKSPACE'),

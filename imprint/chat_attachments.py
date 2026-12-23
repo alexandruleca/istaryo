@@ -1,4 +1,5 @@
-"""Chat uploads (ADR 0570). Validate the whole batch before saving any of it."""
+"""Uploads for Chat (ADR 0570) and for hosted agent sessions (:mod:`.hosted.attachments`).
+Validate the whole batch before saving any of it."""
 from __future__ import annotations
 
 import base64
@@ -60,11 +61,11 @@ def _kreuzberg() -> bool:
     return _get_kreuzberg_enabled() and find_spec('kreuzberg') is not None
 
 
-def capabilities(images: bool) -> dict:
+def capabilities(images: bool, note: str = LOCAL_NOTE) -> dict:
     documents = any(reader and find_spec(reader) for _, reader in _DOCUMENTS.values()) or _kreuzberg()
     return {'images': images, 'documents': documents, 'max_files': MAX_FILES,
             'max_image_bytes': MAX_IMAGE, 'max_text_bytes': MAX_TEXT, 'max_document_bytes': MAX_DOCUMENT,
-            **({} if images else {'note': LOCAL_NOTE})}
+            **({} if images else {'note': note})}
 
 
 def _document(name: str, data: bytes, mime: str, reader: str | None) -> str:
@@ -99,7 +100,7 @@ def _image_mime(data: bytes) -> str | None:
     return None
 
 
-def _image(data: bytes, name: str, images: bool) -> dict:
+def _image(data: bytes, name: str, images: bool, note: str) -> dict:
     # Only open the four raster formats, by signature. Pillow never sees a filename.
     from PIL import Image
     try:
@@ -109,7 +110,7 @@ def _image(data: bytes, name: str, images: bool) -> dict:
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         raise Refused(f"Could not read the image {name}.") from None
     if not images:
-        raise Refused(LOCAL_NOTE)
+        raise Refused(note)
     return info
 
 
@@ -163,15 +164,28 @@ def unpack(body: dict) -> list[Upload]:
     return [_upload(item) for item in items]
 
 
-def validate(body: dict, images: bool) -> list[Upload]:
+def validate(body: dict, images: bool, note: str = LOCAL_NOTE) -> list[Upload]:
+    """``note`` says why images are refused when ``images`` is false."""
     files = unpack(body)
     for file in files:
         info = file.info
         if info['kind'] == 'image':
-            info.update(_image(file.data, info['name'], images))
+            info.update(_image(file.data, info['name'], images, note))
         elif info['kind'] == 'document':
             file.text = _document(info['name'], file.data, info['mime'], _READERS[info['mime']])
     return files
+
+
+async def read_body(request) -> bytearray:
+    """A request's body, refused as soon as it reaches the limit."""
+    if int(request.headers.get('content-length', 0)) >= MAX_REQUEST:
+        raise TooLarge(TOO_LARGE)
+    data = bytearray()
+    async for part in request.stream():
+        if len(data) + len(part) >= MAX_REQUEST:
+            raise TooLarge(TOO_LARGE)
+        data.extend(part)
+    return data
 
 
 def headers(info: dict) -> dict:
@@ -179,6 +193,10 @@ def headers(info: dict) -> dict:
     return {'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': 'sandbox',
             'Cache-Control': 'no-store', 'Content-Type': info['mime'] if image else 'application/octet-stream',
             'Content-Disposition': 'inline' if image else "attachment; filename*=UTF-8''" + quote(info['name'], safe='')}
+
+
+def block(name: str, text: str) -> str:
+    return f'<attachment name="{html.escape(name)}">{text}</attachment>'
 
 
 def content(message: str, files: list[Upload]) -> str | list:
@@ -194,7 +212,7 @@ def content(message: str, files: list[Upload]) -> str | list:
     for file in files:
         name = file.info['name']
         if file.info['kind'] != 'image':
-            blocks.append(f'<attachment name="{html.escape(name)}">{file.text}</attachment>')
+            blocks.append(block(name, file.text))
         elif file.data:
             url = f"data:{file.info['mime']};base64," + base64.b64encode(file.data).decode('ascii')
             pictures.append({'type': 'image_url', 'image_url': {'url': url}})
