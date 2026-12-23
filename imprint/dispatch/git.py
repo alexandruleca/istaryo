@@ -546,14 +546,21 @@ def has_commit(path: str, commit: str) -> bool:
         return False
 
 
-def upstream_remote(path: str, branch: str | None) -> str | None:
+def upstream_remote(path: str, branch: str | None, *, strict: bool = False) -> str | None:
     """The remote ``branch`` tracks in the folder's repository; None when it
-    tracks none, tracks a local branch, or is not a branch (ADR 0238)."""
+    tracks none, tracks a local branch, or is not a branch (ADR 0238).
+    With ``strict``, a failed config read raises GitError instead of returning None."""
     if not branch:
         return None
     try:
-        remote = run(path, 'config', '--get', f'branch.{branch}.remote')
+        code, remote, err = result(path, 'config', '--get', f'branch.{branch}.remote')
+        if code == 1 and not remote and not err:  # no matching key
+            return None
+        if code:
+            raise GitError(diagnostic(remote, err, f'git config exited with {code}'))
     except GitError:
+        if strict:
+            raise
         return None
     return remote if remote and remote != '.' and isolation.remote_name_ok(remote) else None
 

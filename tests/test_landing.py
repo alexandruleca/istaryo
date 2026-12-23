@@ -250,6 +250,65 @@ class LandingByOwnWork(LandingReasons):
         self.assertEqual(answer['reason'], landing.UNKNOWN)
         self.assertFalse(landing.waits(answer))
 
+    def test_feature_upstream_read_failure_is_unknown_until_the_next_read(self):
+        branch = 'feature/abc34-shop'
+        entry = dict(branch=branch, base='dev', mode='branch', landing='landed')
+        self.branch_work()
+        _git(self.repo, 'checkout', '-qb', branch)
+        _git(self.repo, 'merge', '-q', '--no-ff', '-m', 'Merge T-abc12', 'task/abc12-work')
+        merged = _git(self.repo, 'rev-parse', 'HEAD')
+        _git(self.repo, 'push', '-q', 'origin', branch, f'{branch}:dev')
+        _git(self.repo, 'checkout', '-q', 'dev')
+        self.enterContext(patch.object(folders, 'resolve', return_value=self.folder()))
+        self.enterContext(patch.object(landing, '_branch_origin', return_value=(branch, self.base)))
+        self.enterContext(patch.object(tasks.feature_branches, 'repo_entry', return_value=entry))
+        self.enterContext(patch.object(landing.actors, '_device', return_value='this-device'))
+        result = git.result
+
+        def fail_config(path, *args, **options):
+            if args == ('config', '--get', 'branch.dev.remote'):
+                raise git.GitError('Git timed out')
+            return result(path, *args, **options)
+
+        for commit, reason in ((merged, None), ('deadbeef' * 5, landing.MISSING_CHECKPOINT)):
+            state = self.state(commit=commit, branch=branch, feature='T-abc34', feature_branch=entry)
+            handoff = dict(state['last_checkpoint'])
+            if reason:
+                handoff['commit_missing_device'] = 'this-device'
+            with self.subTest(commit=commit), patch.object(tasks, 'handoff', return_value=handoff):
+                before = landing._compute_one(state, 'default', memo={})
+                with patch.object(git, 'result', side_effect=fail_config):
+                    failed = landing._compute_one(state, 'default', memo={})
+                after = landing._compute_one(state, 'default', memo={})
+                for answer in (before, after):
+                    self.assertEqual((answer['landed'], answer['reason']), (reason is None, reason))
+                self.assertEqual(failed['reason'], landing.UNKNOWN)
+                self.assertTrue(failed['unknown'])
+                self.assertTrue(failed['has_checkout'])
+                self.assertFalse(landing.waits(failed))
+                self.assertEqual(failed['action'], landing.UPSTREAM_UNREADABLE)
+
+        _git(self.repo, 'branch', '--unset-upstream', 'dev')
+        absent = self.compute(self.state(commit=merged, branch=branch, feature='T-abc34', feature_branch=entry))
+        self.assertEqual(absent['reason'], landing.NO_FOLDER)
+        self.assertEqual(absent['action'], landing.ACTIONS[landing.NO_FOLDER])
+        self.assertTrue(landing.waits(absent))
+
+    def test_a_config_error_on_the_project_base_does_not_confirm_a_missing_remote(self):
+        state = self.state(commit=self.base, branch='dev')
+        result = git.result
+
+        def fail_config(path, *args, **options):
+            if args == ('config', '--get', 'branch.dev.remote'):
+                return code, '', 'error: could not read config'
+            return result(path, *args, **options)
+
+        for code in (1, 128):
+            with self.subTest(code=code), patch.object(git, 'result', side_effect=fail_config):
+                answer = self.compute(state)
+                self.assertEqual(answer['reason'], landing.UNKNOWN)
+                self.assertFalse(landing.waits(answer))
+
     def test_a_copy_of_the_base_older_than_a_day_says_nothing_of_what_waits(self):
         work = self.branch_work()
         logged = self.repo / '.git' / 'logs' / 'refs' / 'remotes' / 'origin' / 'dev'

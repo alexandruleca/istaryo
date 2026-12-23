@@ -964,12 +964,12 @@ def landed(path: str, task: str | dict, work: str, base: str, *,
                    remote_url=remote_url, made=made) is not None
 
 
-def remote_of(folder: dict, base: str | None = None) -> str | None:
+def remote_of(folder: dict, base: str | None = None, *, strict: bool = False) -> str | None:
     """The remote Task branches travel through (ADR 0238): the one ``base``
     tracks here, else the one the folder's checked-out branch tracks."""
     from . import git
     for branch in dict.fromkeys(b for b in (base, folder.get('branch')) if b):
-        remote = git.upstream_remote(folder['path'], branch)
+        remote = git.upstream_remote(folder['path'], branch, strict=strict)
         if remote:
             return remote
     return None
