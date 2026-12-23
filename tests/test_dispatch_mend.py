@@ -95,6 +95,32 @@ class DueTests(BoardCase):
         self.assertEqual(len(again), 1)
         self.assertNotEqual(again[0]['symptom']['id'], symptom['id'])
 
+    def test_one_diagnosis_serves_every_task_that_waits_for_land_alike(self):
+        def stuck(task, project='shop', reason=landing.WAITING_DEPLOY, facts='waiting for Land.'):
+            return {'kind': symptoms.NOT_LANDED, 'id': f'symptom:not_landed:{task}:1.000', 'task': task,
+                    'title': 'Stuck', 'facts': facts, 'cause': landing.label(reason), 'since': 1.0,
+                    'workspace': 'default', 'project': project, 'device': mending.current()['id']}
+
+        others = [tasks.create(title, project='shop')['id'] for title in ('Second', 'Third')]
+        first, *rest = [stuck(task) for task in (self.task, *others)]
+        with patch.object(symptoms, 'compute', return_value=[first, *rest]):
+            self.assertEqual(self._lined(), [self.task, *others])
+            store.add({'id': 'run1', 'workspace': 'default', 'task': self.task, 'title': 'Stuck', 'project': 'shop',
+                       'client': 'codex', 'role': 'mend', 'started_at': time.time()})
+            mending.remember_attempt(first, 'run1')
+            self.assertEqual(self._lined(), [])  # one is looking at it
+            for outcome, lined in (('mended', []), ('failed', others), ('stopped', others)):
+                with self.subTest(outcome):
+                    store.update('run1', outcome=outcome, ended_at=time.time())
+                    self.assertEqual(self._lined(), lined)
+            store.update('run1', outcome='mended')
+            with patch.object(mending, 'ALIKE_FOR', -1):  # a day later Land is still stuck
+                self.assertEqual(self._lined(), others)
+        for other in (stuck(others[0], project='bakery'), stuck(others[0], reason=landing.STACKED),
+                      stuck(others[0], facts='waiting for Land since a red base.')):
+            with self.subTest(other['facts'], project=other['project'], cause=other['cause']):
+                self.assertFalse(mending.mended_alike(other))
+
     def _made_elsewhere(self, **fields) -> str:
         """A Task made on a paired device, as sync brings it, passed over long enough to be a symptom."""
         with patch('imprint.tasks.actors._device', return_value=ELSEWHERE):

@@ -3,11 +3,12 @@ title: ADR 0494 — What waits for the person wakes Mend in batches
 description: With "Decides for you" on, Needs-you rows that have waited a while start one mending for up to ten rows of a project, each reserved on its Task; it settles them or leaves them with the person and says why.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-16
 - Amends: [ADR 0311](0311-the-mend-role-starts-mending-sessions-that-diagnose-symptoms.md) — what waits for the person starts mendings too, after the due symptoms
   - [ADR 0312](0312-mend-survives-switch-offs-and-coordinates-attempts.md) — one mending may hold reservations on several Tasks, whose results stand for good
   - [ADR 0491](0491-mend-decides-for-the-person-within-a-boundary-istaryo-checks.md) — what waits starts a mending, which decides only on the Tasks it was given and may leave one with the person
+- Amended by: [ADR 0576](0576-one-mending-diagnoses-lands-queue-for-a-project.md) — work that only waits for Land is not offered
 - Related: [ADR 0224](0224-a-dispatched-session-starts-only-after-its-claim-has-reached-the-paired-devices.md), [ADR 0241](0241-a-needs-you-list-shows-what-waits-for-the-person.md), [ADR 0302](0302-a-read-answers-landing-from-what-it-knows-and-refreshes-the-rest-in-the-background.md), [the Board](../tasks.md#deciding-for-you)
 
 ## Context

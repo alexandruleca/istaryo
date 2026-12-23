@@ -791,6 +791,48 @@ class RefusalTests(DeployCase):
         with patch.object(deploy, 'PROBE_EVERY', 0.0):
             self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
 
+    def test_a_connection_that_failed_once_is_tried_again_though_nothing_moved(self):
+        self.passed()
+        real = git.result
+        ssh = ('kex_exchange_identification: read: Connection reset by peer\n'
+               'fatal: Could not read from remote repository.\n\n'
+               'Please make sure you have the correct access rights\nand the repository exists.')
+
+        def dropped(path, *args, **given):
+            return (128, '', ssh) if args[0] == 'fetch' else real(path, *args, **given)
+
+        with patch.object(git, 'result', side_effect=dropped):
+            run = self.dispatcher.land()
+        self.assertEqual(run['outcome'], 'failed')
+        self.assertIn('kex_exchange_identification: read: Connection reset by peer', run['detail'])
+        self.assertIn('Could not read from remote repository', run['detail'])
+        self.assertIsNotNone(json.loads(run['refs'])['there'])  # the remote answered right after
+        self.assertIsNone(self.dispatcher.land())  # not at once
+        self.assertEqual(self.ids(), [])
+        later = time.time() + deploy.PROBE_EVERY + 1
+        with patch.object(deploy, 'time', Mock(time=lambda: later)):
+            self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
+
+    def test_the_wait_doubles_up_to_an_hour_and_only_for_connections(self):
+        failed = {'outcome': 'failed', 'detail': 'could not deploy: fatal: Could not read from remote repository.'}
+        waits = [deploy._retry_after([failed] * count) for count in (1, 2, 3, 4, 5, 40)]
+        self.assertEqual(waits, [300, 600, 1200, 2400, 3600, 3600])
+        self.assertEqual(deploy._retry_after([failed, {'outcome': 'deployed', 'detail': ''}, failed]), 300)
+        for lasting in ('remote: error: hook declined', 'gpg failed to sign the data',
+                        'ERROR: Permission to a/b denied to c. fatal: Could not read from remote repository.',
+                        "fatal: '/gone.git' does not appear to be a git repository "
+                        'fatal: Could not read from remote repository.'):
+            with self.subTest(lasting):
+                self.assertIsNone(deploy._retry_after([{'outcome': 'failed', 'detail': lasting}, failed]))
+
+    def test_a_wsl_failure_keeps_its_own_cause(self):
+        said = ('The operation timed out because a response was not received from the virtual machine or service.\n'
+                'Error code: Wsl/Service/0x8007274c\nIf this error was unexpected, please consider searching for '
+                'existing issues or filing a new issue at https://github.com/microsoft/WSL/issues.')
+        kept = git.diagnostic('', said, 'git failed')
+        self.assertIn('Wsl/Service/0x8007274c', kept)
+        self.assertTrue(git.unreached(kept))
+
     def test_a_failure_recorded_before_its_refs_were_is_tried_once_more(self):
         self.passed()
         _git(self.repo, 'remote', 'set-url', 'origin', str(self.root / 'gone.git'))

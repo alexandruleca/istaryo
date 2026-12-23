@@ -243,6 +243,7 @@ After a failed mending, Mend can try the same symptom once more.
 Two failures stop further attempts for those facts and show both diagnoses in one Symptoms entry in Needs you while the symptom persists.
 A Task symptom is mended only from a copy of the Task's own project, and only on a device that may take the Task: Keep to this device and a Task assigned to another device apply as for the other roles.
 The first device to reserve a Task symptom through the Board mends it, and other devices pass it over.
+Tasks of one project that wait for Land with the same facts share one mending a day, since Land holds them all ([ADR 0576](adr/0576-one-mending-diagnoses-lands-queue-for-a-project.md)).
 A device symptom is mended only on the affected device and reads its first available project when the symptom has no project of its own.
 `dispatch.mend.daily_limit` defaults to 6 and includes failed starts.
 Mendings share `dispatch.concurrency` and `dispatch.daily_limit`, and their outcomes leave the Dispatcher's failure streak unchanged.
@@ -295,6 +296,7 @@ Mend also looks at what waits for you before it needs you.
 Each entry about a Task (a Question, a Task assigned to you, one to review or merge, a follow-up, a Stale Task, a Blocker, work to land or a comment) is offered to a mending once it has waited `dispatch.mend.waiting_minutes` (30 by default; 0 never), and again only when its reason starts anew.
 One mending takes up to ten entries of one project, those that hold up most other Tasks first.
 It settles what it can and leaves the rest with you, with one sentence on what each needs from you.
+Reviewed work that only waits for Land is not offered, since it needs nothing from you.
 Agents' permission prompts and workspaces to approve are never offered, nor are the entries of a Task you took, one a live session holds, or one that waits on a `security`, `data-loss` or `spending` Question.
 Before the session starts, Mend reserves each entry on its Task, even when the Task came from another device.
 Once the reservations reach the paired devices, the first reservation in Board order wins and the other devices leave that Task out of their batches ([ADR 0494](adr/0494-what-waits-for-the-person-wakes-mend-in-batches.md)).

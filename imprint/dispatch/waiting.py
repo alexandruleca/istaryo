@@ -22,7 +22,7 @@ import threading
 import time
 from collections import defaultdict
 
-from .. import tasks
+from .. import landing, tasks
 from ..device import current
 from ..page_reading import page_reading
 from ..tasks import mend as board_mend
@@ -81,6 +81,8 @@ def _persons(row: dict, state: dict, events: list[dict]) -> str | None:
     offered: it would only spend a session."""
     if state.get('kind') == 'feature' or state['status'] == 'cancelled' or state.get('holder'):
         return ''
+    if (row.get('landing') or {}).get('reason') == landing.WAITING_DEPLOY:
+        return ''  # it waits for Land, not the person; its not_landed symptom starts a mending (ADR 0576)
     asked = tasks.pending_question(state)
     if asked and asked.get('category') not in settlements.CATEGORIES:
         return f"Only you answer a question about {_ABOUT.get(asked.get('category'), asked.get('category'))}."

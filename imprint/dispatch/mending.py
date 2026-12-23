@@ -15,7 +15,7 @@ import time
 import uuid
 from contextlib import closing
 
-from .. import tasks
+from .. import landing, tasks
 from ..device import current
 from ..tasks import mend as board_mend
 from ..tasks.actors import SYSTEM
@@ -32,6 +32,8 @@ DEFAULT_DAILY = 6
 # polls and later passes must not forget the mending). Facts in the key already
 # change when the cause does; age alone retires the row.
 ATTEMPT_MAX_AGE = 7 * 24 * 3600
+# How long one diagnosis of Land's queue stands for the project's other Tasks in it (ADR 0576).
+ALIKE_FOR = 24 * 3600
 
 # Last-message diagnosis line the skill asks for (device symptoms have no Task).
 _DIAGNOSIS = __import__('re').compile(
@@ -249,6 +251,23 @@ def remember_attempt(symptom: dict, run_id: str) -> None:
              run_id, time.time()))
 
 
+def mended_alike(symptom: dict) -> bool:
+    """Whether a mending within ``ALIKE_FOR`` diagnosed, or is looking at, another
+    Task of the same project that waits for Land with the same facts. Land is
+    what holds them all, so one diagnosis serves them (ADR 0576)."""
+    if symptom['kind'] != symptoms.NOT_LANDED or symptom.get('cause') != landing.label(landing.WAITING_DEPLOY):
+        return False
+    with closing(store._connect()) as conn:
+        _ensure_tables(conn)
+        return conn.execute(
+            'SELECT 1 FROM mend_attempts JOIN runs ON runs.id = mend_attempts.run_id '
+            'WHERE mend_attempts.workspace = ? AND mend_attempts.kind = ? AND mend_attempts.facts = ? '
+            'AND mend_attempts.task IS NOT ? AND mend_attempts.at > ? AND runs.project = ? '
+            "AND (runs.outcome IS NULL OR runs.outcome = 'mended')",
+            (symptom['workspace'], symptom['kind'], symptom.get('facts') or '', symptom.get('task'),
+             time.time() - ALIKE_FOR, symptom.get('project'))).fetchone() is not None
+
+
 def forget_attempt(symptom: dict | str) -> None:
     """Drop a recorded attempt (tests)."""
     key = attempt_key(symptom) if isinstance(symptom, dict) else symptom
@@ -394,7 +413,8 @@ def due(workspace: str, *, choices: list[str] | None = None) -> list[dict]:
     busy = {run['task'] for run in store.unfinished() if run['workspace'] == workspace}
     here = current()
     lined = []
-    found = [symptom for symptom in found if is_local(symptom) and available(symptom)]
+    found = [symptom for symptom in found
+             if is_local(symptom) and available(symptom) and not mended_alike(symptom)]
     # A Task with a symptom gets a mending of its own; its rows are looked at when that did not end them.
     found += waiting.due(workspace, busy=busy | {symptom['task'] for symptom in found})
     for symptom in found:
