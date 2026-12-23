@@ -39,7 +39,7 @@ _ID = re.compile(r'[0-9a-f]{32}')
 # The details paired devices receive with a recording (ADR 0177).
 SYNCED = ('title', 'project', 'others', 'consent', 'status', 'started_at', 'stopped_at', 'duration', 'error',
           'memories', 'transcribed_at', 'updated_at', 'audio_removed_at', 'speakers', 'transcribe_on',
-          'transcribe_workspace', 'transcribe_request')
+          'transcribe_workspace', 'transcribe_request', 'transcribe_attempt')
 _RATE = 16000
 # A device fingerprint, as sync names a paired device.
 _FINGERPRINT = re.compile(r'[A-Za-z0-9_-]{8,128}')
@@ -240,8 +240,10 @@ def request_transcription(recording_id: str, fingerprint: str | None = None) -> 
         if meta.get('transcribe_request') and previous in choices:
             raise ValueError('That laptop has already been asked to transcribe this recording.')
         named = fingerprint or (previous if previous in choices else next(iter(choices)))
+        # Only the phone issues requests. The attempt number stays with the
+        # answer after the laptop clears the ID, even across speaker edits.
         return update(recording_id, transcribe_on=named, transcribe_workspace=choices[named] or None,
-                      transcribe_request=uuid.uuid4().hex)
+                      transcribe_request=uuid.uuid4().hex, transcribe_attempt=meta.get('transcribe_attempt', 0) + 1)
 
 
 def leave_waiting(recording_id: str, fingerprint: str | None = None) -> dict:

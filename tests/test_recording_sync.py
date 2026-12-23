@@ -16,7 +16,7 @@ class RecordingSyncTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.side = contextvars.ContextVar('device', default='a')
-        self.dirs = {side: Path(directory.name) / side for side in 'ab'}
+        self.dirs = {side: Path(directory.name) / side for side in 'abc'}
         # A recording's memories are deleted through the vector store, which
         # would start (or reach) a real Qdrant: these tests cover the files.
         for patcher in (patch.object(config, 'get_data_dir', side_effect=lambda: self.dirs[self.side.get()]),
@@ -88,13 +88,18 @@ class RecordingSyncTests(unittest.TestCase):
         self.assertIn('hello again', (self.dirs['b'] / 'recordings' / rid / 'transcript.md').read_text())
         self.assertEqual(self.on('b', recordings.get, rid)['audio_bytes'], 10)
 
-    def test_speakers_and_their_parts_travel_and_a_rename_reaches_the_other_device(self):
+    def recorded_with_speakers(self):
         import json
         rid = self.on('a', self.recorded)
         parts = {'model': 'large-v3', 'echoes': 0, 'voices': True,
                  'entries': [{'speaker': 'call-1', 'start': 1.0, 'end': 2.0, 'text': 'hello'}]}
         (self.dirs['a'] / 'recordings' / rid / 'segments.json').write_text(json.dumps(parts), encoding='utf-8')
         self.on('a', lambda: recordings.update(rid, speakers={'mic-1': 'You', 'call-1': 'Speaker 1'}))
+        return rid, parts
+
+    def test_speakers_and_their_parts_travel_and_a_rename_reaches_the_other_device(self):
+        import json
+        rid, parts = self.recorded_with_speakers()
         self.on('b', recording_sync.import_records, self.send()[1])
         self.assertEqual(self.on('b', recordings.get, rid)['speakers'], {'mic-1': 'You', 'call-1': 'Speaker 1'})
         self.assertEqual(json.loads((self.dirs['b'] / 'recordings' / rid / 'segments.json').read_text()), parts)
@@ -251,7 +256,7 @@ class RecordingSyncTests(unittest.TestCase):
         self.assertEqual(self.on('b', recording_sync.import_records, records), {'completed': 1, 'skipped': 0})
 
     def identities(self):
-        for side, identity in (('a', 'deviceaaaa'), ('b', 'devicebbbb')):
+        for side, identity in (('a', 'deviceaaaa'), ('b', 'devicebbbb'), ('c', 'devicecccc')):
             self.dirs[side].mkdir(parents=True, exist_ok=True)
             (self.dirs[side] / 'device_id.txt').write_text(identity + '\n', encoding='utf-8')
 
@@ -284,7 +289,7 @@ class RecordingSyncTests(unittest.TestCase):
         from imprint import queue as job_queue
         self.identities()
         rid = self.waiting('devicebbbb')
-        recordings.update(rid, status='failed', transcribe_request='a' * 32)
+        recordings.update(rid, status='failed', transcribe_request='a' * 32, transcribe_attempt=1)
         retry = self.send()[1]
         with patch.object(job_queue, 'submit') as submit:
             with patch.dict(os.environ, IMPRINT_SYNC_RECORDINGS='0'):
@@ -303,7 +308,7 @@ class RecordingSyncTests(unittest.TestCase):
 
     def test_a_retry_is_queued_once_and_both_results_return_as_newer_versions(self):
         from imprint import queue as job_queue
-        self.identities()
+        self.pair_laptop()
         rid = self.recorded()
         self.on('b', recording_sync.import_records, self.send()[1])
         self.on('b', lambda: recordings.update(rid, transcribe_queued_at=123))
@@ -311,8 +316,7 @@ class RecordingSyncTests(unittest.TestCase):
         self.on('a', recording_sync.import_records, initial)
         # A request goes with the recording, even though b has its audio, a transcript
         # and a local receipt for the first transcription.
-        first = '1' * 32
-        recordings.update(rid, transcribe_on='devicebbbb', transcribe_workspace='default', transcribe_request=first)
+        first = recordings.request_transcription(rid)['transcribe_request']
         self.on('a', recording_sync.import_records, initial)  # a late result cannot erase the request
         planned, retry = self.send()
         self.assertEqual(planned, [f'{rid}@10'])
@@ -338,16 +342,11 @@ class RecordingSyncTests(unittest.TestCase):
             self.assertTrue(failed['transcript'])
             self.assertEqual(submit.call_count, 1)
 
-            recordings.update(rid, transcribe_request='2' * 32)
+            recordings.request_transcription(rid)
             second = self.send()[1]
             self.on('b', recording_sync.import_records, second)
             self.assertEqual(submit.call_count, 2)
-            speech = ([{'start': 0.0, 'end': 1.0, 'text': 'New transcript'}], {'transcription_model': 'test'})
-            with patch.object(recordings, 'split_channels', return_value=[('You', Path('room.wav'))]), \
-                    patch.object(recordings, '_turns', return_value=None), \
-                    patch('imprint.audio_ingest.transcribe', return_value=speech), \
-                    patch('imprint.ingest_core.store_inline_content', return_value=(2, 'stored')) as store:
-                self.on('b', recordings.transcribe, rid)
+            store = self.transcribe_on_laptop(rid)
             self.assertEqual(store.call_args.kwargs['source_key'], 'recording/' + rid)
             self.assertIn('New transcript', store.call_args.args[0])
             self.on('b', recording_sync.import_records, retry)
@@ -365,12 +364,107 @@ class RecordingSyncTests(unittest.TestCase):
             self.assertEqual((folder / 'transcript.md').read_text(encoding='utf-8'), store.call_args.args[0])
             self.assertIn('New transcript', (folder / 'segments.json').read_text(encoding='utf-8'))
 
+    def transcribe_on_laptop(self, rid):
+        speech = ([{'start': 0.0, 'end': 1.0, 'text': 'New transcript'}], {'transcription_model': 'test'})
+        with patch.object(recordings, 'split_channels', return_value=[('You', Path('room.wav'))]), \
+                patch.object(recordings, '_turns', return_value=None), \
+                patch('imprint.audio_ingest.transcribe', return_value=speech), \
+                patch('imprint.ingest_core.store_inline_content', return_value=(2, 'stored')) as store:
+            self.on('b', recordings.transcribe, rid)
+        return store
+
+    def transfer(self, sender, receiver):
+        records = self.send(sender=sender, receiver=receiver)[1]
+        if records:
+            self.on(receiver, recording_sync.import_records, records)
+
+    def rename_at(self, side, rid, version):
+        with patch('imprint.ingest_core.store_inline_content', return_value=(1, 'stored')), \
+                patch.object(time, 'time', return_value=version):
+            self.on(side, recordings.rename_speakers, rid, {'call-1': 'Ana'})
+
+    def test_an_edit_before_the_ask_arrives_keeps_the_ask_and_queues_it_once(self):
+        self.pair_laptop()
+        rid, _ = self.recorded_with_speakers()
+        self.transfer('a', 'b')
+        asked = recordings.request_transcription(rid)
+        self.rename_at('b', rid, recordings.version(asked) + 10)
+        with patch('imprint.queue.submit') as submit:
+            self.transfer('b', 'a')
+            self.transfer('a', 'b')
+            self.transfer('b', 'a')
+            self.on('b', recordings.after_boot)
+            submit.assert_called_once_with('transcribe-recording', {
+                'id': rid, 'workspace': 'default', 'transcribe_request': asked['transcribe_request']})
+        for side in 'ab':
+            meta = self.on(side, recordings.get, rid)
+            self.assertEqual(meta['transcribe_request'], asked['transcribe_request'])
+            self.assertEqual(meta['speakers']['call-1'], 'Ana')
+            self.assertIn('Ana', (self.dirs[side] / 'recordings' / rid / 'transcript.md').read_text())
+
+    def test_a_request_still_reaches_a_laptop_whose_edit_has_the_same_timestamp(self):
+        self.pair_laptop()
+        rid, _ = self.recorded_with_speakers()
+        self.transfer('a', 'b')
+        asked = recordings.request_transcription(rid)
+        self.rename_at('b', rid, recordings.version(asked))
+        self.assertEqual(recording_sync.manifest()[rid], self.on('b', recording_sync.manifest)[rid])
+        with patch('imprint.queue.submit') as submit:
+            self.transfer('a', 'b')
+            self.transfer('b', 'a')
+            submit.assert_called_once()
+        self.assertEqual(recordings.get(rid)['speakers']['call-1'], 'Ana')
+        self.assertEqual(self.on('b', recording_sync.manifest), recording_sync.manifest())
+
+    def test_a_later_edit_on_a_second_laptop_cannot_reopen_an_answered_request(self):
+        self.pair_laptop()
+        rid, _ = self.recorded_with_speakers()
+        asked = recordings.request_transcription(rid)
+        with patch('imprint.queue.submit') as submit:
+            self.transfer('a', 'c')
+            submit.assert_not_called()
+            self.transfer('a', 'b')
+            self.transcribe_on_laptop(rid)
+            answer = self.on('b', recordings.get, rid)
+            # C is editing the previous transcript and still sees a pending request.
+            self.rename_at('c', rid, recordings.version(answer) + 10)
+            for _ in range(3):
+                for sender, receiver in ('ca', 'cb', 'ba', 'ab', 'ac', 'bc'):
+                    self.transfer(sender, receiver)
+            submit.assert_called_once()
+        for side in 'abc':
+            meta = self.on(side, recordings.get, rid)
+            self.assertFalse(meta.get('transcribe_request'))
+            self.assertEqual(meta['speakers'], answer['speakers'])
+            self.assertIn('New transcript', (self.dirs[side] / 'recordings' / rid / 'transcript.md').read_text())
+            self.assertEqual(self.on(side, recording_sync.manifest), recording_sync.manifest())
+        self.assertNotEqual(recordings.request_transcription(rid)['transcribe_request'], asked['transcribe_request'])
+
+    def test_a_result_after_the_phone_deleted_the_audio_does_not_restore_it(self):
+        self.pair_laptop()
+        rid = self.recorded()
+        recordings.request_transcription(rid)
+        with patch('imprint.queue.submit') as submit:
+            self.transfer('a', 'b')
+            removed = recordings.remove_audio(rid)
+            with patch.object(time, 'time', return_value=recordings.version(removed) + 10):
+                self.transcribe_on_laptop(rid)
+            self.transfer('b', 'a')
+            self.transfer('a', 'b')
+            submit.assert_called_once()
+        for side in 'ab':
+            meta = self.on(side, recordings.get, rid)
+            self.assertEqual(meta['audio_bytes'], 0)
+            self.assertFalse(meta.get('transcribe_request'))
+            self.assertIn('New transcript', (self.dirs[side] / 'recordings' / rid / 'transcript.md').read_text())
+        self.assertEqual(self.on('b', recording_sync.manifest), recording_sync.manifest())
+
     def test_two_retries_in_one_sync_queue_both_recordings_in_the_same_workspace(self):
         from imprint import queue as job_queue
         self.identities()
         ids = [self.recorded(), self.recorded()]
         for rid in ids:
-            recordings.update(rid, transcribe_on='devicebbbb', transcribe_request='a' * 32)
+            recordings.update(rid, transcribe_on='devicebbbb', transcribe_request='a' * 32, transcribe_attempt=1)
         with patch.object(job_queue, '_notify_dispatcher'):
             self.on('b', recording_sync.import_records, self.send()[1])
             # A restart after submission but before its local receipt was written
@@ -381,11 +475,8 @@ class RecordingSyncTests(unittest.TestCase):
         self.assertCountEqual([job['body']['id'] for job in jobs], ids)
         self.assertFalse(any(job['body'].get('_merged') for job in jobs))
 
-    def test_a_recording_stopped_before_the_first_handshake_is_named_by_it_and_transcribed_there(self):
-        """A stops a recording while its pair has never synced, so no paired device
-        was known to take recordings; the first handshake names one, no restart."""
+    def pair_laptop(self, *, connected=True):
         import asyncio
-        from imprint import queue as job_queue
         from imprint import sync_delta, sync_pairs
         self.identities()
         pair = {'id': 'pair-b', 'room': 'r', 'secret': 's', 'workspace': 'default', 'remote_workspace': 'default',
@@ -401,24 +492,34 @@ class RecordingSyncTests(unittest.TestCase):
             async def recv(self, timeout=None):
                 return frames.pop(0)
 
-        def handshake():
-            frames[:] = [{'pair_id': 'pair-b', 'state': 'active', 'enabled': True, 'workspace': 'default', 'ends_one': True},
+        def handshake(enabled=True):
+            frames[:] = [{'pair_id': 'pair-b', 'state': 'active', 'enabled': enabled, 'workspace': 'default', 'ends_one': True},
                          {'digest': 'a' * 64, 'delta': sync_delta.VERSION, 'storing': True, 'recordings': True,
                           'tasks': True}]
             with patch.object(sync_delta, 'manifest', return_value={dataset: {} for dataset in sync_delta.DATASETS}):
                 return asyncio.run(sync_pairs.exchange(Channel(), sync_pairs.get('pair-b'), pair['peer'], provider=True))
 
-        def stop():
-            meta = recordings.start('Standup', consent=True)
-            recordings.append(meta['id'], b'0123456789')
-            recordings.stop(meta['id'], duration=3)
-            return meta['id']
+        self.on('a', sync_pairs.save, pair)
+        if connected:
+            handshake()
+        return handshake
 
+    def stop_on_phone(self):
+        meta = recordings.start('Standup', consent=True)
+        recordings.append(meta['id'], b'0123456789')
+        recordings.stop(meta['id'], duration=3)
+        return meta['id']
+
+    def test_a_recording_stopped_before_the_first_handshake_is_named_by_it_and_transcribed_there(self):
+        """A stops a recording while its pair has never synced, so no paired device
+        was known to take recordings; the first handshake names one, no restart."""
+        from imprint import queue as job_queue
+        from imprint import sync_pairs
+        handshake = self.pair_laptop(connected=False)
         with patch.object(recordings, 'transcribe_here', side_effect=lambda: self.side.get() == 'b'), \
                 patch.object(job_queue, 'submit', return_value={'job_id': 'j1', 'merged': False}) as submit, \
                 patch.object(job_queue, 'list_queue', return_value={'active': None, 'queued': []}):
-            self.on('a', sync_pairs.save, pair)
-            rid = self.on('a', stop)
+            rid = self.on('a', self.stop_on_phone)
             self.assertIsNone(self.on('a', recordings.get, rid).get('transcribe_on'))  # nobody known yet
             self.on('a', handshake)
             self.assertIs(self.on('a', sync_pairs.get, 'pair-b')['peer_recordings'], True)
@@ -428,6 +529,20 @@ class RecordingSyncTests(unittest.TestCase):
             with patch.object(recordings, 'assign_waiting') as assign:
                 self.on('a', handshake)
             assign.assert_not_called()  # only the handshake that learns it names them
+
+    def test_a_recording_stopped_during_a_pause_is_transcribed_when_the_laptop_resumes(self):
+        handshake = self.pair_laptop()
+        with patch.object(recordings, 'transcribe_here', side_effect=lambda: self.side.get() == 'b'), \
+                patch('imprint.queue.submit') as submit:
+            handshake(enabled=False)
+            rid = self.stop_on_phone()
+            with self.assertRaisesRegex(ValueError, 'No paired laptop'):
+                recordings.request_transcription(rid)
+            handshake()
+            handshake()
+            self.assertEqual(recordings.get(rid)['transcribe_on'], 'devicebbbb')
+            self.on('b', recording_sync.import_records, self.send()[1])
+            submit.assert_called_once_with('transcribe-recording', {'id': rid, 'workspace': 'default'})
 
     def test_it_is_transcribed_in_the_workspace_its_pair_names_here_when_this_device_has_it(self):
         from imprint import queue as job_queue

@@ -21,6 +21,8 @@ A sync can repeat after an interruption, and starting the laptop scans the same 
 The phone needs the audio and an active pair that syncs recordings in the recording's workspace.
 It uses the named laptop while eligible, otherwise the most recently seen eligible laptop, unless the person chooses one.
 The phone shows the request as waiting, leaves any previous transcript readable and asks for consent only when recording starts.
+A paused laptop cannot take a request.
+When it resumes, the handshake also names a transcriber for recordings stopped while no laptop was available.
 
 The recording keeps its `ready` or `failed` state during transfer.
 Both devices must enable `sync.recordings`.
@@ -35,8 +37,16 @@ Success replaces the transcript and its memories under the existing recording so
 The newer recording carries the transcript and speakers or the failure and its error back to the phone.
 Either outcome allows a new request.
 
+The phone increments `transcribe_attempt` on each request and the result keeps that number.
+The sync manifest lists `<id>#retry` alongside the recording's timestamp so that a request and a simultaneous speaker rename both travel even when their timestamps match.
+For attempt *n* the value is *2n − 1* while pending and *2n* once answered.
+An edit to the previous transcript can travel with the pending request.
+Once the laptop answers, the result takes precedence over edits to that previous transcript because the new speaker keys can refer to different people.
+Deleting the audio while a request waits clears it, and a later result can update the transcript without restoring the audio.
+
 ## Rejected alternatives
 
+- Using only the recording's modification time lets a later speaker rename erase a pending request or bring back one the laptop already answered.
 - Clearing the first transcription's queue marker would lose the distinction between an explicit request and a repeated delivery.
 - Setting the recording back to `stopped` would still leave the transcript check in the way, and removing the transcript would lose the last good copy if the next attempt failed.
 
@@ -54,6 +64,7 @@ If Ranyar gains local transcription, then revisit the choice of where another pa
 ## Validation
 
 On Linux under WSL, `tests/test_recording_sync.py` exercised repeat delivery, restart, the named device, sync off, failure followed by success and two meetings in the real queue.
+It also checked a laptop resuming after a pause, a rename before the request arrived, equal timestamps, a second laptop editing the previous transcript after the reply and a reply arriving after audio deletion.
 The transcription test substituted speech recognition and memory storage and checked the replacement source and the transcript and speaker data returned to the phone.
 `tests/test_recordings.py` checked incoming fields and `tests/test_android_satellite.py` exercised requests and refusals.
 Playwright exercised the built page at phone and tablet widths with a simulated phone, and the desktop Recordings tests passed.

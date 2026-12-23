@@ -383,11 +383,13 @@ async def exchange(channel, pair, peer, *, provider):
         return False
     # A release that cannot end one pairing takes this for a pause: nothing
     # syncs, and the pairing ends once that device is updated.
+    was_paused = pair.get('peer_paused')
     peer_paused = remote.get('enabled') is not True or remote.get('state') != 'active'
     # Whether the other device is a satellite is learned in the same update
     # that makes it a device seen now, which the Dispatcher would wait for.
     peer_satellite = remote.get('satellite') is True
     update(pair['id'], last_seen=time.time(), last_error='', peer_paused=peer_paused, peer_satellite=peer_satellite)
+    pair['peer_paused'] = peer_paused
     pair['peer_satellite'] = peer_satellite
     if not active or peer_paused:
         return False
@@ -449,13 +451,15 @@ async def exchange(channel, pair, peer, *, provider):
         update(pair['id'], peer_satellite=peer_satellite)
         pair['peer_satellite'] = peer_satellite
     # Whether the peer syncs recordings, so a device that leaves transcription
-    # to it can name it (ADR 0514).
+    # to it can name it (ADR 0514). A paused peer keeps its capabilities,
+    # but recordings stopped during the pause could not name it.
     peer_recordings = 'recordings' in pair['_extras']
+    became_available = peer_recordings and (not pair.get('peer_recordings') or was_paused)
     if pair.get('peer_recordings') is not peer_recordings:
         update(pair['id'], peer_recordings=peer_recordings)
         pair['peer_recordings'] = peer_recordings
-        if peer_recordings:
-            _name_waiting_recordings()
+    if became_available:
+        _name_waiting_recordings()
     if capabilities.get('satellite') and 'satellites' not in pair['_extras']:
         # An older release would send its memories, facts and snapshots anyway.
         name = peer.get('hostname') or 'The other device'
@@ -468,10 +472,9 @@ async def exchange(channel, pair, peer, *, provider):
 
 
 def _name_waiting_recordings() -> None:
-    """A recording stopped before this pair's first handshake named no
-    paired device to transcribe it; now one takes recordings, name it, and
-    the next exchange carries it there (ADR 0514). A failure leaves it for
-    the next start, as before, and never fails the sync."""
+    """Name a transcriber for recordings stopped before the first handshake
+    or during a pause. The next exchange carries them there (ADR 0514).
+    A failure leaves them for the next start and never fails the sync."""
     from . import recordings
     try:
         recordings.assign_waiting()

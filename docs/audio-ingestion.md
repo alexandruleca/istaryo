@@ -99,6 +99,7 @@ A satellite, as the Android app is, treats an unset value as off, because the tr
 Off takes effect only while `sync.recordings` is on here, since nothing else carries a recording to a paired device.
 Stopping a recording names the paired device that syncs recordings and was seen last.
 A recording stopped before any paired device was known to take recordings is named by the first handshake that learns one does, or at the next start.
+If the only laptop that takes recordings is paused, the phone names it when sync resumes.
 
 ```bash
 istaryo config set sync.recordings true
@@ -120,6 +121,7 @@ On Ranyar, **Transcribe again** asks for a fresh pass on a transcribed or failed
 With `sync.recordings` on at both ends, the named laptop queues each request once when it receives it and can transcribe locally.
 Update older laptops to support these requests.
 The previous transcript stays readable while you wait.
+A speaker rename on another laptop cannot cancel the request or reopen it after the named laptop answers.
 Success replaces the transcript and its memories and returns the new transcript and speakers to the phone.
 If the attempt fails, the phone shows the error and you can ask again.
 
