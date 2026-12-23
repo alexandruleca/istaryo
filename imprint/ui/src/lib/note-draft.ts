@@ -538,6 +538,12 @@ export async function leaveDraft(draft: NoteDraft) {
   if (!draft.open && draft.settled && drafts.get(draft.key) === draft) drafts.delete(draft.key);
 }
 
+/** Saves every Note with words the server does not have; done once each is saved or refused.
+ * `left`: the person is leaving, so the Notes are titled and placed too. */
+export async function saveDrafts(left: boolean): Promise<void> {
+  await Promise.all([...drafts.values()].filter((draft) => draft.unsaved).map((draft) => draft.save({ left })));
+}
+
 let guarded = false;
 
 /** Saves what is left when the page goes away, and asks before words are lost. It stays for as long as
@@ -545,10 +551,9 @@ let guarded = false;
 export function guardDrafts(): void {
   if (guarded) return;
   guarded = true;
-  const save = (left: boolean) => { for (const draft of drafts.values()) if (draft.unsaved) void draft.save({ left }); };
-  const away = () => save(true);
+  const away = () => void saveDrafts(true);
   // A phone may end the page once it is out of sight, without another word.
-  const hidden = () => { if (document.visibilityState === "hidden") save(false); };
+  const hidden = () => { if (document.visibilityState === "hidden") void saveDrafts(false); };
   // A desktop shell from before this page asks nothing: it would only stay, and could not even quit.
   const ask = (event: BeforeUnloadEvent) => {
     if (window.electronAPI && !window.electronAPI.asksBeforeLeaving) return;
