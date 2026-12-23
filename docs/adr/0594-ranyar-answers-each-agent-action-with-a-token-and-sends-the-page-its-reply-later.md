@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — Ranyar answers each agent action with a token and sends the page its reply later
+title: ADR 0594 — Ranyar answers each agent action with a token and sends the page its reply later
 description: The Android app answers the page's agent prompt at once with a random token, confirms and runs the action while the page stays live, and delivers the reply under that token through evaluateJavascript as quoted data, only to the page that asked.
 ---
 

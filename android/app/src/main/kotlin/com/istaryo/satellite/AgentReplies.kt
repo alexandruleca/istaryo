@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /** The replies the page waits for, each under the random token its agent
  * action's prompt was answered with, so the page never blocks on the action
- * (ADR 0574). A token takes one reply; a page that left takes none with it.
+ * (ADR 0594). A token takes one reply; a page that left takes none with it.
  * Every call belongs to the main thread. */
 internal class AgentReplies(private val newToken: () -> String = { UUID.randomUUID().toString() }) {
     private val unconfirmed = mutableSetOf<String>()

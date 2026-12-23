@@ -320,7 +320,7 @@ class MainActivity : ComponentActivity() {
     }
 
     /** The prompt is answered at once with a token, so the page goes on while Android
-     * confirms and the action runs; its reply reaches the page under that token (ADR 0574). */
+     * confirms and the action runs; its reply reaches the page under that token (ADR 0594). */
     private fun confirmAction(payload: String, result: JsPromptResult) {
         val op = runCatching { JSONObject(payload).getString("op") }.getOrNull()
         val body = runCatching { JSONObject(payload).getJSONObject("body") }.getOrNull()

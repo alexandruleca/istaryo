@@ -126,7 +126,7 @@ export async function rendersWhileTyping(target: Locator, box: Locator, text: st
 export type NativePayload = { op: string; fingerprint: string; body: Record<string, unknown> };
 let tokens = 0;
 
-/** Answers one agent action's prompt as Ranyar does (ADR 0574): a token at once,
+/** Answers one agent action's prompt as Ranyar does (ADR 0594): a token at once,
  * then `reply` under it once it settles; null cancels Android's confirmation. */
 export async function answerNative(dialog: Dialog, reply: unknown) {
   const page = dialog.page()!;
