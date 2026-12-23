@@ -10,7 +10,7 @@ import unittest
 from contextlib import redirect_stderr
 from unittest.mock import patch
 
-from imprint import config, config_schema, landing, needs_you, tasks
+from imprint import config, config_schema, landing, needs_you, tasks, tasks_tool
 from imprint.dispatch import claimcheck, decisions, guards, loop, mend_log, mending, store, waiting
 from imprint.tasks import settlements
 from imprint.tasks import mend as board_mend
@@ -426,13 +426,10 @@ class _Both:
             one.stop()
 
 
-class LeaveTests(WaitingCase):
+class BatchDecisionCase(WaitingCase):
     """``mend_decide`` in a mending of what waits."""
 
-    def setUp(self):
-        super().setUp()
-        self.ask()
-        self.other = self.task_of('Other')
+    def start_batch(self):
         [symptom] = self.due()
         claims = waiting.reserve(symptom, duration=600)
         store.add({'id': 'batch-1', 'workspace': 'default', 'task': '', 'title': symptom['title'], 'project': 'shop',
@@ -444,6 +441,39 @@ class LeaveTests(WaitingCase):
 
     def decide(self, decision, task, reason='ADR 12 settles it', **given):
         return decisions.request(decision, task=task, reason=reason, **given)
+
+
+class MakeReadyTests(BatchDecisionCase):
+    def test_make_ready_requires_an_open_row_for_a_task_in_the_batch(self):
+        open_task = self.task_of('Open', acceptance=['It works'])
+        left = self.task_of('Left', acceptance=['It works'])
+        for task in (open_task, left):
+            tasks.comment(task, 'Check this fix', to=['user'], actor=AGENT)
+        self.start_batch()
+        self.assertTrue(self.decide('leave_with_person', left)['performed'])
+        refused = self.decide('make_ready', left)
+        self.assertFalse(refused['performed'])
+        self.assertIn('left it with the person already', refused['reason'])
+        self.assertEqual(tasks.get(left)['status'], 'backlog')
+        self.assertTrue(self.decide('make_ready', open_task)['performed'])
+
+    def test_a_batch_may_make_a_task_it_files_ready(self):
+        self.ask()
+        self.start_batch()
+        tasks_tool.create(title='Filed by Mend', project='shop', acceptance=['It works'], actor=AGENT,
+                          workspace='default')
+        [filed] = [state['id'] for state in tasks.listing() if state['title'] == 'Filed by Mend']
+        self.assertFalse(self.decide('correct_task', filed, description='Other')['performed'])
+        self.assertTrue(self.decide('make_ready', filed)['performed'])
+        self.assertEqual(tasks.get(filed)['status'], 'ready')
+
+
+class LeaveTests(BatchDecisionCase):
+    def setUp(self):
+        super().setUp()
+        self.ask()
+        self.other = self.task_of('Other')
+        self.start_batch()
 
     def test_leaving_a_task_changes_nothing_on_it_and_says_why(self):
         before = tasks.get(self.task)

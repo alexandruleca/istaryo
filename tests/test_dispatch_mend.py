@@ -32,6 +32,20 @@ class RoleTests(BoardCase):
         shown = status.status('default', projects=False)
         self.assertEqual(shown['roles'], ['mend'])
 
+    def test_daily_limit_defaults_to_75_and_keeps_explicit_settings(self):
+        from imprint import config_schema
+        os.environ.pop('IMPRINT_DISPATCH_MEND_DAILY_LIMIT', None)
+        self.assertEqual(mending.daily_limit(), 75)
+        with patch.object(mending, 'started_today', side_effect=[74, 75]):
+            self.assertIsNone(mending.held())
+            self.assertIn('75 mendings started today', mending.held())
+        for saved in (0, 6, 100):
+            config_schema.set_value('dispatch.mend.daily_limit', str(saved))
+            self.assertEqual(mending.daily_limit(), saved)
+        with patch.dict(os.environ, {'IMPRINT_DISPATCH_MEND_DAILY_LIMIT': '30'}):
+            self.assertEqual(mending.daily_limit(), 30)
+
+
 class DueTests(BoardCase):
     def setUp(self):
         super().setUp()
@@ -547,6 +561,7 @@ class RunTests(LoopCase):
     def test_builtin_skill_has_a_mending_section(self):
         text = dispatched.instructions()
         self.assertIn('## Mending', text)
+        self.assertIn('`dispatch.mend.daily_limit` defaults to 75', text)
         self.assertIn('Never edit the repository', text)
         self.assertIn('MEND: diagnosis', text)
         self.assertIn('Do **not** claim the Task', text)

@@ -252,6 +252,7 @@ The first device to reserve a Task symptom through the Board mends it, and other
 Tasks of one project that wait for Land with the same facts share one mending a day, since Land holds them all ([ADR 0576](adr/0576-one-mending-diagnoses-lands-queue-for-a-project.md)).
 A device symptom is mended only on the affected device and reads its first available project when the symptom has no project of its own.
 `dispatch.mend.daily_limit` defaults to 75 and includes failed starts ([ADR 0578](adr/0578-mend-may-start-75-mendings-a-day.md)).
+If you set a limit, it still applies, including 0 to start none.
 Mendings count only toward that limit, not `dispatch.daily_limit`, and go on when that one is reached ([ADR 0579](adr/0579-mendings-have-a-daily-limit-of-their-own.md)).
 They share `dispatch.concurrency`, the sessions that run at once, with the other roles, and their outcomes leave the Dispatcher's failure streak unchanged.
 
@@ -309,6 +310,7 @@ Mend also looks at what waits for you before it needs you.
 Each entry about a Task (a Question, a Task assigned to you, one to review or merge, a follow-up, a Stale Task, a Blocker, work to land or a comment) is offered to a mending once it has waited `dispatch.mend.waiting_minutes` (30 by default; 0 never), and again only when its reason starts anew.
 One mending takes up to ten entries of one project, those that hold up most other Tasks first.
 It settles what it can and leaves the rest with you, with one sentence on what each needs from you.
+A mending can make a Task outside its batch Ready, but once it leaves a Task with you, it cannot decide on it again in that batch.
 Reviewed work that only waits for Land is not offered, since it needs nothing from you.
 Agents' permission prompts and workspaces to approve are never offered, nor are the entries of a Task you took, one a live session holds, or one that waits on a `security`, `data-loss` or `spending` Question.
 Before the session starts, Mend reserves each entry on its Task, even when the Task came from another device.
@@ -332,7 +334,9 @@ Under **Mend looks first** are entries a mending has still to look at: the tray 
 **Change** offers what is still possible:
 
 - give a settled Question another answer, as for any Assumption;
-- **Undo it**, which puts back the text, the Blockers, the Blocked mark, the comments or the place in Backlog, unless someone changed the same thing since;
+- **Undo it**, which puts back the text, the Blockers, the Blocked mark, the comments or the place in Backlog, unless someone changed the same thing since.
+  Once someone claims the Task or moves it out of Ready, returning it to Ready does not bring back Undo.
+  Undo also restores an assignment to you that Mend removed, unless someone changed that assignment since.
 - **Give me the task**, which assigns it to you and stops a session at work on it;
 - on a Done Task, say what you want instead, which becomes a Ready Task.
 

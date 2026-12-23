@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from imprint import cli_tasks, needs_you, server, tasks, tasks_tool
 from imprint.dispatch import decisions, dispatched, guards, mending, status, store
-from imprint.tasks import settled, settlements
+from imprint.tasks import refinement, settled, settlements
 from imprint.tasks.actors import SYSTEM
 
 from gone_process import gone_pid
@@ -447,14 +447,33 @@ class MakeReadyTests(DecisionCase):
         self.assertRefused(self.decide('make_ready', task=task), 'The person moved')
         self.assertEqual(tasks.get(task)['status'], 'backlog')
 
+    def test_finishing_refinement_preserves_the_persons_move_to_backlog(self):
+        for put_back in (False, True):
+            with self.subTest(put_back=put_back):
+                task = self.parked(acceptance=())
+                tasks.claim(task, actor=AGENT, pid=os.getpid())
+                tasks.edit(task, acceptance=['It is fixed'], actor=AGENT)
+                if put_back:
+                    tasks.move(task, 'backlog')
+                refinement.finish(task, {AGENT['session']}, ready=False, started_at=0, workspace='default')
+                self.assertEqual(tasks.get(task)['status'], 'backlog')
+                result = self.decide('make_ready', task=task)
+                if put_back:
+                    self.assertRefused(result, 'The person moved')
+                    self.assertEqual(tasks.get(task)['status'], 'backlog')
+                else:
+                    self.assertPerformed(result)
+
     def test_what_agents_could_not_work_is_refused(self):
         self.assertRefused(self.decide('make_ready', task=self.parked(acceptance=())), 'no acceptance criteria')
         blocked = self.parked()
         tasks.block(blocked, 'Waits for a part', actor=AGENT)
         self.assertRefused(self.decide('make_ready', task=blocked), 'clear_block first')
-        spending = self.parked()
-        self.ask('spending', task=spending)
-        self.assertRefused(self.decide('make_ready', task=spending), 'only the person answers it')
+        for category in ('security', 'data-loss', 'spending'):
+            with self.subTest(category=category):
+                waiting = self.parked()
+                self.ask(category, task=waiting)
+                self.assertRefused(self.decide('make_ready', task=waiting), 'only the person answers it')
         theirs = self.parked()
         tasks.assign(theirs, add=['user'])
         self.assertRefused(self.decide('make_ready', task=theirs), 'assigned')
