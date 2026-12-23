@@ -172,26 +172,46 @@ def _remote_refs(path: str, remote: str) -> dict[str, str]:
     return refs
 
 
+def _remote_commits(path: str, remote: str, refs: dict[str, str]) -> set[str]:
+    """Peel advertised objects together, keeping a ref for each possible refusal."""
+    tips = {oid: ref for ref, oid in refs.items()}
+    if not tips:
+        return set()
+    # cat-file answers in input order, including a 'missing' row on success.
+    rows = git.run(path, 'cat-file', '--batch-check=%(objectname) %(objecttype)',
+                   stdin=''.join(f'{oid}^{{}}\n' for oid in tips)).splitlines()
+    if len(rows) != len(tips):
+        raise git.GitError(f'incomplete object check for {remote}')
+    commits = set()
+    for (tip, ref), row in zip(tips.items(), rows):
+        oid, _, kind = row.partition(' ')
+        if not guards.is_oid(oid) or kind not in ('commit', 'tree', 'blob'):
+            raise git.GitError(f'{remote} advertises {ref} at {tip}, which is unavailable locally')
+        if kind == 'commit':
+            commits.add(oid)
+    return commits
+
+
 def _verify_remote_absence(path: str, commit: str, remotes: dict[str, dict[str, str]]) -> None:
     """Refuse if the commit is present or if local history cannot prove absence."""
     if git.run(path, 'rev-parse', '--is-shallow-repository') == 'true':
         raise ValueError('Cannot prove remote reachability from a shallow checkout')
-    known, _, _ = git.result(path, 'cat-file', '-e', f'{commit}^{{commit}}')
+    # Resolve abbreviated checkpoints before comparing them to full history IDs.
+    # A full ID from another device may be absent locally.
+    code, target, err = git.result(path, 'rev-parse', '--verify', '--quiet', '--end-of-options', f'{commit}^{{commit}}')
+    if code:
+        if code != 1 or not guards.is_oid(commit.lower()):
+            raise git.GitError(err or f'cannot resolve handoff commit {commit}')
+        target = commit.lower()
     for remote, refs in remotes.items():
-        for tip in sorted(set(refs.values())):
-            if tip == commit:
-                raise ValueError(f"handoff commit {commit[:12]} is already on a reachable remote ({remote})")
-            kind = git.run(path, 'cat-file', '-t', f'{tip}^{{}}')
-            if kind != 'commit':
-                continue
-            if known == 0:
-                present = git.is_ancestor(path, commit, f'{tip}^{{commit}}')
-            else:
-                # A checkpoint from another device may be absent locally.
-                # Walk the advertised history to prove it is complete.
-                present = commit in git.run(path, 'rev-list', f'{tip}^{{commit}}').splitlines()
-            if present:
-                raise ValueError(f"handoff commit {commit[:12]} is already on a reachable remote ({remote})")
+        present = commit in refs.values() or target in refs.values()
+        if not present and (tips := _remote_commits(path, remote, refs)):
+            # Walk shared ancestry once per remote. A missing parent fails the
+            # whole walk, even when the checkpoint itself is unknown here.
+            history = git.run(path, 'rev-list', '--stdin', stdin='\n'.join(tips) + '\n')
+            present = target in history.splitlines()
+        if present:
+            raise ValueError(f"handoff commit {commit[:12]} is already on a reachable remote ({remote})")
 
 
 def _repoint_handoff(run: dict, *, task: str, evidence: str, workspace: str) -> tuple[bool, str]:

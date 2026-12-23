@@ -264,7 +264,11 @@ Istaryo records the result in the device's Mend log.
 When a checked repair applies, the session asks through `mend_repair`; Istaryo re-runs its own check and performs only one of five repairs: remove a Blocker proven landed, repoint a handoff to the pushed tip, release a Stale claim whose process is gone, re-run a CI job once, or comment numbered instructions.
 Each request, performed or refused, is a Mend log entry.
 Istaryo includes refusal reasons in the final diagnosis comment and log, and a run still needs its own diagnosis to count as mended.
-Handoff repair checks every configured remote and refuses if it cannot prove the recorded commit is absent.
+To repoint a Handoff to the pushed branch tip, Istaryo must prove the recorded commit is absent from every configured remote.
+It checks each remote's advertised objects in a batch and walks their shared commit history once.
+All remotes share a 30-second budget for this local verification.
+If an advertised object is unavailable locally, the refusal names the remote, ref and object ID.
+Istaryo also leaves the Handoff untouched if the checkout is shallow, history is incomplete, Git cannot resolve an abbreviated commit ID or the Checkpoint changes during verification.
 A Stale claim repair preserves the Task's status.
 Mend reserves a CI run before submitting the rerun and keeps the reservation if submission fails or its result is uncertain.
 Nothing else is repairable, and no repair touches a Task a live interactive session holds, merges, pushes, deletes, moves a status, changes settings or touches the person's checkout.
