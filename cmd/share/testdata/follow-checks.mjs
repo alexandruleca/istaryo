@@ -289,9 +289,10 @@ export async function checkFollowing({browser, port, host, check, waitFor, out, 
   // 1. A phone visitor follows in their own copy, at their own full width,
   // at the person's place, the person's pointer and marks drawn over it.
   const phone = await visit('a phone visitor', {width: 390, height: 800});
-  let state = await waitFor('the phone visitor following in their copy', async () => {
+  // The copy can appear before its pin tool answers and the viewer shows Ping.
+  let state = await waitFor('the phone visitor following in their copy with Ping available', async () => {
     const seen = await bar(phone);
-    return seen.who === 'Alex is presenting' && seen.copy === 'shown' ? seen : null;
+    return seen.who === 'Alex is presenting' && seen.copy === 'shown' && seen.ping ? seen : null;
   }, 30000).catch(async (error) => {
     throw new Error(`${error.message}: ${JSON.stringify(await bar(phone))}; console:\n${phone.log.join('\n')}`);
   });
