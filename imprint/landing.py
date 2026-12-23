@@ -53,7 +53,7 @@ REASON_LABELS = {
     CONFLICTS: 'conflicts with the base',
     STACKED: 'stacked on another Task\'s branch',
     NOT_PUSHED: 'not pushed',
-    MISSING_CHECKPOINT: 'checkpoint commit missing here',
+    MISSING_CHECKPOINT: "checkpoint commit missing from this project's local repository",
     BASE_CI_RED: 'base CI red',
     NO_FOLDER: 'no folder or remote',
     UNKNOWN: 'unknown here',
@@ -73,6 +73,9 @@ ACTIONS = {
 # What an answer this device cannot give says instead (ADR 0306).
 WORK_NOT_HERE = ("This device's copy of the repository does not have the Task's commits; "
                  'a device that has them says whether they landed.')
+CHECKPOINT_NOT_HERE = ("This device could not find the checkpoint commit in this project's repository. "
+                       "Check the project's remote. If the commit belongs elsewhere, move the Task to that "
+                       "project or correct the checkpoint.")
 STALE_COPY = "This device last fetched {base} over a day ago; it says whether the Task landed once it fetches again."
 UPSTREAM_UNREADABLE = "Git could not read the upstream on this device. Istaryo will check again."
 # A device answers "not landed" only from a copy of the base fetched this recently, and
@@ -743,10 +746,12 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
         if commit and missing_device and missing_device == (actors._device() or tasks.device_name()):  # noqa: SLF001
             return _answer(landed=False, reason=MISSING_CHECKPOINT, since=since,
                            action=f"Git could not find {commit[:12]} in this project's repository. "
-                                  "Verify the Task branch's commit with git rev-parse HEAD and correct the checkpoint.")
+                                  "Move the Task to the project that holds it, or correct the checkpoint "
+                                  "with git rev-parse HEAD.")
         # Its commits are not in this copy: whether they were pushed or squashed away, a
         # device that has them says (ADR 0306).
-        return _answer(landed=False, reason=UNKNOWN, since=since, unknown=True, action=WORK_NOT_HERE)
+        return _answer(landed=False, reason=UNKNOWN, since=since, unknown=True,
+                       action=CHECKPOINT_NOT_HERE if commit else WORK_NOT_HERE)
     if remote:
         fetched = _fetched_at(folder, remote, into, memo)
         where['fetched'] = fetched
