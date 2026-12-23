@@ -18,14 +18,14 @@ When the point is in a margin between two paragraphs, a grid's gap or a card's p
 A phone lays `main` out about three times as tall, with its parts in other proportions, so the same fraction lands in another section.
 ADR 0426's first invalidation condition foresaw this: "If following in the copy often leaves visitors at other content than the person's ..., anchor the place by more than the element at the top".
 
-Measured on 2026-12-23, with the person at 1280 by 800 and the visitor at 390 by 844 in headless Chromium, on pages Alex shared through Public links: the person scrolls through the page in 120-pixel steps, the visitor's copy is brought to the place as the pin tool brings it, and the place counts as off when the text at the top of the visitor's view is not under the same heading as the person's.
+Measured on 2026-12-23 with `cmd/share/testdata/measure-follow.mjs`, with the person at 1280 by 800 and the visitor at 390 by 844 in headless Chromium, on pages Alex shared through Public links: the person scrolls through the page in 120-pixel steps, the visitor's copy is brought to the place as the pin tool brings it, and the place counts as off when the text at the top of the visitor's view is not under the same heading as the person's.
 The pointer counts as off when the text nearest it in the copy is more than 250 characters from the text under it at the person's.
 The pointer is sampled over a grid of 35 points in the person's view at each step.
 
 | Page | Place under another heading | Pointer off by more than 250 characters | Pointer past the phone's edge |
 | --- | --- | --- | --- |
 | A-vqzz5 (presented 2026-12-23 13:25) | 1 of 100 | 8% | 10% |
-| A-h26zc | 9 of 84 | 14% | 23% |
+| A-h26zc | 9 of 84 | 14% | 19% |
 | A-j6r25 (a desktop-only sticky contents list) | 12 of 194 | 8% | 3% |
 
 Every place that landed a whole section away named `main:nth-of-type(1)` and a fraction of it, for example `y=0.4433` at the person's heading "Sesiune nouă de pe telefon", which put the phone under "Prima dată: împerecherea telefonului".
@@ -37,7 +37,7 @@ The pointer past the phone's edge is [ADR 0583](0583-the-persons-pointer-scrolls
 - **A point in a box's gap moves into the content nearest it.**
   When the element found at a point holds no text of its own (only elements) and the point lies in none of its children, the spot names a child instead, and then that child's child, until the element holds text of its own, has no children with a box, or is content whole.
   Content whole: a picture or a frame (`img`, `picture`, `svg` and any SVG or MathML element, `canvas`, `video`, `iframe`, `object`, `embed`) or a form control (`input`, `select`, `textarea`, `button`).
-  The child is the one nearest the point, skipping those that are fixed or sticky, have no box, or are never content (`script`, `style`, `template`, `noscript`, `link`, `meta`, `br`). The earlier child wins a tie.
+  The child is the one nearest the point. It skips children that are fixed or sticky, have no box, are hidden (`visibility: hidden`) or see-through (`opacity: 0`), or are empty: no element children and no text, such as a backdrop laid over its box. It also skips those that are never content (`script`, `style`, `template`, `noscript`, `link`, `meta`, `br`). The earlier child wins a tie.
   The point is brought to that child's box, so the spot's fractions say where along its edge it was.
 - **The place takes the block below.**
   For the person's place at the top of the view, the child is the first in reading order of the nearest that reach below the top line: in a margin above a heading, the heading at its top; in the gap above a row of cards, the row's first card, which a phone that stacks them shows first.
@@ -89,6 +89,7 @@ Built under Task T-73e82 on `task/73e82-follow-content-anchors` and checked on 2
 - `imprint/ui/tests/artifact-present.spec.ts`: the bridge in the dashboard names the heading below a margin, the first card below a grid's gap, and the nearer card at its edge for a pointer in the gap; with origin/dev's bridge the place named `main:nth-of-type(1)`. That file, `artifact-present-presence.spec.ts` and `artifact-comments.spec.ts` passed (47 tests).
 - `tests/test_artifacts_origin.py`: `settle` and `ownText` are the same in the bridge and the pin tool, and so are `WHOLE` and `UNSEEN`; the present script holds no address.
 - The share browser suite's presence (36), presentations (119), decks (33) and canvas (34) checks passed; `go test ./cmd` for the relay's comment, share, pin and viewer tests passed, the two copies of `pin.js` byte-identical.
-- The measurements above came from a script outside the repository that cuts the bridge's spot code out of `present.js` and the pin tool's `reveal` out of `pin.js`, run on the stored files of Versions A-vqzz5 v2, A-h26zc and A-j6r25.
+- The measurements above came from `cmd/share/testdata/measure-follow.mjs`, which cuts the bridge's spot code out of `present.js` and the pin tool's `reveal` out of `pin.js` (those of origin/dev for the first table), run on the stored files of Versions A-vqzz5 v2, A-h26zc and A-j6r25.
+- An independent review of the branch found that the child could be an empty backdrop or a hidden panel; the filter above came from it, and the dashboard spec's backdrop case fails without it (the pointer named the backdrop).
 
 Not verified: Safari and Firefox, a real phone, and the desktop app's dashboard.

@@ -401,7 +401,8 @@
   }
 
   /** The content that a point in a box's gap (a margin between blocks, a grid's gap, a padding) belongs to. While
-   * the element holds no text of its own, the point moves into the child nearest it, past any fixed or sticky one;
+   * the element holds no text of its own, the point moves into the child nearest it, past any fixed or sticky,
+   * hidden, see-through or empty one;
    * with `below`, into the first in reading order of the nearest children that reach below the point. Gives
    * {element, x, y}, the point brought into that element's box. A fraction of a container's whole box lands on
    * other content once another window's width reflows it; the content the point is at is in every layout. */
@@ -421,8 +422,12 @@
         // Below: the nearest row, and in it the first child; else the nearest child. The earlier wins a tie.
         var far = below ? Math.round(dy) : dx * dx + dy * dy;
         if (far >= bestFar) continue;
-        var position = getComputedStyle(kid).position;
-        if (position === 'fixed' || position === 'sticky') continue;
+        // Past what is not content there: a fixed or sticky box, one hidden or see-through (a closed tab, a menu),
+        // and an empty one (a backdrop laid over its box).
+        var style = getComputedStyle(kid);
+        if (style.position === 'fixed' || style.position === 'sticky') continue;
+        if (style.visibility === 'hidden' || style.opacity === '0') continue;
+        if (!kid.firstElementChild && !WHOLE.test(kid.localName) && !ownText(kid)) continue;
         best = kid;
         bestBox = box;
         bestFar = far;

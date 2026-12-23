@@ -360,7 +360,8 @@
   }
 
   /** The content that a point in a box's gap (a margin between blocks, a grid's gap, a padding) belongs to. While
-   * the element holds no text of its own, the point moves into the child nearest it, past any fixed or sticky one;
+   * the element holds no text of its own, the point moves into the child nearest it, past any fixed or sticky,
+   * hidden, see-through or empty one;
    * with `below`, into the first in reading order of the nearest children that reach below the point. Gives
    * {element, x, y}, the point brought into that element's box. A fraction of a container's whole box lands on
    * other content once another window's width reflows it; the content the point is at is in every layout. */
@@ -380,8 +381,12 @@
         // Below: the nearest row, and in it the first child; else the nearest child. The earlier wins a tie.
         var far = below ? Math.round(dy) : dx * dx + dy * dy;
         if (far >= bestFar) continue;
-        var position = getComputedStyle(kid).position;
-        if (position === 'fixed' || position === 'sticky') continue;
+        // Past what is not content there: a fixed or sticky box, one hidden or see-through (a closed tab, a menu),
+        // and an empty one (a backdrop laid over its box).
+        var style = getComputedStyle(kid);
+        if (style.position === 'fixed' || style.position === 'sticky') continue;
+        if (style.visibility === 'hidden' || style.opacity === '0') continue;
+        if (!kid.firstElementChild && !WHOLE.test(kid.localName) && !ownText(kid)) continue;
         best = kid;
         bestBox = box;
         bestFar = far;
@@ -908,8 +913,8 @@
   var REVEAL_EDGE = 48;
 
   /** While the person's place is kept, brings the spot `pin` (their pointer) into the visible part of every box
-   * around it that scrolls sideways, such as a wide table's on a phone, the innermost first: those boxes scroll,
-   * never the view. */
+   * around it that scrolls sideways, such as a wide table's on a phone, from the innermost out: those boxes scroll,
+   * never the view. An outer box is judged while an inner one may still glide; the next move settles it. */
   function reveal(pin) {
     var element = elementAt(pin.path);
     if (!element) return;
@@ -921,7 +926,10 @@
       var left = box.getBoundingClientRect().left + box.clientLeft;
       var edge = Math.min(REVEAL_EDGE, box.clientWidth / 4);
       if (x >= left + edge && x <= left + box.clientWidth - edge) continue;
-      var to = Math.max(0, Math.min(box.scrollWidth - box.clientWidth, box.scrollLeft + x - left - box.clientWidth / 2));
+      // Right to left, a box scrolls from 0 down to minus its overflow.
+      var overflow = box.scrollWidth - box.clientWidth;
+      var rtl = getComputedStyle(box).direction === 'rtl';
+      var to = Math.max(rtl ? -overflow : 0, Math.min(rtl ? 0 : overflow, box.scrollLeft + x - left - box.clientWidth / 2));
       try {
         box.scrollTo({ left: to, top: box.scrollTop, behavior: 'smooth' });
       } catch (error) {
