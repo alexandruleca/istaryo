@@ -11,6 +11,7 @@ ends (ADR 0510).
 
 from __future__ import annotations
 
+import errno
 import fnmatch
 import json
 import os
@@ -21,6 +22,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 
 EXEC = '/usr/bin/sandbox-exec'
 PREFIX = [sys.executable, '-I', '-S', str(Path(__file__).resolve())]
@@ -419,7 +421,7 @@ def _settle(state):
             _remove(own / name)
 
 
-def _pipe(mode, state, pipes, number='0'):
+def _pipe(mode, state, pipes, number='0', spare=''):
     """What the broker outside does with the run's pipes, by their path in
     the temp folder, where a Grok session may put anything in their place:
     it opens never a link, nor anything but what this launcher made.
@@ -427,7 +429,11 @@ def _pipe(mode, state, pipes, number='0'):
     ``in`` and ``out`` become ``cat`` on one connection's pipe. Once a client
     is at ``in``, ``now`` names the next pair and the broker is told.
     ``down`` does that for a server that did not answer, and lets go who
-    waits for it. ``wake`` lets go whatever waits on any pipe."""
+    waits for it. ``wake`` lets go whatever waits on any pipe.
+
+    For a spare, let neither side open until a reader takes ``out``.
+    A reader that just missed the deadline can then keep waiting on
+    the same pair for the replacement without losing any input."""
     # Built here, not on import: Windows, where tests import this module, has no O_NONBLOCK or O_NOFOLLOW.
     flags = {'in': os.O_RDONLY, 'out': os.O_WRONLY, 'wake': os.O_RDWR | os.O_NONBLOCK, 'now': os.O_WRONLY}
     state, pipes, number = Path(state), Path(pipes), int(number)
@@ -442,8 +448,34 @@ def _pipe(mode, state, pipes, number='0'):
                 if ours(os.fstat(fd)):
                     return fd
                 os.close(fd)
-        except OSError:
-            pass
+        except OSError as error:
+            if how == 'out' and spare and error.errno == errno.ENXIO:  # no reader yet
+                raise
+        return None
+
+    def offer(path):
+        # Descriptor 5 is the broker's private gate. Opening for writing
+        # succeeds only with a reader, so expiry never withdraws a pair
+        # after a client has opened either end.
+        flags['out'] |= os.O_NONBLOCK
+        deadline = time.monotonic() + float(spare)
+        while not (state / 'over').exists():
+            try:
+                fd = opened('out', path)
+            except OSError:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    os.write(5, b'idle\n')
+                    return None
+                time.sleep(min(.05, left))
+                continue
+            if fd is None:
+                os.write(5, b'down\n')
+            else:
+                os.set_blocking(fd, True)
+                os.write(5, b'taken\n')
+            os.close(5)
+            return fd
         return None
 
     def wake(numbers):
@@ -467,10 +499,13 @@ def _pipe(mode, state, pipes, number='0'):
     elif mode == 'down':
         next_one('down')
     else:
-        fd = opened(mode, pipes / mode / str(number))
+        path = pipes / mode / str(number)
+        fd = offer(path) if mode == 'out' and spare else opened(mode, path)
         if mode == 'in':
             next_one('taken' if fd is not None else 'down')
         if fd is None:
+            if mode == 'out' and spare:
+                return
             sys.exit(1)
         os.dup2(fd, 0 if mode == 'in' else 1)
         os.close(fd)
@@ -491,30 +526,42 @@ def _named(number):
 BROKER = r'''
 state=$1 pipes=$2 py=$3 me=$4 most=$5 server=$6
 shift 6
-pipe() { "$py" -I -S "$me" --pipe "$1" "$state" "$pipes" "$2"; }
+pipe() { "$py" -I -S "$me" --pipe "$1" "$state" "$pipes" "$2" "$3"; }
 keeper=
 if [ -n "$server" ]; then
   (
-    exec 4<>"$state/bell"
-    n=0
+    exec 4<>"$state/bell" 5<>"$state/gate"
+    n=0 previous='' spare=60
     while [ ! -e "$state/over" ] && [ "$n" -lt "$most" ]; do
       n=$((n + 1))
       {
         {
           printf '%s\n' '{"jsonrpc":"2.0","id":"istaryo-ready","method":"ping"}'
+          if [ -n "$previous" ]; then
+            read -r result <&5 || exit
+            case $result in
+              idle) echo "idle $n" 1<>"$state/bell"; exit ;;
+              down) pipe down "$n"; exit ;;
+              taken) ;;
+              *) exit ;;
+            esac
+          fi
           [ -e "$state/over" ] || pipe in "$n"
-        } | /bin/sh -c "$server" 2>>"$state/server.log" | {
+        } | /bin/sh -c "$server" 5<&- 2>>"$state/server.log" | {
           read -r first
           [ ! -e "$state/over" ] || exit 0
           case $first in
-            *istaryo-ready*) true >"$state/up"; pipe out "$n" ;;
-            *) true >"$state/down"; pipe down "$n" ;;
+            *istaryo-ready*) true >"$state/up"; pipe out "$n" "${previous:+$spare}" ;;
+            *) true >"$state/down"
+               if [ -n "$previous" ]; then echo down >&5; else pipe down "$n"; fi ;;
           esac
         }
       } 4<&- &
+      current=$!
       while read -r came <&4; do
         case $came in
-          "taken $n") break ;;
+          "taken $n") previous=$current; break ;;
+          "idle $n") wait "$previous"; previous=''; n=$((n - 1)); break ;;
           "down $n") sleep 1; break ;;
         esac
       done
@@ -527,6 +574,7 @@ finish() {
   if [ -n "$keeper" ]; then
     kill "$keeper" 2>/dev/null
     for pause in .1 0; do
+      echo stop 1<>"$state/gate"
       pipe wake 0
       sleep "$pause"
     done
@@ -562,6 +610,7 @@ def _lay_pipes(tmp):
     for path in made:
         os.mkfifo(path, mode=0o600)
     os.mkfifo(state / 'bell', mode=0o600)
+    os.mkfifo(state / 'gate', mode=0o600)
     (pipes / 'now').write_bytes(_named(1))
     (pipes / 'connect').write_text(CONNECT, encoding='utf-8')
     _write(state / 'pipes', ' '.join(f'{info.st_dev}:{info.st_ino}' for info in map(os.lstat, [*made, pipes / 'now'])))

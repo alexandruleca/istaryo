@@ -390,6 +390,23 @@ class ToolsTests(unittest.TestCase):
         why, calls = self.tools(person=replace(ME, server=''))
         self.assertEqual((why, calls), ("Istaryo's tools would not reach it: Istaryo is not connected to Grok here", []))
 
+    def test_a_launch_checks_the_models_before_claim_and_lists_tools_only_from_the_session_home(self):
+        def attempt(call, shown, probe, **options):
+            return probe('/probe', '/scratch')
+
+        with patch.object(grok, 'tried', attempt), patch.object(grok, 'read', return_value=ME), \
+                patch.object(grok, 'lay_out'), patch.object(grok.sandbox, 'check', return_value=None), \
+                patch.object(grok, '_home', return_value='/home/me'), patch.object(grok, '_run', return_value='signed in') as run, \
+                patch.object(grok, 'tools', return_value=None) as tools:
+            self.assertIsNone(runners.GROK.problem(BINARY, None, 'Ubuntu'))  # independent availability check
+            tools.assert_called_once_with(ME, cwd='/probe', tmp='/scratch', where='Ubuntu')
+            tools.reset_mock()
+            run.reset_mock()
+            self.assertIsNone(clients.launch_problem(runners.GROK, BINARY, 'Ubuntu'))
+            self.assertEqual(run.call_args.args[1][-1], 'models')
+            runners.GROK.prepare(Path('/unused'), dict(CONTEXT), 'Ubuntu')
+            tools.assert_called_once_with(ME, cwd=CONTEXT['cwd'], tmp=CONTEXT['tmp_dir'], where='Ubuntu')
+
     def test_a_session_starts_only_once_its_home_is_laid_out_and_lists_the_tools(self):
         order = []
         with patch.object(grok.sys, 'platform', 'linux'), patch.object(grok.sandbox, 'check', return_value=None), \
@@ -741,10 +758,10 @@ class RunTests(DispatchCase):
     def test_a_grok_without_istaryos_tools_starts_no_session_and_leaves_the_task_free(self):
         """Grok 2.0.25 on Northrend offered only `mcp_auth` for imprint, so every session ran without the Board (T-rj94b)."""
         self.assertTrue(self.detected()['available'], self.detected()['reason'])
-        # Its listing went between the check before the claim and the start: the run ends there, with why.
-        with patch.dict(os.environ, {'FAKE_GROK_IMPRINT': 'auth'}), patch.object(clients, 'launch_problem', return_value=None), \
-                self.assertRaises(dispatched.StartFailed) as failed:
+        # The tools disappeared since detection. The next choice must check availability again.
+        with patch.dict(os.environ, {'FAKE_GROK_IMPRINT': 'auth'}), self.assertRaises(dispatched.StartFailed) as failed:
             dispatched.run(self.task, client='grok')
+        self.assertNotIn(None, clients._cache)
         run = store.get(failed.exception.run['id'])
         why = "Istaryo's tools do not reach it: Grok's list of the imprint server lacks tasks, task_edit, search"
         self.assertEqual((run['outcome'], run['detail']), ('failed', f'could not start: {why}'))
@@ -752,7 +769,7 @@ class RunTests(DispatchCase):
         state = tasks.get(self.task)
         self.assertEqual((state['status'], state.get('holder')), ('ready', None))  # free for another client
         self.assertIn(why, self.last_comment())
-        # And the check the Dispatcher makes hourly and before each claim takes Grok off the list, saying why.
+        # The hourly check takes Grok off the list, saying why.
         for lacks, said in (('auth', "Grok's list of the imprint server lacks tasks, task_edit, search"),
                             ('missing', 'Failed to list tools: no MCP server named imprint')):
             with patch.dict(os.environ, {'FAKE_GROK_IMPRINT': lacks}):
