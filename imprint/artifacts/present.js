@@ -105,7 +105,10 @@
  *
  * Both spots name an element by its path from the body, cut to the pin
  * protocol's 64 steps and 2048 characters (the nearest ancestor that fits),
- * and the point as fractions of its box, to 4 places. They let a visitor's
+ * and the point as fractions of its box, to 4 places. A point in a box's gap
+ * names the content nearest it inside the box, never the box (ADR 0574,
+ * settle): the place, the first block that reaches below the top of the
+ * view; the pointer, the nearest one, at its edge. They let a visitor's
  * own copy, laid out at the visitor's size, show the same content at the top
  * and the person's pointer on it (docs/public-link-channels.md).
  */
@@ -382,6 +385,61 @@
     return node === document.body ? steps.slice(0, MAX_STEPS) : null;
   }
 
+  // -- Content, not a box's gap (ADR 0574): as pin.js settle, the same code --
+
+  // Elements that are content whole, whatever they hold: a spot stays on them rather than moving inside.
+  var WHOLE = /^(button|canvas|embed|iframe|img|input|object|picture|select|svg|textarea|video)$/;
+  // Children that are never content.
+  var UNSEEN = /^(br|link|meta|noscript|script|style|template)$/;
+  // How far below the point a child must reach to be more than a last line left of it, in CSS pixels; and what
+  // being only that adds to how far it is.
+  var TAIL = 24;
+  var FAR = 1e6;
+
+  /** Whether the element holds text of its own, not only inside its children. */
+  function ownText(element) {
+    for (var node = element.firstChild; node; node = node.nextSibling) {
+      if (node.nodeType === 3 && /\S/.test(node.data)) return true;
+    }
+    return false;
+  }
+
+  /** The content that a point in a box's gap (a margin between blocks, a grid's gap, a padding) belongs to. While
+   * the element holds no text of its own, the point moves into the child nearest it, past any fixed or sticky one;
+   * with `below`, into the first in reading order of the nearest children that reach below the point. Gives
+   * {element, x, y}, the point brought into that element's box. A fraction of a container's whole box lands on
+   * other content once another window's width reflows it; the content the point is at is in every layout. */
+  function settle(element, x, y, below) {
+    for (var depth = 0; depth < MAX_STEPS; depth++) {
+      // An SVG or MathML element is a picture or a formula, content whole as well.
+      if (!(element instanceof HTMLElement) || WHOLE.test(element.localName) || ownText(element)) break;
+      var best = null;
+      var bestBox = null;
+      var bestFar = Infinity;
+      for (var kid = element.firstElementChild; kid; kid = kid.nextElementSibling) {
+        if (UNSEEN.test(kid.localName)) continue;
+        var box = kid.getBoundingClientRect();
+        if ((!box.width && !box.height) || (below && box.bottom <= y)) continue;
+        var dx = x < box.left ? box.left - x : x > box.right ? x - box.right : 0;
+        var dy = y < box.top ? box.top - y : y > box.bottom ? y - box.bottom : 0;
+        // Below: the nearest row, and in it the first child, past one whose last line alone is left (a column that
+        // ends before the one beside it); else the nearest child. The earlier wins a tie.
+        var far = below ? Math.round(dy) + (box.bottom - y < TAIL ? FAR : 0) : dx * dx + dy * dy;
+        if (far >= bestFar) continue;
+        var position = getComputedStyle(kid).position;
+        if (position === 'fixed' || position === 'sticky') continue;
+        best = kid;
+        bestBox = box;
+        bestFar = far;
+      }
+      if (!best) break;
+      element = best;
+      x = Math.min(Math.max(x, bestBox.left), bestBox.right);
+      y = Math.min(Math.max(y, bestBox.top), bestBox.bottom);
+    }
+    return { element: element, x: x, y: y };
+  }
+
   /** The element spot of `element` at the point (x, y) of the view: its path from the body, or its nearest
    * ancestor's whose path fits the pin protocol's limit, and the point as fractions of that element's box. */
   function elementSpot(element, x, y) {
@@ -411,20 +469,27 @@
     });
   }
 
-  /** The person's place: the spot of content at the top of the view, in the middle across. */
+  /** The element spot of the content at the point (x, y) of the view, from the element found there. */
+  function contentSpot(found, x, y, below) {
+    var at = settle(found, x, y, below);
+    return elementSpot(at.element, at.x, at.y);
+  }
+
+  /** The person's place: the spot of content at the top of the view, in the middle across; in a gap, the block
+   * below it. */
   function placeSpot() {
     if (!document.body) return null;
     var x = window.innerWidth / 2;
     for (var i = 0; i < PROBES.length && PROBES[i] < window.innerHeight; i++) {
       var found = pageElements(x, PROBES[i]).filter(function (element) { return !floating(element); })[0];
-      if (found) return elementSpot(found, x, 0);
+      if (found) return contentSpot(found, x, 0, true);
     }
-    return elementSpot(document.body, x, 0);
+    return contentSpot(document.body, x, 0, true);
   }
 
   function pointerSpot(x, y) {
     if (!document.body) return null;
-    return elementSpot(pageElements(x, y)[0] || document.body, x, y);
+    return contentSpot(pageElements(x, y)[0] || document.body, x, y, false);
   }
 
   /** Sends the place and the pointer when they changed, at most every SPOT_MS, the latest of each. */

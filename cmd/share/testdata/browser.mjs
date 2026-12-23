@@ -15,7 +15,8 @@
 // presence-checks.mjs, with the stand-in device as its hub, after the
 // Presentations, or alone with --only presence; it needs a relay that
 // forwards presence. Following in the visitor's own copy (ADR 0426) is
-// checked in follow-checks.mjs, after presence, or alone with --only follow.
+// checked in follow-checks.mjs, after presence, or alone with --only follow,
+// across layouts too (ADR 0574).
 
 import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';

@@ -64,6 +64,11 @@
  *     this script did not make that takes the spot from the top (a
  *     scrollbar dragged, the page's own script). A spot not on this page
  *     leaves the view as it is.
+ *   {type: "reveal", pin}
+ *     Following (ADR 0574): the person's pointer is at the element spot
+ *     `pin`. While a "top" keeps the person's place, scroll every box around
+ *     the spot that scrolls sideways (a wide table on a phone) so the spot is
+ *     inside its visible part, never the view; otherwise do nothing.
  *
  * To the parent:
  *   {type: "ready", kind, seq, key, comments}
@@ -106,7 +111,8 @@
  * A spot (`pin`) is one of:
  *   {type: "element", path, x, y}    an element by its path from the body,
  *       each step `tag:nth-of-type(n)` joined by " > " ("" is the body), and
- *       the spot inside it as fractions of its box;
+ *       the spot inside it as fractions of its box; a spot taken in a box's
+ *       gap names the content nearest it inside, at its edge (settle);
  *   {type: "point", x, y}            a point of the picture (Kinds image and
  *       svg), as fractions of it;
  *   {type: "passage", quote, prefix, suffix}
@@ -338,6 +344,61 @@
     return document.querySelector('body img, body svg');
   }
 
+  // -- Content, not a box's gap (ADR 0574): as present.js settle, the same code --
+
+  // Elements that are content whole, whatever they hold: a spot stays on them rather than moving inside.
+  var WHOLE = /^(button|canvas|embed|iframe|img|input|object|picture|select|svg|textarea|video)$/;
+  // Children that are never content.
+  var UNSEEN = /^(br|link|meta|noscript|script|style|template)$/;
+  // How far below the point a child must reach to be more than a last line left of it, in CSS pixels; and what
+  // being only that adds to how far it is.
+  var TAIL = 24;
+  var FAR = 1e6;
+
+  /** Whether the element holds text of its own, not only inside its children. */
+  function ownText(element) {
+    for (var node = element.firstChild; node; node = node.nextSibling) {
+      if (node.nodeType === 3 && /\S/.test(node.data)) return true;
+    }
+    return false;
+  }
+
+  /** The content that a point in a box's gap (a margin between blocks, a grid's gap, a padding) belongs to. While
+   * the element holds no text of its own, the point moves into the child nearest it, past any fixed or sticky one;
+   * with `below`, into the first in reading order of the nearest children that reach below the point. Gives
+   * {element, x, y}, the point brought into that element's box. A fraction of a container's whole box lands on
+   * other content once another window's width reflows it; the content the point is at is in every layout. */
+  function settle(element, x, y, below) {
+    for (var depth = 0; depth < MAX_STEPS; depth++) {
+      // An SVG or MathML element is a picture or a formula, content whole as well.
+      if (!(element instanceof HTMLElement) || WHOLE.test(element.localName) || ownText(element)) break;
+      var best = null;
+      var bestBox = null;
+      var bestFar = Infinity;
+      for (var kid = element.firstElementChild; kid; kid = kid.nextElementSibling) {
+        if (UNSEEN.test(kid.localName)) continue;
+        var box = kid.getBoundingClientRect();
+        if ((!box.width && !box.height) || (below && box.bottom <= y)) continue;
+        var dx = x < box.left ? box.left - x : x > box.right ? x - box.right : 0;
+        var dy = y < box.top ? box.top - y : y > box.bottom ? y - box.bottom : 0;
+        // Below: the nearest row, and in it the first child, past one whose last line alone is left (a column that
+        // ends before the one beside it); else the nearest child. The earlier wins a tie.
+        var far = below ? Math.round(dy) + (box.bottom - y < TAIL ? FAR : 0) : dx * dx + dy * dy;
+        if (far >= bestFar) continue;
+        var position = getComputedStyle(kid).position;
+        if (position === 'fixed' || position === 'sticky') continue;
+        best = kid;
+        bestBox = box;
+        bestFar = far;
+      }
+      if (!best) break;
+      element = best;
+      x = Math.min(Math.max(x, bestBox.left), bestBox.right);
+      y = Math.min(Math.max(y, bestBox.top), bestBox.bottom);
+    }
+    return { element: element, x: x, y: y };
+  }
+
   function under(x, y) {
     var found = document.elementsFromPoint(x, y);
     for (var i = 0; i < found.length; i++) {
@@ -358,12 +419,12 @@
       var word = wordAt(x, y);
       if (word) return word;
     }
-    var element = under(x, y);
-    var path = pathOf(element);
+    var at = settle(under(x, y), x, y, false);
+    var path = pathOf(at.element);
     if (path === null) return null;
     var target = elementAt(path) || document.body;
     var rect = target.getBoundingClientRect();
-    return { type: 'element', path: path, x: fraction(x, rect.left, rect.width), y: fraction(y, rect.top, rect.height) };
+    return { type: 'element', path: path, x: fraction(at.x, rect.left, rect.width), y: fraction(at.y, rect.top, rect.height) };
   }
 
   function take(spot, x, y) {
@@ -582,12 +643,13 @@
         return { type: 'point', x: round4(fraction(x, box.left, box.width)), y: round4(fraction(y, box.top, box.height)) };
       }
     }
-    var path = pathOf(under(x, y));
+    var at = settle(under(x, y), x, y, false);
+    var path = pathOf(at.element);
     var steps = path ? path.split(' > ') : [];
     while (steps.length && steps.join(' > ').length > tracking.limit) steps.pop();
     path = steps.join(' > ');
     var rect = (elementAt(path) || document.body).getBoundingClientRect();
-    return { type: 'element', path: path, x: round4(fraction(x, rect.left, rect.width)), y: round4(fraction(y, rect.top, rect.height)) };
+    return { type: 'element', path: path, x: round4(fraction(at.x, rect.left, rect.width)), y: round4(fraction(at.y, rect.top, rect.height)) };
   }
 
   function sendPointer(pin) {
@@ -842,6 +904,37 @@
     else setTimeout(run, 16);
   }
 
+  function scrollsSideways(box) {
+    var style = getComputedStyle(box);
+    return /(auto|scroll|overlay)/.test(style.overflowX) && box.scrollWidth > box.clientWidth + 1;
+  }
+
+  // How far inside a box's visible part, in CSS pixels, a revealed spot is kept from its edge.
+  var REVEAL_EDGE = 48;
+
+  /** While the person's place is kept, brings the spot `pin` (their pointer) into the visible part of every box
+   * around it that scrolls sideways, such as a wide table's on a phone, the innermost first: those boxes scroll,
+   * never the view. */
+  function reveal(pin) {
+    var element = elementAt(pin.path);
+    if (!element) return;
+    for (var box = element.parentElement; box && box !== document.body && box !== document.documentElement; box = box.parentElement) {
+      if (!scrollsSideways(box)) continue;
+      var spot = where({ pin: pin }, null);
+      if (!spot) return;
+      var x = spot.x - window.scrollX;
+      var left = box.getBoundingClientRect().left + box.clientLeft;
+      var edge = Math.min(REVEAL_EDGE, box.clientWidth / 4);
+      if (x >= left + edge && x <= left + box.clientWidth - edge) continue;
+      var to = Math.max(0, Math.min(box.scrollWidth - box.clientWidth, box.scrollLeft + x - left - box.clientWidth / 2));
+      try {
+        box.scrollTo({ left: to, top: box.scrollTop, behavior: 'smooth' });
+      } catch (error) {
+        box.scrollLeft = to;
+      }
+    }
+  }
+
   // The visitor's own wheel, touch, key or click: the view is theirs until the next "top".
   ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function (type) {
     document.addEventListener(type, function (event) { if (event.isTrusted) keeping = null; }, { capture: true, passive: true });
@@ -863,6 +956,9 @@
         : { type: 'point', x: data.pin.x, y: data.pin.y });
       kept = null;
       if (keeping) toTop(keeping, data.smooth === true);
+    }
+    else if (data.type === 'reveal' && validPin(data.pin) && data.pin.type === 'element') {
+      if (keeping) reveal(data.pin);
     }
     else if (data.type === 'locate' && typeof data.seq === 'number' && data.seq % 1 === 0 && Array.isArray(data.spots) &&
       data.spots.length <= 500) send('located', { seq: data.seq, at: locate(data.spots) });

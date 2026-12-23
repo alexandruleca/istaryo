@@ -122,6 +122,47 @@ test('the bridge tells the person\'s place and pointer as spots of content, whic
   expect(keyBatches(state).at(-1)!.events.filter(e => e.k === 'place')).toEqual([places().at(-1)]);
 });
 
+// A page whose blocks have gaps between them, as most pages do: margins in a column, a grid's gap between cards.
+const GAPS = `<!DOCTYPE html><html><head><title>Gaps</title>
+<style>body{margin:0;font:16px/1.5 sans-serif} main{max-width:900px;margin:0 auto;padding:20px}
+h2{margin:80px 0 16px} .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:60px;margin:40px 0} .card{padding:12px;border:1px solid #ccc}
+.tall{height:1400px}</style></head><body><main>
+<h1>Gaps</h1><p>Intro.</p>
+<h2>Plans</h2>
+<div class="cards"><div class="card"><h3>Basic</h3><p>Ten a month.</p></div><div class="card"><h3>Pro</h3><p>Twenty a month.</p></div>
+<div class="card"><h3>Team</h3><p>Forty a month.</p></div></div>
+<div class="tall"></div>
+</main></body></html>`;
+
+test('a place or pointer in a gap between blocks names the content beside it, never the box around it (ADR 0574)', async ({ page }) => {
+  const state = await mockPresent(page, { name: 'Alex', entry: GAPS });
+  const frame = await startPresenting(page, state);
+  const places = () => events(state).flatMap(e => (e.k === 'place' ? [e] : []));
+  const pointers = () => events(state).flatMap(e => (e.k === 'pointer' ? [e] : []));
+  // The top of the view in the margin above the Plans heading: the place is the heading, at its top, not main.
+  await frame.evaluate(() => {
+    const heading = document.querySelector('h2')!;
+    window.scrollTo(0, heading.getBoundingClientRect().top + window.scrollY - 30);
+  });
+  await expect.poll(() => places().at(-1)!.spot).toMatchObject({ type: 'element', path: 'main:nth-of-type(1) > h2:nth-of-type(1)', y: 0 });
+  // In the gap above the cards, the place is the row's first card, as a phone that stacks them shows it first.
+  await frame.evaluate(() => {
+    const cards = document.querySelector('.cards')!;
+    window.scrollTo(0, cards.getBoundingClientRect().top + window.scrollY - 20);
+  });
+  await expect.poll(() => places().at(-1)!.spot).toMatchObject({ type: 'element',
+    path: 'main:nth-of-type(1) > div:nth-of-type(1) > div:nth-of-type(1) > h3:nth-of-type(1)' });
+  // The pointer in the grid's gap between Pro and Team: the nearer card's content, at its edge.
+  const gap = await frame.evaluate(() => {
+    const [, pro, team] = Array.from(document.querySelectorAll('.card'), card => card.getBoundingClientRect());
+    return { x: pro.right + (team.left - pro.right) * 0.25, y: pro.top + 30 };
+  });
+  const box = (await page.locator('iframe').boundingBox())!;
+  await page.mouse.move(box.x + gap.x, box.y + gap.y);
+  await expect.poll(() => pointers().at(-1)?.at?.spot.path).toMatch(/^main:nth-of-type\(1\) > div:nth-of-type\(1\) > div:nth-of-type\(2\)( > |$)/);
+  expect(pointers().at(-1)!.at!.spot.x).toBe(1);
+});
+
 test('a visitor joining asks for a key batch that carries every Annotation, Comment and the Chapter, and nothing of Imprint\'s is recorded', async ({ page }) => {
   const state = await mockPresent(page, { name: 'Alex', comments: [
     comment('C-abc12', 'Make the header darker'),
