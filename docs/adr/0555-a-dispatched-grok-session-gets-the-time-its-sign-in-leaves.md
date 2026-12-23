@@ -3,11 +3,12 @@ title: ADR 0555 — A Dispatched Grok session gets the time its sign-in leaves
 description: When Grok's sign-in ends before a session's time limit would, the Dispatcher still starts Grok, with a limit of what the sign-in leaves less ten minutes, down to half an hour, and every check of the limit keeps to it.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-21
 - Scope: Dispatched Grok sessions. Hosted Grok sessions, which end with their sign-in, are unchanged.
 - Amends:
   - [ADR 0463](0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md) — its sign-in shown read-only: a session that would outlast the sign-in is shortened to what it leaves instead of not started, and Grok is unavailable only when not even half an hour fits
+- Amended by: [ADR 0574](0574-a-dispatched-run-keeps-the-time-limit-it-was-given.md) — closes the known gap for `--minutes` in the session's deadline and the check of unwatched runs
 - Related: [ADR 0220](0220-a-dispatcher-starts-agent-sessions-for-board-tasks-when-the-person-switches-it-on.md) (`dispatch.session_minutes`), [ADR 0376](0376-dispatch-limits-hold-without-a-live-watcher-and-renamed-tasks-keep-their-run.md) (the limit holds without a watcher), [ADR 0228](0228-a-dispatched-session-that-fails-to-start-ends-the-pass-and-counts-toward-switching-off.md) (a failed start counts), [ADR 0510](0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md) (the sign-in on a Mac)
 
 ## Context

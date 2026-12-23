@@ -45,8 +45,8 @@ COLUMNS = ('id', 'workspace', 'task', 'title', 'project', 'client', 'role', 'ses
 # until its end compares them; lists of runs leave it out (``_LISTED``).
 # ``task_uid``: the Board Task's stable identity so a sync id collision that keeps the old public
 # id on another Task cannot retarget this run (ADR 0376 / T-ytc4j).
-# ``minutes``: the fewer minutes a run's client gave it as it started, where its sign-in ends before the
-# time limit (ADR 0555); None keeps to the limit the run was given or dispatch.session_minutes.
+# ``minutes``: the limit given to the run, including any shortening for Grok's sign-in (ADR 0555).
+# None uses dispatch.session_minutes, as for older runs with no recorded limit.
 _ADDED = {'watcher': 'INTEGER', 'stop_reason': 'TEXT', 'distro': 'TEXT', 'cleaned': 'REAL', 'pid_started': 'TEXT',
           'watcher_started': 'TEXT', 'refs': 'TEXT', 'handback': 'INTEGER', 'guard': 'TEXT', 'task_uid': 'TEXT',
           'minutes': 'REAL'}

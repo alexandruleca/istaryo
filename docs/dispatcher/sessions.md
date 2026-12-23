@@ -19,6 +19,17 @@ On Linux and inside WSL the client runs under a [keeper](../adr/0501-a-keeper-en
 Istaryo's learner and its Qdrant server, which a session may start, are left running.
 An automatic update waits while a Dispatched session runs or is being started on the device, whoever started it, since a session can work for a long stretch without calling Istaryo ([ADR 0175](../adr/0175-releases-install-by-themselves-when-nothing-would-be-interrupted.md)).
 
+## Session time limit
+
+The clock starts when the client starts, after the claim reaches paired devices.
+The default is `dispatch.session_minutes` (60 minutes).
+Use `istaryo tasks dispatch run T-… --minutes 120` or `istaryo tasks mend T-… --minutes 120` to give one session two hours.
+You can also give it less time than the default.
+[Grok](clients.md) can shorten either limit if its sign-in ends sooner.
+The session's server deadline, a Dispatcher that takes over after a restart and the check of runs without a watcher all use the limit recorded for that run ([ADR 0574](../adr/0574-a-dispatched-run-keeps-the-time-limit-it-was-given.md)).
+If the watcher stops the run at its limit, it counts as a failure.
+If the server or the check of unwatched runs stops it first, the Board records a stop.
+
 ## Temp folders and free space
 
 Each run gets a temp folder of its own on disk, `~/.imprint/tmp/<run id>`, made private to you, and inside the WSL distribution's home for a project that lives there.

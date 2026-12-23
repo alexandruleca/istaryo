@@ -25,7 +25,8 @@ from . import keeper
 
 TIMEOUT = 30
 # The variables Dispatched sessions get, carried into the distribution and back to Windows.
-CARRIED = ('IMPRINT_WORKSPACE', 'IMPRINT_DISPATCH_RUN', 'GIT_NO_REPLACE_OBJECTS', 'GIT_GRAFT_FILE')
+CARRIED = ('IMPRINT_WORKSPACE', 'IMPRINT_DISPATCH_RUN', 'IMPRINT_DISPATCH_DEADLINE',
+           'GIT_NO_REPLACE_OBJECTS', 'GIT_GRAFT_FILE')
 # Carried into the distribution only: a Linux path that names another file on Windows (git_isolation).
 INTO_ONLY = frozenset({'GIT_GRAFT_FILE'})
 # The variable that marks a run's processes, whatever group they end up in; hosted sessions have their own (ADR 0278).

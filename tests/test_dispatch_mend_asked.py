@@ -125,12 +125,16 @@ class AskedRunTests(LoopCase):
     def test_the_cli_mends_a_task_without_a_symptom_and_says_its_diagnosis(self):
         out = io.StringIO()
         with redirect_stdout(out), redirect_stderr(io.StringIO()):
-            code = cli_tasks.main(['mend', self.task])
+            code = cli_tasks.main(['mend', self.task, '--minutes', '120'])
         self.assertEqual(code, 0, out.getvalue())
         self.assertIn(f'Mending {self.task} with claude-code', out.getvalue())
         self.assertIn(f'{self.task} mended: The Blocker already landed', out.getvalue())
         [run] = store.runs_of(self.task)
         self.assertEqual((run['role'], run['outcome']), ('mend', 'mended'))
+        self.assertEqual(run['minutes'], 120)
+        self.assertAlmostEqual(float(self.recorded()['deadline']) - run['started_at'], 120 * 60, delta=2)
+        [reservation] = [e for e in tasks.history(self.task) if e['kind'] == 'mend_claimed']
+        self.assertAlmostEqual(reservation['data']['deadline'] - reservation['recorded_at'], 130 * 60, delta=2)
         self.assertEqual(mending.symptom_of(run)['kind'], mend_ask.ASKED)
         prompt = json.loads(self.record.read_text())['prompt']
         self.assertIn('- Your role: mend', prompt)
