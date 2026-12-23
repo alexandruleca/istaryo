@@ -256,7 +256,7 @@ A session has a project folder only inside a git repository or under a `.imprint
 ### Shared Cursor hosts
 
 Cursor's agent host (`agent-host-daemon`) and its editor (`cursor-vscode`) running a server in your home folder can share one server across projects.
-On these hosts Istaryo checks each call separately ([ADR 0574](adr/0574-shared-cursor-hosts-route-each-mcp-call-by-conversation.md)).
+On these hosts Istaryo checks each call separately ([ADR 0583](adr/0583-shared-cursor-hosts-route-each-mcp-call-by-conversation.md)).
 
 1. Pass an existing `workspace` to choose it for this call alone.
    An invalid or unknown name stops the call.

@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — Shared Cursor hosts route each MCP call by conversation
+title: ADR 0583 — Shared Cursor hosts route each MCP call by conversation
 description: On a shared Cursor server, each request carries one-use hook evidence and the conversation's recorded folder selects the workspace unless the caller names one explicitly.
 ---
 

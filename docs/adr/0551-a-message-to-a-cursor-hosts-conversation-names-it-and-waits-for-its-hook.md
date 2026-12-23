@@ -6,7 +6,7 @@ description: Every card Live shows for a Cursor host goes by its own conversatio
 - Status: Amended
 - Date: 2026-12-21
 - Amends: [ADR 0549](0549-live-shows-each-conversation-of-a-cursor-host-that-serves-them-all-from-one-server.md) — its "Which card shows what" (the host's own card goes by the conversation it shows once hooks name conversations) and its "Messages" (a message names the card's conversation)
-- Amended by: [ADR 0574](0574-shared-cursor-hosts-route-each-mcp-call-by-conversation.md) — delivery waits for the conversation and the owning workspace
+- Amended by: [ADR 0583](0583-shared-cursor-hosts-route-each-mcp-call-by-conversation.md) — delivery waits for the conversation and the owning workspace
 - Related: [ADR 0245](0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md) (the person's messages), [ADR 0475](0475-the-hook-after-a-tool-call-tells-what-waits-and-replies-stay-clean.md) (the hook that names a call's conversation), [ADR 0478](0478-grok-and-opencode-sessions-are-read-as-exports-that-only-grow.md) (OpenCode's served-by cards), Task T-25r4r
 
 ## Context
