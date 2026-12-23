@@ -3,9 +3,10 @@ title: ADR 0570 — Chat keeps attachments with the message
 description: A Chat session keeps the original files and extracted document text, redacts the attached text for the model and sends images only to the selected remote model.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-22
 - Scope: Desktop Chat and the home device answering Ranyar's Ask
+- Amended by: [ADR 0574](0574-a-hosted-session-takes-images-and-files-with-a-message.md) — which live-link requests may exceed 4 MiB
 - Related: [ADR 0145](0145-a-request-runs-until-it-is-answered-or-explicitly-stopped.md), [ADR 0159](0159-a-reply-can-ask-the-user-and-wait-for-the-answer.md), [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md), [ADR 0525](0525-a-phone-keeps-its-own-cloud-key-in-the-android-keystore-for-chat-while-no-laptop-is-reachable.md), [ADR 0541](0541-a-satellites-chats-are-its-home-devices-chat-sessions-and-on-the-phone-only-when-no-laptop-can-keep-them.md), [Chat API](../api.md#chat)
 
 ## Context

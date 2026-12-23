@@ -1154,7 +1154,7 @@ class Link:
             if isinstance(frame, str):
                 raise sync_ws.PeerNotice(sync_ws._notice(frame))
             plain = channel.cipher.open(frame)  # FrameError: altered, dropped or replayed; the link ends
-            if len(plain) > (FRAME_LIMIT if satellite.enabled() else UPLOAD_FRAME_LIMIT):
+            if len(plain) > FRAME_LIMIT and (len(plain) > UPLOAD_FRAME_LIMIT or satellite.enabled()):
                 await self._refuse('frame too large')
                 continue
             try:

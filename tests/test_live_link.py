@@ -1019,7 +1019,7 @@ class ActionApiTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
 
-        async def refuse(fingerprint, op, body):
+        async def refuse(fingerprint, op, body, timeout):
             raise live_link.Refused(f'unknown op {op!r}' if body.get('text') != 'known' else 'That agent is not shared')
 
         with patch.dict(os.environ, {'IMPRINT_DATA_DIR': temp.name}), patch.object(live_link, 'request', new=refuse), \

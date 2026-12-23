@@ -470,8 +470,8 @@ It carries another device's agents, token use and what waits for you there, clai
   A device sends its Live report every 3 seconds while the other device's Live page watches, and every 15 while only Needs you or Tokens watches.
   It shares only the workspaces both devices have on in the direction it sends.
   Board holders of other devices, prompts of sessions Live does not show and Live's all-workspace `today` totals stay on the device.
-  A frame carries at most 4 MiB except for a satellite's `chat` request with attachments ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)).
-  That request's body must be under 16 MiB, with up to 1 KiB more for the envelope and 16 bytes for sealing.
+  A frame carries at most 4 MiB except for a request with attachments: a satellite's `chat` ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)), and a `prompt` or `message` to an agent from any linked device ([ADR 0574](adr/0574-a-hosted-session-takes-images-and-files-with-a-message.md)).
+  Such a request's body must be under 16 MiB, with up to 1 KiB more for the envelope and 16 bytes for sealing.
   A larger frame or one the device cannot read is refused and the link stays.
 - **Needs you.** The report's `needs_you` holds up to 50 of this device's undismissed Dispatcher Symptoms, Mend digests and requests for folder approval ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
   Each reason is at most 240 characters.
@@ -498,6 +498,10 @@ It carries another device's agents, token use and what waits for you there, clai
   The conversation names the asking device on the prompt and in a notice for the stop.
   A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
+- **Files with a message.** `prompt`, and `message` to a hosted session, take `attachments` as the [hosted messages API](api.md) does ([ADR 0574](adr/0574-a-hosted-session-takes-images-and-files-with-a-message.md)).
+  A device that takes them says `attachments: true` in its hello.
+  To one that does not, this device sends nothing of the message and says to update that device.
+  A session started in a terminal and a browser controller take and send none.
 - **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start`, and the asking device's own, need **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
   `automode` takes `{on: true, hours}` for 1, 8 or 24 hours.
   With `extend: true` it adds those hours to the current end, up to 24 hours from now, or starts automode if it is off ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
