@@ -28,9 +28,10 @@ class WslCommandTests(DispatchCase):
                                     'setsid', '--wait', 'sh'])
         self.assertEqual(argv[-4:], ['/tmp/imprint-dispatch-run1.pid', keeper.source(), 'claude', '-p'])
 
-    def test_the_workspace_and_run_cross_into_the_distribution_and_back(self):
-        env = wsl.launch_env({'IMPRINT_WORKSPACE': 'default', 'IMPRINT_DISPATCH_RUN': 'r', 'WSLENV': 'USERPROFILE/p'})
-        self.assertEqual(env['WSLENV'], 'USERPROFILE/p:IMPRINT_WORKSPACE:IMPRINT_DISPATCH_RUN')
+    def test_the_workspace_run_and_deadline_cross_into_the_distribution_and_back(self):
+        env = wsl.launch_env({'IMPRINT_WORKSPACE': 'default', 'IMPRINT_DISPATCH_RUN': 'r',
+                              'IMPRINT_DISPATCH_DEADLINE': '123.456', 'WSLENV': 'USERPROFILE/p'})
+        self.assertEqual(env['WSLENV'], 'USERPROFILE/p:IMPRINT_WORKSPACE:IMPRINT_DISPATCH_RUN:IMPRINT_DISPATCH_DEADLINE')
 
     def test_the_sessions_git_setting_crosses_into_the_distribution(self):
         env = wsl.launch_env({'IMPRINT_WORKSPACE': 'default', 'IMPRINT_DISPATCH_RUN': 'r', 'GIT_NO_REPLACE_OBJECTS': '1'})

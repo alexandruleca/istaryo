@@ -73,7 +73,8 @@ The hourly check and the check before each claim list the tools in the same way,
 An answer you gave in one of Grok's prompts stays behind too, so put a command no session may run under `[permission] deny` in `~/.grok/config.toml`.
 When an action needs an approval, Grok is told that nobody can give one and goes another way.
 Your sign-in is shown to the session and never copied (on a Mac, Grok's folder for the session holds a copy that goes with it), and a session never renews it, so no session runs past the sign-in's end ([ADR 0555](../adr/0555-a-dispatched-grok-session-gets-the-time-its-sign-in-leaves.md)).
-When the sign-in ends before `dispatch.session_minutes` would, a session gets what the sign-in leaves less ten minutes, and the first line of its log and the Dispatcher's log say so, for example "Grok's sign-in ends on 2026-12-21 at 18:40, so this session has 95 minutes, not the 360 of dispatch.session_minutes".
+When the sign-in cannot cover the [session's time limit](sessions.md#session-time-limit) plus ten minutes, Grok gets what the sign-in leaves less ten minutes.
+The first line of the session's log and the Dispatcher's log give the shorter limit and the reason.
 The shortest session worth starting is half an hour, or `dispatch.session_minutes` when that is shorter: the client list offers Grok while one would still fit an hour and a half from now, since a session may start any time before the next hourly check, and otherwise says when the sign-in ends.
 It says to run `grok login`, or to open Grok once, only when the sign-in has ended or has less than half an hour left, because only then does a new one help.
 `dispatch.grok.command` names Grok's binary when it is neither on PATH nor in `~/.grok/bin`.

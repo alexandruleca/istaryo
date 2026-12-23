@@ -515,10 +515,15 @@ class RunTests(DispatchCase):
     def test_its_time_limit_and_a_stop_end_everything_and_the_board_says_so(self):
         self.write({'hang': True})
 
+        def expire(run):
+            self.claimed(run)
+            # Let the real MCP server start and claim before the watcher sees five minutes pass.
+            run['started_at'] -= 5 * 60
+
         def stop(run):
             self.claimed(run)
             dispatched.request_stop(run['id'])
-        for said, words in (('limit and was stopped', {'minutes': 0.001, 'on_start': self.claimed}),
+        for said, words in (('5-minute limit and was stopped', {'minutes': 5, 'on_start': expire}),
                             ('was stopped by the person', {'on_start': stop})):
             run = dispatched.run(self.task, client='opencode', **words)
 
