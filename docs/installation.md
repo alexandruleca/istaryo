@@ -177,7 +177,7 @@ By default, uninstall removes the runtime, your memories, workspaces and setting
 That profile holds window positions and the dashboard's browser storage in `~/Library/Application Support/imprint-ui` on macOS, `%APPDATA%\imprint-ui` on Windows or `~/.config/imprint-ui` on Linux.
 To keep your data and keys for a later reinstall, answer **No** when asked whether to delete them, or use the flags below.
 
-**[Model connection](configuration.md#model-connections) keys** go with your data ([ADR 0574](adr/0574-uninstall-removes-model-connection-keys-with-the-data.md)).
+**[Model connection](configuration.md#model-connections) keys** go with your data ([ADR 0588](adr/0588-uninstall-removes-model-connection-keys-with-the-data.md)).
 Uninstall removes saved keys from Windows Credential Manager or the macOS Keychain and deletes `connection-keys.json` with the data directory on every platform.
 Keys supplied through environment variables stay as they are.
 If the keychain refuses or the installed Python cannot finish, uninstall continues and lists the entries to check.

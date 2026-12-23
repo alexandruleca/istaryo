@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — Uninstall removes model connection keys with the data
+title: ADR 0588 — Uninstall removes model connection keys with the data
 description: Before deleting the runtime and data, uninstall removes the listed model connection keys from the system keychain and names any entries that still need checking.
 ---
 

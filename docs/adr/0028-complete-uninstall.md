@@ -8,7 +8,7 @@ description: Uninstall stops every process of the installation and removes its r
 - Amends: [ADR 0027](0027-symmetric-uninstall-and-branch-sync.md) — data retention and the ask-to-quit step
 - Amended by:
   - [ADR 0074](0074-uninstall-removes-the-shared-desktop-profile.md) — what uninstall deletes with the data: the desktop profile as well
-  - [ADR 0574](0574-uninstall-removes-model-connection-keys-with-the-data.md) — removing saved model connection keys when deleting data
+  - [ADR 0588](0588-uninstall-removes-model-connection-keys-with-the-data.md) — removing saved model connection keys when deleting data
 - Related: [ADR 0025](0025-desktop-owned-background-service.md)
 - Restructured: 2026-10-25
 

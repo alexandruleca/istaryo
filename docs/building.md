@@ -311,7 +311,7 @@ WSL client registration is covered by Go profile-preservation fixtures and Pytho
 Uninstall shares client cleanup with `istaryo disable` and, per client, `istaryo disconnect` (ADR 0053).
 Native CI runs configuration-preservation, retry-journal and foreign-runtime fixtures on every Go target.
 Windows also runs `scripts/test-windows-uninstall.ps1` to check successful stderr, UTF-8 keychain warnings, nonzero exits and a missing CLI.
-Inno shows [keychain warnings](adr/0574-uninstall-removes-model-connection-keys-with-the-data.md) before deleting the cleanup log.
+Inno shows [keychain warnings](adr/0588-uninstall-removes-model-connection-keys-with-the-data.md) before deleting the cleanup log.
 The Windows release job also uninstalls its disposable real installation and verifies that a process running from its venv is stopped, the install folder is gone, and MCP, hook and rule cleanup ran.
 Go tests cover process ownership and stopping on every target.
 Release validation rejects private installation state such as integration journals and their backups.
