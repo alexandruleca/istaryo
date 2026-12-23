@@ -282,7 +282,7 @@ The active workspace's [Tasks](tasks.md) ([ADRs 0208-0212](adr/0208-agents-track
 | GET | `/api/tasks/inbox` | `{workspace, comments, review}`: unread comments agents or the Dispatcher addressed to the user, from every workspace, each naming its `workspace`; Tasks in Review on the active workspace, which `workspace` names. |
 | POST | `/api/tasks/inbox/read` | `{ids, workspace?}`: mark those comments read, in `workspace` (default the active one). |
 | PUT | `/api/tasks/autonomy` | `{value}`: `off`, `stale` or `ready` for this workspace. |
-| GET | `/api/tasks/dispatch` | This device's Dispatcher for the active workspace, as the Board's strip shows it, from the clients' last check ([ADR 0220](adr/0220-a-dispatcher-starts-agent-sessions-for-board-tasks-when-the-person-switches-it-on.md)). |
+| GET | `/api/tasks/dispatch` | This device's Dispatcher for the active workspace, as the Board's strip shows it, from the clients' last check ([ADR 0220](adr/0220-a-dispatcher-starts-agent-sessions-for-board-tasks-when-the-person-switches-it-on.md)). With roles on, `next` applies `held` to regular sessions and `mend_held` to due mendings before listing up to five candidates ([ADR 0579](adr/0579-mendings-have-a-daily-limit-of-their-own.md)). |
 | POST | `/api/tasks/dispatch/refresh` | The same status after checking the clients again, which runs each client's program; the strip asks for it when it opens on a page that holds the secret ([ADR 0222](adr/0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md), [ADR 0367](adr/0367-the-dashboard-api-refuses-other-sites-requests-and-acts-on-no-get.md)). |
 
 ### Reminders, timers and scheduled jobs

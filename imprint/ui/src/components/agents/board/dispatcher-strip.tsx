@@ -167,11 +167,18 @@ function Usage({ data, className }: { data: DispatchStatus; className?: string }
   );
 }
 
+/** A due mending can run while other sessions wait for tomorrow, and vice versa (ADR 0579). */
+function nextHold(data: DispatchStatus) {
+  const next = data.next[0];
+  if (!next) return data.mend_held ?? data.held;
+  return next.role === "mend" && data.mend_held !== undefined ? data.mend_held : data.held;
+}
+
 /** Off, Working, Holding or Idle, for the open strip's header. */
 function StatusPill({ data, roles }: { data: DispatchStatus; roles: DispatchRole[] }) {
   const [label, dot, text] = roles.length === 0 ? ["Off", "bg-muted-foreground/50", "text-muted-foreground"]
     : data.running.length > 0 ? [`Working · ${data.running.length}`, "", "text-emerald-700 dark:text-emerald-300"]
-    : data.held ? ["Holding", "bg-amber-500", "text-amber-700 dark:text-amber-300"]
+    : nextHold(data) ? ["Holding", "bg-amber-500", "text-amber-700 dark:text-amber-300"]
     : ["Idle", "bg-sky-500", "text-sky-700 dark:text-sky-300"];
   return (
     <span className={cn("inline-flex items-center gap-1.5 rounded-full border bg-background px-2 py-0.5 text-xs font-medium", text)}>
@@ -198,7 +205,8 @@ function RunTask({ run, onOpen }: { run: DispatchRun; onOpen: (task: string) => 
 /** What the Dispatcher would take next, in a sentence, or why it takes nothing. */
 function NextLine({ data, roles, onOpen }: { data: DispatchStatus; roles: DispatchRole[]; onOpen: (task: string) => void }) {
   if (roles.length === 0) return <>Off. Switch on a role to let this device take the Board&apos;s tasks while nobody works on them.</>;
-  if (data.held) return <span className="text-amber-700 dark:text-amber-300">On hold: {data.held}.</span>;
+  const held = nextHold(data);
+  if (held) return <span className="text-amber-700 dark:text-amber-300">On hold: {held}.</span>;
   const next = data.next[0];
   if (!next) return <>Nothing to take for its roles right now.</>;
   const client = clientLabel(data, next.client);
@@ -639,7 +647,7 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
                 </div>
               ))}
               {/* What comes next shows beside running sessions too; only "nothing to take" is left out then. */}
-              {(data.running.length === 0 || roles.length === 0 || data.held || data.next.length > 0) && (
+              {(data.running.length === 0 || roles.length === 0 || nextHold(data) || data.next.length > 0) && (
                 <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground"><NextLine data={data} roles={roles} onOpen={onOpen} /></p>
               )}
               {waiting.length > 0 && (

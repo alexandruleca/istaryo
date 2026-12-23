@@ -963,6 +963,55 @@ test('the Dispatcher strip shows a running session with Stop, and groups alike s
   await expect(page).toHaveURL(/\?task=T-dddd4#board$/);
 });
 
+test('the Dispatcher strip shows a due mending at the daily limit for Work and Review', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  await mockBoard(page, board());
+  await mockDispatch(page, {
+    roles: ['mend', 'review', 'work'], on: true, held: 'Daily limit reached', mend_held: null,
+    limits: { today: 10, daily: 10, mend_today: 2, mend_daily: 75, concurrency: 1 },
+    next: [{ id: 'T-aaaa1', title: 'Tax rounding', project: 'shop', client: 'cursor', role: 'mend' }],
+  });
+  await page.goto('/agents/#board');
+  const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
+  const next = 'Next: T-aaaa1 Tax rounding, to mend with Cursor CLI';
+  await expect(strip).toContainText(next);
+  await strip.getByRole('button', { name: 'More' }).click();
+  await expect(strip.getByRole('region', { name: 'Now' })).toContainText(next);
+  await expect(strip).not.toContainText('Holding');
+  await expect(strip).toContainText('10/10 today');
+  await expect(strip).toContainText('Mend 2/75');
+});
+
+test('the Dispatcher strip shows Work when only Mend has reached its daily limit', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  await mockBoard(page, board());
+  await mockDispatch(page, {
+    roles: ['mend', 'work'], on: true, held: null, mend_held: 'Mend daily limit reached',
+    next: [{ id: 'T-ffff6', title: 'Retry budget', project: 'shop', client: 'cursor', role: 'work' }],
+  });
+  await page.goto('/agents/#board');
+  const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
+  await expect(strip).toContainText('Next: T-ffff6 Retry budget, for Cursor CLI');
+});
+
+for (const role of ['work', 'review', 'mend']) {
+  test(`the Dispatcher strip keeps ${role} on hold when its limit applies`, async ({ page }) => {
+    await base(page, { mode: 'advanced', tutorials: false });
+    await mockBoard(page, board());
+    const disk = role === 'mend' ? 'Temp disk full' : null;
+    await mockDispatch(page, {
+      roles: ['work', 'review', 'mend'], on: true, held: 'Daily limit reached', mend_held: disk,
+      next: disk ? [] : [{ id: 'T-aaaa1', title: 'Tax rounding', project: 'shop', client: 'cursor', role }],
+    });
+    await page.goto('/agents/#board');
+    const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
+    await expect(strip).toContainText(`On hold: ${disk ?? 'Daily limit reached'}`);
+    await strip.getByRole('button', { name: 'More' }).click();
+    await expect(strip).toContainText('Holding');
+    await expect(strip.getByRole('region', { name: 'Now' })).not.toContainText('Next:');
+  });
+}
+
 test('the Dispatcher strip names a taskless device mending by its symptom title, with no empty Task button', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   await mockBoard(page, board());
