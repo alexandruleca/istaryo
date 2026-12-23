@@ -176,7 +176,7 @@ test.describe('on a landscape tablet', () => {
     await page.getByRole('button', { name: 'Write a guideline' }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Write a guideline' });
     await expect(dialog.getByRole('combobox', { name: 'Kind of the new guideline' })).toBeDisabled();
-    await expect(dialog.getByRole('combobox', { name: 'Where the new guideline applies' })).toHaveValue('*');
+    await expect(dialog.getByRole('combobox', { name: 'Where the new guideline applies' })).toHaveText('Every project');
     await expect(dialog).toContainText('Here a guideline is a preference for every project. Change that on your laptop.');
     await dialog.getByRole('textbox', { name: 'New guideline' }).fill('Name files in lower case');
     await dialog.getByRole('button', { name: 'Add guideline' }).click();
@@ -243,7 +243,7 @@ test.describe('on a portrait tablet', () => {
     await expect(page.getByRole('tab', { name: 'Conflicts, 2', selected: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Guidelines, 4' }).click();
     await expect(page.getByRole('listitem', { name: 'Use pnpm in this repository' })
-      .getByRole('combobox', { name: /^Where .* applies$/ })).toHaveValue('orchard-web');
+      .getByRole('combobox', { name: /^Where .* applies$/ })).toHaveText('orchard-web');
     expect(await small(page)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(900);
     expect(phone.laptop).toEqual([]);

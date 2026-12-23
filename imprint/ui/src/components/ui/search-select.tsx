@@ -11,8 +11,9 @@ import { selectTriggerClassName } from "@/components/ui/select"
 export type SearchSelectItem = {
   value: string
   label: string
-  /** Muted text at the end of the row, such as a count; the search finds it too. */
+  /** Muted text such as a count or author. The search finds it too. */
   detail?: string
+  detailTitle?: string
   /** The heading the item is listed under; neighbouring items of one group share it. */
   group?: string
   disabled?: boolean
@@ -25,6 +26,12 @@ export type SearchSelectProps = TriggerProps & {
   /** The chosen item's value; null shows the placeholder. */
   value: string | null
   onValueChange: (value: string) => void
+  /** Refresh choices when the picker opens, including from the keyboard. */
+  onOpen?: () => void
+  /** A custom button with its own contents for a compact toolbar. */
+  renderTrigger?: React.ReactElement
+  /** Give longer details a line of their own under the label. */
+  detailBelow?: boolean
   /** Listed above the others whatever is typed, such as "All projects". */
   pinned?: readonly SearchSelectItem[]
   /** What the trigger says while nothing is chosen. */
@@ -101,6 +108,9 @@ function SearchSelect({
   items,
   value,
   onValueChange,
+  onOpen,
+  renderTrigger,
+  detailBelow,
   pinned = NONE,
   placeholder = "Choose",
   searchPlaceholder = "Find",
@@ -132,6 +142,7 @@ function SearchSelect({
 
   const changeOpen = (next: boolean) => {
     if (next) {
+      onOpen?.()
       setSheet(wantsSheet())
       highlighted.current = undefined
     } else {
@@ -157,18 +168,24 @@ function SearchSelect({
       value={item.value}
       disabled={item.disabled}
       data-slot="search-select-item"
-      className="relative flex w-full cursor-default items-center gap-2 rounded-md py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:font-medium group-data-sheet/search-select:min-h-11"
+      className={cn(
+        "relative flex w-full cursor-default rounded-md py-1.5 pr-8 pl-2 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:font-medium group-data-sheet/search-select:min-h-11",
+        detailBelow ? "flex-col justify-center" : "items-center gap-2"
+      )}
     >
-      <span className="line-clamp-2 min-w-0 flex-1 break-words">
+      <span className={cn("line-clamp-2 min-w-0 break-words", !detailBelow && "flex-1")}>
         <Highlighted text={item.label} query={folded} />
       </span>
       {item.detail && (
         <>
           {" "}
-          <span className="max-w-[45%] shrink-0 truncate text-xs font-normal text-muted-foreground tabular-nums">{item.detail}</span>
+          <span title={item.detailTitle} className={cn("text-xs font-normal text-muted-foreground tabular-nums",
+            detailBelow ? "break-words" : "max-w-[45%] shrink-0 truncate")}>
+            <Highlighted text={item.detail} query={folded} />
+          </span>
         </>
       )}
-      <ComboboxPrimitive.ItemIndicator className="pointer-events-none absolute right-2 flex size-4 items-center justify-center">
+      <ComboboxPrimitive.ItemIndicator className="pointer-events-none absolute top-1/2 right-2 flex size-4 -translate-y-1/2 items-center justify-center">
         <CheckIcon className="size-4" />
       </ComboboxPrimitive.ItemIndicator>
     </ComboboxPrimitive.Item>
@@ -193,9 +210,10 @@ function SearchSelect({
       modal={sheet}
     >
       <ComboboxPrimitive.Trigger
+        render={renderTrigger}
         data-slot="select-trigger"
         data-size={size}
-        className={cn(selectTriggerClassName, className)}
+        className={cn(!renderTrigger && selectTriggerClassName, className)}
         {...trigger}
         onKeyDown={(event) => {
           // Escape before focus reaches the search box, as on a busy device: Base UI closes the picker from the
@@ -214,11 +232,13 @@ function SearchSelect({
           if (!open) changeOpen(true)
         }}
       >
-        {icon}
-        <span data-slot="select-value" className="flex min-w-0 flex-1 text-left">
-          <span className="truncate">{selected?.label ?? (value || placeholder)}</span>
-        </span>
-        <ChevronDownIcon aria-hidden className="pointer-events-none size-4 text-muted-foreground" />
+        {!renderTrigger && <>
+          {icon}
+          <span data-slot="select-value" className="flex min-w-0 flex-1 text-left">
+            <span className="truncate">{selected?.label ?? (value || placeholder)}</span>
+          </span>
+          <ChevronDownIcon aria-hidden className="pointer-events-none size-4 text-muted-foreground" />
+        </>}
       </ComboboxPrimitive.Trigger>
       <ComboboxPrimitive.Portal container={container ?? undefined}>
         {sheet && (

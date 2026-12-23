@@ -10,7 +10,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Hint } from "@/components/hint";
@@ -599,26 +599,18 @@ function ServePanel({ workspaces }: { workspaces: Workspaces }) {
             <label htmlFor={workspaceId} className="block text-sm font-medium">
               Workspace to serve
             </label>
-            <Select
+            <SearchSelect
+              id={workspaceId}
+              className="w-full max-w-xs data-[size=default]:h-9"
+              searchPlaceholder="Find a workspace"
+              placeholder="Loading workspaces…"
               items={workspaces.workspaces.map((name) => ({
                 value: name,
                 label: name === workspaces.active ? `${name} (active)` : name,
               }))}
               value={workspace || null}
-              onValueChange={(next) => { if (next) setChosen(next); }}
-            >
-              <SelectTrigger id={workspaceId} className="w-full max-w-xs data-[size=default]:h-9">
-                <SelectValue placeholder="Loading workspaces…" />
-              </SelectTrigger>
-              <SelectContent>
-                {workspaces.workspaces.map((name) => (
-                  <SelectItem key={name} value={name}>
-                    {name}
-                    {name === workspaces.active ? " (active)" : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onValueChange={setChosen}
+            />
           </div>
           <DirectionField side="serve" value={direction} onChange={setDirection} />
           <AutoSyncOption checked={remember} onChange={setRemember} />

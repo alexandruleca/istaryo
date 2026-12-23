@@ -43,7 +43,7 @@ async function mockApi(page: Page, report: Record<string, unknown>) {
 test('no notice when the installation is current', async ({ page }) => {
   await mockApi(page, { ...REPORT, update_available: false });
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Workspace: default' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Workspace: default' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Update to/ })).toHaveCount(0);
 });
 
@@ -70,7 +70,7 @@ test('an update waits through the installer handover and reloads into the new ve
   const reloaded = page.waitForEvent('load');
   state.version = 'v0.14.0';
   await reloaded;
-  await expect(page.getByRole('button', { name: 'Workspace: default' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Workspace: default' })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Update Istaryo' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Update to/ })).toHaveCount(0);
 });

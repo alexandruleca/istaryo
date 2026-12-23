@@ -195,7 +195,7 @@ See [ADR 0493](adr/0493-visitors-follow-a-canvas-in-their-own-copy.md).
 ### Arranging a canvas
 
 On the latest Version, leave full screen and choose **Arrange**.
-Pick a screen or note on the board or in the list.
+Pick a screen or note on the board or search **Selected item** by page, screen title or the start of a note.
 Drag it with a mouse or finger, or use the arrow keys to move it.
 Drag the bottom right corner of a screen or press Alt with the arrow keys to resize it.
 Hold Shift for steps of ten pixels, or enter exact values in the fields.
@@ -273,7 +273,8 @@ Filters narrow it by Project, Kind, the agent or client that made it, device and
 
 Opening one shows its latest Version filling the page in a sandboxed frame, under two floating bars:
 
-- On the left, **All Artifacts**, the Kind, the title and the Version shown, which opens any other Version.
+- On the left, **All Artifacts**, the Kind, the title and the Version shown.
+  Open the Version picker and search by number, note, author or the time shown.
 - On the right, the toolbar: **Comment**, **Present** while a link is live, the **Versions**, **Comments**, **Share** and **About** panels with their counts, the frame's width (the page's, a tablet's at 834 pixels or a phone's at 390), **Full screen**, and **More actions** for pinning, downloading the Version (its one file, or a zip), copying the link to the Artifact or to the Version, and renaming, describing, tagging, moving or deleting the Artifact.
 
 The panel sits beside the Artifact where the window has room, with Comments open at first, over the Artifact's side on a narrower window, and as a sheet from a dock at the bottom on a phone, where the dock holds the toolbar's buttons; Escape closes it when it lies over the Artifact.

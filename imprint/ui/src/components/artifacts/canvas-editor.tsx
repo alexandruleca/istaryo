@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Textarea } from "@/components/ui/textarea";
 import { arrangeCanvas, type ArtifactVersion } from "@/lib/api";
 import { boundsOf, fit, NOTE_WIDTH, screenUrl, type Board, type Note, type Screen, type View } from "@/lib/canvas-board";
@@ -153,6 +154,8 @@ export function CanvasEditor({ board: original, version, selected, artifact, wor
     <Dialog open onOpenChange={(open) => { if (!open) leave(); }}>
       <DialogContent showCloseButton={false} className="flex h-[92dvh] w-[96vw] max-w-6xl flex-col gap-3 p-3 sm:max-w-6xl"
         onKeyDown={(e) => {
+          // The item picker's search box lives in a portal and owns its own undo history.
+          if (!e.currentTarget.contains(e.target as Node)) return;
           if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); go(e.shiftKey ? 1 : -1); }
         }}>
         <div className="flex items-center gap-1">
@@ -163,10 +166,9 @@ export function CanvasEditor({ board: original, version, selected, artifact, wor
           <Button size="sm" disabled={!dirty || saving || !!preview || board.notes.some((n) => !n.text.trim())} onClick={save}>Save</Button>
         </div>
         <div className="flex gap-2">
-          <select aria-label="Selected item" className="min-w-0 flex-1 truncate rounded-lg border bg-background px-2"
-            value={picked.id} onChange={(e) => select(e.target.value)}>
-            {items.map((s) => <option key={s.id} value={s.id}>{s.page} · {"title" in s ? s.title : s.text.slice(0, 60)}</option>)}
-          </select>
+          <SearchSelect aria-label="Selected item" searchPlaceholder="Find an item" className="min-w-0 flex-1"
+            value={picked.id} onValueChange={select}
+            items={items.map((s) => ({ value: s.id, label: `${s.page} · ${"title" in s ? s.title : s.text.slice(0, 60)}` }))} />
           <Button variant="outline" disabled={saving} onClick={add}><StickyNote /> Add note</Button>
           <Button variant="outline" aria-label="Fit canvas" size="icon" onClick={() => refit(fitted + 1)}><ChevronsDownUp /></Button>
         </div>
