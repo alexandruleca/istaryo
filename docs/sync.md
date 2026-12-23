@@ -592,7 +592,10 @@ The request text and reply stay out of this log.
   `recent` lists up to 10 sources, newest first, as `{title, project, kind, time, memories}`: the title is a conversation's title or the last part of the source's key, never its path, redacted and cut to 120 characters; `kind` is `conversation` or `document`.
   The answer stays within 32 KiB.
   The Breakdown's lists, Needs attention, Ingestion progress and a rebuild's error stay on the home device.
-  The phone serves it as `read/summary` and keeps the last answer with its time for when no laptop answers.
+  The phone serves it as `read/summary` and keeps the last answer with its time and the ID of the pair that supplied it in `laptop-summary.json`.
+  An offline read requires that pair to remain active, and a failed request can fall back only to an answer from the same pair.
+  A pause, end, removal or replacement of that pair drops the file and discards any reply still on the way.
+  Ranyar discards older files that identify only the laptop by fingerprint.
 
 ### Remote control channel
 

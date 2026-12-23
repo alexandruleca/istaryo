@@ -16,7 +16,7 @@ import re
 import time
 from contextlib import contextmanager
 
-from . import config, private_store
+from . import config, private_store, satellite_summary
 
 
 # The phone supplies this from its own registration at startup and on
@@ -120,6 +120,7 @@ def save(record):
                 conn.execute('DELETE FROM pairs WHERE id = ?', (old['id'],))
                 replaced.append(old['id'])
         _put(conn, record)
+    satellite_summary.discard(replaced)
     _forget_refusals(pair_id for pair_id in replaced if pair_id != record['id'])
 
 
@@ -144,6 +145,8 @@ def update(pair_id, **changes):
         record = _loaded(row[0])
         record.update(changes)
         _put(conn, record)
+    if changes.get('enabled') is False or changes.get('peer_paused') or changes.get('state', 'active') != 'active':
+        satellite_summary.discard([pair_id])
     return record
 
 
@@ -263,14 +266,17 @@ def forget(pair_id, *, confirmed=False):
     if confirmed is not True:
         raise ValueError('Explicit confirmation is required to forget this device on both sides')
     fingerprint = get(pair_id)['peer']['fingerprint']
+    forgotten = []
     with _database() as conn:
         conn.execute('BEGIN IMMEDIATE')
         for record in _all(conn):
             if record['peer']['fingerprint'] == fingerprint:
                 record.update(state='forget_pending', enabled=False, last_error='')
                 _put(conn, record)
+                forgotten.append(record['id'])
     _untrust(fingerprint)
     cancel_peer(fingerprint)
+    satellite_summary.discard(forgotten)
 
 
 def end(pair_id, *, confirmed=False, here=False):
@@ -294,6 +300,7 @@ def end(pair_id, *, confirmed=False, here=False):
         _remove_one(pair_id)
     else:
         cancel_peer(record['peer']['fingerprint'])
+        satellite_summary.discard([pair_id])
 
 
 def end_workspace(workspace):
@@ -314,6 +321,7 @@ def _remove_one(pair_id):
     with _database() as conn:
         conn.execute('DELETE FROM pairs WHERE id = ?', (pair_id,))
     cancel_peer(fingerprint)
+    satellite_summary.discard([pair_id])
     _forget_refusals([pair_id])
 
 
@@ -342,6 +350,7 @@ def remove_peer(fingerprint):
                 removed.append(record['id'])
     _untrust(fingerprint)
     cancel_peer(fingerprint)
+    satellite_summary.discard(removed)
     _forget_refusals(removed)
 
 

@@ -1010,6 +1010,15 @@ class Link:
             if not set(self._last_tokens['token_workspaces']) <= allowed:
                 self._last_tokens = None
 
+    async def _peer_scope(self, pairs: dict) -> None:
+        """A peer can announce a pause here before the next sync exchange."""
+        self.theirs = pairs
+        self._narrow()
+        withdrawn = {pair for pair, _ in self.scope.receives if pair not in pairs['sends']}
+        if withdrawn and satellite.enabled():
+            from . import satellite_summary
+            await asyncio.to_thread(satellite_summary.discard, withdrawn)
+
     def _forget_report(self) -> None:
         """Only token history may outlast a watch or connection, in memory."""
         if self.report is not None:
@@ -1084,8 +1093,8 @@ class Link:
                 raise sync_ws.HandshakeError('The other device sent a malformed live hello')
             if not plan.provider:
                 await channel.send(hello)
-            self._channel, self.version, self.theirs, self._told = channel, version, pairs, told
-            self._narrow()
+            self._channel, self.version, self._told = channel, version, told
+            await self._peer_scope(pairs)
             self.peer_satellite = theirs.get('satellite') is True
             self.claims = theirs.get('claims') is True and not self.peer_satellite
             renamed = await asyncio.to_thread(_remember_satellite, plan.fingerprint, self.peer_satellite,
@@ -1203,8 +1212,7 @@ class Link:
             if pairs is None:
                 await self._refuse('malformed pairs')
             else:
-                self.theirs = pairs
-                self._narrow()
+                await self._peer_scope(pairs)
         elif 'refused' in message:
             self.refusals += 1
         else:
@@ -1569,7 +1577,7 @@ def takes_claims(fingerprint: str, pair_id: str) -> bool:
             and _claim_pair(link, pair_id) is not None)
 
 
-def _home(op: str, workspace: str, device: str = '') -> tuple[Link, str]:
+def _home(op: str, workspace: str, device: str = '') -> tuple[Link, str, str]:
     """Choose once, translating the satellite's workspace through the same pair.
     A fingerprint pins the request to the device that already keeps a chat."""
     from . import config
@@ -1591,7 +1599,7 @@ def _home(op: str, workspace: str, device: str = '') -> tuple[Link, str]:
                 continue
             if op == 'ingest' and pair not in theirs['receives']:
                 continue
-            candidates.append((link, remote))
+            candidates.append((link, remote, pair))
             break
     if not candidates:
         raise LinkError(f'No linked device serves {op} for this workspace')
@@ -1603,21 +1611,29 @@ def home_device(op: str, workspace: str = '') -> str:
     return _home(op, workspace)[0].plan.fingerprint
 
 
-async def home_request(op: str, body: dict, timeout: float = REQUEST_TIMEOUT, device: str = ''):
+def home_pair(op: str, workspace: str = '') -> tuple[str, str]:
+    """The device and exact pair that would answer, even with several workspaces on one laptop."""
+    link, _, pair_id = _home(op, workspace)
+    return link.plan.fingerprint, pair_id
+
+
+async def home_request(op: str, body: dict, timeout: float = REQUEST_TIMEOUT, device: str = '', *, pair_id: str = ''):
     """Ask one home device. Even on a timeout, never repeat a capture elsewhere.
     A capture or a Note's Tidy may take longer than the usual 10 s ``timeout``."""
     if op not in HOME_OPS or op == 'chat':
         raise LinkError('home_request takes a home op other than chat, which home_chat streams')
-    link, workspace = _home(op, body.get('workspace', ''), device)
+    link, workspace, selected = _home(op, body.get('workspace', ''), device)
+    if pair_id and selected != pair_id:
+        raise LinkError('The pairing changed before the request')
     return await request(link.plan.fingerprint, op, {**body, 'workspace': workspace}, timeout)
 
 
-def home_call(op: str, body: dict, timeout: float = REQUEST_TIMEOUT, device: str = ''):
+def home_call(op: str, body: dict, timeout: float = REQUEST_TIMEOUT, device: str = '', *, pair_id: str = ''):
     """``home_request`` for a worker thread, such as a satellite's dashboard."""
     loop = _loop
     if loop is None:
         raise LinkError('No live links run in this process')
-    asked = asyncio.run_coroutine_threadsafe(home_request(op, body, timeout, device), loop)
+    asked = asyncio.run_coroutine_threadsafe(home_request(op, body, timeout, device, pair_id=pair_id), loop)
     try:
         return asked.result(timeout + 5)
     except TimeoutError:
@@ -1666,7 +1682,7 @@ def home_chat_parts(body: dict, device: str = ''):
 
 async def home_chat(body: dict, device: str = ''):
     """On the live-links loop, yield Chat events. Use aclose() to stop between parts."""
-    link, workspace = _home('chat', body.get('workspace', ''), device)
+    link, workspace, _ = _home('chat', body.get('workspace', ''), device)
     async with contextlib.aclosing(link.chat({**body, 'workspace': workspace})) as parts:
         async for part in parts:
             yield part
