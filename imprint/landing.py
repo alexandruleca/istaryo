@@ -582,26 +582,23 @@ def _landing_origin(state: dict, workspace: str) -> tuple[str | None, str | None
     return _branch_origin(state['id'], workspace, state.get('checkpoints', 0))
 
 
-def _feature_base_ref(entry: dict, listing: dict | None) -> str | None:
-    """Follow the project upstream, even when the shared branch has gone.
-    A checkout without a tracking branch can still have origin's copy."""
+def _feature_base_ref(entry: dict, listing: dict | None, remote: str | None) -> str | None:
+    """Follow the project base's configured upstream even after the shared
+    branch has gone. The listing must agree with the strict remote lookup."""
     base = tasks.work._project_base(entry.get('base'))
-    if not listing or not base:
+    if not listing or not base or not remote or git.listed_remote(listing, base) != remote:
         return None
-    remote = git.listed_remote(listing, base)
-    if not remote:
-        return f'refs/remotes/origin/{base}'
     ref = git.upstream_ref(listing, base)
     if ref and tasks.work._project_base(ref.removeprefix(f'refs/remotes/{remote}/')):
         return ref
     return None
 
 
-def _feature_on_base(state: dict, commit: str | None, folder: dict, listing: dict | None,
+def _feature_on_base(state: dict, commit: str | None, folder: dict, listing: dict | None, remote: str,
                      memo: dict, where: dict) -> bool:
     """A manual merge can reach the project base without updating the
     Feature or leaving its shared ref here. Only published history counts."""
-    ref = _feature_base_ref(state['feature_branch'], listing)
+    ref = _feature_base_ref(state['feature_branch'], listing, remote)
     if not listing or not ref or not (tip := listing['remotes'].get(ref)):
         return False
     if commit:
@@ -614,7 +611,6 @@ def _feature_on_base(state: dict, commit: str | None, folder: dict, listing: dic
             return True
     # A Task branch can prove a Feature hold even without a checkpoint
     # commit. Peers still need the base's fetch time to trust it (ADR 0306).
-    remote = git.listed_remote(listing, state['feature_branch']['base']) or 'origin'
     base = ref.removeprefix(f'refs/remotes/{remote}/')
     where['fetched'] = _fetched_at(folder, remote, base, memo)
     return False
@@ -657,11 +653,6 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
         listing = guards._listing(memo, path)  # noqa: SLF001
         entry = state.get('feature_branch')
         recorded, made = _landing_origin(state, workspace)
-        if entry and recorded and recorded == entry.get('branch'):
-            if _feature_on_base(state, commit, folder, listing, memo, where):
-                return _answer(landed=True, since=since)
-            if merged:
-                return _on_feature(state)
         base = recorded or guards.project_base(folder, workspace, network=False, listing=listing)
     except (ValueError, git.GitError):
         return _answer(landed=False, reason=NO_FOLDER, since=since)
@@ -681,10 +672,15 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
         remote = _landing_remote(folder, into, workspace, memo)
     except git.GitError:
         return _answer(landed=False, reason=UNKNOWN, since=since, unknown=True, action=UPSTREAM_UNREADABLE)
-    where['as_guard'] = _as_guard(listing, into, remote)
     if not remote and not guards.is_task_branch(into):
         # No upstream to land into on this device.
         return _answer(landed=False, reason=NO_FOLDER, since=since)
+    if entry and recorded and recorded == entry.get('branch'):
+        if remote and _feature_on_base(state, commit, folder, listing, remote, memo, where):
+            return _answer(landed=True, since=since)
+        if merged:
+            return _on_feature(state)
+    where['as_guard'] = _as_guard(listing, into, remote)
 
     tip_key = (path, into, remote)
     tip = memo.setdefault('tips', {}).get(tip_key)
@@ -889,15 +885,15 @@ def _target_now(state: dict, workspace: str, memo: dict) -> tuple[str, bool] | N
         listing = guards._listing(memo, path)  # noqa: SLF001
         entry = state.get('feature_branch')
         recorded, _ = _landing_origin(state, workspace)
-        if entry and recorded == entry.get('branch'):
-            ref = _feature_base_ref(entry, listing)
-            return (_target(path, ref), False) if ref else None
         base = recorded or guards._once(memo, ('base', path, project, workspace),  # noqa: SLF001
                                         lambda: guards.project_base(folder, workspace, network=False, listing=listing))
         into = base
         if guards.is_task_branch(base):
             into = guards.project_base(folder, workspace, network=False, listing=listing)
         remote = _landing_remote(folder, into, workspace, memo)
+        if entry and recorded and recorded == entry.get('branch'):
+            ref = _feature_base_ref(entry, listing, remote)
+            return (_target(path, ref), False) if ref else None
         return _target(path, into), _as_guard(listing, into, remote)
     except (ValueError, git.GitError):
         return None

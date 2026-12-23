@@ -112,7 +112,6 @@ class FeatureLandingTests(DeployCase):
 
         _git(self.repo, 'push', 'origin', 'dev')
         _git(self.repo, 'push', 'origin', '--delete', self.branch)
-        _git(self.repo, 'branch', '--unset-upstream', 'dev')
         self.assertEqual(tasks.get(first)['feature_branch']['landing'], 'open')
         answers = landing.refresh('default', force=True)
         for task in (first, self.task):
@@ -122,6 +121,24 @@ class FeatureLandingTests(DeployCase):
             with self.subTest(synced_only=synced_only):
                 period = task_flow.flow(synced_only=synced_only)['periods'][0]
                 self.assertEqual((period['landed'], period['unknown']), (2, 0))
+
+        # A background refresh must recheck the upstream before reusing a
+        # confirmation, even with origin/dev and the original commits here.
+        with patch.object(git, 'upstream_remote', side_effect=git.GitError('Git timed out')):
+            answers = landing._refresh('default', memo={}, fresh_ok=False, reuse=True, budget=None)
+        for task in (first, self.task):
+            self.assertEqual(answers[task]['reason'], landing.UNKNOWN)
+            self.assertEqual(answers[task]['action'], landing.UPSTREAM_UNREADABLE)
+
+        _git(self.repo, 'branch', '--unset-upstream', 'dev')
+        answers = landing._refresh('default', memo={}, fresh_ok=False, reuse=True, budget=None)
+        for task in (first, self.task):
+            self.assertEqual(answers[task]['reason'], landing.NO_FOLDER)
+        self.assertEqual(task_flow.flow()['periods'][0]['landed'], 0)
+        _git(self.repo, 'branch', '--set-upstream-to=origin/dev', 'dev')
+        answers = landing.refresh('default', force=True)
+        for task in (first, self.task):
+            self.assertTrue(answers[task]['landed'], answers[task])
 
         # A new revision cannot borrow the previous one's persisted answer
         # while the desktop waits for its background check.

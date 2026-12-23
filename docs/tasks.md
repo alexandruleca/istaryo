@@ -399,7 +399,8 @@ A merge into the shared branch alone does not count.
 Work merged by hand counts on the day its Task became Done, once this device or a paired one confirms the work on the project base.
 That confirmation still counts if this desktop lacks the commit or last fetched the base before the merge.
 This includes a Feature merged by hand while its Board entry still says open.
-Istaryo checks the Task's recorded merge or checkpoint commit in the history of the remote project base, even after the shared branch is gone.
+Istaryo checks the Task's recorded merge or checkpoint commit in the history of the project base's configured upstream, even after the shared branch is gone.
+If the upstream is missing or Git cannot read it, this device cannot confirm that manual merge from its local copy.
 Done Tasks whose work no device could check are left out of Landed, and the answer says how many there are.
 
 `istaryo tasks stats` prints all three periods and the daily counts for the last 30 days, including archived Tasks.
