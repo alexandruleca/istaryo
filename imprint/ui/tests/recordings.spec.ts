@@ -176,6 +176,23 @@ test('a microphone Windows refuses offers its settings; a refused screen capture
   await expect(settings).toHaveCount(0);
 });
 
+test('finished recordings show seconds until the first minute', async ({ page }) => {
+  const started = 1_790_000_000;
+  const recording = (id: string, title: string, duration: number) => ({
+    id: id.repeat(32), title, duration, started_at: started, stopped_at: started + duration, project: 'meetings',
+    status: 'ready', others: true, error: '', memories: 0, transcribed_at: 1, audio_bytes: 5000, transcript: true,
+  });
+  await mockRecordings(page, { recordings: [
+    recording('a', 'Quick update', 20),
+    recording('b', 'Brief call', 59.9),
+    recording('c', 'Standup', 60),
+  ] });
+  await page.goto('/recordings/');
+  await expect(page.getByRole('listitem', { name: 'Quick update' })).toContainText('20 s · meetings');
+  await expect(page.getByRole('listitem', { name: 'Brief call' })).toContainText('59.9 s · meetings');
+  await expect(page.getByRole('listitem', { name: 'Standup' })).toContainText('1 min · meetings');
+});
+
 test('recordings show their transcript, can be transcribed again, finished after an interruption and deleted', async ({ page }) => {
   const base = { project: 'meetings', others: true, started_at: 1_790_000_000, stopped_at: 1_790_000_600, duration: 600, error: '', transcribed_at: 1 };
   const state = await mockRecordings(page, { recordings: [
