@@ -2,11 +2,11 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { lineDiff } from "@/lib/line-diff";
 import type { NoteVersion } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { TOUCH, TOUCH_ICON, TOUCH_ITEM, TOUCH_SELECT, arrowKeys, capital, dayAndTime } from "./shared";
+import { TOUCH, TOUCH_ICON, TOUCH_SELECT, arrowKeys, capital, dayAndTime } from "./shared";
 
 /** Why a version was kept, when it was not typing that replaced it. */
 const KEPT: Record<NoteVersion["reason"], string> = {
@@ -40,18 +40,17 @@ export function VersionColumn({ versions, chosen, kept, now, onChoose, onClose }
 export function VersionStepper({ versions, chosen, now, onChoose }: Props) {
   const at = versions.indexOf(chosen);
   const go = (step: number) => { const next = versions[at + step]; if (next) onChoose(next.number); };
-  const label = (version: NoteVersion) => [capital(dayAndTime(version.edited_at, now)), KEPT[version.reason]].filter(Boolean).join(", ");
   return (
     <div role="group" aria-label="Versions" className="flex shrink-0 items-center gap-1 border-b border-border px-2 py-1.5 lg:hidden">
       <Button variant="ghost" size="icon" className={TOUCH_ICON} aria-label="Earlier version" disabled={at >= versions.length - 1} onClick={() => go(1)}><ChevronLeft /></Button>
-      <Select value={String(chosen.number)} onValueChange={(value) => { if (value) onChoose(Number(value)); }}>
-        <SelectTrigger id="notes-version" size="sm" aria-label="Version" className={cn("min-w-0 flex-1", TOUCH_SELECT)}>
-          <SelectValue>{capital(dayAndTime(chosen.edited_at, now))}</SelectValue>
-        </SelectTrigger>
-        <SelectContent alignItemWithTrigger={false}>
-          {versions.map((version) => <SelectItem key={version.number} value={String(version.number)} className={TOUCH_ITEM}>{label(version)}</SelectItem>)}
-        </SelectContent>
-      </Select>
+      <SearchSelect id="notes-version" size="sm" aria-label="Version" searchPlaceholder="Find a version"
+        className={cn("min-w-0 flex-1", TOUCH_SELECT)} detailBelow
+        items={versions.map((version) => ({
+          value: String(version.number),
+          label: capital(dayAndTime(version.edited_at, now)),
+          detail: KEPT[version.reason],
+        }))}
+        value={String(chosen.number)} onValueChange={(value) => onChoose(Number(value))} />
       <Button variant="ghost" size="icon" className={TOUCH_ICON} aria-label="Later version" disabled={at <= 0} onClick={() => go(-1)}><ChevronRight /></Button>
     </div>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronsUpDown, Layers, Plus, Settings2 } from "lucide-react";
+import { ChevronsUpDown, Layers } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,17 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/loaders";
 import { useUiMode } from "@/lib/ui-mode";
@@ -35,6 +25,10 @@ import {
 } from "@/components/workspace-manager";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+// Outside the workspace name alphabet, like the migration dialog's New workspace.
+const NEW = "\u0000new";
+const MANAGE = "\u0000manage";
 
 /** Top-bar control: shows the active workspace, switches to another one,
  * creates one, and opens the full workspace manager. */
@@ -66,42 +60,31 @@ export function WorkspaceSwitcher() {
   if (simple && (state?.workspaces?.length ?? 0) <= 1) return null;
   return (
     <>
-      <DropdownMenu
-        onOpenChange={(open) => {
-          // Other views create and delete workspaces too; list what exists now.
-          if (open) getWorkspaces().then(setState).catch(() => {});
+      <SearchSelect
+        aria-label={active ? `Workspace: ${active}` : "Workspace"}
+        searchPlaceholder="Find a workspace"
+        renderTrigger={
+          <Button variant="outline" className="max-w-64 shrink bg-card shadow-xs max-lg:px-2 sm:min-w-13 lg:min-w-18">
+            {switching ? <Spinner /> : <Layers className="text-muted-foreground sm:max-lg:hidden" aria-hidden />}
+            <span className="hidden min-w-0 shrink-[99] overflow-hidden font-normal text-muted-foreground min-[1400px]:inline">Workspace</span>
+            <span className="min-w-0 truncate max-sm:hidden">{active || "…"}</span>
+            <ChevronsUpDown className="size-3.5 text-muted-foreground max-lg:hidden" aria-hidden />
+          </Button>
+        }
+        disabled={switching !== null}
+        value={active || null}
+        pinned={[{ value: NEW, label: "New workspace…" }, { value: MANAGE, label: "Manage workspaces…" }]}
+        items={(state?.workspaces ?? []).map((name) => ({ value: name, label: name }))}
+        onOpen={() => {
+          // Other views create and delete workspaces too. Keep the last list if the refresh fails.
+          getWorkspaces().then(setState).catch((e) => toast.error("Workspaces could not refresh", { description: message(e) }));
         }}
-      >
-        <DropdownMenuTrigger
-          render={<Button variant="outline" className="max-w-64 shrink bg-card shadow-xs max-lg:px-2 sm:min-w-13 lg:min-w-18" />}
-          aria-label={active ? `Workspace: ${active}` : "Workspace"}
-        >
-          <Layers className="text-muted-foreground sm:max-lg:hidden" aria-hidden />
-          <span className="hidden min-w-0 shrink-[99] overflow-hidden font-normal text-muted-foreground min-[1400px]:inline">Workspace</span>
-          <span className="min-w-0 truncate max-sm:hidden">{active || "…"}</span>
-          <ChevronsUpDown className="size-3.5 text-muted-foreground max-lg:hidden" aria-hidden />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-72">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Switch workspace</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={active} onValueChange={(workspace: string) => switchTo(workspace)}>
-              {(state?.workspaces ?? []).map((ws) => (
-                <DropdownMenuRadioItem key={ws} value={ws} disabled={switching !== null}>
-                  <span className="truncate">{ws}</span>
-                  {switching === ws && <Spinner className="ml-auto" />}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => setCreating(true)}>
-            <Plus aria-hidden /> New workspace…
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => setManaging(true)}>
-            <Settings2 aria-hidden /> Manage workspaces…
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        onValueChange={(next) => {
+          if (next === NEW) setCreating(true);
+          else if (next === MANAGE) setManaging(true);
+          else void switchTo(next);
+        }}
+      />
       <CreateWorkspaceDialog open={creating} onOpenChange={setCreating} onCreated={switchTo} />
       {managing && <WorkspaceDialog onClose={() => setManaging(false)} />}
     </>

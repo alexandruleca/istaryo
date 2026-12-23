@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Timestamp } from "@/components/timestamp";
@@ -234,12 +234,9 @@ function RoleClient({ data, role, label, saving, onPin }: {
     ...(pin && !allowed.some((c) => c.client === pin) ? [{ value: pin, label: clientLabel(data, pin) }] : []),
   ];
   return (
-    <Select items={choices} value={pin || ANY_CLIENT} onValueChange={(next) => { if (next) onPin(role, next); }}>
-      <SelectTrigger size="sm" className="h-7 w-32 shrink-0 text-xs" disabled={saving} aria-label={`Client for ${label}`}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>{choices.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
-    </Select>
+    <SearchSelect aria-label={`Client for ${label}`} searchPlaceholder="Find a client"
+      size="sm" className="w-32 shrink-0 text-xs" disabled={saving}
+      items={choices} value={pin || ANY_CLIENT} onValueChange={(next) => onPin(role, next)} />
   );
 }
 
@@ -298,15 +295,12 @@ function ClientsPicker({ data, onChanged }: { data: DispatchStatus; onChanged: (
         {allowed.length > 1 && (
           <label className="flex flex-wrap items-center gap-2">
             <span>For tasks assigned to no client:</span>
-            <Select items={choices} value={choice}
+            <SearchSelect aria-label="Client for unassigned tasks" searchPlaceholder="Find a client"
+              size="sm" className="text-xs" items={choices} value={choice}
               onValueChange={(next) => {
-                if (!next || next === choice) return;
                 void save("dispatch.default_client", next === IN_TURN ? "" : next,
                   next === IN_TURN ? "Clients take tasks in turn" : "Default client changed");
-              }}>
-              <SelectTrigger size="sm" className="h-7 text-xs" aria-label="Client for unassigned tasks"><SelectValue /></SelectTrigger>
-              <SelectContent>{choices.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
-            </Select>
+              }} />
           </label>
         )}
       </PopoverContent>
