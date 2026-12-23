@@ -457,6 +457,8 @@ export interface CoreMemory {
 }
 export interface CoreMemories {
   memories: CoreMemory[];
+  /** Ranyar supplies scope choices from its synced Board and core memories. */
+  projects?: string[];
   /** Tokens of guidelines each session receives. */
   budget: number;
   /** Tokens the active guidelines for every project take of it. */

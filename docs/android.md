@@ -193,11 +193,17 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   **New** sets a reminder or a timer, and the pencil changes one, in the laptop's editor; the phone rings it with its own alarm ([Reminders](#reminders)) and sends it to your laptops at the next exchange.
   Scheduled jobs and questions for Istaryo are set on a laptop, since only a laptop runs a job or answers a question; on the phone you can change a laptop's question and cancel its job.
 - **[Core memories](dashboard.md#core-memories)** on a tablet is the laptop's page over the core memories kept on the phone: the session budget, the **Conflicts**, **Guidelines**, **Proposed**, **Recorded** and **Retired** tabs, and their search and filters.
-  You can write a guideline, which applies to every project as a preference, and edit any core memory's text, as on a phone.
-  An edit is saved only to the version you opened.
-  When another device changed it meanwhile, the page says so and keeps your text open, with the newer text above it: **Save** again puts yours in its place, **Cancel** keeps the newer.
-  Approving, rejecting, retiring and restoring, settling a conflict, making a guideline from recorded ones, and changing a kind or where one applies happen on your laptop: the page shows those buttons and fields disabled and says so.
-  A phone keeps its short list, where tapping a core memory opens its text to edit.
+  From 768 px you can approve or reject proposals, retire or restore core memories, settle conflicts and accept or decline rewrites, from a row, a selection or the [desktop shortcuts](dashboard.md#core-memories).
+  Tap **Undo** or press `z` to take back a decision, including reopening a conflict and restoring what the decision retired.
+  Write a guideline or make one from one or more recorded core memories.
+  You can edit the text, kind and where it applies, choosing **Every project** or a project known from the synced Board or core memories.
+  Approvals, restores and edits apply only to the version you saw ([ADR 0382](adr/0382-a-review-decision-applies-only-to-the-version-the-person-was-shown.md)).
+  If another device changed it, the page shows the newer text and why the change was refused.
+  **Retry** decides on that version.
+  For a text edit the newer text appears above your draft, so you can **Save** again to replace it or **Cancel** to keep it.
+  Changes work offline and sync at the next exchange.
+  Open the original sources on your laptop.
+  Below 768 px, a phone keeps its short list, where you can write a new preference for every project or tap a core memory to edit its text.
 - **[Skills and personas](skills.md)** on a tablet is the laptop's Skills page over the skills and personas kept on the phone: the **Skills**, **Personas**, **Built-in skills** and **Removed** lists and each one's details, files, earlier versions and a fork's difference from its built-in.
   At 1024 px and wider the open one shows beside the list; on narrower screens it takes the page and **All skills and personas** returns to the list.
   You can write a new skill or persona and edit its instructions, its `SKILL.md` or `PERSONA.md`, as on a phone; an edit is saved only to the version you opened, and when another device changed it meanwhile your text stays until **Revert** shows the newer one.
