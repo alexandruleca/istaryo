@@ -38,5 +38,5 @@ If a caller needs to act on a remote agent independently of the person, define i
 
 On Linux in WSL, `tests/test_dashboard_auth.py` reproduced both omissions and passed after the fix, including forwarding all five actions with the correct secret.
 `tests/test_live_link.py` passed, including a prompt and a cancellation over a local relay with two device processes.
-A Node.js check of `promptRemoteAgent` and `cancelRemoteTurn` in `imprint/ui/src/lib/api.ts` with a mock `fetch` confirmed that both requests carry the header.
+Two Chromium tests in `imprint/ui/tests/live.spec.ts` confirmed that the dashboard sends the launch secret on all five actions against a mocked API.
 Native Windows and macOS were untested.
