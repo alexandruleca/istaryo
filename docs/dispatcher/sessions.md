@@ -26,7 +26,7 @@ The default is `dispatch.session_minutes` (60 minutes).
 Use `istaryo tasks dispatch run T-… --minutes 120` or `istaryo tasks mend T-… --minutes 120` to give one session two hours.
 You can also give it less time than the default.
 [Grok](clients.md) can shorten either limit if its sign-in ends sooner.
-The session's server deadline, a Dispatcher that takes over after a restart and the check of runs without a watcher all use the limit recorded for that run ([ADR 0574](../adr/0574-a-dispatched-run-keeps-the-time-limit-it-was-given.md)).
+The session's server deadline, a Dispatcher that takes over after a restart and the check of runs without a watcher all use the limit recorded for that run ([ADR 0595](../adr/0595-a-dispatched-run-keeps-the-time-limit-it-was-given.md)).
 If the watcher stops the run at its limit, it counts as a failure.
 If the server or the check of unwatched runs stops it first, the Board records a stop.
 

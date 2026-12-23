@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — A Dispatched run keeps the time limit it was given
+title: ADR 0595 — A Dispatched run keeps the time limit it was given
 description: The Dispatcher records an explicit limit after the client has had a chance to shorten it and uses it for the session's deadline, a watcher taking over and the check of unwatched runs.
 ---
 
