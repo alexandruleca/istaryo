@@ -58,6 +58,28 @@ func fakeTool(log string, args []string) int {
 		args = append([]string{args[1]}, args[4:]...)
 	}
 	switch {
+	case os.Getenv("IMPRINT_TEST_UNINSTALL") == "broken":
+		// The runtime fails even on the earlier Qdrant stop.
+		return 1
+	case slices.Equal(args, []string{"-m", "imprint.cli_skills", "apply", "--quiet", "--if-needed"}):
+		record("apply skills")
+	case len(args) == 2 && args[0] == "-c" && strings.Contains(args[1], "q.stop()"):
+		record("stop Qdrant")
+	case slices.Equal(args, []string{"-m", "imprint.connections", "forget-keys"}):
+		data := os.Getenv("IMPRINT_DATA_DIR")
+		if _, err := os.Stat(filepath.Join(data, "connections.json")); err != nil {
+			return 1
+		}
+		record("forget-keys " + os.Getenv("PYTHONPATH") + " " + data)
+		fmt.Fprintln(os.Stderr, "secret-in-diagnostic")
+		if os.Getenv("IMPRINT_TEST_UNINSTALL") != "refused" {
+			fmt.Println(`"first"`)
+		}
+		if os.Getenv("IMPRINT_TEST_UNINSTALL") == "crash" {
+			fmt.Println("secret-in-traceback")
+			return 1
+		}
+		fmt.Println(`"second"`)
 	case len(args) > 0 && args[0] == "install" && slices.Contains(args, "--dry-run"):
 		files, excluded := fakeInstallFiles(args)
 		installed, outdated := fakeVenv(), strings.Split(os.Getenv("IMPRINT_FAKE_OUTDATED"), ",")

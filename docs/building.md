@@ -308,7 +308,14 @@ Desktop service ownership is defined in [ADR 0025](adr/0025-desktop-owned-backgr
 
 WSL client registration is covered by Go profile-preservation fixtures and Python path/hook policy tests on the native CI matrix. The Windows setup regression also verifies replay of saved WSL selections. For a real interoperability check, run `scripts/test-wsl-interop.py --windows-cli <WSL-path-to-imprint.exe> --windows-python <Windows-venv-python-path>` with the base Python dependencies inside WSL. It creates disposable Claude/Codex homes and Windows data, exercises setup/idempotence, hooks, the `imprint` command (root approval, refusal, a Linux installation's link kept), actual MCP discovery/context and removal, then cleans its successful fixture. It reuses the supplied interpreter read-only; it never provisions or edits real client profiles. Windows CI does not imply that a WSL distribution is available. See [ADR 0026](adr/0026-windows-installer-wsl-client-bridge.md).
 
-Uninstall cleanup is shared with `istaryo disable` and, per client, `istaryo disconnect` (ADR 0053). Native CI runs configuration-preservation, retry-journal and foreign-runtime fixtures on every Go target; Windows also runs `scripts/test-windows-uninstall.ps1` with successful stderr, nonzero exit and missing CLI cases. Native Inno uninstall must complete cleanup before files are removed. The Windows release job also uninstalls its disposable real installation and verifies that a process running from its venv is stopped, the install folder is gone, and MCP/hook/rule cleanup ran. Process ownership and stopping are covered by Go tests on every target. Integration journals and their backups are private installation state and are rejected by release validation. See [ADR 0027](adr/0027-symmetric-uninstall-and-branch-sync.md) and [ADR 0028](adr/0028-complete-uninstall.md).
+Uninstall shares client cleanup with `istaryo disable` and, per client, `istaryo disconnect` (ADR 0053).
+Native CI runs configuration-preservation, retry-journal and foreign-runtime fixtures on every Go target.
+Windows also runs `scripts/test-windows-uninstall.ps1` to check successful stderr, UTF-8 keychain warnings, nonzero exits and a missing CLI.
+Inno shows [keychain warnings](adr/0588-uninstall-removes-model-connection-keys-with-the-data.md) before deleting the cleanup log.
+The Windows release job also uninstalls its disposable real installation and verifies that a process running from its venv is stopped, the install folder is gone, and MCP, hook and rule cleanup ran.
+Go tests cover process ownership and stopping on every target.
+Release validation rejects private installation state such as integration journals and their backups.
+See [ADR 0027](adr/0027-symmetric-uninstall-and-branch-sync.md) and [ADR 0028](adr/0028-complete-uninstall.md).
 
 Pull requests target `dev`; `main` only fast-forwards to a tested `dev` commit, so `dev` already holds everything `main` releases and nothing synchronizes it back ([ADR 0085](adr/0085-main-only-fast-forwards-to-dev.md)). Never force a push; a fast-forward of `main` that fails means `main` took a commit outside `dev`, which `dev` must take first.
 

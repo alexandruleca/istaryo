@@ -15,8 +15,11 @@ try {
     if ($KeepData) { $arguments += '--keep-data' }
     # PowerShell 5.1 turns redirected native stderr into ErrorRecords. Ordinary
     # diagnostics are logged; the native exit code decides success.
+    # Inno reads the keychain warnings here before deleting the log.
+    [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+    $env:NO_COLOR = '1'
     $ErrorActionPreference = 'Continue'
-    & $binary @arguments 2>&1 | Out-File -LiteralPath $log -Encoding utf8
+    & $binary @arguments 2>&1 | Out-File -LiteralPath $log -Encoding utf8 -Width 4096
     $code = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
     if ($code -ne 0) { throw "Cleanup failed (exit $code). See $log" }
