@@ -25,6 +25,13 @@ It starts on the device it paired with, or on a linked device that grants **Let 
 Remote control is on for it, and a passkey confirms each start.
 The Android app starts one on a paired device that grants that switch, from its own start sheet, after Android's fingerprint or screen-lock confirmation instead of a passkey ([Android](../android.md#what-the-phone-does), [ADR 0542](../adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
 
+When you start a project from Ranyar, the agent works on the device you chose, in the folder mapped to that project or, without a mapping, the most recent session folder outside linked Git worktrees.
+For a Git project, this uses the main checkout and leaves its current branch in place.
+**New session** skips linked worktrees wherever they live, even in `~/code` or `/tmp`.
+If a mapping points to a linked worktree, map the project to its main checkout with `istaryo workspace map <project> <dir>`.
+While a WSL distribution is stopped, the list shows only its mapped projects and checks their folders at launch.
+**New idea** starts in a fresh repository under `~/istaryo-ideas` by default.
+
 The session works in the project's folder, inside its WSL distribution on Windows and natively on Linux; Cursor also on macOS, where Claude Code and Codex are unchecked.
 A project with its folder on Windows itself is listed but cannot be chosen.
 A session runs only here: a terminal cannot continue it.
