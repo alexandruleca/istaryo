@@ -67,6 +67,7 @@ If that check fails, the executable cannot start, or the client exits with an er
 
 On Linux and WSL, [Istaryo's own sandbox check](../adr/0448-a-client-without-a-full-sandbox-runs-inside-istaryos.md) uses a fresh random filename to test writes in the worktree and the run's temp folder.
 If the name is already in use, the check stops and leaves the existing file alone.
+At shutdown, the sandbox wakes waiting servers through temporary hard links to their pipes so it cannot recreate files in a folder a connection is removing.
 Before and after a session, the sandbox removes the symbolic links that session left in its worktree's folder and beside its branch in the repository, because git run outside would write through them ([ADR 0476](../adr/0476-istaryos-sandbox-trusts-nothing-a-client-left-behind.md)).
 
 On native Windows, Istaryo has a sandbox of its own as well, built on Windows 11's process security environments (24H2 or 25H2 with the update of August 2026 or later; [ADR 0492](../adr/0492-native-windows-has-a-sandbox-of-istaryos-own.md)).

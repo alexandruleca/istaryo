@@ -67,7 +67,13 @@ ended() {
 		for pause in .1 0; do
 			at=1
 			while [ "$at" -le "$last" ]; do
-				[ ! -d "$tools/$at" ] || true <>"$tools/$at/in" 3<>"$tools/$at/out"
+				# <> would recreate a pipe as a regular file if the connection just unlinked it.
+				# Wake through hard links outside the folder being removed. If either link fails
+				# because cleanup has started, the connection has already finished.
+				if [ -d "$tools/$at" ]; then
+					ln -- "$tools/$at/in" "$tools/$at/out" "$tools" && true <>"$tools/in" 3<>"$tools/out"
+					rm -f -- "$tools/in" "$tools/out"
+				fi
 				at=$((at + 1))
 			done
 			sleep $pause
