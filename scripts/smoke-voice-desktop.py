@@ -32,6 +32,9 @@ def serve(port: int):
     @app.get("/api/workspaces")
     def workspaces(): return {"active": "default", "known": ["default"]}
 
+    @app.get("/api/config/desktop.floating_orb")
+    def floating_orb(): return {"value": True}
+
     @app.get("/api/{rest:path}")
     def unused(rest: str): return {"jobs": [], "requests": [], "roots": []}
 
@@ -82,6 +85,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="imprint-voice-desktop-") as directory:
         env = dict(os.environ, IMPRINT_DATA_DIR=directory, IMPRINT_WORKSPACE="",
                    IMPRINT_VOICE_RUNTIME_DIR=str(args.runtime_dir.resolve()), IMPRINT_CHAT_PROVIDER="local")
+        # Electron starts the fixture proxy even when bundled setup clears PATH.
+        env.setdefault("IMPRINT_SMOKE_PYTHON", sys.executable)
         if args.bundled_setup:
             from imprint import voice_bundle, voice_runtime, lfm_audio
             voice_runtime.verify(args.runtime_dir.resolve())

@@ -3,15 +3,13 @@
 // fixture API and profile, and Chromium's fake microphone (ADR 0135). The
 // computer's audio is left out: capturing it asks the OS for screen access.
 // Usage: node ui-electron/smoke-orb.mjs [dashboard-out] [screenshot-directory]
-import { _electron as electron } from '../imprint/ui/node_modules/@playwright/test/index.mjs';
+import { launchSmoke, waitForDashboard } from './smoke-desktop.mjs';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-const require = createRequire(import.meta.url);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const bundle = path.resolve(process.argv[2] || path.join(root, '../imprint/ui/out'));
 const output = process.argv[3];
@@ -29,6 +27,7 @@ const server = http.createServer(async (request, response) => {
     if (pathname === '/api/recordings') return json(response, { recordings: [], default_project: 'meetings' });
     if (pathname === '/api/recordings/r1/stop') return json(response, { ...recording, status: 'stopped', job: null });
     if (pathname.startsWith('/api/stats')) return json(response, { projects: [['meetings', 3], ['imprint', 40]], total_memories: 43 });
+    if (pathname === '/api/config/desktop.floating_orb') return json(response, { value: true });
     if (pathname.endsWith('/voice/status')) return json(response, { installed: true, supported: true, chat_provider: 'local', busy: false });
     if (pathname.endsWith('/voice/setup')) return json(response, { stage: 'ready', installed: true, supported: true, busy: false });
     return json(response, pathname === '/api/workspaces' ? { active: 'default', known: ['default'] } : { ok: true });
@@ -38,8 +37,6 @@ const server = http.createServer(async (request, response) => {
   try { response.setHeader('Content-Type', types[path.extname(target)] || 'application/octet-stream'); response.end(await fs.readFile(target)); }
   catch { response.writeHead(404).end(); }
 });
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const origin = `http://127.0.0.1:${server.address().port}`;
 const until = async (check, what, ms = 15000) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise(resolve => setTimeout(resolve, 100))) {
     const value = await check();
@@ -47,13 +44,9 @@ const until = async (check, what, ms = 15000) => {
   }
   throw new Error(`Timed out waiting for ${what}`);
 };
-let app;
+let app, origin;
 try {
-  const env = { ...process.env, XDG_CONFIG_HOME: profile };
-  delete env.ELECTRON_RUN_AS_NODE;
-  app = await electron.launch({ executablePath: require('electron'), env,
-    args: [path.join(root, 'main.js'), `--imprint-url=${origin}`, `--user-data-dir=${profile}`,
-      '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', ...process.platform === 'linux' ? ['--no-sandbox'] : []] });
+  ({ app, origin } = await launchSmoke(profile, server, ['--use-fake-ui-for-media-stream']));
   // The fake microphone needs no OS consent; answer for the OS so no system prompt opens.
   await app.evaluate(({ systemPreferences }) => {
     systemPreferences.getMediaAccessStatus = () => 'granted';
@@ -63,10 +56,7 @@ try {
     url: window.webContents.getURL(), visible: window.isVisible(), bounds: window.getBounds() })));
   const windowAt = async route => (await windows()).find(window => new URL(window.url || 'about:blank').pathname === route);
   const page = async route => until(() => app.windows().find(window => window.url() !== 'about:blank' && new URL(window.url()).pathname === route), route);
-  await until(async () => (await windows()).some(window => window.url.startsWith(origin) && window.visible), 'the dashboard');
-  const dashboard = await page('/');
-  dashboard.on('pageerror', error => console.log('dashboard error:', error.message));
-  await dashboard.waitForLoadState('load');
+  const dashboard = await waitForDashboard(app, origin, 'Timed out waiting for the dashboard', 15000);
   dashboard.on('pageerror', error => console.error('dashboard error:', error.message));
   // A page the fixture API can feed; the dashboard must move to Recordings by itself to capture.
   await dashboard.goto(`${origin}/voice/`);
@@ -114,7 +104,7 @@ try {
   await dialog.getByRole('button', { name: 'Start recording' }).click();
   await orb.locator('.orb-timer').waitFor({ timeout: 15000 }).catch(async error => {
     const alert = await halo.getByRole('alert').textContent().catch(() => '');
-    console.error('requests', JSON.stringify(requests), 'dashboard at', dashboard.url(), 'panel says', alert);
+    console.error('requests', JSON.stringify(requests), 'dashboard at', new URL(dashboard.url()).pathname, 'panel says', alert);
     throw error;
   });
   assert.ok(requests.some(([method, route, body]) => method === 'POST' && route === '/api/recordings' && body.consent === true && body.others === false && body.title === 'Smoke call'));

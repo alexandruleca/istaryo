@@ -10,7 +10,7 @@
 // set to a folder holding the pinned tiny.en files (and IMPRINT_WAKE_SMOKE_PYTHON
 // to an Imprint Python), the probes go to the real wake worker instead.
 // Usage: node ui-electron/smoke-wake.mjs [dashboard-out]
-import { _electron as electron } from '../imprint/ui/node_modules/@playwright/test/index.mjs';
+import { launchSmoke, waitForDashboard } from './smoke-desktop.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -18,9 +18,7 @@ import http from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-const require = createRequire(import.meta.url);
 const root = path.dirname(fileURLToPath(import.meta.url));
 const bundle = path.resolve(process.argv[2] || path.join(root, '../imprint/ui/out'));
 const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'imprint-wake-'));
@@ -133,6 +131,7 @@ const server = http.createServer(async (request, response) => {
     for await (const chunk of request) void chunk;
     if (pathname.endsWith('/voice/wake/status')) return json({ installed: true, model: 'tiny.en', bytes: 78090594, idle_seconds: 5, listening: true, setup: { stage: 'ready', busy: false } });
     if (pathname.endsWith('/voice/wake/sessions')) return json({ token: 'wake', expires_in: 30 });
+    if (pathname === '/api/config/desktop.floating_orb') return json({ value: true });
     if (pathname.endsWith('/voice/status')) return json({ installed: true, configured: true, supported: true, chat_provider: 'local', busy: false, workspace: 'default' });
     if (pathname.endsWith('/voice/setup')) return json({ stage: 'ready', installed: true, supported: true, busy: false });
     if (pathname.endsWith('/voice/sessions')) return json({ token: 'echo', workspace: 'default', expires_in: 30 });
@@ -174,20 +173,16 @@ server.on('upgrade', (request, socket) => {
   });
   else socket.destroy();
 });
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const origin = `http://127.0.0.1:${server.address().port}`;
 
-let app;
+let app, origin;
 try {
   // The user chose "Hey Echo" on this device earlier.
   await fs.writeFile(path.join(profile, 'wake.json'), JSON.stringify({ enabled: true, pausedUntil: 0, battery: 'listen' }));
-  const env = { ...process.env, XDG_CONFIG_HOME: profile };
-  delete env.ELECTRON_RUN_AS_NODE;
-  app = await electron.launch({ executablePath: require('electron'), env,
-    args: [path.join(root, 'main.js'), `--imprint-url=${origin}`, `--user-data-dir=${profile}`,
-      '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${microphone}`,
-      // macOS's audio service sandbox keeps the fake device from reading its file.
-      '--disable-features=AudioServiceSandbox', ...process.platform === 'linux' ? ['--no-sandbox'] : []] });
+  ({ app, origin } = await launchSmoke(profile, server, [
+    '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${microphone}`,
+    // macOS's audio service sandbox keeps the fake device from reading its file.
+    '--disable-features=AudioServiceSandbox',
+  ]));
   // The fake microphone needs no OS consent; answer for the OS so no system prompt opens.
   await app.evaluate(({ systemPreferences }) => {
     systemPreferences.getMediaAccessStatus = () => 'granted';
@@ -198,8 +193,7 @@ try {
     pid: window.webContents.getOSProcessId() })));
   const windowAt = async route => (await windows()).find(window => new URL(window.url || 'about:blank').pathname === route);
   const page = async route => until(() => app.windows().find(window => window.url() !== 'about:blank' && new URL(window.url()).pathname === route), route);
-  await until(async () => (await windows()).some(window => window.url.startsWith(origin) && window.visible), 'the dashboard');
-  const dashboard = await page('/');
+  const dashboard = await waitForDashboard(app, origin, 'Timed out waiting for the dashboard', 30000);
   // A page the fixture API can feed.
   await dashboard.goto(`${origin}/voice/`);
   await dashboard.waitForLoadState('load');
