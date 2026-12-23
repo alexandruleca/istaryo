@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — The dashboard secret guards every remote agent action
+title: ADR 0587 — The dashboard secret guards every remote agent action
 description: The local dashboard API checks its launch secret before forwarding prompt and cancel to a paired device, just as it does for answer, message and stop.
 ---
 
