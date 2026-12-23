@@ -190,6 +190,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   A whole recording, with its memories, is deleted on the laptop.
 - **Reminders** is the laptop's Reminders page on the phone's own schedule ([ADR 0564](adr/0564-ranyars-reminders-page-is-the-desktops-and-sets-reminders-and-timers-on-the-phones-own-schedule.md)).
   **Now** holds the alerts waiting, with **Done** and **Snooze** for 5, 10 or 30 minutes; **Upcoming** groups what is to come by day, and **Past** keeps what rang, was done or was cancelled, each with its kind and, for a job or question a laptop runs, that laptop's name.
+  In **Upcoming** and **Past**, a reminder set with **New** on the phone reads “from dashboard” followed by the phone's name, just as one set on a laptop names that laptop.
   **New** sets a reminder or a timer, and the pencil changes one, in the laptop's editor; the phone rings it with its own alarm ([Reminders](#reminders)) and sends it to your laptops at the next exchange.
   Scheduled jobs and questions for Istaryo are set on a laptop, since only a laptop runs a job or answers a question; on the phone you can change a laptop's question and cancel its job.
 - **[Core memories](dashboard.md#core-memories)** on a tablet is the laptop's page over the core memories kept on the phone: the session budget, the **Conflicts**, **Guidelines**, **Proposed**, **Recorded** and **Retired** tabs, and their search and filters.

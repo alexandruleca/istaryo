@@ -289,6 +289,11 @@ The active workspace's [Tasks](tasks.md) ([ADRs 0208-0212](adr/0208-agents-track
 
 Entries the dashboard API's scheduler fires ([ADR 0158](adr/0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md)); they sync to paired devices, and a job or question runs only on the device that created it ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)). Refused requests answer 400 (409 for done or snooze with nothing waiting) with `{error}` saying why.
 
+For `kind=reminder`, both `GET /api/schedule` and Ranyar's `read/schedule` include `creator_name` alongside the channel in `created_by`.
+When `created_on` is this device's ID or empty, `creator_name` is this device's name.
+For another device it is the pairing's hostname or, if unavailable, the device ID.
+A reminder rings on every device that holds it, so its `owner_name` stays empty.
+
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/schedule` | One page of entries: `view=upcoming` (scheduled, soonest first) or `past` (fired, done, cancelled, missed; latest first), `limit` (at most 100), `before` (the previous page's `next`). Returns `{entries, next, total}`. Each entry has `id`, `kind` (`reminder`, `timer`, `job`, `prompt`), `title`, `message`, `due_at` (epoch seconds), `timezone`, `recurrence`, `repeat` and `when` (readable), `workspace`, `payload`, `status`, `created_by` (`chat`, `voice`, `dashboard`), `last_fired_at`, `snoozed_until`, `ended_at`, `alert` (its waiting firing, or null), `owned` (whether this device runs it) and `owner_name` (the paired device that created a job or question this device does not run: its pairing's hostname, else its device id; empty for this device's own). |
