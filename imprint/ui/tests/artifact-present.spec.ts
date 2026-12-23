@@ -141,6 +141,8 @@ test('a place or pointer in a gap between blocks names the content beside it, ne
   const frame = await startPresenting(page, state);
   const places = () => events(state).flatMap(e => (e.k === 'place' ? [e] : []));
   const pointers = () => events(state).flatMap(e => (e.k === 'pointer' ? [e] : []));
+  // The first key batch can arrive before the bridge reports the initial place.
+  await expect.poll(() => places().length).toBeGreaterThan(0);
   // The top of the view in the margin above the Plans heading: the place is the heading, at its top, not main.
   await frame.evaluate(() => {
     const heading = document.querySelector('h2')!;
