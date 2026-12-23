@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
-import { phoneBoard, phoneTask, phoneWaitingAgents } from './satellite-fixtures';
+import { native, phoneBoard, phoneTask, phoneWaitingAgents } from './satellite-fixtures';
 import { checkStatistics, taskStats } from './task-stats';
 
 // Ranyar's Board (T-3ndz4): from 768 px the desktop's BoardView and TaskDrawer
@@ -184,23 +184,24 @@ test.describe('on a tablet', () => {
   });
 
   test('a new prompt on the Board goes through Android confirmation and the counts follow', async ({ page }) => {
+    await page.clock.install();
     const phone = await open(page, TABLET, '&open=task:T-d3e4f', { live: phoneWaitingAgents(false) });
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
-    // A fresh read on focus must include agents, even if Home already filled the shared cache.
+    const count = (n: number) => page.getByRole('complementary').getByRole('button', { name: `Needs you, ${n}` }).first();
+    await expect(count(3)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Needs you (3)' })).toBeVisible();
+    // A fresh read on focus must include agents, even if Home already filled the shared cache.
     phone.views.live = phoneWaitingAgents();
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     const rate = needs(page).getByRole('listitem').filter({ hasText: 'Rate limits' });
     await expect(rate.getByText('npm test')).toBeVisible();
-    const count = (n: number) => page.getByRole('complementary').getByRole('button', { name: `Needs you, ${n}` }).first();
-    // The shell polls live reports every five seconds until a write requests an immediate refresh.
-    await expect(count(4)).toBeVisible({ timeout: 10_000 });
-    const confirmations: unknown[] = [];
-    page.on('dialog', async dialog => {
-      expect(dialog.message()).toBe('agent');
-      confirmations.push(JSON.parse(dialog.defaultValue()));
+    await expect(page.getByRole('heading', { name: 'Needs you (4)' })).toBeVisible();
+    // Let the shell poll once for the new prompt, then keep the next poll from masking a missed refresh after Allow.
+    await page.clock.pauseAt(Date.now() + 5_000);
+    await expect(count(4)).toBeVisible();
+    const confirmations = native(page, () => {
       phone.views.live = phoneWaitingAgents(false);
-      await dialog.accept('{"state":"delivered"}');
+      return { state: 'delivered' };
     });
     await rate.getByRole('button', { name: 'Allow', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Needs you (3)' })).toBeVisible();

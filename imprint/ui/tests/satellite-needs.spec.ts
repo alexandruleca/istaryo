@@ -108,7 +108,7 @@ for (const surface of ['Home', 'Needs you', 'tablet Board']) {
     page.on('dialog', async dialog => {
       confirmations.push(JSON.parse(dialog.defaultValue()));
       second.prompts.shift();
-      await dialog.accept('{"state":"delivered"}');
+      await answerNative(dialog, { state: 'delivered' });
     });
     await prompts.filter({ hasText: 'npm run lint' }).getByRole('button', { name: 'Allow', exact: true }).click();
     await expect(prompts).toContainText(['npm test', 'npm run build']);
