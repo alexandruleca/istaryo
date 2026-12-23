@@ -75,14 +75,14 @@ The server runs outside the sandbox and reaches the session through pipes in its
 Grok connects twice as a session starts, once to list its tools and once to work.
 Each connection gets its own pipes and the sandbox starts a spare server for a quick reconnect ([ADR 0567](../adr/0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md)).
 On Linux, in WSL and on macOS, the spare ends if no connection takes it within 60 seconds of its startup ping.
-The sandbox then waits for the current server to end before starting a replacement ([ADR 0597](../adr/0597-a-sandbox-retires-its-unused-spare-server-after-60-seconds.md)).
+The sandbox then waits for the current server to end before starting a replacement ([ADR 0599](../adr/0599-a-sandbox-retires-its-unused-spare-server-after-60-seconds.md)).
 On Linux and in WSL, the connector waits for the broker to confirm the pipes are its own and gives up after about 30 seconds without a fresh server.
 
 The hourly check lists Istaryo's tools and takes Grok off the client list if either connection fails ([ADR 0568](../adr/0568-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md)).
 Before a claim the Dispatcher checks Grok's sandbox, sign-in and models.
 Each launch checks tools once from the session's own Grok folder, connecting twice as a session does.
 Without `tasks`, `task_edit` and `search` in both lists, the run ends with "could not start: Istaryo's tools do not reach it: …" and releases its claim.
-The Dispatcher then checks availability again before the next claim ([ADR 0598](../adr/0598-a-grok-launch-checks-istaryos-tools-once-in-the-session-home.md)).
+The Dispatcher then checks availability again before the next claim ([ADR 0600](../adr/0600-a-grok-launch-checks-istaryos-tools-once-in-the-session-home.md)).
 An answer you gave in one of Grok's prompts stays behind too, so put a command no session may run under `[permission] deny` in `~/.grok/config.toml`.
 When an action needs an approval, Grok is told that nobody can give one and goes another way.
 Your sign-in is shown to the session and never copied (on a Mac, Grok's folder for the session holds a copy that goes with it), and a session never renews it, so no session runs past the sign-in's end ([ADR 0555](../adr/0555-a-dispatched-grok-session-gets-the-time-its-sign-in-leaves.md)).
@@ -116,7 +116,7 @@ It cannot open applications or send Apple events, since macOS would run those ou
 Grok runs in its own sandbox alone ([ADR 0510](../adr/0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md)): the launcher writes the run's Grok profile with the same folders, denies by path what that profile cannot leave out, and runs the check inside Grok's sandbox.
 Its git works in a copy of the worktree's git folder, which goes back when the session ends, and the links and stray refs a session left where git writes are removed then.
 Unlike Istaryo's profile, Grok's lets a command reach a Unix socket it does not deny by path; ADR 0510 lists that and the other gaps.
-Istaryo's server stays outside and connects through named pipes, with a pair for each connection ([ADR 0592](../adr/0592-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md)) and the same 60-second limit on the idle spare as on Linux ([ADR 0597](../adr/0597-a-sandbox-retires-its-unused-spare-server-after-60-seconds.md)).
+Istaryo's server stays outside and connects through named pipes, with a pair for each connection ([ADR 0592](../adr/0592-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md)) and the same 60-second limit on the idle spare as on Linux ([ADR 0599](../adr/0599-a-sandbox-retires-its-unused-spare-server-after-60-seconds.md)).
 Hosted Grok and OpenCode sessions remain unavailable on macOS.
 
 On 2026-12-19, on an Apple Silicon Mac with macOS 26.7.3, a real Dispatched session of OpenCode 2.5.1 in Istaryo's profile and one of Grok 1.0.116 in its own each committed on its Task branch, used Istaryo's tools and moved its Task to Review, and writes outside the worktree were refused ([ADR 0510](../adr/0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md)).

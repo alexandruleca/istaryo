@@ -74,6 +74,15 @@ def device(cpu: bool = False):
     return mx.cpu if cpu or not mx.metal.is_available() else mx.gpu
 
 
+def _set_cache_limit():
+    """Bound freed buffers retained by this process, before loading weights."""
+    import mlx.core as mx
+    from .config_schema import resolve
+
+    limit_mb, _ = resolve("model.mlx_cache_mb")
+    mx.set_cache_limit(limit_mb * 1024 * 1024)
+
+
 class TextModel:
     _imprint_unbatched = True
 
@@ -83,6 +92,7 @@ class TextModel:
 
         if not path.is_dir():
             raise ValueError("Apple Silicon requires a local MLX Safetensors model directory")
+        _set_cache_limit()
         self.device = device(gpu_layers == 0)
         self.context = context
         self.grammar_tokenizer = None
@@ -188,6 +198,7 @@ class EmbeddingModel:
         from mlx_lm.models.qwen3 import ModelArgs, Qwen3Model
         from mlx_lm.utils import load_model, load_tokenizer
 
+        _set_cache_limit()
         self.device = device(config.DEVICE == "cpu")
         self.on_gpu = self.device == mx.gpu
         with mx.stream(mx.default_stream(self.device)):

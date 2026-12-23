@@ -1,5 +1,5 @@
 ---
-title: ADR 0597 — A sandbox retires its unused spare server after 60 seconds
+title: ADR 0599 — A sandbox retires its unused spare server after 60 seconds
 description: A sandbox keeps a server ready for a quick reconnect for one minute, then waits for the current server to end before starting a replacement.
 ---
 

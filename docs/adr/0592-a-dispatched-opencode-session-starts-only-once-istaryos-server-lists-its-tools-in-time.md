@@ -10,7 +10,7 @@ description: Before a Dispatched OpenCode session starts, and in the check of wh
   - [ADR 0455](0455-dispatched-opencode-works-on-copies-with-a-model-the-person-set.md) — its availability: Istaryo's tools are listed before each session and in each check, and without them OpenCode is unavailable and no session starts
   - [ADR 0510](0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md) — its "Istaryo's tools and the sign-in": each connection has two pipes of its own instead of the run's two
   - [ADR 0567](0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md) — its scope: macOS gives each connection a server of its own too
-- Amended by: [ADR 0597](0597-a-sandbox-retires-its-unused-spare-server-after-60-seconds.md) — the spare on macOS waits for a connection for at most 60 seconds
+- Amended by: [ADR 0599](0599-a-sandbox-retires-its-unused-spare-server-after-60-seconds.md) — the spare on macOS waits for a connection for at most 60 seconds
 - Related: [ADR 0568](0568-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md) (the same for Grok), [ADR 0499](0499-seatbelt-confines-dispatched-clients-on-apple-silicon.md) (the Seatbelt profile), [ADR 0228](0228-a-dispatched-session-that-fails-to-start-ends-the-pass-and-counts-toward-switching-off.md) (a failed start), Task T-z9prf
 
 ## Context

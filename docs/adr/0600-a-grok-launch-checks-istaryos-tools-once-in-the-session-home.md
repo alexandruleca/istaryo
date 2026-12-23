@@ -1,5 +1,5 @@
 ---
-title: ADR 0598 — A Grok launch checks Istaryo's tools once in the session home
+title: ADR 0600 — A Grok launch checks Istaryo's tools once in the session home
 description: The Dispatcher checks Grok's two connections from the prepared session home and keeps an independent check when it detects available clients.
 ---
 

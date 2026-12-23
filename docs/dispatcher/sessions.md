@@ -68,10 +68,10 @@ Unassign yourself or mark the Task **Ready for pickup** to let it try again.
 Within the device’s consecutive failure count, failed starts count once per Task toward `dispatch.failure_limit` ([ADR 0279](../adr/0279-repeated-failed-starts-park-the-task.md)).
 
 A Dispatched Grok session gets Istaryo's server from the `requirements.toml` of its own Grok folder and a fresh pair of pipes for each connection ([ADR 0567](../adr/0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md)).
-The sandbox keeps a spare server ready for a quick reconnect for 60 seconds ([ADR 0597](../adr/0597-a-sandbox-retires-its-unused-spare-server-after-60-seconds.md)).
+The sandbox keeps a spare server ready for a quick reconnect for 60 seconds ([ADR 0599](../adr/0599-a-sandbox-retires-its-unused-spare-server-after-60-seconds.md)).
 Each launch checks the tools once from the session's Grok folder, making both connections Grok uses at startup ([ADR 0568](../adr/0568-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md)).
 When `tasks`, `task_edit` or `search` is missing, the session does not start: its run ends with "could not start: Istaryo's tools do not reach it: …", the Task's claim is released for another client, and the start counts as a failed one.
-The hourly check and the next [client detection](clients.md) after failed preparation also list the tools, so a persistent failure takes Grok off the list before another claim ([ADR 0598](../adr/0598-a-grok-launch-checks-istaryos-tools-once-in-the-session-home.md)).
+The hourly check and the next [client detection](clients.md) after failed preparation also list the tools, so a persistent failure takes Grok off the list before another claim ([ADR 0600](../adr/0600-a-grok-launch-checks-istaryos-tools-once-in-the-session-home.md)).
 
 A Dispatched OpenCode session does not start either when Istaryo's server has not listed those tools inside the sandbox within the two seconds OpenCode waits for them ([ADR 0592](../adr/0592-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md)).
 

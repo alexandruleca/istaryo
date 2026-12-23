@@ -51,6 +51,10 @@ HELP: dict[str, dict[str, str]] = {
         "help": "How long a running Istaryo process (an agent's MCP server, the dashboard) keeps the embedding model in memory after it last searched or stored something. Every open agent chat has a process of its own, and the model takes 1 to 2 GB in each. The next search after that loads it again, which takes one to three seconds. 0 keeps it loaded for as long as the process runs. Running processes use a new value once they restart.",
         "example": "0: on a machine with plenty of memory, when every search should answer at once.",
     },
+    "model.mlx_cache_mb": {
+        "help": "How much memory each Apple Silicon process lets MLX keep as reusable buffers after arrays are freed, in MiB (1024 squared bytes). It applies when an embedding or local text model loads. A small cache leaves more RAM for other processes and reduces swapping; active model weights and inference memory can still exceed it. 0 disables reuse. Windows and Linux ignore it. Changing it needs no reindex; restart running processes to apply it to models already loaded.",
+        "example": "256: keep the default on a 16 GB Mac that runs several agent chats alongside background upkeep.",
+    },
     "model.pooling": {
         "help": "How the model's per-token outputs are combined into one vector. \"auto\" uses the last token for Qwen3, the CLS (first, summary) token for BGE-M3, and the model file's own setting for other models; \"cls\", \"mean\" and \"last\" force a method. The wrong choice gives poor search results. It is part of the embedding profile, so changing it means a new workspace and a reindex. Leave it on auto unless a custom model's documentation says otherwise.",
         "example": "\"mean\": for a custom embedding model whose model card says to use mean pooling and whose GGUF lacks that metadata.",
