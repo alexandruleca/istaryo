@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
 import { native, phoneBoard, phoneTask, phoneWaitingAgents } from './satellite-fixtures';
+import { checkStatistics, taskStats } from './task-stats';
 
 // Ranyar's Board (T-3ndz4): from 768 px the desktop's BoardView and TaskDrawer
 // on the phone's own views (ADR 0556), on a phone today's list (ADR 0559).
@@ -70,6 +71,7 @@ async function open(page: Page, viewport: { width: number; height: number } = TA
     status: { pairs: [{ name: 'Workstation', workspace: 'default', last: now - 120, error: '', active: false }], pairing: {}, push: null },
     live: phoneWaitingAgents(), history: [], needs: NEEDS, progress: () => PROGRESS, summary: { state: 'none' },
     board: (body: { project?: string }) => { filters.push(body); return board(body); },
+    stats: (body: { project?: string }) => taskStats(body.project),
     task: (body: { id: string }) => details(body.id),
     question: { reopened: false, follow_up: null },
     conversation: { client: 'claude', entries: [], start: 0, next: 0, size: 0, more_before: false, messages: [], transcript: true },
@@ -102,6 +104,17 @@ async function smallTargets(scope: Locator) {
       return box.width < 43.5 || box.height < 43.5
         ? [`${element.tagName} "${(element.getAttribute('aria-label') || element.textContent || '').trim().slice(0, 30)}" ${box.width}x${box.height}`] : [];
     }));
+}
+
+for (const viewport of [TABLET, PHONE]) {
+  test(`Task statistics uses the local Board at ${viewport.width}px`, async ({ page }) => {
+    const phone = await open(page, viewport);
+    await reachBoard(page);
+    const card = await checkStatistics(page);
+    expect(await smallTargets(card)).toEqual([]);
+    expect(phone.asked.filter(view => view === 'read/stats')).toHaveLength(2);
+    expect(phone.laptop).toEqual([]);
+  });
 }
 
 test.describe('on a tablet', () => {
