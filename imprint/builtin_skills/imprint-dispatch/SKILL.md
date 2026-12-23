@@ -69,6 +69,9 @@ When your prompt says you are to **review** the Task, another session did the wo
 
 ## Mending
 
+`dispatch.mend.daily_limit` defaults to 75 mendings per device per day, separate from `dispatch.daily_limit`.
+An explicit setting still applies, including 0 to start none.
+
 When your prompt says you are to **mend**, Istaryo started you for a **symptom**: a deterministic sign that the flow has stopped moving a Task or a device. When the prompt says the person asked for the mending (symptom `asked`), the Task may show no symptom: find what stops its flow, or say that nothing does. Your worktree is a throwaway read-only copy of the project: read it, change nothing, make no commits. You **diagnose** why the flow stopped and write it down. When a checked repair applies, **ask** for it with `mend_repair`; Istaryo re-runs its own check and performs the repair only when the check holds. When the person lets you, you also **decide** for them with `mend_decide` ([below](#deciding-for-the-person)). Never merge, push, delete, move statuses, change settings, edit skills, or touch the person's checkout.
 
 1. **Name yourself.** Do **not** claim the Task and do **not** checkpoint: a mending holds no claim, so the Task's Handoff and any live or Stale claim stay. The prompt has no claim token.
@@ -114,6 +117,7 @@ When your prompt lists what waits for the person (symptom `waiting`), you look a
 
 1. **Take the Tasks in the order given**, and only those: Istaryo refuses a decision on any other, except `make_ready` on a Task in Backlog that holds one of them up or that you filed. Read each Task, its history and what it waits on before you decide.
 2. **End each Task one of two ways.** Settle it, with `mend_decide` or a checked repair. Or leave it: `mend_decide(decision="leave_with_person", task="T-…", reason="…")`, where the reason is one sentence that tells the person what it needs from them, such as "Merge pull request 41 into main: only you may." They read it in place of a diagnosis comment, so write no comment for these Tasks.
+   Once you leave a Task with the person, Istaryo refuses further decisions on it in this batch, including `make_ready`.
 3. **When Istaryo refuses a decision**, leave the Task with the person and say what they must decide.
 4. **Keep to what the entries need.** A Task that needs work gets `start_work` with numbered instructions, not an investigation of its code.
 5. End your last message with `MEND: diagnosis — ` and one sentence on what you settled and what you left.

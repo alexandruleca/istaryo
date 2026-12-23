@@ -9,8 +9,9 @@ go to it as prompts, and its permission requests and questions wait in ADR
 - :mod:`.acp`: JSON-RPC over a process's standard input and output.
 - :mod:`.clients`: which clients are hosted, how each starts and where.
 - :mod:`.record`: the conversation as Imprint records it.
+- :mod:`.attachments`: the images and files sent with a message (ADR 0596).
 - :mod:`.sessions`: the running sessions, their turns, requests and ends.
 """
 
-from .sessions import (Full, busy, cards, carry_on, continuable, conversation, get, listing, reopen,  # noqa: F401
+from .sessions import (Full, attachment, busy, cards, carry_on, continuable, conversation, get, listing, reopen,  # noqa: F401
                        running, start, stop, stop_all, sweep)

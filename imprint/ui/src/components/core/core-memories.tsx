@@ -9,7 +9,7 @@ import { SourceReader, type ReaderTarget } from "@/components/source-reader";
 import { AddCoreDialog } from "@/components/core/add-core-dialog";
 import { conflictRow } from "@/components/core/conflict-row";
 import {
-  EVERYWHERE, LAPTOP_ONLY, ON_YOUR_LAPTOP, coreRow, coveredBy, isConflict, isRecord, overflow, scopeLabel, sourceOf, type CoreState,
+  EVERYWHERE, coreRow, coveredBy, isConflict, isRecord, overflow, scopeLabel, sourceOf, type CoreState,
 } from "@/components/core/core-row";
 import { Facets, FromFilter } from "@/components/review/filters";
 import { PAGE_SIZES } from "@/components/review/pager";
@@ -78,10 +78,6 @@ type Decision = CoreState | CoreKeep | "open";
 const isSettlement = (decision: Decision): decision is CoreKeep | "open" =>
   decision === "newer" || decision === "older" || decision === "both" || decision === "open";
 
-// What a device that changes only the text (Ranyar) says of the rest.
-const TEXT_ONLY_NOTE = "Here you can write a guideline and edit any core memory's text. Approving, rejecting, retiring and restoring, "
-  + "settling conflicts, making a guideline from recorded ones, and a kind or where one applies change on your laptop, which syncs them here.";
-
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const short = (memory: CoreMemory) => `“${memory.text.length > 44 ? `${memory.text.slice(0, 42)}…` : memory.text}”`;
 
@@ -129,7 +125,7 @@ function normalize(memory: CoreMemory): CoreMemory {
 }
 
 function CoreTab({ tab, memories, data, projects, byId, covered, state, onState, size, onSize, root, saving, errors, editing,
-                   onEdit, decide, retry, change, read, onWrite, textOnly }: {
+                   onEdit, decide, retry, change, read, onWrite }: {
   tab: Tab; memories: CoreMemory[]; data: CoreMemories; projects: string[];
   byId: ReadonlyMap<string, CoreMemory>; covered: ReadonlySet<string>;
   state: ReviewTabState; onState: (patch: Partial<ReviewTabState>) => void; size: number; onSize: (size: number) => void;
@@ -142,8 +138,6 @@ function CoreTab({ tab, memories, data, projects, byId, covered, state, onState,
   read?: (memory: CoreMemory) => void;
   /** Open the dialog to write a guideline, made from these records when any. */
   onWrite: (covers?: CoreMemory[]) => void;
-  /** Only the text changes here: every other control is shown disabled. */
-  textOnly: boolean;
 }) {
   const announce = useAnnounce();
   const conflicts = tab === "conflicts";
@@ -189,18 +183,16 @@ function CoreTab({ tab, memories, data, projects, byId, covered, state, onState,
     onWrite(ids.map((id) => shown.get(id)).filter((m): m is CoreMemory => !!m));
   };
   const nothing = () => announce("Nothing to do with that key here");
-  // A device that changes only the text says where the rest changes.
-  const decides = (key: () => void) => (textOnly && key !== nothing ? () => announce(ON_YOUR_LAPTOP) : key);
   const approves = tab === "proposed" || tab === "retired";
   useReviewShortcuts(root, {
     j: () => nav.move(1), ArrowDown: () => nav.move(1), k: () => nav.move(-1), ArrowUp: () => nav.move(-1),
     x: () => { if (nav.current) nav.toggle(nav.current, false); },
-    a: decides(conflicts ? () => settle("newer", nav.targets()) : approves ? () => act("active", nav.targets()) : nothing),
-    r: decides(conflicts ? () => settle("older", nav.targets()) : tab === "retired" ? nothing : () => act("retired", nav.targets())),
-    A: decides(conflicts ? () => settle("newer", nav.targets()) : approves ? () => act("active", nav.targets()) : nothing),
-    R: decides(conflicts ? () => settle("older", nav.targets()) : tab === "retired" ? nothing : () => act("retired", nav.targets())),
-    b: decides(conflicts ? () => settle("both", nav.targets()) : nothing),
-    g: decides(tab === "recorded" ? () => make(nav.targets()) : nothing),
+    a: conflicts ? () => settle("newer", nav.targets()) : approves ? () => act("active", nav.targets()) : nothing,
+    r: conflicts ? () => settle("older", nav.targets()) : tab === "retired" ? nothing : () => act("retired", nav.targets()),
+    A: conflicts ? () => settle("newer", nav.targets()) : approves ? () => act("active", nav.targets()) : nothing,
+    R: conflicts ? () => settle("older", nav.targets()) : tab === "retired" ? nothing : () => act("retired", nav.targets()),
+    b: conflicts ? () => settle("both", nav.targets()) : nothing,
+    g: tab === "recorded" ? () => make(nav.targets()) : nothing,
     u: nothing,
     e: tab === "retired" || conflicts ? nothing : () => { if (nav.current) onEdit(nav.current); },
     Enter: () => { if (nav.current) nav.expand(nav.current); },
@@ -234,33 +226,31 @@ function CoreTab({ tab, memories, data, projects, byId, covered, state, onState,
       )}
     </>
   );
-  // Where only the text changes, the selection's actions show disabled, saying where they change.
-  const off = textOnly ? { disabled: true, focusableWhenDisabled: true, title: ON_YOUR_LAPTOP, className: LAPTOP_ONLY.className } : {};
   const bulk = (ids: string[]) => {
     const n = ids.length;
     if (conflicts) return (
       <>
-        <Button size="sm" {...off} onClick={() => settle("newer", ids)}><Check /> Use the newer {n}</Button>
-        <Button size="sm" variant="outline" {...off} onClick={() => settle("older", ids)}><History /> Keep the earlier {n}</Button>
+        <Button size="sm" onClick={() => settle("newer", ids)}><Check /> Use the newer {n}</Button>
+        <Button size="sm" variant="outline" onClick={() => settle("older", ids)}><History /> Keep the earlier {n}</Button>
         {ids.some((id) => { const m = shown.get(id); return !!m && isRecord(m); }) && (
-          <Button size="sm" variant="outline" {...off} onClick={() => settle("both", ids)}><Layers /> Keep both</Button>
+          <Button size="sm" variant="outline" onClick={() => settle("both", ids)}><Layers /> Keep both</Button>
         )}
       </>
     );
     if (tab === "proposed") return (
       <>
-        <Button size="sm" {...off} onClick={() => act("active", ids)}><Check /> Approve {n}</Button>
-        <Button size="sm" variant="outline" {...off} onClick={() => act("retired", ids)}><X /> Reject {n}</Button>
+        <Button size="sm" onClick={() => act("active", ids)}><Check /> Approve {n}</Button>
+        <Button size="sm" variant="outline" onClick={() => act("retired", ids)}><X /> Reject {n}</Button>
       </>
     );
     if (tab === "recorded") return (
       <>
-        <Button size="sm" variant="outline" {...off} onClick={() => make(ids)}><Sparkles /> Make a guideline from {n}</Button>
-        <Button size="sm" variant="outline" {...off} onClick={() => act("retired", ids)}><X /> Retire {n}</Button>
+        <Button size="sm" variant="outline" onClick={() => make(ids)}><Sparkles /> Make a guideline from {n}</Button>
+        <Button size="sm" variant="outline" onClick={() => act("retired", ids)}><X /> Retire {n}</Button>
       </>
     );
-    if (tab === "guidelines") return <Button size="sm" variant="outline" {...off} onClick={() => act("retired", ids)}><X /> Retire {n}</Button>;
-    return <Button size="sm" variant="outline" {...off} onClick={() => act("active", ids)}><RotateCcw /> Restore {n}</Button>;
+    if (tab === "guidelines") return <Button size="sm" variant="outline" onClick={() => act("retired", ids)}><X /> Retire {n}</Button>;
+    return <Button size="sm" variant="outline" onClick={() => act("active", ids)}><RotateCcw /> Restore {n}</Button>;
   };
   const write = <Button variant="outline" data-autofocus="" onClick={() => onWrite()}><Plus /> Write a guideline</Button>;
   const empty = conflicts ? (
@@ -284,18 +274,16 @@ function CoreTab({ tab, memories, data, projects, byId, covered, state, onState,
         onClearFilters={() => onState({ ...RESET, query: "", filter: "all", from: "", group: "", view: null })}
         noMatch="No core memories match these filters." bulk={bulk} saving={saving} empty={empty} metaBelow
         row={(m, context) => conflicts ? conflictRow(m, context, {
-          byId, budget: data.budget, used: data.used, error: errors.get(m.id)?.error, textOnly,
+          byId, budget: data.budget, used: data.used, error: errors.get(m.id)?.error,
           onSettle: (keep) => settle(keep, [m.id]),
           onRetry: () => retry(m.id),
           onRead: read && (() => read(m)),
         }) : coreRow(m, context, {
           projects, maxText: data.max_text, budget: data.budget, used: data.used, editing: editing === m.id,
-          byId, covered, error: errors.get(m.id)?.error, textOnly,
+          byId, covered, error: errors.get(m.id)?.error,
           onState: (to) => act(to, [m.id]),
           onEdit: (on) => onEdit(on ? m.id : null),
-          // Another device's copy keeps the editor, and the draft, until the save is taken: a stale version is refused.
-          onSave: textOnly ? (text) => change(m, { text }).then((saved) => { if (saved) onEdit(null); })
-            : (text) => { void change(m, { text }); onEdit(null); },
+          onSave: (text) => change(m, { text }),
           onKind: (kind) => void change(m, { kind }),
           onScope: (next) => void change(m, { scope: next }),
           onRetry: () => retry(m.id),
@@ -318,17 +306,9 @@ export type RemoteCore = {
  * Proposed, Recorded and Retired tabs with their search and filters, and
  * writing a guideline. The desktop's /core page is this, as it is.
  *
- * With `remote` (Ranyar on a tablet) the core memories are that device's
- * synced copy:
- * - its frame gives the header, and the open tab is kept in the page, not in
- *   the address;
- * - it writes a guideline, a preference for every project, and edits a core
- *   memory's text at the version the page showed, as that device did before;
- * - approving, rejecting, retiring, restoring, settling a conflict, making a
- *   guideline from recorded ones, a kind and where one applies are shown
- *   disabled, and a note says they change on the laptop;
- * - it offers none of the laptop's own readers: no source to read, no project
- *   list.
+ * Ranyar on a tablet (`remote`) supplies its frame, keeps the tab out
+ * of the address and offers the projects it knows locally. Only the
+ * desktop can open the sources a core memory came from.
  *
  * Inside a local source it reads again when the source reports changed data,
  * waiting while a text is being edited, so the editor keeps the version it
@@ -337,11 +317,11 @@ export type RemoteCore = {
 export function CoreMemoriesView({ remote }: { remote?: RemoteCore }) {
   const api = useApi();
   const local = useLocalData();
-  const textOnly = !!remote;
   const root = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<CoreMemories | null>(null);
   const [error, setError] = useState("");
-  const projects = useProjectNames({ order: "name", enabled: !remote }).names;
+  const desktopProjects = useProjectNames({ order: "name", enabled: !remote }).names;
+  const projects = data?.projects ?? desktopProjects;
   const [tabs, setTabs] = useState<Record<Tab, ReviewTabState>>(
     () => Object.fromEntries(TABS.map((t) => [t, reviewTab()])) as Record<Tab, ReviewTabState>);
   const [editing, setEditing] = useState<string | null>(null);
@@ -539,8 +519,7 @@ export function CoreMemoriesView({ remote }: { remote?: RemoteCore }) {
 
   useReviewShortcuts(root, {
     ...Object.fromEntries(TABS.map((t, i) => [String(i + 1), () => openTab(t)])),
-    // The shortcuts list is the laptop's: another device leaves out most of what it names.
-    n: () => write(), "?": remote ? undefined : () => setHelp(true), z: undo, "mod+z": undo,
+    n: () => write(), "?": () => setHelp(true), z: undo, "mod+z": undo,
   });
 
   // Another device's frame pads the page and holds the header.
@@ -552,7 +531,6 @@ export function CoreMemoriesView({ remote }: { remote?: RemoteCore }) {
     <div ref={root} className="@container/page flex min-h-full flex-col lg:h-full">
       {!remote && <ReviewHeader title={simple ? "About you" : "Core memories"} info={simple ? SIMPLE_INFO : INFO}
         infoLabel={simple ? "About this page" : "About core memories"} actions={writeButton} />}
-      {textOnly && <p role="note" className={cn("pb-3 text-xs leading-relaxed text-muted-foreground", pad)}>{TEXT_ONLY_NOTE}</p>}
       {error && (
         <div className={cn("pb-3", pad)}>
           <Alert variant="destructive">
@@ -586,7 +564,7 @@ export function CoreMemoriesView({ remote }: { remote?: RemoteCore }) {
           </div>}
           <Tabs value={tab} onValueChange={(value) => openTab(value as Tab)} className="flex min-h-0 flex-1 flex-col gap-0">
             <div className={cn("sticky top-0 z-10 flex items-center gap-2 border-b border-border bg-background lg:static", pad)}>
-              <TabsList variant="line" data-tour="core-tabs" className="h-10 min-w-0 justify-start overflow-x-auto">
+              <TabsList variant="line" data-tour="core-tabs" className={cn("h-10 min-w-0 justify-start overflow-x-auto", remote && "min-h-13")}>
                 <CountTab value="conflicts" name={simple ? "To settle" : "Conflicts"} count={count("conflicts")} pill />
                 <CountTab value="guidelines" name={simple ? "Known about you" : "Guidelines"} count={count("guidelines")} />
                 <CountTab value="proposed" name={simple ? "Suggested" : "Proposed"} count={count("proposed")} pill />
@@ -612,7 +590,7 @@ export function CoreMemoriesView({ remote }: { remote?: RemoteCore }) {
                     if (m && kind === "active") shownAt.current.set(id, m.updated_at);
                     if (m) engine.retry(id, kind && isSettlement(kind) ? "open" : m.state);
                   }}
-                  change={change} read={remote ? undefined : read} onWrite={write} textOnly={textOnly} />
+                  change={change} read={remote ? undefined : read} onWrite={write} />
               </TabsContent>
             ))}
           </Tabs>
@@ -623,13 +601,14 @@ export function CoreMemoriesView({ remote }: { remote?: RemoteCore }) {
 
   return (
     <Announcer>
-      {remote ? remote.frame(writeButton, body) : body}
+      {remote ? remote.frame(<>{writeButton}<ShortcutsButton onClick={() => setHelp(true)} /></>, body) : body}
       {data && (
         <AddCoreDialog key={dialog.key} open={dialog.open} onOpenChange={(open) => setDialog((prev) => ({ ...prev, open }))}
-          covers={dialog.covers} projects={projects} maxText={data.max_text} onAdd={add} textOnly={textOnly} />
+          covers={dialog.covers} projects={projects} maxText={data.max_text} onAdd={add} />
       )}
       {!remote && <SourceReader target={reading} onClose={() => setReading(null)} />}
-      {!remote && <ShortcutsDialog open={help} onOpenChange={setHelp} shortcuts={SHORTCUTS} />}
+      <ShortcutsDialog open={help} onOpenChange={setHelp}
+        shortcuts={remote ? SHORTCUTS.filter(([keys]) => !keys.includes("o")) : SHORTCUTS} />
     </Announcer>
   );
 }

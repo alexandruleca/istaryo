@@ -451,12 +451,14 @@ class DispatchCase(unittest.TestCase):
 
 class DispatchRunTests(DispatchCase):
     def test_a_ready_task_is_worked_in_its_own_worktree_and_reaches_review(self):
-        run = dispatched.run(self.task)
+        with patch.dict(os.environ, {'IMPRINT_DISPATCH_SESSION_MINUTES': '45'}):
+            run = dispatched.run(self.task)
 
         self.assertEqual(run['outcome'], 'review', run)
         state = tasks.get(self.task)
         self.assertEqual(state['status'], 'review')
         seen = self.recorded()
+        self.assertAlmostEqual(float(seen['deadline']) - run['started_at'], 45 * 60, delta=2)
         worktree = self.home / '.imprint' / 'worktrees' / 'shop' / self.task
         self.assertEqual(Path(seen['cwd']).resolve(), worktree.resolve())
         self.assertTrue((worktree / 'done.txt').exists())
@@ -647,9 +649,12 @@ class CommandLineTests(DispatchCase):
     def test_dispatch_run_prints_the_outcome(self):
         out = io.StringIO()
         with redirect_stdout(out):
-            code = cli_tasks.main(['dispatch', 'run', self.task])
+            code = cli_tasks.main(['dispatch', 'run', self.task, '--minutes', '12.5'])
 
         self.assertEqual(code, 0)
+        [run] = store.runs_of(self.task)
+        self.assertEqual(run['minutes'], 12.5)
+        self.assertAlmostEqual(float(self.recorded()['deadline']) - run['started_at'], 750, delta=2)
         self.assertIn(f'Dispatched {self.task} to claude-code', out.getvalue())
         self.assertIn(f'{self.task} reached Review.', out.getvalue())
 

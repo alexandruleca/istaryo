@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { NotesApi } from './notes-fixtures';
-import { phoneBoard, phoneTask } from './satellite-fixtures';
+import { answerNative, phoneBoard, phoneTask } from './satellite-fixtures';
 
 test.use({ viewport: { width: 360, height: 740 } });
 
@@ -108,8 +108,7 @@ test('a canceled answer requires another native confirmation, as do messages and
   page.on('dialog', async dialog => {
     expect(dialog.message()).toBe('agent');
     approvals.push(JSON.parse(dialog.defaultValue()));
-    if (approvals.length === 1) await dialog.dismiss();
-    else await dialog.accept('{"state":"delivered"}');
+    await answerNative(dialog, approvals.length === 1 ? null : { state: 'delivered' });
   });
   await session(page);
   const allow = page.getByRole('button', { name: 'Allow', exact: true });

@@ -42,6 +42,12 @@ Chat cannot redact pixels.
 It sends pictures unchanged only to the person's selected remote model, with just their names in summaries and history searches.
 Chat never indexes the pictures or puts them in memory.
 
+Files sent [with a message to a hosted session](agents/hosted-cursor.md#images-and-files) are handled the same way ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
+The text of files and documents, and every file name, is redacted before the agent gets it, and before a long text or name is shortened; what you typed goes as written.
+Pictures go unchanged to the agent you sent them to, when its client takes images, and to nothing else: the conversation's record, memory and a Task's copy hold only their names.
+When an agent refuses a message and quotes a picture in its reason, Istaryo takes the picture data out before recording it.
+The original files stay on disk and can contain secrets until 30 days after the session ended.
+
 A Note's own words, secrets included, stay in `person_notes.sqlite3` on their device, which only their dashboard reads ([ADR 0441](adr/0441-notes-are-the-persons-documents-with-a-redacted-searchable-copy.md)).
 `istaryo scrub` does not change them.
 
@@ -132,7 +138,7 @@ In a workspace synced both ways, one scrub is enough. A memory that only one dev
 
 - Each placeholder shows how many characters the secret had. Nothing that could confirm a guess of the secret is stored.
 - Source keys and URLs are not redacted; refresh needs them to re-fetch.
-- Recall prompts and what you type in dashboard Chat are sent as written; files attached to a Chat message are redacted (see [Text sent to models](#text-sent-to-models)).
+- Recall prompts and what you type in dashboard Chat are sent as written; files attached to a Chat message or a hosted session's are redacted (see [Text sent to models](#text-sent-to-models)).
 - An embedded token with an ambiguous prefix can be mistaken for an identifier when its body also looks like ordinary words.
   Separate it from the preceding word with a space, dot or slash and the identifier check no longer applies.
 - A password that is not assigned to a credential-named key, or a token in a format the rules do not know, passes the rules. Privacy Filter narrows that gap, but it is a redaction aid, not a guarantee.

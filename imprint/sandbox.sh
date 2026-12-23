@@ -67,7 +67,13 @@ ended() {
 		for pause in .1 0; do
 			at=1
 			while [ "$at" -le "$last" ]; do
-				[ ! -d "$tools/$at" ] || true <>"$tools/$at/in" 3<>"$tools/$at/out"
+				# <> would recreate a pipe as a regular file if the connection just unlinked it.
+				# Wake through hard links outside the folder being removed. If either link fails
+				# because cleanup has started, the connection has already finished.
+				if [ -d "$tools/$at" ]; then
+					ln -- "$tools/$at/in" "$tools/$at/out" "$tools" && true <>"$tools/in" 3<>"$tools/out"
+					rm -f -- "$tools/in" "$tools/out"
+				fi
 				at=$((at + 1))
 			done
 			sleep $pause
@@ -88,13 +94,14 @@ trap 'exit 143' TERM INT HUP
 
 # Istaryo's server outside, the client inside. The pipes' folder is read-only inside, where a pipe can still be
 # written to: a session that could replace `out` with a link would choose what the server outside writes to.
-# Each connection has pipes of its own, in the folder `now` names, and waits while a connection before it has just
-# taken that one and the next is not named yet (ADR 0567).
+# Each connection has pipes of its own (ADR 0567). Only a server that answered the ping offers them. It withdraws
+# the offer before forwarding the first request, so even if `now` still names that folder, removing its contents
+# cannot make it look available again (T-72xj9).
 tools=$tmp/.tools
 if [ -n "$server" ]; then
 	rm -rf -- "$tools" && mkdir -- "$tools" || fail 'the pipes to its tools could not be made'
 	printf '%s\n' '#!/bin/sh' 'dir=${0%/*} waited=0' \
-		'until read -r now <"$dir/now" && [ -p "$dir/$now/in" ] && [ ! -e "$dir/$now/taken" ]; do' \
+		'until read -r now <"$dir/now" && [ -e "$dir/$now/ready" ]; do' \
 		'	[ $waited -lt 300 ] || exit 1; sleep .1; waited=$((waited + 1))' \
 		'done' \
 		'dir=$dir/$now; exec 3<&0; cat <&3 >"$dir/in" & exec 3<&-; exec cat <"$dir/out"' >"$tools/connect"
@@ -370,7 +377,7 @@ if [ -n "$server" ]; then
 				printf '%s\n' '{"jsonrpc":"2.0","id":"istaryo-ready","method":"ping"}'
 				[ -e "$tools/over" ] || {
 					exec <"$pipes/in"
-					true >"$pipes/taken"
+					rm -f -- "$pipes/ready" || exit 1
 					[ -e "$pipes/down" ] || echo taken 1<>"$pipes/bell"
 					exec cat
 				}
@@ -378,7 +385,7 @@ if [ -n "$server" ]; then
 				read -r first
 				[ ! -e "$tools/over" ] || exit 0
 				case $first in
-				*istaryo-ready*) true >"$tools/up" && exec cat >"$pipes/out" ;;
+				*istaryo-ready*) true >"$pipes/ready" && true >"$tools/up" && exec cat >"$pipes/out" ;;
 				*)
 					true >"$pipes/down" && true >"$tools/down"
 					echo down 1<>"$pipes/bell"

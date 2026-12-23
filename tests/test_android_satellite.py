@@ -16,7 +16,8 @@ import unittest.mock
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import agent_activity, artifacts, config, device, live_link, person_notes_sync, sync_pairs, sync_ws, tasks
+from imprint import (agent_activity, artifacts, config, core_memories, device, live_link, person_notes_sync,
+                     sync_delta, sync_pairs, sync_ws, tasks)
 from imprint.artifacts import comments as artifact_comments, sync as artifact_sync
 
 APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
@@ -409,7 +410,6 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual((status, json.loads(answer)['error']), (400, 'Unknown fields: kind'))
 
     def test_core_memories_answer_the_desktop_shape_and_refuse_a_stale_text_edit(self):
-        from imprint import core_memories
         with patch.object(sync_pairs, 'request_exchange') as exchange:
             written = self.api('change/save-core', text='Lead with the result.')
             exchange.assert_called_once_with()
@@ -455,7 +455,7 @@ class DashboardTests(unittest.TestCase):
     def test_versions_projects_and_trash_work_on_the_phone_alone(self):
         note = self.api('note/create', body='From the laptop', project='travel')
         key = note['id']
-        self.assertEqual((note['project'], note['picked']), ('travel', False))
+        self.assertEqual((note['project'], note['picked']), ('travel', True))
         saved = self.api('note/save', id=key, revision=note['revision'], body='From here', keep=True)
         history = self.api('note/versions', id=key)
         self.assertEqual(history['kept'], 10)
@@ -464,8 +464,7 @@ class DashboardTests(unittest.TestCase):
         restored = self.api('note/restore-version', id=key, number=version['number'], revision=saved['revision'])
         self.assertEqual(restored['body'], 'From the laptop')
         picked = self.api('note/pick', id=key, project='plans')
-        # The project stays on the phone, so the mark that would pin the Note on a laptop is not set.
-        self.assertEqual((picked['project'], picked['picked']), ('plans', False))
+        self.assertEqual((picked['project'], picked['picked']), ('plans', True))
         self.assertEqual(self.api('note/list', project='plans')['total'], 1)
         trashed = self.api('note/trash', id=key)
         status, error = self.request('/api/satellite/note/save', {'id': key, 'revision': trashed['revision'], 'body': 'x'})
@@ -910,7 +909,6 @@ class PhoneBoardTests(unittest.TestCase):
         """A laptop's Board, sent to the phone as one delta sync sends it: a
         Feature with two Tasks, one held by an agent and one waiting on it,
         and a Done Task of another project."""
-        from imprint import sync_delta
         config.register_workspace('laptop')
         ada = tasks.agent('conversation:c1', name='ada', client='claude-code')
         with patch.object(tasks.actors, '_device', return_value='laptop-device'):
@@ -1063,6 +1061,133 @@ class PhoneBoardTests(unittest.TestCase):
         self.assertEqual((board['total'], board['features'], board['options']['projects']), (0, [], []))
         self.assertFalse((self.root / 'tasks.sqlite3').exists())
 
+    def test_core_scopes_include_synced_board_projects_and_projects_in_the_memories(self):
+        self.synced_board()
+        core_memories.record('I keep a garden', scope='garden', evidence=[{'project': 'journal'}])
+        core_memories.add('Keep it short', scope='shop')
+        core_memories.add('Use metric units')
+        self.assertEqual(self.api('read/core')['projects'], ['garden', 'journal', 'notes', 'shop'])
+
+
+class PhoneCoreTests(unittest.TestCase):
+    setUp = DashboardTests.setUp
+    request = DashboardTests.request
+    api = DashboardTests.api
+
+    def change(self, action='save-core', **fields):
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            answer = self.api('change/' + action, **fields)
+            exchange.assert_called_once_with()
+        return answer
+
+    def refused(self, action='save-core', **fields):
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            status, body = self.request('/api/satellite/change/' + action, fields)
+            self.assertEqual(status, 400, body)
+            exchange.assert_not_called()
+        return json.loads(body)['error']
+
+    def test_write_and_edit_a_guideline_from_records(self):
+        records = [core_memories.record(text)['id'] for text in ('Short emails', 'Short replies')]
+        secret = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
+        made = self.change(text='Keep it short ' + secret, kind='instruction', scope='shop', covers=records)
+        self.assertEqual((made['kind'], made['scope'], made['covers']), ('instruction', 'shop', records))
+        self.assertIn('[REDACTED:', made['text'])
+        edited = self.change(id=made['id'], version=made['updated_at'], text='Be brief ' + secret,
+                             kind='preference', scope='*')
+        self.assertEqual((edited['kind'], edited['scope'], edited['covers']), ('preference', '*', records))
+        self.assertIn('Be brief [REDACTED:', edited['text'])
+        self.assertNotIn(secret, core_memories.get(made['id'])['text'])
+
+    def test_approve_reject_and_undo_a_rewrite_or_a_plain_proposal(self):
+        original = core_memories.add('Use tabs')['id']
+        for proposal in (core_memories.propose_guideline('Use spaces', amends=original,
+                                                         conflicts=[{'id': original, 'reason': 'Indentation'}]),
+                         core_memories.propose_guideline('Use metric units')):
+            key = proposal['id']
+            for decision in ('active', 'retired'):
+                version = {'version': proposal['updated_at']} if decision == 'active' else {}
+                decided = self.change(id=key, state=decision, **version)
+                self.assertEqual(decided['state'], decision)
+                if decision == 'active':
+                    self.assertIsNotNone(decided['approved_at'])
+                replaced = decision == 'active' and proposal['amends']
+                self.assertEqual(core_memories.get(original)['state'], 'retired' if replaced else 'active')
+                undone = self.change(id=key, state='proposed')
+                self.assertEqual((undone['state'], undone['approved_at']), ('proposed', None))
+                self.assertEqual(core_memories.get(original)['state'], 'active')
+
+    def test_settle_and_reopen_a_records_conflict(self):
+        earlier = core_memories.record('Spaces')['id']
+        newer = core_memories.record('Tabs')['id']
+        core_memories.flag_conflict(newer, earlier, 'Indentation')
+        for keep in ('newer', 'older', 'both'):
+            answer = self.change('resolve-core', id=newer, keep=keep)
+            self.assertEqual({m['id'] for m in answer['changed']}, {newer, earlier} if keep == 'newer' else {newer})
+            self.assertEqual(core_memories.get(earlier)['state'], 'retired' if keep == 'newer' else 'active')
+            self.assertEqual(core_memories.get(newer)['state'], 'retired' if keep == 'older' else 'active')
+            self.assertEqual(core_memories.get(newer)['conflicts'][0]['resolution'], keep)
+            self.change('resolve-core', id=newer, keep='open')
+            self.assertEqual(core_memories.get(newer)['conflicts'][0]['resolution'], '')
+            self.assertEqual({m['id'] for m in core_memories.list_all('active')}, {newer, earlier})
+
+    def test_only_the_version_shown_can_be_approved_restored_or_edited(self):
+        proposed = core_memories.propose_guideline('Keep it short')
+        retired = self.change(id=core_memories.add('Use tabs')['id'], state='retired')
+        for shown in (proposed, retired):
+            key = shown['id']
+            revised = core_memories.update(key, text=shown['text'] + ' in emails')
+            for fields in ({'state': 'active'}, {'text': 'Stale'}, {'kind': 'fact'}, {'scope': 'shop'}):
+                self.assertIn('changed after it was shown', self.refused(id=key, version=shown['updated_at'], **fields))
+                self.assertEqual(core_memories.get(key), revised)
+            row = next(m for m in self.api('read/core')['memories'] if m['id'] == key)
+            self.assertEqual(row, revised)
+            self.assertEqual(self.change(id=key, state='active', version=row['updated_at'])['state'], 'active')
+
+    def test_bad_changes_leave_the_store_alone(self):
+        row = core_memories.add('Original')
+        key = row['id']
+        for fields in ({'text': 'New', 'origin': 'agent'}, {'text': 'New', 'covers': key},
+                       {'id': key, 'text': 'No version'}, {'id': key, 'kind': 'fact', 'version': None},
+                       {'id': key, 'state': 'unknown'}, {'id': key, 'state': 'retired', 'extra': 1},
+                       {'id': key, 'state': 'active', 'version': 'bad'}, {'id': key, 'approved_at': 1}):
+            with self.subTest(fields=fields):
+                self.refused(**fields)
+        self.assertIn('keep', self.refused('resolve-core', id=key, keep='neither'))
+        self.assertIn('extra', self.refused('resolve-core', id=key, keep='open', extra=1))
+        for action, fields in [('save-core', {'state': 'retired'}), ('resolve-core', {'keep': 'both'})]:
+            self.assertIn('core memory', self.refused(action, id='f' * 32, **fields))
+        self.assertEqual(core_memories.list_all(), [row])
+
+    def test_offline_decisions_reach_the_other_device_at_the_next_paired_exchange(self):
+        proposal = core_memories.propose_guideline('Use metric units')
+        retired = core_memories.add('Always use miles')['id']
+        earlier = core_memories.record('Spaces')['id']
+        newer = core_memories.record('Tabs')['id']
+        core_memories.flag_conflict(newer, earlier, 'Indentation')
+        # Both stores start with the same rows. Core memories belong to the device, across workspaces.
+        initial = core_memories.list_all()
+        laptop = self.root / 'laptop'
+        with patch.object(config, 'get_data_dir', return_value=laptop):
+            core_memories.import_records(initial)
+            remote = core_memories.manifest()
+
+        approved = self.change(id=proposal['id'], state='active', version=proposal['updated_at'])
+        self.change(id=retired, state='retired')
+        self.change('resolve-core', id=newer, keep='newer')
+        keys = sync_delta.wanted(sync_delta.small_manifest('default'), {'core': remote})
+        chunks = list(sync_delta.export_chunks('default', {'core': keys['core']}))
+        with patch.object(config, 'get_data_dir', return_value=laptop):
+            for index, chunk in enumerate(chunks):
+                buffer = laptop / f'core-{index}.jsonl'
+                buffer.write_text('\n'.join(chunk), encoding='utf-8')
+                sync_ws.process_import_buffer(str(buffer), 'default', datasets=sync_ws.ALL_DATASETS)
+            self.assertEqual(core_memories.get(proposal['id']), approved)
+            self.assertIn('Use metric units', core_memories.session_text())
+            self.assertEqual(core_memories.get(retired)['state'], 'retired')
+            self.assertEqual(core_memories.get(earlier)['state'], 'retired')
+            self.assertEqual(core_memories.get(newer)['conflicts'][0]['resolution'], 'newer')
+
 
 class ReleaseBuildTests(unittest.TestCase):
     def test_every_object_handed_to_python_keeps_its_names_in_release_builds(self):
@@ -1103,8 +1228,23 @@ class RotationTests(unittest.TestCase):
         self.assertIn('dashboard?.put("locked", true)', stop)
         self.assertIn('else closeDashboard()', stop)
         close = activity[activity.index('private fun closeDashboard()'):activity.index('override fun onDestroy()')]
-        self.assertIn('it.destroy()', close)
+        # The page is hidden and let go before its last words are waited for (ADR 0593).
+        wait = close.index('PageClose(')
+        for now in ('web = null', 'dashboard = null', 'view.visibility = View.INVISIBLE'):
+            self.assertLess(close.index(now), wait)
+        self.assertIn('view.destroy()', close[wait:])
+        self.assertIn('it.callAttr("close")', close[wait:])
         self.assertIn('unlock.visibility = View.VISIBLE', close)
+
+    def test_actions_that_wait_long_run_off_the_lifecycle_executor(self):
+        activity = (APP.parent / 'kotlin/com/istaryo/satellite/MainActivity.kt').read_text(encoding='utf-8')
+        action = activity[activity.index('private fun confirmAction('):activity.index('private fun unlocked()')]
+        self.assertRegex(action, r'val slow = op == "start" \|\| \(body\?\.optJSONArray\("attachments"\)\?\.length\(\) \?: 0\) > 0')
+        self.assertIn('if (slow) Thread(act, "istaryo-action").start() else Satellite.executor.execute(act)', action)
+        with patch.object(live_link, 'call', return_value={}) as send:
+            body = {'agent': 'a', 'attachments': [{'name': 'a.txt', 'mime': '', 'data': 'YQ=='}]}
+            app.confirmed_action(json.dumps({'op': 'message', 'fingerprint': 'laptop', 'body': body}))
+        send.assert_called_once_with('laptop', 'message', body, live_link.UPLOAD_TIMEOUT)
 
 
 class WorkerTests(unittest.TestCase):
@@ -1232,12 +1372,12 @@ class LaptopSummaryTests(unittest.TestCase):
         """A laptop online serving ``ops``: home_call answers ``answer`` or raises ``error``."""
         import contextlib
 
-        def home_device(op, workspace=''):
+        def home_pair(op, workspace=''):
             if op not in ops:
                 raise live_link.LinkError(f'No linked device serves {op} for this workspace')
-            return 'laptop'
+            return 'laptop', 'pair-1'
         stack = contextlib.ExitStack()
-        stack.enter_context(patch.object(live_link, 'home_device', side_effect=home_device))
+        stack.enter_context(patch.object(live_link, 'home_pair', side_effect=home_pair))
         stack.enter_context(patch.object(live_link, 'peers', return_value=[self.LAPTOP]))
         self.call = stack.enter_context(patch.object(live_link, 'home_call', return_value=answer, side_effect=error))
         return stack
@@ -1247,7 +1387,7 @@ class LaptopSummaryTests(unittest.TestCase):
         self.pair()
         with self.laptop('search', 'summary', answer=self.answer()):
             live = self.api('read/summary')
-        self.call.assert_called_once_with('summary', {}, satellite_home.SEARCH_TIMEOUT, device='laptop')
+        self.call.assert_called_once_with('summary', {}, satellite_home.SEARCH_TIMEOUT, device='laptop', pair_id='pair-1')
         self.assertEqual(set(live), {'state', 'received_at', 'summary'})
         self.assertEqual(live['state'], 'live')
         self.assertAlmostEqual(live['received_at'], time.time(), delta=30)
@@ -1551,6 +1691,65 @@ class PhoneRecordingTests(unittest.TestCase):
         rows = {r['id']: r for r in satellite_http.read('recordings', {}, server.pairing, server.files)['recordings']}
         self.assertEqual(rows[kept['id']]['audio'], '')
 
+    def test_transcribe_again_asks_the_named_laptop_once_and_can_retry_a_failure(self):
+        from imprint import recordings
+        self.pair()
+        rid = self.record(b'opus')['id']
+        app.end_recording(rid, 3)
+        (recordings.root() / rid / 'transcript.md').write_text('First pass', encoding='utf-8')
+        ready = recordings.update(rid, status='ready')
+        server = self.dashboard()
+        # A more recently seen laptop does not change the default for this recording.
+        pair = sync_pairs.get('pair-1')
+        other = 'otherlaptop'
+        sync_pairs.save(dict(pair, id='pair-2', peer={'fingerprint': other, 'hostname': 'Other'},
+                             remote_workspace='studio', last_seen=time.time() + 1))
+        sync_pairs.request_exchange.reset_mock()
+        satellite_http.change('transcriber', {'id': rid}, server.pairing)
+        asked = recordings.get(rid)
+        self.assertEqual((asked['transcribe_on'], asked['transcribe_workspace']), (self.LAPTOP, 'team'))
+        self.assertGreater(recordings.version(asked), recordings.version(ready))
+        self.assertRegex(asked['transcribe_request'], '^[a-f0-9]{32}$')
+        self.assertTrue(asked['consent'])
+        row = satellite_http.read('recordings', {}, server.pairing)['recordings'][0]
+        self.assertEqual((row['status'], row['transcript'], row['transcriber']), ('stopped', True, 'Laptop'))
+        with self.assertRaisesRegex(ValueError, 'already'):
+            satellite_http.change('transcriber', {'id': rid}, server.pairing)
+        sync_pairs.request_exchange.assert_called_once()
+        recordings.update(rid, status='failed', transcribe_request=None, error='No model')
+        self.pair(takes_recordings=False)
+        row = satellite_http.read('recordings', {}, server.pairing)['recordings'][0]
+        self.assertEqual((row['status'], row['error'], row['takes_recordings']), ('failed', 'No model', False))
+        with self.assertRaisesRegex(ValueError, 'does not sync recordings'):
+            satellite_http.change('transcriber', {'id': rid, 'fingerprint': self.LAPTOP}, server.pairing)
+        satellite_http.change('transcriber', {'id': rid, 'fingerprint': other}, server.pairing)
+        retry = recordings.get(rid)
+        self.assertEqual((retry['transcribe_on'], retry['transcribe_workspace']), (other, 'studio'))
+        self.assertNotEqual(retry['transcribe_request'], asked['transcribe_request'])
+
+    def test_a_retry_needs_audio_and_a_laptop_that_syncs_recordings_with_this_phone(self):
+        from imprint import recordings
+        self.pair(takes_recordings=False)
+        rid = self.record(b'opus')['id']
+        app.end_recording(rid, 3)
+        recordings.update(rid, status='failed')
+        server = self.dashboard()
+        sync_pairs.request_exchange.reset_mock()
+        with self.assertRaisesRegex(ValueError, 'No paired laptop syncs recordings'):
+            satellite_http.change('transcriber', {'id': rid}, server.pairing)
+        self.pair()
+        with patch.dict(os.environ, IMPRINT_SYNC_RECORDINGS='0'):
+            self.assertEqual(satellite_http.read('recordings', {}, server.pairing)['devices'], [])
+            with self.assertRaisesRegex(ValueError, 'sync'):
+                satellite_http.change('transcriber', {'id': rid, 'fingerprint': self.LAPTOP}, server.pairing)
+        with self.assertRaisesRegex(ValueError, 'paired'):
+            satellite_http.change('transcriber', {'id': rid, 'fingerprint': 'notpaired'}, server.pairing)
+        recordings.remove_audio(rid)
+        with self.assertRaisesRegex(ValueError, 'audio'):
+            satellite_http.change('transcriber', {'id': rid}, server.pairing)
+        self.assertFalse(recordings.get(rid).get('transcribe_request'))
+        sync_pairs.request_exchange.assert_not_called()
+
     def test_delete_audio_asks_for_a_transcript_and_keeps_it_and_transcribe_again_names_a_laptop(self):
         from imprint import recordings
         self.pair(takes_recordings=False)
@@ -1693,12 +1892,139 @@ class PhoneAlarmTests(unittest.TestCase):
             [alert] = json.loads(app.alarms())['alerts']
         self.assertEqual(alert['text'], 'Answered in chat on laptopfingerprint')
 
+    def in_zone(self, name):
+        """The phone starts in this zone, as setup() gives it."""
+        import time
+        from imprint import schedule
+        if not getattr(self, 'zone_kept', False):
+            self.zone_kept = True
+            held = os.environ.get('TZ')
+
+            def restore():
+                os.environ.pop('TZ', None)
+                if held is not None:
+                    os.environ['TZ'] = held
+                if hasattr(time, 'tzset'):
+                    time.tzset()
+                schedule.forget_local_zone()
+            self.addCleanup(restore)
+        app.set_zone(name)
+
+    @staticmethod
+    def at(zone, *when):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        return datetime(*when, tzinfo=ZoneInfo(zone)).timestamp()
+
+    def daily(self, zone, *when, **fields):
+        return self.from_laptop(due=self.at(zone, *when), timezone=zone,
+                                recurrence=json.dumps({'every': 'daily', 'time': f'{when[3]:02}:{when[4]:02}'}), **fields)
+
+    def test_a_daily_reminder_moves_to_the_new_zones_clock_while_the_process_lives(self):
+        from imprint import schedule
+        host = unittest.mock.Mock()
+        schedule.attach(app._Alarms(host))
+        self.now = self.at('Europe/Bucharest', 2030, 1, 15, 12, 0)
+        self.in_zone('Europe/Bucharest')
+        entry = self.daily('Europe/Bucharest', 2030, 1, 16, 9, 0)
+        self.assertEqual(schedule.local_zone_name(), 'Europe/Bucharest')  # looked up, and remembered
+        stamp = schedule.manifest()[schedule.entry_key(entry['id'])]
+        host.changed.reset_mock()
+        app.set_zone('America/New_York')
+        self.assertEqual((os.environ['TZ'], schedule.local_zone_name()), ('America/New_York',) * 2)
+        due = self.at('America/New_York', 2030, 1, 16, 9, 0)
+        self.assertEqual(json.loads(app.alarms())['next'], int(due * 1000))
+        host.changed.assert_called()
+        sync_pairs.request_exchange.assert_called()
+        self.assertGreater(schedule.manifest()[schedule.entry_key(entry['id'])], stamp)  # the laptops take it
+        # It rings and reads on the new clock, and so does the next day's.
+        self.now = due + 1
+        state = json.loads(app.alarms(fire=True))
+        self.assertEqual([a['text'] for a in state['alerts']], ['Due today 09:00'])
+        self.assertEqual(state['next'], int(self.at('America/New_York', 2030, 1, 17, 9, 0) * 1000))
+        # The same zone again changes nothing.
+        host.changed.reset_mock()
+        app.set_zone('America/New_York')
+        host.changed.assert_not_called()
+
+    def test_an_alert_reads_on_the_new_clock_and_only_times_of_day_in_the_old_zone_move(self):
+        from imprint import schedule
+        self.now = self.at('Europe/Bucharest', 2030, 1, 15, 12, 0)
+        self.in_zone('Europe/Bucharest')
+        rang = self.from_laptop(due=self.now - 5, timezone='Europe/Bucharest')
+        stay = [self.from_laptop(due=self.now + 3600, timezone='Europe/Bucharest'),
+                self.from_laptop(due=self.now + 3600, timezone='Europe/Bucharest',
+                                 recurrence=json.dumps({'every': 'interval', 'seconds': 7200})),
+                self.daily('Asia/Tokyo', 2030, 1, 16, 9, 0),
+                self.daily('Europe/Bucharest', 2030, 1, 16, 9, 0, kind='job'),
+                self.daily('Europe/Bucharest', 2030, 1, 16, 9, 0, kind='prompt', payload={'question': 'What did I do?'})]
+        app.alarms(fire=True)
+        app.set_zone('Europe/London')
+        [alert] = json.loads(app.alarms())['alerts']
+        self.assertEqual((alert['entry'], alert['text']), (rang['id'], 'Due today 09:59'))
+        for entry in stay:
+            held = schedule.get(entry['id'])
+            self.assertEqual((held['due_at'], held['timezone']), (entry['due_at'], entry['timezone']))
+
+    def test_a_reminder_whose_time_has_passed_in_the_new_zone_rings_at_once_and_none_rings_twice(self):
+        from imprint import schedule
+        self.now = self.at('Europe/London', 2030, 1, 15, 8, 0)
+        self.in_zone('Europe/London')
+        self.daily('Europe/London', 2030, 1, 15, 9, 0)
+        app.set_zone('Europe/Bucharest')  # 10:00 there: today's 9:00 is over
+        state = json.loads(app.alarms(fire=True))
+        self.assertEqual([a['text'] for a in state['alerts']], ['Was due today 09:00'])
+        tomorrow = self.at('Europe/Bucharest', 2030, 1, 16, 9, 0)
+        self.assertEqual(state['next'], int(tomorrow * 1000))
+        app.set_zone('Europe/London')  # 8:00 again: today's has already rung
+        self.assertEqual(json.loads(app.alarms())['next'], int((tomorrow + 7200) * 1000))
+        # One due but not fired yet keeps that occurrence, then follows the new clock.
+        due = self.at('Europe/London', 2030, 1, 16, 9, 0)
+        self.now = due + 5
+        app.set_zone('Europe/Bucharest')
+        [entry] = schedule.list_entries('upcoming', 25)['entries']
+        self.assertEqual((entry['due_at'], entry['timezone']), (due, 'Europe/Bucharest'))
+
+    def test_a_zone_changed_while_no_process_ran_is_noticed_at_the_next_start(self):
+        import sqlite3
+        from imprint import schedule
+        self.now = self.at('Europe/Bucharest', 2030, 1, 15, 12, 0)
+        self.in_zone('Europe/Bucharest')
+        entry = self.daily('Europe/Bucharest', 2030, 1, 16, 9, 0)
+        with patch.object(sync_pairs, 'set_secret_store'), patch.object(app, 'finish_orphans'):
+            # A start that cannot reach the schedule still opens the app, and the next one tries again.
+            with patch.object(schedule, 'move_reminders', side_effect=sqlite3.OperationalError('locked')), \
+                    self.assertLogs(level='WARNING'):
+                app.setup(str(self.root), None, None, 'Europe/London')
+            self.assertEqual(schedule.get(entry['id'])['timezone'], 'Europe/Bucharest')
+            app.setup(str(self.root), None, None, 'GMT+02:00')  # a zone without a name moves nothing
+            self.assertEqual(schedule.get(entry['id'])['timezone'], 'Europe/Bucharest')
+            app.setup(str(self.root), None, None, 'Europe/London')
+        held = schedule.get(entry['id'])
+        self.assertEqual((held['timezone'], held['due_at']), ('Europe/London', self.at('Europe/London', 2030, 1, 16, 9, 0)))
+
     def page(self):
         """The phone's dashboard, whose Reminders page reads and writes through these views."""
         server = app.open_dashboard(Assets())
         self.addCleanup(server.close)
         return lambda kind, name, body=None: (satellite_http.read if kind == 'read' else satellite_http.change)(
             name, body or {}, server.pairing)
+
+    @patch.dict(os.environ, IMPRINT_DEVICE_NAME='Kitchen phone')
+    def test_reminders_name_the_phone_or_the_laptop_that_created_them(self):
+        call = self.page()
+        phone = call('change', 'reminder', {'action': 'create', 'entry': {
+            'kind': 'reminder', 'message': 'Pay rent', 'in': '5m'}})
+        laptop = self.from_laptop()
+        legacy = self.from_laptop(created_on='', created_by='chat', due=self.now + 900)
+        for hostname in ('Studio PC', ''):
+            peer = {'fingerprint': 'laptopfingerprint', 'hostname': hostname}
+            with self.subTest(hostname=hostname), patch.object(sync_pairs, 'pairs', return_value=[{'peer': peer}]):
+                entries = call('read', 'schedule')['entries']
+                self.assertEqual([(e['id'], e['created_by'], e['creator_name'], e['owner_name']) for e in entries],
+                                 [(phone['id'], 'dashboard', 'Kitchen phone', ''),
+                                  (laptop['id'], 'dashboard', hostname or 'laptopfingerprint', ''),
+                                  (legacy['id'], 'chat', 'Kitchen phone', '')])
 
     def test_the_reminders_page_names_the_device_that_owns_another_devices_job_or_question(self):
         from imprint import schedule

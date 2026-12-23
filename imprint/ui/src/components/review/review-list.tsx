@@ -10,6 +10,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Kbd } from "@/components/ui/kbd";
 import { CompactPager, Pager } from "@/components/review/pager";
+import { useLocalData } from "@/lib/data-source";
 import { cn } from "@/lib/utils";
 
 // ── State ───────────────────────────────────────────────────────
@@ -252,6 +253,10 @@ export function ReviewList<T>({ nav, state, onState, label, rowLabel, row, metaB
   const emptyRef = useRef<HTMLDivElement>(null);
   const shownPage = useRef(nav.page);
   const announce = useAnnounce();
+  // Leave the text a full line on narrow tablets with touch-sized controls.
+  const tablet = !!useLocalData();
+  // The checkbox's ::after extends its 18 px interior to a 44 px hit area.
+  const checkbox = tablet ? "mx-2 size-5 after:-inset-[13px]" : undefined;
 
   // Keyboard focus follows the current row after keys, decisions and undo.
   useEffect(() => {
@@ -286,7 +291,7 @@ export function ReviewList<T>({ nav, state, onState, label, rowLabel, row, metaB
   const pageBox = (
     <Checkbox aria-label="Select all on this page" checked={nav.pageSelected}
       indeterminate={!nav.pageSelected && nav.shownKeys.some((key) => state.selected.has(key))}
-      disabled={!nav.shownKeys.length} onCheckedChange={() => nav.togglePage()} className="mx-1" />
+      disabled={!nav.shownKeys.length} onCheckedChange={() => nav.togglePage()} className={checkbox ?? "mx-1"} />
   );
   const savingNote = saving > 0 && (
     <span className="flex items-center gap-1 text-xs text-muted-foreground" aria-hidden><Spinner className="size-3" /> Saving {saving}…</span>
@@ -294,7 +299,7 @@ export function ReviewList<T>({ nav, state, onState, label, rowLabel, row, metaB
   const compact = <CompactPager page={nav.page} pages={nav.pages} size={size} shown={nav.shown.length} total={total} onPage={(p) => nav.goTo(p)} />;
 
   const search = (
-    <InputGroup className="h-8 w-auto min-w-32 flex-1 basis-44 bg-background sm:max-w-72">
+    <InputGroup className={cn("h-8 w-auto min-w-32 flex-1 basis-44 bg-background sm:max-w-72", tablet && "h-11")}>
       <InputGroupAddon><Search aria-hidden /></InputGroupAddon>
       <InputGroupInput id="review-search" type="search" aria-label="Search" placeholder={searchLabel} value={state.query}
         onChange={(e) => onState({ ...RESET, query: e.target.value })}
@@ -364,18 +369,21 @@ export function ReviewList<T>({ nav, state, onState, label, rowLabel, row, metaB
                     onClick={(e) => { if (!(e.target as HTMLElement).closest(INTERACTIVE)) nav.expand(key); }}
                     className={cn(
                       "relative grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 px-3 py-2 outline-none motion-safe:transition-colors",
+                      tablet && "@max-[900px]/page:grid-cols-[auto_minmax(0,1fr)_auto]",
                       "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                       context.selected && "bg-foreground/[0.035]",
                       context.focused && "bg-muted before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:bg-foreground",
                     )}>
-                    <Checkbox aria-label={`Select ${name}`} checked={context.selected} tabIndex={context.tabIndex}
+                    <Checkbox aria-label={`Select ${name}`} checked={context.selected} tabIndex={context.tabIndex} className={checkbox}
                       onCheckedChange={(_, details) => nav.toggle(key, (details.event as MouseEvent | undefined)?.shiftKey ?? false)} />
-                    <div className="min-w-0">{parts.body}</div>
+                    <div className={cn("min-w-0", tablet && "@max-[900px]/page:col-span-2")}>{parts.body}</div>
                     <div className={cn("text-xs whitespace-nowrap text-muted-foreground tabular-nums",
-                      metaBelow ? "@max-[620px]/page:col-span-2 @max-[620px]/page:col-start-2 @max-[620px]/page:row-start-2" : "@max-[620px]/page:hidden")}>
+                      tablet ? "@max-[900px]/page:col-start-2 @max-[900px]/page:row-start-2"
+                        : metaBelow ? "@max-[620px]/page:col-span-2 @max-[620px]/page:col-start-2 @max-[620px]/page:row-start-2" : "@max-[620px]/page:hidden")}>
                       {parts.meta}
                     </div>
-                    <div className="flex items-center gap-1 justify-self-end">{parts.actions}</div>
+                    <div className={cn("flex items-center gap-1 justify-self-end",
+                      tablet && "@max-[900px]/page:col-start-3 @max-[900px]/page:row-start-2")}>{parts.actions}</div>
                     {parts.details && <div data-row-details="" className="col-span-full sm:col-start-2">{parts.details}</div>}
                     {parts.error && <div className="col-span-full sm:col-start-2">{parts.error}</div>}
                   </li>

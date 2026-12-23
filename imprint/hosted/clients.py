@@ -330,12 +330,16 @@ def _located(path: str) -> tuple[str | None, str]:
 def place(project: str, workspace: str | None) -> dict:
     """Where a project's hosted session runs on this device: ``{'project',
     'path', 'distro', 'cwd'}``, ``path`` as this runtime opens the folder
-    and ``cwd`` as the client sees it. The folder is the project's mapping,
-    else that of the latest agent session in it, as the Dispatcher finds it
-    (ADR 0220); no git repository is needed. LookupError with the reason."""
+    and ``cwd`` as the client sees it. Use the mapping or the latest session
+    outside worktrees (ADR 0220). No git repository is needed."""
     from .. import workspace_policy
     from ..dispatch import folders
-    path = workspace_policy.project_root(project, workspace) or folders._from_sessions(project)
+    path = workspace_policy.project_root(project, workspace)
+    if path and not folders.is_project_folder(path):
+        raise LookupError(f'Map {project} to an existing folder outside linked worktrees with '
+                          f'`istaryo workspace map {project} <dir>`')
+    if not path:
+        path = folders._from_sessions(project)
     if not path:
         raise LookupError(f'No folder is known for {project} on this device: map one with '
                           f'`istaryo workspace map {project} <dir>`')
@@ -360,8 +364,8 @@ def unsupported(distro: str | None) -> str | None:
 def projects(workspace: str | None, *, limit: int = 60) -> list[dict]:
     """The projects this device knows a folder for, for the start form:
     mapped ones, then those of recent agent sessions, each once, with where
-    its session would run. A folder in a WSL distribution that is not
-    running is listed without looking into it, which would start it."""
+    its session would run. In a stopped WSL distribution show only known
+    mappings. Inspecting session folders to verify them would start it."""
     from .. import agent_activity, workspace_policy
     from ..dispatch import folders
     seen: dict[str, dict] = {}
@@ -371,20 +375,26 @@ def projects(workspace: str | None, *, limit: int = 60) -> list[dict]:
                                        (workspace_policy.workspace_name(workspace),)))
     except Exception:  # noqa: BLE001 - the form lists the recent folders without the mappings
         mapped = []
-    recent = [(folders._session_project(d), d) for d in agent_activity.recent_directories(folders.RECENT_FOLDERS)]
+    mapped_names = {name for name, _ in mapped}
+    recent = [(None, d) for d in agent_activity.recent_directories(folders.RECENT_FOLDERS)]
     running = None
     for project, path in [*mapped, *recent]:
-        if not project or project in seen or len(seen) >= limit:
-            continue
+        if len(seen) >= limit:
+            break
         distro, cwd = _located(path)
         if distro:
             if running is None:
                 running = set(folders._running_distributions(30.0))
             if distro not in running:
-                seen[project] = {'project': project, 'path': path, 'distro': distro, 'cwd': cwd, 'available': True,
-                                 'reason': None}
+                if project and not folders._agent_worktree(path):
+                    seen[project] = {'project': project, 'path': path, 'distro': distro, 'cwd': cwd, 'available': True,
+                                     'reason': None}
                 continue
-        if not os.path.isdir(path):
+        if project is None:
+            project = folders._session_project(path)
+            if project in mapped_names:
+                continue  # Launch honours the mapping even when it cannot be used.
+        if not project or project in seen or not folders.is_project_folder(path):
             continue
         reason = unsupported(distro)
         seen[project] = {'project': project, 'path': path, 'distro': distro, 'cwd': cwd, 'available': not reason,

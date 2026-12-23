@@ -44,6 +44,8 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from . import config
+from .page_reading import page_reading
+from .sqlite_rows import fetch
 
 KINDS = ("reminder", "timer", "job", "prompt")
 STATUSES = ("scheduled", "fired", "done", "cancelled", "missed")
@@ -109,6 +111,12 @@ def local_zone_name() -> str:
     if _zone_cache is None or time.monotonic() - _zone_cache[0] > 300:
         _zone_cache = (time.monotonic(), _detect_zone())
     return _zone_cache[1]
+
+
+def forget_local_zone() -> None:
+    """Look the device's zone up again at the next question: it just changed."""
+    global _zone_cache
+    _zone_cache = None
 
 
 def _detect_zone() -> str:
@@ -479,7 +487,7 @@ def _db():
         conn.close()
 
 
-def _entry(row: sqlite3.Row, alert: dict | None = None, now: float | None = None,
+def _entry(row: sqlite3.Row | dict, alert: dict | None = None, now: float | None = None,
            names: dict[str, str] | None = None) -> dict:
     entry = dict(row)
     entry["recurrence"] = json.loads(entry["recurrence"]) if entry["recurrence"] else None
@@ -490,7 +498,7 @@ def _entry(row: sqlite3.Row, alert: dict | None = None, now: float | None = None
     return _with_owner(entry, names)
 
 
-def _firing(row: sqlite3.Row) -> dict:
+def _firing(row: sqlite3.Row | dict) -> dict:
     firing = dict(row)
     firing["late"], firing["missed"] = bool(firing["late"]), bool(firing["missed"])
     firing["outcome"] = json.loads(firing["outcome"] or "{}")
@@ -760,8 +768,8 @@ def _pending_alerts(conn, entry_ids: Iterable[str]) -> dict[str, dict]:
     ids = list(entry_ids)
     if not ids:
         return {}
-    rows = conn.execute(f"SELECT * FROM alerts WHERE state IN ('pending','snoozed') AND entry_id IN "
-                        f"({','.join('?' * len(ids))}) ORDER BY fired_at", ids).fetchall()
+    rows = fetch(conn, f"SELECT * FROM alerts WHERE state IN ('pending','snoozed') AND entry_id IN "
+                       f"({','.join('?' * len(ids))}) ORDER BY fired_at", ids)
     return {row["entry_id"]: _firing(row) for row in rows}
 
 
@@ -795,10 +803,13 @@ def find(reference: str) -> dict:
         return _entry(rows[0], _pending_alerts(conn, [rows[0]["id"]]).get(rows[0]["id"]))
 
 
+@page_reading()
 def list_entries(view: str = "upcoming", limit: int = 25, before: str | None = None, now: float | None = None) -> dict:
     """One page of entries: ``upcoming`` (scheduled, soonest first) or
     ``past`` (fired, done, cancelled or missed, latest first). ``next`` is
     the ``before`` cursor of the following page."""
+    from .device import device_name
+
     if view not in ("upcoming", "past"):
         raise ScheduleError("view must be upcoming or past.")
     limit = max(1, min(int(limit), MAX_PAGE))
@@ -816,16 +827,21 @@ def list_entries(view: str = "upcoming", limit: int = 25, before: str | None = N
         args += [value_f, value_f, last_id]
     order = f"{key} {'ASC' if upcoming else 'DESC'}, id {'ASC' if upcoming else 'DESC'}"
     with _lock, _db() as conn:
-        rows = conn.execute(f"SELECT *, {key} AS sort_key FROM entries WHERE {where} ORDER BY {order} LIMIT ?",
-                            (*args, limit + 1)).fetchall()
+        rows = fetch(conn, f"SELECT *, {key} AS sort_key FROM entries WHERE {where} ORDER BY {order} LIMIT ?",
+                     (*args, limit + 1))
         total = conn.execute(f"SELECT COUNT(*) FROM entries WHERE {'status=' if upcoming else 'status!='}'scheduled'").fetchone()[0]
         page = rows[:limit]
         alerts = _pending_alerts(conn, [row["id"] for row in page])
     entries = []
     names = device_names()
+    local_name = device_name()
     for row in page:
         entry = _entry(row, alerts.get(row["id"]), now, names)
         entry.pop("sort_key", None)
+        if entry["kind"] == "reminder":
+            # A reminder rings everywhere, even when it was set elsewhere.
+            creator = entry["created_on"]
+            entry["creator_name"] = local_name if owns(entry) else names.get(creator) or creator
         entries.append(entry)
     last = page[-1] if len(rows) > limit else None
     return {"entries": entries, "next": f"{last['sort_key']!r}:{last['id']}" if last else None, "total": total}
@@ -893,6 +909,37 @@ def update(entry_id: str, changes: dict, now: float | None = None) -> dict:
         raise ScheduleError("Only an upcoming entry can be changed.")
     changed()
     return get(entry_id, now)
+
+
+def move_reminders(left: str, entered: str, now: float | None = None) -> int:
+    """The person's device went from the zone ``left`` to ``entered``: each
+    upcoming reminder that repeats at a time of day in ``left`` keeps that time
+    on the new zone's clock (ADR 0589). Its next date stays, so one whose time
+    has passed there fires at once, late, rather than being skipped. One-time
+    reminders, timers and intervals are instants and stay; so do jobs and
+    questions, which run on the device that made them. Returns how many moved."""
+    zone = _zone(entered)
+    if zone is None:
+        raise ScheduleError(f"Unknown time zone {entered!r}.")
+    now = _now() if now is None else now
+    moved = 0
+    with _lock, _db() as conn:
+        rows = conn.execute("SELECT * FROM entries WHERE status='scheduled' AND kind='reminder' "
+                            "AND recurrence IS NOT NULL AND timezone=?", (left,)).fetchall()
+        for row in rows:
+            rule = json.loads(row["recurrence"])
+            if rule["every"] == "interval":
+                continue
+            due = row["due_at"]
+            if due > now:  # one already due fires as it stands, then follows the new clock
+                hour, minute = (int(part) for part in rule["time"].split(":"))
+                due = _resolve_wall(_local(due, zone_for(left)).date(), hour, minute, zone)
+            conn.execute("UPDATE entries SET due_at=?, timezone=?, updated_at=?, changed_at=? WHERE id=?",
+                         (due, entered, now, _stamp(now, row["changed_at"]), row["id"]))
+            moved += 1
+    if moved:
+        changed()
+    return moved
 
 
 def cancel(entry_id: str, now: float | None = None) -> dict:

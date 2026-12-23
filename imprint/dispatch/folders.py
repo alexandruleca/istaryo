@@ -30,6 +30,7 @@ import re
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
+from pathlib import Path
 
 from .. import agent_activity, config, workspace_policy
 from ..projects import derive_project
@@ -113,19 +114,44 @@ def _agent_worktree(directory: str) -> bool:
     return any(tuple(parts[i:i + 2]) == place for place in AGENT_WORKTREES for i in range(len(parts) - 1))
 
 
-def _from_sessions(project: str) -> str | None:
-    """The most recent session folder of ``project`` that still exists, one
-    outside agents' worktrees when there is any."""
+def is_project_folder(directory: str) -> bool:
+    """Whether a session can start here without taking over a linked worktree.
+
+    A session can be in a subfolder. Only ask git about a .git file (also
+    used by submodules and separate git dirs), avoiding a process per
+    ordinary folder in the start list, especially across WSL.
+    """
+    if _agent_worktree(directory) or not os.path.isdir(directory):
+        return False
+    try:
+        path = Path(directory).resolve(strict=True)
+        for root in (path, *path.parents):
+            marker = root / '.git'
+            if marker.is_dir():
+                return not (marker / 'commondir').is_file()
+            if marker.is_file():
+                own, common = git.run(str(root), 'rev-parse', '--path-format=absolute',
+                                      '--git-dir', '--git-common-dir').splitlines()
+                return _same_path(own, common, git.location(str(root))[0])
+    except (OSError, ValueError, git.GitError):
+        return False  # Cannot verify the checkout.
+    return True  # Hosted sessions also run outside git repositories.
+
+
+def _from_sessions(project: str, *, worktree_fallback: bool = False) -> str | None:
+    """The most recent project folder. Only the Dispatcher can use a
+    worktree as a last resort to locate its main checkout in _resolve."""
     fallback = None
     for directory in agent_activity.recent_directories(RECENT_FOLDERS):
         try:
-            if _session_project(directory) != project or not os.path.isdir(directory):
+            if _session_project(directory) != project:
                 continue
+            if is_project_folder(directory):
+                return directory
+            if worktree_fallback and not fallback and os.path.isdir(directory):
+                fallback = directory
         except (OSError, ValueError):
             continue
-        if not _agent_worktree(directory):
-            return directory
-        fallback = fallback or directory
     return fallback
 
 
@@ -156,7 +182,7 @@ def _resolve(project: str, workspace: str | None = None) -> dict:
     'ok': False, 'reason', …}``."""
     path, source = workspace_policy.project_root(project, workspace), 'mapping'
     if path is None:
-        path, source = _from_sessions(project), 'session'
+        path, source = _from_sessions(project, worktree_fallback=True), 'session'
     if path is None:
         return _unavailable(project, f'No folder is known for {project} on this device: '
                                      f'map one with `istaryo workspace map {project} <dir>`', missing=True)

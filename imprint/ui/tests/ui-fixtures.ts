@@ -57,3 +57,19 @@ export function withAPinKey(address: string): RegExp {
   const asked = `${address}${address.includes('?') ? '&' : '?'}pin=`;
   return new RegExp(`^${asked.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[A-Za-z0-9_-]{22}$`);
 }
+
+// An outside site posing as the pin tool. Answer each hello with its number, both without a key
+// and with a well-formed key that is not this open's.
+export const POSING = `<!DOCTYPE html><html><body><h1>Elsewhere</h1><script>
+window.got = []; window.answered = 0;
+addEventListener('message', (event) => {
+  if (event.source !== parent) return;
+  window.got.push(event.data);
+  if (!event.data || event.data.type !== 'hello') return;
+  const ready = { imprint: 'pin', v: 1, type: 'ready', kind: 'page', seq: event.data.seq };
+  window.answered += 1;
+  parent.postMessage(ready, '*');
+  parent.postMessage({ ...ready, key: 'AAAAAAAAAAAAAAAAAAAAAA' }, '*');
+});
+parent.postMessage({ imprint: 'pin', v: 1, type: 'ready', kind: 'page' }, '*');
+</script></body></html>`;

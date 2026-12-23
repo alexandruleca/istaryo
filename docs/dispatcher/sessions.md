@@ -19,6 +19,17 @@ On Linux and inside WSL the client runs under a [keeper](../adr/0501-a-keeper-en
 Istaryo's learner and its Qdrant server, which a session may start, are left running.
 An automatic update waits while a Dispatched session runs or is being started on the device, whoever started it, since a session can work for a long stretch without calling Istaryo ([ADR 0175](../adr/0175-releases-install-by-themselves-when-nothing-would-be-interrupted.md)).
 
+## Session time limit
+
+The clock starts when the client starts, after the claim reaches paired devices.
+The default is `dispatch.session_minutes` (60 minutes).
+Use `istaryo tasks dispatch run T-… --minutes 120` or `istaryo tasks mend T-… --minutes 120` to give one session two hours.
+You can also give it less time than the default.
+[Grok](clients.md) can shorten either limit if its sign-in ends sooner.
+The session's server deadline, a Dispatcher that takes over after a restart and the check of runs without a watcher all use the limit recorded for that run ([ADR 0595](../adr/0595-a-dispatched-run-keeps-the-time-limit-it-was-given.md)).
+If the watcher stops the run at its limit, it counts as a failure.
+If the server or the check of unwatched runs stops it first, the Board records a stop.
+
 ## Temp folders and free space
 
 Each run gets a temp folder of its own on disk, `~/.imprint/tmp/<run id>`, made private to you, and inside the WSL distribution's home for a project that lives there.
@@ -51,6 +62,8 @@ Before the session starts, Grok lists the server's tools from that folder, twice
 When `tasks`, `task_edit` or `search` is missing, the session does not start: its run ends with "could not start: Istaryo's tools do not reach it: …", the Task's claim is released for another client, and the start counts as a failed one.
 The hourly check and the check before each claim list them too, so Grok leaves the client list with that reason before it claims anything ([ADR 0568](../adr/0568-a-dispatched-grok-session-starts-only-once-grok-lists-istaryos-tools.md), [clients](clients.md)).
 
+A Dispatched OpenCode session does not start either when Istaryo's server has not listed those tools inside the sandbox within the two seconds OpenCode waits for them ([ADR 0592](../adr/0592-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md)).
+
 When a Cursor CLI run fails or stops, the Board comment uses the text of its last assistant event when available.
 If that event has no text, the Dispatcher uses its usual result and log fallbacks.
 A final-message file written by the client takes precedence.
@@ -82,7 +95,13 @@ Each has a `dispatch.mend.*` threshold:
   On your yes, while the base is still at that commit, Istaryo runs the project's release workflow on the base once (`istaryo tasks dispatch release-workflow <project> [file]`, default `release.yml`), says when the run starts and when the release is published, and tells you once if it fails, never running it again by itself. After "Not now" it offers again for a newer green commit, not before a day has passed. Installing stays yours.
 Symptoms show on the Board's Dispatcher strip, in `istaryo tasks dispatch status`, and in Needs you's **Symptoms** group with their facts and age, whether or not Mend is on.
 Each disappears when its cause clears.
-While concurrency is full or a limit holds the Dispatcher, it starts nothing but still checks each Task it passed over: one no longer in line is forgotten, and one passed over for its project's folder or for work missing from this device is checked again, so its symptom ends when that is fixed.
+
+At `dispatch.daily_limit`, Work and Review wait until tomorrow.
+A due [mending](../tasks.md#mending) or one you ask for can still start, up to Mend's own `dispatch.mend.daily_limit` ([ADR 0579](../adr/0579-mendings-have-a-daily-limit-of-their-own.md)).
+Both kinds of session wait when all `dispatch.concurrency` slots are in use or the temp disk is short of space.
+
+Even when no session can start, the Dispatcher rechecks the Tasks it passed over.
+It forgets a Task that left the queue and checks again for a missing project folder or missing work on this device so the symptom clears once the problem is fixed.
 
 ## GitHub budget
 

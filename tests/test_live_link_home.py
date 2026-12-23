@@ -305,9 +305,12 @@ class SatelliteTests(LinkHarness, SourceFixture):
         await asyncio.to_thread(self.store, 'Private memory.', source='private/hidden.md', project='private',
                                 workspace='default')
         titles = {'/home/someone/chats/talk.jsonl': 'Plan the launch ' + TOKEN + ' ' + 'x' * 500}
+        self.assertEqual(live_link.home_pair('summary'), (B, 'p1'))
+        with self.assertRaisesRegex(LinkError, 'pairing changed'):
+            await asyncio.to_thread(live_link.home_call, 'summary', {}, device=B, pair_id='replaced')
         with patch.dict(os.environ, {'IMPRINT_DEVICE_NAME': 'Studio PC'}), \
                 patch('imprint.source_snapshots.conversation_titles', return_value=titles):
-            answer = await live_link.home_request('summary', {})
+            answer = await asyncio.to_thread(live_link.home_call, 'summary', {}, device=B, pair_id='p1')
         self.assertEqual(set(answer), {'device', 'built_at', 'stale', 'total', 'added_7d', 'project_count', 'source_count',
                                        'topic_count', 'lang_count', 'timeline', 'recent'})
         self.assertEqual(answer['device'], 'Studio PC')

@@ -14,7 +14,7 @@ type FrameProps = {
 /** A board preview only checks selectors. Only the current Play frame can request a transition. */
 export function LinkedFrame({ screen, src, sandbox, onCheck, onFollow, onExit }: FrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
-  useScreenPins(frame, screen.id);
+  const { address, whenReady } = useScreenPins(frame, screen.id, src + "?prototype");
   const play = !!onFollow;
   useLayoutEffect(() => {
     function receive(event: MessageEvent) {
@@ -32,8 +32,8 @@ export function LinkedFrame({ screen, src, sandbox, onCheck, onFollow, onExit }:
   }, [screen, onCheck, onFollow, onExit]);
   return (
     <iframe ref={frame} title={screen.title} width={screen.width} height={screen.height} sandbox={sandbox}
-      src={src + "?prototype&pin"} referrerPolicy="no-referrer" tabIndex={play ? undefined : -1}
-      onLoad={() => frame.current?.contentWindow?.postMessage({ type: "imprint:canvas:configure", links: screen.links ?? [], play }, "*")}
+      src={address} referrerPolicy="no-referrer" tabIndex={play ? undefined : -1}
+      onLoad={() => whenReady(target => target.postMessage({ type: "imprint:canvas:configure", links: screen.links ?? [], play }, "*"))}
       className={play ? "m-auto block max-w-none shrink-0 bg-white shadow-xl ring-1 ring-border" : "block size-full"} />
   );
 }

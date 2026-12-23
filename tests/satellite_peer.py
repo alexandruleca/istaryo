@@ -88,10 +88,16 @@ async def main():
     writer.close()
     await writer.wait_closed()
     held = sync_delta.manifest('default')
+    from imprint import organize
+    notes = person_notes.list_notes('default')['notes']
     print(json.dumps({
         'received': result.get('received') or {},
         'tasks': sorted(task['title'] for task in tasks.listing(workspace='default')),
-        'notes': sorted(person_notes.get(note['id'], 'default')['body'] for note in person_notes.list_notes('default')['notes']),
+        'notes': sorted(person_notes.get(n['id'], 'default')['body'] for n in notes),
+        'projects': {n['id']: [n['project'], n['picked']] for n in notes},
+        'picked': sorted(person_notes.picked_sources('default')),
+        'decisions': {n['id']: organize.check('default', 'notes', person_notes.source_of(n['id']), n['project'],
+                                              'checkout-service and checkout-service') for n in notes if n['picked']},
         'artifact': read('artifact', read('artifacts', {}, None)[0], None)['text'],
         'core': [item['text'] for item in read('core', {}, None)['memories']],
         'skills': [item['name'] for item in read('skills', {}, None)['items'] if item['origin'] != 'builtin'],

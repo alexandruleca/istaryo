@@ -3,8 +3,9 @@ title: ADR 0514 — A paired device transcribes the recordings a satellite makes
 description: A device can be set not to transcribe its own recordings; it names a paired device that does, which transcribes the recording when it arrives untranscribed and sends the transcript back as the recording's newer version.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-19
+- Amended by: [ADR 0590](0590-ranyar-can-ask-a-paired-laptop-to-transcribe-a-recording-again.md) — a named laptop can also transcribe a ready or failed recording on request
 - Related: [ADR 0138](0138-memories-that-wait-for-llm-tagging-travel-to-a-paired-device-that-tags.md) (tagging left to a paired device), [ADR 0177](0177-recordings-travel-between-devices-that-both-turned-it-on.md) (recordings travel between devices), [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (the satellite), [audio ingestion](../audio-ingestion.md)
 
 ## Context

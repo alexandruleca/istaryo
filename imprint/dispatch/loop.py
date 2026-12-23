@@ -59,6 +59,21 @@ def running_runs() -> list[dict]:
     return [run for run in store.unfinished() if dispatched.alive(run)]
 
 
+def mend_hold(running: list[dict] | None = None) -> str | None:
+    """Limits for a due or requested mending, also shown on the Board (ADR 0579)."""
+    if full := run_temp.full():
+        return full
+    limit = max(0, guards.limit('dispatch.concurrency'))
+    active = running_runs() if running is None else running
+    if len(active) >= limit:
+        return (f'{limit} Dispatched session{"s" if limit != 1 else ""} already run on this device, '
+                'the limit (dispatch.concurrency)')
+    # The other mending may belong to a different workspace. Keep its Task and run out of status.
+    if mending.one_at_a_time():
+        return 'a mending is already running on this device'
+    return mending.held()
+
+
 class _Places:
     """Where the sessions of each project's Tasks would run on this device,
     for one list of Tasks: the WSL distribution the project's folder is in
@@ -601,9 +616,7 @@ class Dispatcher:
 
     def mend(self) -> dict | None:
         """Start one mending for a due symptom when Mend is on, or None."""
-        if mending.one_at_a_time() or mending.held() or run_temp.full():
-            return None
-        if len(running_runs()) >= max(0, guards.limit('dispatch.concurrency')):
+        if mend_hold():
             return None
         candidates = [(workspace, state) for workspace in store.workspaces_with(mending.ROLE)
                       for state in mending.due(workspace)]
@@ -688,9 +701,9 @@ class Dispatcher:
         return states
 
     def _recheck(self, workspaces: list[str]) -> None:
-        """While concurrency is full or a limit holds the Dispatcher, a pass starts nothing,
-        but what it recorded as passed over stays true (ADR 0299). A Task its role no longer
-        lists is forgotten. One whose reason came from a check made before any start (its
+        """When Work and Review must wait, keep the recorded pass-overs
+        current (ADR 0299). A Task its role no longer lists is forgotten.
+        One whose reason came from a check made before any start (its
         project's folder, or the work a review or takeover needs) has that check made again:
         gone when it now passes, kept with its clock while the same reason holds. A reason only
         a start can give waits for the next start. Lists are read only for the roles that

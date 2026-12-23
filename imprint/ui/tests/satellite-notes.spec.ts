@@ -200,3 +200,31 @@ test('Android dictation inserts at the caret and saves, and a dismissed prompt e
   await expect(page.getByRole('group', { name: 'This note' }).getByRole('alert'))
     .toHaveText('Dictation needs Istaryo Ranyar, the Android app.');
 });
+
+test('the hook Ranyar calls as it leaves the screen saves words typed just before it, and ends only then', async ({ page }) => {
+  const { api, sent } = await open(page);
+  await text(page).fill('Ask about the spare belts');
+  let answer = () => {};
+  api.hold = { path: /./, until: new Promise<void>(resolve => { answer = resolve; }) };
+  expect(sent('save')).toEqual([]);
+  const ended = page.evaluate(() => window.ranyarSaveNotes!().then(() => 'ended'));
+  await expect.poll(() => sent('save')).toEqual([{ id: 'tour', revision: 4, body: 'Ask about the spare belts', done: true }]);
+  expect(await Promise.race([ended, page.evaluate(() => 'waiting')])).toBe('waiting');
+  expect(api.get('tour').body).not.toBe('Ask about the spare belts');
+  answer();
+  expect(await ended).toBe('ended');
+  expect(api.get('tour').body).toBe('Ask about the spare belts');
+  // Nothing more to save: it ends without another request, also on another page.
+  await button(page, 'Home').tap();
+  await page.evaluate(() => window.ranyarSaveNotes!());
+  expect(sent('save')).toHaveLength(1);
+});
+
+test('the hook ends when the phone cannot save the words, and they stay on the page', async ({ page }) => {
+  const { api } = await open(page);
+  await text(page).fill('Ask about the spare belts');
+  api.fail = { method: 'PATCH', path: /tour/, with: 500, error: 'The disk is full.' };
+  await page.evaluate(() => window.ranyarSaveNotes!());
+  await expect(text(page)).toHaveValue('Ask about the spare belts');
+  await expect(page.getByRole('group', { name: 'This note' }).getByRole('alert')).toContainText('The disk is full.');
+});

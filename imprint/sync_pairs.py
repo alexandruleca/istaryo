@@ -16,7 +16,7 @@ import re
 import time
 from contextlib import contextmanager
 
-from . import config, private_store
+from . import config, private_store, satellite_summary
 
 
 # The phone supplies this from its own registration at startup and on
@@ -120,6 +120,7 @@ def save(record):
                 conn.execute('DELETE FROM pairs WHERE id = ?', (old['id'],))
                 replaced.append(old['id'])
         _put(conn, record)
+    satellite_summary.discard(replaced)
     _forget_refusals(pair_id for pair_id in replaced if pair_id != record['id'])
 
 
@@ -144,6 +145,8 @@ def update(pair_id, **changes):
         record = _loaded(row[0])
         record.update(changes)
         _put(conn, record)
+    if changes.get('enabled') is False or changes.get('peer_paused') or changes.get('state', 'active') != 'active':
+        satellite_summary.discard([pair_id])
     return record
 
 
@@ -263,14 +266,17 @@ def forget(pair_id, *, confirmed=False):
     if confirmed is not True:
         raise ValueError('Explicit confirmation is required to forget this device on both sides')
     fingerprint = get(pair_id)['peer']['fingerprint']
+    forgotten = []
     with _database() as conn:
         conn.execute('BEGIN IMMEDIATE')
         for record in _all(conn):
             if record['peer']['fingerprint'] == fingerprint:
                 record.update(state='forget_pending', enabled=False, last_error='')
                 _put(conn, record)
+                forgotten.append(record['id'])
     _untrust(fingerprint)
     cancel_peer(fingerprint)
+    satellite_summary.discard(forgotten)
 
 
 def end(pair_id, *, confirmed=False, here=False):
@@ -294,6 +300,7 @@ def end(pair_id, *, confirmed=False, here=False):
         _remove_one(pair_id)
     else:
         cancel_peer(record['peer']['fingerprint'])
+        satellite_summary.discard([pair_id])
 
 
 def end_workspace(workspace):
@@ -314,6 +321,7 @@ def _remove_one(pair_id):
     with _database() as conn:
         conn.execute('DELETE FROM pairs WHERE id = ?', (pair_id,))
     cancel_peer(fingerprint)
+    satellite_summary.discard([pair_id])
     _forget_refusals([pair_id])
 
 
@@ -342,6 +350,7 @@ def remove_peer(fingerprint):
                 removed.append(record['id'])
     _untrust(fingerprint)
     cancel_peer(fingerprint)
+    satellite_summary.discard(removed)
     _forget_refusals(removed)
 
 
@@ -383,11 +392,13 @@ async def exchange(channel, pair, peer, *, provider):
         return False
     # A release that cannot end one pairing takes this for a pause: nothing
     # syncs, and the pairing ends once that device is updated.
+    was_paused = pair.get('peer_paused')
     peer_paused = remote.get('enabled') is not True or remote.get('state') != 'active'
     # Whether the other device is a satellite is learned in the same update
     # that makes it a device seen now, which the Dispatcher would wait for.
     peer_satellite = remote.get('satellite') is True
     update(pair['id'], last_seen=time.time(), last_error='', peer_paused=peer_paused, peer_satellite=peer_satellite)
+    pair['peer_paused'] = peer_paused
     pair['peer_satellite'] = peer_satellite
     if not active or peer_paused:
         return False
@@ -449,13 +460,15 @@ async def exchange(channel, pair, peer, *, provider):
         update(pair['id'], peer_satellite=peer_satellite)
         pair['peer_satellite'] = peer_satellite
     # Whether the peer syncs recordings, so a device that leaves transcription
-    # to it can name it (ADR 0514).
+    # to it can name it (ADR 0514). A paused peer keeps its capabilities,
+    # but recordings stopped during the pause could not name it.
     peer_recordings = 'recordings' in pair['_extras']
+    became_available = peer_recordings and (not pair.get('peer_recordings') or was_paused)
     if pair.get('peer_recordings') is not peer_recordings:
         update(pair['id'], peer_recordings=peer_recordings)
         pair['peer_recordings'] = peer_recordings
-        if peer_recordings:
-            _name_waiting_recordings()
+    if became_available:
+        _name_waiting_recordings()
     if capabilities.get('satellite') and 'satellites' not in pair['_extras']:
         # An older release would send its memories, facts and snapshots anyway.
         name = peer.get('hostname') or 'The other device'
@@ -468,10 +481,9 @@ async def exchange(channel, pair, peer, *, provider):
 
 
 def _name_waiting_recordings() -> None:
-    """A recording stopped before this pair's first handshake named no
-    paired device to transcribe it; now one takes recordings, name it, and
-    the next exchange carries it there (ADR 0514). A failure leaves it for
-    the next start, as before, and never fails the sync."""
+    """Name a transcriber for recordings stopped before the first handshake
+    or during a pause. The next exchange carries them there (ADR 0514).
+    A failure leaves them for the next start and never fails the sync."""
     from . import recordings
     try:
         recordings.assign_waiting()
@@ -577,17 +589,32 @@ class _Activity:
 # 2 minutes for its claim to reach the paired devices (ADR 0224), and a
 # device that does not answer is not asked again in a loop.
 EXCHANGE_NOW_SECONDS = 150
+SATELLITE_HELLO_INTERVAL = 10  # a link may drop and reconnect repeatedly
 
 
-def request_exchange(pair_ids=None) -> float:
+def request_exchange(pair_ids=None, *, satellite_hello: str = '') -> float:
     """Ask the sync worker, in whichever process runs it, to exchange with
     these pairs (default: every pair) as soon as it can, rather than at its
-    next periodic attempt (ADR 0224). Returns when it was asked."""
-    now = time.time()
-    for pair in pairs():
-        if pair_ids is None or pair['id'] in pair_ids:
-            with contextlib.suppress(ValueError):
-                update(pair['id'], exchange_requested=now)
+    next periodic attempt (ADR 0224). A satellite's hello only wakes idle
+    two-way pairs with that device. Returns the time of the request."""
+    with _database() as conn:
+        # The live link and the sync worker may be in different processes.
+        # Test and set the request under the same lock as the activity writes.
+        conn.execute('BEGIN IMMEDIATE')
+        now = time.time()
+        for pair in _all(conn):
+            if pair_ids is not None and pair['id'] not in pair_ids:
+                continue
+            if satellite_hello:
+                if (pair['peer']['fingerprint'] != satellite_hello or pair['state'] != 'active'
+                        or not pair['enabled'] or pair['direction'] != 'both'):
+                    continue
+                asked = pair.get('exchange_requested')
+                if (pair.get('activity') or _asked_now(pair, now)
+                        or (asked is not None and now - asked < SATELLITE_HELLO_INTERVAL)):
+                    continue
+            pair['exchange_requested'] = now
+            _put(conn, pair)
     return now
 
 
@@ -600,7 +627,6 @@ def _asked_now(record, now=None) -> bool:
 
 async def _attempt(pair):
     from . import sync_ws
-    began = time.time()  # A claim recorded after this may miss the exchange's snapshot (ADR 0224).
     identity = sync_ws.get_device_identity()
     policy = sync_ws.SyncPolicy.parse(pair['direction'])
     relay = sync_ws.parse_relay(pair['relay'])
@@ -614,6 +640,9 @@ async def _attempt(pair):
     loop = asyncio.get_running_loop()
     activity = _Activity(pair['id'])
     activity.write('connecting')
+    # A hello before the activity write is covered by this attempt. One
+    # after it sees the worker already connecting and asks for no second pass.
+    began = time.time()  # A claim recorded after this may miss the exchange's snapshot (ADR 0224).
     try:
         async with asyncio.timeout(ATTEMPT_LIMIT) as limit:
             async for event in session:

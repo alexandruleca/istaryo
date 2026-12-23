@@ -368,15 +368,12 @@ func wslLauncher(p wslProfile, bp backendPaths, name string, action ...string) s
 		// Windows cannot enter a symlink through the distribution's UNC share.
 		"cwd=$(pwd -P)\n" +
 		"mounts=$(" + wslDriveMounts + ")\n" +
-		// Claude Code's inbox, so the Windows server can relay the person's
-		// messages to the session through this distribution (ADR 0245); and
-		// how the session runs, so print mode keeps its permission prompts to
-		// itself (ADR 0249); a Dispatched run's marker, so its hooks leave
-		// its calls alone, and this process, whose ancestors hold Cursor's
-		// command line (ADR 0277), and its parent, the client, which the
-		// client's hooks find too (ADR 0475); and the workspace and client that Grok's
-		// entry names (ADR 0446).
-		"export WSLENV=\"${WSLENV:+$WSLENV:}CLAUDE_CODE_MESSAGING_SOCKET:CLAUDE_CODE_MESSAGING_TOKEN:CLAUDE_CODE_ENTRYPOINT:CLAUDE_CODE_SESSION_ATTENDED:IMPRINT_DISPATCH_RUN:IMPRINT_WORKSPACE:IMPRINT_CLIENT\"\n" +
+		// Pass Claude Code's inbox and mode (ADRs 0245, 0249), the run marker
+		// for hooks (ADR 0277), the deadline for claim renewal (ADR 0376)
+		// and the workspace and client Grok's entry names (ADR 0446).
+		"export WSLENV=\"${WSLENV:+$WSLENV:}CLAUDE_CODE_MESSAGING_SOCKET:CLAUDE_CODE_MESSAGING_TOKEN:CLAUDE_CODE_ENTRYPOINT:CLAUDE_CODE_SESSION_ATTENDED:IMPRINT_DISPATCH_RUN:IMPRINT_DISPATCH_DEADLINE:IMPRINT_WORKSPACE:IMPRINT_CLIENT\"\n" +
+		// The bridge finds Cursor's command line through this process's
+		// ancestors (ADR 0277) and the hooks identify the client by its PID (ADR 0475).
 		"exec \"$python\" " + shellQuote(wslBridge(bp.ProjectDir)) +
 		" --cli " + shellQuote(cli) + " --data-dir " + shellQuote(bp.DataDir) + " --distribution " + shellQuote(p.Distribution) +
 		" --cwd \"$cwd\" --mounts \"$mounts\" --client-session \"${CLAUDE_CODE_SESSION_ID:-${IMPRINT_CLIENT_SESSION:-}}\" --client-pid \"$$\" --client-parent \"$PPID\"" +

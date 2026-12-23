@@ -8,21 +8,22 @@ window watches or not.
 from __future__ import annotations
 
 import asyncio
+import json
 import secrets
 import threading
 import time
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
-from . import config, hosted
+from . import chat_attachments, config, hosted
 from .hosted import clients, from_task
 
 router = APIRouter(prefix="/api/agents/hosted")
 
 
 def _refused(error: Exception) -> JSONResponse:
-    status = 409 if isinstance(error, (LookupError, hosted.Full)) else 400
+    status = 409 if isinstance(error, (LookupError, hosted.Full)) else getattr(error, "status", 400)
     return JSONResponse({"error": str(error)}, status_code=status)
 
 
@@ -212,16 +213,42 @@ def hosted_conversation(session_id: str, after: int = 0):
 @router.post("/{session_id}/messages")
 async def hosted_message(session_id: str, request: Request):
     """The person's message: sent now when no turn runs, else when the turn
-    ends; with ``now``, the running turn is cancelled and it goes next."""
+    ends; with ``now``, the running turn is cancelled and it goes next.
+    ``attachments`` are files as Chat takes them, with or without a text
+    (ADR 0596): 400 or 413 says which one is refused, and nothing is sent."""
     try:
-        body = await _body(request)
-        now = body.get("now", False)
-        if not isinstance(now, bool):
-            raise ValueError("now is true or false")
-        message = hosted.get(session_id).send(body.get("text"), now=now)
+        data = await chat_attachments.read_body(request)
+        message = await asyncio.to_thread(_send, session_id, data)
     except (ValueError, LookupError) as error:
         return _refused(error)
+    except OSError as error:
+        return JSONResponse({"error": f"The files could not be saved: {error.strerror or error}"}, status_code=409)
     return {"message": message}
+
+
+def _send(session_id: str, data: bytearray) -> dict:
+    """Decode and read the files off the event loop."""
+    try:
+        body = json.loads(data)
+    except (ValueError, RecursionError):
+        body = None
+    if not isinstance(body, dict):
+        raise ValueError("A JSON object is required.")
+    now = body.get("now", False)
+    if not isinstance(now, bool):
+        raise ValueError("now is true or false")
+    return hosted.get(session_id).send(body.get("text"), now=now, files=body.get("attachments"))
+
+
+@router.get("/{session_id}/attachments/{attachment_id}")
+def hosted_attachment(session_id: str, attachment_id: str):
+    """A file sent to this session: an image inline, any other as a download.
+    404 for another session's, or once its files are no longer kept."""
+    try:
+        data, headers = hosted.attachment(session_id, attachment_id)
+    except OSError:
+        return JSONResponse({"error": "Attachment not found."}, status_code=404)
+    return Response(data, headers=headers)
 
 
 @router.post("/{session_id}/cancel")

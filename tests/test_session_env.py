@@ -6,7 +6,7 @@ from imprint import session_env
 
 
 class SessionEnvTests(unittest.TestCase):
-    """Imprint's Cursor entries forward IMPRINT_WORKSPACE and IMPRINT_DISPATCH_RUN
+    """Imprint's Cursor entries forward the workspace, run and deadline
     through ${env:NAME} references, which Cursor CLI leaves as written when the
     session has no such variable (ADR 0264)."""
 
@@ -19,10 +19,19 @@ class SessionEnvTests(unittest.TestCase):
         environ = {'IMPRINT_DISPATCH_RUN': '${IMPRINT_DISPATCH_RUN}'}
         self.assertEqual(session_env.drop_unexpanded(environ), ['IMPRINT_DISPATCH_RUN'])
 
+    def test_an_interactive_cursor_server_has_no_deadline(self):
+        for value in ('', '${env:IMPRINT_DISPATCH_DEADLINE}', '${IMPRINT_DISPATCH_DEADLINE}'):
+            with self.subTest(value=value):
+                environ = {'IMPRINT_DISPATCH_DEADLINE': value}
+                session_env.drop_unexpanded(environ)
+                self.assertEqual(environ, {})
+
     def test_a_forwarded_value_stays(self):
-        environ = {'IMPRINT_WORKSPACE': 'work', 'IMPRINT_DISPATCH_RUN': 'r-4f2a'}
+        forwarded = {'IMPRINT_WORKSPACE': 'work', 'IMPRINT_DISPATCH_RUN': 'r-4f2a',
+                     'IMPRINT_DISPATCH_DEADLINE': '1797984000.123'}
+        environ = forwarded.copy()
         self.assertEqual(session_env.drop_unexpanded(environ), [])
-        self.assertEqual(environ, {'IMPRINT_WORKSPACE': 'work', 'IMPRINT_DISPATCH_RUN': 'r-4f2a'})
+        self.assertEqual(environ, forwarded)
         self.assertFalse(session_env.unexpanded('${env:A} and more'))
 
     def test_the_entrys_client_wins_over_the_announced_one_and_is_not_inherited(self):

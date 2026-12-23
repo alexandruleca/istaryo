@@ -199,6 +199,10 @@ A workspace's Artifacts travel with it too, as the extra dataset `artifacts`, wh
 Your [Notes](notes.md) in a workspace travel with it as the extra dataset `notes`, while **`sync.notes`** is on, as it is by default, at both ends ([ADR 0444](adr/0444-notes-sync-by-which-edits-each-device-has-seen.md)).
 A Note goes in its exact words, secrets included, with its versions and its place in the Trash, in batches of at most 4 MiB; one longer than that goes without its oldest versions.
 Each Note carries when each device last edited its words, so a device can tell an edit that saw the other device's words from one that did not, and keeps the second kind as a version.
+The Note carries its project and whether you picked it, even on a satellite that exchanges no placement rules ([ADR 0586](adr/0586-a-notes-project-travels-with-the-note.md)).
+The latest pick wins independently of the words, and a Note from an older release without a project leaves the local choice alone.
+If you picked a project offline, even a later automatic move shared between laptops leaves your choice intact once the Note reaches them.
+For a Note you have not placed yourself, devices compare when Organize moved it, so editing the words elsewhere leaves that move intact.
 A Note deleted for good leaves a marker for 180 days, so a device that was away does not bring it back; one away for longer can, and so can the sender of a one-way pairing after that time.
 A one-time session and snapshot files carry no Notes.
 
@@ -257,6 +261,7 @@ The dashboard renders the same share code as a QR locally, including the address
 Scan it in the unlocked app, unlock again on return from the camera and check both devices before approving.
 The phone shares its one local workspace with every approved laptop.
 Its foreground service requests an exchange when the app opens.
+The [live link](#requests-from-a-satellite) also prompts the laptop to exchange on its next two-second check.
 A network-constrained periodic worker also requests exchanges while the app is closed.
 
 A **satellite**, such as the Android app, says `satellite: true` in this handshake ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md), `sync.satellite`).
@@ -470,8 +475,8 @@ It carries another device's agents, token use and what waits for you there, clai
   A device sends its Live report every 3 seconds while the other device's Live page watches, and every 15 while only Needs you or Tokens watches.
   It shares only the workspaces both devices have on in the direction it sends.
   Board holders of other devices, prompts of sessions Live does not show and Live's all-workspace `today` totals stay on the device.
-  A frame carries at most 4 MiB except for a satellite's `chat` request with attachments ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)).
-  That request's body must be under 16 MiB, with up to 1 KiB more for the envelope and 16 bytes for sealing.
+  A frame carries at most 4 MiB except for a request with attachments: a satellite's `chat` ([ADR 0570](adr/0570-chat-keeps-attachments-with-the-message.md)), and a `prompt` or `message` to an agent from any linked device ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
+  Such a request's body must be under 16 MiB, with up to 1 KiB more for the envelope and 16 bytes for sealing.
   A larger frame or one the device cannot read is refused and the link stays.
 - **Needs you.** The report's `needs_you` holds up to 50 of this device's undismissed Dispatcher Symptoms, Mend digests and requests for folder approval ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
   Each reason is at most 240 characters.
@@ -498,6 +503,10 @@ It carries another device's agents, token use and what waits for you there, clai
   The conversation names the asking device on the prompt and in a notice for the stop.
   A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
+- **Files with a message.** `prompt`, and `message` to a hosted session, take `attachments` as the [hosted messages API](api.md) does ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
+  A device that takes them says `attachments: true` in its hello.
+  To one that does not, this device sends nothing of the message and says to update that device.
+  A session started in a terminal and a browser controller take and send none.
 - **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start`, and the asking device's own, need **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
   `automode` takes `{on: true, hours}` for 1, 8 or 24 hours.
   With `extend: true` it adds those hours to the current end, up to 24 hours from now, or starts automode if it is off ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
@@ -537,6 +546,8 @@ A late answer to an expired request is ignored.
 
 A device with `sync.satellite` on includes `satellite: true` and `claims: false` in its live hello. The other device writes that into its pairs with the satellite, carries it no claim and leaves it out of the devices its Dispatcher waits for; a satellite refuses a claim that reaches it anyway.
 The link keeps what the last hello said while the device sleeps, so a satellite stays left out even when writing it into the pairs failed.
+On the satellite's authenticated hello, the laptop requests an immediate exchange for each active two-way pair both devices have enabled with each other.
+It skips pairs with an exchange pending or in progress and spaces these requests at least 10 seconds apart per pair, even if the link keeps reconnecting.
 A home device names the operations it offers in `serves` and answers them only for a peer whose hello said it was a satellite ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 An older device ignores the extra hello fields and refuses an unknown operation without dropping the link.
 
@@ -589,7 +600,10 @@ The request text and reply stay out of this log.
   `recent` lists up to 10 sources, newest first, as `{title, project, kind, time, memories}`: the title is a conversation's title or the last part of the source's key, never its path, redacted and cut to 120 characters; `kind` is `conversation` or `document`.
   The answer stays within 32 KiB.
   The Breakdown's lists, Needs attention, Ingestion progress and a rebuild's error stay on the home device.
-  The phone serves it as `read/summary` and keeps the last answer with its time for when no laptop answers.
+  The phone serves it as `read/summary` and keeps the last answer with its time and the ID of the pair that supplied it in `laptop-summary.json`.
+  An offline read requires that pair to remain active, and a failed request can fall back only to an answer from the same pair.
+  A pause, end, removal or replacement of that pair drops the file and discards any reply still on the way.
+  Ranyar discards older files that identify only the laptop by fingerprint.
 
 ### Remote control channel
 

@@ -208,7 +208,8 @@ function Row({ recording, live, device, onChange, onTranscript, onDelete }: {
   const [playing, setPlaying] = useState(false);
   const status = STATUS[recording.status];
   const interrupted = recording.status === "recording" && !live;
-  const minutes = Math.max(1, Math.round(recording.duration / 60));
+  const seconds = recording.duration;
+  const duration = seconds < 60 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
   const audio = (download: boolean) => device ? device.audio(recording, download) : recordingAudioUrl(recording.id, download);
   const retranscribes = device ? device.transcribes(recording)
     : (recording.status === "ready" || recording.status === "failed" || recording.status === "stopped") && recording.audio_bytes > 0;
@@ -218,7 +219,7 @@ function Row({ recording, live, device, onChange, onTranscript, onDelete }: {
         <span className="font-medium">{recording.title}</span>
         <Badge variant={status.variant}>{interrupted ? "Interrupted" : status.label}</Badge>
         <span className="text-xs text-muted-foreground">
-          {new Date(recording.started_at * 1000).toLocaleString()} · {recording.status === "recording" ? "" : `${minutes} min · `}{recording.project}
+          {new Date(recording.started_at * 1000).toLocaleString()} · {recording.status !== "recording" && `${duration} · `}{recording.project}
           {recording.memories > 0 && ` · ${recording.memories} memories`}
         </span>
         <div className="ml-auto flex flex-wrap items-center gap-1">
@@ -237,7 +238,12 @@ function Row({ recording, live, device, onChange, onTranscript, onDelete }: {
             </>
           )}
           {retranscribes && (
-            <Button size="sm" variant="ghost" onClick={async () => { if (await attempt(() => api.transcribeRecording(recording.id), "Could not queue it")) { toast.success("Transcription queued"); await onChange(); } }}>
+            <Button size="sm" variant="ghost" onClick={async () => {
+              if (await attempt(() => api.transcribeRecording(recording.id), "Could not queue it")) {
+                toast.success(device ? "Transcription requested" : "Transcription queued");
+                await onChange();
+              }
+            }}>
               <RotateCcw /> Transcribe again
             </Button>
           )}

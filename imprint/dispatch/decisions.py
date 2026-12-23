@@ -35,17 +35,20 @@ def allowed(workspace: str) -> bool:
 
 def _check(run: dict, decision: str):
     """The caller's part of the check, read again inside the write. A batch
-    may make any Task Ready: what waits often waits for one in Backlog that
-    is not in the batch itself, or that this mending filed (ADR 0577)."""
+    may make a Task outside it Ready (ADR 0577), but never one it already
+    left with the person (ADR 0494)."""
     workspace = run['workspace']
-    of_a_batch = decision != 'make_ready' and (mending.symptom_of(run) or {}).get('kind') == waiting.KIND
+    symptom = mending.symptom_of(run) or {}
+    batch = {row['task'] for row in symptom.get('rows') or []} if symptom.get('kind') == waiting.KIND else None
 
     def check(state: dict) -> None:
         if not allowed(workspace):
             raise PermissionError('The person has not let Mend decide here ("Decides for you", beside Mend)')
         if left := mending.left_elsewhere(state, workspace):
             raise PermissionError(left)
-        if of_a_batch and not waiting.open_rows(run, state['id']):
+        if batch is None or (decision == 'make_ready' and state['id'] not in batch):
+            return
+        if not waiting.open_rows(run, state['id']):
             raise PermissionError(f"{state['id']} is not among the Tasks this mending was given, or you left it with "
                                   'the person already')
     return check

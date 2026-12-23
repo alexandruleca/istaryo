@@ -385,8 +385,8 @@ PIN_NOTES = '# Launch notes\n\nWe ship on **Monday**.\n'
 
 
 class PinToolTests(ArtifactsTestCase):
-    """The Artifact origin adds the pin tool to an entry page only when the
-    dashboard asks (ADRs 0407, 0417)."""
+    """The Artifact origin adds the pin tool to an entry page or canvas
+    screen only when the dashboard asks (ADRs 0407, 0417, 0487)."""
 
     def get(self, state, name, query=''):
         path = f'/{origin.TOKEN}/default/{state["id"]}/{state["latest"]}/{name}'
@@ -413,16 +413,20 @@ class PinToolTests(ArtifactsTestCase):
 
     def test_the_pin_tool_gets_the_dashboards_key_only_in_its_fixed_form(self):
         page = self.make(files={'index.html': PIN_PAGE})
+        screen = dict(id='home', title='Home', file='home.html', page='Plans', x=0, y=0, width=390, height=844)
+        canvas = self.make(kind='canvas', files={'board.json': json.dumps({'screens': [screen]}), 'home.html': PIN_PAGE})
         script = origin.pin_script()
         key = 'Ab3_-9zYx8wVu7tS6rQ5pA'
         keyed = b'<script data-kind="page" data-key="' + key.encode() + b'">' + script + b'</script>'
-        self.assertEqual(self.get(page, 'index.html', f'pin={key}')[1], PIN_PAGE.encode().replace(b'</body>', keyed + b'</body>'))
         tool = b'<script data-kind="page">' + script + b'</script>'
-        for query in ('pin=%22%3E%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E' + 'a' * 16, 'pin=' + 'a' * 15, 'pin=' + 'a' * 65,
-                      'pin=' + 'a' * 16 + '%0A', 'pin=' + 'a' * 15 + '.', 'pin=' + 'a' * 16 + '%20data-kind%3Dx'):
-            with self.subTest(query=query):
-                # The pin tool still comes, without a key: the query never reaches the markup.
-                self.assertEqual(self.get(page, 'index.html', query)[1], PIN_PAGE.encode().replace(b'</body>', tool + b'</body>'))
+        for state, name in ((page, 'index.html'), (canvas, 'home.html')):
+            with self.subTest(name=name, key=key):
+                self.assertEqual(self.get(state, name, f'pin={key}')[1], PIN_PAGE.encode().replace(b'</body>', keyed + b'</body>'))
+            for query in ('pin=%22%3E%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E' + 'a' * 16, 'pin=' + 'a' * 15, 'pin=' + 'a' * 65,
+                          'pin=' + 'a' * 16 + '%0A', 'pin=' + 'a' * 15 + '.', 'pin=' + 'a' * 16 + '%20data-kind%3Dx'):
+                with self.subTest(name=name, query=query):
+                    # The pin tool still comes, without a key: the query never reaches the markup.
+                    self.assertEqual(self.get(state, name, query)[1], PIN_PAGE.encode().replace(b'</body>', tool + b'</body>'))
         # A document's viewer page carries it too.
         notes = self.make(files={'notes.md': PIN_NOTES})
         self.assertIn(b'<script data-kind="document" data-key="' + key.encode() + b'">', self.get(notes, 'notes.md', f'view&pin={key}')[1])
@@ -603,10 +607,11 @@ class PresentToolTests(ArtifactsTestCase):
     def test_the_bridge_finds_spots_as_the_pin_tool_does(self):
         pin = origin.pin_script().decode().replace('\r\n', '\n')  # as read_text reads a Windows checkout's
         script = (origin.Path(origin.__file__).with_name('present.js')).read_text()
-        for name in ('readText', 'commonEnd', 'commonStart', 'findPassage', 'rangeOf', 'elementAt', 'picture', 'validPin'):
+        for name in ('readText', 'commonEnd', 'commonStart', 'findPassage', 'rangeOf', 'elementAt', 'picture', 'validPin',
+                     'ownText', 'settle'):
             with self.subTest(name=name):
                 self.assertEqual(_function(script, name), _function(pin, name))
-        for constant in ('QUOTE_CHARS', 'MAX_STEPS', 'STEP', 'SPACE', 'UNREAD'):
+        for constant in ('QUOTE_CHARS', 'MAX_STEPS', 'STEP', 'SPACE', 'UNREAD', 'WHOLE', 'UNSEEN'):
             with self.subTest(constant=constant):
                 line = next(line for line in pin.splitlines() if line.strip().startswith(f'var {constant} ='))
                 self.assertTrue(line in script.splitlines(), f'present.js should have {line.strip()}')

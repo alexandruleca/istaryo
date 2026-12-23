@@ -33,10 +33,10 @@ def destination(state: dict) -> dict | None:
     return None
 
 
-def upstream(folder: dict, branch: str | None, workspace: str) -> str | None:
+def upstream(folder: dict, branch: str | None, workspace: str, *, strict: bool = False) -> str | None:
     """The Task travels through the Feature's project base, even after a checkout switch."""
     if not guards.is_feature_branch(branch):
-        return git.upstream_remote(folder['path'], branch)
+        return git.upstream_remote(folder['path'], branch, strict=strict)
     feature = 'T-' + branch.split('/', 1)[1].split('-', 1)[0]
     try:
         entry = tasks.feature_branches.repo_entry(feature, folder['project'], workspace=workspace)
@@ -45,7 +45,7 @@ def upstream(folder: dict, branch: str | None, workspace: str) -> str | None:
     base = tasks.work._project_base(entry.get('base'))
     if entry.get('branch') != branch or not base:
         return None
-    return git.upstream_remote(folder['path'], base)
+    return git.upstream_remote(folder['path'], base, strict=strict)
 
 
 def retire(path: str, remote: str, name: str, tip: str) -> None:
