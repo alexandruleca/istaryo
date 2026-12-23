@@ -21,25 +21,11 @@ import os
 import time
 
 from .. import tasks
-from . import dispatched, guards, mending, run_temp, symptoms
+from . import dispatched, loop, mending, symptoms
 
 ASKED = mending.ASKED
 REFUSED_INSIDE = ('Mend this Task is refused inside a Dispatched session: only the person asks for a mending '
                   '(ADR 0229)')
-
-
-def _limits() -> str | None:
-    """Why this device starts no mending now, or None: a full temp
-    disk and the sessions at once, which it shares with the Dispatcher's other
-    sessions, then Mend's own limits (ADR 0579)."""
-    from . import loop
-    if full := run_temp.full():
-        return full
-    limit = max(0, guards.limit('dispatch.concurrency'))
-    if len(loop.running_runs()) >= limit:
-        return (f'{limit} Dispatched session{"s" if limit != 1 else ""} already run on this device, '
-                'the limit (dispatch.concurrency)')
-    return mending.one_at_a_time() or mending.held()
 
 
 def ask(task: str, workspace: str | None = None, *, now: float | None = None) -> tuple[dict, dict]:
@@ -59,7 +45,7 @@ def ask(task: str, workspace: str | None = None, *, now: float | None = None) ->
         raise ValueError(f"{state['id']} is Cancelled: the flow no longer moves it")
     if elsewhere := mending.left_elsewhere(state, name):
         raise PermissionError(f'Not started: {elsewhere}')
-    if reason := _limits():
+    if reason := loop.mend_hold():
         raise PermissionError(f'Not started: {reason}')
     at = time.time() if now is None else now
     current = [found for found in symptoms.compute(name, now=at, ci=symptoms.CACHED)

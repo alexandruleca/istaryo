@@ -565,7 +565,7 @@ HELP: dict[str, dict[str, str]] = {
         "example": "false: when releases are built on a schedule elsewhere.",
     },
     "dispatch.mend.daily_limit": {
-        "help": "How many mending sessions this device may start in a day when Mend is on. They count only here, not toward dispatch.daily_limit; dispatch.concurrency, how many sessions run at once, covers both. 75 by default; 0 starts none.",
+        "help": "How many mendings this device may start in a day, including those you ask for and failed starts. Mendings count only here and can still start when Work and Review reach dispatch.daily_limit. All sessions share dispatch.concurrency and the temp disk space check. The default is 75. Set 0 to start none.",
         "example": "2: to keep Mend diagnoses rare on a quiet device.",
     },
     "dispatch.github.floor": {

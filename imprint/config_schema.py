@@ -800,7 +800,7 @@ SETTINGS: list[Setting] = [
             "Minutes something waits in Needs you before Mend looks at it, when you let Mend decide; 0 never"),
     Setting("dispatch.mend.daily_limit", "IMPRINT_DISPATCH_MEND_DAILY_LIMIT", 75,
             lambda raw: _bounded_integer(raw, *DISPATCH_LIMITS['dispatch.mend.daily_limit']),
-            "Mending sessions this device may start a day when Mend is on, apart from dispatch.daily_limit; 0 starts none"),
+            "Mendings per day on this device, including ones you ask for, apart from dispatch.daily_limit (0 to 100)"),
     # The GitHub gate every gh call goes through (ADR 0326).
     Setting("dispatch.github.floor", "IMPRINT_DISPATCH_GITHUB_FLOOR", 20,
             lambda raw: _bounded_integer(raw, *DISPATCH_LIMITS['dispatch.github.floor']),

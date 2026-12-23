@@ -194,7 +194,6 @@ def _status(workspace: str, *, projects: bool, refresh: bool, places: list[str],
     shown = roles or set(store.SWITCH_ROLES)
     listed = clients.listing(refresh=refresh, workspace=workspace, places=places)
     landings, waiting = _landings(workspace) if 'land' in roles else ([], [])
-    from . import mending
     mendings = []
     if 'mend' in roles:
         for s in mending.due(workspace):
@@ -211,6 +210,9 @@ def _status(workspace: str, *, projects: bool, refresh: bool, places: list[str],
                    *(loop.handbacks(workspace) if 'review' in roles and store.review_handbacks(workspace) else []),
                    *(loop.refinements(workspace) if 'refine' in shown else []),
                    *landings]
+    running = loop.running_runs()
+    held = guards.held()
+    mend_held = loop.mend_hold(running) if mendings else None
     next_tasks, skipped = [], []
     projects_here = {}
     for state in next_states:
@@ -231,6 +233,9 @@ def _status(workspace: str, *, projects: bool, refresh: bool, places: list[str],
                 pass  # Status is advisory; the actual start checks again.
         if occupied:
             skipped.append({**candidate, **occupied})
+        elif roles and state['role'] != 'land' and (mend_held if state['role'] == 'mend' else held):
+            # Apply the two limits before taking five, so a held role cannot fill the preview (ADR 0579).
+            continue
         elif len(next_tasks) < 5:
             next_tasks.append(candidate)
     choices_by_place: dict[str | None, list[str]] = {}
@@ -244,9 +249,10 @@ def _status(workspace: str, *, projects: bool, refresh: bool, places: list[str],
         'server': loop.server_running(),
         # Only this workspace's runs: the Board shows one workspace.
         'autonomy': tasks.autonomy(workspace),
-        'running': [_display_run(r) for r in loop.running_runs() if r.get('workspace') in (workspace, None)],
+        'running': [_display_run(r) for r in running if r.get('workspace') in (workspace, None)],
         'recent': [_display_run(r) for r in store.recent(40) if r.get('workspace') in (workspace, None)][:8],
-        'held': guards.held(),
+        'held': held,
+        'mend_held': mend_held,
         # Only while a role is on: a backup/receive-only device with roles off
         # must not show a permanent "claims on hold" amber (T-dam8y).
         'claim_hold': claimcheck.hold_reason(workspace, server=loop.server_running()) if roles else None,

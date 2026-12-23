@@ -10,7 +10,7 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import config, landing, tasks
+from imprint import cli_tasks, config, landing, tasks
 from imprint.dispatch import claimcheck, deploy, dispatched, guards, loop, mending, status, store, symptoms
 
 from gone_process import gone_pid as _gone_pid
@@ -70,6 +70,40 @@ class DueTests(BoardCase):
         self.assertEqual(lined[0]['role'], 'mend')
         self.assertEqual(lined[0]['symptom']['kind'], symptoms.PASS_OVER)
         self.assertEqual(lined[0]['id'], self.task)
+
+    def test_status_checks_a_due_mending_separately_at_the_dispatchers_daily_limit(self):
+        due = self._due_symptom()
+        with patch.object(mending, 'due', return_value=due), \
+             patch.dict(os.environ, {'IMPRINT_DISPATCH_DAILY_LIMIT': '0'}):
+            shown = status.status('default', projects=False)
+            self.assertEqual(shown['next'][0]['role'], 'mend')
+            self.assertIn('dispatch.daily_limit', shown['held'])
+            self.assertIsNone(shown['mend_held'])
+            self.assertIn(f'Next to take: {self.task}', cli_tasks._dispatch_status_text(shown))
+            with patch.object(loop.run_temp, 'full', return_value='temp disk full'):
+                full = status.status('default', projects=False)
+                self.assertEqual(full['mend_held'], 'temp disk full')
+                self.assertEqual(full['next'], [])
+                self.assertIn('Mend on hold: temp disk full', cli_tasks._dispatch_status_text(full))
+            with patch.object(loop, 'running_runs', return_value=[{'workspace': 'other'}]):
+                self.assertIn('dispatch.concurrency', status.status('default', projects=False)['mend_held'])
+            with patch.dict(os.environ, {'IMPRINT_DISPATCH_MEND_DAILY_LIMIT': '0'}):
+                self.assertIn('dispatch.mend.daily_limit', status.status('default', projects=False)['mend_held'])
+
+    def test_held_sessions_do_not_crowd_the_other_roles_out_of_the_preview(self):
+        due = self._due_symptom()
+        store.set_roles('default', {'mend', 'review', 'work'})
+        work = {'id': 'T-work1', 'title': 'Work', 'project': 'shop', 'role': 'work', 'client': 'codex'}
+        review = {**work, 'id': 'T-rev01', 'role': 'review'}
+        with patch.object(mending, 'due', return_value=due * 5) as lined, \
+             patch.object(loop, 'reviews', return_value=[review]), \
+             patch.object(loop, 'candidates', return_value=[work]), \
+             patch.object(loop.folders, 'resolve', return_value={'ok': False}):
+            with patch.dict(os.environ, {'IMPRINT_DISPATCH_MEND_DAILY_LIMIT': '0'}):
+                self.assertEqual(status.status('default', projects=False)['next'], [review, work])
+            lined.return_value = due
+            with patch.dict(os.environ, {'IMPRINT_DISPATCH_DAILY_LIMIT': '0'}):
+                self.assertEqual([s['role'] for s in status.status('default', projects=False)['next']], ['mend'])
 
     def test_nothing_is_due_while_mend_is_off(self):
         store.set_roles('default', set())
@@ -505,7 +539,10 @@ class RunTests(LoopCase):
 
     def test_the_dispatchers_daily_limit_holds_work_and_not_mend(self):
         tasks.create('Ready work', project='shop', status='ready', acceptance=['ok'])
-        store.set_roles('default', {'mend', 'work'})
+        review = tasks.create('Ready for review', project='shop', status='ready', acceptance=['ok'])['id']
+        tasks.move(review, 'review')
+        store.set_roles('default', {'mend', 'work', 'review'})
+        self.assertIn(review, [state['id'] for state in loop.reviews('default')])
         self._symptom()
         self._spent_day()
         self.assertEqual(self._passes(), ['mend'])

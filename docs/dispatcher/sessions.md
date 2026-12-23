@@ -82,7 +82,13 @@ Each has a `dispatch.mend.*` threshold:
   On your yes, while the base is still at that commit, Istaryo runs the project's release workflow on the base once (`istaryo tasks dispatch release-workflow <project> [file]`, default `release.yml`), says when the run starts and when the release is published, and tells you once if it fails, never running it again by itself. After "Not now" it offers again for a newer green commit, not before a day has passed. Installing stays yours.
 Symptoms show on the Board's Dispatcher strip, in `istaryo tasks dispatch status`, and in Needs you's **Symptoms** group with their facts and age, whether or not Mend is on.
 Each disappears when its cause clears.
-While concurrency is full or a limit holds the Dispatcher, it starts nothing but still checks each Task it passed over: one no longer in line is forgotten, and one passed over for its project's folder or for work missing from this device is checked again, so its symptom ends when that is fixed.
+
+At `dispatch.daily_limit`, Work and Review wait until tomorrow.
+A due [mending](../tasks.md#mending) or one you ask for can still start, up to Mend's own `dispatch.mend.daily_limit` ([ADR 0579](../adr/0579-mendings-have-a-daily-limit-of-their-own.md)).
+Both kinds of session wait when all `dispatch.concurrency` slots are in use or the temp disk is short of space.
+
+Even when no session can start, the Dispatcher rechecks the Tasks it passed over.
+It forgets a Task that left the queue and checks again for a missing project folder or missing work on this device so the symptom clears once the problem is fixed.
 
 ## GitHub budget
 
