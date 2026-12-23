@@ -1,4 +1,4 @@
-"""Files sent with a message to a session started in a terminal (ADR 0597):
+"""Files sent with a message to a session started in a terminal (ADR 0598):
 written where the session runs, told as paths, shown without them, and
 removed once they are kept no longer."""
 import json
