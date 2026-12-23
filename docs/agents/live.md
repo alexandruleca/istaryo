@@ -58,10 +58,14 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   When a paired device or browser controller requests a trail page, Istaryo checks the workspace of the conversation's project folder and reads that conversation's transcript and messages together.
   If the host switches to a conversation in another workspace before the read, Istaryo refuses the page.
   A card whose folder no workspace claims, or whose project file asks for a workspace this device has not approved, shows on this device only, until you run `istaryo workspace use <name>` in that folder.
+  A [shared Cursor host](../workspaces.md#shared-cursor-hosts) looks up each conversation's Board name and Task in the workspace that owns its folder.
   Each of those other cards goes by its own conversation, and so does the host's card once Cursor's hooks name conversations to its server ([ADR 0551](../adr/0551-a-message-to-a-cursor-hosts-conversation-names-it-and-waits-for-its-hook.md)).
   A message to one waits for that conversation, which hears it once the hook has named it to the server, after its next Istaryo call.
   A paired device can send a message only when the conversation's folder belongs to a workspace shared with that device.
-  Istaryo checks the folder again when you send. If the folder has no clear workspace, you can still write locally, and the message stays out of the Board.
+  Istaryo checks the folder again when you send.
+  Messages from a workspace wait while the conversation belongs to another workspace.
+  If the folder has no clear workspace, you can still write locally.
+  The message stays off the Board and waits for the folder to have an owner.
   A conversation whose hooks never ran takes no message, and the reason says to run `istaryo connect cursor` and restart Cursor.
   Until the hooks name any, the host's card goes by the server's process, and Message is off there, since a message could reach another conversation.
 - **Grok** and **OpenCode** sessions read the same way from an export of their databases ([ADR 0478](../adr/0478-grok-and-opencode-sessions-are-read-as-exports-that-only-grow.md)).

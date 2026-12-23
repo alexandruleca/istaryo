@@ -1049,7 +1049,7 @@ class LiveTests(LiveCase):
         self.assertEqual({a['id'] for a in live_link.shared(report, frozenset({'private'}))['agents']}, {host, further})
 
     def test_a_hosts_private_card_shows_no_task_its_conversation_holds_on_the_servers_board(self):
-        # Each conversation claims through the host's one server, started in default: its Task is on default's Board, and
+        # Each conversation chose a name on both Boards and explicitly claimed on default's Board, and
         # the card is shared by its folder's workspace, private, so the Task stays off it (ADRs 0251, 0549).
         from imprint import live_link, workspace_policy
         now = float(int(time.time()))
@@ -1064,6 +1064,8 @@ class LiveTests(LiveCase):
                                recorded=now - 400, written=now - 120)
         held = {}
         for name in ('c-main', 'c-more'):
+            for workspace in ('private', 'default'):
+                tasks.choose_name(f'conversation:{name}', f'{workspace}-{name}', client='cursor', workspace=workspace)
             made = tasks.create(f'Default Board task of {name}', project='secret', acceptance=['x'], status='ready', workspace='default')
             actor = tasks.agent(f'conversation:{name}', client='cursor')
             tasks.claim(made['id'], actor=actor, workspace='default')
@@ -1075,6 +1077,7 @@ class LiveTests(LiveCase):
         cards = {a['id']: a for a in report['agents']}
         self.assertEqual({card: (cards[card]['workspace'], cards[card]['task']) for card in (host, further)},
                          {host: ('private', None), further: ('private', None)})
+        self.assertEqual((cards[host]['name'], cards[further]['name']), ('private-c-main', 'private-c-more'))
         private = live_link.shared(report, frozenset({'private'}))
         self.assertEqual({a['id'] for a in private['agents']}, {host, further})
         sent = json.dumps(private)

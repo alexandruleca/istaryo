@@ -3,13 +3,14 @@ title: ADR 0475 — The hook after a tool call tells what waits, and replies sta
 description: In Claude Code, Codex, Cursor CLI, Grok and OpenCode a hook after each tool call tells the session its comments and messages mid-turn; Istaryo's tool replies carry them only in a session whose hook is not seen to run.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-16
 - Scope: T-0d3c1. Cursor and Grok on Linux, in WSL and on macOS; Claude Code, Codex and OpenCode 2 on native Windows too. macOS was not tried.
 - Amends:
   - [ADR 0212](0212-agents-talk-through-comments-on-tasks.md) — its "Delivery": a tool reply carries a notice only where no hook runs
   - [ADR 0240](0240-the-persons-comments-reach-a-working-agent-after-its-next-tool-call.md) — its hook: also in Cursor, Grok and OpenCode, also after a failed call, and it leaves a stamp that the server reads
   - [ADR 0275](0275-codex-delivers-conversation-notices-after-tool-calls.md) — its scope: Codex on native Windows has the hook too, as a call of the session's Istaryo server
+- Amended by: [ADR 0583](0583-shared-cursor-hosts-route-each-mcp-call-by-conversation.md) — one-use caller evidence and workspace-specific notices on shared Cursor hosts
 - Related: [ADR 0245](0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md) (messages from the dashboard), [ADR 0236](0236-cursor-gets-imprints-hooks-wherever-it-runs-and-one-hook-answers-each-event.md) and [ADR 0446](0446-grok-is-a-client-of-its-own-and-acts-once-beside-claude-code-and-cursor.md) (Cursor and Grok run Claude Code's hooks), [ADR 0447](0447-an-ended-opencode-session-reaches-the-learner-from-wsl-too.md) (OpenCode's plugin), [ADR 0210](0210-claims-are-leases-held-by-the-agent-session.md) (sessions hold claims)
 
 ## Context

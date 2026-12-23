@@ -1,6 +1,6 @@
 #!/bin/sh
 # Istaryo's notice hook for Claude Code, Codex, Cursor and Grok (ADRs 0212,
-# 0240, 0275, 0475), in shell so that no Python starts:
+# 0240, 0275, 0475), in shell except for a shared Cursor host:
 # - after a tool call (PostToolUse, PostToolUseFailure) or before a prompt
 #   (UserPromptSubmit) it prints, once, what this conversation's Istaryo
 #   server prepared for it;
@@ -19,6 +19,45 @@ distribution=$3
 case "$event" in UserPromptSubmit | PostToolUse | PostToolUseFailure | PreToolUse) ;; *) exit 0 ;; esac
 folder="$data/prompt-notices"
 [ -d "$folder" ] || exit 0
+if [ "$event" = PreToolUse ]; then
+	# The client started both this hook and its Istaryo server, which left a
+	# file named after the client's process: look for it among the ancestors.
+	pid=$PPID
+	for hop in 1 2 3 4 5 6; do
+		case "$pid" in '' | 0 | 1 | *[!0-9]*) exit 0 ;; esac
+		server="$folder/client-${distribution:+$distribution-}$pid"
+		[ ! -f "$server" ] || break
+		if [ -r "/proc/$pid/stat" ]; then
+			IFS= read -r parent <"/proc/$pid/stat"
+			parent=${parent##*) } # the name may hold spaces and brackets
+			parent=${parent#* }
+			pid=${parent%% *}
+		else
+			pid=$(ps -o ppid= -p "$pid" 2>/dev/null)
+			pid=${pid##* }
+		fi
+	done
+	[ -f "$server" ] || exit 0
+	# A shared Cursor host needs proof carried by the call itself. Only
+	# here parse the complete JSON, including nested or large tool inputs.
+	# Never put the arguments in a file. Without a local interpreter or
+	# updated_input support the caller can still name a workspace.
+	IFS= read -r marker <"$server" || :
+	case "$marker" in
+	*:cursor:*)
+		# Setup names the installed interpreter and helper. WSL runs
+		# this script directly and an older registration may source it.
+		helper=$IMPRINT_CURSOR_HOOK
+		if [ -z "$helper" ]; then
+			script=${BASH_SOURCE:-$0}
+			case "$script" in /*/prompt_notices.sh) helper=${script%/*}/cursor_call.py ;; esac
+		fi
+		[ -f "$helper" ] || exit 0
+		"${IMPRINT_NOTICE_PYTHON:-python3}" -I -S "$helper" "$server" "$marker" 2>/dev/null || :
+		exit 0
+		;;
+	esac
+fi
 newline='
 '
 most=2048
@@ -88,26 +127,7 @@ if [ "$event" = PreToolUse ]; then
 	[ "$tool" != "$input" ] || exit 0
 	tool=${tool%%\"*}
 	case "$tool" in '' | *[!a-z_]*) exit 0 ;; esac
-	# The client started both this hook and its Istaryo server, which left a
-	# file named after the client's process: look for it among the ancestors.
-	pid=$PPID
-	for hop in 1 2 3 4 5 6; do
-		case "$pid" in '' | 0 | 1 | *[!0-9]*) exit 0 ;; esac
-		server="$folder/client-${distribution:+$distribution-}$pid"
-		if [ -f "$server" ]; then
-			printf '%s' "$tool" >"$server.$id"
-			exit 0
-		fi
-		if [ -r "/proc/$pid/stat" ]; then
-			IFS= read -r parent <"/proc/$pid/stat"
-			parent=${parent##*) } # the name may hold spaces and brackets
-			parent=${parent#* }
-			pid=${parent%% *}
-		else
-			pid=$(ps -o ppid= -p "$pid" 2>/dev/null)
-			pid=${pid##* }
-		fi
-	done
+	printf '%s' "$tool" >"$server.$id"
 	exit 0
 fi
 

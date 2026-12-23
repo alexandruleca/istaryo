@@ -107,7 +107,7 @@ def worktree_project(cwd: str, workspace: str | None = None) -> str | None:
     return next(iter(candidates), slug)
 
 
-def derive_project(cwd: str) -> str:
+def derive_project(cwd: str, workspace: str | None = None) -> str:
     """Derive the project name from a recorded working directory.
 
     Dispatcher worktree paths use the canonical project when known, even
@@ -123,7 +123,7 @@ def derive_project(cwd: str) -> str:
     sessions. A home on macOS (/Users/user/code/imprint) or Windows
     (C:\\Users\\user\\code\\imprint) names projects as a Linux home does.
     """
-    if (worktree := worktree_project(cwd)) is not None:
+    if (worktree := worktree_project(cwd, workspace)) is not None:
         return worktree
     folder = re.sub(r"[^A-Za-z0-9]", "-", cwd)
     if not _HOME_FOLDER.match(folder) or "code-" not in folder:
@@ -139,7 +139,8 @@ def derive_project(cwd: str) -> str:
             return ''
         path = path.resolve()
         with policy._db(immediate=False) as conn:
-            mappings = list(conn.execute('SELECT project, path FROM project_roots WHERE workspace=?', (policy.workspace_name(),)))
+            mappings = list(conn.execute('SELECT project, path FROM project_roots WHERE workspace=?',
+                                         (policy.workspace_name(workspace),)))
         for name, root in sorted(mappings, key=lambda row: -len(row[1])):
             if path == Path(root) or Path(root) in path.parents:
                 return name
