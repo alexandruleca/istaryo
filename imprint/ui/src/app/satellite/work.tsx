@@ -5,6 +5,7 @@ import {
 import type { Api, LocalApi } from "@/lib/data-source";
 import { BoardView } from "@/components/agents/board/board";
 import { linkTask } from "@/components/agents/board/task-sheet";
+import type { NeedsYouEntry } from "@/components/home/needs-you";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -15,8 +16,11 @@ import { useWidth } from "./shell";
 /** read/board: the desktop's BoardData from the phone's synced Board, with its Features beside the columns. */
 export type PhoneBoard = BoardData & { features: BoardTask[] };
 const statusLabel = (status: string) => status.replace("_", " ");
-/** Opens Needs you, on one of its reasons or on all. */
-type SeeNeeds = (kind?: NeedsYouRow["kind"]) => void;
+type BoardProps = {
+  task?: string;
+  seeAll: (kind?: NeedsYouRow["kind"]) => void;
+  onOpenEntry: (entry: NeedsYouEntry) => void;
+};
 
 const BOARD = "The workspace's Tasks, shared by every connected agent and kept on this device: what is ready, who is working on what, and what is stuck or waiting for you.";
 
@@ -48,7 +52,8 @@ export const NEEDS_WRITES: Pick<Api, "answerQuestion" | "dismissNeedsYou" | "dis
 /** The desktop Board's readers and writers, each answered by the phone's own
  * views in the desktop function's shape (ADR 0556). The drawer's moves and
  * comments are the phone's change/* views too; every other change to a Task
- * is the laptop's. */
+ * is the laptop's. The surrounding NeedsSource supplies the strip and the
+ * drawer's Question so all readers of tasks-needs-you see the same rows. */
 const BOARD_API: LocalApi = {
   getBoard: filters => readView<PhoneBoard>("board", filters),
   getProgress: filters => readView<TaskProgress>("progress", filters),
@@ -58,8 +63,6 @@ const BOARD_API: LocalApi = {
     await change(action, { id, ...body });
     return { task: (await task(id)).task };
   },
-  getNeedsYou: readBoardNeeds,
-  ...NEEDS_WRITES,
 };
 
 /** One Task on a phone: its details, its Question, a move and its comments. */
@@ -123,19 +126,19 @@ function TaskList({ open }: { open: (id: string) => void }) {
 
 /** A tablet's Board: the desktop's BoardView on the phone's Board, its drawer
  * put in this page so it takes the page's touch targets and keyboard room. */
-function DesktopBoard({ task, seeAll }: { task?: string; seeAll: SeeNeeds }) {
+function DesktopBoard({ task, seeAll, onOpenEntry }: BoardProps) {
   const [drawer, setDrawer] = useState<HTMLElement | null>(null);
   // A notification's Task opens in the drawer; leaving the page closes it.
   useEffect(() => { linkTask(task ?? null); return () => linkTask(null); }, [task]);
   return <PhoneSource api={BOARD_API}>
     {/* The desktop Board pads its own rows to the page's edge. */}
-    <div className="-mx-8 text-sm"><BoardView onSeeAll={seeAll} drawerContainer={drawer} /></div>
+    <div className="-mx-8 text-sm"><BoardView onSeeAll={seeAll} onOpenEntry={onOpenEntry} drawerContainer={drawer} /></div>
     <div ref={setDrawer} />
   </PhoneSource>;
 }
 
 /** The Board: from 768 px the desktop's (ADR 0556), on a phone today's list (ADR 0559). */
-export function Board({ task, seeAll }: { task?: string; seeAll: SeeNeeds }) {
+export function Board({ task, ...needs }: BoardProps) {
   const tablet = useWidth(768) === true;
   // "new", the Task a phone shows, or the one a notification opened.
   const [open, setOpen] = useState(task ?? "");
@@ -151,7 +154,7 @@ export function Board({ task, seeAll }: { task?: string; seeAll: SeeNeeds }) {
           <Textarea name="description" placeholder="Description" aria-label="Description" />
         </Save>
       </PageCard>
-    </> : tablet ? <DesktopBoard task={open || undefined} seeAll={seeAll} />
+    </> : tablet ? <DesktopBoard task={open || undefined} {...needs} />
       : open ? <Detail id={open} close={close} /> : <TaskList open={setOpen} />}
   </SatellitePage>;
 }

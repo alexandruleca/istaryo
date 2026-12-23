@@ -17,7 +17,7 @@ import {
   TASK_STATUSES, type Autonomy, type BoardData, type BoardFilters, type BoardTask, type NeedsYouList, type NeedsYouRow, type TaskStatus,
 } from "@/lib/api";
 import { useApi } from "@/lib/data-source";
-import { NeedsYou } from "@/components/home/needs-you";
+import { NeedsYou, type NeedsYouEntry } from "@/components/home/needs-you";
 import { openAgentsTab } from "@/lib/agents-tab";
 import { useUiMode } from "@/lib/ui-mode";
 import { useCached } from "@/lib/use-cached";
@@ -108,9 +108,11 @@ export function showFeatureOnBoard(feature: string) {
  * through their tools; here the user does, and it refreshes while they work.
  * On a device that keeps the Board itself it shows no Dispatcher and makes no
  * Task: the device's page has its own New Task (useDesktopBoard). */
-export function BoardView({ onSeeAll, drawerContainer }: {
+export function BoardView({ onSeeAll, onOpenEntry, drawerContainer }: {
   /** Show the whole Needs-you list, on one reason or all; else the Agents page's tab. */
   onSeeAll?: (kind?: NeedsYouRow["kind"]) => void;
+  /** Ranyar opens a waiting agent's session from the strip, otherwise the Task drawer. */
+  onOpenEntry?: (entry: NeedsYouEntry) => void;
   /** Where the Task drawer is put in the page; the document's body by default. */
   drawerContainer?: HTMLElement | null;
 } = {}) {
@@ -219,6 +221,8 @@ export function BoardView({ onSeeAll, drawerContainer }: {
   const activeFilters = (Object.entries(view.filters) as [string, string][]).filter(([name, value]) => value && name in FILTER_NAMES);
   const filtered = activeFilters.length > 0 || !!needle;
   const nothingYet = loaded.total === 0 && !filtered && !view.filters.archived;
+  const strip = <NeedsYou foldable showMend={nothingYet || !desktop} onOpen={open} onOpenEntry={onOpenEntry}
+    onSeeAll={onSeeAll ?? showNeedsYou} />;
   const everything = TASK_STATUSES.flatMap((s) => data.columns[s]);
   const commented = new Set((needsYou.data?.rows ?? [])
     .filter((row) => row.kind === "comment" && row.task && row.workspace === needsYou.data?.workspace).map((row) => row.task as string));
@@ -233,7 +237,7 @@ export function BoardView({ onSeeAll, drawerContainer }: {
       {nothingYet ? (
         <div className="space-y-4 px-4 sm:px-8">
           {/* What waits for the person can come from other workspaces or the Dispatcher, so it shows on an empty Board too. */}
-          <NeedsYou foldable onOpen={open} onSeeAll={onSeeAll ?? showNeedsYou} />
+          {strip}
           <Empty className="border border-border bg-card">
             <EmptyHeader>
               <EmptyMedia variant="icon"><ClipboardList aria-hidden /></EmptyMedia>
@@ -312,7 +316,7 @@ export function BoardView({ onSeeAll, drawerContainer }: {
             )}
           </div>
           {/* The first few of what waits for the person; the whole list has its own tab (ADR 0248). */}
-          <div className="px-4 sm:px-8"><NeedsYou foldable showMend={!desktop} onOpen={open} onSeeAll={onSeeAll ?? showNeedsYou} /></div>
+          <div className="px-4 sm:px-8">{strip}</div>
           {/* Only the laptop knows its Dispatcher's runs. */}
           {desktop && <DispatcherStrip now={now} onOpen={open} />}
           {/* Each column scrolls on its own within the window's height, its header in view. */}

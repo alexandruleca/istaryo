@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
-import { phoneBoard, phonePeers, phoneTask } from './satellite-fixtures';
+import { phoneBoard, phonePeers, phoneTask, phoneWaitingAgents } from './satellite-fixtures';
 
 // Ranyar's Needs you (T-qh2jr): the desktop's Needs-you list on its own page
 // and on Home, read from the phone's views through the data seam (ADR 0556).
@@ -21,20 +21,6 @@ const NEEDS = [
   { kind: 'assigned', id: 'assigned:T-k7m8n:1', task: 'T-k7m8n', title: 'Retry banner copy', since: now - 7200,
     reason: 'Assigned to you.', workspace: 'default', project: 'harbor' },
 ];
-const prompt = (id: string, preview: string) => ({ id, kind: 'permission', tool: 'Bash', description: null, preview, questions: [],
-  suggestions: [], created_at: now - 60, expires_at: null });
-const agent = (id: string, name: string, title: string, workspace: string, state = 'needs_answer', prompts: unknown[] = []) => ({
-  id, client: 'claude-code', name, project: 'harbor', workspace, state, title, task: null, since: now - 60,
-  question: state === 'needs_answer' ? `Bash: ${title}` : null, prompts,
-  activity: { kind: 'asking', label: 'Needs your answer', detail: '', since: now - 60, long: false },
-});
-/** Workstation lets this phone answer its agents in team; MacBook lets it answer none. */
-const live = (asking = true) => [
-  { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: [],
-    report: { agents: [agent('a1', 'Field agent', 'Rate limits', 'team', asking ? 'needs_answer' : 'working', [prompt('perm', 'npm test')])] } },
-  { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [],
-    report: { agents: [agent('a2', 'Bo', 'Docs pass', 'atlas', 'needs_answer', [prompt('docs', 'npm run docs')])] } },
-];
 const status = { pairs: [{ name: 'Workstation', workspace: 'team', last: now - 120, error: '', active: false }], pairing: {}, push: null };
 const TASKS = [
   { id: 'T-g5h6j', project: 'harbor', status: 'backlog', title: 'Choose the backoff curve', priority: 'P1',
@@ -46,7 +32,7 @@ const TASKS = [
 async function open(page: Page, size: keyof typeof SIZES, views: Record<string, unknown> = {}) {
   await page.setViewportSize(SIZES[size]);
   const all: Record<string, unknown> = {
-    status, peers: phonePeers(status.pairs), live: live(), needs: NEEDS, history: [], summary: { state: 'none' },
+    status, peers: phonePeers(status.pairs), live: phoneWaitingAgents(), needs: NEEDS, history: [], summary: { state: 'none' },
     board: phoneBoard(TASKS), progress: { projects: [], features: [] },
     task: (body: { id: string }) => phoneTask(TASKS.find(t => t.id === body.id) ?? TASKS[0],
       { question: body.id === 'T-g5h6j' ? QUESTION : null }),
@@ -130,7 +116,7 @@ for (const size of ['tablet', 'phone'] as const) {
         expect(dialog.message()).toBe('agent');
         confirmations.push(JSON.parse(dialog.defaultValue()));
         // Workstation takes the answer: its agent goes on.
-        phone.views.live = live(false);
+        phone.views.live = phoneWaitingAgents(false);
         await dialog.accept('{"state":"delivered"}');
       });
       await expect(counted(page, 4)).toBeVisible();
@@ -210,7 +196,7 @@ test('paired devices add read-only rows once to Home, the shell count and Needs 
     workspace: 'team', since: now - 60 };
   const folder = { ...symptom, kind: 'workspace', id: 'workspace:root', title: 'Use team for /work', reason: 'Approve this folder.',
     approval: { workspace: 'team', folder: '/work', client: 'codex', asked_at: now } };
-  const devices = live().map((peer, i) => ({ ...peer, report: { agents: [],
+  const devices = phoneWaitingAgents().map((peer, i) => ({ ...peer, report: { agents: [],
     needs_you: i ? [symptom] : [symptom, folder, { ...symptom, id: NEEDS[0].id, title: 'Already on the Board' }] } }));
   const phone = await open(page, 'phone', { live: devices });
   await expect(counted(page, 4)).toBeVisible();

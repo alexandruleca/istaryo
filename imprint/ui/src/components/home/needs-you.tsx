@@ -223,6 +223,8 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
   const Icon = kind.icon;
   const elsewhere = !!entry.workspace && !!here && entry.workspace !== here;
   const phone = useLocalData() !== null;
+  // Without answer controls the reason can be the only place a tablet says where to allow answers.
+  const fullReason = phone && first.kind === "answer" && !first.prompt;
   const dismissible = entry.rows.filter((row) => canDismiss(row, phone));
   const count = dismissible.length;
   // An agent's prompt is answered in the entry itself, in the previews too: it blocks the agent (ADR 0249).
@@ -258,13 +260,13 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
             <Badge variant="outline" className="h-4 shrink-0 px-1.5 text-[10px] font-normal text-muted-foreground">{entry.project}</Badge>
           )}
           {first.device?.name && <span className="max-w-[40%] truncate text-xs text-muted-foreground" title={first.device.name}>on {first.device.name}</span>}
-          {dense && (
+          {dense && !fullReason && (
             <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={entry.why ? `${first.reason} ${entry.why}` : first.reason}>
               {entry.why ?? first.reason}
             </span>
           )}
         </div>
-        {!dense && <p className="line-clamp-2 text-xs break-words text-muted-foreground">{first.reason}</p>}
+        {(!dense || fullReason) && <p className={cn("text-xs break-words text-muted-foreground", !fullReason && "line-clamp-2")}>{first.reason}</p>}
         {/* A Question's own line says already that only the person answers its category. */}
         {!dense && entry.why && !(question?.mend?.state === "yours" && !elsewhere) && <WhyYou why={entry.why} className="mt-0.5" />}
         {entry.rows.some((row) => row.links?.length) && (
