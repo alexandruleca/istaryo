@@ -397,7 +397,7 @@ def exchange(workspace: str, claimed_at: float, *, task: str, on_wait=None, wait
             now = time.time()
             if stalled := [pair for pair in pending if not _moving(pair, claimed_at, now)]:
                 return _timeout(stalled)
-            # Keep the request alive behind an older attempt (ADR 0584).
+            # Keep the request alive behind an older attempt (ADR 0597).
             # Asking again during the exchange carrying the claim would
             # schedule yet another exchange after it.
             renew = {p['id'] for p in pending if p.get('activity') and p['activity']['since'] < claimed_at

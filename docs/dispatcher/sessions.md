@@ -10,7 +10,7 @@ A start made in a terminal, `istaryo tasks dispatch run`, asks the server to car
 For every other enabled peer seen in the last ten minutes, or when the link fails, the Dispatcher [requests an immediate exchange](../sync.md#exchanging-at-once-for-the-dispatcher).
 If a sync began before the claim, the worker finishes it and starts the next exchange at once.
 The Dispatcher waits for that fresh snapshot to reach the peer and for outbound Board reconciliation to finish.
-It waits beyond two minutes only while each remaining sync has reported an event in the last 60 seconds, up to ten minutes from the claim ([ADR 0584](../adr/0584-a-dispatched-claim-follows-a-running-sync.md)).
+It waits beyond two minutes only while each remaining sync has reported an event in the last 60 seconds, up to ten minutes from the claim ([ADR 0597](../adr/0597-a-dispatched-claim-follows-a-running-sync.md)).
 If the wait expires during a sync, the run's reason and `istaryo tasks dispatch status` name the peer and show when the sync began and last made progress.
 
 A local receive-only pairing or a peer's confirmed pause holds claims before a Task is taken, even when the server's last report still names a link with that device.

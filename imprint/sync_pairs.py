@@ -565,7 +565,7 @@ class _Activity:
                     self.received[dataset] = self.received.get(dataset, 0) + sum(
                         v for v in counts.values() if isinstance(v, int))
         # Every session event counts for a waiting claim, even when it
-        # leaves the displayed stage and counts unchanged (ADR 0584).
+        # leaves the displayed stage and counts unchanged (ADR 0597).
         self.write()
 
     def write(self):
@@ -578,7 +578,7 @@ class _Activity:
 
 
 # A request expires so an offline device is not asked again in a loop.
-# The Dispatcher renews it while following an older sync (ADR 0584).
+# The Dispatcher renews it while following an older sync (ADR 0597).
 EXCHANGE_NOW_SECONDS = 150
 
 

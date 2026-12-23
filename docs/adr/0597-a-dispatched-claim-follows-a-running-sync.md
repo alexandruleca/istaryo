@@ -1,5 +1,5 @@
 ---
-title: ADR 0584 — A Dispatched claim follows a running sync
+title: ADR 0597 — A Dispatched claim follows a running sync
 description: When the live link cannot carry a claim, the Dispatcher waits while sync makes progress and confirms delivery from a completed Board exchange begun at or after the claim.
 ---
 

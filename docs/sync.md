@@ -896,7 +896,7 @@ Each request expires after 150 seconds.
 If a sync that began before the claim is still running, the Dispatcher renews the request so the worker starts the next exchange as soon as the first ends.
 The first snapshot can miss the claim.
 Only a completed exchange that began at or after the claim and reconciled the Board outbound confirms delivery ([ADR 0352](adr/0352-dispatch-waits-for-outbound-board-delivery.md)).
-After two minutes the Dispatcher keeps waiting only while each outstanding pair has reported a session event in the last 60 seconds, up to ten minutes from the claim ([ADR 0584](adr/0584-a-dispatched-claim-follows-a-running-sync.md)).
+After two minutes the Dispatcher keeps waiting only while each outstanding pair has reported a session event in the last 60 seconds, up to ten minutes from the claim ([ADR 0597](adr/0597-a-dispatched-claim-follows-a-running-sync.md)).
 
 Only this device starts out of turn: the other one keeps its own minute between attempts.
 When this device joins the paired room (the higher device id), it waits 90 seconds for the other one to answer, longer than that minute, so the exchange meets the other device's next attempt.
