@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Dialog, type Locator, type Page } from '@playwright/test';
 
 /** Every control in `scope` (a dialog, popover or menu, which open in a portal
  * outside the page frame) is at least 44 px tall, and a dialog's buttons as
@@ -121,4 +121,30 @@ export async function rendersWhileTyping(target: Locator, box: Locator, text: st
   await box.pressSequentially(text);
   await expect(box).toHaveValue(before + text);
   return rendered();
+}
+
+export type NativePayload = { op: string; fingerprint: string; body: Record<string, unknown> };
+let tokens = 0;
+
+/** Answers one agent action's prompt as Ranyar does (ADR 0574): a token at once,
+ * then `reply` under it once it settles; null cancels Android's confirmation. */
+export async function answerNative(dialog: Dialog, reply: unknown) {
+  const page = dialog.page()!;
+  const token = `token-${++tokens}`;
+  await dialog.accept(token);
+  const answer = await reply;
+  await page.evaluate(detail => { dispatchEvent(new CustomEvent('ranyar-agent-reply', { detail })); },
+    { token, reply: answer === null ? null : JSON.stringify(answer) });
+}
+
+/** Answers each native confirmation with `reply(payload)`, or what it resolves to, and keeps the payloads. */
+export function native(page: Page, reply: (payload: NativePayload) => unknown) {
+  const payloads: NativePayload[] = [];
+  page.on('dialog', async dialog => {
+    expect(dialog.message()).toBe('agent');
+    const payload = JSON.parse(dialog.defaultValue());
+    payloads.push(payload);
+    await answerNative(dialog, reply(payload));
+  });
+  return payloads;
 }

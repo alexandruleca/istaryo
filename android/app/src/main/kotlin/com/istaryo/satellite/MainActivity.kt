@@ -40,6 +40,9 @@ class MainActivity : ComponentActivity() {
     private var signal: CancellationSignal? = null
     private var dashboard: PyObject? = null
     private var web: WebView? = null
+    // The page's address without its fragment, and the agent actions it waits for.
+    private var page: String? = null
+    private val replies = AgentReplies()
     private var generation = 0
     private var scanned: String? = null
     private lateinit var frame: FrameLayout
@@ -129,6 +132,7 @@ class MainActivity : ComponentActivity() {
         if (picker.choices.active && !pickerLocked && !isFinishing) {
             pickerLocked = true
             picker.choices.suspendResult()
+            replies.suspend()
             dashboard?.put("locked", true)
             web?.visibility = View.INVISIBLE
             web?.onPause()
@@ -143,6 +147,7 @@ class MainActivity : ComponentActivity() {
         web?.onResume()
         web?.visibility = View.VISIBLE
         picker.choices.resumeResult()
+        replies.resume().forEach(::deliver)
         target?.let { web?.evaluateJavascript("location.hash = ${JSONObject.quote("open=$it")}", null) }
         target = null
         if (offerUpdate) Updates.offer(this)
@@ -151,6 +156,7 @@ class MainActivity : ComponentActivity() {
 
     private fun closeDashboard() {
         pickerLocked = false
+        replies.clear()
         picker.close()
         web?.let { frame.removeView(it); it.destroy() }
         web = null
@@ -230,7 +236,7 @@ class MainActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun showDashboard(url: String) {
-        val page = url.substringBefore('#')
+        val page = url.substringBefore('#').also { this.page = it }
         val origin = page.removeSuffix("satellite/")
         val inputs = FileInputs("application/x-ranyar-" + UUID.randomUUID())
         fun ownPage(view: WebView) = !pickerLocked && web === view && view.url?.substringBefore('#') == page
@@ -281,7 +287,7 @@ class MainActivity : ComponentActivity() {
                         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                             .setOrientationLocked(false).setBeepEnabled(false).setPrompt("Scan the code on your laptop"))
                     } else if (message == "agent" && value != null) {
-                        confirmAction(view, value, result)
+                        confirmAction(value, result)
                     } else if (message == "update") {
                         update(value, result)
                     } else if (message == "record" && value != null) {
@@ -313,7 +319,9 @@ class MainActivity : ComponentActivity() {
         }, "istaryo-download").start()
     }
 
-    private fun confirmAction(view: WebView, payload: String, result: JsPromptResult) {
+    /** The prompt is answered at once with a token, so the page goes on while Android
+     * confirms and the action runs; its reply reaches the page under that token (ADR 0574). */
+    private fun confirmAction(payload: String, result: JsPromptResult) {
         val op = runCatching { JSONObject(payload).getString("op") }.getOrNull()
         val body = runCatching { JSONObject(payload).getJSONObject("body") }.getOrNull()
         val title = when (op) {
@@ -330,19 +338,27 @@ class MainActivity : ComponentActivity() {
             } ?: "Turn off automode?"
             else -> return result.cancel()
         }
+        val token = replies.ask()
+        result.confirm(token)
         authenticate(title, {
+            replies.confirmed(token)
             val act = Runnable {
                 val response = try {
                     Satellite.python(this).callAttr("confirmed_action", payload).toString()
                 } catch (_: Exception) {
                     """{"error":"Could not reach this agent."}"""
                 }
-                runOnUiThread { if (web === view) result.confirm(response) }
+                runOnUiThread { deliver(replies.reply(token, response)) }
             }
             // Off the shared executor: a start may wait up to 90 s for a device to begin the
             // session, while pairing, closing and unlock work queue there.
             if (op == "start") Thread(act, "istaryo-start").start() else Satellite.executor.execute(act)
-        }, { result.cancel() })
+        }, { deliver(replies.reply(token, null)) })
+    }
+
+    /** Runs a reply's script in the page that asked, and in no other. */
+    private fun deliver(script: String?) {
+        if (script != null) web?.takeIf { it.url?.substringBefore('#') == page }?.evaluateJavascript(script, null)
     }
 
     /** Push, updates and the reminders' alarm start with the first unlock: there is nothing to sync before pairing. */
