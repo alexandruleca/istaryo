@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — The Board can record a Feature branch after it advances
+title: ADR 0580 — The Board can record a Feature branch after it advances
 description: A manual checkpoint or the person can register a fetched Feature branch that shares history with the project base.
 ---
 

@@ -80,7 +80,7 @@ For a takeover, resume the Handoff’s work branch and bring in its named base.
    Leave the Task in Review if you changed the work or resolved conflicts.
 
 If either branch has advanced before the first Git checkpoint, fetch the project base and the shared branch in the project's mapped checkout.
-The Board can still record the shared branch if Git finds a common commit ([ADR 0574](../adr/0574-the-board-can-record-a-feature-branch-after-it-advances.md)).
+The Board can still record the shared branch if Git finds a common commit ([ADR 0580](../adr/0580-the-board-can-record-a-feature-branch-after-it-advances.md)).
 After a hand merge, bring the new shared tip into the Task branch, push that Task branch and checkpoint its exact published tip.
 If the Board still lacks the shared branch, you can record it yourself with `istaryo tasks branches FEATURE branch --name NAME --project PROJECT`.
 Use the full shared branch name for `NAME`, including `feature/`.
