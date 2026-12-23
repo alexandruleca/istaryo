@@ -724,7 +724,7 @@ SETTINGS: list[Setting] = [
     Setting("dispatch.session_minutes",     "IMPRINT_DISPATCH_SESSION_MINUTES",     60, dispatch_session_minutes,
             "Minutes a Dispatched session may run before the Dispatcher stops it (5 to 1440)"),
     Setting("dispatch.daily_limit",         "IMPRINT_DISPATCH_DAILY_LIMIT",         10, dispatch_daily_limit,
-            "Dispatched sessions the Dispatcher starts a day on this device (0 to 500)"),
+            "Dispatched sessions, mendings aside, the Dispatcher starts a day on this device (0 to 500)"),
     Setting("dispatch.failure_limit",       "IMPRINT_DISPATCH_FAILURE_LIMIT",       3,  dispatch_failure_limit,
             "Failed Dispatched sessions in a row after which the Dispatcher switches itself off; 0 never (up to 100)"),
     Setting("dispatch.unlanded_limit",      "IMPRINT_DISPATCH_UNLANDED_LIMIT",      5,  dispatch_unlanded_limit,
@@ -800,7 +800,7 @@ SETTINGS: list[Setting] = [
             "Minutes something waits in Needs you before Mend looks at it, when you let Mend decide; 0 never"),
     Setting("dispatch.mend.daily_limit", "IMPRINT_DISPATCH_MEND_DAILY_LIMIT", 75,
             lambda raw: _bounded_integer(raw, *DISPATCH_LIMITS['dispatch.mend.daily_limit']),
-            "Mending sessions this device may start a day when Mend is on; 0 starts none"),
+            "Mending sessions this device may start a day when Mend is on, apart from dispatch.daily_limit; 0 starts none"),
     # The GitHub gate every gh call goes through (ADR 0326).
     Setting("dispatch.github.floor", "IMPRINT_DISPATCH_GITHUB_FLOOR", 20,
             lambda raw: _bounded_integer(raw, *DISPATCH_LIMITS['dispatch.github.floor']),

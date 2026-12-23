@@ -11,7 +11,7 @@ the folder of a run this device recorded that is no longer under way.
 
 The Dispatcher starts no session while the filesystem of the run temp
 folders, or ``/tmp``, has less than ``dispatch.min_free_percent`` free
-(``full``, through ``guards.held``), so runs wait instead of failing with
+(``full``, through ``guards.held`` and, for mendings, on its own), so runs wait instead of failing with
 ENOSPC.
 """
 

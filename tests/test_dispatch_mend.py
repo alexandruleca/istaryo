@@ -467,16 +467,51 @@ class RunTests(LoopCase):
         elsewhere = ('alpha', 'work')  # on every pass; the mending on every other one, whoever starts first
         self.assertEqual(self._tried(4, slow={'default'}), [('default', 'mend'), elsewhere, elsewhere] * 2)
 
-    def test_mending_shares_concurrency_and_daily_limit(self):
-        self._symptom()
-        for n in range(10):
+    def _spent_day(self):
+        for n in range(guards.limit('dispatch.daily_limit')):
             store.add({'id': f'today{n}', 'workspace': 'default', 'task': self.task, 'title': 't',
                        'project': 'shop', 'client': 'claude-code', 'role': 'work',
                        'started_at': time.time(), 'ended_at': time.time(), 'outcome': 'review', 'pid': 4242})
-        with redirect_stderr(io.StringIO()), \
+        self.assertIn('besides mendings', guards.held())
+
+    def _passes(self, count=1):
+        """The roles ``count`` passes start, none of them really."""
+        roles = []
+
+        def start(*_, role='work', **__):
+            roles.append(role)
+            raise ValueError('not in this test')
+        with redirect_stderr(io.StringIO()), patch.object(dispatched, 'start', start), \
              patch.object(mending.folders, 'resolve', return_value=self.folder), \
-             patch.object(mending.folders, 'open_projects', return_value=[self.folder]):
-            self.assertIsNone(self.dispatcher.dispatch())
+             patch.object(mending.folders, 'open_projects', return_value=[self.folder]), \
+             patch.object(loop.folders, 'resolve', return_value=self.folder):
+            for _ in range(count):
+                self.dispatcher.dispatch()
+        return roles
+
+    def test_the_dispatchers_daily_limit_holds_work_and_not_mend(self):
+        tasks.create('Ready work', project='shop', status='ready', acceptance=['ok'])
+        store.set_roles('default', {'mend', 'work'})
+        self._symptom()
+        self._spent_day()
+        self.assertEqual(self._passes(), ['mend'])
+
+    def test_concurrency_and_a_full_disk_still_hold_mend(self):
+        self._symptom()
+        with patch.object(loop, 'running_runs', return_value=[{}] * guards.limit('dispatch.concurrency')):
+            self.assertIsNone(self.dispatcher.mend())
+        with patch.object(loop.run_temp, 'full', return_value='the temp disk is nearly full'):
+            self.assertEqual(self._passes(), [])
+        self._symptom()  # the held pass forgot the reason of a Task no longer passed over
+        self.assertEqual(self._passes(), ['mend'])
+
+    def test_mendings_leave_the_dispatchers_daily_count_alone(self):
+        for n in range(guards.limit('dispatch.daily_limit')):
+            store.add({'id': f'mend{n}', 'workspace': 'default', 'task': self.task, 'title': 't',
+                       'project': 'shop', 'client': 'claude-code', 'role': 'mend',
+                       'started_at': time.time(), 'ended_at': time.time(), 'outcome': 'mended', 'pid': 4242})
+        self.assertEqual(guards.started_today(), 0)
+        self.assertIsNone(guards.held())
 
     def test_mend_daily_limit_holds_further_mendings(self):
         from imprint import config_schema
