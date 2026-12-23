@@ -261,7 +261,11 @@ class PipeTests(unittest.TestCase):
             mac._pipe(mode, str(self.state), str(self.pipes), str(number))
 
     def replace(self, path, make):
-        path.unlink()
+        # Move the launcher's file aside, not away: Linux may hand a freed
+        # inode number to the next file at once, and a stand-in pipe with the
+        # launcher's number passes for its own (the broker then waits forever
+        # to open it). On macOS, APFS never reuses one.
+        path.rename(self.tmp / '-'.join(('was', *path.relative_to(self.pipes).parts)))
         make(path)
 
     def test_only_the_pipes_the_launcher_made_are_opened(self):
