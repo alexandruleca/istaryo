@@ -102,7 +102,8 @@ These components read only what the phone answers, its own store or what it aske
 What only a laptop does stays on the laptop: a page leaves it out, or shows its buttons disabled and says so.
 Agents and Ask keep the app's own lists around the desktop's conversation view.
 On a phone every page has its title in the top bar and its actions at the top of the page.
-A picker of projects, workspaces, devices or clients opens as a sheet at the top of the screen with a search box, so the keyboard leaves the list in view.
+Pickers of projects, workspaces, devices, clients and Versions open in a searchable sheet at the top of the screen, even with a mouse connected.
+That keeps the list in view above the on-screen keyboard.
 Home, Devices, the Board, core memories, and skills and personas keep their compact phone pages; Needs you, Tokens, Search, Shared, Notes, Recordings, Reminders and Artifacts are the desktop's at every width.
 
 ### Page by page

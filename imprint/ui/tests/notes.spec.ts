@@ -756,6 +756,20 @@ test.describe('projects', () => {
 });
 
 test.describe('versions and the Trash', () => {
+  test('the narrow version picker finds an edit by the reason it was kept', async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 915 });
+    await openNotes(page, new NotesApi(), { address: '/notes/?note=tour' });
+    await page.getByRole('button', { name: 'Versions' }).click();
+    await page.getByRole('button', { name: 'Earlier version' }).click();
+    await expect(page.getByTestId('note-version')).toHaveText('bench, band saw');
+    await page.getByRole('combobox', { name: 'Version', exact: true }).click();
+    await page.getByRole('combobox', { name: 'Find a version' }).fill('tidy');
+    const option = page.getByRole('listbox').getByRole('option');
+    await expect(option.locator('mark')).toHaveText('Tidy');
+    await option.click();
+    await expect(page.getByTestId('note-version').locator('mark')).toHaveText('Skip the finishing room.');
+  });
+
   test('an older version shows what is gone since, and comes back', async ({ page }) => {
     const api = new NotesApi();
     await openNotes(page, api);

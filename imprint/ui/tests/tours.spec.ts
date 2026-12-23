@@ -106,8 +106,8 @@ test('a tutorial waits behind an open dialog', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: true });
   await page.goto('/search/');
   await expect(card(page)).toBeVisible();
-  await page.getByRole('button', { name: 'default' }).click();
-  await page.getByRole('menuitem', { name: 'New workspace…' }).click();
+  await page.getByRole('combobox', { name: 'Workspace: default' }).click();
+  await page.getByRole('option', { name: 'New workspace…' }).click();
   await expect(page.getByRole('dialog', { name: /workspace/i })).toBeVisible();
   await expect(card(page)).toBeHidden();
   await page.keyboard.press('Escape');

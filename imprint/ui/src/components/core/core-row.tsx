@@ -5,6 +5,7 @@ import { BookOpenText, Check, ChevronDown, ChevronRight, Pencil, RotateCcw, Spar
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Textarea } from "@/components/ui/textarea";
 import { ActionButton, RowError, type RowContext, type RowParts } from "@/components/review/review-list";
 import type { CoreKind, CoreMemory } from "@/lib/api";
@@ -76,13 +77,13 @@ const READ_ONLY = "cursor-not-allowed bg-muted text-muted-foreground";
 /** Above a draft whose core memory another device changed meanwhile. */
 const NEWER = "It changed on another device while you edited it: Save puts your text in its place.";
 
-/** Kind and scope, as native selects so they stay small inside a row.
+/** Kind and scope, kept small inside a row.
  * `disabled` shows them read-only, where only the laptop changes them. */
 export function KindScope({ kind, scope, projects, onKind, onScope, label, tabIndex, disabled }: {
   kind: CoreKind; scope: string; projects: string[]; label: string; tabIndex?: number; disabled?: boolean;
   onKind: (kind: CoreKind) => void; onScope: (scope: string) => void;
 }) {
-  const scopes = [EVERYWHERE, ...projects, ...(scope !== EVERYWHERE && !projects.includes(scope) ? [scope] : [])];
+  const scopes = scope !== EVERYWHERE && !projects.includes(scope) ? [...projects, scope] : projects;
   const title = disabled ? ON_YOUR_LAPTOP : undefined;
   return (
     <div className="flex flex-wrap gap-1.5 text-xs">
@@ -91,11 +92,11 @@ export function KindScope({ kind, scope, projects, onKind, onScope, label, tabIn
         className={cn("h-7 rounded-md border border-input bg-card px-1.5 text-foreground", disabled && READ_ONLY)}>
         {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
       </select>
-      <select aria-label={`Where ${label} applies`} value={scope} tabIndex={tabIndex} disabled={disabled} title={title}
-        onChange={(e) => onScope(e.target.value)}
-        className={cn("h-7 max-w-40 rounded-md border border-input bg-card px-1.5 text-foreground", disabled && READ_ONLY)}>
-        {scopes.map((s) => <option key={s} value={s}>{scopeLabel(s)}</option>)}
-      </select>
+      <SearchSelect aria-label={`Where ${label} applies`} searchPlaceholder="Find a project"
+        value={scope} onValueChange={onScope} tabIndex={tabIndex} disabled={disabled} title={title}
+        size="sm" className={cn("max-w-40 bg-card px-1.5 text-xs", disabled && READ_ONLY)}
+        pinned={[{ value: EVERYWHERE, label: scopeLabel(EVERYWHERE) }]}
+        items={scopes.map((s) => ({ value: s, label: s }))} />
     </div>
   );
 }

@@ -14,7 +14,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import { SearchSelect } from "@/components/ui/search-select";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -368,10 +367,8 @@ function NewHostedSession({ open, onOpenChange, onStarted, task = null, asked = 
               <div className="grid gap-3.5 sm:grid-cols-[minmax(0,1fr)_auto]">
                 <div className="grid min-w-0 gap-1.5">
                   <Label>Model</Label>
-                  <Select items={modelItems} value={model} onValueChange={(next) => setModel(next ? String(next) : DEFAULT_MODEL)}>
-                    <SelectTrigger aria-label="Model" className="w-full min-w-0"><SelectValue className="truncate" /></SelectTrigger>
-                    <SelectContent>{modelItems.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}</SelectContent>
-                  </Select>
+                  <SearchSelect aria-label="Model" searchPlaceholder="Find a model" className="w-full min-w-0"
+                    items={modelItems} value={model} onValueChange={setModel} />
                   {client && runnable && !modelsHere && <p className="text-[11px] text-muted-foreground">Asking {clientLabel} for its models…</p>}
                   {modelsHere?.error && <p className="text-[11px] text-muted-foreground">Its models could not be listed, so it uses its default: {modelsHere.error}</p>}
                 </div>

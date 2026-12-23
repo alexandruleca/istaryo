@@ -384,7 +384,7 @@ test('a small phone keeps every control of the top row with a job, an update and
   await expect(page.getByTestId('person-acting-closed')).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('link', { name: /Open the queue/ })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('button', { name: 'Update to v0.20.0' })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole('button', { name: 'Workspace: default' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('combobox', { name: 'Workspace: default' })).toBeInViewport({ ratio: 1 });
   await expect(gear(page)).toBeInViewport({ ratio: 1 });
   for (const part of ['html', 'header']) expect(await page.locator(part).first().evaluate(el => el.scrollWidth - el.clientWidth), part).toBe(0);
 });

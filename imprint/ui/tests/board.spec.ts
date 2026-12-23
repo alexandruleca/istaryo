@@ -731,6 +731,7 @@ test('the Dispatcher strip is one line whose role toggles switch roles, and open
   const landClient = strip.getByRole('combobox', { name: 'Client for Land' });
   await expect(landClient).toHaveText('Any client');
   await landClient.click();
+  await page.getByRole('combobox', { name: 'Find a client' }).fill('cur');
   await page.getByRole('option', { name: 'Cursor CLI' }).click();
   await expect.poll(() => changes.length).toBe(3);
   expect(changes[2]).toEqual({ role_clients: { land: 'cursor' } });
@@ -745,6 +746,32 @@ test('the Dispatcher strip is one line whose role toggles switch roles, and open
   await strip.getByRole('button', { name: 'Less' }).click();
   await expect(strip.getByRole('switch')).toHaveCount(0);
   await expect(pills.getByRole('button', { name: 'Work', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('the Dispatcher searches the allowed clients for unassigned tasks inside its popover', async ({ page }) => {
+  await base(page, { mode: 'advanced', tutorials: false });
+  await mockBoard(page, board());
+  await mockDispatch(page, { default_client: '', clients: [
+    { client: 'cursor', label: 'Cursor CLI', available: true, allowed: true },
+    { client: 'codex', label: 'Codex', available: true, allowed: true },
+  ] });
+  const changes: unknown[] = [];
+  await page.route('**/api/config/dispatch.default_client', route => {
+    changes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/agents/#board');
+  const strip = page.getByRole('region', { name: 'Dispatcher', exact: true });
+  await strip.getByRole('button', { name: 'More' }).click();
+  await strip.getByRole('button', { name: 'Clients the Dispatcher may start' }).click();
+  const client = page.getByRole('combobox', { name: 'Client for unassigned tasks' });
+  await expect(client).toHaveText('In turn');
+  await client.click();
+  const search = page.getByRole('combobox', { name: 'Find a client' });
+  await search.fill('dex');
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Codex']);
+  await search.press('Enter');
+  await expect.poll(() => changes).toEqual([{ value: 'codex' }]);
 });
 
 test('the folded and open strip name the paired device deciding even with Mend off here', async ({ page }) => {

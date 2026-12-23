@@ -42,23 +42,28 @@ async function mockApi(page: Page, workspaces = { active: 'alpha', workspaces: [
   return { state, posts };
 }
 
-test('top bar switches the active workspace and reloads', async ({ page }) => {
-  const { posts } = await mockApi(page);
+test('top bar searches the refreshed workspace list, switches and reloads', async ({ page }) => {
+  const { state, posts } = await mockApi(page);
   await page.goto('/');
-  const trigger = page.getByRole('button', { name: 'Workspace: alpha' });
+  const trigger = page.getByRole('combobox', { name: 'Workspace: alpha' });
   await expect(trigger).toBeVisible();
+  state.workspaces.push('beta-team');
   await trigger.click();
-  await expect(page.getByRole('menuitemradio', { name: 'alpha', exact: true })).toBeChecked();
-  await page.getByRole('menuitemradio', { name: 'beta', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Workspace: beta' })).toBeVisible();
-  expect(posts.switch).toEqual([{ workspace: 'beta' }]);
+  await expect(page.getByRole('option', { name: 'alpha', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('option', { name: 'beta-team' })).toBeVisible();
+  const search = page.getByRole('combobox', { name: 'Find a workspace' });
+  await search.fill('TEAM');
+  await expect(page.getByRole('option')).toHaveText(['New workspace…', 'Manage workspaces…', 'beta-team']);
+  await search.press('Enter');
+  await expect(page.getByRole('combobox', { name: 'Workspace: beta-team' })).toBeVisible();
+  expect(posts.switch).toEqual([{ workspace: 'beta-team' }]);
 });
 
 test('top bar creates a workspace and switches to it', async ({ page }) => {
   const { posts } = await mockApi(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Workspace: alpha' }).click();
-  await page.getByRole('menuitem', { name: 'New workspace…' }).click();
+  await page.getByRole('combobox', { name: 'Workspace: alpha' }).click();
+  await page.getByRole('option', { name: 'New workspace…' }).click();
   const name = page.getByRole('dialog', { name: 'New workspace' }).getByLabel('New workspace name');
   await name.fill('Bad Name');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
@@ -66,15 +71,15 @@ test('top bar creates a workspace and switches to it', async ({ page }) => {
   expect(posts.switch).toEqual([]);
   await name.fill('research');
   await page.getByRole('button', { name: 'Create', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Workspace: research' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Workspace: research' })).toBeVisible();
   expect(posts.switch).toEqual([{ workspace: 'research' }]);
 });
 
 test('manage dialog edits roots and guards deletion', async ({ page }) => {
   const { posts } = await mockApi(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Workspace: alpha' }).click();
-  await page.getByRole('menuitem', { name: 'Manage workspaces…' }).click();
+  await page.getByRole('combobox', { name: 'Workspace: alpha' }).click();
+  await page.getByRole('option', { name: 'Manage workspaces…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Manage workspaces' });
   await expect(dialog.getByRole('listitem').filter({ hasText: 'alpha' })).toContainText('/home/me/notes');
 
@@ -141,8 +146,8 @@ test('a Windows server offers its WSL distributions as picker roots', async ({ p
     route.fulfill({ json: { is_file: false, ...listing } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Workspace: alpha' }).click();
-  await page.getByRole('menuitem', { name: 'Manage workspaces…' }).click();
+  await page.getByRole('combobox', { name: 'Workspace: alpha' }).click();
+  await page.getByRole('option', { name: 'Manage workspaces…' }).click();
   const manager = page.getByRole('dialog', { name: 'Manage workspaces' });
   await manager.getByRole('button', { name: 'Edit beta' }).click();
   await manager.getByRole('button', { name: 'Pick folder' }).click();
