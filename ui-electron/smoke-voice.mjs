@@ -1,45 +1,21 @@
 // Opt-in native graphical smoke against a disposable, already running API.
 // Never point this at a contributor's real profiles/memories as a test.
-import { _electron as electron } from '../imprint/ui/node_modules/@playwright/test/index.mjs';
+import { launchSmoke, waitForDashboard } from './smoke-desktop.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-const root = path.dirname(fileURLToPath(import.meta.url));
-const url = process.argv[2];
+const fixture = process.argv[2];
 const output = process.argv[3];
-if (!url || !output || !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname)) {
+if (!fixture || !output) {
   throw Error('Usage: node ui-electron/smoke-voice.mjs http://127.0.0.1:PORT /path/to/new-output');
 }
 await fs.mkdir(output, { mode: 0o700 });
 const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'imprint-electron-echo-'));
-let app;
+let app, origin;
 try {
-  const environment = { ...process.env, XDG_CONFIG_HOME: profile };
-  delete environment.ELECTRON_RUN_AS_NODE;
-  app = await electron.launch({ executablePath: require('electron'),
-    args: [path.join(root, 'main.js'), `--imprint-url=${url}`, `--user-data-dir=${profile}`,
-      ...process.platform === 'linux' ? ['--no-sandbox'] : [], '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader',
-      // Synthetic devices only: the production permission handlers and OS consent check still run.
-      '--use-fake-device-for-media-stream'], env: environment });
-  const actualProfile = await app.evaluate(({ app }) => app.getPath('userData'));
-  if (!actualProfile.startsWith(profile)) throw Error('Native smoke requires a disposable profile');
-  // Wait until startup settles: the dashboard is shown and the splash window,
-  // which the app destroys right after, is gone.
-  let main;
-  for (let i = 0; i < 100; i++) {
-    main = app.windows().find(window => window.url().startsWith(url));
-    const settled = await app.evaluate(({ BrowserWindow }, origin) => {
-      const windows = BrowserWindow.getAllWindows();
-      return windows.some(window => window.webContents.getURL().startsWith(origin) && window.isVisible())
-        && windows.every(window => !window.webContents.getURL().startsWith('file:'));
-    }, url);
-    if (main && settled) break;
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-  if (!main) throw Error('Dashboard did not open');
+  ({ app, origin } = await launchSmoke(profile, fixture,
+    ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader']));
+  const main = await waitForDashboard(app, origin, 'Dashboard did not open');
   // Hosted desktops need not have a physical playback endpoint. A silent sink
   // still runs the graph/clock; production keeps the user's actual speakers.
   // Registered after startup, so no window is closing underneath it; the next
@@ -50,7 +26,7 @@ try {
       constructor(options) { super({ ...options, sinkId: { type: 'none' } }); }
     };
   });
-  await main.goto(`${url}/voice/`);
+  await main.goto(`${origin}/voice/`);
   await main.locator('.echo-canvas[data-loaded=true]').waitFor();
   await main.screenshot({ path: path.join(output, 'dashboard.png') });
   const toggle = main.getByRole('switch', { name: 'Floating Echo' });
@@ -124,7 +100,7 @@ try {
   if (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()
     .some(window => window.webContents.getURL().endsWith('/companion/')))) throw Error('Companion survived close');
   for (let i = 0; i < 100; i++) {
-    const state = await fetch(`${url}/api/voice/status`).then(response => response.json());
+    const state = await fetch(`${origin}/api/voice/status`).then(response => response.json());
     if (!state.busy) break;
     if (i === 99) throw Error('Turning the companion off left a voice session active');
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -167,7 +143,8 @@ try {
       await page.screenshot({ path: path.join(output, `failure-${index}.png`), omitBackground: true }).catch(() => {});
       const content = await page.locator('body').innerText().catch(() => 'Window unavailable');
       await fs.writeFile(path.join(output, `failure-${index}.txt`), content.slice(0, 12000));
-      const graphics = await page.locator('.echo-canvas').getAttribute('data-error').catch(() => null);
+      // The startup page has no canvas. Don't wait for one after a failed launch.
+      const graphics = await page.evaluate(() => document.querySelector('.echo-canvas')?.dataset.error).catch(() => null);
       if (graphics) await fs.writeFile(path.join(output, `graphics-${index}.txt`), graphics);
     }
   }
