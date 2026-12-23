@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — Ranyar locks at once and removes the page once a note's last words are saved
+title: ADR 0593 — Ranyar locks at once and removes the page once a note's last words are saved
 description: As Ranyar leaves the screen it hides and locks the page at once, asks it to save its Notes, and removes it and its loopback server when the page says so or after one second.
 ---
 

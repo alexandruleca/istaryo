@@ -42,7 +42,7 @@ class MainActivity : ComponentActivity() {
     private var signal: CancellationSignal? = null
     private var dashboard: PyObject? = null
     private var web: WebView? = null
-    // Pages already locked away that may still save a Note's last words (ADR 0574).
+    // Pages already locked away that may still save a Note's last words (ADR 0593).
     private val leaving = mutableMapOf<WebView, PageClose>()
     private val main = Handler(Looper.getMainLooper())
     private var generation = 0

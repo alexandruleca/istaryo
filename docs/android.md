@@ -35,7 +35,7 @@ The app updates only to an APK signed with the same certificate as the installed
 Ranyar opens only after a strong biometric or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
 When the app leaves the screen it closes the dashboard, and the next opening asks again.
 If Android stops Ranyar while you pick a file or take a picture, unlock again to return to the same draft ([ADR 0571](adr/0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
-Leaving Ranyar locks it at once; behind the lock, the page gets up to a second to save the last words of a Note ([ADR 0574](adr/0574-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md)).
+Leaving Ranyar locks it at once; behind the lock, the page gets up to a second to save the last words of a Note ([ADR 0593](adr/0593-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md)).
 Turning the device or attaching a keyboard keeps it open, on the same page.
 Its window is secure, so screenshots show it blank.
 

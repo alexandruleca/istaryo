@@ -1103,7 +1103,7 @@ class RotationTests(unittest.TestCase):
         self.assertIn('dashboard?.put("locked", true)', stop)
         self.assertIn('else closeDashboard()', stop)
         close = activity[activity.index('private fun closeDashboard()'):activity.index('override fun onDestroy()')]
-        # The page is hidden and let go before its last words are waited for (ADR 0574).
+        # The page is hidden and let go before its last words are waited for (ADR 0593).
         wait = close.index('PageClose(')
         for now in ('web = null', 'dashboard = null', 'view.visibility = View.INVISIBLE'):
             self.assertLess(close.index(now), wait)
