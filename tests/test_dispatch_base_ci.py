@@ -301,6 +301,48 @@ class BaseCITests(DeployCase):
         self.assertEqual(store.base_ci(REPO, 'dev')['head'], moved)
         self.assertEqual(self.remote('dev'), moved)
 
+    def lands_on_the_pass_after(self, seconds):
+        self.person_done()
+        self.answers[self.initial] = {'conclusion': 'success'}
+        self.assertIsNone(self.tick())  # asks about the base in the background
+        self.assertEqual(self.remote('dev'), self.initial)
+        self.advance(seconds)
+        asked = len(self.ci_calls())
+        self.assertEqual((self.tick() or {}).get('outcome'), 'deployed')
+        self.assertGreater(len(self.ci_calls()), asked)  # on a new answer, never the expired one
+
+    def test_passes_half_a_minute_apart_land(self):
+        self.lands_on_the_pass_after(31)
+
+    def test_passes_three_minutes_apart_land(self):
+        self.lands_on_the_pass_after(180)
+
+    def test_passes_ten_minutes_apart_land(self):
+        self.lands_on_the_pass_after(600)
+
+    def test_an_expired_answer_that_is_not_renewed_in_time_never_lands(self):
+        self.person_done()
+        self.answers[self.initial] = {'conclusion': 'success'}
+        self.assertIsNone(self.tick())
+        self.advance()
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def slow(*args, optional=True):
+            if ci_question(args):
+                release.wait(10)
+            return self.answer(*args)
+
+        self.gh.side_effect = slow
+        with patch.object(base_ci, 'RECHECK_WITHIN', 0.05):
+            self.assertIsNone(self.dispatcher.land())
+        self.assertEqual(self.remote('dev'), self.initial)
+        self.assertTrue([note for note in base_ci.status_notes('default') if 'Land waits for CI' in note])
+        release.set()
+        self.assertTrue(_until(lambda: not base_ci._checking, timeout=5))
+        self.advance(180)
+        self.assertEqual(self.tick()['outcome'], 'deployed')
+
     def test_an_expired_green_verdict_is_refreshed_before_landing(self):
         self.person_done()
         self.answers[self.initial] = {'conclusion': 'success'}

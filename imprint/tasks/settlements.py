@@ -35,7 +35,7 @@ DECIDED = 'mend_decided'
 # The person changed one of those decisions (``settled.change``).
 CHANGED = 'mend_changed'
 DECISIONS = ('settle_question', 'hand_back', 'correct_task', 'correct_blockers', 'clear_block',
-             'release_follow_up', 'settle_comments', 'start_work')
+             'release_follow_up', 'settle_comments', 'start_work', 'make_ready')
 # A Work session started on Mend's word (``start_work``); each counts, on whichever device it ran.
 WORK_STARTED = 'mend_work_started'
 # How often Mend settles one Task for one reason before it stays with the person,
@@ -305,14 +305,14 @@ def _to_agents(at: _Settling, status: str) -> None:
 def start_work(task: str, instructions: str, *, why: str, run: str, workspace: str | None = None, check=None) -> dict:
     """Send a Task that needs work to a Work session, with what the mending
     found as its instructions (ADR 0496). The Dispatcher starts the session
-    (``dispatch.mend_work``); this only makes the Task Ready for it. What the
-    person has not scheduled, Backlog, stays theirs."""
+    (``dispatch.mend_work``); this only makes the Task Ready for it. One in
+    Backlog is made Ready first (``make_ready``)."""
     instructions = _redacted([_text(instructions, 'instructions', TEXT_CHARS, required=True)])[0]
 
     def change(at: _Settling) -> _Settled:
         state = at.state
         if state['status'] == 'backlog':
-            raise PermissionError(f"{state['id']} is in Backlog: the person decides when its work starts")
+            raise ValueError(f"{state['id']} is in Backlog: decide make_ready first, if it can be worked now")
         if state['blocked']:
             raise ValueError(f"{state['id']} is marked Blocked: decide clear_block first, if its reason is over")
         if waits := [at.view.by_uid[uid]['id'] for uid in state['blockers']
@@ -325,6 +325,29 @@ def start_work(task: str, instructions: str, *, why: str, run: str, workspace: s
                         'Sent to a Work session, with what it is to do',
                         {'assignees': list(state['assignees']), 'status': state['status']}, instructions=instructions)
     return _settle(task, 'start_work', change, why=why, run=run, workspace=workspace, check=check)
+
+
+def _put_back_by_person(events: list[dict]) -> bool:
+    """Whether the person moved the Task to Backlog and nothing has moved it since."""
+    moves = [event for event in events if event['kind'] in ('moved', 'released') and event['data'].get('status')]
+    return bool(moves) and moves[-1]['actor'] == 'user' and moves[-1]['data']['status'] == 'backlog'
+
+
+def make_ready(task: str, *, why: str, run: str, workspace: str | None = None, check=None) -> dict:
+    """Move a Task from Backlog to Ready (ADR 0577). Work takes it like any
+    Ready Task, after its Blockers. One the person moved to Backlog stays there."""
+    def change(at: _Settling) -> _Settled:
+        state = at.state
+        if state['status'] != 'backlog':
+            raise ValueError(f"{state['id']} is not in Backlog")
+        if _put_back_by_person(at.events):
+            raise PermissionError(f"The person moved {state['id']} to Backlog: only they take it out")
+        if state['blocked']:
+            raise ValueError(f"{state['id']} is marked Blocked: decide clear_block first, if its reason is over")
+        _to_agents(at, 'ready')
+        return _Settled('Mend moved this Task from Backlog to Ready.', 'Moved from Backlog to Ready',
+                        {'assignees': list(state['assignees']), 'status': state['status']})
+    return _settle(task, 'make_ready', change, why=why, run=run, workspace=workspace, check=check)
 
 
 def _persons_again(events: list[dict], field: str) -> bool:

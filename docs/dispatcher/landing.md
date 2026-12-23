@@ -35,7 +35,8 @@ An open one takes new commits when the Task changes, and Land can merge it once 
 Merging it on GitHub lands the Task, with a "Deployed" note naming the pull request and its merge commit.
 Closing it unmerged brings the Task back to you, and your next change to the Task opens a new one.
 Without `gh`, or on another host, you get one comment with a link instead ([ADR 0290](../adr/0290-where-deploy-may-not-push-imprint-opens-one-pull-request-per-reviewed-task.md)).
-A deploy that fails for another reason (the remote unreachable, the base gone from it) tells you once, with git's reason, as **Ready to merge** on Needs you; that device tries it again only when the Task's branch or its base moves, here or on the remote, or when you act on the Task (a comment, a move, Ready for pickup), never because time passed, and a failed deploy never counts toward switching the Dispatcher off, which counts only sessions.
+A deploy whose connection failed is tried again after five minutes, then after twice as long each time, up to an hour, and its record keeps what ssh or WSL said ([ADR 0575](../adr/0575-a-deploy-whose-connection-failed-is-tried-again-after-a-growing-wait.md)).
+A deploy that fails for another reason (a refused push, the base gone from the remote) tells you once, with git's reason, as **Ready to merge** on Needs you; that device tries it again only when the Task's branch or its base moves, here or on the remote, or when you act on the Task (a comment, a move, Ready for pickup), never because time passed, and a failed deploy never counts toward switching the Dispatcher off, which counts only sessions.
 A Task made from another Task's branch is never deployed into that branch ([ADR 0274](../adr/0274-a-failed-deploy-waits-and-tells-the-person-once-and-never-switches-the-dispatcher-off.md)).
 
 Land also takes approved GitHub pull requests with no failing checks, matching the approved head and the Task's base.
@@ -174,6 +175,8 @@ It uses the device's `gh` to ask for a push run on that branch at the exact fetc
 It follows external updates and checks the actual commit it pushed, including a merge commit.
 Git rejects the update if the base changed in the meantime, and Land tries again against the new head.
 
+A green answer counts for 30 seconds.
+When it is older, Land asks again and waits up to 20 seconds for the answer before it lands anything, so it does not matter how far apart its passes are ([ADR 0574](../adr/0574-land-asks-again-in-the-same-pass-when-a-green-answer-has-expired.md)).
 An unknown verdict waits for `dispatch.ci_wait_minutes` (60 by default), including after a restart.
 Land reports a timeout once for that head and may then proceed.
 A definite failure holds the base until its current commit passes CI, including on a rerun.
