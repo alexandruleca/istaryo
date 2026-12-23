@@ -501,7 +501,7 @@ HELP: dict[str, dict[str, str]] = {
         "example": "120: when your Tasks are large and sessions need longer to reach Review.",
     },
     "dispatch.daily_limit": {
-        "help": "How many Dispatched sessions the Dispatcher starts on this device in one day, counted from midnight, including ones started with istaryo tasks dispatch run (which this limit never refuses). Once reached, the Board's strip says so and more start the next day. 10 by default.",
+        "help": "How many Dispatched sessions, mendings aside, the Dispatcher starts on this device in one day, counted from midnight, including ones started with istaryo tasks dispatch run (which this limit never refuses). Once reached, the Board's strip says so and more start the next day. Mend has a limit of its own, dispatch.mend.daily_limit. 10 by default.",
         "example": "4: to keep the Dispatcher's use of your clients' plans small.",
     },
     "dispatch.failure_limit": {
@@ -565,7 +565,7 @@ HELP: dict[str, dict[str, str]] = {
         "example": "false: when releases are built on a schedule elsewhere.",
     },
     "dispatch.mend.daily_limit": {
-        "help": "How many mending sessions this device may start in a day when Mend is on. Mendings also count toward dispatch.concurrency and dispatch.daily_limit. 6 by default; 0 starts none.",
+        "help": "How many mending sessions this device may start in a day when Mend is on. They count only here, not toward dispatch.daily_limit; dispatch.concurrency, how many sessions run at once, covers both. 75 by default; 0 starts none.",
         "example": "2: to keep Mend diagnoses rare on a quiet device.",
     },
     "dispatch.github.floor": {

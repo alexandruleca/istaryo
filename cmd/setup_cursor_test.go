@@ -94,7 +94,7 @@ func TestCursorSetupWritesItsHooksBesideTheUsersOwn(t *testing.T) {
 
 // Cursor CLI starts stdio MCP servers with a reduced environment, so Imprint's
 // entry forwards the session's workspace, run and deadline through
-// ${env:…} references (ADRs 0264, 0574). Setup adds them to an earlier entry, keeps the
+// ${env:…} references (ADRs 0264, 0580). Setup adds them to an earlier entry, keeps the
 // user's own variables and other servers, and a second setup changes nothing.
 func TestCursorMCPEntryForwardsTheSessionsImprintVariables(t *testing.T) {
 	home := t.TempDir()

@@ -125,7 +125,7 @@ func SetupCursor(backend func() backendPaths) {
 }
 
 // cursorSessionEnv is the env that Imprint's Cursor MCP entries forward from
-// the session, natively and in a WSL profile (ADRs 0264, 0574). Cursor CLI starts
+// the session, natively and in a WSL profile (ADRs 0264, 0580). Cursor CLI starts
 // stdio servers with a reduced environment, so the Dispatcher's workspace,
 // run and deadline reach the server through these references. Cursor
 // leaves a reference to an unset variable as written. The server treats that

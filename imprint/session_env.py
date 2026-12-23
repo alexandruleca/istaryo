@@ -1,4 +1,4 @@
-"""The session variables a client's MCP entry forwards to Imprint's server (ADRs 0264, 0574).
+"""The session variables a client's MCP entry forwards to Imprint's server (ADRs 0264, 0580).
 
 Cursor CLI starts stdio MCP servers with a reduced environment, so Imprint's
 Cursor entries forward the workspace, run and deadline from the session

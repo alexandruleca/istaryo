@@ -10,7 +10,7 @@ import unittest
 from contextlib import redirect_stderr
 from unittest.mock import patch
 
-from imprint import config, config_schema, needs_you, tasks
+from imprint import config, config_schema, landing, needs_you, tasks
 from imprint.dispatch import claimcheck, decisions, guards, loop, mend_log, mending, store, waiting
 from imprint.tasks import settlements
 from imprint.tasks import mend as board_mend
@@ -124,6 +124,17 @@ class OfferedOnceTests(WaitingCase):
         [row] = [row for row in needs_you.task_rows('default') if row['kind'] == 'question']
         needs_you.dismiss(row['id'], 'default')
         self.assertEqual(self.due(), [])
+
+
+class WaitingForLandTests(WaitingCase):
+    def test_work_that_only_waits_for_land_is_not_offered_or_marked(self):
+        for reason, offered in ((landing.WAITING_DEPLOY, False), (landing.STACKED, True)):
+            with self.subTest(reason):
+                row = {**self.row('landing'), 'landing': {'reason': reason}}
+                with patch.object(needs_you, 'task_rows', return_value=[row]):
+                    self.assertEqual(self.offered(), [('landing', self.task)] if offered else [])
+                waiting.mark([row], 'default')
+                self.assertEqual('mend' in row, offered)
 
 
 class WaitTests(WaitingCase):

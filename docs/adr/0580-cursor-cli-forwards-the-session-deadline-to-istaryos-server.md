@@ -1,5 +1,5 @@
 ---
-title: ADR 0574 — Cursor CLI forwards the session deadline to Istaryo's server
+title: ADR 0580 — Cursor CLI forwards the session deadline to Istaryo's server
 description: Native and WSL Cursor entries forward the deadline so the server can stop an overdue run without the dashboard, and the Dispatcher checks native entries for it.
 ---
 

@@ -1967,11 +1967,12 @@ export type DispatchStatus = {
   roles?: DispatchRole[];
   /** Whether the Refine role, Backlog refinement, is on for this device (ADR 0230). */
   refine: boolean;
-  /** Why it starts nothing now although it is on, such as the daily limit. */
+  /** Why it starts nothing now although it is on, such as the daily limit, which leaves mendings going. */
   held: string | null;
   claim_hold?: string | null;
-  /** Sessions started today against `dispatch.daily_limit`, and `dispatch.concurrency`; an older API omits it. */
-  limits?: { today: number; daily: number; concurrency: number };
+  /** Sessions started today against `dispatch.daily_limit`, mendings against `dispatch.mend.daily_limit`,
+   * and `dispatch.concurrency`; an older API omits it, or the mendings. */
+  limits?: { today: number; daily: number; mend_today?: number; mend_daily?: number; concurrency: number };
   /** The clients the person unticked (dispatch.excluded_clients), also those this device cannot start right now. */
   excluded?: string[];
   next: { id: string; title: string; project: string; client: string; role: DispatchRole; handback?: boolean }[];

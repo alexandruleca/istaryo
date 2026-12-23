@@ -15,6 +15,8 @@ from . import folders, git, github, prs, store
 WORKFLOW = '.github/workflows/ci.yml'
 _NO_GH = 'GitHub CLI (gh) is missing'
 PROBE_EVERY = 30
+# How long a landing waits in its pass for a new answer about a commit that was green (ADR 0574).
+RECHECK_WITHIN = 20
 _MAX_CHECKS = 4
 _FAILURES = {'failure', 'timed_out', 'action_required', 'startup_failure'}
 _lock = threading.Lock()
@@ -122,19 +124,21 @@ def _check(state: dict, path: str, *, follow_remote: bool) -> None:
             _checking.discard(key)
 
 
-def _probe(state: dict, path: str = '', *, follow_remote: bool = False) -> None:
-    """Schedule at most one check per destination. Called with the lock held."""
+def _probe(state: dict, path: str = '', *, follow_remote: bool = False) -> threading.Thread | None:
+    """Schedule at most one check per destination, and return it when it started. Called with the lock held."""
     key = state['repo'], state['base']
     previous_head, at = _last_probe.get(key, ('', 0))
     now = time.monotonic()
     if key in _checking or len(_checking) >= _MAX_CHECKS:
-        return
+        return None
     if previous_head == state['head'] and now - at < PROBE_EVERY:
-        return
+        return None
     _checking.add(key)
     _last_probe[key] = state['head'], now
-    threading.Thread(target=_check, args=(state, path), kwargs={'follow_remote': follow_remote},
-                     name='land-base-ci', daemon=True).start()
+    probe = threading.Thread(target=_check, args=(state, path), kwargs={'follow_remote': follow_remote},
+                             name='land-base-ci', daemon=True)
+    probe.start()
+    return probe
 
 
 def refresh(workspace: str) -> None:
@@ -147,12 +151,17 @@ def refresh(workspace: str) -> None:
 
 def permits(workspace: str, project: str, path: str, remote: str, url: str, base: str, head: str,
             *, deferred: set[tuple[str, str, str]] | None = None) -> bool:
+    """Whether Land may push onto ``head`` of ``base`` now. A green answer older
+    than ``PROBE_EVERY`` is asked for again and waited for within this pass:
+    passes are often minutes apart, so an answer left for the next one would
+    always have expired by then (ADR 0574)."""
     github_repo = prs.github_repo(url)
     repo = github_repo.lower() if github_repo else 'local:' + hashlib.sha256(url.encode()).hexdigest()
     key = repo, base, head
     if deferred is not None and key in deferred:
         return False
     unsupported = _unsupported(path, head) if github_repo else 'the remote is outside github.com'
+    recheck = None
     with _lock:
         state = store.base_ci(repo, base)
         if not github_repo:
@@ -182,7 +191,16 @@ def permits(workspace: str, project: str, path: str, remote: str, url: str, base
                            and time.time() - state.get('checked_at', 0) >= PROBE_EVERY)
             if state['verdict'] == 'unavailable' or stale_green:
                 _observe(state, head, 'pending', '')
-            _probe(state, path)
+            probe = _probe(state, path)
+            recheck = probe if stale_green else None
+    if recheck:
+        recheck.join(RECHECK_WITHIN)  # outside the lock, which the check takes to record its answer
+    with _lock:
+        if recheck:
+            state = store.base_ci(repo, base) or state
+            if state['head'] != head:
+                return False  # another pass follows a newer commit already
+            failure = state.get('failure')
         if not failure and state['verdict'] == 'green':
             return True
         if failure or time.time() - state['since'] < 60 * resolve('dispatch.ci_wait_minutes')[0]:

@@ -25,7 +25,7 @@ from .. import config, platform_profile, processes, tasks
 from ..tasks import refinement
 from ..tasks.view import _order as board_order
 from . import (claimcheck, clients, dispatched, feature_review, folders, guards, landing_session, mend_work, mending, pr_ci, releases,
-               runners, store, symptoms, worktrees)
+               run_temp, runners, store, symptoms, worktrees)
 
 PASS_SECONDS = 30.0
 LAND_EXTRA_SECONDS = 15.0
@@ -546,13 +546,14 @@ class Dispatcher:
             except Exception as error:
                 print(f'[imprint] dispatcher could not rerun runs after a base fix in {workspace}: {error}',
                       file=sys.stderr, flush=True)
-        room = (len(running_runs()) < max(0, guards.limit('dispatch.concurrency'))
-                and not guards.held())
+        free = len(running_runs()) < max(0, guards.limit('dispatch.concurrency'))
+        room = free and not guards.held()
         # Counted as a turn only in a pass that can start something; what it brings is forgotten after it.
         self._skip = {workspace: self._waited.pop(workspace) for workspace in list(self._waited)
                       if room and not claimcheck.hold_reason(workspace)}
-        # Mend first among session starts when there is room (Mend 2 / ADR 0311).
-        if room:
+        # Mend first among session starts when one may run (Mend 2 / ADR 0311): the
+        # Dispatcher's daily limit does not hold it (ADR 0579), ``mend`` checks its own.
+        if free:
             mended = self.mend()
             if mended is not None:
                 return mended
@@ -600,7 +601,7 @@ class Dispatcher:
 
     def mend(self) -> dict | None:
         """Start one mending for a due symptom when Mend is on, or None."""
-        if mending.one_at_a_time() or mending.held() or guards.held():
+        if mending.one_at_a_time() or mending.held() or run_temp.full():
             return None
         if len(running_runs()) >= max(0, guards.limit('dispatch.concurrency')):
             return None

@@ -7,7 +7,7 @@ description: Imprint's Cursor MCP entries, native and in a WSL profile, forward 
 - Date: 2026-11-28
 - Amends:
   - [ADR 0235](0235-cursor-cli-inside-wsl-gets-imprints-mcp-entry-and-rule.md) — the WSL profile's `imprint` entry: its `env` forwards the two variables instead of being empty
-- Amended by: [ADR 0574](0574-cursor-cli-forwards-the-session-deadline-to-istaryos-server.md) — Cursor's entries forward the deadline alongside the workspace and run
+- Amended by: [ADR 0580](0580-cursor-cli-forwards-the-session-deadline-to-istaryos-server.md) — Cursor's entries forward the deadline alongside the workspace and run
 - Related: [ADR 0072](0072-projects-name-their-workspace-and-each-device-approves-it.md) (the `IMPRINT_WORKSPACE` pin), [ADR 0220](0220-a-dispatcher-starts-agent-sessions-for-board-tasks-when-the-person-switches-it-on.md) (the Dispatcher marks the sessions it starts), [ADR 0227](0227-dispatched-work-never-feeds-the-dispatcher-until-the-person-moves-it.md) (what a Dispatched session's Tasks may not do), [ADR 0236](0236-cursor-gets-imprints-hooks-wherever-it-runs-and-one-hook-answers-each-event.md) (Cursor's hooks)
 
 ## Context

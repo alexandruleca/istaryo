@@ -3,10 +3,11 @@ title: ADR 0496 — Mend sends a Task that needs work to a Work session
 description: With "Decides for you" on, a mending may send a Task that needs work to an ordinary Work session with its instructions, which the same device starts even while Work is off there, at most twice for a Task.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-16
 - Amends: [ADR 0291](0291-work-review-land-are-the-dispatchers-flow.md) — a Task Mend sent to work is worked while the Work role is off
   - [ADR 0491](0491-mend-decides-for-the-person-within-a-boundary-istaryo-checks.md) — an eighth decision, `start_work`
+- Amended by: [ADR 0577](0577-mend-moves-a-task-from-backlog-to-ready.md) — Backlog is no longer the person's alone
 - Related: [ADR 0220](0220-a-dispatcher-starts-agent-sessions-for-board-tasks-when-the-person-switches-it-on.md), [ADR 0228](0228-a-dispatched-session-that-fails-to-start-ends-the-pass-and-counts-toward-switching-off.md), [ADR 0311](0311-the-mend-role-starts-mending-sessions-that-diagnose-symptoms.md), [ADR 0494](0494-what-waits-for-the-person-wakes-mend-in-batches.md), [the Board](../tasks.md#deciding-for-you)
 
 ## Context
