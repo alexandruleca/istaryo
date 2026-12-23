@@ -35,6 +35,7 @@ async function mockSchedule(page: Page, { upcoming = [] as object[], past = [] a
     state.created.push(body);
     if (body.kind === 'job' && body.payload?.command === 'wipe') return route.fulfill({ status: 400, json: { error: 'Only these jobs can be scheduled' } });
     const made = entry({ id: ID('c'), kind: body.kind, title: body.title || body.message || 'Timer 10m', message: body.message ?? '', created_by: 'dashboard',
+      created_on: 'studio', creator_name: body.kind === 'reminder' ? 'Studio PC' : undefined,
       due_at: now + 600, payload: body.kind === 'timer' ? { seconds: 600 } : {} });
     state.upcoming = [...state.upcoming, made];
     await route.fulfill({ json: { ...made, note: '' } });
@@ -53,8 +54,11 @@ async function mockSchedule(page: Page, { upcoming = [] as object[], past = [] a
 test('upcoming entries are grouped by day, a timer counts down, and more load by cursor', async ({ page }) => {
   await mockSchedule(page, { upcoming: [
     entry({ id: ID('1'), kind: 'timer', title: 'tea', message: '', due_at: now + 125, payload: { seconds: 300 } }),
-    entry({ id: ID('2'), title: 'standup', repeat: 'Every weekday at 09:00', due_at: now + 8 * 86400, recurrence: { every: 'weekdays', time: '09:00' } }),
+    entry({ id: ID('2'), title: 'standup', repeat: 'Every weekday at 09:00', due_at: now + 8 * 86400, recurrence: { every: 'weekdays', time: '09:00' },
+      created_on: 'phone', creator_name: 'Kitchen phone' }),
     entry({ id: ID('3'), kind: 'job', title: 'Re-index /code', payload: { command: 'refresh', dir: '/code' }, due_at: now + 9 * 86400 }),
+  ], past: [
+    entry({ id: ID('4'), status: 'done', due_at: now - 60, ended_at: now - 30, created_by: 'dashboard', created_on: 'phone', creator_name: 'Kitchen phone' }),
   ] });
   await page.goto('/reminders/');
   await expect(page.getByRole('link', { name: 'Reminders' })).toHaveAttribute('aria-current', 'page');
@@ -63,8 +67,9 @@ test('upcoming entries are grouped by day, a timer counts down, and more load by
   const first = await timer.textContent();
   await expect(timer).not.toHaveText(first!);
   await page.getByRole('button', { name: 'Show more' }).click();
-  await expect(page.getByRole('listitem', { name: 'standup' })).toContainText('Every weekday at 09:00');
+  await expect(page.getByRole('listitem', { name: 'standup' })).toContainText('Every weekday at 09:00 · from chat on Kitchen phone');
   await expect(page.getByRole('heading', { name: 'Later' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Past' }).getByRole('listitem', { name: 'call Dan' })).toContainText('from dashboard on Kitchen phone');
 });
 
 test('a reminder is created on the page with the viewer’s time zone, and cancelled', async ({ page }) => {
@@ -85,6 +90,7 @@ test('a reminder is created on the page with the viewer’s time zone, and cance
   }]);
   const row = page.getByRole('listitem', { name: 'water plants' });
   await expect(row).toBeVisible();
+  await expect(row).toContainText('from dashboard on Studio PC');
   await row.getByRole('button', { name: 'Cancel water plants' }).click();
   await expect.poll(() => state.cancelled).toEqual([ID('c')]);
   await expect(row).toHaveCount(0);

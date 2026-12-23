@@ -1700,6 +1700,22 @@ class PhoneAlarmTests(unittest.TestCase):
         return lambda kind, name, body=None: (satellite_http.read if kind == 'read' else satellite_http.change)(
             name, body or {}, server.pairing)
 
+    @patch.dict(os.environ, IMPRINT_DEVICE_NAME='Kitchen phone')
+    def test_reminders_name_the_phone_or_the_laptop_that_created_them(self):
+        call = self.page()
+        phone = call('change', 'reminder', {'action': 'create', 'entry': {
+            'kind': 'reminder', 'message': 'Pay rent', 'in': '5m'}})
+        laptop = self.from_laptop()
+        legacy = self.from_laptop(created_on='', created_by='chat', due=self.now + 900)
+        for hostname in ('Studio PC', ''):
+            peer = {'fingerprint': 'laptopfingerprint', 'hostname': hostname}
+            with self.subTest(hostname=hostname), patch.object(sync_pairs, 'pairs', return_value=[{'peer': peer}]):
+                entries = call('read', 'schedule')['entries']
+                self.assertEqual([(e['id'], e['created_by'], e['creator_name'], e['owner_name']) for e in entries],
+                                 [(phone['id'], 'dashboard', 'Kitchen phone', ''),
+                                  (laptop['id'], 'dashboard', hostname or 'laptopfingerprint', ''),
+                                  (legacy['id'], 'chat', 'Kitchen phone', '')])
+
     def test_the_reminders_page_names_the_device_that_owns_another_devices_job_or_question(self):
         from imprint import schedule
         call = self.page()

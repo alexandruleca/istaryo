@@ -525,6 +525,7 @@ They can also be set in Chat or by voice with Echo: "remind me at 10 to call Dan
 - **Upcoming** groups entries by day (Today, Tomorrow, This week, Later); a timer counts down.
   Each can be edited or cancelled.
   **Past** lists what rang, was done, cancelled or missed, by period.
+  Both lists show how and where you set each reminder, for example “from chat on Studio PC”, “from voice on Studio PC” or “from dashboard on Kitchen phone”.
 - Whichever page is open, a reminder or timer that rings shows a toast with the snooze choices and **Done** until you choose; a job reports it was queued and a question links to the new chat with its answer.
   In the desktop app, a reminder also shows a system notification while the dashboard is hidden or in the background; clicking it opens the reminder here.
 - Entries live in `data/schedule.sqlite3` and sync to paired devices as the extra dataset `reminders` ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)).
