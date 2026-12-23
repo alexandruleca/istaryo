@@ -20,6 +20,7 @@ from imprint import (artifacts, chat_attachments, core_memories, live_link, need
                      registry, schedule, sync_pairs, tasks)
 from imprint.artifacts.store import workspace_name
 from imprint.page_reading import page_reading
+from imprint.tasks.view import project_names
 
 import satellite_agents
 import satellite_audio
@@ -120,25 +121,60 @@ def artifact_thumbnail(artifact_id, version):
 
 
 def core(body):
-    """Every core memory and the session budget, as the desktop's GET
-    /api/core answers, for its Core memories page (ADR 0556)."""
+    """The desktop's GET /api/core shape plus the projects this device
+    knows from its Board and core memories, for the scope picker."""
     if body:
         raise ValueError(f'Unknown fields: {", ".join(sorted(body))}')
-    return {'memories': core_memories.list_all(), 'budget': core_memories.SESSION_BUDGET,
+    memories = core_memories.list_all()
+    projects = project_names('default')
+    for memory in memories:
+        projects.add(memory['scope'])
+        projects.update(item['project'] for item in memory['evidence'] if item.get('project'))
+    return {'memories': memories, 'projects': sorted(projects - {'', core_memories.EVERYWHERE}),
+            'budget': core_memories.SESSION_BUDGET,
             'used': core_memories.used_budget(), 'kinds': list(core_memories.KINDS),
             'max_text': core_memories.MAX_TEXT}
 
 
-def save_core(body):
-    """Write a guideline's text, a preference for every project, or edit a
-    core memory's text at the version the page showed (ADR 0382). Returns the
-    core memory, as the desktop's POST and PATCH /api/core do."""
+def change_core(action, body):
+    """The desktop's add, change and resolve operations on the synced store.
+    Edits, approvals and restores name the version shown. Undo, including
+    undoing a retirement, sends just the previous state (ADR 0382)."""
+    adding = action == 'save-core' and 'id' not in body
+    if adding:
+        allowed = {'text', 'kind', 'scope', 'covers'}
+    elif action == 'resolve-core':
+        allowed = {'id', 'keep'}
+    else:
+        allowed = {'id', 'text', 'kind', 'scope', 'state', 'version'}
+    if unknown := set(body) - allowed:
+        raise ValueError(f'Unknown fields: {", ".join(sorted(unknown))}')
+    for key in body.keys() - {'version', 'covers'}:
+        if not isinstance(body[key], str):
+            raise ValueError(f'{key} must be a string')
+    if adding:
+        if 'text' not in body:
+            raise ValueError('Enter the text of the guideline')
+        covers = body.get('covers', [])
+        if not isinstance(covers, list) or not all(isinstance(item, str) for item in covers):
+            raise ValueError('covers is a list of recorded core memory ids')
+        return core_memories.add(**body)
+    if not body.get('id'):
+        raise ValueError('Choose a core memory')
     try:
-        if body.get('id'):
-            return core_memories.update(body['id'], text=body['text'], version=body['version'])
-        return core_memories.add(body['text'])
+        if action == 'resolve-core':
+            return {'changed': core_memories.resolve(body['id'], body.get('keep'))}
+        changes = {key: body[key] for key in ('text', 'kind', 'scope', 'state') if key in body}
+        if not changes:
+            raise ValueError('Choose what to change in the core memory')
+        version = body.get('version')
+        if ('version' in body or set(changes) != {'state'}) and type(version) not in (int, float):
+            raise ValueError('The version of the core memory must be a number')
+        return core_memories.update(body['id'], **changes, version=version)
     except core_memories.Changed as changed:
         raise ValueError(str(changed)) from None
+    except KeyError:
+        raise LookupError('This core memory is not on this device') from None
 
 
 def skills(body):
@@ -407,10 +443,8 @@ def change(action, body, pairing):
     elif action == 'artifact-comment':
         from imprint.artifacts import comments
         comments.add(body['id'], body['version'], body['text'])
-    elif action == 'save-core':
-        saved = save_core(body)
-        sync_pairs.request_exchange()
-        return saved
+    elif action in ('save-core', 'resolve-core'):
+        answer = change_core(action, body)
     elif action == 'save-skill':
         answer = save_skill(body)
     elif action == 'update-channel':

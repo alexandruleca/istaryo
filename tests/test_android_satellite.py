@@ -16,7 +16,8 @@ import unittest.mock
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import agent_activity, artifacts, config, device, live_link, person_notes_sync, sync_pairs, sync_ws, tasks
+from imprint import (agent_activity, artifacts, config, core_memories, device, live_link, person_notes_sync,
+                     sync_delta, sync_pairs, sync_ws, tasks)
 from imprint.artifacts import comments as artifact_comments, sync as artifact_sync
 
 APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
@@ -409,7 +410,6 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual((status, json.loads(answer)['error']), (400, 'Unknown fields: kind'))
 
     def test_core_memories_answer_the_desktop_shape_and_refuse_a_stale_text_edit(self):
-        from imprint import core_memories
         with patch.object(sync_pairs, 'request_exchange') as exchange:
             written = self.api('change/save-core', text='Lead with the result.')
             exchange.assert_called_once_with()
@@ -909,7 +909,6 @@ class PhoneBoardTests(unittest.TestCase):
         """A laptop's Board, sent to the phone as one delta sync sends it: a
         Feature with two Tasks, one held by an agent and one waiting on it,
         and a Done Task of another project."""
-        from imprint import sync_delta
         config.register_workspace('laptop')
         ada = tasks.agent('conversation:c1', name='ada', client='claude-code')
         with patch.object(tasks.actors, '_device', return_value='laptop-device'):
@@ -1061,6 +1060,133 @@ class PhoneBoardTests(unittest.TestCase):
         board = self.api('read/board')
         self.assertEqual((board['total'], board['features'], board['options']['projects']), (0, [], []))
         self.assertFalse((self.root / 'tasks.sqlite3').exists())
+
+    def test_core_scopes_include_synced_board_projects_and_projects_in_the_memories(self):
+        self.synced_board()
+        core_memories.record('I keep a garden', scope='garden', evidence=[{'project': 'journal'}])
+        core_memories.add('Keep it short', scope='shop')
+        core_memories.add('Use metric units')
+        self.assertEqual(self.api('read/core')['projects'], ['garden', 'journal', 'notes', 'shop'])
+
+
+class PhoneCoreTests(unittest.TestCase):
+    setUp = DashboardTests.setUp
+    request = DashboardTests.request
+    api = DashboardTests.api
+
+    def change(self, action='save-core', **fields):
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            answer = self.api('change/' + action, **fields)
+            exchange.assert_called_once_with()
+        return answer
+
+    def refused(self, action='save-core', **fields):
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            status, body = self.request('/api/satellite/change/' + action, fields)
+            self.assertEqual(status, 400, body)
+            exchange.assert_not_called()
+        return json.loads(body)['error']
+
+    def test_write_and_edit_a_guideline_from_records(self):
+        records = [core_memories.record(text)['id'] for text in ('Short emails', 'Short replies')]
+        secret = 'ghp_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'
+        made = self.change(text='Keep it short ' + secret, kind='instruction', scope='shop', covers=records)
+        self.assertEqual((made['kind'], made['scope'], made['covers']), ('instruction', 'shop', records))
+        self.assertIn('[REDACTED:', made['text'])
+        edited = self.change(id=made['id'], version=made['updated_at'], text='Be brief ' + secret,
+                             kind='preference', scope='*')
+        self.assertEqual((edited['kind'], edited['scope'], edited['covers']), ('preference', '*', records))
+        self.assertIn('Be brief [REDACTED:', edited['text'])
+        self.assertNotIn(secret, core_memories.get(made['id'])['text'])
+
+    def test_approve_reject_and_undo_a_rewrite_or_a_plain_proposal(self):
+        original = core_memories.add('Use tabs')['id']
+        for proposal in (core_memories.propose_guideline('Use spaces', amends=original,
+                                                         conflicts=[{'id': original, 'reason': 'Indentation'}]),
+                         core_memories.propose_guideline('Use metric units')):
+            key = proposal['id']
+            for decision in ('active', 'retired'):
+                version = {'version': proposal['updated_at']} if decision == 'active' else {}
+                decided = self.change(id=key, state=decision, **version)
+                self.assertEqual(decided['state'], decision)
+                if decision == 'active':
+                    self.assertIsNotNone(decided['approved_at'])
+                replaced = decision == 'active' and proposal['amends']
+                self.assertEqual(core_memories.get(original)['state'], 'retired' if replaced else 'active')
+                undone = self.change(id=key, state='proposed')
+                self.assertEqual((undone['state'], undone['approved_at']), ('proposed', None))
+                self.assertEqual(core_memories.get(original)['state'], 'active')
+
+    def test_settle_and_reopen_a_records_conflict(self):
+        earlier = core_memories.record('Spaces')['id']
+        newer = core_memories.record('Tabs')['id']
+        core_memories.flag_conflict(newer, earlier, 'Indentation')
+        for keep in ('newer', 'older', 'both'):
+            answer = self.change('resolve-core', id=newer, keep=keep)
+            self.assertEqual({m['id'] for m in answer['changed']}, {newer, earlier} if keep == 'newer' else {newer})
+            self.assertEqual(core_memories.get(earlier)['state'], 'retired' if keep == 'newer' else 'active')
+            self.assertEqual(core_memories.get(newer)['state'], 'retired' if keep == 'older' else 'active')
+            self.assertEqual(core_memories.get(newer)['conflicts'][0]['resolution'], keep)
+            self.change('resolve-core', id=newer, keep='open')
+            self.assertEqual(core_memories.get(newer)['conflicts'][0]['resolution'], '')
+            self.assertEqual({m['id'] for m in core_memories.list_all('active')}, {newer, earlier})
+
+    def test_only_the_version_shown_can_be_approved_restored_or_edited(self):
+        proposed = core_memories.propose_guideline('Keep it short')
+        retired = self.change(id=core_memories.add('Use tabs')['id'], state='retired')
+        for shown in (proposed, retired):
+            key = shown['id']
+            revised = core_memories.update(key, text=shown['text'] + ' in emails')
+            for fields in ({'state': 'active'}, {'text': 'Stale'}, {'kind': 'fact'}, {'scope': 'shop'}):
+                self.assertIn('changed after it was shown', self.refused(id=key, version=shown['updated_at'], **fields))
+                self.assertEqual(core_memories.get(key), revised)
+            row = next(m for m in self.api('read/core')['memories'] if m['id'] == key)
+            self.assertEqual(row, revised)
+            self.assertEqual(self.change(id=key, state='active', version=row['updated_at'])['state'], 'active')
+
+    def test_bad_changes_leave_the_store_alone(self):
+        row = core_memories.add('Original')
+        key = row['id']
+        for fields in ({'text': 'New', 'origin': 'agent'}, {'text': 'New', 'covers': key},
+                       {'id': key, 'text': 'No version'}, {'id': key, 'kind': 'fact', 'version': None},
+                       {'id': key, 'state': 'unknown'}, {'id': key, 'state': 'retired', 'extra': 1},
+                       {'id': key, 'state': 'active', 'version': 'bad'}, {'id': key, 'approved_at': 1}):
+            with self.subTest(fields=fields):
+                self.refused(**fields)
+        self.assertIn('keep', self.refused('resolve-core', id=key, keep='neither'))
+        self.assertIn('extra', self.refused('resolve-core', id=key, keep='open', extra=1))
+        for action, fields in [('save-core', {'state': 'retired'}), ('resolve-core', {'keep': 'both'})]:
+            self.assertIn('core memory', self.refused(action, id='f' * 32, **fields))
+        self.assertEqual(core_memories.list_all(), [row])
+
+    def test_offline_decisions_reach_the_other_device_at_the_next_paired_exchange(self):
+        proposal = core_memories.propose_guideline('Use metric units')
+        retired = core_memories.add('Always use miles')['id']
+        earlier = core_memories.record('Spaces')['id']
+        newer = core_memories.record('Tabs')['id']
+        core_memories.flag_conflict(newer, earlier, 'Indentation')
+        # Both stores start with the same rows. Core memories belong to the device, across workspaces.
+        initial = core_memories.list_all()
+        laptop = self.root / 'laptop'
+        with patch.object(config, 'get_data_dir', return_value=laptop):
+            core_memories.import_records(initial)
+            remote = core_memories.manifest()
+
+        approved = self.change(id=proposal['id'], state='active', version=proposal['updated_at'])
+        self.change(id=retired, state='retired')
+        self.change('resolve-core', id=newer, keep='newer')
+        keys = sync_delta.wanted(sync_delta.small_manifest('default'), {'core': remote})
+        chunks = list(sync_delta.export_chunks('default', {'core': keys['core']}))
+        with patch.object(config, 'get_data_dir', return_value=laptop):
+            for index, chunk in enumerate(chunks):
+                buffer = laptop / f'core-{index}.jsonl'
+                buffer.write_text('\n'.join(chunk), encoding='utf-8')
+                sync_ws.process_import_buffer(str(buffer), 'default', datasets=sync_ws.ALL_DATASETS)
+            self.assertEqual(core_memories.get(proposal['id']), approved)
+            self.assertIn('Use metric units', core_memories.session_text())
+            self.assertEqual(core_memories.get(retired)['state'], 'retired')
+            self.assertEqual(core_memories.get(earlier)['state'], 'retired')
+            self.assertEqual(core_memories.get(newer)['conflicts'][0]['resolution'], 'newer')
 
 
 class ReleaseBuildTests(unittest.TestCase):
