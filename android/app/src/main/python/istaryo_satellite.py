@@ -447,7 +447,7 @@ def confirmed_action(payload):
     if op not in AGENT_OPS:
         raise ValueError('Unknown agent action')
     # A start may wait for that device to start a WSL distribution first.
-    wait = satellite_agents.START_WAIT if op == 'start' else live_link.REQUEST_TIMEOUT
+    wait = satellite_agents.START_WAIT if op == 'start' else live_link.action_timeout(request['body'])
     try:
         return json.dumps(live_link.call(request['fingerprint'], op, request['body'], wait))
     except (live_link.LinkError, TimeoutError) as error:

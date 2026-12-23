@@ -132,6 +132,22 @@ A message you send while a turn runs waits below the conversation and goes when 
 You can keep typing while a send is pending, and your edits stay in the message box when the send finishes.
 **Stop session** ends the agent and everything it started.
 
+### Images and files
+
+The API takes up to six files with a message, with or without a text: images up to 2 MB, text files up to 256 KB and documents such as PDF or DOCX up to 10 MB, under 16 MB together ([ADR 0596](../adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
+The dashboard's message box does not offer them yet.
+
+- The agent gets the text of files and documents in its prompt, with secrets replaced ([redaction](../redaction.md#text-sent-to-models)).
+- It gets images as they are, when its client says it takes them; Claude Code, Codex, Grok, OpenCode and Cursor CLI do.
+  Whether the model you chose reads them is up to that model: when it does not, the conversation shows what the agent said.
+- When one file is refused, nothing of the message is sent.
+- Files wait with their message while a turn runs, and the conversation lists them by name.
+- Istaryo keeps the originals for 30 days after the session ended.
+  Files of a message that was never sent go when the session ends, or at the next start when the dashboard server ended first.
+- A paired device that may answer your agents can send them too, once both run a release that has this.
+
+The first message of a session, **Work on this**, a continued terminal conversation and browser controllers take no files.
+
 ## While it runs, and after
 
 While it runs it is a **Live card**, such as Cursor (hosted): project, Board name and held Task when it named itself, and Working / Waiting for you / Idle from the stream.
@@ -172,6 +188,7 @@ A controller does the same from the controller page with its `write` and `stop` 
 [`hosted_api.py`](../../imprint/hosted_api.py) serves `/api/agents/hosted` for the [ACP client](../../imprint/hosted/__init__.py).
 What differs between agents is in [`clients.py`](../../imprint/hosted/clients.py) (Cursor), [`inside.py`](../../imprint/hosted/inside.py) (Grok and OpenCode) and [`adapters.py`](../../imprint/hosted/adapters.py) (Claude Code and Codex).
 The hosted process receives `IMPRINT_WORKSPACE` and `IMPRINT_HOSTED_SESSION`.
+[`attachments.py`](../../imprint/hosted/attachments.py) checks and keeps the files sent with a message, in `data/hosted/<id>.files`.
 [`from_task.py`](../../imprint/hosted/from_task.py) starts the session from a Board Task.
 The conversation panel checks the version of its redacted `data/hosted/<id>.jsonl` record every second during a turn.
 **Stop and send now** uses `session/cancel`, and **Reopen** and **Continue in a hosted session** use `session/load` in a new process.

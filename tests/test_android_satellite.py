@@ -1236,6 +1236,16 @@ class RotationTests(unittest.TestCase):
         self.assertIn('it.callAttr("close")', close[wait:])
         self.assertIn('unlock.visibility = View.VISIBLE', close)
 
+    def test_actions_that_wait_long_run_off_the_lifecycle_executor(self):
+        activity = (APP.parent / 'kotlin/com/istaryo/satellite/MainActivity.kt').read_text(encoding='utf-8')
+        action = activity[activity.index('private fun confirmAction('):activity.index('private fun unlocked()')]
+        self.assertRegex(action, r'val slow = op == "start" \|\| \(body\?\.optJSONArray\("attachments"\)\?\.length\(\) \?: 0\) > 0')
+        self.assertIn('if (slow) Thread(act, "istaryo-action").start() else Satellite.executor.execute(act)', action)
+        with patch.object(live_link, 'call', return_value={}) as send:
+            body = {'agent': 'a', 'attachments': [{'name': 'a.txt', 'mime': '', 'data': 'YQ=='}]}
+            app.confirmed_action(json.dumps({'op': 'message', 'fingerprint': 'laptop', 'body': body}))
+        send.assert_called_once_with('laptop', 'message', body, live_link.UPLOAD_TIMEOUT)
+
 
 class WorkerTests(unittest.TestCase):
     def test_periodic_and_foreground_share_one_watcher_until_both_finish(self):

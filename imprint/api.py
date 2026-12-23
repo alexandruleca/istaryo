@@ -1366,14 +1366,8 @@ def api_chat_delete(sid: str):
 @app.post("/api/chat")
 async def api_chat(request: Request):
     workspace = config.get_active_workspace()
-    data = bytearray()
     try:
-        if int(request.headers.get("content-length", 0)) >= chat_attachments.MAX_REQUEST:
-            raise chat_attachments.TooLarge(chat_attachments.TOO_LARGE)
-        async for part in request.stream():
-            if len(data) + len(part) >= chat_attachments.MAX_REQUEST:
-                raise chat_attachments.TooLarge(chat_attachments.TOO_LARGE)
-            data.extend(part)
+        data = await chat_attachments.read_body(request)
         reply = await asyncio.to_thread(_start_chat, data, workspace)
     except chat_attachments.Refused as error:
         return JSONResponse({"error": str(error)}, status_code=error.status)
@@ -1826,18 +1820,23 @@ def api_remote_agent_conversation(fingerprint: str, session_id: str,
 async def api_remote_agent_action(fingerprint: str, session_id: str, action: str, request: Request):
     """Forward a dashboard action. The agent's device checks its grant (ADR 0252).
     ``prompt`` and ``cancel`` reach its hosted sessions (ADR 0530); a device
-    of an earlier release refuses them as ops it does not know."""
+    of an earlier release refuses them as ops it does not know. ``prompt``, and
+    ``message`` to a hosted session, take ``attachments`` as Chat does (ADR 0596)."""
     from . import live_link
     if action not in dashboard_auth.REMOTE_AGENT_ACTIONS:
         return JSONResponse({"error": "Unknown agent action"}, status_code=404)
     try:
-        body = await request.json()
-    except ValueError:
+        body = json.loads(await chat_attachments.read_body(request))
+    except chat_attachments.TooLarge as error:
+        return JSONResponse({"error": str(error)}, status_code=error.status)
+    except (ValueError, RecursionError):
         body = None
     if not isinstance(body, dict):
         return JSONResponse({"error": "JSON object body required"}, status_code=400)
     try:
-        return await live_link.request(fingerprint, action, {**body, "agent": session_id})
+        return await live_link.request(fingerprint, action, {**body, "agent": session_id}, live_link.action_timeout(body))
+    except live_link.FrameTooLarge:
+        return JSONResponse({"error": chat_attachments.TOO_LARGE}, status_code=413)
     except live_link.Refused as error:
         text = str(error)
         if text.startswith(f"unknown op '{action}'"):
