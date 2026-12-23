@@ -51,6 +51,8 @@ REFUSED_ENV = frozenset({'COPILOT_ALLOW_ALL'})
 # on Windows also npm's and Scoop's.
 USER_BINS = ('.opencode/bin', '.grok/bin', '.bun/bin', '.npm-global/bin', '.local/bin', '.volta/bin', '.nvm/versions/node/*/bin')
 WINDOWS_BINS = ('AppData/Roaming/npm', 'scoop/shims')
+# Istaryo.app starts the dashboard without Homebrew's folders on PATH.
+HOMEBREW_BINS = ('/opt/homebrew/bin', '/usr/local/bin')
 
 
 @dataclass(frozen=True)
@@ -536,13 +538,15 @@ def program(path: str, said: str) -> str:
 
 @dataclass(frozen=True)
 class Foreign:
-    """Another program that holds one of a client's names on PATH (ADR 0440)."""
+    """Another program that holds one of a client's names (ADR 0440)."""
     name: str    # the name it holds: "cursor-agent"
     path: str    # its file, links followed
     said: str    # the line its --version printed, or ''
+    folder: str | None = None  # None for a name found on PATH
 
     def reason(self, runner: Runner) -> str:
-        return (f'{self.name} on PATH is {program(self.path, self.said)}, not {runner.label}: '
+        place = f'in {self.folder}' if self.folder else 'on PATH'
+        return (f'{self.name} {place} is {program(self.path, self.said)}, not {runner.label}: '
                 f'install {runner.label} or set {runner.setting}')
 
 
@@ -691,23 +695,25 @@ def version_said(binary: str) -> str:
 
 
 def lookup(runner: Runner) -> Found:
-    """The client's binary on this system: the runner's setting when it names
-    one for this system, else PATH, passing over another program that holds
-    its name (its folder is looked at first, its ``--version`` asked only when
-    that does not tell; ADR 0440), else the newest version its own installer
-    keeps, else the binary a VS Code extension bundles."""
+    """Look for the client's binary at its setting, on PATH, in Homebrew's
+    folders on macOS, then in its installer's folders or a VS Code extension.
+    Pass over other programs holding its name on PATH or in Homebrew's
+    folders, checking the file's location before asking for ``--version`` (ADR 0440)."""
     named = configured(runner)
     if named:
         return Found(named if os.path.isfile(named) else shutil.which(named))
     foreign, seen = None, set()
-    for name in runner.names:
-        path = shutil.which(name)
-        if not path or (real := os.path.realpath(path)) in seen:
-            continue
-        seen.add(real)
-        if runner.is_own(real) or runner.is_own(real, said := version_said(path)):
-            return Found(path)
-        foreign = foreign or Foreign(name, real, said)
+    # None lets which search PATH for every name before trying Homebrew.
+    folders = (None, *HOMEBREW_BINS) if sys.platform == 'darwin' else (None,)
+    for folder in folders:
+        for name in runner.names:
+            path = shutil.which(name, path=folder)
+            if not path or (real := os.path.realpath(path)) in seen:
+                continue
+            seen.add(real)
+            if runner.is_own(real) or runner.is_own(real, said := version_said(path)):
+                return Found(path)
+            foreign = foreign or Foreign(name, real, said, folder)
     kept = runner.installed() or in_folders(runner.binary, runner.folders)
     if kept:
         return Found(kept)

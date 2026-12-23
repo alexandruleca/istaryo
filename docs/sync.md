@@ -862,11 +862,12 @@ Other peers, including older releases that send no identity, receive the searcha
 Only one vector travels with each memory.
 For example, a Linux device can forward an old Mac's MLX vector to a second old Mac even after upkeep, so the second Mac can use it without embedding the memory again.
 
-A Mac that converts its retired vectors ([Apple Silicon upgrades](embeddings.md#apple-silicon-upgrades)) asks its paired devices for them.
+A Mac [upgrading its workspace](embeddings.md#apple-silicon-upgrades) asks paired devices for vectors it could neither keep nor restore locally.
 Its manifest lists each memory marked `vector_from_peer` at version -1, below any copy, so a paired device of any release that holds the memory sends it with its vector.
 The Mac keeps a received vector of its own identity in place of the old one and drops the markers.
 Otherwise it asks no more for that memory and leaves it to upkeep, so a memory is sent again at most once.
-A memory the paired device lacks still goes to it, labelled with the retired identity.
+A memory the paired device lacks still goes to it with the retired identity if known.
+Vectors of uncertain identity after an interrupted reindex travel as `re-embedding`, so the receiver embeds the text locally.
 
 Set `sync.reembed_received=false` to keep using received vectors on this device.
 The default is `true`, and turning it back on lets upkeep catch up.
@@ -900,8 +901,17 @@ Nothing besides the memories themselves travels, and nothing derived from a secr
 
 ## Exchanging at once for the Dispatcher
 
-A device's Dispatcher ([Dispatcher claims](dispatcher/sessions.md)) claims a Task before it starts an agent, and asks the sync worker to exchange with the paired devices of that workspace at once rather than at its next attempt. Each pair's record keeps when its last completed exchange began, so the Dispatcher can wait until an exchange that began after its claim has completed with every pair seen in the last 10 minutes, at most 2 minutes, before it starts the agent. A request to exchange at once is honoured for 150 seconds, so a device that does not answer is not asked again in a loop ([ADR 0224](adr/0224-a-dispatched-session-starts-only-after-its-claim-has-reached-the-paired-devices.md)). A device with a live link answers the claim over that link instead, and no exchange is asked for ([ADR 0451](adr/0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md)). Only the dashboard server holds the links: a claim made in a terminal asks the server to carry it, through its loopback route `/api/live-link/claims` ([ADR 0508](adr/0508-a-claim-made-in-a-terminal-goes-over-the-dashboard-servers-live-link.md)).
-A satellite runs no agents and cannot hold a competing claim, so the Dispatcher leaves it out: it neither waits for one, nor holds claims because its exchange failed, nor sends it the claim ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
+Before starting an agent, the [Dispatcher](dispatcher/sessions.md) claims a Task and brings the claim to the workspace's paired devices ([ADR 0224](adr/0224-a-dispatched-session-starts-only-after-its-claim-has-reached-the-paired-devices.md)).
+A device that answers over the live link needs no sync for the claim ([ADR 0451](adr/0451-a-dispatched-claim-reaches-a-linked-device-over-the-live-link.md)).
+Only the dashboard server holds the links, so a terminal asks the server to carry its claim through the loopback route `/api/live-link/claims` ([ADR 0508](adr/0508-a-claim-made-in-a-terminal-goes-over-the-dashboard-servers-live-link.md)).
+A satellite runs no agents, so the Dispatcher sends it no claims and never waits for it ([ADR 0511](adr/0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md)).
+
+For each other enabled pair seen in the last ten minutes, or if the link fails, the Dispatcher requests an immediate exchange.
+Each request expires after 150 seconds.
+If a sync that began before the claim is still running, the Dispatcher renews the request so the worker starts the next exchange as soon as the first ends.
+The first snapshot can miss the claim.
+Only a completed exchange that began at or after the claim and reconciled the Board outbound confirms delivery ([ADR 0352](adr/0352-dispatch-waits-for-outbound-board-delivery.md)).
+After two minutes the Dispatcher keeps waiting only while each outstanding pair has reported a session event in the last 60 seconds, up to ten minutes from the claim ([ADR 0597](adr/0597-a-dispatched-claim-follows-a-running-sync.md)).
 
 Only this device starts out of turn: the other one keeps its own minute between attempts.
 When this device joins the paired room (the higher device id), it waits 90 seconds for the other one to answer, longer than that minute, so the exchange meets the other device's next attempt.
