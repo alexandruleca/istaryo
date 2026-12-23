@@ -26,10 +26,21 @@ STAGES = ('new', 'started', 'review', 'landed')
 _STAGE_OF = {'in_progress': 'started', 'review': 'review'}
 
 
-def _landed_by_land(event: dict) -> bool:
+def _deployed(event: dict) -> bool:
     note = event['data'].get('dispatch')
     return (event['kind'] == 'comment' and event['actor'] == 'system' and isinstance(note, dict)
             and note.get('outcome') == 'deployed')
+
+
+def _on_unlanded_feature_branch(state: dict, events: list[dict]) -> bool:
+    branch = state.get('feature_branch')
+    if not branch or branch.get('landing') == 'landed':
+        return False
+    # Opting out leaves the shared branch on the Feature. Earlier Tasks keep
+    # their recorded base while later Tasks go straight to the project base.
+    if origin := tasks.work.checkpoint_base(events):
+        return tasks.feature_branches.is_feature_branch(origin[0])
+    return branch.get('mode') != 'per-task'
 
 
 def _reached(state: dict, events: list[dict], answer: dict | None) -> dict[str, float]:
@@ -46,8 +57,12 @@ def _reached(state: dict, events: list[dict], answer: dict | None) -> dict[str, 
 
     note('new', state['created_at'])
     _fold(events, changed)
+    # Land writes a deployment note both on the shared branch and again for
+    # each Task when the Feature reaches the project base (ADR 0453).
+    if _on_unlanded_feature_branch(state, events):
+        return times
     for event in events:
-        if _landed_by_land(event):
+        if _deployed(event):
             note('landed', event['recorded_at'])
     if 'landed' not in times and state['status'] == 'done' and state['ended_at']:
         if answer and answer['landed']:

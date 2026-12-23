@@ -387,8 +387,9 @@ The same rule applies to each stage.
 Features and deleted Tasks do not count.
 Started means it moved to In progress, by a claim or by hand.
 
-Landed counts a Task when Land merged its work.
-Work merged by hand has no such record, so it counts when its Task became Done, once this device or a paired one knows the work is on its base.
+Landed counts a Task when Land merges its work into the project base.
+For a [shared Feature branch](#features), that is the day the Feature reaches the project base in that repository.
+Work merged by hand has no such record, so it counts when its Task became Done, once this device or a paired one knows the work is on the project base.
 Done Tasks whose work no device could check are left out of Landed, and the answer says how many there are.
 
 `istaryo tasks stats` prints all three periods and the daily counts for the last 30 days, including archived Tasks.

@@ -23,7 +23,7 @@ class TaskFlowTests(unittest.TestCase):
         self.answers = {}
         for patcher in (patch.object(config, 'get_data_dir', return_value=Path(directory.name)),
                         patch.object(tasks.actors, '_device', return_value='device-a'),
-                        patch.dict(os.environ, {'IMPRINT_WORKSPACE': ''}),
+                        patch.dict(os.environ, {'IMPRINT_WORKSPACE': '', 'IMPRINT_DISPATCH_FEATURE_BRANCHES': 'true'}),
                         patch('time.time', lambda: self.clock),
                         patch.object(landing, 'refresh', lambda *a, **k: self.answers)):
             patcher.start()
@@ -108,6 +108,64 @@ class TaskFlowTests(unittest.TestCase):
                       dispatch={'run': 'r1', 'role': 'land', 'outcome': 'deployed', 'started': True})
         self.assertEqual(self.counts('landed'), [1, 1, 1])
         self.assertEqual(self.counts('unknown'), [0, 0, 0])
+
+    def deploy_task(self, feature, base):
+        task = self.create(feature=feature)
+        agent = tasks.agent('dispatch:worker')
+        tasks.claim(task, actor=agent)
+        tasks.checkpoint(task, text=f'Start, made from {base} at fffffff.', branch=f'task/{task[2:]}-tax',
+                         commit='a' * 40, actor=agent)
+        tasks.move(task, 'review')
+        tasks.move(task, 'done')
+        tasks.comment(task, f'Merged into {base}.', actor=tasks.actors.SYSTEM,
+                      dispatch={'run': task, 'role': 'land', 'outcome': 'deployed', 'started': False,
+                                'landing': {'reviewed': 'a' * 40, 'commit': 'b' * 40}})
+        return task
+
+    def merge_into_feature(self):
+        self.at(10)
+        feature = self.create(kind='feature')
+        branch = f'feature/{feature[2:]}-tax'
+        tasks.feature_branches.record(feature, 'shop', branch=branch, base='dev', actor=tasks.USER)
+        return feature, self.deploy_task(feature, branch)
+
+    def test_a_task_on_an_open_or_cancelled_feature_branch_is_neither_landed_nor_unchecked(self):
+        feature, task = self.merge_into_feature()
+        self.answers[task] = {'landed': False, 'reason': landing.ON_FEATURE}
+        self.assertEqual(self.counts('review'), [0, 0, 1])
+        for status in ('open', 'cancelled'):
+            if status == 'cancelled':
+                tasks.move(feature, 'cancelled')
+            for synced_only in (False, True):
+                with self.subTest(status=status, synced_only=synced_only):
+                    report = task_flow.flow(synced_only=synced_only)
+                    self.assertEqual(report['daily']['landed'], [0] * 30)
+                    self.assertEqual(report['daily']['unknown'], [0] * 30)
+
+    def test_a_deployment_without_a_recorded_base_follows_the_feature_mode(self):
+        feature, _ = self.merge_into_feature()
+        task = self.create(feature=feature)
+        tasks.move(task, 'done')
+        tasks.comment(task, 'Deployed.', actor=tasks.actors.SYSTEM,
+                      dispatch={'run': 'r1', 'role': 'land', 'outcome': 'deployed', 'started': False})
+        self.assertEqual(self.counts('landed', synced_only=True), [0, 0, 0])
+
+    def test_after_opt_out_only_the_task_merged_directly_into_dev_counts(self):
+        feature, _ = self.merge_into_feature()
+        self.at(0.5)
+        tasks.feature_branches.opt_out(feature, 'shop')
+        self.deploy_task(feature, 'dev')
+        self.assertEqual(self.counts('landed', synced_only=True), [1, 1, 1])
+
+    def test_a_feature_task_counts_once_on_the_day_the_feature_reaches_the_project_base(self):
+        feature, task = self.merge_into_feature()
+        self.at(2.5)
+        tasks.dispatch_feature(feature, True)
+        proof = {'head': 'b' * 40, 'review': 'passed', 'members': {task: 'b' * 40}}
+        tasks.feature_branches.verification(tasks.get(feature), 'shop', 'queued', proof, workspace='default')
+        tasks.feature_branches.landed(tasks.get(feature), 'shop', 'c' * 40, 'r2', 'default')
+        self.assertEqual(self.counts('landed'), [0, 1, 1])
+        self.assertEqual(task_flow.flow(synced_only=True)['daily']['landed'], [0] * 27 + [1, 0, 0])
 
     def test_work_merged_by_hand_counts_when_its_task_became_done(self):
         self.at(6)
