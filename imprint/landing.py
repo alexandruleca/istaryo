@@ -357,6 +357,8 @@ def _portable_answer(state: dict, peer: dict | None, workspace: str) -> dict | N
     trusted = peer if _trusted(peer, state) else None
     if trusted and trusted['landed']:
         return {**trusted, 'label': shown(trusted)}
+    if _merged_task(state):
+        return _on_feature(state)
     note = _refusal_note(state)
     if note and (opened := _open_pr_answer(note, state, workspace)):
         return opened
@@ -570,12 +572,56 @@ def _merged_task(state: dict) -> bool:
                 and (feature_work.destination(state) or (state.get('feature_branch') or {}).get('cancelled')))
 
 
+def _landing_origin(state: dict, workspace: str) -> tuple[str | None, str | None]:
+    # Land already verified the destination of this exact revision. Avoid
+    # reading every child's history again to find its original branch.
+    if _merged_task(state):
+        return state['feature_branch']['branch'], None
+    return _branch_origin(state['id'], workspace, state.get('checkpoints', 0))
+
+
+def _feature_base_ref(entry: dict, listing: dict | None) -> str | None:
+    """Follow the project upstream, even when the shared branch has gone.
+    A checkout without a tracking branch can still have origin's copy."""
+    base = tasks.work._project_base(entry.get('base'))
+    if not listing or not base:
+        return None
+    remote = git.listed_remote(listing, base)
+    if not remote:
+        return f'refs/remotes/origin/{base}'
+    ref = git.upstream_ref(listing, base)
+    if ref and tasks.work._project_base(ref.removeprefix(f'refs/remotes/{remote}/')):
+        return ref
+    return None
+
+
+def _feature_on_base(state: dict, commit: str, folder: dict, listing: dict | None,
+                     memo: dict, where: dict) -> bool:
+    """A manual merge can reach the project base without updating the
+    Feature or leaving its shared ref here. Only published history counts."""
+    ref = _feature_base_ref(state['feature_branch'], listing)
+    if not listing or not ref or not (tip := listing['remotes'].get(ref)):
+        return False
+    if _one_question.get() and memo.get(BLOCKER_COMMITS, {}).get(commit):
+        raise guards.Deferred(f'{state["id"]}: check the Feature against the project base in the background')
+    path = folder['path']
+    if guards.recorded_landing(path, state, commit, tip) or (
+            re.fullmatch('[0-9a-f]{7,64}', commit) and guards.in_history(path, commit, tip, memo=memo)):
+        where.update(target=_target(path, ref), tip=tip)
+        return True
+    remote = git.listed_remote(listing, state['feature_branch']['base']) or 'origin'
+    base = ref.removeprefix(f'refs/remotes/{remote}/')
+    where['fetched'] = _fetched_at(folder, remote, base, memo)
+    return False
+
+
 def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
     since = _since(state)
     if state.get('kind') == 'feature':
         return _answer(landed=True, since=since)  # a Feature follows its Tasks; no branch of its own
     last = state.get('last_checkpoint') or {}
-    handoff = memo.setdefault('handoffs', {}).get(state['id'])
+    merged = _merged_task(state)
+    handoff = last if merged else memo.setdefault('handoffs', {}).get(state['id'])
     if handoff is None:
         handoff = tasks.handoff(state['id'], workspace=workspace)
         memo.setdefault('handoffs', {})[state['id']] = handoff
@@ -597,7 +643,13 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
     path = folder['path']
     try:
         listing = guards._listing(memo, path)  # noqa: SLF001
-        recorded, made = _branch_origin(state['id'], workspace, state.get('checkpoints', 0))
+        entry = state.get('feature_branch')
+        recorded, made = _landing_origin(state, workspace)
+        if entry and commit and recorded == entry.get('branch'):
+            if _feature_on_base(state, commit, folder, listing, memo, where):
+                return _answer(landed=True, since=since)
+            if merged:
+                return _on_feature(state)
         base = recorded or guards.project_base(folder, workspace, network=False, listing=listing)
     except (ValueError, git.GitError):
         return _answer(landed=False, reason=NO_FOLDER, since=since)
@@ -663,7 +715,7 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
             work and guards.landing(path, state, work, tip, branch=branch, remote_url=url or None,
                                     once=once, made=made) is not None):
         if guards.is_feature_branch(into):
-            if (feature_work.destination(state) or {}).get('branch') != into:
+            if not entry or entry.get('branch') != into:
                 return _answer(landed=False, reason=UNKNOWN, since=since, unknown=True)
             return _on_feature(state)
         return _answer(landed=True, since=since)
@@ -822,7 +874,11 @@ def _target_now(state: dict, workspace: str, memo: dict) -> tuple[str, bool] | N
             return None
         path = folder['path']
         listing = guards._listing(memo, path)  # noqa: SLF001
-        recorded, _ = _branch_origin(state['id'], workspace, state.get('checkpoints', 0))
+        entry = state.get('feature_branch')
+        recorded, _ = _landing_origin(state, workspace)
+        if entry and recorded == entry.get('branch'):
+            ref = _feature_base_ref(entry, listing)
+            return (_target(path, ref), False) if ref else None
         base = recorded or guards._once(memo, ('base', path, project, workspace),  # noqa: SLF001
                                         lambda: guards.project_base(folder, workspace, network=False, listing=listing))
         into = base
@@ -911,7 +967,7 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
     done_ids = {s['id'] for s in done}
     # A Task may stay Done while Land publishes it and while the whole Feature lands.
     # Both changes must reach warm Board reads without waiting for a Git refresh.
-    shared = {s['id']: _inputs(s) for s in done if s.get('feature_branch')}
+    feature_inputs = {s['id']: _inputs(s) for s in done if s.get('feature_branch')}
     deploy_on = 'land' in store.roles(active) and not store.pr_only(active)
     with _lock:
         held = _cache.get(active)
@@ -919,7 +975,7 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
     # has not flipped (a new review pass or role change must not wait for TTL).
     if (held and fresh_ok and started - held['at'] < TTL_SEC
             and held.get('deploy_on') == deploy_on
-            and held.get('shared', {}) == shared and done_ids <= set(held['by_id'])):
+            and held.get('shared', {}) == feature_inputs and done_ids <= set(held['by_id'])):
         return {task_id: held['by_id'][task_id] for task_id in done_ids}
     previous = dict(held['by_id']) if held else {}
     before = dict(held.get('inputs') or {}) if held else {}
@@ -934,11 +990,11 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
     later: list[str] = []
     for state in done:
         task_id, key = state['id'], _inputs(state)
-        if _merged_task(state):
+        if _merged_task(state) and state['feature_branch'].get('landing') == 'landed':
             by_id[task_id], inputs[task_id] = _on_feature(state), key
             continue
         known, kept = previous.get(task_id), stored.get(task_id)
-        if task_id in shared and before.get(task_id) != key:
+        if task_id in feature_inputs and before.get(task_id) != key:
             known = None
         landed_known = reuse and bool(known) and bool(known.get('landed')) and before.get(task_id) == key
         landed_kept = reuse and bool(kept) and kept.get('landed') is True and kept.get('inputs') == key
@@ -974,7 +1030,7 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
             portable = None
             if not known or known.get('unknown'):
                 portable = _portable_answer(state, _setting_answer(stored_row) if stored_row else None, active)
-            if kept and not (portable or known):
+            if kept and not (portable or known) and kept.get('inputs') in (None, key):
                 portable = _setting_answer(kept)
             by_id[task_id] = portable or known or _answer(landed=False, reason=UNKNOWN, since=_since(state), unknown=True)
             inputs[task_id] = before.get(task_id) if known else None
@@ -995,7 +1051,7 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
                 inputs[task_id] = (current.get('inputs') or {}).get(task_id)
                 later.remove(task_id)
         _cache[active] = {'at': time.time(), 'by_id': by_id, 'deploy_on': deploy_on, 'inputs': inputs,
-                          'shared': shared}
+                          'shared': feature_inputs}
     if later:
         _refresh_later(active)
     return by_id

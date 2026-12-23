@@ -57,13 +57,12 @@ def _reached(state: dict, events: list[dict], answer: dict | None) -> dict[str, 
 
     note('new', state['created_at'])
     _fold(events, changed)
-    # Land writes a deployment note both on the shared branch and again for
-    # each Task when the Feature reaches the project base (ADR 0453).
-    if _on_unlanded_feature_branch(state, events):
-        return times
-    for event in events:
-        if _deployed(event):
-            note('landed', event['recorded_at'])
+    # A note on a shared branch dates only that merge. A manual merge of
+    # the Feature can still reach the project base without a second note.
+    if not _on_unlanded_feature_branch(state, events):
+        for event in events:
+            if _deployed(event):
+                note('landed', event['recorded_at'])
     if 'landed' not in times and state['status'] == 'done' and state['ended_at']:
         if answer and answer['landed']:
             note('landed', state['ended_at'])

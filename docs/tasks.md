@@ -109,7 +109,7 @@ The claim, `tasks(action="get")` and Handoff name the branch the Task starts fro
 The Handoff also gives the Task’s own work branch and commit for a takeover.
 You can move a Task with existing Git work into a branched Feature or repository only if its recorded base matches that Feature branch.
 After approval, [Land merges each Task into that branch](dispatcher/landing.md#tasks-on-a-feature-branch).
-The Board and CLI show **on the Feature branch** until the Feature lands.
+The Board and CLI show **on the Feature branch** until the Feature lands or Git confirms the Task's work reached the remote project base by hand.
 A [trial merge](dispatcher/landing.md#conflicts-between-features) can add `branch_warnings` to both Features and to their Tasks in the affected project.
 Each entry names the project, the other Feature, the conflicting files and the Tasks known to have changed them.
 Warnings leave eligibility and Blockers unchanged.
@@ -388,8 +388,11 @@ Features and deleted Tasks do not count.
 Started means it moved to In progress, by a claim or by hand.
 
 Landed counts a Task when Land merges its work into the project base.
-For a [shared Feature branch](#features), that is the day the Feature reaches the project base in that repository.
-Work merged by hand has no such record, so it counts when its Task became Done, once this device or a paired one knows the work is on the project base.
+For a [shared Feature branch](#features), Land records the day it publishes the Feature to the project base in that repository.
+A merge into the shared branch alone does not count.
+Work merged by hand counts on the day its Task became Done, once this device or a paired one confirms the work on the project base.
+This includes a Feature merged by hand while its Board entry still says open.
+Istaryo checks the Task's recorded merge or checkpoint commit in the history of the remote project base, even after the shared branch is gone.
 Done Tasks whose work no device could check are left out of Landed, and the answer says how many there are.
 
 `istaryo tasks stats` prints all three periods and the daily counts for the last 30 days, including archived Tasks.

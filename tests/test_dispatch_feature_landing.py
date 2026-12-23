@@ -4,7 +4,7 @@ from io import StringIO
 import os
 from unittest.mock import patch
 
-from imprint import cli_tasks, landing, tasks, tasks_tool
+from imprint import cli_tasks, landing, task_flow, tasks, tasks_tool
 from imprint.dispatch import deploy, dispatched, git, guards, pr_landing, store
 from test_dispatch_deploy import DeployCase, _git
 
@@ -88,6 +88,85 @@ class FeatureLandingTests(DeployCase):
         tasks.feature_branches.record(self.feature, 'shop', landing='landed')
         self.assertTrue(landing.of(tasks.get(first))['landed'])
         self.assertEqual(landing.unlanded_counts(), {})
+
+    def test_feature_merged_by_hand_reaches_the_remote_base_with_and_without_a_land_note(self):
+        first = self.task
+        self.person_done()
+        self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
+        self.task = tasks.create('Sibling', project='shop', status='ready', feature=self.feature,
+                                 acceptance=['ok'])['id']
+        with patch.dict(os.environ, {'FAKE_WRITE': '{"another":"sibling"}'}):
+            work = self.person_done()
+        _git(self.repo, 'push', 'origin', f'{work["commit"]}:refs/heads/{self.branch}')
+        self.assertIn('landing_commit', tasks.get(first))
+        self.assertNotIn('landing_commit', tasks.get(self.task))
+
+        # A local merge alone is not publication.
+        _git(self.repo, 'merge', '--no-ff', '-m', 'Merge the Feature by hand', work['commit'])
+        answers = landing.refresh('default', force=True)
+        for task in (first, self.task):
+            self.assertEqual(answers[task]['reason'], landing.ON_FEATURE)
+        for synced_only in (False, True):
+            period = task_flow.flow(synced_only=synced_only)['periods'][0]
+            self.assertEqual((period['landed'], period['unknown']), (0, 0))
+
+        _git(self.repo, 'push', 'origin', 'dev')
+        _git(self.repo, 'push', 'origin', '--delete', self.branch)
+        _git(self.repo, 'branch', '--unset-upstream', 'dev')
+        self.assertEqual(tasks.get(first)['feature_branch']['landing'], 'open')
+        answers = landing.refresh('default', force=True)
+        for task in (first, self.task):
+            with self.subTest(task=task):
+                self.assertTrue(answers[task]['landed'], answers[task])
+        for synced_only in (False, True):
+            with self.subTest(synced_only=synced_only):
+                period = task_flow.flow(synced_only=synced_only)['periods'][0]
+                self.assertEqual((period['landed'], period['unknown']), (2, 0))
+
+        # A new revision cannot borrow the previous one's persisted answer
+        # while the desktop waits for its background check.
+        tasks.move(self.task, 'ready')
+        worker = tasks.agent('dispatch:again')
+        tasks.claim(self.task, actor=worker)
+        tasks.checkpoint(self.task, 'More work', actor=worker, branch=work['branch'], commit='e' * 40)
+        tasks.move(self.task, 'review')
+        tasks.move(self.task, 'done')
+        with patch.object(landing, '_refresh_later'):
+            for synced_only in (False, True):
+                period = task_flow.flow(synced_only=synced_only)['periods'][0]
+                self.assertEqual((period['landed'], period['unknown']), (1, 1))
+
+    def test_feature_landing_checks_the_project_upstream_and_the_recorded_merge(self):
+        work = self.person_done()
+        # A squash on the shared branch has its own commit, without the reviewed parent.
+        _git(self.repo, 'merge', '--squash', work['commit'])
+        _git(self.repo, 'commit', '-m', 'Squash the Task')
+        _git(self.repo, 'push', 'origin', f'HEAD:refs/heads/{self.branch}')
+        merged = self.remote(self.branch)
+        tasks.comment(self.task, 'Merged to the shared branch.', actor=tasks.actors.SYSTEM,
+                      dispatch={'run': 'run1', 'role': 'land', 'outcome': 'deployed', 'started': False,
+                                'landing': {'reviewed': work['commit'], 'commit': merged}})
+        _git(self.repo, 'push', 'origin', 'origin/dev:refs/heads/integration')
+        _git(self.repo, 'branch', '--set-upstream-to=origin/integration', 'dev')
+        _git(self.repo, 'push', 'origin', 'dev')
+        self.assertEqual(landing.refresh(force=True)[self.task]['reason'], landing.ON_FEATURE)
+        _git(self.repo, 'push', 'origin', 'dev:integration')
+        self.assertTrue(landing.refresh(force=True)[self.task]['landed'])
+
+    def test_feature_hold_survives_a_restart_and_cancellation_without_git_on_a_report_read(self):
+        self.person_done()
+        self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
+        landing.reset()
+        with patch.object(landing, '_refresh_later') as refresh, \
+                patch.object(git, 'result', side_effect=AssertionError('Git on the report thread')):
+            for reason in (landing.ON_FEATURE, landing.CANCELLED_FEATURE):
+                if reason == landing.CANCELLED_FEATURE:
+                    tasks.move(self.feature, 'cancelled')
+                for synced_only in (False, True):
+                    period = task_flow.flow(synced_only=synced_only)['periods'][0]
+                    self.assertEqual((period['landed'], period['unknown']), (0, 0))
+                self.assertEqual(landing.of(tasks.get(self.task))['reason'], reason)
+            self.assertEqual(refresh.call_count, 2)
 
     def test_a_later_commit_on_the_task_branch_is_neither_merged_nor_deleted(self):
         work = self.person_done()

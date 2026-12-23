@@ -109,7 +109,7 @@ class TaskFlowTests(unittest.TestCase):
         self.assertEqual(self.counts('landed'), [1, 1, 1])
         self.assertEqual(self.counts('unknown'), [0, 0, 0])
 
-    def deploy_task(self, feature, base):
+    def deploy_task(self, feature, base, *, deployed_days_ago=None):
         task = self.create(feature=feature)
         agent = tasks.agent('dispatch:worker')
         tasks.claim(task, actor=agent)
@@ -117,6 +117,8 @@ class TaskFlowTests(unittest.TestCase):
                          commit='a' * 40, actor=agent)
         tasks.move(task, 'review')
         tasks.move(task, 'done')
+        if deployed_days_ago is not None:
+            self.at(deployed_days_ago)
         tasks.comment(task, f'Merged into {base}.', actor=tasks.actors.SYSTEM,
                       dispatch={'run': task, 'role': 'land', 'outcome': 'deployed', 'started': False,
                                 'landing': {'reviewed': 'a' * 40, 'commit': 'b' * 40}})
@@ -149,6 +151,30 @@ class TaskFlowTests(unittest.TestCase):
         tasks.comment(task, 'Deployed.', actor=tasks.actors.SYSTEM,
                       dispatch={'run': 'r1', 'role': 'land', 'outcome': 'deployed', 'started': False})
         self.assertEqual(self.counts('landed', synced_only=True), [0, 0, 0])
+
+    def test_a_feature_merged_by_hand_counts_each_task_at_done_even_if_land_merged_it_to_the_branch(self):
+        feature, _ = self.merge_into_feature()
+        self.at(4.5)
+        task = self.deploy_task(feature, f'feature/{feature[2:]}-tax', deployed_days_ago=0.5)
+        self.answers[task] = {'landed': True}
+        tasks.sync_import([{'type': 'setting', 'key': f'landing:{task}', 'updated_at': self.clock,
+                            'value': json.dumps({'landed': True, 'device': 'laptop'})}])
+        self.at(0)
+        for synced_only in (False, True):
+            with self.subTest(synced_only=synced_only):
+                report = task_flow.flow(synced_only=synced_only)
+                self.assertEqual(report['daily']['landed'], [0] * 25 + [1, 0, 0, 0, 0])
+                self.assertEqual([p['landed'] for p in report['periods']], [0, 1, 1])
+
+    def test_a_feature_task_with_an_unknown_landing_counts_as_unchecked(self):
+        feature, _ = self.merge_into_feature()
+        self.at(0.5)
+        task = self.create(feature=feature)
+        tasks.move(task, 'done')
+        self.answers[task] = {'landed': False, 'unknown': True}
+        for synced_only in (False, True):
+            self.assertEqual(self.counts('unknown', synced_only=synced_only)[:2], [1, 1])
+            self.assertEqual(self.counts('landed', synced_only=synced_only), [0, 0, 0])
 
     def test_after_opt_out_only_the_task_merged_directly_into_dev_counts(self):
         feature, _ = self.merge_into_feature()
