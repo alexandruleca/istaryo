@@ -122,6 +122,8 @@ def _parser() -> argparse.ArgumentParser:
     progress = commands.add_parser('progress', parents=[common], help='How far each project and Feature is, and how long is left')
     progress.add_argument('--project')
     progress.add_argument('--feature')
+    stats = commands.add_parser('stats', parents=[common], help='New, started, reviewed and landed Tasks lately')
+    stats.add_argument('--project')
     autonomy = commands.add_parser('autonomy', parents=[common], help='What agents take unasked here')
     autonomy.add_argument('value', nargs='?', choices=tasks.AUTONOMY)
     comment = commands.add_parser('comment', parents=[common], help='Comment on it')
@@ -576,6 +578,11 @@ def _run(args, workspace: str | None, as_json: bool) -> None:
     if command == 'progress':
         report = tasks.progress(project=args.project, feature=args.feature, workspace=workspace)
         _print(report, as_json, tasks_tool.progress_text(report))
+        return
+    if command == 'stats':
+        from . import task_flow
+        report = task_flow.flow(project=args.project, workspace=workspace)
+        _print(report, as_json, task_flow.flow_text(report))
         return
     if command == 'handoff':
         handoff = tasks.handoff(args.task, workspace=workspace)

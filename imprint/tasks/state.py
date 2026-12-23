@@ -272,7 +272,8 @@ _APPLY = {'renamed': _renamed, 'created': _created, 'comment': _commented, 'clai
           'answered': _answered, 'refinement_promoted': _refinement_promoted}
 
 
-def _fold(events: list[dict]) -> dict:
+def _fold(events: list[dict], on_status=None) -> dict:
+    """The state; ``on_status(status, at)`` hears each change of status, its first one too."""
     tombstone = next((event for event in events if event['kind'] == 'deleted'), None)
     if tombstone is not None:  # Nothing else applies, and the other events lost their content.
         return {'uid': tombstone['task'], 'id': tombstone['data'].get('id'), 'deleted': True,
@@ -286,7 +287,10 @@ def _fold(events: list[dict]) -> dict:
         if (mark and event['actor'] == 'user' and event['recorded_at'] <= mark['at']
                 and event['kind'] in ('comment', 'edited', 'appended', 'tagged', 'assigned', 'linked')):
             state.pop('ready_to_go')
+        before = state['status'] if state else None
         state = apply(state, event)
+        if on_status and state['status'] != before:
+            on_status(state['status'], event['recorded_at'])
         if state.get('ready_to_go') and (event['kind'] == 'moved' or not _can_promote(state)):
             state.pop('ready_to_go')
         state['updated_at'] = max(state['updated_at'], event['recorded_at'])

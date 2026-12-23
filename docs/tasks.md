@@ -361,6 +361,19 @@ A project counts its Tasks, not the Features that group them; a Feature counts i
 How long is left is the Tasks still open divided by the pace of the last 14 days (Tasks finished a day), given once at least 3 were finished in that time; with fewer it says there is not enough finished work to estimate yet.
 `istaryo tasks progress`, `tasks(action="progress")` and the Board's **Progress** button show it, and a Feature's card and drawer show its own.
 
+## Statistics
+
+`istaryo tasks stats` says how many Tasks were new, started, went to review and landed in the last 24 hours, 7 days and 30 days, for every project or one (`--project`).
+The Board's events keep every move, so the numbers cover the past from the first time you ask.
+
+A Task counts once per stage and period, however often it went there: one returned from review and reviewed again is one Task in review.
+Features and deleted Tasks do not count.
+Started means it moved to In progress, by a claim or by hand.
+
+Landed counts a Task when Land merged its work.
+Work merged by hand has no such record, so it counts when its Task became Done, once this device or a paired one knows the work is on its base.
+Done Tasks whose work no device could check are left out of Landed, and the answer says how many there are.
+
 ## Agent names
 
 Each agent session chooses a name before its first claim or comment, such as `grimforge`: 2 to 24 letters, digits and hyphens, unique among the workspace's live sessions.
@@ -468,6 +481,7 @@ istaryo tasks pickup T-7f3kq                   # Ready for pickup: back to agent
 istaryo tasks block T-7f3kq "Keep old exports?" --option Keep --option Migrate --recommend 2 --category decision  # a Question (ADR 0256)
 istaryo tasks answer T-7f3kq --option 1         # answer its Question; or in your own words: istaryo tasks answer T-7f3kq "Drop them"
 istaryo tasks comment T-7f3kq "Use the new tax table" --to codex
+istaryo tasks stats --project shop             # new, started, in review and landed in the last 24 hours, 7 and 30 days
 istaryo tasks next --feature T-2b9hd           # a Feature's frontier: what can be taken now
 istaryo tasks delete T-7f3kq --yes             # gone here, leaving a tombstone
 istaryo tasks dispatch roles review,land     # what this device's Dispatcher does for this workspace: refine, work, review, land, or none (ADR 0291)
