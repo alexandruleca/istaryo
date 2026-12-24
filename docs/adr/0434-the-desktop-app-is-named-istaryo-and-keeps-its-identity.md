@@ -3,9 +3,10 @@ title: ADR 0434 — The desktop app is named Istaryo and keeps its identity
 description: The desktop app, its windows, tray, macOS bundle and Windows shortcuts say Istaryo, while its app ids, Electron profile folder, Windows AppId and install folder stay; an update from a release named Imprint replaces /Applications/Imprint.app with a link to Istaryo.app until nothing runs from it and removes the Windows shortcuts that open this installation.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-14
 - Scope: the macOS and Windows update paths are checked by the release workflow on its macOS and Windows runners; they were not run while this record was written
+- Amended by: [ADR 0608](0608-setup-renews-claude-codes-whole-entry-in-its-file.md) — how a registration that runs from `Imprint.app` moves to `Istaryo.app`: in the file, not by registering it again
 - Related: [ADR 0430](0430-the-product-is-named-istaryo-and-its-internal-names-stay-imprint.md) (the product is named Istaryo; this record carries it out for the desktop app and its installers), [ADR 0433](0433-the-istaryo-command-is-a-link-to-imprint-on-linux-and-macos-and-a-copy-on-windows.md) (the istaryo command), [ADR 0179](0179-the-macos-desktop-app-is-com-alexandruleca-imprint-desktop.md) (the desktop app's bundle identifier), [ADR 0074](0074-uninstall-removes-the-shared-desktop-profile.md) (the shared desktop profile), [ADR 0023](0023-update-by-installation-type.md) (update by installation type), [ADR 0055](0055-ad-hoc-signed-macos-desktop-bundle.md) (ad-hoc signing), [Installation](../installation.md#updating-from-a-release-named-imprint)
 
 ## Context

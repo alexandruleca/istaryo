@@ -215,7 +215,8 @@ def tick(now: float | None = None) -> list[str]:
                     continue
                 try:
                     permission_prompts.answer(data_dir, record['id'], allowing(record), now, settle=0,
-                                              remote_device=label(device), remote_agent=agent['id'])
+                                              remote_device=label(device), remote_agent=agent['id'],
+                                              automatic=True)
                 except (LookupError, ValueError):
                     continue  # answered meanwhile, or it takes no Allow from here
             answered.append(record['id'])

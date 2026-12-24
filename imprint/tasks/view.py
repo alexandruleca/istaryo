@@ -251,6 +251,8 @@ class _View:
             shown['previous_holder'] = _short(holder)
         shown.pop('lost_claims', None)
         shown.pop('taken_over', None)
+        shown.pop('closed_by_person', None)
+        shown.pop('closed_claims', None)
         return shown
 
 

@@ -1,29 +1,20 @@
 package cmd
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/hunter/imprint/internal/jsonutil"
 )
 
 // claudeEntry is Claude Code's user registration of a runtime in project.
 func claudeEntry(project string) map[string]any {
 	return map[string]any{"type": "stdio", "command": "/Users/a/.local/share/imprint/.venv/bin/python",
 		"args": mcpServerArgs(), "env": map[string]any{"PYTHONPATH": project}}
-}
-
-func writeClaudeJSON(t *testing.T, home string, entry map[string]any) {
-	t.Helper()
-	data, err := json.Marshal(map[string]any{"mcpServers": map[string]any{"imprint": entry}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(home, ".claude.json"), data, 0644); err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestFormerProjectIsThePackagesRuntimeInImprintApp(t *testing.T) {
@@ -53,28 +44,6 @@ func TestAnEntryInImprintAppBelongsToThePackagesRuntime(t *testing.T) {
 	}
 }
 
-func TestClaudeNamesFormerProjectOnlyForTheOldPackagePath(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("USERPROFILE", home)
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
-
-	if claudeNamesFormerProject(packageProject) {
-		t.Fatal("no registration, yet setup would replace one")
-	}
-	writeClaudeJSON(t, home, claudeEntry(legacyPackageProject))
-	if !claudeNamesFormerProject(packageProject) {
-		t.Fatal("setup would keep Claude Code's registration in Imprint.app")
-	}
-	if claudeNamesFormerProject("/Users/a/src/imprint-memory-layer") {
-		t.Fatal("another runtime's setup would replace the package's registration")
-	}
-	writeClaudeJSON(t, home, claudeEntry(packageProject))
-	if claudeNamesFormerProject(packageProject) {
-		t.Fatal("setup would register Claude Code again although it names Istaryo.app")
-	}
-}
-
 func TestNamedInFilesFindsPathsUnderTheLinkOnly(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, content string) string {
@@ -100,44 +69,84 @@ func TestNamedInFilesFindsPathsUnderTheLinkOnly(t *testing.T) {
 	}
 }
 
-// SetupClaudeCode replaces the registration an earlier package wrote in
-// Imprint.app, and leaves one that already names Istaryo.app.
-func TestSetupClaudeCodeMovesTheRegistrationOutOfImprintApp(t *testing.T) {
+// fakeClaude puts a claude on PATH that lists the servers in listed and writes
+// down what it was asked; the returned function runs setup and reads that.
+func fakeClaude(t *testing.T, listed string, bp backendPaths) func() string {
+	t.Helper()
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake claude is a shell script")
 	}
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	bin := t.TempDir()
 	calls := filepath.Join(bin, "calls")
-	fake := "#!/bin/sh\necho \"$*\" >> '" + calls + "'\n[ \"$1 $2\" = \"mcp list\" ] && echo 'imprint: python -m imprint - Connected'\nexit 0\n"
-	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(fake), 0755); err != nil {
+	writeCleanupFixture(t, filepath.Join(bin, "claude"), "#!/bin/sh\necho \"$*\" >>'"+calls+"'\n[ \"$1 $2\" != 'mcp list' ] || echo '"+listed+"'\n")
+	if err := os.Chmod(filepath.Join(bin, "claude"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	backend := func() backendPaths {
-		return backendPaths{ProjectDir: packageProject, VenvPython: "/bin/true", DataDir: filepath.Join(home, "data")}
-	}
-
-	run := func() string {
-		t.Helper()
+	return func() string {
 		_ = os.Remove(calls)
-		SetupClaudeCode(backend)
+		SetupClaudeCode(func() backendPaths { return bp })
 		data, _ := os.ReadFile(calls)
 		return string(data)
 	}
+}
 
-	writeClaudeJSON(t, home, claudeEntry(legacyPackageProject))
-	got := run()
-	remove := strings.Index(got, "mcp remove --scope user imprint\n")
-	add := strings.Index(got, "mcp add --scope user imprint -e PYTHONPATH="+packageProject+" -- /bin/true -P -m imprint\n")
-	if remove < 0 || add < remove {
-		t.Fatalf("the registration in Imprint.app was not replaced; claude ran:\n%s", got)
+func claudeHome(t *testing.T) (string, backendPaths) {
+	t.Helper()
+	home := t.TempDir()
+	for name, value := range map[string]string{"HOME": home, "USERPROFILE": home, "CLAUDE_CONFIG_DIR": ""} {
+		t.Setenv(name, value)
 	}
+	return home, backendPaths{ProjectDir: packageProject, VenvPython: "/bin/true", DataDir: filepath.Join(home, "data")}
+}
 
-	writeClaudeJSON(t, home, claudeEntry(packageProject))
-	if got := run(); strings.Contains(got, "mcp remove") || strings.Contains(got, "mcp add") {
-		t.Fatalf("a registration that names Istaryo.app was replaced; claude ran:\n%s", got)
+func TestSetupRegistersClaudeCodeWithTheDataFolder(t *testing.T) {
+	_, bp := claudeHome(t)
+	got := fakeClaude(t, "other: connected", bp)()
+	want := "mcp add --scope user imprint -e PYTHONPATH=" + packageProject + " -e IMPRINT_DATA_DIR=" + bp.DataDir + " -- /bin/true -P -m imprint\n"
+	if !strings.Contains(got, want) {
+		t.Fatalf("claude ran:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// Setup renews Claude Code's entry in its file, as every other client's, and
+// never takes it out: a failed `claude mcp add` would leave none (ADR 0450).
+func TestSetupRenewsClaudeCodesEntry(t *testing.T) {
+	home, bp := claudeHome(t)
+	run := fakeClaude(t, "imprint: connected", bp)
+	env := func(pairs ...string) map[string]any {
+		result := map[string]any{}
+		for i := 0; i < len(pairs); i += 2 {
+			result[pairs[i]] = pairs[i+1]
+		}
+		return result
+	}
+	entry := func(command string, args []any, env map[string]any) map[string]any {
+		return map[string]any{"type": "stdio", "command": command, "args": args, "env": env, "timeout": 5.0}
+	}
+	renewed := entry("/bin/true", mcpServerArgs(), env("PYTHONPATH", packageProject, "IMPRINT_DATA_DIR", bp.DataDir, "MINE", "a&b"))
+	own := entry("/usr/bin/nice", append([]any{"/bin/true"}, mcpServerArgs()...), env("PYTHONPATH", packageProject))
+	for name, test := range map[string]struct{ entry, want map[string]any }{
+		"without the data folder":     {entry("/bin/true", mcpServerArgs(), env("PYTHONPATH", packageProject, "MINE", "a&b")), renewed},
+		"from before -P":              {entry("/bin/true", mcpServerArgs()[1:], env("PYTHONPATH", packageProject, "MINE", "a&b")), renewed},
+		"in Imprint.app":              {entry("/bin/true", mcpServerArgs(), env("PYTHONPATH", legacyPackageProject, "MINE", "a&b")), renewed},
+		"of another installation":     {entry("/src/.venv/bin/python", mcpServerArgs(), env("PYTHONPATH", "/src", "IMPRINT_DATA_DIR", "/src/data", "MINE", "a&b")), renewed},
+		"as this setup writes it":     {renewed, renewed},
+		"the person wrote in own way": {own, own},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := filepath.Join(home, ".claude.json")
+			if err := jsonutil.WriteJSON(file, map[string]any{"mine": "kept", "mcpServers": map[string]any{"imprint": test.entry, "other": map[string]any{"command": "x"}}}); err != nil {
+				t.Fatal(err)
+			}
+			if got := run(); strings.Contains(got, "mcp remove") || strings.Contains(got, "mcp add") {
+				t.Errorf("setup registered the entry again; claude ran:\n%s", got)
+			}
+			got, err := jsonutil.ReadJSON(file)
+			want := map[string]any{"mine": "kept", "mcpServers": map[string]any{"imprint": test.want, "other": map[string]any{"command": "x"}}}
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Errorf("the file became\n%v, %v\nwant\n%v", got, err, want)
+			}
+		})
 	}
 }

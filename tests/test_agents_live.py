@@ -884,7 +884,8 @@ class LiveTests(LiveCase):
         with patch.object(agents_live, '_runs', return_value=[]):
             [agent] = agents_live.live(now)['agents']
         self.assertEqual((agent['id'], agent['client'], agent['project'], agent['state']), (editor, 'cursor', 'shop', 'waiting'))
-        self.assertNotIn('served_by', agent)  # it serves no other conversation now
+        # Its hooks have named no conversation, so its server cannot tell a message to this one from another's (ADR 0551).
+        self.assertEqual((agent['board_session'], agent['served_by']), (f'process:{editor}', editor))
 
     def test_a_cursor_cli_sessions_conversation_stays_on_its_own_card_beside_an_agent_host(self):
         now = float(int(time.time()))
@@ -1111,6 +1112,7 @@ class LiveTests(LiveCase):
             report = agents_live.live(now)
         [card] = report['agents']
         self.assertEqual((card['id'], card['workspace'], card['task']['id'], card['transcript']), (host, 'default', made['id'], False))
+        self.assertEqual(card['served_by'], host)  # no message to its process reaches a conversation (ADR 0551)
         self.assertIsNone(agents_live.transcript_for(host))
         self.assertEqual([a['id'] for a in live_link.shared(report, frozenset({'default'}))['agents']], [host])
         self.assertNotIn('Private', json.dumps(self.trail(self.paired(report, 'default'), host)))

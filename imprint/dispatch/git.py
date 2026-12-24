@@ -791,6 +791,11 @@ def _reverted_since(path: str, tip: str, landed: str, subject: str, needles: lis
     return False
 
 
+def reverted_since(path: str, tip: str, landed: str) -> bool:
+    """Whether a commit after ``landed`` in ``tip`` says it reverts it, as ``git revert`` words it."""
+    return _reverted_since(path, tip, landed, '', [])
+
+
 def rebased_into(path: str, tip: str, work: str, *, start: str, needles: list[str],
                  since: float | None = None) -> str | None:
     """A base commit representing a rebase of all the Task's own commits.

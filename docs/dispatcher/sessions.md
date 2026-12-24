@@ -20,6 +20,8 @@ The Dispatcher also leaves the client unstarted when another device's earlier cl
 At the start of a controlled dashboard shutdown, the server records the stop reason for sessions it watches, before waiting for HTTP requests.
 If it exits before recording their final outcomes, the next Dispatcher records the interrupted sessions as stopped without counting them toward failure limits ([ADR 0220](../adr/0220-a-dispatcher-starts-agent-sessions-for-board-tasks-when-the-person-switches-it-on.md)).
 While a session runs, the Dispatcher stops it itself as soon as its run no longer holds the claim: when another session's claim took the Task (recorded as lost), when the session released it unfinished (a failure), or when you released, cancelled or finished the Task (stopped, with its worktree kept).
+Your Done or Cancelled made on a paired device stops the session once it arrives here, also when it was made before that device had seen the session's claim.
+The session cannot move the Task off it, and a move it made before your close arrived changes nothing ([ADR 0606](../adr/0606-no-agent-undoes-the-persons-done-or-cancelled.md)).
 It stops a session, or does not start its client, when its Task becomes a Feature, which is worked through its own Tasks: the Board here refuses to link a Task to a held one, but a paired device the claim has not reached yet does not, and sync brings that link.
 The run is recorded as stopped, not failed, and its claim is released, even when it ends before the next check or at its time limit: a Feature's status follows its Tasks and is never read as the run's decision ([ADR 0250](../adr/0250-a-dispatched-run-whose-task-becomes-a-feature-is-stopped.md)).
 At most one session keeps working on a Task; if two devices' clocks disagree, both may start and the second in order is stopped when the other's claim arrives.
@@ -123,3 +125,6 @@ What you ask for and merges in progress still go through: opening or editing a p
 When GitHub refuses a call for a rate limit, every call of that kind (REST or GraphQL) waits until the time GitHub gives: the budget's reset when it is spent, a retry-after when GitHub names one, else a minute that doubles while GitHub keeps refusing.
 One list of a repository's open pull requests, asked at most every five minutes, answers every open Task branch there; a branch with none open is asked about alone.
 `istaryo tasks dispatch status`, the Board's strip and Settings' Dispatcher section show this device's `gh` calls in the last hour and each budget left with the time it resets.
+
+Istaryo runs the `gh` on PATH.
+On macOS, when PATH has none, it uses the one in Homebrew's `/opt/homebrew/bin`, then `/usr/local/bin`, because Istaryo.app starts the dashboard with a shorter PATH than your terminal uses.

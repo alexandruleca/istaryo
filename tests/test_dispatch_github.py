@@ -10,13 +10,14 @@ import contextlib
 import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from imprint import cli_tasks, config_schema
-from imprint.dispatch import github, prs, symptoms
+from imprint.dispatch import base_ci, github, prs, runners, symptoms
 
 ROOT = Path(__file__).resolve().parent.parent
 HOUR = 3600.0
@@ -127,6 +128,51 @@ class EveryCallGoesThroughTheGate(unittest.TestCase):
         self.assertEqual(github.resource(('workflow', 'run', 'release.yml')), github.CORE)
         self.assertEqual(github.resource(('api', 'graphql', '-f', 'query=…')), github.GRAPHQL)
         self.assertEqual(github.resource(('api', 'rate_limit')), github.FREE)
+
+
+@unittest.skipIf(os.name == 'nt', 'a shell script stands in for gh')
+class WhereGhIs(unittest.TestCase):
+    """Istaryo.app starts the dashboard with the PATH below, which has none of Homebrew's folders."""
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.on_path, self.arm, self.intel = root / 'bin', root / 'opt/homebrew/bin', root / 'usr/local/bin'
+        self.enterContext(patch.object(runners, 'HOMEBREW_BINS', (str(self.arm), str(self.intel))))
+        self.enterContext(patch.dict(os.environ, {'PATH': str(self.on_path)}))
+        self.enterContext(patch.object(sys, 'platform', 'darwin'))
+
+    def install(self, folder: Path) -> None:
+        folder.mkdir(parents=True, exist_ok=True)
+        gh = folder / 'gh'
+        gh.write_text(f'#!/bin/sh\necho "{folder} $*"\n', encoding='utf-8')
+        gh.chmod(0o755)
+
+    def ran(self) -> str:
+        return github._run(('run', 'list'), None, 10).strip()
+
+    def test_a_mac_runs_homebrews_gh_when_path_has_none(self):
+        for folder in (self.intel, self.arm):  # Apple Silicon's folder comes first once both have one
+            with self.subTest(folder=folder.parent.name):
+                self.install(folder)
+                self.assertTrue(prs.available())
+                self.assertEqual(self.ran(), f'{folder} run list')
+
+    def test_the_gh_on_path_comes_first(self):
+        self.install(self.arm)
+        self.install(self.on_path)
+        self.assertEqual(self.ran(), f'{self.on_path} run list')
+
+    def test_other_systems_look_on_path_alone(self):
+        self.install(self.arm)
+        with patch.object(sys, 'platform', 'linux'):
+            self.assertFalse(prs.available())
+            with self.assertRaisesRegex(github.GitHubError, 'gh could not run'):
+                self.ran()
+
+    def test_the_ci_gate_stops_calling_homebrews_gh_missing(self):
+        with patch.object(base_ci.git, 'run', return_value='100644 blob 0\tworkflow'):
+            self.assertEqual(base_ci._unsupported('/shop', 'dev'), base_ci._NO_GH)
+            self.install(self.arm)
+            self.assertEqual(base_ci._unsupported('/shop', 'dev'), '')
 
 
 class TheFloor(GateCase):

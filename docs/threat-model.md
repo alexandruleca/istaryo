@@ -107,6 +107,7 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
   The earlier claim holds and the later holder is told to stop, but the work it did stays on its branch.
 - Local status changes preserve claim ownership: a live Task can be moved by its holder, the person or Istaryo.
   The check uses the accepting device’s current Board state ([ADR 0351](adr/0351-only-the-live-holder-can-move-a-claimed-task-as-an-agent.md)).
+- The person's move to Done or Cancelled is undone only by the person or Istaryo, on every device that runs this rule ([ADR 0606](adr/0606-no-agent-undoes-the-persons-done-or-cancelled.md)).
 - A Stale Task taken over while its holder was only slow can be worked twice, the same way.
 - Landing merges a Task's branch into its base. Merging work the base already holds changes nothing.
   A step that acts outside the repository, such as a push, a pull request or a message to the person, can happen twice when the work runs twice.
@@ -135,6 +136,8 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   It allows each request once, never Allow always, and never a question, a plan, a switch of mode or a Cursor CLI call; each answer names the phone with "(automode)".
   A stolen unlocked phone can therefore approve every permission request in those workspaces until it ends: **Turn off** on the laptop's Live page, or either switch, ends it at once, and no automatic answer is written once that has returned.
   Ending it from the laptop is a write as the person, so it takes the dashboard secret: a local agent cannot end it, nor turn it on, which only the phone's op does.
+- **The Dispatcher from another device.** A device lets a paired one control its Dispatcher only behind a switch of that pair, off by default and set only there, read again at every request ([ADR 0610](adr/0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)).
+  With it, a stolen or compromised paired device can switch roles on and raise limits within their bounds, so agents run here on the person's plans; it cannot choose a command, a folder or a client's permissions.
 - **Remote search.** A laptop answers a satellite's search, recall, chat, ingest and note help only from the workspaces their pair covers, checked under the send lock before each frame is sealed, and only for a peer that paired as a satellite ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)). Results are redacted as local results are. A satellite therefore reads, through the laptop, the memories it would have received as a full device.
 - **Push.** A notification's content is encrypted end to end for the phone's key ([ADR 0513](adr/0513-a-phone-is-woken-by-encrypted-web-push-through-a-stateless-gateway-on-the-relay.md)).
   Google sees when a message arrives, its size and the app's token. The relay's gateway sees the same plus the sending device's address, keeps no list of tokens and logs neither tokens nor payloads.

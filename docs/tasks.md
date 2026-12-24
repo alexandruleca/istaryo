@@ -212,8 +212,14 @@ A project whose branch tracks no remote has all its work only here, so its quiet
 ### What a claim guarantees
 
 While a claim is live, only its holder, you or Istaryo can move the Task, including cancelling it; a refusal names that holder.
-Once no claim is live, a session that lost the Task earlier may move it like any other agent — for example reopen Done work or act on a person-assigned Task — because claiming again is not available then ([ADR 0351](adr/0351-only-the-live-holder-can-move-a-claimed-task-as-an-agent.md)).
+Once no claim is live, a session that lost the Task earlier may move it like any other agent — for example reopen work an agent marked Done or act on a person-assigned Task — because claiming again is not available then ([ADR 0351](adr/0351-only-the-live-holder-can-move-a-claimed-task-as-an-agent.md)).
 This check uses the claims known to the device accepting the change.
+
+When you move a Task to Done or Cancelled, its claim ends and only you or Istaryo move it on.
+An agent's move, claim or checkpoint is then refused, naming your move; an agent asked to open the Task again has to leave that to you.
+The former holder is told once to stop, the way a comment would reach it, also when you closed the Task on a paired device.
+A move or claim that an agent made on a device your close had not reached yet stays in the history and changes nothing.
+Tasks an agent reopened before this rule keep their status, and a device on an earlier release follows the rule once it updates ([ADR 0606](adr/0606-no-agent-undoes-the-persons-done-or-cancelled.md)).
 
 A claim is a lease, not a lock, and the Board runs work at least once, not exactly once.
 Two devices can claim a Task within the same minute, and a takeover can overlap a holder that was only slow; the earlier claim holds and the other holder is told to stop, but its work stays on its branch.
@@ -398,7 +404,7 @@ For a [shared Feature branch](#features), Land records the day it publishes the 
 A merge into the shared branch alone does not count.
 Work merged by hand counts on the day its Task became Done, once this device or a paired one confirms the work on the project base.
 That confirmation still counts if this desktop lacks the commit or last fetched the base before the merge.
-This includes a Feature merged by hand while its Board entry still says open.
+This includes a Feature merged by hand while its Board entry still says open, until [Land records that merge](dispatcher/landing.md#a-feature-merged-by-hand).
 Istaryo checks the Task's recorded merge or checkpoint commit in the history of the project base's configured upstream, even after the shared branch is gone.
 If the upstream is missing or Git cannot read it, this device cannot confirm that manual merge from its local copy.
 Done Tasks whose work no device could check are left out of Landed, and the answer says how many there are.
@@ -432,7 +438,7 @@ Beside that, `tasks(action="inbox")` lists an agent's unread comments, and at se
 A comment you leave on a Task an agent is working on reaches it this way too, also in a Dispatched Claude Code or Codex session.
 The next agent to claim a Task hears your unread comments in the claim's reply, and a Dispatched session's prompt lists those since the last run.
 Your comment outranks the agent's plan; when it says stop or hold, the agent checkpoints and releases the Task, and a Dispatched run that does so is recorded as stopped, not failed ([ADR 0243](adr/0243-a-dispatched-session-that-releases-its-task-at-the-persons-word-ends-as-stopped.md)).
-Lost claims and Stalling warnings travel the same ways.
+Lost claims, claims your Done or Cancelled ended, and Stalling warnings travel the same ways.
 
 How it works: the session's Istaryo server keeps what it would announce in `data/prompt-notices/<conversation>.notice`, refreshed about once a minute and within 2 seconds of a new comment for the Task it holds or naming it.
 The client's hook prints that file and removes it, without starting Python, and leaves a stamp each time it runs; a reply carries a notice only when no new stamp has appeared since the session's last Istaryo call.

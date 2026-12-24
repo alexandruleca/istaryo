@@ -974,7 +974,8 @@ class LinkTests(LinkHarness):
         a, b = await self.linked()
         await a._send({'pairs': {'sends': 'p1'}})
         self.assertTrue(await until(lambda: a.refusals == 1))
-        self.assertEqual(b.theirs, {'sends': {'p1'}, 'receives': {'p1'}, 'answers': set(), 'starts': set(), 'autos': set()})
+        self.assertEqual(b.theirs, {'sends': {'p1'}, 'receives': {'p1'}, 'answers': set(), 'starts': set(), 'autos': set(),
+                                    'dispatches': set()})
         self.assertTrue(a.online and b.online)
 
     async def test_frames_it_cannot_read_are_refused_and_the_link_stays(self):
@@ -1128,7 +1129,7 @@ class PlanTests(unittest.TestCase):
         found = plans([pair('p2', B, 'receive', workspace='theirs'), pair('p1', B, 'send', workspace='mine')], A)
         self.assertEqual(found[B][0].room, room_for(pair('p1', B)))
         self.assertEqual(found[B][1], Scope((('p1', 'mine'),), (('p2', 'default'),), receive_only=(('p2', 'theirs'),)))
-        self.assertEqual(found[B][1].told(), {'sends': ['p1'], 'receives': ['p2'], 'answers': [], 'starts': [], 'autos': []})
+        self.assertEqual(found[B][1].told(), {'sends': ['p1'], 'receives': ['p2'], 'answers': [], 'starts': [], 'autos': [], 'dispatches': []})
         # A paused pair keeps the room (the other device may not know of the pause) but shares nothing.
         found = plans([pair('p1', B, enabled=False, workspace='one'), pair('p2', B, workspace='two'),
                        pair('p0', B, state='forget_pending')], A)
@@ -1555,13 +1556,19 @@ async def main():
 
         def stage(files):
             # As the page does before it asks Android to confirm a message with files (ADR 0602).
+            data = json.dumps({'attachments': files}).encode()
             client = http.client.HTTPConnection(server.host, timeout=60)
             try:
-                try:
-                    client.request('POST', '/api/satellite/staged/add', json.dumps({'attachments': files}),
-                                   {'Origin': server.origin, 'X-Imprint-Dashboard': server.token})
-                except BrokenPipeError:
-                    pass  # refused by its declared size before the rest was read: the answer waits
+                client.putrequest('POST', '/api/satellite/staged/add')
+                for name, value in (('Origin', server.origin), ('X-Imprint-Dashboard', server.token),
+                                    ('Content-Length', str(len(data)))):
+                    client.putheader(name, value)
+                client.endheaders()
+                # The server refuses a body this large by its declared size, before reading a byte.
+                # Sending it anyway races that refusal: the server closes with the body unread, and
+                # macOS resets the connection before the answer can be read.
+                if len(data) < satellite_http.chat_attachments.MAX_REQUEST:
+                    client.send(data)
                 response = client.getresponse()
                 return response.status, json.loads(response.read())
             finally:

@@ -7,6 +7,7 @@ import sqlite3
 import uuid
 
 from .actors import _actor
+from .closes import refusal
 from .state import _set_changes
 from .store import _append, _draw_id, _project, _state, _states, _uid, _writing
 from .validation import ASSIGNEES, CRITERION_CHARS, TAGS, TEXT_CHARS, TITLE_CHARS, _assignees, _criteria, _limit, _platform, _priority, _project_name, _question, _redacted, STATUS_LABELS, status_ref, _tags, _text
@@ -228,15 +229,24 @@ def move(task: str, status: str, *, position: float | None = None, actor: dict |
         data['position'] = float(position)
     if isinstance(generation_session, str) and generation_session:
         data['generation_session'] = generation_session
+    ended = []  # the session whose claim the person's close ends
 
     def check(conn, uid, state):
+        if actor['kind'] == 'user' and status in ('done', 'cancelled'):
+            # A card dragged within its column is not closed again by it: an agent's Done stays the agent's.
+            if status != state['status'] or position is None:
+                data['stands'] = True
+            if state['holder']:
+                ended.append(state['holder']['session'])
         if actor['kind'] == 'agent':
             session = actor['session']
             holder = state['holder'] or {}
             if holder.get('session') == session:
                 if holder.get('landing'):
                     raise PermissionError('A landing session hands its result to Land in a checkpoint')
-            else:
+            if status != state['status'] and (closed := refusal(conn, state)):
+                raise PermissionError(closed)
+            if holder.get('session') != session:
                 # A live other claim blocks every non-holder, including a session that
                 # lost this Task earlier (ADR 0351 / T-j1q82). Name that holder; do not
                 # tell them to claim again while the claim is live. With no live holder,
@@ -264,7 +274,11 @@ def move(task: str, status: str, *, position: float | None = None, actor: dict |
         if status in ('in_progress', 'review', 'done'):
             from .feature_branches import starting
             starting(conn, state)
-    return _change(task, 'moved', data, actor, workspace, check)
+    state = _change(task, 'moved', data, actor, workspace, check)
+    if ended:
+        from .claims import _poke
+        _poke(ended[0])
+    return state
 
 
 def tag(task: str, *, add=(), remove=(), actor: dict | None = None, workspace: str | None = None) -> dict:

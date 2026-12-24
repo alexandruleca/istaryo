@@ -95,7 +95,7 @@ class ReadingTests(unittest.TestCase):
         self.assertIsNone(said(minutes=10, expires_at=in_(minutes=25)))  # a session shorter than half an hour is not shortened
 
     def test_no_session_starts_on_a_sign_in_that_ran_short_since_the_last_check(self):
-        soon = replace(ME, ends=datetime.now(timezone.utc) + timedelta(minutes=40))
+        soon = signed(minutes=40)
         with patch.object(sandbox, 'check', return_value='tried'), patch.object(grok.sys, 'platform', 'linux'):
             with self.assertRaisesRegex(grok.Unready, 'its sign-in ends on'):
                 grok.prepare({**CONTEXT, 'grok': soon}, None)

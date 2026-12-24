@@ -30,8 +30,7 @@ import (
 // Returns the ws:// base URL (e.g. "ws://127.0.0.1:PORT").
 func newTestRelay(t *testing.T) string {
 	t.Helper()
-	srv := httptest.NewServer(relayHandler(relayPage))
-	t.Cleanup(srv.Close)
+	srv := relayTestServer(t, relayHandler(relayPage))
 	u, err := url.Parse(srv.URL)
 	if err != nil {
 		t.Fatalf("parse httptest URL: %v", err)
@@ -274,15 +273,56 @@ func TestRelayReadBodyRearmsProgressEveryChunk(t *testing.T) {
 	}
 }
 
+// A roomPipe serves one end of a net.Pipe to net/http. Serve starts the
+// handler in its own goroutine and returns on the second Accept.
+type roomPipe struct {
+	conn     net.Conn
+	accepted bool
+}
+
+func (p *roomPipe) Accept() (net.Conn, error) {
+	if p.accepted {
+		return nil, net.ErrClosed
+	}
+	p.accepted = true
+	return p.conn, nil
+}
+
+func (p *roomPipe) Addr() net.Addr { return p.conn.LocalAddr() }
+func (p *roomPipe) Close() error   { return nil } // the handler owns the accepted connection
+
+// dialRoomPipe exercises the HTTP upgrade and the relay's WebSocket policy
+// without relying on a loopback socket. Dropping that socket just after the
+// upgrade reproduces the first consumer's EOF and the lone sender's socket
+// abort on Windows before either policy runs (T-wz39n).
+func dialRoomPipe(t *testing.T, ctx context.Context, room, role string) *websocket.Conn {
+	t.Helper()
+	transport := &http.Transport{DialContext: func(context.Context, string, string) (net.Conn, error) {
+		client, server := net.Pipe()
+		if err := http.Serve(&roomPipe{conn: server}, relayHandler(relayPage)); err != net.ErrClosed {
+			client.Close()
+			server.Close()
+			return nil, err
+		}
+		return client, nil
+	}}
+	opts := &websocket.DialOptions{HTTPClient: &http.Client{Transport: transport}}
+	conn, _, err := websocket.Dial(ctx, fmt.Sprintf("ws://relay.test/%s?role=%s", room, role), opts)
+	if err != nil {
+		t.Fatalf("dial %s: %v", role, err)
+	}
+	t.Cleanup(func() { conn.CloseNow() })
+	return conn
+}
+
 // TestRelayRefusesATakenRole: a second consumer must not replace the one a
 // session is already talking to.
 func TestRelayRefusesATakenRole(t *testing.T) {
-	base := newTestRelay(t)
 	room := nextRoom(t)
 	ctx, cancel := context.WithTimeout(context.Background(), testtime.Slack(10*time.Second))
 	defer cancel()
-	provider := dialRole(t, base, room, "provider")
-	first := dialRole(t, base, room, "consumer")
+	provider := dialRoomPipe(t, ctx, room, "provider")
+	first := dialRoomPipe(t, ctx, room, "consumer")
 	// The relay takes a role after the handshake completes, so a finished
 	// dial does not yet hold it. A frame delivered to the first consumer
 	// proves it does before the intruder dials.
@@ -292,7 +332,7 @@ func TestRelayRefusesATakenRole(t *testing.T) {
 	if _, got, err := first.Read(ctx); err != nil || string(got) != "hello" {
 		t.Fatalf("first consumer did not join: %q, %v", got, err)
 	}
-	intruder := dialRole(t, base, room, "consumer")
+	intruder := dialRoomPipe(t, ctx, room, "consumer")
 	if _, _, err := intruder.Read(ctx); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
 		t.Fatalf("intruder not refused: %v", err)
 	}
@@ -344,17 +384,23 @@ func TestRelayHoldsFramesUntilThePeerJoins(t *testing.T) {
 // TestRelayDisconnectsAPeerSendingTooMuchAlone bounds what a peer can make
 // the relay hold before the other one joins.
 func TestRelayDisconnectsAPeerSendingTooMuchAlone(t *testing.T) {
-	base := newTestRelay(t)
 	room := nextRoom(t)
-	consumer := dialRole(t, base, room, "consumer")
-
 	ctx, cancel := context.WithTimeout(context.Background(), testtime.Slack(10*time.Second))
 	defer cancel()
-	chunk := make([]byte, 256<<10)
-	for i := 0; i < 8; i++ {
-		if err := consumer.Write(ctx, websocket.MessageBinary, chunk); err != nil {
-			break
-		}
+	consumer := dialRoomPipe(t, ctx, room, "consumer")
+
+	// Cross the 1 MiB room limit (ADR 0383) by exactly one byte across two
+	// messages. The relay stops reading there. Writing more before reading
+	// its close frame would leave both sides waiting for the other to read.
+	const limit = 1 << 20
+	if err := consumer.Write(ctx, websocket.MessageBinary, make([]byte, limit-1)); err != nil {
+		t.Fatalf("fill waiting room: %v", err)
+	}
+	waitRoom(t, room, "held the first message", func(r *relayRoom) bool {
+		return r.heldBytes == limit-1
+	})
+	if err := consumer.Write(ctx, websocket.MessageBinary, []byte("xy")); err != nil {
+		t.Fatalf("exceed waiting room limit: %v", err)
 	}
 	if _, _, err := consumer.Read(ctx); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
 		t.Fatalf("peer alone in a room was not stopped: %v", err)

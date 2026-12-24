@@ -43,13 +43,15 @@ func SetupCodex(backend func() backendPaths) {
 		},
 		"env_vars": []any{"IMPRINT_WORKSPACE", "IMPRINT_DISPATCH_RUN", "IMPRINT_DISPATCH_DEADLINE"},
 	}
-	added, err := tomlutil.EnsureMCPServer(codexPath, "imprint", spec)
-	if err != nil {
-		output.Fail("Could not update " + codexPath + ": " + err.Error())
-	} else if added {
-		output.Success("Registered imprint MCP server in " + codexPath)
-	} else {
-		output.Skip("imprint MCP server already registered in " + codexPath)
+	if !leaveOwnEntry(codexRegistrations()[0], bp.DataDir) {
+		added, err := tomlutil.EnsureMCPServer(codexPath, "imprint", spec)
+		if err != nil {
+			output.Fail("Could not update " + codexPath + ": " + err.Error())
+		} else if added {
+			output.Success("Registered imprint MCP server in " + codexPath)
+		} else {
+			output.Skip("imprint MCP server already registered in " + codexPath)
+		}
 	}
 
 	// Step 2: write the managed rule block into ~/.codex/AGENTS.md.

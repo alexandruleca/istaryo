@@ -1904,6 +1904,22 @@ async def api_agent_prompt_answer(prompt_id: str, request: Request):
     return result
 
 
+@app.get("/api/agents/decisions")
+def api_person_decisions(before: float | None = None, limit: int = 50):
+    """What the person decided when agents asked them, newest first (ADR 0609)."""
+    from . import config, person_decisions
+    return {"decisions": person_decisions.listing(config.get_data_dir(), before=before, limit=limit)}
+
+
+@app.delete("/api/agents/decisions/{decision_id}")
+def api_person_decision_delete(decision_id: str):
+    """Delete one kept decision; 404 when there is none."""
+    from . import config, person_decisions
+    if not person_decisions.forget(config.get_data_dir(), decision_id):
+        return JSONResponse({"error": "No such decision"}, status_code=404)
+    return {"deleted": decision_id}
+
+
 @app.get("/api/agents/waiting")
 def api_agents_waiting():
     """The agents on this device waiting for you, for the desktop app's orb
@@ -2638,7 +2654,7 @@ async def api_sync_peers():
 @app.post('/api/sync/peers/{pair_id}')
 async def api_sync_peer_control(pair_id: str, request: Request):
     from .sync_pairs import (end, forget, remove, set_enabled, set_lets_peer_answer, set_lets_peer_automode,
-                             set_lets_peer_start, pairs)
+                             set_lets_peer_dispatch, set_lets_peer_start, pairs)
     try:
         body = await request.json()
         if not isinstance(body, dict):
@@ -2657,9 +2673,11 @@ async def api_sync_peer_control(pair_id: str, request: Request):
             set_lets_peer_start(pair_id, body.get('enabled'))
         elif body.get('action') == 'lets_peer_automode':
             set_lets_peer_automode(pair_id, body.get('enabled'))
+        elif body.get('action') == 'lets_peer_dispatch':
+            set_lets_peer_dispatch(pair_id, body.get('enabled'))
         else:
-            raise ValueError('action must be enabled, lets_peer_answer, lets_peer_start, lets_peer_automode, end, end_here, '
-                             'forget or remove')
+            raise ValueError('action must be enabled, lets_peer_answer, lets_peer_start, lets_peer_automode, '
+                             'lets_peer_dispatch, end, end_here, forget or remove')
         return {'peers': pairs(public=True)}
     except ValueError as exc:
         return JSONResponse({'error': str(exc)}, status_code=400)

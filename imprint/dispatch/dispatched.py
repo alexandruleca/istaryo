@@ -34,7 +34,7 @@ from ..tasks import refinement, settlements
 from ..tasks.actors import SYSTEM
 from ..tasks.feature_trials import lines as branch_warnings
 from ..tasks.text import indented, one_line
-from . import feature_repair, feature_review, feature_work, folders, git, grok, guards, keeper, landing_session, mend_work, opencode, refguard, run_temp, runners, store, waiting, worktrees
+from . import base_holds, feature_repair, feature_review, feature_work, folders, git, grok, guards, keeper, landing_session, mend_work, opencode, refguard, run_temp, runners, store, waiting, worktrees
 
 DISPATCH = 'dispatch:'
 # Keep the landing handoff usable with personal copies of an older skill.
@@ -324,10 +324,16 @@ def landability_lines(worktree: dict, handoff: dict | None = None) -> list[str]:
         lines.append(f'- Landability: stacked on {named} — the branch carries another Task\'s commits '
                      'that were outside the base at checkpoint time. Verify against the current remote base '
                      'and any published dev integration before returning the Task for a dependency still missing.')
-    if worktree.get('merge_pending') and not worktree.get('catch_up'):
+    if worktree.get('base_holds'):
+        lines.append(f"- Landability: the base merge is unclean, but {worktree['base']} at {worktree['base_commit']} "
+                     f"already holds this Task's work, through {worktree['base_holds']}. The merge is not a finding: "
+                     'judge the landed diff as step 4 of "Reviewing" says, and pass or fail the Task on it. '
+                     'Never return the Task to Ready to redo this merge.')
+    elif worktree.get('merge_pending') and not worktree.get('catch_up'):
         lines.append('- Landability: base merge unclean — Istaryo could not take the base in cleanly '
                      '(conflicts remain). That is a finding once settled, or return the Task to Ready '
-                     'if the base still needs to be merged.')
+                     'if the base still needs to be merged, unless the remote base holds this Task\'s work by '
+                     'then (step 4 of "Reviewing").')
     elif worktree.get('merge_deferred') and not worktree.get('catch_up'):
         lines.append('- Landability: base merge unclean — uncommitted work deferred merging the base. '
                      'Return this Task to Ready so a worker can preserve the edits and take in the base.')
@@ -375,6 +381,21 @@ def landed_work(path: str, worktree: dict, *, checked: str | None, made: str | N
         if since and git.is_ancestor(path, since, work):
             return {'work': work, 'since': since}
         return {'work': work} if work == git.tip_of(path, checked) else None
+    except git.GitError:
+        return None
+
+
+def base_holds_work(path: str, worktree: dict, state: dict, *, made: str | None) -> str | None:
+    """The commit through which the base holds a reviewed Task's work when
+    taking that base into its branch did not go cleanly (T-8eqj8), where
+    ``landed_work`` has no merged tree to compare. None when it does not, or
+    Git cannot tell: the review then judges the merge as usual."""
+    if worktree.get('scratch') or worktree.get('catch_up') or worktree.get('handoff_pending') \
+            or not (worktree.get('merge_pending') or worktree.get('merge_deferred')):
+        return None
+    try:
+        return base_holds.through(path, state, worktree['tip'], worktree['base_commit'],
+                                  branch=worktree['branch'], made=made)
     except git.GitError:
         return None
 
@@ -552,18 +573,25 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
            'of your own; it goes when this run ends'] if tmp_dir else []),
         *([f"- Base: {worktree['base']} at {worktree['base_commit']}"]
           if not worktree.get('scratch') and not worktree.get('fresh', True) else []),
-        *([f"- Base merge in progress: Istaryo started merging {worktree['base']} at "
+        *([f"- Base merge in progress: Istaryo started merging {worktree['base']} at {worktree['merge_pending']} into "
+           "your Task branch, but that base already holds this Task's work. Leave the merge as it is and do not commit "
+           'it. To run the tests on the landed work, use a throwaway clone of this repository in your temp folder.']
+          if worktree.get('merge_pending') and worktree.get('base_holds') else
+          [f"- Base merge in progress: Istaryo started merging {worktree['base']} at "
            f"{worktree['merge_pending']} into your Task branch. After taking over the claim and reading the Task, resolve and commit this merge."]
           if worktree.get('merge_pending') and not worktree.get('catch_up') else []),
         *([f"- The base has advanced to {worktree['base_commit']} since this merge began. After committing it, "
            "return this Task to Ready for another run to take in the latest base."]
           if worktree.get('merge_pending') and worktree['merge_pending'] != worktree['base_commit']
-          and not worktree.get('catch_up') else []),
+          and not worktree.get('catch_up') and not worktree.get('base_holds') else []),
         *([f"- Base fetch failed: {_line(worktree['refresh_error'])}. Using cached base "
            f"{worktree['base_commit']}."]
           if worktree.get('refresh_error') else []),
         *([f"- Uncommitted work deferred merging {worktree['base']} at {worktree['base_commit']}. "
-           + ("Return this Task to Ready so a worker can preserve the edits and take in the base."
+           + ("That base already holds this Task's committed work. Read the uncommitted edits: they are a finding only "
+              "when the criteria need them. Name them in your comment either way."
+              if worktree.get('base_holds') else
+              "Return this Task to Ready so a worker can preserve the edits and take in the base."
               if role == 'review' else "Preserve and commit the edits before merging that base into your Task branch.")
            ] if worktree.get('merge_deferred') and not worktree.get('catch_up') else []),
         *([f"- The Task branch also advanced to {worktree['catch_up']} on another device. "
@@ -1473,6 +1501,8 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
         else:
             review_base = (worktree['merge_pending'] or worktree['base_commit']) if role == 'review' else None
             landed = landed_work(folder['path'], worktree, checked=start_at, made=made) if role == 'review' else None
+            if role == 'review':
+                worktree['base_holds'] = base_holds_work(folder['path'], worktree, state, made=made)
             text = prompt(prompt_state, workspace=workspace, worktree=worktree, token=claimed.get('token') or '',
                           role=role, note=runner.note, handoff=handoff, base=review_base,
                           said=persons_comments(state['id'], workspace) if state.get('id') else (),
@@ -1604,6 +1634,8 @@ class Session:
         # whether its branch was pushed for that already (ADR 0339). The push itself
         # runs on a thread of its own so a stalled remote never holds the watcher.
         self.finished, self.published = False, False
+        self.startup = opencode.Startup(store.log_path(run['id'])) if run.get('client') == 'opencode' else None
+        self.outside: str | None = None  # why its failure says nothing about its Task (ADR 0607)
         self._early_push: threading.Thread | None = None
 
     def running(self) -> bool:
@@ -1625,6 +1657,9 @@ class Session:
                 self.stop(board_device.OFF)
             elif time.time() - self.run['started_at'] > self.limit:
                 self.stop(f'ran past its {self.limit / 60:g}-minute limit and was stopped', stopped=False)
+            elif self.startup and not self.reason and (unreached := self.startup.unreachable(time.time())):
+                self.outside = UNREACHED
+                self.stop(unreached, stopped=False)
             elif time.monotonic() - self.checked >= LOST_CHECK and (ended := self._claim_ended()):
                 self.stop(ended[0], stopped=ended[1])
             elif time.monotonic() - self.renewed >= RENEW_EVERY:
@@ -1643,7 +1678,8 @@ class Session:
         self._early_push = None
         code = self.proc.wait() if self.proc else None  # An adopted session's exit code is not known.
         end_leftovers(self.run)
-        return finish(self.run['id'], code, reason=self.reason, stopped=self.stopped, lost=self.lost)
+        return finish(self.run['id'], code, reason=self.reason, stopped=self.stopped, lost=self.lost,
+                      outside=self.outside)
 
     def _claim_ended(self) -> tuple[str, bool] | None:
         """Why the session must stop because it no longer holds its claim,
@@ -1791,6 +1827,10 @@ def _tag(run: dict, outcome: str, counted: bool = True) -> dict:
     return tag
 
 
+# Why a failure does not count when the session's model was never reached (ADR 0607).
+UNREACHED = 'the provider of its model could not be reached before its first turn'
+
+
 def _uncounted(run: dict, exit_code: int | None, tail: str, took_over: bool) -> str | None:
     """Why a run that failed by itself says nothing about its Task, or None
     when it counts (ADR 0255): its client was not signed in, or it ended with
@@ -1906,31 +1946,49 @@ def _lost(run: dict, winner: str, started: bool) -> str:
     return detail
 
 
+def _own_branch(run: dict) -> str:
+    """The branch a Work or Review run may publish: the one its record names,
+    ``task/<id>-…`` of its own Task and not its base. GitError says why there
+    is none, before anything is uploaded: a wrong name here would put work
+    nobody reviewed on a branch others build on."""
+    branch = run.get('branch')
+    if not branch or not run.get('task'):
+        raise git.GitError('the run records no Task branch')
+    recorded = (store.get(run['id']) or {}).get('branch')
+    if branch != recorded:
+        raise git.GitError(f'the run records {recorded or "no branch"} as its own')
+    prefix = worktrees.branch_prefix(run['task'])
+    if not branch.startswith(prefix) or branch == prefix:
+        raise git.GitError(f"it is not a branch of {run['task']}, whose branches start with {prefix}")
+    if branch == run.get('base'):
+        raise git.GitError('it is the branch this work lands on')
+    return branch
+
+
 def _push(run: dict, *, quiet: bool = False) -> tuple[bool | None, str]:
-    """Push a run's Task branch to the remote its base tracks, never with
-    force, as Imprint and not as the session (ADR 0238). Return whether
-    it succeeded (None when there is no remote), and a summary. A failure
-    is said on the Task, or with ``quiet`` only logged (ADR 0339)."""
-    if not run.get('branch'):
-        return None, ''
+    """Push a run's own Task branch (``_own_branch``) to the remote its base
+    tracks, never with force, as Imprint and not as the session (ADR 0238).
+    Return whether it succeeded (None when there is no remote), and a
+    summary. A failure or refusal is said on the Task, or with ``quiet``
+    only logged (ADR 0339)."""
     folder = folders.resolve(run['project'], run['workspace'])
     if not folder.get('ok'):
         return None, ''
     remote = feature_work.upstream(folder, run.get('base'), run['workspace'])
     if not remote:
         return None, ''
+    named = run.get('branch') or 'the work'
     try:
-        git.push_branch(folder['path'], remote, run['branch'])
+        git.push_branch(folder['path'], remote, _own_branch(run))
     except git.GitError as error:
         if quiet:
-            print(f"[imprint] dispatcher could not push {run['branch']} to {remote}: {error}", file=sys.stderr,
-                  flush=True)
+            print(f'[imprint] dispatcher could not push {named} to {remote}: {error}', file=sys.stderr, flush=True)
         else:
-            tasks.comment(run['task'], f"Istaryo could not push {run['branch']} to {remote}: {error}. Other devices "
+            tasks.comment(run['task'], f'Istaryo could not push {named} to {remote}: {error}. Other devices '
                           'cannot review or take over this work until the branch is pushed.', to=['user'],
                           actor=SYSTEM, workspace=run['workspace'])
-        return False, f"could not push {run['branch']} to {remote}"
-    return True, f"pushed {run['branch']} to {remote}"
+        return False, f'could not push {named} to {remote}'
+    return True, f'pushed {named} to {remote}'
 
 
 def _push_unpublished(run: dict) -> str:
@@ -2023,7 +2081,7 @@ def _tell_moved_refs(run: dict) -> None:
 
 
 def finish(run_id: str, exit_code: int | None, *, reason: str | None = None, stopped: bool = False,
-           lost: str | None = None, started: bool = True) -> dict:
+           lost: str | None = None, started: bool = True, outside: str | None = None) -> dict:
     """Record how the run ended. A worker whose session moved the Task to
     Review during the run succeeded (ADR 0296), even when the Task has left
     Review by the time this is recorded; a review whose session moved the
@@ -2038,7 +2096,8 @@ def finish(run_id: str, exit_code: int | None, *, reason: str | None = None, sto
     Any other end releases the claim this run holds, with a comment.
     One whose claim another device won is ``lost`` (ADR 0224), including
     when the session exited before the periodic check saw it (ADR 0296),
-    any other end ``failed`` (ADR 0220)."""
+    any other end ``failed`` (ADR 0220). ``outside`` says why a failure with
+    a ``reason`` is not the Task's (ADR 0607)."""
     from . import claimcheck, clients
     run = store.get(run_id)
     if run['ended_at'] is not None:
@@ -2053,6 +2112,9 @@ def finish(run_id: str, exit_code: int | None, *, reason: str | None = None, sto
         reason, stopped = stop_reason, True
     if exit_code not in (0, None) and not (stopped or lost or reason):
         clients.forget(run.get('distro'))
+    if run['client'] == 'opencode' and exit_code != 0 and not (stopped or lost or reason) and (
+            unreached := opencode.Startup(store.log_path(run_id)).gave_up()):
+        reason, outside = unreached, UNREACHED
     state = _state_or_none(task, workspace)
     if plan := combined_review(run):
         outcome, detail = 'stopped' if stopped else 'failed', reason or 'The review did not finish'
@@ -2223,9 +2285,9 @@ def finish(run_id: str, exit_code: int | None, *, reason: str | None = None, sto
         holder = state.get('holder') or (state.get('previous_holder') if state.get('stale') else None)
         ours = _our_sessions(task, run_id, workspace)
         tail = log_tail(store.log_path(run_id), client=run['client'])
-        # Only a failure that ended by itself is judged: a time limit or a stop says what it says.
+        # Only a failure that ended by itself is judged: a time limit or a stop says what it says, or says why (``outside``).
         uncounted = (_uncounted(run, exit_code, tail, took_over=bool(ours - {session_of(run_id)}))
-                     if outcome == 'failed' and not reason else None)
+                     if outcome == 'failed' and not reason else outside if outcome == 'failed' else None)
         released = False
         if holder and holder['session'] in ours and \
                 (state['status'] != 'review' or run['role'] == 'review'):

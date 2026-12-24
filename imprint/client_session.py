@@ -65,7 +65,7 @@ RECENT_SECONDS = 600.0
 # None outside a call.
 _called: ContextVar[str | None] = ContextVar('imprint_conversation', default=None)
 _served: dict[str | None, float] = {}  # conversation, or None for this process -> its last call
-_state: dict = {'last': None, 'key': None, 'named_by_hook': False, 'host': ''}
+_state: dict = {'last': None, 'key': None, 'named_by_hook': False, 'host': '', 'several': False}
 
 
 def fixed() -> str | None:
@@ -154,12 +154,26 @@ def introduce(name: str) -> bool:
     return True
 
 
+def owns_process_history(client: str | None) -> bool:
+    """Whether the first identified conversation made the earlier unnamed calls.
+
+    Codex keeps one root thread. Cursor CLI hooks can reveal multiple callers.
+    In Cursor's editor, Grok and OpenCode, another conversation may have
+    received the messages even when only one has introduced itself so far.
+    """
+    from .tasks import client_id
+    known = client_id(client)
+    if known == 'codex':
+        return True
+    return known == 'cursor' and (client or '').strip().lower() != 'cursor-vscode' and not _state['several']
+
+
 def forget() -> None:
     """Start over, as a new process does."""
     _called.set(None)
     _served.clear()
     _hearing.clear()
-    _state.update(last=None, key=None, named_by_hook=False, host='')
+    _state.update(last=None, key=None, named_by_hook=False, host='', several=False)
 
 
 # ── Whether the hook after a call tells what waits ───────────────
@@ -363,6 +377,8 @@ def _named_by_hook(tool: str) -> str | None:
             continue
         if name:
             found.append((at, name, said, path))
+    if len(found) > 1:  # One file per conversation. Remember this even after the hooks' files go.
+        _state['several'] = True
     same = sorted((entry for entry in found if entry[2] == tool), reverse=True) or \
         sorted((entry for entry in found if not entry[2]), reverse=True)
     if not same:

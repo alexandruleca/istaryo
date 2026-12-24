@@ -6,6 +6,9 @@ When a session moves its Task to Review, Istaryo itself (never the session) push
 The push follows the move within seconds, while the session may still be writing, on a thread of its own so a stalled remote never holds the Dispatcher's watcher, and again when the session ends ([ADR 0339](../adr/0339-imprint-pushes-a-work-runs-branch-as-soon-as-its-session-moves-the-task-to-review.md)).
 A device whose review finds the Task's last commit missing even after fetching waits up to ten minutes from the move to Review, fetching again on each pass, before it comments that the work is not there; a Stale takeover, or a base that tracks no remote, comments at once ([ADR 0340](../adr/0340-a-review-waits-for-a-tasks-branch-for-ten-minutes-after-it-entered-review.md)).
 A Work or Review run that ends any other way (a Question, a release, a stop, its time limit or a failure) has its branch pushed the same way when the remote lacks its last commit ([ADR 0329](../adr/0329-a-dispatched-runs-commits-reach-the-remote-however-the-run-ends.md)).
+Each of these pushes names its destination and goes only to the run's own Task branch: the one its record names, `task/<id>-…` of its own Task, and not the branch the work lands on.
+Istaryo refuses any other before it uploads anything, whatever upstream the branch has, and says so on the Task as for a push that failed.
+Only Land and a Feature's own merges move a shared branch.
 A project whose branch tracks no remote pushes nothing, and its work stays on the device that did it.
 
 If Git cannot read the base branch’s upstream, Landing shows **unknown here** and checks again on the next refresh.
@@ -142,6 +145,18 @@ If the publishing device stops just after pushing, another device can recover th
 When the review result has yet to sync, recovery also requires Land's exact merge message for that Feature and branch.
 The recovering device records what landed, leaves the review pending and keeps the remote branches.
 See [ADR 0467](../adr/0467-features-land-one-at-a-time-on-the-tested-tree.md).
+
+### A Feature merged by hand
+
+When you or a session merges a Feature branch into the project base yourself, Land records it on a later pass ([ADR 0605](../adr/0605-a-feature-merged-by-hand-is-recorded-as-landed-without-a-review.md)).
+Every Task of the Feature in that repository must be Done, and the fetched base must hold the branch's tip and each Task's commit.
+The Feature and its Tasks then show as landed at your merge, or at the branch's tip after a fast-forward.
+Istaryo records no review for it and deletes none of its branches.
+This also covers a paused Feature and one you never enabled for dispatch.
+
+While other Tasks of the Feature are open, a Done Task is recorded alone when its last checkpoint names a commit on the base, such as your merge, and its own work is on the merged Feature branch.
+A new Feature branch without work, a branch with commits the base lacks, and a merge that kept none of the branch or was reverted are not taken as landed.
+A squash or rebase of the whole Feature by hand is not recognized.
 
 ### Conflicts between Features
 

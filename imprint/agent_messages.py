@@ -50,6 +50,9 @@ STATES = ('waiting', 'inbox', 'delivered', 'held', 'refused', 'failed')
 UNNAMED = ("Cursor's hooks have not named this conversation to Istaryo, so its server cannot tell a message for it "
            'from one for its other conversations: run `istaryo connect cursor`, restart Cursor, and send it again '
            'once the agent has taken a step')
+UNNAMED_HOST = ('That Cursor conversation has not called Istaryo yet, so its server cannot tell a message for it from one for '
+                "its other conversations: send it again once the agent has called one of Istaryo's tools. If it already "
+                'has, run `istaryo connect cursor` and restart Cursor')
 MOVED = "That agent's session changed while the files were prepared, so nothing was sent: send it again"
 ENDED = "That agent's session has ended on this device, so it can no longer be told anything"
 INBOX_WAIT = 30.0     # seconds a message may be out in Claude Code's inbox before the notice path takes it
@@ -71,11 +74,14 @@ def running(board_session: str) -> dict | None:
 
 
 def _addressable(board_session: str, session: dict) -> None:
-    """Refuse a message to one of a Cursor host's conversations whose hooks
-    have never run (ADR 0551): its server hears of a conversation only from
-    them, so the message would wait for ever."""
+    """Refuse a message to a Cursor host's process, which names none of its
+    conversations, or to one of them whose hooks have never run (ADR 0551):
+    its server hears of a conversation only from them, so the message would
+    wait for ever."""
     from . import agents_live
     from .tasks.sessions import conversation_id
+    if message_files._unnamed_host(session, board_session):
+        raise LookupError(UNNAMED_HOST)
     conversation = conversation_id(board_session)
     if (conversation and board_session != session.get('board_session')
             and board_session in agents_live.host_boards(session['id']) and notices.stamp(conversation) is None):
@@ -94,7 +100,7 @@ def _target_workspace(board_session: str, session: dict) -> str | None:
         return session.get('workspace') or None
     conversation = conversation_id(board_session)
     if not conversation:
-        return None  # A process address can reach whichever conversation calls first.
+        return None  # A process address names none of its conversations.
     records = agent_activity.transcripts([conversation])
     if not records or records[0]['client'] != 'cursor':
         return None
@@ -335,16 +341,15 @@ def attachment(session_id: str, attachment_id: str) -> tuple[bytes, dict]:
     raise FileNotFoundError('No such attachment in this session')
 
 
-def follow(before: str, now: str) -> None:
-    """Hand what waits for a session under the name ``before`` to ``now``,
-    the name its server learned for it since, and the messages it was told
-    whose files are kept, which its page still shows."""
+def follow(before: str, now: str, *, include_delivered: bool = True) -> None:
+    """Move messages to the session's new name without changing delivery state.
+    Leave delivered messages behind when another conversation may have heard them.
+    """
     if before == now or not agent_activity._db_path().exists():
         return
     with agent_activity.connection() as conn:
-        conn.execute("UPDATE agent_messages SET board_session = ? WHERE board_session = ?"
-                     " AND (state != 'delivered' OR files IS NOT NULL)",
-                     (now, before))
+        conn.execute("UPDATE agent_messages SET board_session = ? WHERE board_session = ? AND (? OR state != 'delivered')",
+                     (now, before, include_delivered))
         conn.commit()
 
 

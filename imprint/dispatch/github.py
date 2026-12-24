@@ -24,13 +24,14 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
 import time
 from contextlib import closing
 
-from . import git, store
+from . import git, runners, store
 
 CORE, GRAPHQL, FREE = 'core', 'graphql', 'free'
 RESOURCES = (CORE, GRAPHQL)
@@ -125,10 +126,19 @@ def _stops() -> list[dict]:
 
 # ── The budget ─────────────────────────────────────────────────────────────
 
+def binary() -> str | None:
+    """The ``gh`` to run: PATH's, by name, else on macOS the one in Homebrew's
+    folders, which Istaryo.app leaves out of PATH. None without one."""
+    if shutil.which('gh'):
+        return 'gh'
+    folders = runners.HOMEBREW_BINS if sys.platform == 'darwin' else ()
+    return next((found for folder in folders if (found := shutil.which('gh', path=folder))), None)
+
+
 def _run(args: tuple[str, ...], body: str | None, timeout: float) -> str:
     options = {'creationflags': subprocess.CREATE_NO_WINDOW} if sys.platform == 'win32' else {}
     try:
-        done = subprocess.run(['gh', *args], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, check=False,
+        done = subprocess.run([binary() or 'gh', *args], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, check=False,
                               input=body, **({} if body is not None else {'stdin': subprocess.DEVNULL}), **options)
     except (OSError, subprocess.SubprocessError) as error:
         raise GitHubError(f'gh could not run: {error}') from None

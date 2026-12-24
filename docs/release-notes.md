@@ -3,6 +3,41 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.4.1
+
+### Updating on a Mac
+
+- **An update started from the dashboard finishes its setup.** Updating to v1.4.0 that way could stop at "MLX does not load after installing" and leave the packages and your AI clients' entries on the earlier release. This update repairs that ([updating](installation.md#updating-an-existing-install)).
+- **Claude Code** starts Istaryo's server again on a Mac that installed the package. The server had no data folder it could write to and ended at every start. Setup now names the folder and renews the entry it wrote, keeping what you added to it. Restart Claude Code after the update.
+- Setup started by the app also finds clients that Homebrew or their own installers put on the Mac.
+- The Dispatcher finds a `gh` installed with Homebrew, so on a Mac too Land waits for CI and can open pull requests.
+
+### Dispatcher and Board
+
+- **Your Done or Cancelled stands.** An agent can no longer move, claim or checkpoint a Task you closed, also when you closed it on another device ([claims](tasks.md#what-a-claim-guarantees)).
+- **A Feature you merge by hand** is recorded as landed, with its Tasks ([landing](dispatcher/landing.md#a-feature-merged-by-hand)).
+- **Work that already landed** is judged as it is: a review no longer returns a Task over a conflict with its own landing, and Work starts no session to do it again. A Task you move back to Ready yourself does start ([roles](dispatcher/roles.md#work-that-already-landed)).
+- An OpenCode session that cannot reach its model is stopped after five minutes instead of holding its Task for an hour, and the Task does not count it as a failure ([clients](dispatcher/clients.md)).
+- The Dispatcher pushes a Task's work only to that Task's own branch, and refuses any other before anything is sent ([landing](dispatcher/landing.md)).
+
+### Groundwork for what comes next
+
+- **Let `<device>` control this Dispatcher** is a new switch for each paired device, off by default and set only on the device itself. It lets the other device read and change this one's roles, pinned clients and limits ([paired devices](agents/live.md)). The dashboard and Ranyar do not offer those controls yet.
+- **What you answer when an agent asks**, from Istaryo, is now kept on that device with what was asked, redacted. It never allows anything by itself, and automode's answers are left out. The dashboard does not show it yet.
+
+### Fixes
+
+- **Agents:** a message to a Cursor window that has not named its conversation yet is refused with the reason, instead of never arriving. Messages a Codex or Cursor CLI session was already told stay in its history once its conversation is known.
+- **Search on Apple silicon:** converting a workspace's embeddings no longer trusts labels that an interrupted reindex left on replaced vectors, and a conversion stopped at its last step finishes at the next start ([embeddings](embeddings.md)).
+
+### For relay operators
+
+- A burst of visitors no longer makes a relay instance drop a healthy peer and send visitors elsewhere: connections from listed peers wait up to a second for a handshake ([several instances](docker.md#several-relay-instances)).
+
+### Known issue
+
+- **macOS:** opening a new `.pkg` over an existing install yourself does not run setup. Run `istaryo setup` afterwards ([updating](installation.md#updating-an-existing-install)).
+
 ## v1.4.0
 
 ### Send files and pictures to your coding agents

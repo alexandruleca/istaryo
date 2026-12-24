@@ -174,6 +174,15 @@ class UpdateModuleTests(unittest.TestCase):
                 updates.start()
 
     @unittest.skipIf(os.name == 'nt', 'uses a POSIX script as the CLI')
+    def test_the_updater_does_not_stand_in_the_folder_the_server_runs_from(self):
+        # The desktop app starts the server in the release's folder, which the update replaces (T-m0amc).
+        with patch.object(updates.job_queue, 'find_imprint_binary', return_value=self._fake_cli('import os; print(os.getcwd())')), \
+                patch.object(updates.job_queue, 'active_job', return_value=None):
+            updates.start()
+            updates._process.wait(timeout=slack(10))
+        self.assertTrue(os.path.samefile(updates.status()['log'][0], self.directory.name))
+
+    @unittest.skipIf(os.name == 'nt', 'uses a POSIX script as the CLI')
     def test_only_an_updater_that_exits_with_an_error_has_failed(self):
         # A successful exit hands over to the installer or the server restart.
         for body, failed in (("print('[+] Installer started')", False), ("sys.exit('[x] checksum mismatch')", True)):

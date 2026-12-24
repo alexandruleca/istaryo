@@ -14,7 +14,6 @@ asked about alone, for its merged or closed one.
 from __future__ import annotations
 
 import json
-import shutil
 import time
 
 from . import git, github
@@ -42,7 +41,7 @@ def github_repo(remote_url: str) -> str | None:
 
 
 def available() -> bool:
-    return shutil.which('gh') is not None
+    return github.binary() is not None
 
 
 def _gh(*args: str, body: str | None = None, timeout: float = git.NETWORK_TIMEOUT, optional: bool) -> str:

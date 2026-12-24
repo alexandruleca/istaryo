@@ -26,7 +26,8 @@ def finish(task: str, sessions: set[str], *, ready: bool, started_at: float, wor
         last_move = next((e for e in reversed(_events(conn, uid))
                           if e['kind'] == 'moved' and e['recorded_at'] >= started_at), None)
         status = state['status']
-        if status not in ('in_progress', 'backlog') and last_move and last_move['session'] in sessions:
+        if (status not in ('in_progress', 'backlog') and not state.get('closed_by_person')  # ADR 0606
+                and last_move and last_move['session'] in sessions):
             _append(conn, uid, 'moved', {'status': 'backlog'}, system)
             left = status
         else:

@@ -232,6 +232,100 @@ class WhoseCallTests(Served):
         self.assertIn('Use the blue label', self.waiting(ONE))
 
 
+class MessageHistoryTests(Served):
+    def setUp(self):
+        super().setUp()
+        from imprint import agent_activity
+        self.enterContext(patch.object(agent_activity, '_session_id', None))
+        self.enterContext(patch.object(agent_activity, '_client', None))
+        self.addCleanup(agent_activity.end_session)
+
+    def told_unnamed(self, client):
+        """A session told a message by the reply to a call that named no conversation."""
+        from imprint import agent_activity, agent_messages
+        agent_activity.end_session()
+        sid = agent_activity.start_session(str(self.data), 'default')
+        agent_activity.name_client(client, '1')
+        client_session.forget()
+        client_session.announce()
+        agent_messages.send(f'process:{sid}', 'Use the blue label')
+        self.assertIn('Use the blue label', self.call(client))
+        return sid
+
+    def history(self, sid):
+        """What the session's page and its Live card show of its messages."""
+        from imprint import agent_messages
+        board = agent_messages.board_session_of(sid)
+        self.assertEqual(board, tasks_tool.session())
+        listed = agent_messages.messages(board)
+        self.assertEqual(agent_messages.recent([board]).get(board, []), listed)
+        return [(m['id'], m['text'], m['state'], m['via'], m['delivered_at']) for m in listed]
+
+    def test_a_message_told_before_the_conversation_was_known_stays_in_its_sessions_history(self):
+        for client, name, meta in (('Cursor', ONE, None), ('codex-mcp-client', TWO, {'sessionId': TWO})):
+            with self.subTest(client):
+                sid = self.told_unnamed(client)
+                before = self.history(sid)
+                self.assertEqual([row[1:4] for row in before], [('Use the blue label', 'delivered', 'reply')])
+                for _ in range(2):
+                    if meta is None:
+                        self.hooked(name)
+                    self.assertNotIn('blue', self.call(client, meta))
+                    self.assertEqual(tasks_tool.session(), f'conversation:{name}')
+                    self.assertEqual(self.waiting(name), '')
+                    self.assertEqual(self.history(sid), before)
+
+    def test_codex_hook_can_name_the_conversation_before_the_next_tool_call(self):
+        sid = self.told_unnamed('codex-mcp-client')
+        before = self.history(sid)
+        # A hook without client info uses the name recorded at the handshake.
+        self.assertEqual(tasks_tool.hook_reply('PostToolUse', ONE), '')
+        self.assertEqual(tasks_tool.session(), f'conversation:{ONE}')
+        self.assertEqual(self.history(sid), before)
+        self.assertNotIn('blue', self.call('codex-mcp-client', {'threadId': ONE}))
+        self.assertEqual(self.waiting(ONE), '')
+
+    def test_a_later_conversation_of_the_same_server_does_not_get_the_first_ones_history(self):
+        from imprint import agent_messages
+        sid = self.told_unnamed('Cursor')
+        for name in (ONE, TWO):
+            self.hooked(name)
+            self.assertNotIn('blue', self.call('Cursor'))
+        self.assertEqual(self.history(sid), [])  # its card now stands for the second
+        self.assertEqual([m['text'] for m in agent_messages.messages(f'conversation:{ONE}')], ['Use the blue label'])
+
+    def test_what_an_unknown_one_of_several_conversations_was_told_is_nobodys_history(self):
+        """Any of them may have heard it, so the first one named does not get it."""
+        from imprint import agent_messages
+        named = {'opencode': {OPENCODE: ONE}}
+        for client in ('opencode', 'grok', 'cursor-vscode'):
+            with self.subTest(client):
+                sid = self.told_unnamed(client)
+                if client not in named:
+                    self.hooked(ONE)
+                self.assertNotIn('blue', self.call(client, named.get(client)))
+                self.assertEqual(tasks_tool.session(), f'conversation:{ONE}')
+                self.assertEqual(self.history(sid), [])
+                [kept] = agent_messages.messages(f'process:{sid}')
+                self.assertEqual(kept['state'], 'delivered')
+
+    def test_two_conversations_of_a_cursor_cli_calling_together_leave_what_was_told_to_neither(self):
+        from imprint import agent_activity, agent_messages
+        sid = agent_activity.start_session(str(self.data), 'default')
+        agent_activity.name_client('Cursor', '1')
+        agent_messages.send(f'process:{sid}', 'Use the blue label')
+        now = time.time()
+        for name in (ONE, TWO):
+            self.hooked(name, at=now)
+        self.assertIn('Use the blue label', self.call('Cursor'))  # to one of the two
+        for name in (ONE, TWO):
+            (self.folder / f'client-4242.{name}').unlink()
+        for name in (ONE, TWO):
+            self.hooked(name)
+            self.assertNotIn('blue', self.call('Cursor'))
+            self.assertEqual(agent_messages.messages(f'conversation:{name}'), [])
+
+
 class WhoTellsTests(Served):
     """A reply carries what waits only when no hook will (criteria 2 and 3)."""
 

@@ -48,24 +48,23 @@ def call_begins(client: str | None, meta: dict, tool: str) -> bool:
 
 
 def _learned(client: str | None, first: bool) -> None:
-    """Show the conversation this server now serves on the Agents page, which
-    finds its transcript by it (ADR 0233), and let it hear what the person
-    wrote to this process before it was known."""
+    """Identify the conversation on the Agents page (ADR 0233) and hand
+    over messages addressed to the process before it was identified."""
+    from . import agent_activity
     try:
-        from . import agent_activity
         agent_activity.set_board(session(), actor(client).get('name'))
     except Exception:  # It may not cost the agent its call.
         pass
     if first:  # Once the name is recorded: a message sent from now on goes to it (agent_messages.send).
-        _hears_for(_process())
+        client = client or agent_activity.current().get('client')
+        _hears_for(_process(), include_delivered=client_session.owns_process_history(client))
 
 
-def _hears_for(former: str) -> None:
-    """Let this session hear what the person wrote to ``former``, the name
-    this server had for it, or for its subagent, until now."""
+def _hears_for(former: str, *, include_delivered: bool = True) -> None:
+    """Move messages from a former name of this session or its subagent."""
     try:
         from . import agent_messages
-        agent_messages.follow(former, session())
+        agent_messages.follow(former, session(), include_delivered=include_delivered)
     except Exception:  # It may not cost the agent its call.
         pass
 
@@ -253,6 +252,14 @@ def _pending(me: dict, workspace: str | None) -> tuple[list[str], list[str]]:
                      f"at {time.strftime('%Y-%m-%d %H:%M', time.localtime(item['at']))}: it was Stale, "
                      f"{STALE_WHY.get(item['why'], STALE_WHY[None])}. Stop working on it; "
                      'comment on the Task if you still have work there.')
+    closed = {f"closed:{item['claim']}": item
+              for item in tasks.closed_by_person(me['session'], workspace=workspace)}
+    for key in tasks.unseen(me['session'], list(closed), workspace=workspace):
+        item = closed[key]
+        keys.append(key)
+        lines.append(f"The person moved {item['task']} ({one_line(item['title'])}) to "
+                     f"{tasks.STATUS_LABELS[item['status']]}, which ended your claim. Stop working on it and leave its "
+                     'status alone; comment on the Task if you still have work there.')
     unread = {f"notified:{item['id']}": item
               for item in tasks.inbox(me['session'], name=me.get('name'), client=me.get('client'),
                                       device=tasks.device_name(), mark=False, workspace=workspace)}
@@ -299,7 +306,7 @@ def _register() -> None:
 
 
 # The prefixes of what the Board tells a session: claims it lost or that were taken over, comments, Stalling claims.
-BOARD_KEYS = ('lost', 'taken', 'notified', 'stalling')
+BOARD_KEYS = ('lost', 'taken', 'closed', 'notified', 'stalling')
 _register()
 
 

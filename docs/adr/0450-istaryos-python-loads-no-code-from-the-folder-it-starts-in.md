@@ -3,8 +3,9 @@ title: ADR 0450 — Istaryo's Python loads no code from the folder it starts in
 description: Every start of Istaryo's Python passes -P, so a project's own files never run in place of Python's or Istaryo's modules; setup and updates renew the entries of connected clients.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-16
+- Amended by: [ADR 0608](0608-setup-renews-claude-codes-whole-entry-in-its-file.md) — what setup renews in Claude Code's entry: the command, arguments, `PYTHONPATH` and `IMPRINT_DATA_DIR`, not only `-P`
 - Related: [ADR 0026](0026-windows-installer-wsl-client-bridge.md) (the WSL bridge, which already leaves the folder out), [ADR 0072](0072-projects-name-their-workspace-and-each-device-approves-it.md) (why the server starts in the project's folder), [ADR 0448](0448-a-client-without-a-full-sandbox-runs-inside-istaryos.md) (the server outside a sandbox)
 
 ## Context

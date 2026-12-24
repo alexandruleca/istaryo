@@ -432,6 +432,8 @@ Standalone relays need no peer credentials.
    The peer port (8431 by default) must differ from the public port and listens on all interfaces.
    Never publish it or give it a router.
    The relay allows 32 simultaneous handshakes, at most four per address, and waits two seconds for the initial TLS hello.
+   During a burst, up to 32 more connections from listed peer addresses can wait up to one second for a handshake, at most four per address.
+   The relay closes excess connections immediately.
 3. Give every instance the same share tokens and block list.
    Each instance checks the token where a device connects and the block list where a visitor arrives.
    A bind-mounted block-list folder must exist on each node that can run the service.

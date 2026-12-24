@@ -35,13 +35,13 @@ def _blocked(group: list, children: list, workspace: str) -> bool:
 
 
 def _groups(workspace: str, feature_id: str | None = None, *, include_paused: bool = False,
-            publishing: bool = False):
+            publishing: bool = False, undispatched: bool = False):
     if not tasks.feature_branches.enabled():
         return
     kept = tasks.keeping(workspace)
     features = [tasks.get(feature_id, workspace=workspace)] if feature_id else tasks.listing(workspace=workspace)
     for feature in features:
-        if (not feature.get('dispatch') or not feature.get('branches') or feature['status'] == 'cancelled'
+        if (not (feature.get('dispatch') or undispatched) or not feature.get('branches') or feature['status'] == 'cancelled'
                 or tasks.kept_away(feature, kept) or 'user' in feature['assignees']):
             continue
         children = tasks.listing(feature=feature['id'], archived=True, workspace=workspace)
@@ -90,8 +90,15 @@ def _standing(result: dict) -> str:
 
 def _observe(feature: dict, entry: dict, group: list, workspace: str) -> None:
     project, branch = group[0]['project'], entry['branch']
+    from . import feature_queue
     previous = entry.get('verification') or {}
     waiting = previous.get('review') == 'needs_user'
+    published = (_complete(group) and previous.get('review') in ('pending', 'passed')
+                 and previous.get('members') == _revisions(group)
+                 and all(guards.is_oid(previous.get(key)) for key in ('base', 'head')))
+    # Land's own publication is looked for first, below: it may also retire the branches.
+    if not published and feature_queue.by_hand(feature, entry, group, workspace):
+        return
     if any(t.get('holder') for t in group) or (waiting and (
             not _complete(group) or previous.get('members') == _revisions(group))):
         return
@@ -109,16 +116,16 @@ def _observe(feature: dict, entry: dict, group: list, workspace: str) -> None:
         default = git.default_branch(path, remote, refresh=True)
         if not default or default == branch:
             raise git.GitError('Cannot safely update the Feature branch on this remote')
-        if (previous.get('review') in ('pending', 'passed') and previous.get('members') == _revisions(group)
-                and all(guards.is_oid(previous.get(key)) for key in ('base', 'head'))):
-            from . import feature_queue
-            if feature_queue.recover(feature, entry, group, workspace, folder, remote, base, default):
-                return
+        if published and (feature_queue.recover(feature, entry, group, workspace, folder, remote, base, default)
+                          or feature_queue.by_hand(feature, entry, group, workspace)):
+            return
         _, head = feature_work.prepare(folder, merged[0], workspace, branch)
     else:
         head = feature_work._fetch(path, remote, branch)
     latest = feature_work._fetch(path, remote, base)
-    if not all(git.is_ancestor(path, child['landing_commit']['commit'], head) for child in merged):
+    # A Task merged by hand can be recorded on the project base before the branch takes that base in.
+    if not all(git.is_ancestor(path, child['landing_commit']['commit'], head) or
+               git.is_ancestor(path, child['landing_commit']['commit'], latest) for child in merged):
         raise git.GitError('The Feature branch no longer includes every recorded landing')
     conflict = complete and not git.is_ancestor(path, latest, head)
     complete = complete and not conflict
@@ -147,9 +154,13 @@ def _observe(feature: dict, entry: dict, group: list, workspace: str) -> None:
 
 def refresh(workspace: str, *, only: str | None = None) -> None:
     """Land calls this after a merge, then on later passes to observe remote changes."""
-    for feature, entry, group in _groups(workspace, only, include_paused=True):
+    from . import feature_queue
+    for feature, entry, group in _groups(workspace, only, include_paused=True, undispatched=True):
         try:
-            _observe(feature, entry, group, workspace)
+            if feature.get('dispatch'):
+                _observe(feature, entry, group, workspace)
+            else:
+                feature_queue.by_hand(feature, entry, group, workspace)
         except (git.GitError, prs.GitHubError, LookupError, ValueError, OSError) as error:
             print(f"[imprint] could not verify {feature['id']} in {group[0]['project']}: {error}",
                   file=sys.stderr, flush=True)

@@ -169,6 +169,111 @@ class AppleSiliconConversionTests(unittest.TestCase):
         for i in (33, 64):
             self.assertEqual(points[i].payload["vector_identity"], vectorstore.REEMBEDDING)
 
+    def half_reindexed(self, count=70):
+        """A GGUF collection whose old reindex to MLX stopped after 32
+        confirmed vectors, with points labelled GGUF in every part of it."""
+        target = config.embedding_identity()
+        self.info.config.metadata.update(imprint_embedding_identity=f"reindexing:{self.retired}",
+                                         imprint_embedding_migration={
+                                             "source": target, "target": self.retired, "offset": 33, "done": 32})
+        client, name = self.collection([
+            models.PointStruct(id=i, vector={config.QDRANT_VECTOR_NAME: [1., 0.]}, payload={"content": str(i)})
+            for i in range(1, count + 1)])
+        client.set_payload(name, {"vector_provisional": True, "vector_identity": target}, [2, 3, 40, 41, 68])
+        client.set_payload(name, {"vector_provisional": True, "vector_identity": vectorstore.REEMBEDDING}, [4, 69])
+        saved = base64.b64encode(struct.pack("<2e", 0., 1.)).decode("ascii")
+        client.set_payload(name, {"received_identity": target, "received_vector": saved}, [3, 41])
+        return client, name
+
+    def assert_half_reindexed_converted(self, client, name):
+        points = {p.id: p for p in client.scroll(name, limit=100, with_vectors=True)[0]}
+        marks = {"vector_provisional": True, "vector_from_peer": True}
+        for i in (2, 4):
+            self.assertEqual(points[i].payload, {"content": str(i), "vector_identity": self.retired, **marks})
+        for i in (40, 69):
+            self.assertEqual(points[i].payload, {"content": str(i), "vector_identity": vectorstore.REEMBEDDING, **marks})
+        for i, vector in ((3, [0., 1.]), (41, [0., 1.]), (68, [1., 0.])):
+            self.assertEqual(points[i].payload, {"content": str(i)})
+            self.assertEqual(points[i].vector[config.QDRANT_VECTOR_NAME], vector)
+        info = client.get_collection(name)
+        self.assertEqual(info.config.metadata["imprint_embedding_identity"], config.embedding_identity())
+        self.assertIsNone(info.config.metadata["imprint_embedding_migration"])
+
+    def test_a_label_does_not_vouch_for_a_vector_the_old_reindex_may_have_replaced(self):
+        client, name = self.half_reindexed()
+        with patch.object(migration, "PAGE", 20):
+            migration.run()
+        self.assert_half_reindexed_converted(client, name)
+
+    def test_a_stop_at_any_write_of_an_interrupted_conversion_loses_no_restored_vector(self):
+        writes = ("update_vectors", "set_payload", "delete_payload", "update_collection")
+        for applied in (False, True):
+            stops = 0
+            while True:
+                client, name = self.half_reindexed()
+                left = [stops]
+
+                def stopping(write):
+                    def call(*args, **kwargs):
+                        left[0] -= 1
+                        if left[0] == -1:
+                            if applied:
+                                write(*args, **kwargs)
+                            raise TimeoutError("interrupted")
+                        return write(*args, **kwargs)
+                    return call
+                with self.subTest(applied=applied, write=stops), \
+                        patch.multiple(client, **{w: stopping(getattr(client, w)) for w in writes}):
+                    try:
+                        migration.run()
+                    except TimeoutError:
+                        pass
+                if left[0] >= 0:
+                    break  # it ended before the stop: every write was tried
+                with self.subTest(applied=applied, write=stops):
+                    migration.run()
+                    self.assert_half_reindexed_converted(client, name)
+                stops += 1
+            self.assertGreater(stops, 6)
+
+    def test_a_failed_label_cleanup_after_the_switch_is_scheduled_and_finished_by_a_rerun(self):
+        target = config.embedding_identity()
+        (config.get_data_dir() / "qdrant_storage").mkdir()
+        client, name = self.collection([
+            models.PointStruct(id=i, vector={config.QDRANT_VECTOR_NAME: [1., 0.]}, payload={"content": str(i), **labels})
+            for i, labels in ((1, {"vector_identity": target, "vector_provisional": True}), (2, {}))])
+        delete = client.delete_payload
+
+        def fail_last(name, keys, *args, **kwargs):
+            if keys == ["vector_identity"]:
+                raise TimeoutError("interrupted")
+            return delete(name, keys, *args, **kwargs)
+
+        def scheduled():
+            with patch.object(queue, "submit") as submit, \
+                    patch.object(config, "get_known_workspaces", return_value=["default"]):
+                migration.schedule()
+            return submit.call_count
+
+        with patch.object(client, "delete_payload", side_effect=fail_last):
+            with self.assertRaisesRegex(TimeoutError, "interrupted"):
+                migration.run()
+        self.assertFalse(migration.pending(client.get_collection(name)))  # open for use
+        labelled = models.Filter(must=[models.FieldCondition(
+            key="vector_identity", match=models.MatchValue(value=target))])
+        self.assertEqual(client.count(name, count_filter=labelled).count, 1)
+        provisional = client.retrieve(name, [2])
+        self.assertEqual(scheduled(), 1)
+        with patch.object(client, "set_payload") as marked:
+            migration.run()
+        marked.assert_not_called()
+        self.assertEqual(client.count(name, count_filter=labelled).count, 0)
+        self.assertEqual(client.retrieve(name, [1])[0].payload, {"content": "1"})
+        self.assertEqual(client.retrieve(name, [2]), provisional)
+        self.assertIs(provisional[0].payload["vector_provisional"], True)
+        self.assertEqual(client.get_collection(name).config.metadata["other"], "keep")
+        self.assertEqual(scheduled(), 0)
+
     def test_an_incomplete_or_inconsistent_checkpoint_cannot_exempt_a_vector(self):
         for cursor in ({}, {"offset": 1}):
             with self.subTest(cursor=cursor):

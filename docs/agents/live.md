@@ -67,7 +67,8 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   If the folder has no clear workspace, you can still write locally.
   The message stays off the Board and waits for the folder to have an owner.
   A conversation whose hooks never ran takes no message, and the reason says to run `istaryo connect cursor` and restart Cursor.
-  Until the hooks name any, the host's card goes by the server's process, and Message is off there, since a message could reach another conversation.
+  Until the hooks name any, the host's card goes by the server's process, and Message is off there, also when it shows the only conversation, since a message could reach another one.
+  A message sent there all the same is refused, and the reason says to send it again once the agent has called Istaryo.
 - **Grok** and **OpenCode** sessions read the same way from an export of their databases ([ADR 0478](../adr/0478-grok-and-opencode-sessions-are-read-as-exports-that-only-grow.md)).
   A question either asks with its own tool shows with its options; it is answered in the terminal.
   After `/new` in Grok the card and the panel go on with the new conversation, and so does the window's remote-control switch.
@@ -81,6 +82,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
 - A Claude Code permission prompt or question is answered on the card itself ([ADR 0249](../adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md)): **Allow**, **Allow always** (Claude Code's own suggestion, named below the buttons), **Deny** with an optional reason the agent reads; a question's options, several where it allows, or your own typed answer.
   The terminal still asks too, and the first answer counts; one given in the terminal leaves the card within seconds.
   The conversation panel shows the same controls below the conversation.
+  What you answer from Istaryo, to any client, is kept on this device with what was asked, redacted, in `data/person-decisions.sqlite3` ([ADR 0609](../adr/0609-istaryo-keeps-what-the-person-decided-when-an-agent-asked.md)); what automode allows is not, and nothing is allowed because you allowed it before.
   Dispatched sessions and print-mode runs keep deciding as before.
 - A Cursor CLI session started in a terminal shows a shell or MCP call Cursor is about to ask about on its card, in its conversation panel and in **Needs you**, for 10 seconds before Cursor's own prompt appears in the terminal ([ADR 0277](../adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md)): **Deny** refuses it, with an optional reason the agent sees, and **Ask in the terminal now** brings Cursor's prompt up at once.
   Allow is given only in the terminal, since Cursor's hooks cannot approve a call; after the 10 seconds the call leaves the dashboard and Cursor asks there as always.
@@ -95,6 +97,8 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   A Claude Code session whose client gave Istaryo its cross-session inbox, and whose transcript Istaryo finds on this device, gets it there within seconds, even mid-turn or idle at its prompt, framed as a message from another session; it counts as delivered once the transcript shows Claude Code queued it.
   A session without an inbox or a transcript, a message the transcript has not shown after 30 seconds (Claude Code held or refused it) or that could not be sent, and every message to another client, is told once [as a comment is](../tasks.md#comments), in most clients after the agent's next tool call: an agent idle at its prompt hears it only once someone types there.
   An agent holding a Task also gets the message there as your comment, already told, so the Task's history and your paired devices see it.
+  When Istaryo first identifies a Codex or Cursor CLI conversation, messages already delivered to that session stay in its history and the agent hears them only once.
+  On a shared server (OpenCode, Grok, Cursor's editor or a Cursor CLI whose hooks announced several conversations), Istaryo leaves those messages out of each conversation's history because it cannot tell which one received them.
   The card lists your last messages with how far each got: waiting for its next tool call, delivered (as a peer message, after its next tool call, with its next prompt or on its next Istaryo reply), held, refused or failed.
   A message can carry pictures and files, also without text ([ADR 0601](../adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)): up to six, pictures up to 2 MB, text files up to 256 KB and documents up to 10 MB, under 16 MB together, the kinds and limits of [a hosted session's](hosted-cursor.md#images-and-files).
   The message box of the conversation panel attaches them as [Chat's](../dashboard.md#chat) does: its paperclip, a pasted picture and files dropped on the conversation, as chips above the text, a picture made at most 1568 px on its long side first; the card's quick **Message** sends text only.
@@ -103,7 +107,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Text files, and the text read from documents, are redacted first; pictures are written as you sent them.
   The agent opens them with its own tools: Claude Code may ask you before it reads outside its project, and whether the agent sees a picture depends on its client and model.
   A message with files is refused, with the reason, when the session could not open them: it runs in Istaryo's sandbox (Dispatched OpenCode and Grok), its Istaryo server runs in a container or was started by an earlier release, or the files cannot be written there, also because that folder, or Istaryo's data folder where the dashboard keeps its copy, is inside its project.
-  A Cursor host's card takes files only once its conversation has called Istaryo: until then a message reaches whichever of its conversations calls first, in a project Istaryo does not know.
+  A Cursor host's card takes files only once its conversation has called Istaryo: until then it takes no message at all.
   So is one whose text and paths together are more than the session can be told at once, which takes a very long home folder.
   When the session was resumed where it cannot open files sent before, the agent is told the text and the files' names, and the message says so.
   The card says only that such a session takes no files, not which of these reasons holds: its message box refuses files as you attach them and names the cases.
@@ -161,6 +165,9 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     Turning it off refuses the next start, even one already on its way: the grant for the start's workspace is read again right before anything is made. Sessions started already run on.
     The controller page opens the new session only when this device also lets that peer answer its agents; otherwise it says the session started and names that switch.
     On the device a controller paired with, its **start** permission and passkey are what is checked, with no switch.
+  - **Let `<device>` control this Dispatcher** is a switch of its own, off by default ([ADR 0610](../adr/0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)).
+    That device can then read and change this one's Dispatcher: the roles, pinned clients, **Decides for you** and **Keep to this device** in that workspace, and the limits, which are this whole device's.
+    Turning it off refuses the next request; roles already switched stay as they are.
   - **Let `<device>` turn on automode** is a third switch, off by default, for a phone or tablet running Ranyar, which needs the answer switch beside it ([ADR 0554](../adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
     The phone can then turn on automode here for 1, 8 or 24 hours.
     **Extend** on the phone adds 1, 8 or 24 hours to the current end, up to 24 hours from now ([ADR 0565](../adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).

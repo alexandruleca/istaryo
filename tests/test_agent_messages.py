@@ -309,8 +309,38 @@ class HostTests(MessagesCase):
         refused = dashboard_client(app).post(f'/api/agents/{self.card}/messages', json={'text': 'Hello?'})
         self.assertEqual(refused.status_code, 409)
         self.assertIn("Cursor's hooks have not named this conversation", refused.json()['error'])
-        # The host's own card goes by its process: whichever conversation calls first hears it.
-        self.assertEqual(agent_messages.send(agent_messages.board_session_of(self.host), 'Anyone?')['state'], 'waiting')
+
+    def test_a_message_to_a_hosts_process_is_refused_and_says_when_to_send_it_again(self):
+        """No conversation is named by it, so no call of any would be told it (ADR 0551)."""
+        from dashboard_client import dashboard_client
+        from imprint.api import app
+        aa._write('UPDATE agent_sessions SET directory = ? WHERE id = ?',
+                  (str(self.data / '.grok' / 'agent-host-daemon' / 'daemon-cwd'), self.host))
+        process = f'process:{self.host}'
+        self.assertEqual(agent_messages.board_session_of(self.host), process)
+        with patch.object(agent_messages, 'copy_to_task') as copy:
+            refused = dashboard_client(app).post(f'/api/agents/{self.host}/messages', json={'text': 'Anyone?'})
+            self.assertEqual(refused.status_code, 409, refused.text)
+            self.assertIn('send it again once', refused.json()['error'])
+            # Nor once the server has heard of one, while Live still shows the process: it may be another one.
+            aa.set_board(BOARD)
+            with self.assertRaisesRegex(LookupError, 'send it again once'):
+                agent_messages.send(process, 'Anyone?')
+            copy.assert_not_called()
+        self.assertEqual((agent_messages.messages(process), agent_messages.messages(BOARD)), ([], []))
+
+    def test_a_session_that_is_no_host_takes_a_message_before_its_conversation_is_named(self):
+        home = '/home/alex'
+        for client, folder in (('Cursor', home), ('Cursor', f'{home}/code/shop'), ('cursor-vscode', f'{home}/code/shop'),
+                               ('codex-mcp-client', home)):
+            with self.subTest(client, folder=folder):
+                aa.end_session()
+                sid = aa.start_session(folder, 'default')
+                aa.name_client(client, '1')
+                sent = agent_messages.send(agent_messages.board_session_of(sid), 'Hello')
+                self.assertEqual((sent['board_session'], sent['state']), (f'process:{sid}', 'waiting'))
+                [card] = agents_live.live()['agents']
+                self.assertNotIn('served_by', card)
 
 
 class ApiTests(MessagesCase):

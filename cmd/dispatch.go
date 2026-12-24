@@ -216,6 +216,7 @@ func connectClients(target string, backend func() backendPaths) bool {
 	if !ok {
 		return false
 	}
+	settleStart()
 	// Skills and personas reach the clients once one of them used the
 	// runtime (ADR 0169); a run that connected nothing writes nothing.
 	var resolved *backendPaths

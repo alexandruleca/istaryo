@@ -353,6 +353,12 @@ Every download is verified against the release's `SHA256SUMS` before anything is
 | Docker | Pull the new image and recreate the container; the `/data` volume is kept. |
 | Source checkout | `git pull` and rebuild. |
 
+On a Mac, an update started from the dashboard up to v1.3.0 could stop at "MLX does not load after installing".
+The new app was in place, but its packages and the entries of your AI clients stayed those of the release before.
+The next update repairs this.
+To repair it now, run `istaryo setup` in a terminal and restart your AI clients.
+The last update's output is in `~/.local/share/imprint/data/update.log`.
+
 On Windows the desktop waits for setup to release the runtime before starting the dashboard.
 If setup interrupts a start, the desktop retries, and reopening the app at the error screen also retries ([ADR 0481](adr/0481-windows-desktop-waits-out-setup.md)).
 
