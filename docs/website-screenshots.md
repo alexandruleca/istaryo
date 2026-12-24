@@ -3,14 +3,14 @@ title: Website screenshots
 description: Take the website's pictures again from the demo workspace, before each release.
 ---
 
-The website and the docs' guides show ten screens of the app, twelve pictures with the two dark ones, in `site/src/assets/shots/`.
+The website and the docs' guides show fourteen screens of the app, sixteen pictures with the two dark ones, in `site/src/assets/shots/`.
 One command takes them all from a demo workspace, so each release can show the app people download.
 
 ## Take them
 
 ```bash
 make dashboard-build                          # the screens, from this checkout
-make site-shots                               # every picture, in about 15 seconds
+make site-shots                               # every picture, in about 20 seconds
 make site-shots SHOTS=home,echo               # only these
 .venv/bin/python scripts/site-shots.py --serve    # open the demo in your own browser instead
 ```
@@ -25,11 +25,15 @@ Look at each picture before you commit it.
 | `board`, `board-dark` | The Board, with Ada and Cy at work | light, dark |
 | `agent` | Ada's conversation, waiting for an answer | light |
 | `present` | A Northwind page presented to three visitors | light |
-| `devices` | `sam-workstation` and Alice's phone, paired with `alice-laptop` | light |
+| `devices` | `sam-workstation` and Alice's phone, paired with this computer, `alice-laptop` | light |
 | `ranyar-phone` | The question from `agent`, on the phone | light |
 | `ranyar-tablet` | The Board from `board`, on a tablet | light |
 | `connected-agents` | Settings → Connected agents, close up | light |
 | `echo` | A spoken question answered in Chat, and the reminder set from it | light |
+| `add-to-memory` | Home's Add to memory, for the guides | light |
+| `share` | The Northwind page with a live Public link, for the guides | light |
+| `reminders` | Reminders, with the one from `echo`, for the guides | light |
+| `recordings` | A new recording, and two finished ones, for the guides | light |
 
 Each is 1600 by 1000 CSS pixels at twice the resolution, except `ranyar-phone`, which has a phone's 412 by 915.
 Keep the names: the website and the guides use them.
@@ -37,11 +41,12 @@ Keep the names: the website and the guides use them.
 ## Where the data comes from
 
 [`scripts/site-shots.py`](../scripts/site-shots.py) makes a temporary home and data folder, serves the built dashboard from it on a free port and removes the folder at the end, also when it is stopped.
-Its server gets neither your environment nor your home, starts none of the app's background work and has no memory store, so it reads and changes nothing of yours.
+Its server gets neither your environment nor your home and starts none of the app's background work.
+Before it loads the app it also takes on a guard that nothing in the process can lift: it starts no program, connects to no service and changes no file outside its folder, whichever part of the app tries.
 
 [`scripts/site_shots_demo.py`](../scripts/site_shots_demo.py) holds the demo.
-The Board, the chat and the reminder go through the app's own stores.
-What a capture has no model, agent or second computer for is put in place of the function that would answer: the search results, the three agents, the paired devices, the connected agents and Home's counts.
+The Board, the chat, the reminders and the recordings go through the app's own stores.
+What a capture has no model, agent or second computer for is put in place of the function that would answer: the search results, the three agents, the paired devices, the connected agents, the projects and Home's counts.
 Ranyar's pages read the same server, so the phone shows the very question the desktop does.
 [`imprint/ui/site-shots`](../imprint/ui/site-shots/shots.spec.ts) opens each screen and takes the picture; only the live presentation and Android's side of Ranyar are staged there.
 

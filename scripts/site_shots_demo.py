@@ -1,7 +1,7 @@
 """The demo workspace behind the website's screenshots (scripts/site-shots.py).
 
 ``seed`` fills the temporary data folder through the stores the app itself
-uses: the Board, a chat and a reminder. ``stand_in`` answers for what a
+uses: the Board, a chat, a reminder and two recordings. ``stand_in`` answers for what a
 capture has no model, running agent or second computer for. Both the desktop
 and the phone shots read the result from the same server, so they agree.
 
@@ -39,7 +39,7 @@ def _ago(seconds: float):
 def seed() -> dict:
     """Fill the data folder; returns the ids the capture opens."""
     tasks = _board()
-    return {'tasks': tasks, 'chat': _chat(), 'reminder': _reminder()}
+    return {'tasks': tasks, 'chat': _chat(), 'reminder': _reminder(), 'recordings': _recordings()}
 
 
 def _board() -> dict:
@@ -119,14 +119,43 @@ def _chat() -> str:
             '- **The words shown when an upload fails.** Cy wrote them and asks whether the email to Northwind should use them too.\n\n'
             'Showing how long an upload will take comes after the demo, as you agreed with them.')
         chat_store.append_message(sid, 'user', 'Remind me an hour before.')
-        chat_store.append_message(sid, 'assistant', f'Done. I will remind you on Thursday, {demo:%-d %B}, at 9:00, on this computer and on your phone.')
+        chat_store.append_message(sid, 'assistant', f'Done. I will remind you on Thursday, {demo.day} {demo:%B}, at 9:00, on this computer and on your phone.')
     return sid
 
 
 def _reminder() -> str:
     from imprint import schedule
     due = _next_thursday() - timedelta(hours=1)
+    schedule.create('reminder', message='Send Sam the welcome tour', at=f'{datetime.now() + timedelta(days=1):%Y-%m-%d} 14:00', created_by='chat')
+    schedule.create('reminder', message='Look at what needs me', at=f'{datetime.now() + timedelta(days=1):%Y-%m-%d} 08:30', recurrence='daily')
     return schedule.create('reminder', message='Northwind demo at 10:00', at=due.strftime('%Y-%m-%d %H:%M'), created_by='voice')['id']
+
+
+# Who said what on the call the upload decision came from, by second.
+CALL = [('Sam', 4, 'Thanks for making the time. How do the uploads go on the road?'),
+        ('Mia', 11, 'Mostly well. When the connection drops, the app starts a film again and again, and every megabyte costs us.'),
+        ('You', 24, 'Would you rather be asked than have it sent another time?'),
+        ('Mia', 29, 'Yes. Ask us, and say plainly what happened.'),
+        ('Sam', 35, 'Two tries, then a clear message.'),
+        ('You', 39, 'Agreed. We will change it this week.')]
+
+
+def _recordings() -> list[str]:
+    """Two finished recordings, as the recorder and the transcription leave them."""
+    from imprint import recordings
+    made = []
+    for title, project, hours, minutes, memories in (('Call with Northwind', 'harbor', 0.4, 18, 6), ('Welcome tour, first ideas', 'lighthouse', 26, 9, 3)):
+        started = time.time() - hours * HOUR - minutes * MINUTE
+        meta = {'id': f'{len(made) + 1:032x}', 'title': title, 'project': project, 'others': True, 'status': 'ready', 'started_at': started,
+                'stopped_at': started + minutes * MINUTE, 'duration': minutes * MINUTE, 'error': '', 'memories': memories,
+                'transcribed_at': started + minutes * MINUTE + 90, 'speakers': {}}
+        folder = recordings._folder(meta['id'])
+        folder.mkdir(parents=True)
+        (folder / 'transcript.md').write_text(recordings.transcript(
+            meta, [(who, {'start': at, 'end': at + 4, 'text': words}) for who, at, words in CALL], 'large-v3'), encoding='utf-8')
+        recordings._write_meta(meta)
+        made.append(meta['id'])
+    return made
 
 
 # ── What a capture cannot have for real ────────────────────────
@@ -249,9 +278,14 @@ def _no_store(*_args, **_options):
     raise RuntimeError('The demo has no memory store: stand in for what reads it')
 
 
+def _no_dispatcher(*_args, **_options):
+    raise LookupError('The demo runs no Dispatcher')  # the Board then leaves its switches out
+
+
 def stand_in(ids: dict) -> None:
     """Replace, in this process only, what needs a model, an agent or a second computer."""
-    from imprint import agents_live, api, chat, cli_viz, commands, dashboard_summary, organize, qdrant_runner, sync_pairs, token_days
+    from imprint import agents_live, api, chat, cli_viz, commands, dashboard_summary, organize, qdrant_runner, sync_pairs, token_days, updates
+    from imprint.dispatch import status as dispatch_status
 
     def report(*_args, **_options) -> dict:
         agents = _agents(ids)
@@ -277,6 +311,11 @@ def stand_in(ids: dict) -> None:
     cli_viz.search_nodes = lambda *_args, **_options: _hits()
     organize.review = lambda *_args, **_options: {'workspace': 'default', 'proposals': [], 'profiles': [], 'last_run': None}
     qdrant_runner.client = _no_store
+    cli_viz.build_project_list = lambda *_args, **_options: {
+        'projects': [{'name': name, 'count': count, 'color': color} for (name, count), color in zip(_summary()['projects'], ('#60a5fa', '#34d399', '#fbbf24'))],
+        'total': _summary()['total']}
+    dispatch_status.status = _no_dispatcher
+    updates.check = lambda *_args, **_options: {'current': 'demo', 'latest': 'demo', 'update_available': False}
     sync_pairs.pairs = lambda **_options: _peers()
     commands.clients = lambda: [{'name': name, 'label': label, 'connected': name in CONNECTED} for name, label in CLIENTS]
     chat.status = lambda: {**chat_status(), 'model_ready': True, 'model_file': 'Qwen3.5 4B.gguf', 'error': None}

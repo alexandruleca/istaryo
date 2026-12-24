@@ -4,11 +4,16 @@ pictures are meant to show. Taking them needs a browser and is not tested."""
 
 import contextlib
 import importlib.util
+import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
+import urllib.error
+import urllib.request
 from pathlib import Path
 from unittest.mock import patch
 
@@ -29,7 +34,7 @@ class IsolationTests(unittest.TestCase):
         with patch.dict(os.environ, real, clear=True):
             given = load('site-shots')._demo_environment(Path('/tmp/istaryo-shots-x'), 'secret', 47001)
         self.assertEqual([value for value in given.values() if 'me' in value.split('/')], [])
-        self.assertEqual(set(given) & set(real), {'PATH', 'HOME', 'IMPRINT_DATA_DIR'})
+        self.assertEqual(set(given) & set(real), {'HOME', 'IMPRINT_DATA_DIR'})
         # Its memory store is a port nobody listens on, never the default one.
         self.assertEqual((given['IMPRINT_QDRANT_NO_SPAWN'], given['IMPRINT_QDRANT_PORT']), ('1', '47001'))
 
@@ -44,6 +49,62 @@ class IsolationTests(unittest.TestCase):
             (Path(folder) / 'data').mkdir()
             with patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(Path(folder) / 'data')}), self.assertRaises(SystemExit):
                 shots.serve(1)
+
+
+@unittest.skipIf(os.name == 'nt', 'the pictures are taken on Linux')
+class GuardTests(unittest.TestCase):
+    def test_a_guarded_process_starts_reaches_and_changes_nothing_outside_its_folder(self):
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as outside:
+            kept = Path(outside) / 'kept'
+            kept.write_text('mine', encoding='utf-8')
+            tries = textwrap.dedent(f'''
+                import importlib.util, os, pathlib, shutil, socket, sqlite3, subprocess, sys
+                spec = importlib.util.spec_from_file_location('shots', {str(SCRIPTS / 'site-shots.py')!r})
+                shots = importlib.util.module_from_spec(spec); spec.loader.exec_module(shots)
+                folder, kept = pathlib.Path({folder!r}), pathlib.Path({str(kept)!r})
+                (folder / 'link').symlink_to(kept.parent)
+                shots.guard(folder)
+                (folder / 'a').write_text('x'); (folder / 'a').rename(folder / 'b'); sqlite3.connect(folder / 'db').close(); kept.read_text()
+                for name, attempt in {{
+                    'program': lambda: subprocess.run([sys.executable, '-c', '']), 'shell': lambda: os.system('true'),
+                    'connection': lambda: socket.create_connection(('127.0.0.1', 6333), 1), 'lookup': lambda: socket.getaddrinfo('example.com', 443),
+                    'write': lambda: kept.write_text('gone'), 'append': lambda: open(kept, 'a'), 'new file': lambda: open(kept.parent / 'new', 'x'),
+                    'through a link': lambda: (folder / 'link' / 'new').write_text('x'), 'remove': kept.unlink, 'move away': lambda: kept.rename(folder / 'c'),
+                    'move out': lambda: (folder / 'b').rename(kept), 'folder': lambda: (kept.parent / 'd').mkdir(), 'tree': lambda: shutil.rmtree(kept.parent),
+                    'database': lambda: sqlite3.connect(kept.parent / 'db'),
+                }}.items():
+                    try:
+                        attempt()
+                    except OSError:
+                        continue
+                    sys.exit(f'{{name}} was allowed')
+            ''')
+            done = subprocess.run([sys.executable, '-c', tries], capture_output=True, text=True, timeout=60)
+            self.assertEqual((done.returncode, done.stderr), (0, ''))
+            self.assertEqual({path.name: path.read_text(encoding='utf-8') for path in Path(outside).iterdir()}, {'kept': 'mine'})
+
+    def test_the_demos_server_answers_for_the_demo_alone_and_leaves_nothing_beside_it(self):
+        shots = load('site-shots')
+        port = shots._free_port()
+        with tempfile.TemporaryDirectory(prefix='istaryo-shots-') as folder:
+            server = shots.start(Path(folder), port, 'the-secret')
+            self.addCleanup(shots.stop, server)
+
+            def ask(path, method='GET'):
+                request = urllib.request.Request(f'http://127.0.0.1:{port}/api/{path}', method=method, headers={'X-Imprint-Dashboard': 'the-secret'})
+                try:
+                    with urllib.request.urlopen(request, timeout=30) as answer:
+                        return answer.status, json.load(answer)
+                except urllib.error.HTTPError as error:
+                    return error.code, json.load(error)
+            board = ask('tasks/board')[1]
+            self.assertIn('Resume an upload after the connection drops', [card['title'] for card in board['columns']['in_progress']])
+            self.assertEqual(sorted(row['kind'] for row in ask('tasks/needs-you')[1]['rows']), ['answer', 'comment'])
+            # Neither of these may look for the person's own programs or a newer release.
+            self.assertEqual(ask('tasks/dispatch/refresh', 'POST')[0], 404)
+            self.assertFalse(ask('update')[1]['update_available'])
+            shots.stop(server)
+            self.assertEqual([path.name for path in Path(folder).iterdir()], ['data'])
 
 
 class DemoWorkspaceTests(unittest.TestCase):
@@ -87,10 +148,11 @@ class DemoWorkspaceTests(unittest.TestCase):
         said = [message['content'] for message in chat_store.get_messages(self.ids['chat']) if message['role'] == 'assistant'][-1]
         entry = schedule.get(self.ids['reminder'])
         self.assertEqual((entry['kind'], entry['status']), ('reminder', 'scheduled'))
-        self.assertIn(schedule._local(entry['due_at'], schedule.zone_for(entry['timezone'])).strftime('%A, %-d %B' if sys.platform != 'win32' else '%A, %#d %B'), said)
+        due = schedule._local(entry['due_at'], schedule.zone_for(entry['timezone']))
+        self.assertIn(f'{due:%A}, {due.day} {due:%B}, at 9:00', said)
 
     def test_what_is_staged_names_no_path_command_or_part_of_istaryo(self):
-        words = repr([self.demo._trail(), self.demo._hits(), self.demo._summary()['recent'], self.demo.QUESTION, self.demo.OPTIONS])
+        words = repr([self.demo.CALL, self.demo._trail(), self.demo._hits(), self.demo._summary()['recent'], self.demo.QUESTION, self.demo.OPTIONS])
         self.assertIsNone(re.search(r'/home/|[A-Z]:\\|~/|qdrant|imprint|istaryo|\bnpm\b|\bgit\b', words, re.I))
 
 

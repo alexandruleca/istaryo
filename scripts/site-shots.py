@@ -7,9 +7,9 @@
 It makes a temporary home and data folder, fills the demo workspace
 (scripts/site_shots_demo.py), serves the built dashboard from it on a free
 port, takes the pictures with Playwright (imprint/ui/site-shots) and removes
-the folder. The server runs without the app's background work and sees only
-the temporary home, so it reads and changes nothing of yours. See
-docs/website-screenshots.md.
+the folder. The server runs without the app's background work, sees only the
+temporary home, and may start no program, reach no other service and change
+nothing outside that folder (``guard``). See docs/website-screenshots.md.
 """
 
 from __future__ import annotations
@@ -30,16 +30,48 @@ ROOT = Path(__file__).resolve().parent.parent
 UI = ROOT / 'imprint' / 'ui'
 SHOTS = ROOT / 'site' / 'src' / 'assets' / 'shots'
 # What the server's process keeps of this one's environment. Everything else,
-# above all IMPRINT_* and the clients' folders, could lead it to real data.
-KEPT = ('PATH', 'LANG', 'LC_ALL', 'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR')
+# above all IMPRINT_*, PATH and the clients' folders, could lead it to real data.
+KEPT = ('LANG', 'LC_ALL', 'TMPDIR')
+# Python's audit events (docs.python.org/3/library/audit_events.html) for what
+# the server must not do: start a program, and change these arguments' files.
+PROGRAMS = {'subprocess.Popen', 'os.system', 'os.exec', 'os.posix_spawn', 'os.fork', 'os.forkpty', 'pty.spawn'}
+CHANGES = {'os.mkdir': (0,), 'os.rename': (0, 1), 'os.remove': (0,), 'os.rmdir': (0,), 'os.link': (1,), 'os.symlink': (1,),
+           'os.truncate': (0,), 'os.chmod': (0,), 'os.chown': (0,), 'os.utime': (0,), 'sqlite3.connect': (0,)}
+WRITING = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 
 
 def _demo_environment(home: Path, secret: str, nowhere: int) -> dict[str, str]:
     kept = {name: os.environ[name] for name in KEPT if name in os.environ}
-    return {**kept, 'HOME': str(home), 'USERPROFILE': str(home), 'TZ': 'UTC', 'PYTHONUTF8': '1', 'PYTHONDONTWRITEBYTECODE': '1',
+    return {**kept, 'HOME': str(home), 'TZ': 'UTC', 'PYTHONUTF8': '1', 'PYTHONDONTWRITEBYTECODE': '1',
             'IMPRINT_DATA_DIR': str(home / 'data'), 'IMPRINT_DEVICE_NAME': 'alice-laptop', 'IMPRINT_DASHBOARD_SECRET': secret,
             # Never the person's own memory store: no store is started, and none listens on this port.
             'IMPRINT_QDRANT_NO_SPAWN': '1', 'IMPRINT_QDRANT_HOST': '127.0.0.1', 'IMPRINT_QDRANT_PORT': str(nowhere)}
+
+
+def guard(folder: Path) -> None:
+    """From here on this process starts no program, connects to nothing and
+    changes nothing outside ``folder``, whichever library tries. The app
+    treats a refusal as a missing program, service or file."""
+    root = os.path.realpath(folder)
+
+    def outside(path) -> bool:
+        if isinstance(path, int) or os.fsdecode(path) in (os.devnull, ':memory:'):
+            return False  # an open file was checked when it was opened
+        path = os.path.realpath(os.fsdecode(path))
+        return path != root and not path.startswith(root + os.sep)
+
+    def refuse(event: str, args: tuple) -> None:
+        if event in PROGRAMS:
+            raise PermissionError(f'The demo starts no program ({event} {str(args[0])[:80] if args else ""})')
+        if event in ('socket.connect', 'socket.getaddrinfo', 'socket.sendto'):
+            raise ConnectionRefusedError(f'The demo reaches no other service ({event})')
+        changed = [args[at] for at in CHANGES.get(event, ())]
+        if event == 'open' and isinstance(args[2], int) and args[2] & WRITING:
+            changed = [args[0]]
+        if any(outside(path) for path in changed):
+            raise PermissionError(f'The demo changes nothing outside its folder ({event} {changed})')
+
+    sys.addaudithook(refuse)
 
 
 def serve(port: int) -> None:
@@ -48,6 +80,7 @@ def serve(port: int) -> None:
     if data.exists() or not data.parent.name.startswith('istaryo-shots-'):
         sys.exit(f'{data} is not a new demo folder')  # never fill a real one
     data.mkdir(parents=True)
+    guard(data.parent)
     sys.path[:0] = [str(ROOT), str(Path(__file__).resolve().parent)]
     import json
 
@@ -70,6 +103,27 @@ def _free_port() -> int:
     with socket.socket() as found:
         found.bind(('127.0.0.1', 0))
         return found.getsockname()[1]
+
+
+def start(home: Path, port: int, secret: str) -> subprocess.Popen:
+    """Start the demo's server in the folder ``home`` and wait until it answers."""
+    server = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--demo-server', str(port)],
+                              cwd=home, env=_demo_environment(home, secret, _free_port()))
+    try:
+        _wait_for(port, server)
+    except BaseException:
+        stop(server)
+        raise
+    return server
+
+
+def stop(server: subprocess.Popen) -> None:
+    server.terminate()
+    try:
+        server.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        server.kill()
+        server.wait()
 
 
 def _wait_for(port: int, server: subprocess.Popen) -> None:
@@ -106,17 +160,18 @@ def main() -> int:
     if args.demo_server:
         serve(args.demo_server)
         return 0
+    if os.name == 'nt':
+        sys.exit('Take the pictures on Linux, for example in WSL')
     if not (UI / 'out' / 'index.html').exists():
         sys.exit('Build the dashboard first: make dashboard-build')
     # Stopped from outside, it still ends the server and removes the folder.
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    for name in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(name, lambda number, _: sys.exit(128 + number))
     port, secret = _free_port(), secrets.token_urlsafe(24)
-    with tempfile.TemporaryDirectory(prefix='istaryo-shots-', ignore_cleanup_errors=os.name == 'nt') as folder:
+    with tempfile.TemporaryDirectory(prefix='istaryo-shots-') as folder:
         home = Path(folder)
-        server = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), '--demo-server', str(port)],
-                                  cwd=home, env=_demo_environment(home, secret, _free_port()))
+        server = start(home, port, secret)
         try:
-            _wait_for(port, server)
             if args.serve:
                 print(f'The demo is at http://127.0.0.1:{port}/#dashboard={secret} until you press Ctrl+C')
                 try:
@@ -126,12 +181,7 @@ def main() -> int:
                 return 0
             return _capture(args.only, args.out.resolve(), port, secret, home / 'data' / 'demo.json')
         finally:
-            server.terminate()
-            try:
-                server.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                server.kill()
-                server.wait()
+            stop(server)
 
 
 if __name__ == '__main__':

@@ -1,12 +1,12 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Frame, type Page } from '@playwright/test';
 import { fakePhone } from '../tests/phone-fixtures';
 import { detail, mockPresent, startPresenting } from '../tests/present-fixtures';
 import { PRICING } from '../tests/site-shots-data';
 import { base } from '../tests/ui-fixtures';
 
-// The website's ten screenshots (site/src/assets/shots), taken by
+// The website's and the guides' screenshots (site/src/assets/shots), taken by
 // scripts/site-shots.py from the demo workspace in scripts/site_shots_demo.py.
 // Each test's name starts with its file's name in brackets. The desktop pages
 // and the phone's read the same demo server; only a live presentation and
@@ -81,6 +81,12 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(needsYou(page)).toContainText('Needs you (2)');
       await expect(page.getByText('3 working')).toBeVisible();
       await expect(page.getByText('Call with Northwind')).toBeVisible();
+      // Past the page's title, so what was added today is in the picture too.
+      await needsYou(page).evaluate(card => {
+        card.style.scrollMarginTop = '12px';
+        card.scrollIntoView({ block: 'start' });
+      });
+      await expect(page.getByText('Why the map loads slowly on a phone')).toBeInViewport({ ratio: 1 });
       await shot(page, `home${suffix}`);
     });
 
@@ -88,6 +94,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await visit(page, '/agents/#board');
       await expect(page.getByText('Resume an upload after the connection drops').first()).toBeVisible();
       await expect(page.getByRole('button', { name: 'Needs you (2)' })).toBeVisible();
+      await expect(page.getByText('Dispatcher', { exact: true })).toHaveCount(0);
       await shot(page, `board${suffix}`);
     });
   });
@@ -107,7 +114,7 @@ test('[agent] Ada\'s conversation, waiting for an answer', async ({ page }) => {
   await shot(page, 'agent');
 });
 
-test('[devices] alice-laptop and sam-workstation in sync', async ({ page }) => {
+test('[devices] sam-workstation and Alice\'s phone, paired with this laptop', async ({ page }) => {
   await visit(page, '/sync/');
   await expect(page.getByText('sam-workstation').first()).toBeVisible();
   await shot(page, 'devices');
@@ -133,17 +140,61 @@ test('[echo] a spoken question answered, and the reminder set from it', async ({
   await shot(page, 'echo');
 });
 
-test('[present] Alice presents a Northwind page to three visitors', async ({ page }) => {
+test('[add-to-memory] the ways to add something, on Home', async ({ page }) => {
+  await visit(page, '/');
+  await expect(needsYou(page)).toContainText('Needs you (2)');
+  const ways = page.getByRole('group', { name: 'Add to memory' });
+  await expect(ways).toBeVisible();
+  await expect(page.getByText('Call with Northwind')).toBeVisible();
+  await ways.evaluate(element => element.scrollIntoView({ block: 'center' }));
+  await shot(page, 'add-to-memory');
+});
+
+test('[reminders] the reminder Echo set', async ({ page }) => {
+  await visit(page, '/reminders/');
+  await expect(page.getByText('Northwind demo at 10:00').first()).toBeVisible();
+  await shot(page, 'reminders');
+});
+
+test('[recordings] a new recording, and two finished ones with their transcripts', async ({ page }) => {
+  await visit(page, '/recordings/');
+  await expect(page.getByRole('listitem', { name: 'Call with Northwind' }).getByRole('button', { name: 'Transcript' })).toBeVisible();
+  await shot(page, 'recordings');
+});
+
+/** The Northwind page as Alice's Artifact, with what a live presentation needs. */
+async function northwind(page: Page) {
   await base(page, { mode: 'simple', tutorials: false });
   const state = await mockPresent(page, { name: 'Alice', entry: PRICING });
-  const northwind = () => JSON.parse(JSON.stringify(detail()).replaceAll('Workbench', 'alice-laptop').replaceAll('"project":"site"', '"project":"harbor"'));
-  await page.route(/\/api\/artifacts\/A-plans(\?.*)?$/, route => route.fulfill({ json: northwind() }));
+  const ours = () => JSON.parse(JSON.stringify(detail()).replaceAll('Workbench', 'alice-laptop').replaceAll('"project":"site"', '"project":"harbor"'));
+  await page.route(/\/api\/artifacts\/A-plans(\?.*)?$/, route => route.fulfill({ json: ours() }));
+  await page.route(/\/api\/artifacts\/A-plans\/links(\?.*)?$/, route => {
+    const now = ours();
+    return route.fulfill({ json: { ...now, links: now.links.map((link: Record<string, unknown>) => ({ ...link, url: 'https://northwind-pricing.share.example.com' })) } });
+  });
+  return state;
+}
+
+/** The page asks for Inter, which this machine may not have: bring the dashboard's own. */
+const withInter = (frame: Frame) => frame.evaluate(async font => {
+  const inter = new FontFace('Inter', Uint8Array.from(atob(font), c => c.charCodeAt(0)), { weight: '100 900' });
+  document.fonts.add(await inter.load());
+}, readFileSync(join(__dirname, '..', 'src', 'app', 'fonts', 'Inter-Variable.ttf')).toString('base64'));
+
+test('[share] a Northwind page with a live Public link', async ({ page }) => {
+  await northwind(page);
+  await page.goto('/artifacts/?id=A-plans');
+  await expect(page.frameLocator('iframe').first().getByText('Simple plans for every team')).toBeVisible();
+  await withInter(page.frames().find(frame => frame !== page.mainFrame())!);
+  await page.getByRole('button', { name: /^Share/ }).first().click();
+  await expect(page.getByRole('list', { name: 'Links at a glance' })).toBeVisible();
+  await shot(page, 'share');
+});
+
+test('[present] Alice presents a Northwind page to three visitors', async ({ page }) => {
+  const state = await northwind(page);
   const frame = await startPresenting(page, state);
-  // The page asks for Inter, which this machine may not have: bring the dashboard's own.
-  await frame.evaluate(async font => {
-    const inter = new FontFace('Inter', Uint8Array.from(atob(font), c => c.charCodeAt(0)), { weight: '100 900' });
-    document.fonts.add(await inter.load());
-  }, readFileSync(join(__dirname, '..', 'src', 'app', 'fonts', 'Inter-Variable.ttf')).toString('base64'));
+  await withInter(frame);
   await page.getByRole('button', { name: 'Close the panel' }).click();
   const visitor = (id: number, name: string) => ({ id, name, following: true, hidden: false, touch: false, where: null });
   const people = [visitor(9, 'Sam'), visitor(12, 'Mia'), visitor(21, 'Northwind')];
