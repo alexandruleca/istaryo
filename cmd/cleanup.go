@@ -300,6 +300,31 @@ func protectEntries(registrations []clientCleanup, project string) {
 	}
 }
 
+// leaveOwnEntry reports whether r's entry has other arguments than setup ever
+// wrote, so the person wrote it, and says what it needs to run safely.
+func leaveOwnEntry(r clientCleanup, dataDir string) bool {
+	value, err := registeredEntry(r)
+	entry, _ := value.(map[string]any)
+	if err != nil || entry == nil {
+		return false
+	}
+	args, _ := entry["args"].([]any)
+	if slices.Equal(args, mcpServerArgs()) || slices.Equal(args, mcpServerArgs()[1:]) {
+		return false
+	}
+	output.Skip("Leaving the MCP server in " + r.registry + " as you wrote it. For setup to manage it, remove the entry and run setup again")
+	if entry["command"] == nil {
+		return true // a server at an address, which the person runs
+	}
+	if slices.Contains(args, any("-m")) && !slices.Contains(args, any("-P")) {
+		output.Warn("It may load code from your projects' folders. Put -P before -m in its args.")
+	}
+	if !strings.Contains(fmt.Sprint(entry), "IMPRINT_DATA_DIR") {
+		output.Warn("It names no data folder, so it may not start. Put IMPRINT_DATA_DIR=" + dataDir + " into its env.")
+	}
+	return true
+}
+
 func cleanupClient(c clientCleanup, project string) error {
 	if c.registry != "" {
 		entry, err := registeredEntry(c)

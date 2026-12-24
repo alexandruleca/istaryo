@@ -113,7 +113,9 @@ def start() -> None:
             _process = subprocess.Popen(
                 [job_queue.find_imprint_binary(), "update", "-y"],
                 stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                env=_env(), **detach,
+                # Not this server's folder: the desktop app starts it in the
+                # release's own, which the update replaces.
+                cwd=log_path().parent, env=_env(), **detach,
             )
 
 
