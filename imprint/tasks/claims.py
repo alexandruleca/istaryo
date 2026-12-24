@@ -12,6 +12,7 @@ from .. import config
 from ..sqlite_rows import fetch
 from . import actors
 from .actors import _actor
+from .closes import refusal
 from .names import _name
 from .store import _append, _project, _reading, _state, _states, _uid, _writing
 from .validation import TEXT_CHARS, TITLE_CHARS, _redacted, status_ref, _text
@@ -64,7 +65,8 @@ def claim(task: str, *, actor: dict, token: str | None = None, pid: int | None =
         if landing and state['status'] != 'done':
             raise ValueError(f"{state['id']} is no longer Done")
         if state['status'] == 'cancelled' or (state['status'] == 'done' and not landing):
-            raise ValueError(f"{state['id']} is {state['status'].title()}: move it back before claiming it")
+            raise ValueError(refusal(conn, state)
+                             or f"{state['id']} is {state['status'].title()}: move it back before claiming it")
         replaces = None
         if 'user' in state['assignees'] and not (for_person or taking_back):
             raise PermissionError(f"{state['id']} is assigned to the user: agents comment on it but do not claim it")
@@ -107,13 +109,14 @@ def claim(task: str, *, actor: dict, token: str | None = None, pid: int | None =
         _project(conn, uid)
         view = _view(conn)
     if data.get('stale'):
-        _poke_replaced(holder['session'])
+        _poke(holder['session'])
     return {'task': view.public(view.by_uid[uid]), 'token': token}
 
 
-def _poke_replaced(session: str) -> None:
-    """Have the session whose Stale claim was taken over hear it within
-    seconds rather than at its server's next renewal (ADR 0317)."""
+def _poke(session: str) -> None:
+    """Have the session whose Stale claim was taken over (ADR 0317), or whose
+    Task the person closed (ADR 0602), hear it within seconds rather than at
+    its server's next renewal."""
     try:
         from .. import notices
         notices.poke([session])
@@ -126,6 +129,8 @@ def _held(conn: sqlite3.Connection, uid: str, actor: dict) -> dict:
     state = view.by_uid[uid]
     _, stale = view.claim(state)
     holder = state['holder']
+    if not holder and (closed := refusal(conn, state)):
+        raise PermissionError(closed)
     if not holder or stale or holder['session'] != actor.get('session'):
         raise PermissionError(f"You do not hold {state['id']}: claim it first")
     return state

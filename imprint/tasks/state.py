@@ -74,8 +74,30 @@ def _end_claim(state: dict) -> None:
         state['holder'] = None
 
 
+def _close_stands(state: dict) -> bool:
+    """Whether the person closed the Task with a move no agent's event undoes
+    (ADR 0602). A close recorded before that rule carries no ``stands``: the
+    agent moves that followed it keep the effect they had."""
+    return bool((state.get('closed_by_person') or {}).get('stands'))
+
+
+def _tell_closed(state: dict, claim: str, session: str) -> None:
+    """Note a claim the person's close ended, or kept from starting, for its session to hear."""
+    state.setdefault('closed_claims', []).append({'claim': claim, 'session': session})
+
+
 def _moved(state: dict, event: dict) -> dict:
-    status = event['data']['status']
+    status, person = event['data']['status'], event['actor'] == 'user'
+    if event['actor'] == 'agent' and status != state['status'] and _close_stands(state):
+        return state  # written before its device saw the person's close, or by an earlier release
+    if person and status in ('done', 'cancelled'):
+        if state['holder']:
+            _tell_closed(state, state['holder']['claim'], state['holder']['session'])
+        stands = event['data'].get('stands') is True
+        if stands or status != state['status']:
+            state['closed_by_person'] = {'status': status, 'at': event['recorded_at'], 'stands': stands}
+    elif status != state['status']:
+        state.pop('closed_by_person', None)
     if status in ('review', 'done', 'cancelled'):
         if state['holder']:
             _end_claim(state)
@@ -183,8 +205,11 @@ def _claimed(state: dict, event: dict) -> dict:
     """A claim takes a free Task, or replaces the claim it names (a Stale
     holder's, which is then told, or its own after a restart, which is not).
     Any other claim lost: of two made on two devices before they synced, the
-    earlier one holds."""
+    earlier one holds. On a Task the person closed only a landing claim holds."""
     data, holder = event['data'], state['holder']
+    if _close_stands(state) and not data.get('landing'):
+        _tell_closed(state, event['id'], event['session'])  # its device had not seen the person's close
+        return state
     if holder and data.get('replaces') != holder['claim']:
         state['lost_claims'].append({'claim': event['id'], 'session': event['session'], 'name': event['agent'],
                                      'client': event['client'], 'device': event['device'],
@@ -213,8 +238,10 @@ def _released(state: dict, event: dict) -> dict:
     if holder and holder['claim'] == event['data'].get('claim'):
         state['previous_holder'] = _short(holder)
         state['holder'] = None
-        if event['data'].get('status') and event['data']['status'] != state['status']:
+        if (event['data'].get('status') and event['data']['status'] != state['status']
+                and not (event['actor'] == 'agent' and _close_stands(state))):
             state['status'], state['status_at'] = event['data']['status'], event['recorded_at']
+            state.pop('closed_by_person', None)
         if event['actor'] == 'system' and event['data'].get('ready_at') is not None and _can_promote(state):
             state['ready_to_go'] = {'id': event['id'], 'at': event['data']['ready_at']}
     return state
