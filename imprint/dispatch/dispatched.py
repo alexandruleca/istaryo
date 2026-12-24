@@ -589,7 +589,12 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
           ['- No claim token: do not claim the Task; comment only.'] if role == 'mend' else
           [f'- Your claim token: {token}']),
         *([f'- Review against: {base} (`git diff {base}...HEAD` when it is a commit)',
-           '- Your role: review. Follow the "Reviewing" part of the instructions below.'] if role == 'review' else []),
+           '- Your role: review. Follow the "Reviewing" part of the instructions below.',
+           '- Tests that must run here: the test modules covering the files the reviewed diff changes. List them '
+           'from the diff and the test suite, and run each one. If one could not run in this session (the sandbox '
+           'refused it, or it errored in setUp), do not pass the Task on the other checks: return it to Ready with '
+           'a comment starting "checks could not run here" that names each module and the refusal.']
+          if role == 'review' else []),
         *(landability_lines(worktree, handoff) if role == 'review' else []),
         *(landed_lines(landed, worktree) if role == 'review' else []),
         *(['- Your role: refine. Follow the "Refining" part of the instructions below.'] if role == 'refine' else []),

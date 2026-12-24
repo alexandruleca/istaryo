@@ -12,6 +12,11 @@ never another Task's branch ([ADR 0268](../adr/0268-new-task-branches-start-from
 
 See [branches, base merges and worktrees](worktrees.md) for how a session starts from its base.
 
+A review passes a Task only when the tests covering the changed files ran in its own session.
+When the client's sandbox refuses them, such as tests that run `git init` or `git push` in a temporary folder, the review returns the Task to Ready with a comment that starts "checks could not run here" and names each test module and the refusal.
+A second review that cannot run the same modules gives the Task to you.
+The review's prompt and instructions ask for this; Istaryo does not itself check which tests ran.
+
 With Mend on, a due symptom starts a [mending](../tasks.md#mending) before other Dispatched session starts in the pass, except right after a mending whose claim did not reach a paired device ([ADR 0452](../adr/0452-after-a-claim-hold-the-other-kinds-of-start-go-first.md)).
 With **Decides for you** on as well, a mending may settle what waits for you but does not need you ([Deciding for you](../tasks.md#deciding-for-you), [ADR 0491](../adr/0491-mend-decides-for-the-person-within-a-boundary-istaryo-checks.md)), and what has waited a while starts one, after the due symptoms ([ADR 0494](../adr/0494-what-waits-for-the-person-wakes-mend-in-batches.md)).
 Needs you lists each decision, and you can change it there ([ADR 0497](../adr/0497-needs-you-says-why-an-entry-needs-the-person-and-lists-what-mend-settled.md)).
