@@ -50,22 +50,23 @@ def call_begins(client: str | None, meta: dict, tool: str) -> bool:
 def _learned(client: str | None, first: bool) -> None:
     """Show the conversation this server now serves on the Agents page, which
     finds its transcript by it (ADR 0233), and let it hear what the person
-    wrote to this process before it was known."""
+    wrote to this process before it was known, and keep what it was told."""
+    from . import agent_activity
     try:
-        from . import agent_activity
         agent_activity.set_board(session(), actor(client).get('name'))
     except Exception:  # It may not cost the agent its call.
         pass
     if first:  # Once the name is recorded: a message sent from now on goes to it (agent_messages.send).
-        _hears_for(_process())
+        _hears_for(_process(), told=client_session.was_unnamed(client or agent_activity.current().get('client')))
 
 
-def _hears_for(former: str) -> None:
+def _hears_for(former: str, *, told: bool = True) -> None:
     """Let this session hear what the person wrote to ``former``, the name
-    this server had for it, or for its subagent, until now."""
+    this server had for it, or for its subagent, until now; with ``told``,
+    its history has what that one heard too."""
     try:
         from . import agent_messages
-        agent_messages.follow(former, session())
+        agent_messages.follow(former, session(), told=told)
     except Exception:  # It may not cost the agent its call.
         pass
 
