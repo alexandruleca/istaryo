@@ -5,6 +5,8 @@ configuration is needed. A Task's first checkpoint names the shared ref.
 """
 from __future__ import annotations
 
+import re
+
 from .. import adr_landing, tasks
 from ..tasks.actors import SYSTEM
 from . import git, guards, merge_repo, worktrees
@@ -124,6 +126,58 @@ def project_upstream(path: str, base: str) -> str:
     if upstream_branch == upstream_ref or not tasks.work._project_base(upstream_branch):
         raise git.GitError(f'{base} must track a project branch')
     return upstream_branch
+
+
+def _own_work(path: str, state: dict, branch: str, tip: str, workspace: str) -> bool:
+    """Whether the Feature branch at ``tip`` holds work of this Task: a commit
+    a worker checkpointed, or one naming the Task, made after the branch's
+    commit the Task started from."""
+    history = tasks.history(state['id'], workspace=workspace)
+    origin = tasks.work.checkpoint_base(history)
+    if not origin or origin[0] != branch or not guards.in_history(path, origin[1], tip):
+        return False
+    start = origin[1]
+    commits = {str(event['data'].get('commit') or '') for event in history
+               if event['kind'] == 'checkpoint' and event['actor'] != 'system'}
+    return any(re.fullmatch('[0-9a-f]{7,64}', commit) and guards.in_history(path, commit, tip)
+               and not guards.in_history(path, commit, start) for commit in commits) \
+        or bool(git.commits_naming(path, f'{start}..{tip}', [state['id']]))
+
+
+def brought_in(path: str, branch: str, group: list[dict], tip: str, base: str, workspace: str) -> str | None:
+    """The commit that brought the Feature branch at ``tip`` into ``base`` (both
+    commit ids) by hand: the merge, or ``tip`` itself after a fast-forward.
+
+    A branch with no work yet is in the base too, and even as a merge's second
+    parent once Land moves the base to a Task branch that took it in. So the
+    history alone never answers: the branch must hold work of one of
+    ``group``'s Tasks. None as well when the merge kept nothing of the branch,
+    or was reverted."""
+    if not guards.in_history(path, tip, base) \
+            or not any(_own_work(path, state, branch, tip, workspace) for state in group):
+        return None
+    merge = git.landing_merge(path, tip, base)
+    if merge and git.tree_id(path, merge) == git.tree_id(path, f'{merge}^1'):
+        return None
+    found = merge or tip
+    return None if git.reverted_since(path, base, found) else found
+
+
+def task_on_base(path: str, state: dict, work: str, workspace: str, *, fetch: bool) -> tuple[str, str] | None:
+    """The project base's upstream branch and its tip, when a hand merge put
+    both the Task's Feature branch and ``work``, its checkpoint commit, there.
+    Without ``fetch``, as last fetched here."""
+    entry = destination(state)
+    remote = git.upstream_remote(path, entry['base']) if entry else None
+    if not remote:
+        return None
+    into = project_upstream(path, entry['base'])
+    branch, base = (_fetch(path, remote, name) if fetch else git.tip_of(path, f'refs/remotes/{remote}/{name}')
+                    for name in (entry['branch'], into))
+    if not branch or not base or not guards.in_history(path, work, base) \
+            or not brought_in(path, entry['branch'], [state], branch, base, workspace):
+        return None
+    return into, base
 
 
 def missing(state: dict, commits: dict[str, str], workspace: str | None, *, memo: dict | None = None,

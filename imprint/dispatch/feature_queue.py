@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import re
 import sys
 import threading
 import time
@@ -85,12 +86,13 @@ def _cleanup(path: str, remote: str, entry: dict, group: list, default: str) -> 
             print(f"[imprint] kept {name}: {error}", file=sys.stderr)
 
 
-def _record(feature, entry, group, workspace, folder, remote, base, commit, default):
+def _record(feature, entry, group, workspace, folder, remote, base, commit, default, *, reviewed=None):
+    """``reviewed``: each Task's own commit when the Feature was merged by hand, which retires no branch."""
     project, run_id, now = group[0]['project'], uuid.uuid4().hex[:12], time.time()
-    tasks.feature_branches.landed(feature, project, commit, run_id, workspace)
+    tasks.feature_branches.landed(feature, project, commit, run_id, workspace, reviewed=reviewed)
     run = deploy._record(run_id, dict(feature, project=project), workspace, now, 'deployed',
                          f"Feature {feature['id']} landed at {commit}", entry['branch'], base)
-    if entry['verification']['review'] != 'passed':
+    if reviewed is not None or entry['verification']['review'] != 'passed':
         return run  # Git shows what landed, but the peer has no verdict authorizing cleanup.
     try:
         _cleanup(folder['path'], remote, entry, group, default)
@@ -201,4 +203,70 @@ def recover(feature: dict, entry: dict, group: list, workspace: str, folder: dic
             and git.run(path, 'show', '-s', '--format=%B', merge) != _message(entry['branch'], feature['id'])):
         return False
     _record(feature, entry, group, workspace, folder, remote, base, merge, default)
+    return True
+
+
+def _on_base(path: str, group: list, base: str, workspace: str) -> dict[str, str] | None:
+    """The commit of each Task's work, or None unless ``base`` holds every one of them."""
+    found = {}
+    for task in group:
+        # The Handoff: a later note without a commit must not hide unlanded work.
+        handoff = tasks.handoff(task['id'], workspace=workspace)
+        commit = handoff.get('commit')
+        if not commit:
+            if handoff.get('branch'):
+                return None  # work on a branch no commit names cannot be checked
+            continue
+        if guards.recorded_landing(path, task, commit, base):
+            found[task['id']] = task['landing_commit']['reviewed']
+        elif re.fullmatch('[0-9a-f]{7,64}', commit) and guards.in_history(path, commit, base):
+            found[task['id']] = git.run(path, 'rev-parse', '--verify', f'{commit}^{{commit}}')
+        else:
+            return None
+    return found or None
+
+
+def by_hand(feature: dict, entry: dict, group: list, workspace: str) -> bool:
+    """Record a finished Feature whose branch a person or session merged into
+    the project base. It claims no review and leaves every branch alone. A
+    Feature Istaryo does not dispatch is fetched only once this copy's refs
+    already show it there."""
+    if not entry.get('branch') or any(t['status'] != 'done' or t.get('blocked') or t.get('holder') for t in group):
+        return False
+    folder = folders.resolve(group[0]['project'], workspace)
+    if not folder['ok']:
+        return False
+    path = folder['path']
+    remote, base = feature_review._remote(folder, entry)
+
+    def check(tip: str | None, target: str | None):
+        if not tip or not target or not guards.in_history(path, tip, target):
+            return None
+        reviewed = _on_base(path, group, target, workspace)
+        merge = feature_work.brought_in(path, entry['branch'], group, tip, target, workspace) if reviewed else None
+        return (tip, merge, reviewed) if merge else None
+
+    here = git.tip_of(path, f"refs/remotes/{remote}/{entry['branch']}")
+    if not feature.get('dispatch') and not check(here, git.tip_of(path, f'refs/remotes/{remote}/{base}')):
+        return False
+    try:
+        tip = feature_work._fetch(path, remote, entry['branch'])
+    except git.GitError:
+        if git.remote_tip(path, remote, entry['branch']) != '':
+            raise
+        tip = here  # deleted after its merge: judged at the tip last fetched here
+    found = check(tip, feature_work._fetch(path, remote, base))
+    if not found:
+        return False
+    tip, merge, reviewed = found
+    previous, members = entry.get('verification') or {}, feature_review._revisions(group)
+    same = previous.get('head') == tip and previous.get('members') == members
+    proof = dict(previous if same else {}, head=tip, members=members, detail='Merged by hand.')
+    proof['review'] = previous['review'] if same and previous.get('review') == 'passed' else 'waiting'
+    for key in ('repair', 'requested', 'manual'):
+        proof.pop(key, None)
+    project = group[0]['project']
+    landed = dict(entry, verification=proof)
+    _record(dict(feature, branches={**feature['branches'], project: landed}), landed, group, workspace, folder,
+            remote, base, merge, None, reviewed=reviewed)
     return True

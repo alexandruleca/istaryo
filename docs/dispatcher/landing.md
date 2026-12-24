@@ -143,6 +143,18 @@ When the review result has yet to sync, recovery also requires Land's exact merg
 The recovering device records what landed, leaves the review pending and keeps the remote branches.
 See [ADR 0467](../adr/0467-features-land-one-at-a-time-on-the-tested-tree.md).
 
+### A Feature merged by hand
+
+When you or a session merges a Feature branch into the project base yourself, Land records it on a later pass ([ADR 0605](../adr/0605-a-feature-merged-by-hand-is-recorded-as-landed-without-a-review.md)).
+Every Task of the Feature in that repository must be Done, and the fetched base must hold the branch's tip and each Task's commit.
+The Feature and its Tasks then show as landed at your merge, or at the branch's tip after a fast-forward.
+Istaryo records no review for it and deletes none of its branches.
+This also covers a paused Feature and one you never enabled for dispatch.
+
+While other Tasks of the Feature are open, a Done Task is recorded alone when its last checkpoint names a commit on the base, such as your merge, and its own work is on the merged Feature branch.
+A new Feature branch without work, a branch with commits the base lacks, and a merge that kept none of the branch or was reverted are not taken as landed.
+A squash or rebase of the whole Feature by hand is not recognized.
+
 ### Conflicts between Features
 
 After a Task lands on a Feature branch, Istaryo tries that branch against each other open Feature branch in the same project on the same upstream.

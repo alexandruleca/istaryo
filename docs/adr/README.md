@@ -332,7 +332,8 @@ The records in force, by area. An amended record is listed with the records that
 - [ADR 0498](0498-new-features-land-together-by-default.md) **New Features land together by default.** New Features use a shared branch per repository unless the person opts out.
 - [ADR 0464](0464-one-trial-merge-warns-both-features.md) **One trial merge warns both Features.** The Board shares a result per pair of published branches and skips unchanged tips. Conflicts stay advisory.
 - [ADR 0465](0465-review-and-ci-must-pass-on-the-same-feature-commit.md) **Review and CI must pass on the same Feature commit.** Land queues only the reviewed revision with full CI or an explicit absence of CI.
-- [ADR 0467](0467-features-land-one-at-a-time-on-the-tested-tree.md) **Features land one at a time on the tested tree.** Each merge includes the latest base and preserves the files checked on the Feature branch.
+- [ADR 0467](0467-features-land-one-at-a-time-on-the-tested-tree.md) **Features land one at a time on the tested tree.** Each merge includes the latest base and preserves the files checked on the Feature branch. Amended by [ADR 0605](0605-a-feature-merged-by-hand-is-recorded-as-landed-without-a-review.md) (a merge Land did not make).
+- [ADR 0605](0605-a-feature-merged-by-hand-is-recorded-as-landed-without-a-review.md) **A Feature merged by hand is recorded as landed without a review.** Once every Task is Done, and the project base holds each one's commit and the Feature branch with work of theirs, Land records the merge that brought it in and deletes nothing. Amends ADR 0467.
 - [ADR 0468](0468-manual-tasks-record-the-fetched-feature-base.md) **Manual Tasks record the fetched Feature base.** The Board names a Task’s base and checks the fetched shared tip before accepting manual Git work. Amended by [ADR 0580](0580-the-board-can-record-a-feature-branch-after-it-advances.md) (registering an existing shared branch).
 - [ADR 0580](0580-the-board-can-record-a-feature-branch-after-it-advances.md) **The Board can record a Feature branch after it advances.** A manual checkpoint or the person can register a fetched branch that shares history with the project base. Amends ADR 0468.
 - [ADR 0469](0469-feature-publications-are-recorded-per-repository.md) **Feature publications are recorded per repository.** Later work opens a fresh branch while completed Tasks retain their landing.
@@ -1153,7 +1154,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0464](0464-one-trial-merge-warns-both-features.md) | 2026-12-16 | Accepted | One trial merge warns both Features |
 | [0465](0465-review-and-ci-must-pass-on-the-same-feature-commit.md) | 2026-12-16 | Accepted | Review and CI must pass on the same Feature commit |
 | [0466](0466-a-process-frees-the-embedding-model-when-it-stops-embedding.md) | 2026-12-16 | Accepted | A process frees the embedding model when it stops embedding |
-| [0467](0467-features-land-one-at-a-time-on-the-tested-tree.md) | 2026-12-16 | Accepted | Features land one at a time on the tested tree |
+| [0467](0467-features-land-one-at-a-time-on-the-tested-tree.md) | 2026-12-16 | Amended by [ADR 0605](0605-a-feature-merged-by-hand-is-recorded-as-landed-without-a-review.md) | Features land one at a time on the tested tree |
 | [0468](0468-manual-tasks-record-the-fetched-feature-base.md) | 2026-12-16 | Amended by [ADR 0580](0580-the-board-can-record-a-feature-branch-after-it-advances.md) | Manual Tasks record the fetched Feature base |
 | [0469](0469-feature-publications-are-recorded-per-repository.md) | 2026-12-16 | Accepted | Feature publications are recorded per repository |
 | [0470](0470-a-canvas-keeps-a-board-and-an-html-file-per-screen.md) | 2026-12-16 | Accepted | A canvas keeps a board and an HTML file per screen |
@@ -1291,6 +1292,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0602](0602-ranyar-stages-a-messages-files-on-the-phone-and-its-confirmation-names-them-by-id-and-count.md) | 2026-12-24 | Accepted | Ranyar stages a message's files on the phone, and its confirmation names them by id and count |
 | [0603](0603-a-new-task-never-starts-from-the-checkouts-commit-when-a-fetch-fails.md) | 2026-12-24 | Accepted | A new Task never starts from the checkout's commit when a fetch fails |
 | [0604](0604-work-starts-no-session-on-a-ready-task-whose-work-the-base-holds.md) | 2026-12-24 | Accepted | Work starts no session on a Ready Task whose work the base holds |
+| [0605](0605-a-feature-merged-by-hand-is-recorded-as-landed-without-a-review.md) | 2026-12-24 | Accepted | A Feature merged by hand is recorded as landed without a review |
 
 ## How to write and maintain ADRs
 

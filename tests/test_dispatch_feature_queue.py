@@ -64,14 +64,26 @@ class FeatureQueueTests(CombinedCase):
     def test_a_peer_can_miss_both_the_review_and_the_landing_event(self):
         self.interrupted(pushed=True, verdict_synced=False)
 
-    def test_a_pending_review_does_not_recognize_an_unrelated_merge_of_the_same_tree(self):
+    def test_another_merge_of_a_feature_with_a_pending_review_lands_it_without_a_verdict(self):
         head = self.merged()
         _git(self.other, 'fetch', '-q', 'origin', self.branch)
-        _git(self.other, 'merge', '--no-ff', '-qm', 'Unrelated merge', head)
+        _git(self.other, 'merge', '--no-ff', '-qm', 'Merged by a person', head)
         _git(self.other, 'push', '-q', 'origin', 'dev')
         feature_review.refresh('default')
-        self.assertNotEqual(self.entry()['landing'], 'landed')
-        self.assertNotIn('landing_commit', tasks.get(self.feature))
+        self.assertEqual(self.entry()['landing'], 'landed')
+        self.assertEqual(self.entry()['verification']['review'], 'waiting')
+        self.assertEqual(tasks.get(self.feature)['landing_commit']['commit'], self.remote('dev'))
+        self.assertEqual(self.remote(self.branch), head)  # no verdict, so nothing is retired
+
+    def test_a_merge_by_hand_after_a_passed_review_keeps_the_branches(self):
+        head = self.queued()
+        self.move_base('other.txt', 'new')
+        _git(self.other, 'fetch', '-q', 'origin', self.branch)
+        _git(self.other, 'merge', '--no-ff', '-qm', 'Merged by a person', head)
+        _git(self.other, 'push', '-q', 'origin', 'dev')
+        self.assertIsNone(self.dispatcher.land())
+        self.assertEqual(self.entry()['landing'], 'landed')
+        self.assertEqual(self.remote(self.branch), head)
 
     def test_a_matching_message_and_parents_do_not_authorize_a_different_tree(self):
         head = self.merged()
