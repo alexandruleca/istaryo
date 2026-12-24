@@ -339,6 +339,14 @@ func TestClientsListTheirFoldersInRecordedWSLProfiles(t *testing.T) {
 	if got := wslPlaces("cursor", records); !slices.Equal(got, []string{"WSL Ubuntu-26.04"}) {
 		t.Errorf("imprint clients names Cursor's WSL profiles %v", got)
 	}
+	// Cline has no folders in WSL, so only its places say where it is
+	// connected there (wsl_places, which Connected agents shows).
+	if got := wslPlaces("cline", records); !slices.Equal(got, []string{"WSL Ubuntu-26.04"}) {
+		t.Errorf("imprint clients names Cline's WSL profiles %v", got)
+	}
+	if got := wslPlaces("cline", []wslRegistration{{Profile: profile, User: "bob", Target: "cline"}}); !slices.Equal(got, []string{"WSL Ubuntu-26.04 (bob)"}) {
+		t.Errorf("a custom user's place = %v", got)
+	}
 	for _, c := range clients {
 		got := wslClientFolders(c, records)
 		expected, ok := want[c.name]

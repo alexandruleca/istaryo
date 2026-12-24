@@ -1059,8 +1059,10 @@ export type CatalogCommand = {
   confirm?: string;
 };
 
-/** An AI client the CLI connects to (`imprint clients --json`). */
-export type ClientTarget = { name: string; label: string; connected: boolean; error?: string };
+/** An AI client the CLI connects to (`imprint clients --json`). `connected`
+ * is this device's own profile; `wsl_places` names each WSL profile this
+ * installation registered it in, such as "WSL Ubuntu-26.04 (bob)". */
+export type ClientTarget = { name: string; label: string; connected: boolean; error?: string; wsl_places?: string[] };
 
 export type CommandCatalog = { commands: CatalogCommand[]; clients: ClientTarget[] };
 

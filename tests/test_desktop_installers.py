@@ -99,6 +99,13 @@ class MacPackageNamesTests(unittest.TestCase):
         self.assertTrue((MACOS / 'Uninstall Istaryo.command').is_file())
         self.assertFalse((MACOS / 'Uninstall Imprint.command').exists())
 
+    def test_the_closing_page_sends_people_to_connected_agents_before_the_terminal(self):
+        build = (MACOS / 'build-pkg.sh').read_text()
+        screen = build.find('<strong>Settings → Connected agents</strong>')
+        terminal = build.find('open Terminal and run <code>istaryo setup</code>')
+        self.assertGreater(screen, 0)
+        self.assertGreater(terminal, screen)
+
 
 class WindowsInstallerTests(unittest.TestCase):
     def setUp(self):

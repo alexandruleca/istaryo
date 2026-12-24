@@ -426,7 +426,7 @@ The catalog comes from the server (`GET /api/commands`), so a command added to t
 
 - **Index:** Find project associations, Learn conversations, Ingest directory (a folder or a file), Refresh files, Ingest URL, Refresh URLs.
 - **Maintain:** Retag memories, Scrub secrets, Export snapshot.
-- **Clients:** Connect clients and Disconnect clients, for one client or all, with each client's connection state.
+- **Clients:** Connect clients and Disconnect clients, for one client or all, with each client's connection state; **Settings → Connected agents** runs the same commands one row per client.
   They only change client settings: connecting installs and starts nothing, and disconnecting stops neither the dashboard nor Qdrant ([ADR 0053](adr/0053-connect-clients-without-touching-the-runtime.md)).
   Disconnecting asks first.
 - **Inspect:** Status, Diagnose and Show config.
@@ -470,7 +470,13 @@ Settings that currently have no effect say so.
   A value set by an environment variable is read-only.
   Reset (Remove, for a secret) deletes the `config.json` override.
   Running servers apply changes when they restart.
-- **This device:** **Workspaces** creates, switches, edits the roots of, wipes and deletes workspaces, and copies or moves memories between them; wiping and deleting are confirmed by typing, and the default and active workspaces cannot be deleted.
+- **This device:** **Connected agents** (`#connected-agents`) lists every AI agent `istaryo clients --json` reports, through `GET /api/commands`, with whether it uses Istaryo on this computer, the WSL profiles it is registered in and any error reading its state.
+  **Connect** and **Disconnect** (asked first) queue `istaryo connect <name>` or `istaryo disconnect <name>`, the Commands page's own commands, so connecting installs and starts nothing ([ADR 0053](adr/0053-connect-clients-without-touching-the-runtime.md)).
+  The row shows that it is working, then the agent's new state.
+  A failed run keeps its reason on that row and leaves the other rows as they are; a run that ends without the state it asked for, such as connecting an agent that is not installed, says so with the run's last line.
+  Disconnecting also removes the agent from its WSL profiles, which **WSL profiles** enrolls again.
+  The simple dashboard links to it from **Settings → App**.
+  **Workspaces** creates, switches, edits the roots of, wipes and deletes workspaces, and copies or moves memories between them; wiping and deleting are confirmed by typing, and the default and active workspaces cannot be deleted.
   **Model connections** holds the servers and company APIs that Chat, Echo and session recaps can use ([how to add one](configuration.md#model-connections)).
   **WSL profiles** appears only on a Windows installation; macOS and Linux omit it from navigation and settings search and ignore its deep link.
   On Windows it checks each distribution's clients (checking starts stopped distributions) and enrolls or removes them through the queue.

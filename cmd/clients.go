@@ -70,6 +70,11 @@ type clientStatus struct {
 	// WSL are the WSL profiles this installation registered the client in,
 	// each with the same folders in that profile's home (ADR 0301).
 	WSL []wslFolders `json:"wsl,omitempty"`
+	// WSLPlaces names every WSL profile the client is registered in, as the
+	// text list prints them ("WSL Ubuntu-26.04 (bob)"), also for a client
+	// with no folders there, such as Cline: the dashboard's Connected agents
+	// shows them.
+	WSLPlaces []string `json:"wsl_places,omitempty"`
 }
 
 // wslFolders are a client's skill and persona folders in one registered WSL
@@ -182,6 +187,7 @@ func Clients(args []string) {
 			status.RequireSkills = c.requireSkills()
 		}
 		status.WSL = wslClientFolders(c, records)
+		status.WSLPlaces = wslPlaces(c.name, records)
 		list = append(list, status)
 	}
 	if asJSON {
@@ -198,7 +204,7 @@ func Clients(args []string) {
 			state += " (" + s.Error + ")"
 		}
 		fmt.Printf("  %-16s %-16s %s\n", s.Label, s.Name, state)
-		for _, place := range wslPlaces(s.Name, records) {
+		for _, place := range s.WSLPlaces {
 			fmt.Printf("  %-16s %-16s connected in %s\n", "", "", place)
 		}
 	}
