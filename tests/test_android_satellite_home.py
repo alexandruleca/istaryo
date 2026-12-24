@@ -409,6 +409,21 @@ class PhoneTests(unittest.TestCase):
             self.assertEqual(self.ask('chats')['phone'], [])
             opener.assert_not_called()
 
+    def test_phone_key_never_sends_part_of_a_secret_in_a_file_name(self):
+        """A name made safe or short first would hide the secret from redaction, not from the provider."""
+        self.ask('cloud-save', kind='openai', model='gpt-x', key=KEY)
+        long = 'ghp_' + 'Ab12' * 9
+        with self.online(), patch.object(satellite_cloud, '_request', side_effect=ValueError) as request:
+            try:
+                self.chat('Read', attachments=[upload('password:hunter2hunter2', b'a'), upload('x' * 100 + long, b'b')])
+            except ValueError:
+                pass
+        sent = json.dumps(request.call_args.args[2])
+        self.assertEqual(sent.count('[REDACTED:'), 2)
+        for part in ('hunter', long[:8]):
+            self.assertNotIn(part, sent)
+            self.assertNotIn(part, (self.root / satellite_home.CHATS).read_text(encoding='utf-8'))
+
     def test_phone_history_counts_towards_the_limit_before_saving_or_forwarding(self):
         created = satellite_home._new_phone_chat('Earlier')
         satellite_home._append_phone(created['id'], 'user', 'x' * 300)

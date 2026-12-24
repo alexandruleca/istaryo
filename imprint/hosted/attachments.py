@@ -18,14 +18,11 @@ import shutil
 from pathlib import Path
 
 from .. import chat_attachments
-from ..chat_attachments import Refused, Upload
-from ..redaction import clean_name, shorten
+from ..chat_attachments import Upload
+from ..redaction import shorten
 
 KEPT_DAYS = 30
 SUFFIX = '.files'
-NAME_CHARS = 128
-# Read past a long document's cut, so a secret that crosses it is recognized whole.
-MARGIN = 16 << 10
 _ID = re.compile(r'[0-9a-f]{32}')
 # Base64 as an error may quote it, with JSON's escaped slashes (escaped again when JSON holds JSON).
 _BASE64 = re.compile(r'(?:[A-Za-z0-9+/]|\\+/){16,}+={0,2}')
@@ -37,35 +34,11 @@ _IMAGE_DATA = '[image data]'
 def check(items, images: bool, note: str) -> list[Upload]:
     """The files of a message, their names and text redacted; Refused, saving
     nothing, when one of them is not taken. ``note`` says why no images are."""
-    files = chat_attachments.validate({'attachments': items}, images, note, whole=True)
-    if not files:
-        return files
-    from ..redaction import redact_all
-    window = chat_attachments.MAX_TEXT + MARGIN
-    long = [file.info['kind'] == 'document' and len(file.text) > window for file in files]
-    try:
-        # As given and whole: a name made safe, or a text cut, may no longer show that it holds a secret.
-        cleaned = redact_all([part for file, cut in zip(files, long)
-                              for part in (file.given, file.text[:window] if cut else file.text)])
-        names = [clean_name(name.replace('\\', '/').rsplit('/', 1)[-1], chat_attachments.UNSAFE) for name in cleaned[::2]]
-        names = redact_all(names)   # again: a character taken out may have hidden one
-    except RuntimeError:
-        raise Refused('The files could not be redacted. Check the Privacy Filter settings.') from None
-    for file, name, text, cut in zip(files, names, cleaned[1::2], long):
-        file.info['name'] = shorten(name.strip(' .'), NAME_CHARS).rstrip(' .') or 'attachment'
-        file.text = _fit(text, cut) if file.info['kind'] == 'document' else text
+    files = chat_attachments.validate({'attachments': items}, images, note)
+    texts = [file for file in files if file.info['kind'] == 'text']
+    for file, text in zip(texts, chat_attachments.redact_all([file.text for file in texts])):
+        file.text = text
     return files
-
-
-def _fit(text: str, more: bool) -> str:
-    """A document's redacted text within Chat's limit. With ``more`` the
-    document went on after it, so its last MARGIN characters, which may
-    begin a secret that could not be recognized, are left out."""
-    if more:
-        text = text[:-MARGIN]
-    elif len(text.encode('utf-8')) <= chat_attachments.MAX_TEXT:
-        return text
-    return shorten(text, chat_attachments.shown_chars(text)) + chat_attachments.CUT
 
 
 def blocks(files: list[Upload]) -> str:

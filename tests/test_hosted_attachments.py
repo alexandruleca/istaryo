@@ -232,9 +232,9 @@ class SendTests(AttachmentCase):
                 [file] = attachments.check([upload(given, b'a')], True, '')
                 self.assertEqual(file.info['name'], name)
         cut = chat_attachments.CUT
-        for before in (limit - len(cut) - 20, limit + attachments.MARGIN - 20):
-            for text in ('y' * (before - 1) + ' ' + token + ' ' + 'z ' * attachments.MARGIN,
-                         (f'{token} ' * (before // 41)).ljust(before) + token + ' z' * attachments.MARGIN):
+        for before in (limit - len(cut) - 20, limit + chat_attachments.MARGIN - 20):
+            for text in ('y' * (before - 1) + ' ' + token + ' ' + 'z ' * chat_attachments.MARGIN,
+                         (f'{token} ' * (before // 41)).ljust(before) + token + ' z' * chat_attachments.MARGIN):
                 with patch.object(chat_attachments, '_document', return_value=text):
                     [file] = attachments.check([upload('a.rtf', RTF)], True, '')
                 self.assertNotIn(token[:8], file.text)
