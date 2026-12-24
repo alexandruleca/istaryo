@@ -341,16 +341,15 @@ def attachment(session_id: str, attachment_id: str) -> tuple[bytes, dict]:
     raise FileNotFoundError('No such attachment in this session')
 
 
-def follow(before: str, now: str, *, told: bool = True) -> None:
-    """Hand what waits for a session under the name ``before`` to ``now``,
-    the name its server learned for it since, and, with ``told``, the
-    messages it was told, which its page still shows. Without, another
-    conversation may have heard those: they stay under ``before``."""
+def follow(before: str, now: str, *, include_delivered: bool = True) -> None:
+    """Move messages to the session's new name without changing delivery state.
+    Leave delivered messages behind when another conversation may have heard them.
+    """
     if before == now or not agent_activity._db_path().exists():
         return
     with agent_activity.connection() as conn:
         conn.execute("UPDATE agent_messages SET board_session = ? WHERE board_session = ? AND (? OR state != 'delivered')",
-                     (now, before, told))
+                     (now, before, include_delivered))
         conn.commit()
 
 

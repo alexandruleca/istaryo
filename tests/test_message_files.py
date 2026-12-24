@@ -496,6 +496,22 @@ class ViewTests(FilesCase):
         self.assertEqual(self.api.get(address).content, b'mine')
         self.assertEqual(self.api.get(address.replace(sid, other)).status_code, 404)
 
+    def test_a_file_told_to_a_shared_process_keeps_its_address_only_on_that_process(self):
+        from imprint import client_session
+        client_session.forget()
+        self.addCleanup(client_session.forget)
+        sid = self.session(board=None, client='opencode')
+        message = self.post(sid, upload('a.txt', b'mine'))
+        self.assertIn('a.txt', tasks_tool.notices(client='opencode'))
+        tasks_tool.call_begins('opencode', {client_session.OPENCODE_KEY: CONVERSATION}, 'tasks')
+        self.addCleanup(client_session.ended)
+        self.assertEqual(agent_messages.board_session_of(sid), BOARD)
+        self.assertEqual(agent_messages.messages(BOARD), [])
+        self.assertEqual(tasks_tool.notices(client='opencode'), '')
+        address = f"/api/agents/{sid}/attachments/{message['attachments'][0]['id']}"
+        self.assertEqual(self.api.get(address).content, b'mine')
+        self.assertEqual(self.api.get(address.replace(sid, f'{sid}~{CONVERSATION}')).status_code, 404)
+
     def test_the_files_of_one_conversation_among_several_are_not_anothers(self):
         sid = self.session(client='opencode')
         message = agent_messages.send(BOARD, '', files=[upload('a.txt', b'mine')])

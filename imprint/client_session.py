@@ -154,12 +154,13 @@ def introduce(name: str) -> bool:
     return True
 
 
-def was_unnamed(client: str | None) -> bool:
-    """Whether the first conversation named to this server is the one that
-    made the calls before it, which named none. So it is in Codex, whose
-    server has one, and in Cursor's CLI unless hooks announced several. The
-    server of Cursor's editor, Grok or OpenCode goes on with others, so there
-    nothing says whose those calls were."""
+def owns_process_history(client: str | None) -> bool:
+    """Whether the first identified conversation made the earlier unnamed calls.
+
+    Codex keeps one root thread. Cursor CLI hooks can reveal multiple callers.
+    In Cursor's editor, Grok and OpenCode, another conversation may have
+    received the messages even when only one has introduced itself so far.
+    """
     from .tasks import client_id
     known = client_id(client)
     if known == 'codex':
@@ -376,7 +377,7 @@ def _named_by_hook(tool: str) -> str | None:
             continue
         if name:
             found.append((at, name, said, path))
-    if len({name for _, name, *_ in found}) > 1:
+    if len(found) > 1:  # One file per conversation. Remember this even after the hooks' files go.
         _state['several'] = True
     same = sorted((entry for entry in found if entry[2] == tool), reverse=True) or \
         sorted((entry for entry in found if not entry[2]), reverse=True)
