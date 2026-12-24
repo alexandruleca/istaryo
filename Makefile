@@ -10,7 +10,7 @@ UI_DIR     := ui-electron
         clean fetch-uv \
         ui-build ui-build-linux ui-build-mac ui-build-win ui-build-all \
         ui-dist ui-dist-linux ui-dist-mac ui-dist-win \
-        site-build dashboard-build chrome-extension-zip \
+        site-build site-shots dashboard-build chrome-extension-zip \
         $(PLATFORMS)
 
 # Build for current OS/arch (local dev)
@@ -155,6 +155,10 @@ $(UI_DIR)/node_modules: $(UI_DIR)/package.json $(UI_DIR)/package-lock.json
 SITE_DIR := site
 
 # Build Astro static site
+# The website's pictures, from a demo workspace (docs/website-screenshots.md): make site-shots [SHOTS=home,echo]
+site-shots:
+	$(or $(wildcard .venv/bin/python),python3) scripts/site-shots.py $(if $(SHOTS),--only $(SHOTS))
+
 site-build: $(SITE_DIR)/node_modules
 	cd $(SITE_DIR) && npm run build
 	@echo "[+] site/dist/ built"

@@ -48,7 +48,7 @@ The runtime and the promise "Your intelligence. Your infrastructure."
 the [queue](queue.md), [secret redaction](redaction.md), [local model selection](local-model-selection.md),
 [local helper models](local-models.md), [client integrations](integrations.md), [configuration](configuration.md),
 [Docker](docker.md) (including a relay on [several instances](docker.md#several-relay-instances) that drain on shutdown),
-[building and releases](building.md), the [threat model](threat-model.md),
+[building and releases](building.md), the [website screenshots](website-screenshots.md), the [threat model](threat-model.md),
 [nightly security scanning](security-scanning.md) and [CI runners](ci-runners.md).
 
 ## Architecture
