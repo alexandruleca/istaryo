@@ -10,7 +10,7 @@ from unittest.mock import patch
 from emulation import until
 from test_live_link import SECRET, A, B, LinkHarness, identity, pair
 
-from imprint import config, config_schema, remote_dispatch, sync_pairs, tasks
+from imprint import agent_activity, config, config_schema, remote_dispatch, sync_pairs, tasks
 from imprint.dispatch import status, store
 from imprint.live_link import Link, LinkError, plans
 
@@ -19,6 +19,9 @@ class DataCase(unittest.TestCase):
     def setUp(self):
         data = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
+        # The activity store keeps its file open; Windows deletes the folder only once it is closed.
+        agent_activity.close()
+        self.addCleanup(agent_activity.close)
         for name in ('IMPRINT_DISPATCH_RUN', 'IMPRINT_DISPATCH_CONCURRENCY'):
             os.environ.pop(name, None)
         self.enterContext(redirect_stderr(io.StringIO()))
@@ -66,6 +69,8 @@ class LinkOpTests(LinkHarness):
     async def test_the_switch_is_read_at_each_request_and_reaches_the_pairs_workspace_only(self):
         data = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
+        agent_activity.close()
+        self.addCleanup(agent_activity.close)
         self.enterContext(redirect_stderr(io.StringIO()))
         config.register_workspace('private')
         store.set_roles('private', {'review'})
