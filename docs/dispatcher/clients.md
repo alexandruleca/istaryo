@@ -61,6 +61,10 @@ OpenCode waits about two seconds for a server's tools and then starts its first 
 So before a session starts, Istaryo's server has to list `tasks`, `task_edit` and `search` inside the sandbox within that time.
 When it does not, the run ends with "could not start: Istaryo's tools do not reach it: …", and its claim is released for another client.
 The hourly check and the check before each claim do the same, and OpenCode leaves the client list, with that reason, until the tools come in time ([ADR 0592](../adr/0592-a-dispatched-opencode-session-starts-only-once-istaryos-server-lists-its-tools-in-time.md)).
+When OpenCode cannot reach the provider of its model, it tries again by itself, so a short outage costs nothing.
+After five minutes in which it only reported such failures, before the model's first answer, the Dispatcher stops the session with "could not reach the provider of its model for 5 minutes and was stopped: …".
+The Task's claim is released, and the failure does not count toward handing the Task to you ([ADR 0602](../adr/0602-an-opencode-session-whose-model-cannot-be-reached-is-stopped-after-five-minutes.md)).
+A model that is slow to answer is not stopped.
 The Dispatcher also checks OpenCode's installer folders, such as `~/.opencode/bin`.
 Use `dispatch.opencode.command` to name another location.
 Once Istaryo is connected to it, OpenCode takes its turn among your clients: untick it on the Board's strip when its model is too small for your Tasks.

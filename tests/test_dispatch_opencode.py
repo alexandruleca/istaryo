@@ -361,7 +361,94 @@ class LogTests(unittest.TestCase):
         claim = {'type': 'tool_use', 'part': {'tool': 'imprint_task_edit', 'state': {'input': {'action': 'claim', 'token': 'S3CR3T'}}}}
         self.assertEqual(self.said(claim, 'Terminated', '[1]'), 'Its last step: imprint_task_edit claim')
         self.assertEqual(self.said('bwrap: something'), '')
+        self.assertEqual(self.said({'type': 'step_start'}, {'type': 'retry', 'error': {'type': 'provider.transport', 'message': 'No route'}}), 'No route')
         self.assertEqual(self.said({'type': 'istaryo_session'}, "istaryo-sandbox: Istaryo's tools did not start: x"), "Istaryo's tools did not start: x")
+
+
+UNREACHED = "Can't reach 192.168.1.5. Check the network connection. (ENETUNREACH: Was there a typo in the url or port?)"
+
+
+class StartupTests(unittest.TestCase):
+    """When a session is stopped whose model's provider cannot be reached (T-9c8kv). The events are those OpenCode 2.5.1
+    printed for a provider without a network, one that drops connections and one that says it is busy."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.log = Path(folder.name) / 'run.log'
+        self.log.write_text('{"type": "istaryo_session"}\n')
+        self.startup = opencode.Startup(self.log)
+
+    def say(self, *events):
+        with self.log.open('a') as log:
+            log.writelines(json.dumps(event) + '\n' for event in events)
+
+    def retry(self, at, wait=30, kind='provider.transport', message=UNREACHED):
+        """A try that failed ``at`` these seconds, and when the next one comes."""
+        return {'type': 'retry', 'timestamp': at * 1000, 'attempt': 2, 'nextRetryAt': (at + wait) * 1000, 'error': {'type': kind, 'message': message}}
+
+    def outage(self, start=0, tries=11):
+        return [self.retry(start + 30 * n) for n in range(tries)]
+
+    def test_tries_that_only_fail_to_reach_it_for_five_minutes_end_the_session(self):
+        self.say({'type': 'step_start', 'timestamp': 0}, *self.outage(tries=10))
+        self.assertIsNone(self.startup.unreachable(271))
+        self.say(self.retry(300))
+        self.assertEqual(self.startup.unreachable(301), f'could not reach the provider of its model for 5 minutes and was stopped: {UNREACHED}')
+
+    def test_a_dashboard_that_starts_again_reads_the_log_from_its_beginning(self):
+        self.say(*self.outage())
+        self.assertTrue(opencode.Startup(self.log).unreachable(301))
+
+    def test_a_try_under_way_is_never_cut_off(self):
+        """The model may be thinking: OpenCode prints nothing until it has answered."""
+        self.say(*self.outage())
+        self.assertIsNone(self.startup.unreachable(331))
+        self.assertIsNone(self.startup.unreachable(3000))
+
+    def test_whatever_the_provider_answers_ends_the_watch_for_good(self):
+        for answer in ('text', 'tool_use', 'step_finish', 'something_new'):
+            with self.subTest(answer):
+                self.setUp()
+                self.say(*self.outage(tries=5), {'type': answer, 'timestamp': 150_000, 'part': {}}, *self.outage(start=160, tries=20))
+                self.assertIsNone(self.startup.unreachable(731))
+
+    def test_a_provider_that_refuses_or_is_busy_was_reached(self):
+        self.say(*self.outage(tries=10), self.retry(300, kind='provider.internal', message='HTTP 503: Loading model'), *self.outage(start=330, tries=5))
+        self.assertIsNone(self.startup.unreachable(451))
+
+    def test_a_long_try_was_connected_to_a_slow_model(self):
+        self.say(*(self.retry(n * 400) for n in range(6)))
+        self.assertIsNone(self.startup.unreachable(2001))
+
+    def test_connections_that_time_out_count(self):
+        self.say(*(self.retry(n * 160) for n in range(3)))
+        self.assertTrue(self.startup.unreachable(321))
+
+    def test_two_tries_far_apart_are_not_repeated_ones(self):
+        self.say(self.retry(0, wait=400), self.retry(401))
+        self.assertIsNone(self.startup.unreachable(402))
+
+    def test_half_a_line_and_odd_lines_wait_or_count_for_nothing(self):
+        self.say(*self.outage(tries=10))
+        line = json.dumps(self.retry(300)) + '\n'
+        with self.log.open('a') as log:
+            log.write('Terminated\n[1]\n{"type": "retry", "timestamp": "x", "error": {"type": "provider.transport"}}\n' + line[:40])
+        self.assertIsNone(self.startup.unreachable(301))
+        with self.log.open('a') as log:
+            log.write(line[40:])
+        self.assertTrue(self.startup.unreachable(302))
+        self.log.unlink()
+        self.assertIsNone(opencode.Startup(self.log).unreachable(302))
+
+    def test_one_that_opencode_gave_up_on_is_told_from_one_that_answered_before(self):
+        error = {'type': 'error', 'error': {'type': 'provider.transport', 'message': UNREACHED}}
+        self.say(self.retry(0), error)
+        self.assertEqual(self.startup.gave_up(), f'could not reach the provider of its model: {UNREACHED}')
+        for events in ([self.retry(0)], [{'type': 'error', 'error': {'type': 'provider.auth', 'message': 'x'}}], [{'type': 'text', 'part': {}}, error]):
+            self.setUp()
+            self.say(*events)
+            self.assertIsNone(self.startup.gave_up(), events)
 
 
 @unittest.skipIf(sys.platform == 'win32', 'the copy is made by a POSIX shell')
@@ -422,6 +509,11 @@ FAKE = textwrap.dedent('''\
                 rules=given['agents']['build']['permissions'], settings=sorted(os.listdir(settings)), temp=os.environ['TMPDIR'], cwd=os.getcwd(), note='$TMPDIR' in prompt)
     json.dump(seen, open('seen.json', 'w'))
     open(os.path.join(data, 'opencode.db'), 'w').write('x')
+    for n in range(mine.get('unreached', 0)):
+        if not n: say('step_start', timestamp=time.time() * 1000)
+        failed = dict(type='provider.transport', message="Can't reach 192.168.1.5.")
+        say('retry', timestamp=time.time() * 1000, nextRetryAt=time.time() * 1000 + 500, error=failed); time.sleep(.5)
+    if mine.get('gives_up'): say('error', error=failed); sys.exit(1)
     async def work():
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
@@ -531,6 +623,40 @@ class RunTests(DispatchCase):
             self.assertIn(said, self.last_comment())
             self.assertIn('Its last step: imprint_task_edit claim', self.last_comment())
             self.assertEqual(dispatched.marked(run['id']), [])
+
+    def unreached(self, role, status):
+        """Two runs whose model's provider is not reached: neither counts against the Task, which is free again."""
+        for _ in range(2):
+            run = dispatched.run(self.task, client='opencode', role=role)
+            self.assertEqual(run['outcome'], 'failed', run)
+            self.assertIn('could not reach the provider of its model', run['detail'])
+            state = tasks.get(self.task)
+            self.assertEqual((state['status'], state.get('holder'), state['assignees']), (status, None, []))
+            note = [e for e in tasks.history(self.task) if e['kind'] == 'comment'][-1]['data']
+            self.assertIs(note['dispatch']['counted'], False)
+            self.assertIn("Can't reach 192.168.1.5.", note['text'])
+            self.assertIn('does not count toward handing the Task to you', note['text'])
+            self.assertNotIn('nextRetryAt', note['text'])
+            self.assertEqual(dispatched.marked(run['id']), [])
+
+    def test_a_provider_that_stays_unreachable_ends_the_session_soon_and_frees_the_task(self):
+        self.write({'unreached': 1200})
+        with patch.object(opencode, 'UNREACHED_FOR', 2):
+            started = time.monotonic()
+            self.unreached('work', 'ready')
+            self.assertLess(time.monotonic() - started, 300)
+
+    def test_a_refinement_that_opencode_gives_up_on_is_no_failure_of_the_task(self):
+        """Run de89afcb8d29 ended with 'ended without refining the Task' after an hour of retries."""
+        tasks.move(self.task, 'backlog')
+        self.write({'unreached': 2, 'gives_up': True})
+        self.unreached('refine', 'backlog')
+
+    def test_a_provider_that_comes_back_lets_the_session_finish(self):
+        self.write({'unreached': 4})
+        with patch.object(opencode, 'UNREACHED_FOR', 30):
+            run = dispatched.run(self.task, client='opencode')
+        self.assertEqual(run['outcome'], 'review', run)
 
     def test_a_server_that_answers_late_starts_no_session_and_leaves_the_task_free(self):
         """OpenCode 2.5.1 on a Mac worked 26 minutes without the Board, as its server came in too late (T-z9prf)."""
