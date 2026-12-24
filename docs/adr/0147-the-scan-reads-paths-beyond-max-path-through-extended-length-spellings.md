@@ -3,9 +3,10 @@ title: ADR 0147 — The scan reads paths beyond MAX_PATH through extended-length
 description: On Windows, ingest and refresh list and read a path of 240 characters or more through its \\?\ spelling, and keep the usual spelling for everything they compare, show or store.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-11-07
 - Scope: directory and single-file `ingest` and `refresh` on a Windows runtime; real Windows hosts are unvalidated (see Validation)
+- Amended by: [ADR 0633](0633-learning-reads-conversations-beyond-max-path.md) — learning reads long paths too
 - Related: [ADR 0107](0107-git-lists-a-repositorys-files-wsl-repositories-through-their-distribution.md), [ADR 0110](0110-the-scan-follows-no-links.md), [indexing and retrieval](../indexing-retrieval.md)
 
 ## Context

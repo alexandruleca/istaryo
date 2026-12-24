@@ -36,6 +36,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from imprint import text_files
 from imprint import chunker, tagger, transcripts, vectorstore as vs
 from imprint.classifier import classify
+from imprint.long_paths import glob, os_path, realpath
 from imprint.projects import derive_project, reuse_worktree_projects, worktree_project
 from imprint._cli_signals import install as _install_signals
 
@@ -162,18 +163,18 @@ def store_transcripts(client: str, root: Path) -> list[Path]:
     """Conversation files in a client store."""
     if client == "claude-code":
         # One folder per project; subagent transcripts sit a level deeper.
-        return list(root.glob("projects/*/*.jsonl"))
+        return glob(root, "projects/*/*.jsonl")
     if client == "cursor":
         # One folder per conversation; its subagents' transcripts sit a level deeper.
-        return list(root.glob("projects/*/agent-transcripts/*/*.jsonl"))
+        return glob(root, "projects/*/agent-transcripts/*/*.jsonl")
     if client == "copilot":
         # One folder per session, named after it.
-        return list(root.glob("session-state/*/events.jsonl"))
+        return glob(root, "session-state/*/events.jsonl")
     if client == "cline":
         # One folder per session, named after it; its subagents' and teammates'
         # messages files there have other names. An imported session belongs
         # to the store it was imported from.
-        return [path for path in root.glob("*/*.messages.json")
+        return [path for path in glob(root, "*/*.messages.json")
                 if path.name == f"{path.parent.name}.messages.json" and not transcripts.cline_imported(path)]
     if client == "opencode":
         # One SQLite database holds every session: each is exported to a
@@ -184,7 +185,7 @@ def store_transcripts(client: str, root: Path) -> list[Path]:
         # One SQLite database per session, exported likewise (ADR 0478).
         from . import grok_sessions
         return grok_sessions.export(root)
-    return [*root.glob("sessions/**/rollout-*.jsonl"), *root.glob("archived_sessions/rollout-*.jsonl")]
+    return [*glob(root, "sessions/**/rollout-*.jsonl"), *glob(root, "archived_sessions/rollout-*.jsonl")]
 
 
 def owned(transcript_path: str) -> bool:
@@ -282,9 +283,9 @@ def learn_auto_memory(root: Path) -> int:
     """
     from .workspace_policy import is_excluded
     stored = 0
-    for memory in root.glob("projects/*/memory"):
+    for memory in glob(root, "projects/*/memory"):
         folder = memory.parent
-        sessions = list(folder.glob("*.jsonl"))
+        sessions = glob(folder, "*.jsonl")
         if not sessions or not all(owned(str(path)) for path in sessions):
             continue
 
@@ -295,15 +296,15 @@ def learn_auto_memory(root: Path) -> int:
         elif "imprint" in name:
             project = "imprint"
 
-        for f in memory.glob("*.md"):
+        for f in glob(memory, "*.md"):
             try:
-                content = f.read_text(encoding="utf-8", errors="ignore").strip()
+                content = Path(os_path(f)).read_text(encoding="utf-8", errors="ignore").strip()
             except OSError:
                 continue
             if not content or is_excluded(path=str(f), source=f"memory/{f.name}"):
                 continue
             vs.store(content=content, project=project, type="decision", source=f"memory/{f.name}",
-                     source_path=str(f.resolve()), source_type="memory", origin="learned")
+                     source_path=realpath(f), source_type="memory", origin="learned")
             stored += 1
     return stored
 
@@ -389,6 +390,7 @@ def learn(stores: list[tuple[str, str]]) -> int:
     print()
     found: dict[str, tuple[str, float]] = {}
     unreadable = []
+    unopened = []
     memory_files = 0
     for client, directory in stores:
         root = Path(native_path(directory))
@@ -415,9 +417,10 @@ def learn(stores: list[tuple[str, str]]) -> int:
             memory_files += learn_auto_memory(root)
         for path in paths:
             try:
-                mtime = path.stat().st_mtime
+                mtime = os.stat(os_path(path)).st_mtime
                 source = _transcript_source(str(path))
-            except (OSError, ValueError):
+            except (OSError, ValueError) as error:
+                unopened.append(f"{path} ({type(error).__name__}: {error})")
                 continue
             if source not in found or found[source][1] < mtime:
                 found[source] = (str(path), mtime)
@@ -498,6 +501,8 @@ def learn(stores: list[tuple[str, str]]) -> int:
         print(f"  Errors:   {errors} transcripts (re-run to retry)")
     from .tag_backlog import report
     report(total_stored)
+    for conversation in unopened:
+        print(f"  {C_YELLOW}Not learned: {conversation}{C_RESET}")
     for label in unreadable:
         print(f"  {C_YELLOW}Not learned: {label} could not be read{C_RESET}")
     print()
