@@ -17,7 +17,7 @@ import sys
 from .. import tasks
 from ..tasks import settlements
 from ..tasks.actors import SYSTEM
-from . import folders, guards, store
+from . import base_holds, folders, guards, store
 
 # The comment that gives the person a Task whose sessions are used up.
 SPENT = 'Mend sent this Task to a Work session'
@@ -34,6 +34,9 @@ def refusal(state: dict, workspace: str) -> str | None:
         return folder['reason']
     if not loop._Places(workspace).fits(state):
         return f"{state['id']} needs {tasks.platform_label(state['platform'])}, which its session here would not run on"
+    if held := base_holds.landed(state, workspace):
+        return (f"{held['base']} already holds {state['id']}'s work, through {held['through'][:12]}, and Work skips such "
+                'a Task: what is left to fix needs a Task of its own')
     return None
 
 
