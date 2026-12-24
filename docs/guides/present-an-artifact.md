@@ -6,7 +6,7 @@ description: Walk people through a page live, with everyone following your point
 While you present, everyone who opened your link sees the page as you scroll and click, with your pointer and your name on it.
 They need only a browser, and you talk to them on any call you like.
 
-![Alice presents a Northwind page while three visitors follow, each with a pointer of their own](../../site/src/assets/shots/present.png)
+![Alice presents a pricing page: the bar above it says that three people follow, and their pointers show on the page](../../site/src/assets/shots/present.png)
 
 ## Steps
 
@@ -29,7 +29,8 @@ Whatever you type into the page is shown as you type it, except in password fiel
 - **There is no Present button.**
   The Artifact has no live link: make one with **Share**.
 - **Nobody follows.**
-  Visitors can switch **Follow** off to look around on their own: ask them to switch it on again, or to reload the link.
+  Visitors can switch **Follow** off to look around on their own.
+  Press **Visitors** on the bar to see who does, then **Ask everyone to follow**: they get a button that brings them back.
 - **It ended by itself.**
   The page says why: the link expired or was revoked, or the window was closed for more than half a minute.
 

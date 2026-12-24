@@ -6,7 +6,7 @@ description: Ask Istaryo a question in writing or out loud, and get an answer fr
 Echo is Istaryo's assistant.
 It looks through your memory and answers from what it finds, in a chat or as a spoken conversation.
 
-![A spoken question answered in chat, with a reminder set from it](../../site/src/assets/shots/echo.png)
+![A chat with Echo: it answers when the Northwind demo is from memory, then sets a reminder an hour before](../../site/src/assets/shots/echo.png)
 
 ## Ask in writing
 

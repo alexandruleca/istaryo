@@ -6,7 +6,7 @@ description: Install Ranyar on an Android phone, pair it with your computer, and
 Ranyar is Istaryo's app for Android phones and tablets.
 It shows the same **Needs you** list as your computer, so an agent can go on while you are away from your desk.
 
-![Ranyar on a phone, answering an agent's question in Needs you](../../site/src/assets/shots/ranyar-phone.png)
+![Ranyar's Home on a phone: under Needs you, a question from the agent Ada with two answers to choose from and a box for your own](../../site/src/assets/shots/ranyar-phone.png)
 
 You need a phone with Android 11 or newer and a screen lock.
 
@@ -25,8 +25,23 @@ You need a phone with Android 11 or newer and a screen lock.
 6. Confirm with your fingerprint or screen lock.
    The agent goes on within a moment.
 
-Questions on the Board can be answered without a connection too; the answer travels the next time both devices are online.
-A permission request needs your computer to be on and reachable.
+Steps 5 and 6 need your computer to be on and reachable.
+A question on a Task is simpler: tap one of its options and it is answered, without a fingerprint and even without a connection.
+The answer travels the next time both devices are online.
+
+What you can answer depends on the agent, as [on your computer](answer-your-agents.md#what-you-can-answer-here).
+
+## On an iPhone
+
+There is no iOS app yet, but an iPhone can answer from its browser, with nothing to install.
+
+1. On the computer, open the gear, then **Devices**, and under **Controllers** press **Add a controller**.
+2. Point the iPhone's camera at the code and open the page it offers.
+3. Compare the code on both screens, tick **My phone shows the same code** and press **Pair controller**.
+4. On the iPhone, set up the passkey the page asks for.
+   It confirms each **Allow** with Face ID, Touch ID or the passcode.
+5. On the computer, open **Forge**, then **Live**, and switch on **Remote control** on the card of each agent you want to reach.
+   It stays on until that session ends.
 
 ## If it does not work
 
@@ -38,9 +53,6 @@ A permission request needs your computer to be on and reachable.
 - **No notification comes.**
   Allow notifications for Ranyar in Android's settings.
   **Devices** on the phone says how they reach it.
-- **You have an iPhone.**
-  There is no iOS app yet.
-  An iPhone can answer from its browser instead: see [remote control](../dashboard.md#devices-and-sync).
 
 ## More
 

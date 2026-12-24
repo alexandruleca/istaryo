@@ -5,7 +5,7 @@ description: Have Istaryo remind you on your computer and your phone, by asking 
 
 A reminder rings at its time on every paired device, and goes quiet on all of them once you have dealt with it.
 
-![A chat with Echo in which a reminder was set by asking for it](../../site/src/assets/shots/echo.png)
+![Reminders, with one for the Northwind demo under Upcoming](../../site/src/assets/shots/reminders.png)
 
 ## Ask for it
 
@@ -26,6 +26,7 @@ A reminder rings at its time on every paired device, and goes quiet on all of th
 
 It is listed under **Upcoming**, where you can change or cancel it.
 When it rings, choose **Done**, or snooze it for 5, 10 or 30 minutes.
+The notification on a phone has **Done** and a snooze of 10 minutes.
 
 ## If it does not work
 
@@ -34,8 +35,8 @@ When it rings, choose **Done**, or snooze it for 5, 10 or 30 minutes.
   One you missed rings late, the next time it starts.
 - **The phone stays quiet.**
   Allow notifications for Ranyar in Android's settings, and check that the phone has synced since you set the reminder.
-- **It rings on a device you do not want.**
-  Reminders go to every paired device that shares them.
+- **You do not want it on your phone.**
+  Turn off **Reminders** among Ranyar's notifications in Android's settings.
 
 ## More
 

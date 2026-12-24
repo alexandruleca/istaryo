@@ -6,7 +6,7 @@ description: Keep the same memory and Board on two computers, or on your compute
 Paired devices keep a workspace in step by themselves whenever both run Istaryo.
 What they exchange is encrypted from end to end, so nobody in between can read it.
 
-![Paired devices, with sam-workstation in step with alice-laptop](../../site/src/assets/shots/devices.png)
+![Devices, with sam-workstation and alice-phone paired, both active and just synced](../../site/src/assets/shots/devices.png)
 
 Pair only devices whose memories you want to combine.
 To keep some apart, put them in a workspace of their own first.
@@ -39,8 +39,10 @@ From then on they appear under **Paired devices** and need nothing from you.
    A square code appears beside the text code.
 3. On the phone, open **Devices** in Ranyar, tap **Scan QR code** and point the camera at it.
    **Enter a code instead** takes the text code.
-4. Unlock Ranyar again when it asks, check the computer's name on the phone and accept it.
-5. On the computer, check the phone's name and press **Accept**.
+   Unlock Ranyar again when it asks.
+4. On the computer, check the phone's name and press **Accept**.
+5. Back on the phone, check the computer's name and confirm.
+   The phone sends nothing before you do.
 
 A phone keeps your Board, Notes, Artifacts and reminders, and asks the computer when you search or chat.
 

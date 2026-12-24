@@ -6,7 +6,7 @@ description: Show an Artifact to someone who does not have Istaryo, with a link 
 An Artifact is a page, report, diagram or mockup that one of your agents made for you to look at.
 A Public link opens one Version of it in any browser, without an account, until it expires or you revoke it.
 
-![An Artifact open in Istaryo, with Present, Comments and Share above it](../../site/src/assets/shots/present.png)
+![An Artifact shared with a live Public link, which says when it expires](../../site/src/assets/shots/share.png)
 
 Your computer answers for the link itself, through the relay your devices sync with.
 So you need at least one [paired device](pair-a-device.md) first, and your computer has to be on for the link to open.

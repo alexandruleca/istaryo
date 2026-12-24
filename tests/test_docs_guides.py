@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GUIDES = sorted((ROOT / "docs/guides").glob("*.md"))
-SHOT = re.compile(r"!\[([^\]]+)\]\((?:\.\./){2}site/src/assets/shots/[a-z-]+\.png\)")
+SHOT = re.compile(r"!\[([^\]]+)\]\(((?:\.\./){2}site/src/assets/shots/[a-z-]+\.png)\)")
 
 
 class GuideTests(unittest.TestCase):
@@ -26,7 +26,9 @@ class GuideTests(unittest.TestCase):
                 self.assertNotIn("`", text, "a guide names buttons, never a command or a setting's key")
                 shots = SHOT.findall(text)
                 self.assertEqual((len(shots), text.count("![")), (1, 1), "one shot from the screenshot script")
-                self.assertGreater(len(shots[0]), 20, "describe what the shot shows")
+                alt, path = shots[0]
+                self.assertGreater(len(alt), 20, "describe what the shot shows")
+                self.assertTrue((page.parent / path).is_file(), f"{path} does not exist")
                 self.assertRegex(text, r"(?m)^1\. ")
                 self.assertIn("## If it does not work", text)
                 self.assertRegex(text[text.index("## More"):], r"\]\(\.\./[a-z/-]+\.md", "link the reference page")

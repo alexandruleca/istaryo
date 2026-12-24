@@ -6,7 +6,7 @@ description: Find a decision, a document or a past conversation, and see where t
 Search finds what you worked on or talked about by its meaning as well as its exact words.
 Each result names the conversation or file it comes from.
 
-![Search, with a question at the top, the matching memories on the left and the first one open on the right](../../site/src/assets/shots/search.png)
+![Search for "Why does the upload retry twice?", with two memories found and the first one open beside them](../../site/src/assets/shots/search.png)
 
 ## Steps
 

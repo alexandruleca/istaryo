@@ -6,7 +6,7 @@ description: Record a call or a meeting, read who said what, and find it later i
 Istaryo records your microphone and, if you choose, what your computer plays, then writes down who said what.
 The sound stays on your device, and the transcript becomes part of your memory.
 
-![Search, where what was said in a recording is found like anything else in your memory](../../site/src/assets/shots/search.png)
+![Recordings, with a finished recording and the transcript of who said what](../../site/src/assets/shots/recordings.png)
 
 Tell everyone that you are recording.
 In many places it is illegal to record people without their consent.
@@ -44,7 +44,9 @@ On the phone, open **More**, then **Recordings**.
   On a Mac, open System Settings, go to **Privacy & Security**, then **Screen & System Audio Recording**, and allow Istaryo.
   In a browser, choose to share the tab or screen together with its sound.
 - **The words are wrong.**
-  In **Settings**, under **Recordings**, set **Language spoken** and a better **Transcription quality**, then press **Transcribe again** on the recording.
+  In **Settings**, under **Recordings**, set **Language spoken** to the language of the meeting.
+  **Transcription quality** starts at **Most accurate**; set it back if you chose a faster one.
+  Then press **Transcribe again** on the recording.
 
 ## More
 

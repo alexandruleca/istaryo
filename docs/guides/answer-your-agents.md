@@ -6,7 +6,7 @@ description: See what each AI agent is doing right now, and answer its questions
 Agents stop when they need a decision or your permission.
 **Live** shows what each one is doing, and **Needs you** collects everything that waits for you, so you do not have to look through terminal windows.
 
-![An agent's session in Live, with its latest actions and a question that waits for an answer](../../site/src/assets/shots/agent.png)
+![Ada's conversation opened from Live: what it did, then a question with two answers to choose from and a box for your own](../../site/src/assets/shots/agent.png)
 
 ## Steps
 
@@ -20,7 +20,20 @@ Agents stop when they need a decision or your permission.
    With **Deny** you can add why, or what to do instead.
 5. For a question, choose one of the answers or type your own, then press **Answer**.
    For a question on a Task, one click on an option answers it, and the recommended one is marked.
+   Where an entry has no buttons, answer in the agent's own window, or press **Message** and write to it.
 6. Dismiss what you do not want to act on with the **×** at the end of its entry.
+
+## What you can answer here
+
+| Agent | Permission requests | Questions |
+|---|---|---|
+| Claude Code | **Allow** or **Deny** | Yes |
+| A session you started from Istaryo | **Allow** or **Deny** | Yes; OpenCode asks in its reply |
+| Codex | **Allow** or **Deny**, for 15 seconds | In its own window |
+| Cursor's command-line agent | **Deny** only, for 10 seconds | In its own window |
+| Grok and OpenCode | In their own window | In their own window |
+
+When an agent simply ends its turn with a question, Live shows the question without buttons: write back with **Message**.
 
 To answer from your phone, see [Answer your agents from your phone](answer-from-your-phone.md).
 
@@ -28,10 +41,12 @@ To answer from your phone, see [Answer your agents from your phone](answer-from-
 
 - **Live is empty.**
   An agent shows only while it is open and connected: see [Install Istaryo and connect your agents](connect-your-agents.md).
+  A project whose agents all wait for their next prompt is under **Idle projects**.
 - **There is only Deny.**
   Cursor's command-line agent takes only a refusal from here, so allow its request in its own window.
-- **The question is gone.**
-  You, or someone else at that computer, may have answered in the agent's own window; the first answer counts.
+- **The request is gone.**
+  Codex and Cursor take it back after a few seconds and ask in their own window instead.
+  With Claude Code, somebody has answered there already; the first answer counts.
 - **An agent on another computer cannot be answered.**
   That computer has to allow it: open **Devices** there, find this computer under **Paired devices** and switch on **Let … answer my agents**.
 

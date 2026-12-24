@@ -6,16 +6,17 @@ description: Install the app on a Mac or a Windows computer and check that Claud
 You get the Istaryo app on your computer, with your AI agents sharing one memory and one Board.
 It takes a few minutes, and Istaryo asks for no account.
 
-![The Connected agents list in Settings, with a Connect or Disconnect button beside each AI agent](../../site/src/assets/shots/connected-agents.png)
+![Connected agents in Settings: Claude Code, Codex and Cursor say Connected, and each other agent has a Connect button](../../site/src/assets/shots/connected-agents.png)
 
 ## Steps
 
-1. Open the [download page](https://istaryo.com/download/) and download the installer for your computer: a Mac with Apple silicon, or Windows.
+1. Open the [download page](https://istaryo.com/download/) and download the installer for your computer: Windows, or a Mac with Apple silicon and macOS 14 or later.
 2. Open the file and follow the installer.
+   It downloads the rest of Istaryo, so stay connected to the internet.
    On a Mac it asks for your password.
    On Windows, if your agents run inside WSL, tick them under **Connect clients in WSL**.
 3. Open **Istaryo** from Launchpad on a Mac, or from the Start menu on Windows.
-   The first start on a Mac finishes the setup in a progress window, and needs an internet connection.
+   On a Mac, the first start finishes the setup in a progress window, and needs the internet too.
 4. In the welcome, choose **Simple** or **Advanced**.
    Simple shows the everyday pages in plain words, and you can switch at any time at the top of the window.
 5. Open the gear at the top right and choose **Settings**.
@@ -46,7 +47,7 @@ It has more to say once you have [added a folder or a document](add-to-memory.md
   The other agents are not affected.
 - **You use Linux.**
   The Linux download is an archive that is set up from a terminal; [Installation](../installation.md#quick-install) has the steps.
-  Every other guide here works the same on Linux once Istaryo is installed.
+  After that, the app works as these guides describe, though recording what a Linux computer plays is not confirmed yet.
 
 ## More
 

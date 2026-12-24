@@ -6,7 +6,7 @@ description: Give Istaryo a folder, a PDF, a sound file or a web page to remembe
 What you add becomes part of your memory, so that you, Echo and every connected agent can find it.
 Istaryo reads your files where they are and changes none of them.
 
-![Home, the page where Add to memory is, with what needs you and what was learned lately](../../site/src/assets/shots/home.png)
+![Add to memory on Home, with Folder, Document, Audio, Web page and Conversations to choose from](../../site/src/assets/shots/add-to-memory.png)
 
 ## Steps
 
@@ -33,7 +33,8 @@ Passwords and keys in known formats are removed before anything is stored.
   Istaryo first downloads the model that turns speech into text, once.
   After that, transcribing runs on your computer.
 - **It stopped with an error.**
-  Home shows it under **Needs your review** with **Try again** (**Needs attention** in the advanced dashboard).
+  Home shows it under **Needs your review**, with **Try again**.
+  In the advanced dashboard it is under **Needs attention**: press **Open queue**, then **Retry** beside it.
 - **Some files are missing.**
   In a folder that Git manages, Istaryo leaves out what the project tells Git to ignore.
 - **You cannot find what you added.**
