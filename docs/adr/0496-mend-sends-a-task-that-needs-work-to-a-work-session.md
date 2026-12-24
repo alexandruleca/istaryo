@@ -9,7 +9,7 @@ description: With "Decides for you" on, a mending may send a Task that needs wor
   - [ADR 0491](0491-mend-decides-for-the-person-within-a-boundary-istaryo-checks.md) — an eighth decision, `start_work`
 - Amended by:
   - [ADR 0577](0577-mend-moves-a-task-from-backlog-to-ready.md) — Backlog is no longer the person's alone
-  - [ADR 0602](0602-work-starts-no-session-on-a-ready-task-whose-work-the-base-holds.md) — `start_work` is refused for a Task whose work its base already holds
+  - [ADR 0604](0604-work-starts-no-session-on-a-ready-task-whose-work-the-base-holds.md) — `start_work` is refused for a Task whose work its base already holds
 - Related: [ADR 0220](0220-a-dispatcher-starts-agent-sessions-for-board-tasks-when-the-person-switches-it-on.md), [ADR 0228](0228-a-dispatched-session-that-fails-to-start-ends-the-pass-and-counts-toward-switching-off.md), [ADR 0311](0311-the-mend-role-starts-mending-sessions-that-diagnose-symptoms.md), [ADR 0494](0494-what-waits-for-the-person-wakes-mend-in-batches.md), [the Board](../tasks.md#deciding-for-you)
 
 ## Context

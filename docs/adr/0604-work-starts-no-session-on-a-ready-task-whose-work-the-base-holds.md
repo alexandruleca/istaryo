@@ -1,5 +1,5 @@
 ---
-title: ADR 0602 — Work starts no session on a Ready Task whose work the base holds
+title: ADR 0604 — Work starts no session on a Ready Task whose work the base holds
 description: Before Work starts on a Ready Task that was reviewed before, the Dispatcher fetches its remote base; when that holds the Task's own work, it comments to the person instead of starting a session.
 ---
 

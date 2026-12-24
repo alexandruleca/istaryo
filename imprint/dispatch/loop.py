@@ -821,7 +821,7 @@ class Dispatcher:
         with its project's folder: the folder (resolved once a pass for a project), then the
         work a review or a Stale takeover needs (ADRs 0223, 0238; a review's work may still
         be on its way, ADR 0340), and that the base does not already hold a Ready Task's work
-        (ADR 0602). Starts nothing: a held pass makes these checks again (ADR 0299)."""
+        (ADR 0604). Starts nothing: a held pass makes these checks again (ADR 0299)."""
         if not state.get('landing') and state['project'] in self.skipped:
             return self.skipped[state['project']], None
         folder = folders.resolve(state['project'], workspace)

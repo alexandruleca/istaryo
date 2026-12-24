@@ -25,7 +25,7 @@ A Task's work can reach its base while a review of it runs, as when you merge th
 A review that would return the Task over its base first fetches that base and checks whether it holds the Task's own work.
 When it does, the review judges the landed changes and passes or fails the Task on them, and a conflict with the base is no finding.
 
-Work does not start on a Ready Task that was in Review or Done before and whose work its freshly fetched remote base holds ([ADR 0602](../adr/0602-work-starts-no-session-on-a-ready-task-whose-work-the-base-holds.md)).
+Work does not start on a Ready Task that was in Review or Done before and whose work its freshly fetched remote base holds ([ADR 0604](../adr/0604-work-starts-no-session-on-a-ready-task-whose-work-the-base-holds.md)).
 A Task you move to Ready yourself does start: that move asks for more work.
 You get one comment each time a session or Istaryo returns such a Task to Ready, which names the base and the commit the work landed through.
 Move the Task to Done when nothing is left to do, or create a new Task for what a review found.

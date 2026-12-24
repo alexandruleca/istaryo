@@ -1,4 +1,4 @@
-"""Work that reached the base before its Task was Done (ADR 0602, T-8eqj8)."""
+"""Work that reached the base before its Task was Done (ADR 0604, T-8eqj8)."""
 
 import io
 import json
