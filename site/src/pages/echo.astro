@@ -8,7 +8,8 @@ import Facts from '../components/Facts.astro';
 import Shot from '../components/Shot.astro';
 import Questions from '../components/Questions.astro';
 import echo from '../assets/shots/echo.png';
-import search from '../assets/shots/search.png';
+import remindersShot from '../assets/shots/reminders.png';
+import recordings from '../assets/shots/recordings.png';
 
 const title = 'Echo — ask by text or by voice | Istaryo';
 const description =
@@ -59,6 +60,14 @@ const reminders = [
       <div class="wrap">
         <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">Let it remember for you.</h2>
         <Facts facts={reminders} class="mt-9" />
+        <Shot
+          src={remindersShot}
+          alt="Reminders in the dashboard: two for tomorrow, one of them every day, and one for the Northwind demo that was set by voice"
+          machine="alice-laptop"
+          page="Reminders"
+          sizes="(min-width: 1152px) 1088px, 100vw"
+          class="mt-12"
+        />
       </div>
     </section>
 
@@ -67,17 +76,17 @@ const reminders = [
         <IdeaRow
           title="Record a meeting. Search it later."
           points={[
-            'Record a call on your computer, or a meeting in the room with Ranyar on an Android phone',
+            'Record a call on your computer, or a meeting in the room with Ranyar on an Android phone, which a paired computer with Share recordings on transcribes',
             'The transcript says who spoke and when, and you can name the speakers',
             'It joins your memory, so you and your agents can find what was agreed',
           ]}
           link={{ href: '/dashboard/#recordings', label: 'More about Recordings' }}
         >
           <Shot
-            src={search}
-            alt="Search in the dashboard: two memories match a question about uploads, the decision, which is open, and the recorded call with Northwind behind it"
+            src={recordings}
+            alt="Recordings in the dashboard: a new recording at the top, with the box that says everyone on the call knows, and two finished ones with their transcripts"
             machine="alice-laptop"
-            page="Search"
+            page="Recordings"
             sizes="(min-width: 1024px) 660px, 100vw"
           />
         </IdeaRow>

@@ -1,16 +1,18 @@
 ---
-// How well search finds things and what searching costs, from BENCHMARK.md's
-// published run (scripts/build-benchmarks.mjs). Increases stand beside savings.
+// How well search finds things and what searching costs, from the two runs
+// BENCHMARK.md publishes (scripts/build-benchmarks.mjs): the tasks, and search
+// with the embedder Istaryo ships. Increases stand beside savings.
 import benchmarks from '../data/benchmarks.json';
 import BenchmarkEvidence from './BenchmarkEvidence.astro';
 import { signed } from '../lib/format';
 
 const overall = benchmarks.overall;
 const hybrid = benchmarks.retrieval.groups.hybrid;
+const searchRun = benchmarks.measurement.retrievalRun;
 const costUnclear = overall.costChangeCI95[0] <= 0 && overall.costChangeCI95[1] >= 0;
 const cards = [
-  { value: `${Math.round(hybrid.at['5'].recall * 100)}%`, label: 'of what a question needs is in its first five results', detail: `${hybrid.queries} labelled questions` },
-  { value: `${Math.round(hybrid.p50Ms)} ms`, label: 'for a typical search', detail: 'once the model is loaded' },
+  { value: `${Math.round(hybrid.at['5'].recall * 100)}%`, label: 'of what a question needs is in its first five results', detail: `${hybrid.queries} labelled questions, ${searchRun.measuredAt}` },
+  { value: `${Math.round(hybrid.p50Ms)} ms`, label: 'for a typical search', detail: 'on the processor alone, once the model is loaded' },
   { value: signed(overall.tokenPct), label: 'tokens used with Istaryo on', detail: `${benchmarks.validPairs} pairs of trials` },
   { value: signed(overall.costPct), label: 'estimated cost with Istaryo on', detail: costUnclear ? 'within a range that includes no change' : 'at list prices' },
 ];
@@ -28,7 +30,7 @@ const tone = (change?: string) => {
   <div class="wrap">
     <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">How well it finds things.</h2>
     <p class="lede max-w-3xl">
-      Measured on {benchmarks.generatedAt.slice(0, 10)}: {benchmarks.promptCount} tasks, each run {benchmarks.repetitions} times
+      Tokens and cost were measured on {benchmarks.generatedAt.slice(0, 10)}: {benchmarks.promptCount} tasks, each run {benchmarks.repetitions} times
       with Claude Code, with Istaryo and without. Searching first reads more, and the numbers say so.
     </p>
     <dl class="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

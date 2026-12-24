@@ -37,6 +37,19 @@ test('loads a version comparison only with matching corpus, tasks, model and emb
     }
     const result = loadBenchmarks(root);
     assert.equal(result.previous.runId, 'old');
+    assert.equal(result.measurement.retrievalRun.id, 'new');
+    // A newer search run stands in for the search half alone.
+    put('benchmark/latest.json', {schemaVersion: 2, runId: 'new', previousRunId: 'old', retrievalRunId: 'retrieval-20261205T145304Z'});
+    put('benchmark/published/retrieval-20261205T145304Z/retrieval-report.json', {groups: {hybrid: {p50Ms: 319, at: {5: {recall: .79}}}}, queries: [{id: 'one'}]});
+    put('benchmark/published/retrieval-20261205T145304Z/index.json', {modelFile: 'shipped.gguf'});
+    const newer = loadBenchmarks(root);
+    assert.equal(newer.retrieval.groups.hybrid.p50Ms, 319);
+    assert.equal(newer.retrieval.queries, undefined);
+    assert.deepEqual(newer.measurement.retrievalRun, {id: 'retrieval-20261205T145304Z', measuredAt: '2026-12-05', index: {modelFile: 'shipped.gguf'}});
+    assert.equal(newer.overall.tokensOn, 120);
+    put('benchmark/latest.json', {schemaVersion: 2, runId: 'new', previousRunId: 'old', retrievalRunId: '../elsewhere'});
+    assert.throws(() => loadBenchmarks(root), /retrieval run selector/);
+    put('benchmark/latest.json', {schemaVersion: 2, runId: 'new', previousRunId: 'old'});
     assert.equal(result.measurement.runtimeRevision, 'b'.repeat(40));
     assert.equal(result.measurement.corpusRevision, 'a'.repeat(40));
     put('benchmark/published/old/manifest.json', {...manifest, runId: 'old', prompts: [{id: 'different'}]});

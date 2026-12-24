@@ -102,13 +102,13 @@ const agents: Page = {
     {
       id: 'agents-in-different-tools',
       q: 'Can agents in different tools work on the same Tasks?',
-      a: 'Yes, on one computer and across the devices you pair. An agent claims a Task, notes what is done and what comes next, and moves it to Review; you or another session marks it Done. A claim lasts while its agent makes progress. When that stops, another agent takes over from the last note. A claim reaches your other devices before an agent starts there, and an agent that lost its claim is stopped.',
+      a: 'Yes, on one computer and across the devices you pair. An agent claims a Task, notes what is done and what comes next, and moves it to Review; you or another session marks it Done. A claim lasts while its agent makes progress. When that stops, another agent takes over from the last note. Before the Dispatcher starts an agent, its claim has reached your other devices. Two agents you started yourself can claim the same Task within a minute of each other; the earlier claim then holds, and the other agent is told to stop.',
       links: [{ href: '/tasks/', text: 'How the Board works' }],
     },
     {
       id: 'message-an-agent',
       q: 'Can I talk to an agent while it works?',
-      a: 'Yes. Open its conversation under Live to read its prompts, replies and tool calls, and send it a message. Most agents hear you at their next step, so an idle one may wait until you type there; a Claude Code session whose inbox Istaryo can reach hears you within seconds. You see how far each message got. When an agent asks for permission or an answer, you can give it there, in Needs you or in its own terminal, whichever comes first.',
+      a: 'Yes. Open its conversation under Live to read its prompts, replies and tool calls, and send it a message. Most agents hear you at their next step, so an idle one may wait until you type there; a Claude Code session whose inbox Istaryo can reach hears you within seconds. You see how far each message got. When Claude Code or a session you started from Istaryo asks for permission or an answer, you can give it there, in Needs you or in its own window, whichever comes first. Other agents ask some or all of it in their own window: Codex takes a permission from here for 15 seconds, and Cursor’s command-line agent only a refusal.',
       links: [{ href: '/agents/live/', text: 'More about Live' }],
     },
     {
@@ -247,7 +247,7 @@ const echo: Page = {
     {
       id: 'what-echo-needs',
       q: 'What do I need to talk to Echo?',
-      a: 'The Istaryo app and a microphone. The first time, choose Download & set up Echo: about 1.8 GB on a Mac with Apple silicon, 1.07 GB on Windows and Linux. The chat model downloads with your first question if it is not there yet. Typing in Chat needs no voice download.',
+      a: 'The Istaryo app and a microphone. The first time, choose Download & set up Echo: about 1.8 GB on a Mac with Apple silicon, 1.07 GB on Windows and Linux with an Intel or AMD processor. There is no voice for Linux on Arm yet. The chat model downloads with your first question if it is not there yet. Typing in Chat needs no voice download.',
       links: [{ href: '/live-voice/', text: 'More about Echo’s voice' }],
     },
     {
@@ -281,7 +281,7 @@ const echo: Page = {
     {
       id: 'recordings-uploaded',
       q: 'Are my recordings uploaded anywhere?',
-      a: 'No. The audio stays on your device, and it is transcribed there. If you turn on Sync recordings on two paired devices, it travels between them encrypted. Before you record, Istaryo asks you to confirm that everyone on the call knows.',
+      a: 'Not to us or to any service. A recording made on your computer stays there and is transcribed there. One made in Ranyar goes, encrypted, to your paired computer, which transcribes it once Share recordings is on there. Turn that on for two computers, and recordings travel between them encrypted too. Before you record, Istaryo asks you to confirm that everyone on the call knows.',
       links: [{ href: '/dashboard/#recordings', text: 'More about Recordings' }],
     },
   ] }],
@@ -350,7 +350,7 @@ const download: Page = {
     {
       id: 'uninstall',
       q: 'What does uninstalling look like?',
-      a: 'On Windows, uninstall Istaryo under Settings, Apps, and choose whether to delete your data or keep it. On macOS and Linux, run `istaryo uninstall`, which asks the same. Either way, it disconnects your agents first. To take a break instead, `istaryo disable` disconnects them and keeps everything, and `istaryo enable` brings it back.',
+      a: 'On Windows, uninstall Istaryo under Settings, Apps, and choose whether to delete your data or keep it. On a Mac, run Uninstall Istaryo, which asks the same. If you installed from an archive or the terminal, as on Linux, `istaryo uninstall` deletes your memories and settings once you confirm: add `--keep-data` to keep them. Each of them disconnects your agents first. To take a break instead, `istaryo disable` disconnects them and keeps everything, and `istaryo enable` brings it back.',
       links: [{ href: '/installation/#disable-and-uninstall', text: 'What is removed' }],
     },
   ] }],

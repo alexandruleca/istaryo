@@ -32,7 +32,7 @@ const split = [
 const trust = [
   { icon: 'lock', title: 'Locked until you unlock it', body: 'It opens with your fingerprint, face or screen lock, and locks again when you leave it.' },
   { icon: 'bell', title: 'Notifications only it can read', body: 'Your computer encrypts each one for your phone. The lock screen says just “Something needs you”.' },
-  { icon: 'mic', title: 'Meetings in the room', body: 'Record with the screen off. A paired computer writes the transcript and tells the voices apart.' },
+  { icon: 'mic', title: 'Meetings in the room', body: 'Record with the screen off. A paired computer with Share recordings on writes the transcript and tells the voices apart.' },
 ] as const;
 
 const install = [
@@ -72,7 +72,7 @@ const install = [
         <IdeaRow
           title="Answer an agent from anywhere."
           points={[
-            'Needs you gathers the questions and permissions of the agents on every paired device',
+            'Needs you gathers the questions and permissions of the agents on every paired device; the few an agent takes only in its own window say so',
             'Open a session as a chat: read it, send a message with files, or stop it',
             'Each answer asks for your fingerprint or screen lock, and works only where you allowed this phone',
           ]}

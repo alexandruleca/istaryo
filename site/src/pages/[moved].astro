@@ -1,0 +1,24 @@
+---
+// An old address goes to the section that took its place, with the query and
+// the anchor the link carried: /share/ kept the anchors people linked to.
+import { movedPages } from '../lib/moved-pages.mjs';
+
+export const getStaticPaths = () => Object.entries(movedPages).map(([moved, to]) => ({ params: { moved }, props: { to } }));
+const { to } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>This page has moved — Istaryo</title>
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href={new URL(to, Astro.site)} />
+    <script is:inline define:vars={{ to }}>
+      const [page, section] = to.split('#');
+      location.replace(page + location.search + (location.hash || (section ? `#${section}` : '')));
+    </script>
+    <noscript><meta http-equiv="refresh" content={`0;url=${to}`} /></noscript>
+  </head>
+  <body><p>This page has moved: <a href={to}>open it</a>.</p></body>
+</html>

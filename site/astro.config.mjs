@@ -7,6 +7,7 @@ import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { satteri } from '@astrojs/markdown-satteri';
 import { docLinks } from './scripts/doc-links.mjs';
+import { movedPages } from './src/lib/moved-pages.mjs';
 import { analyticsTags, volentiLoader, volentiSnippet } from './src/lib/volenti.mjs';
 
 const env = loadEnv(process.env.NODE_ENV ?? '', process.cwd(), 'PUBLIC_');
@@ -71,11 +72,7 @@ export default defineConfig({
   redirects: {
     '/adr': '/adr/readme/',
     '/ui-ux-review': '/dashboard/',
-    // Pages that became sections of the job pages. /faq is a page of its own (src/pages/faq.astro).
-    '/artifacts-and-presentations': '/share/',
-    '/sync-and-share': '/share/#devices',
-    '/benchmarks': '/memory/#benchmarks',
-    '/chrome-extension': '/download/#browser-extension',
+    // Pages that became sections of the job pages: src/pages/[moved].astro, which keeps a link's anchor and query.
   },
   // Templates are written with HTML whitespace semantics; Astro 7's default
   // JSX rules would drop the spaces between inline elements and text.
@@ -236,7 +233,7 @@ export default defineConfig({
       disable404Route: true,
     }),
     mdx(),
-    // Starlight leaves the sitemap to this one. /faq/ only says where its questions went.
-    sitemap({ filter: (page) => new URL(page).pathname !== '/faq/' }),
+    // Starlight leaves the sitemap to this one. /faq/ and the moved pages only say where things went.
+    sitemap({ filter: (page) => !['/faq/', ...Object.keys(movedPages).map((name) => `/${name}/`)].includes(new URL(page).pathname) }),
   ],
 });

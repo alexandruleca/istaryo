@@ -10,6 +10,7 @@ import Shot from '../components/Shot.astro';
 import RelayStatus from '../components/RelayStatus.astro';
 import Questions from '../components/Questions.astro';
 import present from '../assets/shots/present.png';
+import share from '../assets/shots/share.png';
 import devices from '../assets/shots/devices.png';
 
 const title = 'Share — show what your agents made, live | Istaryo';
@@ -30,6 +31,7 @@ const trust = [
   { icon: 'laptop', title: 'Nothing is uploaded', body: 'Your own device answers for its link, so a link works while one of your devices with that Version is online.' },
   { icon: 'lock', title: 'Encrypted under the link’s key', body: 'The relay passes on what it cannot read. By default, the page that opens a link comes from a separate viewer; a link made for embedding trusts the relay to supply it.' },
   { icon: 'key', title: 'Only you share', body: 'Agents publish Artifacts, but never make a link. A visitor’s Comment reaches them as unverified text.' },
+  { icon: 'link', title: 'You decide on the preview', body: 'Chat apps show a title and description for a link. That text is public and stays where it was posted, so clear “Publish a link preview” when even the title is private.' },
 ] as const;
 
 const teammate = [
@@ -66,13 +68,21 @@ const relayNever = ['Your memories, pages and recordings', 'Device names', 'The 
       <div class="wrap">
         <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">From a draft to a room full of people.</h2>
         <Facts facts={steps} class="mt-9" />
+        <Shot
+          src={share}
+          alt="The Northwind page with its Share panel open: one live Public link with when it expires and how often it was viewed, and buttons to make a new link or present"
+          machine="alice-laptop"
+          page="Artifacts"
+          sizes="(min-width: 1152px) 1088px, 100vw"
+          class="mt-12"
+        />
       </div>
     </section>
 
     <section id="under-your-control" class="section border-t border-[color:var(--color-border)]">
       <div class="wrap">
         <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">Yours until you share it.</h2>
-        <Facts facts={trust} class="mt-9" />
+        <Facts facts={trust} columns={4} class="mt-9" />
       </div>
     </section>
 
@@ -82,7 +92,7 @@ const relayNever = ['Your memories, pages and recordings', 'Device names', 'The 
           title="Your devices keep in step."
           points={[
             'Pair a laptop, a desktop, a home server or an Android phone with a code, and approve it on both sides',
-            'Paired devices share memory, the Board, Artifacts, Notes and reminders on their own, about once a minute',
+            'Paired computers share memory, the Board, Artifacts, Notes and reminders on their own, about once a minute; a phone gets the rest and asks a computer for memory',
             'Choose which way each workspace goes, pause it, or forget a device at any time',
             'Whichever workspace you pair, your preferences, skills and personas go along, so pair only devices you trust',
           ]}
