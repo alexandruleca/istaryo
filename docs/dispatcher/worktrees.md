@@ -7,7 +7,7 @@ The usual worktree is `~/.imprint/worktrees/<project>/<task>` and the branch is 
 When the base tracks a remote, Istaryo fetches it and makes the branch from `refs/remotes/<remote>/<base>`, even when the project's folder has that base checked out at an older commit: your checkout's `dev` lags `origin/dev` until you pull, and Land pushes from worktrees of its own.
 Your checkout is only read, never moved, pulled or reset.
 When the fetch fails, the branch starts from the base's tip as Istaryo's own last fetch brought it, never from your checkout's commit.
-With no such tip recorded, the Task is not claimed, no client starts, nothing counts as a failure, and `istaryo tasks dispatch status` shows the Task as passed over with Git's reason ([ADR 0602](../adr/0602-a-new-task-never-starts-from-the-checkouts-commit-when-a-fetch-fails.md)).
+With no such tip recorded, the Task is not claimed, no client starts, nothing counts as a failure, and `istaryo tasks dispatch status` shows the Task as passed over with Git's reason ([ADR 0603](../adr/0603-a-new-task-never-starts-from-the-checkouts-commit-when-a-fetch-fails.md)).
 Only a base that tracks no remote (a local-only repository) starts from the folder's commit, and a folder on a detached HEAD starts from that commit.
 The run's first checkpoint says which commit it used and why, for example `(start: dev's remote tip, fetched from origin), made from dev at <commit>`, or `(start: dev's remote tip as last fetched, as fetching it from origin failed: <git's reason>)`, and the prompt names the fallback.
 A Task whose Blockers were checked against the base keeps the commit that check fetched.

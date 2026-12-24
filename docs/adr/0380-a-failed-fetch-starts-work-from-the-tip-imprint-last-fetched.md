@@ -7,7 +7,7 @@ description: When fetching a Task's base fails, the Dispatcher starts from the b
 - Date: 2026-12-05
 - Amends:
   - [ADR 0254](0254-a-tasks-branch-takes-in-its-base-before-each-run-and-a-blocker-counts-once-its-work-is-in-the-base.md) — the cached base a failed fetch falls back to is Imprint's own record
-- Amended by: [ADR 0602](0602-a-new-task-never-starts-from-the-checkouts-commit-when-a-fetch-fails.md) — a base the main checkout has checked out follows the same policy, with no start from the checkout's commit
+- Amended by: [ADR 0603](0603-a-new-task-never-starts-from-the-checkouts-commit-when-a-fetch-fails.md) — a base the main checkout has checked out follows the same policy, with no start from the checkout's commit
 - Related: [ADR 0268](0268-new-task-branches-start-from-the-projects-main-branch-never-a-tasks-own.md) (where new Task branches start), [ADR 0348](0348-imprint-tells-the-person-when-a-dispatched-runs-repository-changed-outside-the-task-branches.md) (refs a run must leave alone), [ADR 0378](0378-imprints-git-reads-each-commits-parents-from-the-commit-itself.md) (history as the remote has it)
 
 ## Context

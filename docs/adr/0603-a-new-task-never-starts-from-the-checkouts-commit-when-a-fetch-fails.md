@@ -1,5 +1,5 @@
 ---
-title: ADR 0602 — A new Task never starts from the checkout's commit when a fetch fails
+title: ADR 0603 — A new Task never starts from the checkout's commit when a fetch fails
 description: When the fetch of a base that tracks a remote fails, a new Task starts from the tip Istaryo itself last fetched, even when the project's folder has that base checked out; with no such tip, the Task is passed over before it is claimed.
 ---
 
