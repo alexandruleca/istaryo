@@ -34,6 +34,13 @@ class AcpError(RuntimeError):
         super().__init__(message)
         self.code, self.data = code, data
 
+    def reason(self) -> str:
+        """Its message, with what its data adds: Codex says there why it refused a prompt."""
+        data = self.data
+        more = next((data[key] for key in ('message', 'details') if isinstance(data.get(key), str)), '') if isinstance(data, dict) else data
+        said = str(self)
+        return f'{said}: {more}' if isinstance(more, str) and more and more not in said else said
+
 
 class Closed(AcpError):
     """The agent's output ended before it answered."""

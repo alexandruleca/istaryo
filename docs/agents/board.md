@@ -7,6 +7,8 @@ Each column fits the window's height and scrolls on its own, its name and count 
 
 - **Progress** shows each project and Feature with a bar of its Done Tasks, what is in progress, in review, blocked or Stale, and how long is left at the pace of the last 14 days ([the Board](../tasks.md#progress)).
   A Feature's card shows its bar too, and its drawer the estimate.
+- **[Statistics](../tasks.md#statistics)** shows New, Started, In review and Landed for the last 24 hours, 7 days or 30 days.
+  Choose a project or all projects to see each total and the daily bars below it.
 - **Show only**, under the toolbar beside the filters on, counts the Tasks with comments for you, waiting for your review, assigned to you, Stale, Stalling and Blocked; clicking a count shows only those Tasks.
 - Above the columns, **Needs you** shows the first five entries of the Needs-you list, one line each, folds (remembered in the browser), and **See all** opens the Needs-you tab.
   An empty Board shows it too.
@@ -37,7 +39,10 @@ Each column fits the window's height and scrolls on its own, its name and count 
 - **Related** lists the Tasks it links to, each with its status and priority: its Feature, the Feature's Tasks (moving ones first, eight until **Show all**), the Tasks it waits on (each removable, and **Add a task it waits on** by id) and the Tasks waiting on it.
   A row opens that Task in the drawer, and **Back** returns along the way it came.
   A Task id written in a description, criterion, checkpoint, comment or Blocked reason is a link too.
-- Above the columns, in both dashboards, the **Dispatcher** strip is one line: a toggle each for Review, Work, Refine Backlog and Land in this workspace, each off by default ([ADR 0291](../adr/0291-work-review-land-are-the-dispatchers-flow.md)), the session running with **Stop** or what it would take next, today's sessions against the daily limit, and how many things need a look.
+- Above the columns, in both dashboards, the **Dispatcher** strip has a toggle each for Mend, Review, Work, Refine Backlog and Land in this workspace, each off by default ([ADR 0291](../adr/0291-work-review-land-are-the-dispatchers-flow.md)).
+  It shows the session running with **Stop** or what it would take next, today's sessions against the daily limit, and how many things need a look.
+  When Work and Review reach their daily limit, the strip still shows a due mending that can start.
+  With Mend on, **More** shows its separate daily count and limit ([ADR 0579](../adr/0579-mendings-have-a-daily-limit-of-their-own.md)).
   While the dashboard runs, Review checks finished work and can judge hand-backs from the review-round limit.
   Work takes Stale and Ready tasks, and Refine gives Backlog tasks acceptance criteria.
   Land uses Git and GitHub to merge or open pull requests.

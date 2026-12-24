@@ -61,6 +61,8 @@ Use a fresh install for testing if you previously ran the development spike, whi
    Open **Live** for agents or **Needs you** for pending prompts and Board requests.
    Each answer, message and request to stop a Dispatched run needs a fresh biometric or screen-lock confirmation.
    These actions need a live connection.
+   **Attach** in a session's message box sends up to six pictures, text files and documents with a message, under 16 MB together; the confirmation says how many go ([what it takes](../docs/android.md#page-by-page)).
+   They wait in the app's memory until then and leave the phone once sent, cancelled or locked ([ADR 0602](../docs/adr/0602-ranyar-stages-a-messages-files-on-the-phone-and-its-confirmation-names-them-by-id-and-count.md)).
 
 **More** holds Recordings, Reminders, Artifacts, core memories, skills and personas, and Devices.
 Artifacts shows the desktop's cards with their thumbnails, plays decks and canvases, runs pages in a sandboxed frame and takes Comments on the Version being read ([what the page does](../docs/android.md#what-the-phone-does)).
@@ -128,6 +130,7 @@ The laptop needs **Sync recordings** on in **Devices and sync**; the phone turns
 
 The recording's page says which laptop transcribes it, and warns when that laptop does not take recordings.
 While it waits, another paired laptop that syncs recordings can be chosen.
+After a successful or failed transcription, use **Transcribe again** to [ask for a fresh transcript](../docs/audio-ingestion.md#transcribing-on-a-paired-device) while the audio is still on the phone.
 The audio is mono WebM/Opus, about 14 MB an hour, and stays on the phone.
 Android does not let apps record the audio of calls held in other apps, such as the phone app, Meet, Zoom or Teams: record those calls on the laptop.
 The laptop's own meetings are not sent to the phone ([ADR 0522](../docs/adr/0522-a-satellite-is-sent-only-the-recordings-it-holds.md)).
@@ -141,6 +144,8 @@ Each alert is a notification with **Done** and **Snooze** (ten minutes); its tex
 Done or snoozed on the phone reaches the other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
 **More → Reminders** lists the alerts waiting and the reminders to come.
 The app uses exact alarms through `USE_EXACT_ALARM`, which an APK installed directly may use, and sets them again after the phone restarts.
+When the phone changes time zone, reminders that repeat at a time of day in the zone it left keep that time on the new clock, on your other devices too ([ADR 0589](../docs/adr/0589-a-phone-that-changes-time-zone-takes-its-daily-reminders-to-the-new-clock.md)).
+One-time reminders and timers still ring at the same moment.
 Scheduled jobs run only on the device that made them and never ring on the phone.
 A job or question that another device runs names that device on the Reminders page, and a question's notification says which device's chat answered it.
 

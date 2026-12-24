@@ -298,6 +298,47 @@ class SourceSnapshotTests(SourceFixture):
             'source_start': r['start'], 'source_end': r['end'], 'source_prefix': r['prefix']}
             for r in cleaned['metadata']['manifest']], len(cleaned['text'])), cleaned['text'])
 
+    def test_a_learned_conversation_names_a_messages_files_without_their_paths(self):
+        # The agent was told where a message's files are (ADR 0601); what Istaryo
+        # learns of its conversation, and sync takes to other devices, says only their names.
+        from imprint import cli_conversations, sync_ws
+        from imprint.message_paths import FOLDER, SHOWN
+        config.register_workspace('other')
+        home = '/home/some person'
+        path = f'{home}/.imprint/{FOLDER}/{"0a" * 16}/1.png'
+        told = f'Look at this\n\nThe user sent a file: open it at its path.\n- screen.png (image): {path}'
+        rows = [{'type': 'session_meta', 'payload': {'id': 'rollout-1', 'cwd': str(self.root)}},
+                {'type': 'response_item', 'payload': {'type': 'message', 'role': 'user',
+                                                      'content': [{'type': 'input_text', 'text': told}]}},
+                {'type': 'response_item', 'payload': {'type': 'function_call', 'call_id': 'c1', 'name': 'shell',
+                                                      'arguments': json.dumps({'command': ['file', path]})}},
+                {'type': 'response_item', 'payload': {'type': 'function_call_output', 'call_id': 'c1',
+                                                      'output': json.dumps({'output': f'{path}: PNG image data'})}},
+                {'type': 'response_item', 'payload': {'type': 'message', 'role': 'assistant',
+                                                      'content': [{'type': 'output_text', 'text': f'I opened {path}.'}]}}]
+        transcript = self.root / 'rollout.jsonl'
+        transcript.write_text(''.join(json.dumps(row) + '\n' for row in rows), encoding='utf-8')
+        with patch.object(cli_conversations, 'identify', return_value=('conversation/rollout-1', 'project')), \
+                patch.object(cli_conversations, 'owned', return_value=True), \
+                patch('imprint.workspace_policy.is_excluded', return_value=False):
+            self.assertGreater(cli_conversations.index_transcript(str(transcript), 123)[0], 0)
+        transfer = self.root / 'sync.jsonl'
+        transfer.write_text('\n'.join(sync_ws.stream_export_lines('default')), encoding='utf-8')
+        sync_ws.process_import_buffer(str(transfer), 'other')
+        for workspace in ('default', 'other'):
+            with self.subTest(workspace):
+                snapshot = ss.get('conversation/rollout-1', 'project', workspace)
+                chunks = vs.get_chunks_by_source('conversation/rollout-1', project='project', workspace=workspace)
+                self.assertTrue(chunks)
+                for text in (snapshot['text'], *(chunk['content'] for chunk in chunks)):
+                    for part in (FOLDER, home, '.imprint'):
+                        self.assertNotIn(part, text)
+                for words in ('Look at this', f'- screen.png (image): {SHOWN}/1.png', f'{{"command": ["file", "{SHOWN}/1.png"]}}',
+                              f'{SHOWN}/1.png: PNG image data', f'I opened {SHOWN}/1.png.'):
+                    self.assertIn(words, snapshot['text'])
+                self.assertTrue(ss.integrity(snapshot, workspace)['complete'])
+        self.assertIn(path, transcript.read_text(encoding='utf-8'))   # the agent's own transcript is left as it is
+
 
 class ConversationSourceTests(unittest.TestCase):
     def test_short_turns_markup_tool_evidence_and_analysis_are_retained(self):

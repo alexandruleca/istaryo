@@ -44,13 +44,16 @@
  * the paperclip: files and images wait as chips above the text, an image made
  * at most 1568 px on its long side, and onSend gets them ready to post
  * ({name, mime, data}); AttachDropZone around the view takes dropped files.
+ * A page that empties the box only once a send succeeded keeps the files
+ * itself (useDraftFiles) and passes them as `files`, as an agent's message
+ * box does; `attach.refusal` says why a box takes none.
  * A UserTurn's `attachments` show above its bubble (TurnAttachments).
  */
 export { ConversationView, type ConversationViewHandle, type ConversationViewProps } from "./view";
 export { useFollowLatest } from "./follow";
 export { Conversation, replyText, type Answer } from "./conversation";
 export { Composer, coarsePointer, useCoarsePointer, type ComposerAction, type ComposerProps } from "./composer";
-export { AttachDropZone, TurnAttachments, type AttachOptions } from "./attach";
+export { AttachDropZone, TurnAttachments, useDraftFiles, type AttachOptions, type DraftFiles } from "./attach";
 export {
   DEFAULT_LIMITS, limitsFromStatus, MAX_IMAGE_SIDE, type AttachLimits, type AttachmentKind, type OutgoingAttachment,
 } from "./attachments";
@@ -59,7 +62,7 @@ export {
   RUN_FOLDS_AT, agentToolKind, groupSteps, stepKind, summarize, toolRunning, type Run, type RunSummary, type StepPart,
 } from "./tool-runs";
 export { QuestionCard } from "./question-card";
-export { agentTurns, diffCounts, type TrailRow } from "./agent-turns";
+export { agentTurns, diffCounts, sentFiles, type FileAddress, type TrailRow } from "./agent-turns";
 export type {
   ActionStep, AssistantTurn, Attachment, MarkTurn, QuestionStep, RemoteCall, Setup, Step, TextStep, ToolStep, Turn, UserTurn,
 } from "./types";

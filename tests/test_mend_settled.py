@@ -10,6 +10,7 @@ from imprint import needs_you, tasks
 from imprint.dispatch import mend_log, status, store, waiting
 from imprint.tasks import settled, settlements
 from imprint.tasks.actors import SYSTEM
+from imprint.tasks.validation import ASSIGNEES
 
 from test_dispatch_waiting import AGENT, ELSEWHERE, HOUR, WaitingCase
 
@@ -155,6 +156,54 @@ class ListTests(SettledCase):
 
 
 class ChangeTests(SettledCase):
+    def test_undo_make_ready_expires_even_when_the_task_returns_to_ready(self):
+        for reason in ('work', 'move'):
+            with self.subTest(reason=reason):
+                task = self.task_of(acceptance=['It works'])
+                settlements.make_ready(task, **MENDING)
+                entry = self.decided()
+                self.assertIn('undo', entry['ways'])
+                if reason == 'work':
+                    self.work(task)
+                    tasks.release(task, actor=WORKER)
+                else:
+                    tasks.move(task, 'backlog')
+                    tasks.move(task, 'ready')
+                self.assertNotIn('undo', self.decided()['ways'])
+                with self.assertRaises(ValueError):
+                    self.change('undo', entry)
+                self.assertEqual(tasks.get(task)['status'], 'ready')
+
+    def test_undo_make_ready_restores_the_assignment_in_needs_you(self):
+        task = self.task_of(acceptance=['It works'])
+        tasks.assign(task, add=['user'], actor=AGENT)
+        settlements.make_ready(task, **MENDING)
+        self.assertNotIn('user', tasks.get(task)['assignees'])
+        state = self.change('undo')['task']
+        self.assertEqual((state['status'], state['assignees']), ('backlog', ['user']))
+        self.assertIn(('assigned', task), [(row['kind'], row['task']) for row in needs_you.task_rows('default')])
+
+    def test_undo_make_ready_keeps_later_assignment_changes(self):
+        task = self.task_of(acceptance=['It works'], assignees=['user', 'codex'], actor=AGENT)
+        settlements.make_ready(task, **MENDING)
+        tasks.assign(task, add=['claude-code'], remove=['codex'])
+        self.assertCountEqual(self.change('undo')['task']['assignees'], ['user', 'claude-code'])
+
+        task = self.task_of(acceptance=['It works'], assignees=['user'], actor=AGENT)
+        settlements.make_ready(task, **MENDING)
+        tasks.assign(task, add=['user'])
+        tasks.assign(task, remove=['user'])
+        self.assertEqual(self.change('undo')['task']['assignees'], [])
+
+    def test_undo_make_ready_needs_room_to_restore_the_assignment(self):
+        task = self.task_of(acceptance=['It works'], assignees=['user'], actor=AGENT)
+        settlements.make_ready(task, **MENDING)
+        tasks.assign(task, add=[f'@device-{n}' for n in range(ASSIGNEES)])
+        self.assertNotIn('undo', self.decided()['ways'])
+        with self.assertRaisesRegex(ValueError, 'assignees'):
+            self.change('undo')
+        self.assertEqual(tasks.get(task)['status'], 'ready')
+
     def test_another_answer_sends_begun_work_back(self):
         task = self.ready()
         self.ask(task)

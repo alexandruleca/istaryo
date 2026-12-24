@@ -152,6 +152,11 @@ class _Folders(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.root = Path(os.path.realpath(folder.name))
+        # A client may keep an empty .git in the temp folder it gives (Codex does): it is no repository of these tests.
+        above, there = {str(parent / '.git') for parent in self.root.parents}, os.path.lexists
+        marker = patch('os.path.lexists', side_effect=lambda path: str(path) not in above and there(path))
+        marker.start()
+        self.addCleanup(marker.stop)
         self.home, self.data = self.root / 'home', self.root / 'istaryo' / 'data'
         self.repo, self.tree, self.tmp = self.home / 'repo', self.home / 'worktrees' / 'one', self.home / 'runs' / 'one'
         for path in (self.repo, self.tmp, self.data, self.home / '.ssh', self.home / '.grok' / 'kept',

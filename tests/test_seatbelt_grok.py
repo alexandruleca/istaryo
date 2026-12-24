@@ -5,16 +5,17 @@ import json
 import os
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from imprint import sandbox_macos as mac
+from test_sandbox import check_late_reconnect, late_reconnect
 
 
 def held(entry: str, path: str) -> bool:
@@ -250,32 +251,124 @@ class PipeTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
-        self.ours, self.foreign = self.root / 'ours', self.root / 'foreign'
-        os.mkfifo(self.ours)
-        os.mkfifo(self.foreign)
-        (self.root / 'plain').write_text('')
-        (self.root / 'link').symlink_to(self.ours)
-        info = os.lstat(self.ours)
-        self.record = self.root / 'record'
-        self.record.write_text(f'{info.st_dev}:{info.st_ino}')
+        self.tmp = Path(temp.name).resolve()
+        self.state, self.pipes = self.tmp / mac.STATE, self.tmp / '.tools'
+        self.state.mkdir()
+        with patch.object(mac, 'PAIRS', 3):
+            mac._lay_pipes(self.tmp)
 
-    def test_only_the_pipe_the_launcher_made_is_opened(self):
-        opened = []
-        real = os.open
+    def pipe(self, mode, number):
+        with patch.object(mac, 'PAIRS', 3):
+            mac._pipe(mode, str(self.state), str(self.pipes), str(number))
+
+    def replace(self, path, make):
+        # Move the launcher's file aside, not away: Linux may hand a freed
+        # inode number to the next file at once, and a stand-in pipe with the
+        # launcher's number passes for its own (the broker then waits forever
+        # to open it). On macOS, APFS never reuses one.
+        path.rename(self.tmp / '-'.join(('was', *path.relative_to(self.pipes).parts)))
+        make(path)
+
+    def test_only_the_pipes_the_launcher_made_are_opened(self):
+        self.replace(self.pipes / 'in/1', lambda path: path.symlink_to(self.pipes / 'in/2'))
+        self.replace(self.pipes / 'out/1', os.mkfifo)
+        self.replace(self.pipes / 'out/2', lambda path: path.write_text(''))
+        opened, real = [], os.open
 
         def watch(path, flags, *rest):
-            opened.append(Path(path).name)
+            opened.append(str(Path(path).relative_to(self.pipes)))
             return real(path, flags, *rest)
         with patch.object(mac.os, 'open', watch):
-            mac._pipe('wake', self.record, *(str(self.root / name) for name in ('link', 'plain', 'foreign', 'ours')))
-        self.assertEqual(opened, ['ours'])
-        self.assertTrue(stat.S_ISFIFO(os.lstat(self.ours).st_mode))
+            self.pipe('wake', 0)
+        self.assertEqual(opened, ['in/2', 'in/3', 'out/3'])
 
-    def test_a_pipe_put_in_its_place_ends_the_broker(self):
+    def test_a_pipe_put_in_its_place_ends_that_connection_and_names_the_next(self):
+        self.replace(self.pipes / 'in/1', os.mkfifo)
+        bell = os.open(self.state / 'bell', os.O_RDWR | os.O_NONBLOCK)
+        self.addCleanup(os.close, bell)
         with self.assertRaises(SystemExit) as ended:
-            mac._pipe('in', self.record, str(self.foreign))
+            self.pipe('in', 1)
         self.assertEqual(ended.exception.code, 1)
+        self.assertEqual(((self.pipes / 'now').read_text().split(), os.read(bell, 99)), (['2'], b'down 1\n'))
+
+    def test_a_link_in_place_of_the_name_of_the_next_is_not_written_through(self):
+        target = self.tmp / 'target'
+        target.write_text('mine')
+        self.replace(self.pipes / 'now', lambda path: path.symlink_to(target))
+        bell = os.open(self.state / 'bell', os.O_RDWR | os.O_NONBLOCK)
+        self.addCleanup(os.close, bell)
+        self.pipe('down', 1)
+        self.assertEqual(target.read_text(), 'mine')
+
+
+@unittest.skipIf(sys.platform == 'win32', 'named pipes and a POSIX shell')
+class BrokerTests(unittest.TestCase):
+    """The broker as the launcher becomes it, with a stand-in for Istaryo's server and no profile around the client."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.tmp = Path(temp.name).resolve()
+        self.said, self.server = self.tmp / 'said', self.tmp / 'server.py'
+
+    def run_client(self, script, server):
+        self.server.write_text('import os, sys, time\n'
+                               f'note = lambda what: open({str(self.said)!r}, "a").write(f"{{time.time()}} {{os.getpid()}} {{what}}\\n")\n'
+                               'note("start")\n' + server, encoding='utf-8')
+        mac._fresh(self.tmp / mac.STATE)
+        (self.tmp / mac.STATE / 'settle.json').write_text('{}')
+        with patch.object(mac.os, 'execve') as became:
+            mac._broker(self.tmp, f'exec {sys.executable} {self.server}', ['/bin/sh', '-c', script], {
+                'PATH': os.environ['PATH'], 'HOME': str(self.tmp), 'CFFIXED_USER_HOME': str(self.tmp)})
+        program, argv, env = became.call_args.args
+        done = subprocess.run([program, *argv[1:]], env=env, cwd=self.tmp, capture_output=True, encoding='utf-8', stdin=subprocess.DEVNULL, timeout=60)
+        notes = [line.split() for line in self.said.read_text(encoding='utf-8').splitlines()]
+        pids = {int(pid) for _, pid, _ in notes}
+        deadline = time.monotonic() + 10
+        while (left := [pid for pid in pids if self.lives(pid)]) and time.monotonic() < deadline:
+            time.sleep(.05)
+        self.assertEqual(left, [])  # no server outlives the run, the one still waiting included
+        return done, notes
+
+    def lives(self, pid):
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+
+    def test_a_client_that_connects_again_gets_a_server_of_its_own_that_already_runs(self):
+        connect = f'sh {self.tmp}/.tools/connect'
+        done, notes = self.run_client(
+            f'echo one | {connect} >first & client=$!; until [ -s first ]; do sleep .05; done; kill $client; '
+            f'echo two | {connect} >second; echo three | {connect} >third; cat first second third',
+            'for line in sys.stdin: print(f"{os.getpid()} heard " + line.strip(), flush=True)\ntime.sleep(2)\nnote("end")\n')
+        answers = [line.split(' ', 1) for line in done.stdout.splitlines()]
+        self.assertEqual([heard for _, heard in answers], ['heard one', 'heard two', 'heard three'], done.stderr)
+        self.assertEqual(len({pid for pid, _ in answers}), 3)
+        started = {pid: float(at) for at, pid, what in notes if what == 'start'}
+        ended = {pid: float(at) for at, pid, what in notes if what == 'end'}
+        self.assertLess(started[answers[1][0]], ended[answers[0][0]])  # ready before the first one had ended
+
+    def test_an_unused_spare_ends_and_its_replacement_waits_for_the_previous_server(self):
+        with patch.object(mac, 'BROKER', mac.BROKER.replace('spare=60', 'spare=1')):
+            done, notes = self.run_client(late_reconnect(f'sh {self.tmp}/.tools/connect'),
+                                          'for line in sys.stdin: print(f"{os.getpid()} " + line.strip(), flush=True)\nnote("end")\n')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        check_late_reconnect(self, done.stdout, notes)
+
+    def test_a_server_that_does_not_answer_later_is_let_go_and_tried_again(self):
+        connect = f'sh {self.tmp}/.tools/connect'
+        done, notes = self.run_client(
+            f'echo one | {connect}; echo two | {connect}; until [ "$(grep -c start {self.said})" -ge 3 ]; do sleep .05; done; echo three | {connect}',
+            f'if open({str(self.said)!r}).read().count("start") == 2: sys.exit()\n'
+            'for line in sys.stdin: print("heard " + line.strip(), flush=True)\n')
+        self.assertEqual(done.stdout.splitlines(), ['heard one', 'heard three'], done.stderr)
+
+    def test_without_a_first_answer_the_client_does_not_start(self):
+        done, _ = self.run_client('echo started', '')
+        self.assertEqual((done.returncode, done.stdout), (78, ''))
+        self.assertIn("istaryo-sandbox: Istaryo's tools did not start", done.stderr)
 
 
 if __name__ == '__main__':

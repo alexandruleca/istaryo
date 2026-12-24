@@ -27,7 +27,7 @@ from .questions import _differs, _short, answer
 from .settlements import CHANGED, DECIDED, _FIELDS
 from .state import _set_changes
 from .store import _append, _events, _events_of, _project, _reading, _uid, _writing
-from .validation import QUESTION_CHARS, TEXT_CHARS, TITLE_CHARS, _redacted, _text
+from .validation import ASSIGNEES, QUESTION_CHARS, TEXT_CHARS, TITLE_CHARS, _limit, _redacted, _text
 from .view import _view
 
 PAGE = 20
@@ -105,8 +105,31 @@ def _comments_back(conn, uid, state, events, made, view):
     return [('comment', {'text': f'You took this back from Mend.\n\n{quoted}', 'to': ['user']})]
 
 
+def _to_backlog(conn, uid, state, events, made, view):
+    if state['status'] != 'ready' or state['holder']:
+        raise ValueError('It is no longer waiting in Ready')
+    # Returning to Ready after a claim or another move does not renew Undo.
+    replaced = made['data'].get('replaced') or {}
+    restore_user = 'user' in replaced.get('assignees', [])
+    for event in reversed(events):
+        if event['id'] == made['id']:
+            break
+        kind, data = event['kind'], event['data']
+        if kind == 'claimed':
+            raise ValueError('Someone took the Task since Mend made it Ready')
+        if kind in ('moved', 'released') and data.get('status') not in (None, 'ready'):
+            raise ValueError('The Task moved out of Ready since Mend put it there')
+        if kind == 'assigned' and ('user' in data.get('add', []) or 'user' in data.get('remove', [])):
+            restore_user = False
+    writes: list[tuple[str, dict]] = [('moved', {'status': 'backlog'})]
+    if restore_user:
+        _limit(len(state['assignees']) + 1, ASSIGNEES, 'assignees')
+        writes.append(('assigned', {'add': ['user'], 'remove': []}))
+    return writes
+
+
 _UNDO = {'correct_task': _uncorrect, 'correct_blockers': _unlink, 'clear_block': _block_again,
-         'settle_comments': _comments_back}
+         'settle_comments': _comments_back, 'make_ready': _to_backlog}
 
 
 def _take(state: dict, events: list[dict], made: dict) -> list[tuple[str, dict]]:

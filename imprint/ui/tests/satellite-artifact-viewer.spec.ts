@@ -71,6 +71,19 @@ async function swipe(page: Page, from: [number, number], to: [number, number]) {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 }
 
+test('Ranyar searches Versions in a top sheet even with a fine pointer', async ({ page }) => {
+  await phoneArtifacts(page, artifacts());
+  await openArtifact(page, 'Tidewater Q1 roadmap review');
+  await page.getByRole('combobox', { name: /Version 2.*choose another/ }).click();
+  const sheet = page.locator('[data-slot="search-select-content"][data-sheet]');
+  await expect(sheet).toBeVisible();
+  expect((await sheet.boundingBox())!.y).toBeLessThan(40);
+  await sheet.getByRole('combobox', { name: 'Find a Version' }).fill('draft');
+  await expect(sheet.getByRole('option')).toHaveCount(1);
+  await sheet.getByRole('option', { name: /First draft/ }).click();
+  await expect(main(page, 'Tidewater Q1 roadmap review')).toHaveAttribute('src', /\/vdeck00001x\/index\.html$/);
+});
+
 test.describe('on a tablet in landscape', () => {
   test.use({ viewport: SIZES.landscape, hasTouch: true });
 

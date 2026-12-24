@@ -379,6 +379,43 @@ class OpenCodeTests(StoreCase):
             waiting = agent_messages._section({'session': board}, None)
             self.assertEqual(len(waiting.keys), 1, 'it is told to that conversation alone')
 
+    def test_a_file_sent_through_a_servers_card_is_fetched_by_it_after_a_restart(self):
+        """ADR 0601: the card a message went through stands for its conversation only while Live shows it."""
+        from dashboard_client import dashboard_client
+        from imprint.api import app
+        from test_chat_attachments import upload
+        self.enterContext(patch.dict(os.environ, {'IMPRINT_DISPATCH_RUN': '', 'IMPRINT_HOSTED_SESSION': ''}))
+        self.enterContext(patch.object(aa, '_in_container', return_value=False))   # a CI runner is one
+        api = dashboard_client(app)
+        sid = self.server()
+        aa._write('UPDATE agent_sessions SET client_version = ? WHERE id = ?', ('2.5.1', sid))
+        self.store.show(1)
+        self.assertEqual([card['id'] for card in self.live(self.began + 6)], [sid])
+
+        def send(card, data):
+            answer = api.post(f'/api/agents/{card}/messages', json={'attachments': [upload('a.txt', data)]})
+            self.assertEqual(answer.status_code, 200, answer.text)
+            return answer.json()['message']['attachments'][0]['id']
+
+        def fetched(card, file):
+            answer = api.get(f'/api/agents/{card}/attachments/{file}')
+            return answer.content if answer.status_code == 200 else answer.status_code
+        mine = send(sid, b'mine')
+        self.store.show(1, session='ses_other', shift=2000)
+        other = next(card['id'] for card in self.live(self.began + 6) if card['id'] != sid)
+        theirs = send(other, b'theirs')
+        self.assertEqual((fetched(sid, mine), fetched(other, theirs)), (b'mine', b'theirs'))
+        # It ends before it calls, and the dashboard starts again: Live no longer says what the card showed.
+        aa._write('UPDATE agent_sessions SET ended_at = ?, last_seen = ? WHERE id = ?', (self.now, self.now, sid))
+        live_stores.forget()
+        for read in (lambda: None, lambda: self.live(self.now + 60)):
+            read()
+            self.assertEqual((fetched(sid, mine), fetched(other, theirs)), (b'mine', b'theirs'))
+            self.assertEqual((fetched(sid, theirs), fetched(other, mine)), (404, 404), "another conversation's file")
+        # A card that now stands for another conversation does not serve this one's.
+        with patch.object(live_stores, 'board_of', return_value='conversation:ses_other'):
+            self.assertEqual(fetched(sid, mine), 404)
+
     def test_history_has_each_conversation_of_a_server_that_was_told_them(self):
         sid = self.server(board=f'conversation:{self.store.session}')
         self.store.show(4)

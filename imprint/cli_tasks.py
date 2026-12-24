@@ -32,6 +32,7 @@ Usage:
     python -m imprint.cli_tasks dispatch run TASK [--client claude-code] [--minutes N] [--review]
     python -m imprint.cli_tasks dispatch stop RUN
     python -m imprint.cli_tasks branches FEATURE opt-out|branch|pause|resume [--project P]
+    python -m imprint.cli_tasks branches FEATURE branch --name NAME [--project P]
 
 FILTERS: --project P --feature F --tag T --status S --priority P --assignee A --holder H --text T.
 Every command takes ``--workspace W`` (default: the active workspace) and
@@ -122,6 +123,8 @@ def _parser() -> argparse.ArgumentParser:
     progress = commands.add_parser('progress', parents=[common], help='How far each project and Feature is, and how long is left')
     progress.add_argument('--project')
     progress.add_argument('--feature')
+    stats = commands.add_parser('stats', parents=[common], help='New, started, reviewed and landed Tasks lately')
+    stats.add_argument('--project')
     autonomy = commands.add_parser('autonomy', parents=[common], help='What agents take unasked here')
     autonomy.add_argument('value', nargs='?', choices=tasks.AUTONOMY)
     comment = commands.add_parser('comment', parents=[common], help='Comment on it')
@@ -217,6 +220,7 @@ def _parser() -> argparse.ArgumentParser:
                           help='opt-out: each Task lands on the base; branch: use a Feature branch; '
                                'pause/resume: hold or continue landing; delete: retire a cancelled Feature branch')
     branches.add_argument('--confirm', help='For delete, type the full Feature branch name')
+    branches.add_argument('--name', help='For branch, record an existing fetched Feature branch by its full name')
     branches.add_argument('--project', help="The repository's project name when the Feature spans several "
                                             '(default: the Feature\'s first Task\'s project, or the Feature\'s)')
     return parser
@@ -247,7 +251,9 @@ def _dispatch_status_text(status: dict) -> str:
              f"{'' if status['server'] or not status['on'] else ' (the dashboard server is not running: nothing is dispatched until it is)'}",
              f"Agents take unasked here: {status['autonomy']}"]
     if status['on'] and status['held']:
-        lines.append(f"Starting nothing now: {status['held']}")
+        lines.append(f"On hold: {status['held']}")
+    if status.get('mend_held') and status['mend_held'] != status['held']:
+        lines.append(f"Mend on hold: {status['mend_held']}")
     if status.get('on') and (hold := status.get('claim_hold')):
         lines.append(f'Dispatched claims on hold: {hold}')
     for pause in status.get('paused') or []:
@@ -277,7 +283,7 @@ def _dispatch_status_text(status: dict) -> str:
     lines += [f"  {r['id']}  {r['task']} {r['title']} ({r['client']}, since "
               f"{time.strftime('%H:%M', time.localtime(r['started_at']))})" for r in status['running']]
     if status['next']:
-        lines.append('Next to take: ' + ', '.join(s['id'] for s in status['next']))
+        lines.append('Next to take: ' + ', '.join(s['id'] or s['title'] for s in status['next']))
     lines += [f"Passed over {s['id']}: {s['reason']}" for s in status.get('skipped', [])]
     if status.get('waiting'):
         lines.append('Waiting to land:')
@@ -481,10 +487,16 @@ def _branches_project(args, workspace: str | None) -> str:
 
 
 def _branches(args, workspace: str | None, as_json: bool) -> None:
-    """Opt out, opt back in, pause or resume a Feature's branch landing."""
+    """Manage a Feature's shared branch and landing for one project."""
     project = _branches_project(args, workspace)
     action = args.state
-    if action == 'delete':
+    if args.name is not None:
+        if action != 'branch':
+            raise ValueError('--name is only for branch')
+        from .tasks.branch_guide import register
+        state = register(args.task, project, args.name, workspace)
+        note = f"{state['id']}: recorded {args.name} for {project}."
+    elif action == 'delete':
         from .dispatch.feature_work import delete_cancelled
         state = delete_cancelled(args.task, project, args.confirm, workspace)
         note = f"{state['id']}: deleted {args.confirm} for {project}."
@@ -576,6 +588,11 @@ def _run(args, workspace: str | None, as_json: bool) -> None:
     if command == 'progress':
         report = tasks.progress(project=args.project, feature=args.feature, workspace=workspace)
         _print(report, as_json, tasks_tool.progress_text(report))
+        return
+    if command == 'stats':
+        from . import task_flow
+        report = task_flow.flow(project=args.project, workspace=workspace)
+        _print(report, as_json, task_flow.flow_text(report))
         return
     if command == 'handoff':
         handoff = tasks.handoff(args.task, workspace=workspace)

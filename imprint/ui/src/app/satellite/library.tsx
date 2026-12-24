@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import type { CoreMemories, CoreMemory, Skills } from "@/lib/api";
 import type { Api, LocalApi } from "@/lib/data-source";
 import { CoreMemoriesView, type RemoteCore } from "@/components/core/core-memories";
-import { EVERYWHERE } from "@/components/core/core-row";
 import { SkillsView, type RemoteSkills } from "@/components/skills/skills-view";
 import { Back, change, hint, PhoneSource, readView, Save, useLocal } from "./local";
 import { ItemCard, SatellitePage } from "./frame";
@@ -37,23 +36,13 @@ export function Artifacts({ open, from }: { open?: string; from?: OpenedFrom }) 
   </SatellitePage>;
 }
 
-const TEXT_ONLY = "This device changes only a core memory's text; your laptop changes the rest.";
-
-/** The desktop Core memories page's readers and writers, answered by the
- * phone's read/core and change/save-core in the desktop functions' shapes
- * (ADR 0556). The phone writes a guideline's text, a preference for every
- * project, and edits a core memory's text at the version the page showed, as
- * it did before; every other change is the laptop's. */
+/** The desktop's decisions and edits on the phone's synced store (ADR 0556).
+ * The queue sends pending decisions with keepalive when the page closes. */
 const CORE_API: LocalApi = {
   getCoreMemories: () => readView<CoreMemories>("core"),
-  addCoreMemory: async (text, kind, scope, covers) => {
-    if (kind !== "preference" || scope !== EVERYWHERE || covers?.length) throw Error(TEXT_ONLY);
-    return change("save-core", { text });
-  },
-  changeCoreMemory: async (id, { text, updated_at, ...rest }) => {
-    if (text === undefined || updated_at === undefined || Object.keys(rest).length) throw Error(TEXT_ONLY);
-    return change("save-core", { id, text, version: updated_at });
-  },
+  addCoreMemory: (text, kind, scope, covers) => change("save-core", { text, kind, scope, covers }),
+  changeCoreMemory: (id, { updated_at, ...fields }, init) => change("save-core", { id, ...fields, version: updated_at }, init),
+  resolveCoreConflict: (id, keep, init) => change("resolve-core", { id, keep }, init),
 };
 
 /** The desktop page in the page frame, its Write a guideline among the header's actions. */

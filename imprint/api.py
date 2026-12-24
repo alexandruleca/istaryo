@@ -284,6 +284,9 @@ async def _start_queue_dispatcher():
     # Hosted sessions an earlier server left running end now (ADR 0278).
     from . import hosted
     app.state.hosted_sweep = asyncio.create_task(asyncio.to_thread(hosted.sweep))
+    # Files sent to sessions started in a terminal go once they are kept no longer (ADR 0601).
+    from . import message_files
+    app.state.message_files = asyncio.create_task(message_files.run())
     # Skills and personas: written into the clients, edits there taken back (ADR 0169).
     from . import registry_files
     app.state.registry_pass = asyncio.create_task(registry_files.loop())
@@ -307,7 +310,7 @@ async def _stop_sync_worker():
     from . import hosted
     await asyncio.to_thread(hosted.stop_all)
     chat_replies.stop_all()
-    for name in ('sync_worker', 'live_links', 'token_meter', 'share_provider', 'registry_pass'):
+    for name in ('sync_worker', 'live_links', 'token_meter', 'share_provider', 'registry_pass', 'message_files'):
         task = getattr(app.state, name, None)
         if task:
             task.cancel()
@@ -1366,14 +1369,8 @@ def api_chat_delete(sid: str):
 @app.post("/api/chat")
 async def api_chat(request: Request):
     workspace = config.get_active_workspace()
-    data = bytearray()
     try:
-        if int(request.headers.get("content-length", 0)) >= chat_attachments.MAX_REQUEST:
-            raise chat_attachments.TooLarge(chat_attachments.TOO_LARGE)
-        async for part in request.stream():
-            if len(data) + len(part) >= chat_attachments.MAX_REQUEST:
-                raise chat_attachments.TooLarge(chat_attachments.TOO_LARGE)
-            data.extend(part)
+        data = await chat_attachments.read_body(request)
         reply = await asyncio.to_thread(_start_chat, data, workspace)
     except chat_attachments.Refused as error:
         return JSONResponse({"error": str(error)}, status_code=error.status)
@@ -1749,23 +1746,43 @@ def api_set_remote_control(body: dict):
 @app.post("/api/agents/{session_id}/messages")
 async def api_agent_message(session_id: str, request: Request):
     """The person's message to a running agent session on this device
-    (ADR 0245): kept with the session and told on its next Istaryo call."""
+    (ADR 0245): kept with the session and told on its next Istaryo call.
+    ``attachments`` are files as Chat takes them, with or without a text
+    (ADR 0601): written where the session runs, whose agent gets their paths."""
     from . import agent_messages
     try:
-        body = await request.json()
-    except ValueError:
+        body = json.loads(await chat_attachments.read_body(request))
+    except chat_attachments.TooLarge as error:
+        return JSONResponse({"error": str(error)}, status_code=error.status)
+    except (ValueError, RecursionError):
+        body = {}
+    if not isinstance(body, dict):
         body = {}
     board_session = agent_messages.board_session_of(session_id)
     if board_session is None:
         return JSONResponse({"error": "That agent's session has ended on this device, so it can no longer be told anything"},
                             status_code=409)
     try:
-        message = agent_messages.send(board_session, str((body or {}).get("text") or ""))
+        message = await asyncio.to_thread(agent_messages.send, board_session, body.get("text"),
+                                          files=body.get("attachments"), card=session_id)
     except LookupError as error:
         return JSONResponse({"error": str(error)}, status_code=409)
     except ValueError as error:
-        return JSONResponse({"error": str(error)}, status_code=400)
+        return JSONResponse({"error": str(error)}, status_code=getattr(error, "status", 400))
     return {"message": message}
+
+
+@app.get("/api/agents/{session_id}/attachments/{attachment_id}")
+def api_agent_attachment(session_id: str, attachment_id: str):
+    """A file sent to this session with a message, as its agent got it: an
+    image inline, any other as a download (ADR 0601). 404 for another
+    session's, or once it is no longer kept."""
+    from . import agent_messages
+    try:
+        data, headers = agent_messages.attachment(session_id, attachment_id)
+    except OSError:
+        return JSONResponse({"error": "Attachment not found."}, status_code=404)
+    return Response(data, headers=headers)
 
 
 @app.get("/api/agents/{session_id}/messages")
@@ -1824,20 +1841,25 @@ def api_remote_agent_conversation(fingerprint: str, session_id: str,
 
 @app.post("/api/agents/remote/{fingerprint}/{session_id}/actions/{action}")
 async def api_remote_agent_action(fingerprint: str, session_id: str, action: str, request: Request):
-    """Forward an action. Only the agent's device can authorize it (ADR 0252).
+    """Forward a dashboard action. The agent's device checks its grant (ADR 0252).
     ``prompt`` and ``cancel`` reach its hosted sessions (ADR 0530); a device
-    of an earlier release refuses them as ops it does not know."""
+    of an earlier release refuses them as ops it does not know. ``prompt``, and
+    ``message`` to a hosted session, take ``attachments`` as Chat does (ADR 0596)."""
     from . import live_link
-    if action not in {"answer", "message", "stop", "prompt", "cancel"}:
+    if action not in dashboard_auth.REMOTE_AGENT_ACTIONS:
         return JSONResponse({"error": "Unknown agent action"}, status_code=404)
     try:
-        body = await request.json()
-    except ValueError:
+        body = json.loads(await chat_attachments.read_body(request))
+    except chat_attachments.TooLarge as error:
+        return JSONResponse({"error": str(error)}, status_code=error.status)
+    except (ValueError, RecursionError):
         body = None
     if not isinstance(body, dict):
         return JSONResponse({"error": "JSON object body required"}, status_code=400)
     try:
-        return await live_link.request(fingerprint, action, {**body, "agent": session_id})
+        return await live_link.request(fingerprint, action, {**body, "agent": session_id}, live_link.action_timeout(body))
+    except live_link.FrameTooLarge:
+        return JSONResponse({"error": chat_attachments.TOO_LARGE}, status_code=413)
     except live_link.Refused as error:
         text = str(error)
         if text.startswith(f"unknown op '{action}'"):

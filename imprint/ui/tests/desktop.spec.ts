@@ -71,7 +71,7 @@ test('desktop drag handles stand down while an overlay is open', async ({ page }
   };
 
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Workspace: alpha' })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: 'Workspace: alpha' })).toBeVisible();
   expect(await handles()).toEqual(['drag', 'drag']);
   expect(await strayDrag()).toEqual([]);
 
@@ -85,13 +85,13 @@ test('desktop drag handles stand down while an overlay is open', async ({ page }
   await page.getByRole('button', { name: 'Update to v0.20.0' }).click();
   await standsDown(page.getByRole('dialog', { name: 'Update Istaryo' }));
 
-  // Menu.
-  await page.getByRole('button', { name: 'Workspace: alpha' }).click();
-  await standsDown(page.getByRole('menu'));
+  // Workspace picker.
+  await page.getByRole('combobox', { name: 'Workspace: alpha' }).click();
+  await standsDown(page.getByRole('listbox'));
 
   // A dialog, the folder picker nested in it and an alert dialog over it.
-  await page.getByRole('button', { name: 'Workspace: alpha' }).click();
-  await page.getByRole('menuitem', { name: 'Manage workspaces…' }).click();
+  await page.getByRole('combobox', { name: 'Workspace: alpha' }).click();
+  await page.getByRole('option', { name: 'Manage workspaces…' }).click();
   const manager = page.getByRole('dialog', { name: 'Manage workspaces' });
   await expect(manager).toBeVisible();
   expect(await handles()).toEqual(['no-drag', 'no-drag']);

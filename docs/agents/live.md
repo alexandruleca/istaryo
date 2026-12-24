@@ -27,6 +27,10 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   - what it is doing and for how long: Editing *file*, Building, Testing, Running *command*, Reading code, Searching the web, Searching or Saving to Istaryo, Updating the Board, Delegating or Thinking, else Waiting for you (15 minutes after its turn ends), then Idle;
   - the Task it holds, as Working on, Reviewing or Taking over, with its last checkpoint's next step;
   - its context in use (with a bar where the client reports its window, as Codex does), its tokens in one line (all input with its cached share, and output; the split and thinking in the tooltip), and its last three actions.
+- Every Live card shows a Task only if the session holds it on the Board of the card's current workspace ([ADR 0251](../adr/0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
+  A card without a workspace shows no Task.
+  If the session claims a Task in another workspace or switches workspaces after claiming it, the Task's Board still shows who holds it.
+  When the session switches back, the Task appears on the card again if the session still holds it.
 - Each local session has its own **Remote control** switch on its card and in its conversation panel when available ([ADR 0527](../adr/0527-remote-control-is-a-switch-on-each-agent-session.md)).
   When it is on, the line below the switch says who turned it on (you, the agent or a setting) and how long ago.
   If Istaryo does not know the session's folder, you can see the switch but cannot change it here.
@@ -49,14 +53,19 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Their conversations are found by the hook's records: each one that no session of its own holds, and that was written while the host ran, is the host's.
   The host's card shows its conversation at work, else the one its hooks named last, else the one written last, in that conversation's folder.
   Every other one written in the last 15 minutes, or in a turn under way, has a card of its own, with its conversation panel.
-  A host that serves none shows no card, unless it holds a Task.
+  A host that serves none has a card only if it holds a Task on the Board of its server's workspace.
   Each card is in the workspace of its conversation's folder, not the server's: a paired device sees it and reads its conversation only when that folder belongs to a workspace shared with that device.
+  When a paired device or browser controller requests a trail page, Istaryo checks the workspace of the conversation's project folder and reads that conversation's transcript and messages together.
+  If the host switches to a conversation in another workspace before the read, Istaryo refuses the page.
   A card whose folder no workspace claims, or whose project file asks for a workspace this device has not approved, shows on this device only, until you run `istaryo workspace use <name>` in that folder.
-  A card shows the Task its conversation holds only when that Task is on its own workspace's Board; a host's conversations claim through the host's server, so a Task on the server's workspace's Board shows on a card of that workspace only.
+  A [shared Cursor host](../workspaces.md#shared-cursor-hosts) looks up each conversation's Board name and Task in the workspace that owns its folder.
   Each of those other cards goes by its own conversation, and so does the host's card once Cursor's hooks name conversations to its server ([ADR 0551](../adr/0551-a-message-to-a-cursor-hosts-conversation-names-it-and-waits-for-its-hook.md)).
   A message to one waits for that conversation, which hears it once the hook has named it to the server, after its next Istaryo call.
   A paired device can send a message only when the conversation's folder belongs to a workspace shared with that device.
-  Istaryo checks the folder again when you send. If the folder has no clear workspace, you can still write locally, and the message stays out of the Board.
+  Istaryo checks the folder again when you send.
+  Messages from a workspace wait while the conversation belongs to another workspace.
+  If the folder has no clear workspace, you can still write locally.
+  The message stays off the Board and waits for the folder to have an owner.
   A conversation whose hooks never ran takes no message, and the reason says to run `istaryo connect cursor` and restart Cursor.
   Until the hooks name any, the host's card goes by the server's process, and Message is off there, since a message could reach another conversation.
 - **Grok** and **OpenCode** sessions read the same way from an export of their databases ([ADR 0478](../adr/0478-grok-and-opencode-sessions-are-read-as-exports-that-only-grow.md)).
@@ -87,6 +96,19 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   A session without an inbox or a transcript, a message the transcript has not shown after 30 seconds (Claude Code held or refused it) or that could not be sent, and every message to another client, is told once [as a comment is](../tasks.md#comments), in most clients after the agent's next tool call: an agent idle at its prompt hears it only once someone types there.
   An agent holding a Task also gets the message there as your comment, already told, so the Task's history and your paired devices see it.
   The card lists your last messages with how far each got: waiting for its next tool call, delivered (as a peer message, after its next tool call, with its next prompt or on its next Istaryo reply), held, refused or failed.
+  A message can carry pictures and files, also without text ([ADR 0601](../adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)): up to six, pictures up to 2 MB, text files up to 256 KB and documents up to 10 MB, under 16 MB together, the kinds and limits of [a hosted session's](hosted-cursor.md#images-and-files).
+  The message box of the conversation panel attaches them as [Chat's](../dashboard.md#chat) does: its paperclip, a pasted picture and files dropped on the conversation, as chips above the text, a picture made at most 1568 px on its long side first; the card's quick **Message** sends text only.
+  Istaryo writes them to `~/.imprint/message-files/<message id>` where the session runs, in its WSL distribution or on this device, open to you alone and never in the project, and the agent gets each one's name and path.
+  The conversation panel, paired devices and what Istaryo learns of the conversation show the files' names without that path.
+  Text files, and the text read from documents, are redacted first; pictures are written as you sent them.
+  The agent opens them with its own tools: Claude Code may ask you before it reads outside its project, and whether the agent sees a picture depends on its client and model.
+  A message with files is refused, with the reason, when the session could not open them: it runs in Istaryo's sandbox (Dispatched OpenCode and Grok), its Istaryo server runs in a container or was started by an earlier release, or the files cannot be written there, also because that folder, or Istaryo's data folder where the dashboard keeps its copy, is inside its project.
+  A Cursor host's card takes files only once its conversation has called Istaryo: until then a message reaches whichever of its conversations calls first, in a project Istaryo does not know.
+  So is one whose text and paths together are more than the session can be told at once, which takes a very long home folder.
+  When the session was resumed where it cannot open files sent before, the agent is told the text and the files' names, and the message says so.
+  The card says only that such a session takes no files, not which of these reasons holds: its message box refuses files as you attach them and names the cases.
+  Istaryo does not know of a sandbox you set up yourself: an agent whose sandbox hides that folder cannot open the files.
+  The files go 30 days after the agent was told, or after you sent them when its session ended first and no server that could still tell it runs; those in a WSL distribution that is not running go once it runs again.
   A message does not answer a permission prompt or close a choice dialog.
 - **Conversation** opens a side panel with the agent's whole conversation, read from its client's transcript on this device while the panel is open ([ADR 0244](../adr/0244-an-agents-whole-conversation-shows-in-a-side-panel-while-it-is-open.md)): your prompts and its replies in full, each tool call as one line that opens to its input and result (cut at 2,000 characters), what the client added (another session's message, injected context) folded and named, and no thinking; everything redacted.
   Three or more tool calls in a row fold into one line, such as "40 tool calls · Read 20 · Search 10 · Edit 9 · Shell 1 · +18 −9", which opens to each of them and stays open while the agent works.
@@ -94,6 +116,8 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Ranyar's Agents and the controller page fold them the same way.
   It shows the end first, **Load earlier** reads further back, and every 2.5 seconds it adds the complete lines written since.
   Your messages appear where you sent them with their state, marked **seen** once their text shows up in the transcript, and a box at the bottom sends another.
+  A message's pictures show as thumbnails that open full size, and its other files download, from the copy this device keeps; a document comes as the text the agent got.
+  A failed send leaves the text and the files in the box; a sent one empties it of what it sent, and keeps what you typed or attached meanwhile.
   Nothing read is kept, synced or sent to a model.
   Claude Code, Codex, Cursor CLI, Grok and OpenCode sessions have it.
   - A **Cursor CLI** session's panel ([ADR 0276](../adr/0276-the-conversation-panel-reads-cursor-cli-sessions-without-tool-results-or-seen-marks.md)) shows your words from Cursor's `<user_query>`, without its `<timestamp>`, and a line at each turn's end, in red with its status when the turn did not succeed.
@@ -110,6 +134,8 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     **Message**, **Stop** and prompt answers in cards, List rows and the conversation are available when that device has granted this device access for the agent's workspace.
     The disabled controls give the reason.
     The message box sends a session that device hosts a prompt, its next turn, and a session started in a terminal a message; it says under the box how the text will arrive and in the toast which it sent ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+    Both carry pictures and files when that device runs a release that takes them and the agent can open them ([ADR 0596](../adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)); otherwise the box refuses them as you attach them and says why, such as that device asking to be updated, so no message goes without them.
+    Files sent to another device's agent show by name, kind and size, since only that device keeps them.
     **Stop** on a hosted session asks, then stops its running turn and answers the requests it waits on as cancelled; the session stays open, and it is off while no turn runs.
     The **⋯** menu has **Open Task** because the Board syncs.
     History, the floating button and the tray use this device's own agents.

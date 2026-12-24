@@ -214,7 +214,8 @@ Usage:
                              What agents made for you to look at: list them, show one's Versions,
                              open one in the dashboard, export a Version's files (folder or .zip), delete one
   istaryo uninstall [-y] [--keep-data]
-                             Disconnect clients, stop Istaryo processes, remove runtime and memories (--keep-data keeps memories)
+                             Disconnect clients, stop Istaryo and remove its runtime, data and model connection keys
+                             (--keep-data keeps data and keys)
   istaryo workspace          List workspaces and show active
   istaryo workspace switch <n>  Switch to workspace (create if new)
   istaryo workspace delete <n>  Delete a workspace and its data

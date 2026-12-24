@@ -5,7 +5,8 @@ safety flags its runner passes (an older version is refused rather than
 run with less safety), nothing else keeps it from running there (Cursor
 CLI's sandbox, ADR 0247), and Imprint is connected to it, so the session
 can take its claim over; Cursor CLI's and Codex's entries must also forward
-the session's workspace and run to the server (ADR 0546, ADR 0550). Every available client is
+the session's workspace and run to the server (ADR 0546, ADR 0550), and Cursor CLI's
+must forward its deadline too. Every available client is
 allowed until the person unticks it (``dispatch.excluded_clients``). A Task assigned to no client
 goes to the next allowed client in this device's Rotation for the
 workspace and place, in the runners' order, unless a role pins a client or
@@ -173,11 +174,9 @@ def _cursor_mcp_json() -> Path:
 
 
 def _cursor_forwards(text: str | None) -> bool:
-    """Whether Cursor's Istaryo entry forwards the session's workspace and
-    Dispatcher run to the server (ADR 0264). Cursor CLI starts the server
-    with a reduced environment, so an entry without these references, such as
-    one written before that record, leaves a Dispatched session's server
-    without its run: it cannot ask for a Mend repair (ADR 0546)."""
+    """Cursor CLI starts the server with a reduced environment (ADRs 0264, 0591).
+    It needs the run for Mend repairs (ADR 0546) and the deadline to stop
+    renewing even if the watcher disappears (ADR 0376)."""
     try:
         found = json.loads(text or '')
     except ValueError:
@@ -213,17 +212,18 @@ def _codex_forwards(text: str | None) -> bool:
         return False
     names = {item for item in listed if isinstance(item, str)}
     names |= {item.get('name') for item in listed if isinstance(item, dict) and item.get('source', 'local') == 'local'}
-    return all(name in names for name in session_env.FORWARDED)
+    # Codex setup also lists the deadline, but eligibility only requires these two (ADR 0550).
+    return all(name in names for name in session_env.WORKSPACE_AND_RUN)
 
 
 # The clients whose entry on this system must forward the session's
-# workspace and run: the file, the check, and how the reason names it.
+# variables: the file, the check, and what the client list says to fix.
 # Grok is not among them: a Dispatched Grok session's server is Istaryo's
 # own, started with the run's environment, and the run's requirements make it
 # the only ``imprint`` entry, so the person's entry plays no part (ADR 0463).
 _FORWARDING = {
-    'cursor': (_cursor_mcp_json, _cursor_forwards, "Cursor's mcp.json"),
-    'codex': (_codex_config, _codex_forwards, "Codex's config.toml"),
+    'cursor': (_cursor_mcp_json, _cursor_forwards, "Cursor's mcp.json", "workspace, run and deadline"),
+    'codex': (_codex_config, _codex_forwards, "Codex's config.toml", "workspace and run"),
 }
 
 
@@ -231,19 +231,19 @@ def _stale_entry(runner: runners.Runner) -> str | None:
     """Why this system's Istaryo entry for the client cannot serve a
     Dispatched session, or None. Only Cursor CLI's and Codex's are checked
     (ADR 0546, ADR 0550), and only on this system: in a WSL distribution
-    Cursor's Windows server takes both variables from the wsl.exe that
+    Cursor's Windows server inherits the environment of the wsl.exe that
     started the session (ADR 0264)."""
     if runner.client not in _FORWARDING:
         return None
-    path, forwards, named = _FORWARDING[runner.client]
+    path, forwards, named, required = _FORWARDING[runner.client]
     try:
         text = path().read_text(encoding='utf-8')
     except OSError:
         text = None
     if forwards(text):
         return None
-    return (f"Istaryo's entry in {named} does not forward the session's workspace and run, so a Dispatched "
-            f"session's server could not tell which run it serves: run `istaryo connect {runner.client}`")
+    return (f"Istaryo's entry in {named} does not forward the session's {required}. "
+            f"Please run `istaryo connect {runner.client}`")
 
 
 def _opencode_has_imprint(text: str | None) -> bool:
@@ -389,7 +389,7 @@ def status_snapshot(places, *, refresh: bool, seconds: float):
 
 def launch_problem(runner: runners.Runner, binary: str, where: str | None = None) -> str | None:
     """Check that the selected executable still meets the runner's requirements."""
-    problem = runner.problem(binary, lambda argv: _call(argv, where), where)
+    problem = runner.launch_problem(binary, lambda argv: _call(argv, where), where)
     if problem:
         forget(where)
     return problem

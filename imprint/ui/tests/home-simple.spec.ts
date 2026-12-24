@@ -72,7 +72,7 @@ test('Home shows the memory, what was added and nothing technical', async ({ pag
   await expect(page.getByRole('link', { name: /Topics/ })).toHaveCount(0);
   await expect(page.getByRole('link', { name: /Refresh, retag and more/ })).toHaveCount(0);
   // One workspace: no switcher.
-  await expect(page.getByRole('button', { name: /^Workspace/ })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: /^Workspace/ })).toHaveCount(0);
 });
 
 test('adding a web page asks for its address only and reports in plain words', async ({ page }) => {

@@ -51,13 +51,13 @@ def _learned(client: str | None, first: bool) -> None:
     """Show the conversation this server now serves on the Agents page, which
     finds its transcript by it (ADR 0233), and let it hear what the person
     wrote to this process before it was known."""
-    if first:
-        _hears_for(_process())
     try:
         from . import agent_activity
         agent_activity.set_board(session(), actor(client).get('name'))
     except Exception:  # It may not cost the agent its call.
         pass
+    if first:  # Once the name is recorded: a message sent from now on goes to it (agent_messages.send).
+        _hears_for(_process())
 
 
 def _hears_for(former: str) -> None:
@@ -215,6 +215,8 @@ def project(given: str = '', session_project: str | None = None) -> str:
         return given.strip()
     if session_project:
         return session_project
+    if client_session.cursor_host():
+        raise ValueError('No project found for this Cursor conversation: name the project')
     from .projects import derive_project
     found = derive_project(os.getcwd())
     if not found:
@@ -308,6 +310,10 @@ def notices(workspace: str | None = None, client: str | None = None) -> str:
     messages. What its notice file held, unless a hook printed it first,
     is told here instead."""
     from . import notices as registry
+    if client_session.cursor_host():
+        owner = client_session.cursor_location(client_session.conversation()).owner
+        if not owner or owner != workspace:
+            return ''
     me = actor(client, workspace or '')
     workspace = workspace or None
     with registry.deciding(registry.files(me['session'])):
@@ -342,9 +348,22 @@ def _settle_prompt_file(board_session: str, workspace: str | None) -> None:
     found = registry.files(board_session)
     if found is None:
         return
-    said, via, at = registry.take_back(found)
-    if said:
-        registry.settle(said, board_session, via or 'prompt', at, workspace=workspace)
+    said, via, at, original = registry.take_back(found)
+    # A host's folder can be reassigned between preparing the file and
+    # seeing that the hook took it. Never settle its keys on another Board.
+    if said and (original or not client_session.cursor_host()):
+        registry.settle(said, board_session, via or 'prompt', at, workspace=original or workspace)
+
+
+def withhold_prompt_notice(conversation: str) -> None:
+    """A declined or redirected call may still be followed by postToolUse.
+    Remove any prepared text without marking it seen on either Board."""
+    from . import notices as registry
+    found = registry.files(tasks.sessions.conversation(conversation))
+    if found is not None:
+        with registry.deciding(found):
+            if found.notice.exists():
+                registry.take_back(found)
 
 
 def refresh_prompt_notices(workspace: str | None = None, client: str | None = None) -> None:
@@ -362,13 +381,21 @@ def _prepare(found, workspace: str | None, client: str | None) -> None:
     from . import notices as registry
     _poke_seen[session()] = _poke_time(found)
     registry.sweep(found.folder)
+    if client_session.cursor_host():
+        # Renewals and pokes run outside the MCP request. Recheck even
+        # after a long call, before leaving a file for the next hook.
+        owner = client_session.cursor_location(client_session.conversation()).owner
+        if not owner or workspace and owner != workspace:
+            _settle_prompt_file(session(), owner)
+            return
+        workspace = owner
     # Not only the Board speaks: the person's messages reach sessions on any workspace (ADR 0245).
     me = actor(client, workspace or '')
     workspace = workspace or None
     _settle_prompt_file(me['session'], workspace)
-    keys, text = registry.gather(me, workspace, registry.HOOK_CAPS.get(me.get('client'), registry.CAP))
+    keys, text = registry.gather(me, workspace, registry.cap_of(me.get('client')))
     if keys:
-        registry.write(found, keys, text)
+        registry.write(found, keys, text, workspace=workspace if client_session.cursor_host() else None)
 
 
 def hook_reply(event: object, conversation: object, client: str | None = None) -> str:

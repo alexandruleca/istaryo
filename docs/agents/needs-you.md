@@ -4,6 +4,11 @@ title: Agents Needs you
 
 **Needs you** is the whole list Home and the Board preview ([ADR 0248](../adr/0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md)), one entry per Task, ten a page, with the number of entries on the tab.
 
+When several agents wait on one Task, its entry shows the first pending prompt from each agent.
+Answer them in any order, including on Home and the Board.
+If an agent has another prompt, it appears after you answer the first.
+An agent without a Task has its own entry.
+
 Needs you reads pending client prompts and the latest records from known session transcripts.
 For clients that require a transcript directory search, inferred questions appear once Live has matched the session.
 A Done Task whose work has landed stays landed while its work and its project's base are unchanged, and a Blocker whose work reached a Task's base is not checked again for that base; landing answers are checked and refreshed in the background, and a read spends at most a second of git on answers it has none for, so after a restart or a Deploy switch some can show **unknown here** for a few minutes ([ADR 0302](../adr/0302-a-read-answers-landing-from-what-it-knows-and-refreshes-the-rest-in-the-background.md)).

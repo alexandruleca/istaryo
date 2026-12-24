@@ -54,7 +54,9 @@ On every page, on the right of the top row; below 1400 pixels wide most of them 
 - The theme menu chooses **Light**, **Dark** or **System** (follows the operating system as it changes).
   The choice is kept in this browser or desktop app and applied before the page first paints; every page open in the same browser or app follows a change at once ([ADR 0154](adr/0154-the-dashboard-and-desktop-app-follow-a-light-dark-or-system-theme.md)).
 - The workspace switcher names the active workspace.
-  Its menu switches to another one (the dashboard reloads), creates one with **New workspace…** and switches to it, and opens **Manage workspaces…**.
+  Search by name and choose a workspace to switch to it and reload the dashboard.
+  **New workspace…** and **Manage workspaces…** stay above the results as you type.
+  Creating a workspace switches to it.
   The simple dashboard leaves it out while there is one workspace.
 
 **Connection and job notices.** When the local service misses three checks in a row, a banner says so and offers **Retry connection**; the dashboard reconnects on its own.
@@ -107,8 +109,8 @@ Nothing is turned off in either, and every address works in both.
   Answer Claude Code prompts and hosted sessions' requests and questions in the entry ([ADR 0241](adr/0241-a-needs-you-list-shows-what-waits-for-the-person.md), [ADR 0249](adr/0249-the-person-answers-claude-codes-permission-prompts-and-questions-from-the-dashboard.md), [ADR 0281](adr/0281-a-hosted-sessions-requests-and-questions-wait-in-the-prompt-store-with-cursors-own-choices.md)).
   You can deny a Cursor CLI call or allow or deny a Codex request before the client asks in its terminal ([ADR 0277](adr/0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md), [ADR 0533](adr/0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
   A Task's reasons are one entry, the newest reason first and the others under **N more** ([ADR 0248](adr/0248-needs-you-shows-one-entry-per-task-on-its-own-tab.md)).
-  Agents waiting for an answer come first.
-  Home shows the first five, one line each, with a count per reason that opens the Agents page's **Needs you** tab filtered to it, and **See all**.
+  Agents waiting for an answer come first, with [each agent's first prompt](agents/needs-you.md) ready to answer in the same Task entry.
+  Home shows the first five entries, with a count per reason that opens the Agents page's **Needs you** tab filtered to it, and **See all**.
   With **Decides for you** on, an entry says why it needs you, and Home says how many more Mend looks at before they reach you ([ADR 0497](adr/0497-needs-you-says-why-an-entry-needs-the-person-and-lists-what-mend-settled.md)).
   An entry opens its Task.
   **×** dismisses its reasons, marking a comment read or declining a local folder request.
@@ -220,7 +222,7 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
 - The conversation reads as ChatGPT's does: your messages in bubbles, replies as plain Markdown with a cursor while one is written, and **Jump to latest** once you scroll up.
   The **+** in the message box holds **New chat**, **Talk with Echo** and **Chat settings**.
   Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and **Send** sends.
-  Live's conversation panel and the [phone and tablet app](android.md#what-the-phone-does) use the same view.
+  Live's conversation panel and the [phone and tablet app](android.md#what-the-phone-does) use the same view, and the message boxes of [agents' conversations](#agents) attach files the same way.
 - The microphone beside the message box [dictates into the draft](notes.md#dictating).
   Stop dictation, check the text and press **Send** when ready.
 - Chats are listed by date; each can be renamed or deleted (deleting asks first).
@@ -413,6 +415,10 @@ Istaryo runs one job at a time ([ADR 0064](adr/0064-single-slot-command-queue-an
 - [Tokens](agents/tokens.md)
 - [Hosted sessions](agents/hosted-cursor.md)
 
+The message box of an agent's conversation attaches pictures and files as [Chat's](#chat) does, up to six under 16 MB together, also without text.
+A [hosted session](agents/hosted-cursor.md#images-and-files) gets them in its prompt, a [session started in a terminal](agents/live.md) as paths outside its project, and a [paired device's agent](agents/live.md) through that device when its release takes them.
+A box whose session or device takes no files, or no pictures, refuses them as you attach them and says why.
+
 ### Commands
 
 The CLI's commands as forms, grouped as the CLI lists them.
@@ -493,6 +499,7 @@ Records a call or meeting: your microphone and, if you choose, what this compute
   While recording, the button shows the time and a red rim, and its actions offer **Stop** and the levels.
   Quitting during a recording asks first and saves what was recorded ([ADR 0135](adr/0135-the-floating-launcher-is-a-handle-with-its-actions-around-it.md)).
 - Each recording lists its state, its transcript (who spoke, with times, a paragraph per turn; the microphone's echo of a call is left out, [ADR 0173](adr/0173-a-transcript-leaves-out-the-microphones-echo-of-the-call.md), and so are sentences the speech model likely invented, such as a "Thank you." in silence, [ADR 0181](adr/0181-a-recordings-transcript-leaves-out-what-whisper-likely-invented.md); the transcript's first lines count both), **Listen**, **Download** (the audio as a `.webm` file), **Transcribe again**, **Delete audio** (keeping the transcript) and delete.
+  On the desktop and in Ranyar, the list shows lengths under a minute in seconds and rounds the rest to the nearest minute.
   With **Settings → Device sync → Sync recordings** on here and on a paired device, recordings appear on both, and deleting one, or its audio, does so on both ([ADR 0177](adr/0177-recordings-travel-between-devices-that-both-turned-it-on.md)).
   A recording whose window closed shows **Finish and transcribe**.
 - Voices are told apart within each channel ([ADR 0180](adr/0180-a-recordings-transcript-tells-voices-apart-within-each-channel.md)).
@@ -517,11 +524,12 @@ Reminders, timers, scheduled jobs and questions for Istaryo ([ADR 0158](adr/0158
 They can also be set in Chat or by voice with Echo: "remind me at 10 to call Dan", "set a timer for 10 minutes", "every weekday at 9 re-index my code folder", "tomorrow at 8 summarize what I worked on yesterday".
 
 - **New** sets a reminder (a message), a timer (a duration), a scheduled job (re-index or index a folder, learn conversations, organize, refresh URLs, retag) or a question for Istaryo, at a date and time or in a duration, once or repeating every day, every weekday, weekly on chosen days, or every so many minutes or hours.
-  Entries made here keep the browser's time zone.
+  Entries made here keep the browser's time zone, except that a daily, weekday or weekly reminder follows a paired phone that leaves that zone ([ADR 0589](adr/0589-a-phone-that-changes-time-zone-takes-its-daily-reminders-to-the-new-clock.md)).
 - **Now** lists what rang and waits for you: **Done**, **Snooze** 5, 10 or 30 minutes, or **Open chat** for an answered question.
 - **Upcoming** groups entries by day (Today, Tomorrow, This week, Later); a timer counts down.
   Each can be edited or cancelled.
   **Past** lists what rang, was done, cancelled or missed, by period.
+  Both lists show how and where you set each reminder, for example “from chat on Studio PC”, “from voice on Studio PC” or “from dashboard on Kitchen phone”.
 - Whichever page is open, a reminder or timer that rings shows a toast with the snooze choices and **Done** until you choose; a job reports it was queued and a question links to the new chat with its answer.
   In the desktop app, a reminder also shows a system notification while the dashboard is hidden or in the background; clicking it opens the reminder here.
 - Entries live in `data/schedule.sqlite3` and sync to paired devices as the extra dataset `reminders` ([ADR 0515](adr/0515-reminders-sync-between-paired-devices.md)).
@@ -579,7 +587,10 @@ On wide screens both scroll on their own and the header stays put; below that th
 
 **Picking a path.** Folder and file pickers browse the server's filesystem, so paths are the service's own: on a Windows installation, WSL folders are under `\\wsl.localhost\<distribution>`.
 
-**Choosing from a long list.** Pickers of projects, workspaces, devices, Features, Versions and other lists from your data open with a search box that ignores case and accents, and Enter takes the first match; on a touch screen the list opens as a sheet at the top of the screen.
+**Choosing from a long list.** Pickers of projects, workspaces, devices, clients, models, Features, Versions and other lists from your data open with a search box.
+Search ignores case and accents and highlights matches in both the name and the extra details, such as a Version's author.
+Press Enter to choose the first match or use the arrow keys to pick another.
+On a touch screen the list opens as a sheet at the top of the screen.
 
 **Copying or moving between workspaces.** **Copy to workspace…** on Topics and Projects and for selected sources, **Copy or move to a workspace…** in a source's menu, and **Copy or move memories…** in Workspaces open one dialog: what (any number of projects, topics or sources, searched, from the workspace the dashboard shows), where to (another workspace or a new one, created by the run) and how (copy, the default, or move).
 A preview counts the memories and sources it takes, how many the target already holds (updated in place, not duplicated) and what a move removes, before anything runs.
@@ -591,6 +602,7 @@ The floating button also acts as a drag handle.
 [`companion.js`](../ui-electron/companion.js) positions its transparent action window and folds Echo into the orb by hiding Echo's window.
 
 - The window opens a splash while the local service starts, with the startup log and **Try again** when it fails ([ADR 0025](adr/0025-desktop-owned-background-service.md)).
+  If the service stops while a [Note](notes.md#writing) has unsaved words, **Try again** lets the dashboard save them before it reloads.
 - Closing hides the window to the tray and leaves Istaryo running; minimizing leaves it in the taskbar.
   **Settings → Desktop app → Floating orb** (off by default) adds a small floating button while the dashboard is hidden, and then minimizing hides to the tray as well; the button also appears during a recording, whatever the setting, and goes when it ends ([ADR 0174](adr/0174-the-floating-orb-is-off-unless-the-user-turns-it-on.md)).
   Hidden, the dashboard leaves the taskbar, and on macOS the Dock; the floating button and Echo never show there.
@@ -616,6 +628,12 @@ The floating button also acts as a drag handle.
   Echo's floating window keeps its dark glass in both, since it sits over other windows.
 - The empty space of the two rows at the top moves the window.
   While a dialog, menu or popover is open they do not, so the overlay stays usable ([ADR 0039](adr/0039-shadcn-overlays-and-desktop-drag-handles.md)).
+
+The [Native voice workflow](../.github/workflows/voice-native.yml) runs five Electron smoke tests with [a shared launcher](../ui-electron/smoke-desktop.mjs).
+The microphone, companion controls, orb and wake tests serve their fixtures in Node, while the voice test uses the [driver's disposable Python API](../scripts/smoke-voice-desktop.py).
+For each test, Electron starts a temporary `imprint.desktop_server` on a separate loopback port ([ADR 0336](adr/0336-the-desktop-app-takes-over-a-dashboard-server-it-did-not-start.md)).
+It forwards HTTP and WebSocket traffic to the fixture, including the startup check at `/api/ping`, and exits when Electron closes its pipe.
+Set `IMPRINT_SMOKE_PYTHON` to the Python executable if it is outside `PATH`.
 
 ## Design and tests
 

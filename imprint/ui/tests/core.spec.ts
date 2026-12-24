@@ -356,13 +356,23 @@ test('a guideline written by hand is active at once', async ({ page }) => {
   await expect(dialog.getByRole('heading', { name: 'Write a guideline' })).toBeVisible();
   await dialog.getByRole('textbox', { name: 'New guideline' }).fill('Commit only when I ask');
   await dialog.getByRole('combobox', { name: 'Kind of the new guideline' }).selectOption('instruction');
-  await dialog.getByRole('combobox', { name: 'Where the new guideline applies' }).selectOption('shop');
+  await dialog.getByRole('combobox', { name: 'Where the new guideline applies' }).click();
+  const search = page.getByRole('combobox', { name: 'Find a project' });
+  await search.fill('hop');
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Every project', 'shop']);
+  await search.press('Enter');
   await dialog.getByRole('button', { name: 'Add guideline' }).click();
   await expect(dialog).toHaveCount(0);
   await expect.poll(() => state.posts).toEqual([{ text: 'Commit only when I ask', kind: 'instruction', scope: 'shop' }]);
   await expect(tab(page, /Guidelines/)).toHaveAttribute('aria-selected', 'true');
   const added = page.getByRole('listitem', { name: 'Commit only when I ask' });
-  await expect(added.getByRole('combobox', { name: /^Where/ })).toHaveValue('shop');
+  const scope = added.getByRole('combobox', { name: /^Where/ });
+  await expect(scope).toHaveText('shop');
+  await scope.click();
+  await search.fill('eng');
+  await page.getByRole('option', { name: 'engine' }).click();
+  await expect.poll(() => state.changes.at(-1)).toMatchObject({ scope: 'engine' });
+  await expect(scope).toHaveText('engine');
   await expect(added).toContainText('Written by you');
 });
 

@@ -6,8 +6,10 @@ A new Task branch starts from its base's remote tip.
 The usual worktree is `~/.imprint/worktrees/<project>/<task>` and the branch is `task/<id>-<slug>`.
 When the base tracks a remote, Istaryo fetches it and makes the branch from `refs/remotes/<remote>/<base>`, even when the project's folder has that base checked out at an older commit: your checkout's `dev` lags `origin/dev` until you pull, and Land pushes from worktrees of its own.
 Your checkout is only read, never moved, pulled or reset.
-Only a base that tracks no remote (a local-only repository), or a fetch that fails, starts from the folder's commit, and a folder on a detached HEAD starts from that commit as before.
-The run's first checkpoint says which commit it used and why, for example `(start: dev's remote tip, fetched from origin), made from dev at <commit>`, or `(start: the folder's commit, as fetching dev from origin failed: <git's reason>)`, and the prompt names the fallback.
+When the fetch fails, the branch starts from the base's tip as Istaryo's own last fetch brought it, never from your checkout's commit.
+With no such tip recorded, the Task is not claimed, no client starts, nothing counts as a failure, and `istaryo tasks dispatch status` shows the Task as passed over with Git's reason ([ADR 0603](../adr/0603-a-new-task-never-starts-from-the-checkouts-commit-when-a-fetch-fails.md)).
+Only a base that tracks no remote (a local-only repository) starts from the folder's commit, and a folder on a detached HEAD starts from that commit.
+The run's first checkpoint says which commit it used and why, for example `(start: dev's remote tip, fetched from origin), made from dev at <commit>`, or `(start: dev's remote tip as last fetched, as fetching it from origin failed: <git's reason>)`, and the prompt names the fallback.
 A Task whose Blockers were checked against the base keeps the commit that check fetched.
 [ADR 0254](../adr/0254-a-tasks-branch-takes-in-its-base-before-each-run-and-a-blocker-counts-once-its-work-is-in-the-base.md) defines the base this way for continuing branches.
 
@@ -78,6 +80,14 @@ For a takeover, resume the Handoff’s work branch and bring in its named base.
    Merge the Task into that branch in an isolated worktree, name the Task id in the merge, run the checks and push without force.
    Checkpoint the shared branch and published merge commit and comment `landed as <commit> on <branch>`.
    Leave the Task in Review if you changed the work or resolved conflicts.
+
+If either branch has advanced before the first Git checkpoint, fetch the project base and the shared branch in the project's mapped checkout.
+The Board can still record the shared branch if Git finds a common commit ([ADR 0580](../adr/0580-the-board-can-record-a-feature-branch-after-it-advances.md)).
+After a hand merge, bring the new shared tip into the Task branch, push that Task branch and checkpoint its exact published tip.
+If the Board still lacks the shared branch, you can record it yourself with `istaryo tasks branches FEATURE branch --name NAME --project PROJECT`.
+Use the full shared branch name for `NAME`, including `feature/`.
+This person-only command reads local tracking refs, preserves a pause and cannot replace a recorded branch.
+Retry the Task checkpoint to record its own base.
 
 A [trial merge](landing.md#conflicts-between-features) can warn about another Feature without blocking your work.
 The shared branch satisfies sibling Blockers in this repository.

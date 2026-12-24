@@ -13,6 +13,8 @@ The manifest lists each finished recording by id with the time it last
 changed, and also, as ``<id>#audio``, the size of the audio held, and as
 ``<id>#part``, the bytes of a download in progress: the sender sends the
 audio only to a device that lacks it, from where that device stopped.
+The optional ``<id>#retry`` orders a phone's requests and their answers
+even when another device edited the recording at the same time.
 """
 from __future__ import annotations
 
@@ -37,16 +39,24 @@ def enabled() -> bool:
     return bool(resolve('sync.recordings')[0])
 
 
+def _retry_version(meta: dict) -> int:
+    """Request 1, answer 1, request 2, answer 2, ... in that order.
+    A speaker rename changes the recording's timestamp but not this value."""
+    return 2 * meta.get('transcribe_attempt', 0) - bool(meta.get('transcribe_request'))
+
+
 def manifest() -> dict[str, float]:
     """The finished recordings, their audio and downloads in progress, when
     this device syncs recordings."""
     if not enabled():
         return {}
     listed: dict[str, float] = {}
-    for meta in recordings.list_all():
+    for meta in recordings.for_sync():
         if meta['status'] not in ARRIVING:
             continue
         listed[meta['id']] = recordings.version(meta)
+        if retry := _retry_version(meta):
+            listed[meta['id'] + '#retry'] = retry
         if meta['audio_bytes']:
             listed[meta['id'] + '#audio'] = float(meta['audio_bytes'])
     if recordings.root().exists():
@@ -154,6 +164,14 @@ def _peer_fields(meta) -> dict:
     named = meta.get('transcribe_on')
     if isinstance(named, str) and recordings._FINGERPRINT.fullmatch(named):
         kept['transcribe_on'] = named
+        if meta.get('status') in ('ready', 'failed'):
+            request = meta.get('transcribe_request')
+            attempt = meta.get('transcribe_attempt', 1 if request else 0)
+            if type(attempt) is int and 0 < attempt < 2**53:
+                if isinstance(request, str) and recordings._ID.fullmatch(request):
+                    kept.update(transcribe_request=request, transcribe_attempt=attempt)
+                elif request is None:
+                    kept['transcribe_attempt'] = attempt
     there = meta.get('transcribe_workspace')
     if isinstance(there, str) and there:
         from .workspace_policy import workspace_name
@@ -178,17 +196,55 @@ def _speakers(names) -> dict:
     return {'speakers': kept} if kept else {}
 
 
+def _merge_retry(local: dict, incoming: dict) -> dict | None:
+    """Return the copy whose transcript to keep, or None to skip a stale delivery.
+
+    An edit to the previous transcript is still useful while a request waits.
+    Once answered, that transcript and its speaker keys belong to the old pass.
+    Advance the merged version past both copies so it travels back too (ADR 0590).
+    """
+    here, there = _retry_version(local), _retry_version(incoming)
+    if not (here or there):
+        return incoming
+    if local.get('status') == 'transcribing':
+        return None
+    if here == there:
+        return incoming if recordings.version(incoming) >= recordings.version(local) else None
+    ahead, behind = (local, incoming) if here > there else (incoming, local)
+    if recordings.version(ahead) > recordings.version(behind):
+        return incoming if ahead is incoming else None
+
+    # Only the immediately preceding version refers to the same transcript
+    # as a pending request. Never apply old speaker keys to a new result.
+    winner = ahead
+    if (ahead.get('transcribe_request') and abs(here - there) == 1
+            and behind.get('status') in ('ready', 'failed')):
+        winner = behind
+        for key in ('transcribe_on', 'transcribe_workspace', 'transcribe_request', 'transcribe_attempt'):
+            winner[key] = ahead.get(key)
+    winner['updated_at'] = recordings.version(behind) + 0.001
+    return winner
+
+
 def import_records(records: list[dict]) -> dict[str, int]:
     """Store pieces of recordings another device sent. A piece out of order
     is skipped, and a finished audio file that does not match its size and
     checksum is dropped: the next sync resumes from what is held, as the
     manifest says, without holding up the rest of the sync."""
-    stats = {'completed': 0, 'skipped': 0}
     if not enabled():
-        stats['skipped'] += len(records)
-        return stats
+        return {'completed': 0, 'skipped': len(records)}
+    # A simultaneous import or start-up scan must not write an older copy
+    # of the local queue receipt over the one just saved.
+    with recordings._request_lock:
+        stats = _import_records(records)
+    recordings.queue_named_here()
+    return stats
+
+
+def _import_records(records: list[dict]) -> dict[str, int]:
     from . import sync_deletions
     from .config_schema import resolve
+    stats = {'completed': 0, 'skipped': 0}
     deleted = sync_deletions.held(None, 'recordings', refusals=True)
     deleted_copies = sync_deletions.deleted_copies(None, 'recordings', refusals=True)
     limit = int(resolve('audio.max_file_size_mb')[0]) * 1024 * 1024
@@ -210,11 +266,7 @@ def import_records(records: list[dict]) -> dict[str, int]:
         folder = recordings.root() / rid
         folder.mkdir(parents=True, exist_ok=True)
         audio, part = folder / 'audio.webm', folder / PART
-        if size == 0:
-            # No audio there: deleted on that device, so here too.
-            audio.unlink(missing_ok=True)
-            part.unlink(missing_ok=True)
-        elif data:
+        if size and data:
             held = part.stat().st_size if part.exists() else 0
             if offset != held and offset != 0:
                 log.warning('A piece of recording %s arrived out of order; the next sync resumes it', rid)
@@ -230,13 +282,36 @@ def import_records(records: list[dict]) -> dict[str, int]:
                 out.write(data)
         if not record.get('final'):
             continue
-        arrived = False
-        if size and part.exists():
-            if part.stat().st_size != size or _sha256(part) != record.get('sha256'):
-                log.warning('The audio of recording %s did not arrive whole; the next sync sends it again', rid)
-                part.unlink(missing_ok=True)
+        try:
+            local = recordings.get(rid)
+        except KeyError:
+            local = {}
+        if size == 0:
+            # No audio there: deleted on that device, so here too.
+            details.pop('transcribe_request', None)
+            audio.unlink(missing_ok=True)
+            part.unlink(missing_ok=True)
+        elif local.get('audio_removed_at') and (local.get('transcribe_attempt') or details.get('transcribe_attempt')):
+            # A result can arrive after the phone deleted the audio. Keep
+            # the result and send the deletion back with it.
+            part.unlink(missing_ok=True)
+            if recordings.version(details) < recordings.version(local):
                 stats['skipped'] += 1
                 continue
+            details.pop('transcribe_request', None)
+            details.update(audio_removed_at=local['audio_removed_at'], updated_at=recordings.version(details) + 0.001)
+        arrived = size > 0 and part.exists()
+        if arrived and (part.stat().st_size != size or _sha256(part) != record.get('sha256')):
+            log.warning('The audio of recording %s did not arrive whole; the next sync sends it again', rid)
+            part.unlink(missing_ok=True)
+            stats['skipped'] += 1
+            continue
+        chosen = _merge_retry(local, details) if size else details
+        if chosen is None:
+            part.unlink(missing_ok=True)
+            stats['skipped'] += 1
+            continue
+        if arrived:
             try:
                 part.replace(audio)
             except OSError as error:
@@ -246,29 +321,27 @@ def import_records(records: list[dict]) -> dict[str, int]:
                 part.unlink(missing_ok=True)
                 stats['skipped'] += 1
                 continue
-            arrived = True
-        transcript = record.get('transcript')
-        if isinstance(transcript, str) and len(transcript.encode('utf-8')) <= MAX_TRANSCRIPT:
-            (folder / 'transcript.md').write_text(transcript, encoding='utf-8')
-        segments = record.get('segments')
-        if isinstance(segments, str) and len(segments.encode('utf-8')) <= MAX_TRANSCRIPT and _parts_ok(segments):
-            (folder / 'segments.json').write_text(segments, encoding='utf-8')
-        kept = {'id': rid, **details}
-        try:
-            queued_at = recordings.get(rid).get('transcribe_queued_at')
-        except KeyError:
-            queued_at = None
-        if queued_at:
-            kept['transcribe_queued_at'] = queued_at
+        if chosen is local:
+            # Only the request or the version changed here. Keep this
+            # device's transcript and segments together with its speakers.
+            kept = {k: v for k, v in local.items() if k not in ('audio_bytes', 'transcript')}
+        else:
+            transcript = record.get('transcript')
+            if isinstance(transcript, str) and len(transcript.encode('utf-8')) <= MAX_TRANSCRIPT:
+                (folder / 'transcript.md').write_text(transcript, encoding='utf-8')
+            segments = record.get('segments')
+            if isinstance(segments, str) and len(segments.encode('utf-8')) <= MAX_TRANSCRIPT and _parts_ok(segments):
+                (folder / 'segments.json').write_text(segments, encoding='utf-8')
+            kept = {'id': rid, **details}
+            for key in ('transcribe_queued_at', 'transcribe_queued_request'):
+                if local.get(key):
+                    kept[key] = local[key]
         recordings._write_meta(kept)
         if arrived:
             # Audio from a release before ADR 0184 states no length: indexed
             # here, a newer version, it goes back to the device that sent it.
             recordings.index_audio(rid)
         stats['completed'] += 1
-    # A recording that arrived naming this device is transcribed here, once
-    # (ADR 0514). Catch-up after a restart runs from the same path.
-    recordings.queue_named_here()
     return stats
 
 

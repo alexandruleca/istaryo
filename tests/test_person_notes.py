@@ -348,8 +348,8 @@ class SearchableCopyTests(Fixture):
         self.keep()
         notes.trash(binned['id'])
         self.keep()
-        self.unmarked()
         before = [(notes.get(n['id']), notes.versions(n['id'])) for n in (echo, binned, person)]
+        self.unmarked()
         with patch('imprint.embeddings.embed_documents_batch', side_effect=AssertionError('its text has not changed')):
             self.keep()
         self.assertEqual([(notes.get(n['id']), notes.versions(n['id'])) for n in (echo, binned, person)], before)
@@ -369,6 +369,7 @@ class SearchableCopyTests(Fixture):
             models.FieldCondition(key='source_type', match=models.MatchValue(value='note'))]))
         with notes._db('default') as conn:
             conn.execute('PRAGMA user_version=0')
+        notes._READY.clear()  # Reopen as on upgrade.
 
     def test_trash_leaves_search_and_restoring_returns(self):
         note = notes.create(TEXT)
@@ -780,14 +781,13 @@ class ProjectTests(Fixture):
         self.assertEqual(self.copies(taken['id'])[1], {'checkout-service'})
         self.assertEqual(notes.decide_move(declined['id'], False)['project'], 'notes')
 
-    def test_a_suggestion_taken_on_a_satellite_moves_it_without_marking_it_picked(self):
-        # The project stays on the phone, so a pick that travels without it would pin the Note on a laptop.
+    def test_a_suggestion_taken_on_a_satellite_marks_it_picked(self):
         note = notes.create(self.WEAK)
         self.keep()
         self.assertEqual(notes.get(note['id'])['move']['state'], 'suggested')
         with patch.object(notes.satellite, 'enabled', return_value=True):
             after = notes.decide_move(note['id'], True)
-        self.assertEqual((after['project'], after['picked'], after['move']), ('checkout-service', False, None))
+        self.assertEqual((after['project'], after['picked'], after['move']), ('checkout-service', True, None))
 
     def test_editing_a_moved_note_leaves_it_there(self):
         note = notes.create(self.STRONG)

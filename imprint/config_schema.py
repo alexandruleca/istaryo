@@ -84,6 +84,10 @@ def idle_seconds(raw: Any) -> int:
     return _bounded_integer(raw, 0, 86400)
 
 
+def mlx_cache_mb(raw: Any) -> int:
+    return _bounded_integer(raw, 0, 65536)
+
+
 def tagging_concurrency(raw: Any) -> int:
     return _bounded_integer(raw, 1, 8)
 
@@ -512,6 +516,8 @@ SETTINGS: list[Setting] = [
             choices=(Choice(0, "Auto", "8 on a GPU, 1 on the CPU"),), custom=True),
     Setting("model.idle_seconds", "IMPRINT_MODEL_IDLE_SECONDS", 120,          idle_seconds, "Seconds without embedding after which a process frees the embedding model, 0 to 86400 (0 = never)",
             choices=(Choice(120, "2 minutes"), Choice(600, "10 minutes"), Choice(0, "Never", "Keep it loaded")), custom=True),
+    Setting("model.mlx_cache_mb", "IMPRINT_MLX_CACHE_MB", 256, mlx_cache_mb,
+            "MLX reusable buffer cache per process in MiB, 0 to 65536 (0 = no cache; Apple Silicon only)"),
     Setting("model.pooling",    "IMPRINT_POOLING",          "auto",           str,   "Pooling strategy: auto / cls / mean / last",
             choices=(Choice("auto", "Auto", "By model family, else the model's own"), Choice("cls", "CLS token"),
                      Choice("mean", "Mean"), Choice("last", "Last token"))),
@@ -724,7 +730,7 @@ SETTINGS: list[Setting] = [
     Setting("dispatch.session_minutes",     "IMPRINT_DISPATCH_SESSION_MINUTES",     60, dispatch_session_minutes,
             "Minutes a Dispatched session may run before the Dispatcher stops it (5 to 1440)"),
     Setting("dispatch.daily_limit",         "IMPRINT_DISPATCH_DAILY_LIMIT",         10, dispatch_daily_limit,
-            "Dispatched sessions the Dispatcher starts a day on this device (0 to 500)"),
+            "Dispatched sessions, mendings aside, the Dispatcher starts a day on this device (0 to 500)"),
     Setting("dispatch.failure_limit",       "IMPRINT_DISPATCH_FAILURE_LIMIT",       3,  dispatch_failure_limit,
             "Failed Dispatched sessions in a row after which the Dispatcher switches itself off; 0 never (up to 100)"),
     Setting("dispatch.unlanded_limit",      "IMPRINT_DISPATCH_UNLANDED_LIMIT",      5,  dispatch_unlanded_limit,
@@ -798,9 +804,9 @@ SETTINGS: list[Setting] = [
     Setting("dispatch.mend.waiting_minutes", "IMPRINT_DISPATCH_MEND_WAITING_MINUTES", 30,
             lambda raw: _bounded_integer(raw, *DISPATCH_LIMITS['dispatch.mend.waiting_minutes']),
             "Minutes something waits in Needs you before Mend looks at it, when you let Mend decide; 0 never"),
-    Setting("dispatch.mend.daily_limit", "IMPRINT_DISPATCH_MEND_DAILY_LIMIT", 6,
+    Setting("dispatch.mend.daily_limit", "IMPRINT_DISPATCH_MEND_DAILY_LIMIT", 75,
             lambda raw: _bounded_integer(raw, *DISPATCH_LIMITS['dispatch.mend.daily_limit']),
-            "Mending sessions this device may start a day when Mend is on; 0 starts none"),
+            "Mendings per day on this device, including ones you ask for, apart from dispatch.daily_limit (0 to 100)"),
     # The GitHub gate every gh call goes through (ADR 0326).
     Setting("dispatch.github.floor", "IMPRINT_DISPATCH_GITHUB_FLOOR", 20,
             lambda raw: _bounded_integer(raw, *DISPATCH_LIMITS['dispatch.github.floor']),

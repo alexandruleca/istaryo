@@ -16,6 +16,8 @@ func main(){
  f,e:=os.Create(os.Getenv("IMPRINT_UNINSTALL_TEST_ARGS"));if e!=nil{os.Exit(2)}
  json.NewEncoder(f).Encode(os.Args[1:]);f.Close()
  fmt.Fprintln(os.Stderr,"ordinary cleanup diagnostics")
+ if os.Getenv("NO_COLOR")==""{os.Exit(3)}
+ fmt.Println("[!] Istaryo model connection \"first https://b\u00fcro.example:443\"")
  if os.Getenv("IMPRINT_UNINSTALL_TEST_FAIL")=="1"{os.Exit(23)}
 }
 '@ | Set-Content "$root/fixture.go" -Encoding ascii
@@ -41,9 +43,12 @@ func main(){
         if (-not $child.WaitForExit(30000 * $slack)) { taskkill /PID $child.Id /T /F; throw 'Cleanup timed out' }
         $child.Refresh()
         if ($child.ExitCode -ne $fail) { throw "Expected exit $fail, got $($child.ExitCode)" }
-        $calls = @(Get-Content "$root/calls.json" -Raw | ConvertFrom-Json)
+        # Windows PowerShell 5.1 returns the JSON array as one pipeline object.
+        $calls = Get-Content "$root/calls.json" -Raw | ConvertFrom-Json
         if (($calls -join ' ') -ne $case.Expected) { throw "Expected '$($case.Expected)', got '$($calls -join ' ')'" }
         if ((Get-Content "$root/uninstall-cleanup.log" -Raw) -notmatch 'ordinary cleanup diagnostics') { throw 'Missing diagnostic log' }
+        $warning = '[!] Istaryo model connection "first https://b' + [char]0xfc + 'ro.example:443"'
+        if ((Get-Content "$root/uninstall-cleanup.log" -Encoding UTF8) -notcontains $warning) { throw 'Missing keychain warning' }
         # The helper delegates deletion to the CLI; it must not touch data itself.
         if ((Get-Content "$root/memories.txt").Trim() -ne 'preserve memories') { throw 'Memories changed' }
     }

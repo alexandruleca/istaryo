@@ -11,6 +11,7 @@ into a group on GitHub Actions; the exit status is 1 when any worker failed.
 A worker still running after ``--timeout`` seconds prints every thread's stack
 and exits. Workers run with the Hugging Face hub offline: a test that would
 download a model fails instead of fetching it, on CI and on a machine without it.
+ONNX Runtime's telemetry, which starts as it is imported, is off in them too.
 
     python scripts/run-tests.py [-j N] [-v] [--record] [module ...]
 """
@@ -129,7 +130,8 @@ def main() -> int:
                        '--start-dir', str(start), '--timeout', str(args.timeout), *(['-v'] if args.verbose else []), *group]
             running.append((index, group, log, time.monotonic(),
                             subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
-                                             env={**os.environ, 'PYTHONIOENCODING': 'utf-8', 'HF_HUB_OFFLINE': '1'})))
+                                             env={**os.environ, 'PYTHONIOENCODING': 'utf-8', 'HF_HUB_OFFLINE': '1',
+                                                  'ORT_DISABLE_TELEMETRY': '1'})))
         print(f'{len(modules)} modules in {len(groups)} workers', flush=True)
         totals = {'ran': 0, 'failures': 0, 'errors': 0, 'skipped': 0}
         reasons: dict[str, int] = {}  # why tests were skipped, and how many

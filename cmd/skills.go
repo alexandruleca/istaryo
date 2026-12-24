@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"os"
+	"time"
 
 	"github.com/hunter/imprint/internal/output"
 	"github.com/hunter/imprint/internal/platform"
@@ -35,10 +36,16 @@ func Skills(args []string) {
 // holds nothing and wrote nothing, is left alone; a failure only warns,
 // since the clients' registration itself succeeded.
 func applySkills(venvPython, projectDir, dataDir string) {
+	applySkillsWithTimeout(venvPython, projectDir, dataDir, 0)
+}
+
+func applySkillsWithTimeout(venvPython, projectDir, dataDir string, timeout time.Duration) {
 	if !platform.FileExists(venvPython) {
 		return
 	}
-	child := runner.Python(venvPython, []string{"-m", "imprint.cli_skills", "apply", "--quiet", "--if-needed"},
+	ctx, cancel := cleanupContext(timeout)
+	defer cancel()
+	child := runner.PythonContext(ctx, venvPython, []string{"-m", "imprint.cli_skills", "apply", "--quiet", "--if-needed"},
 		"PYTHONPATH="+projectDir, "IMPRINT_DATA_DIR="+dataDir)
 	child.Stdout, child.Stderr = os.Stdout, os.Stderr
 	if err := child.Run(); err != nil {

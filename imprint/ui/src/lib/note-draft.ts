@@ -18,7 +18,7 @@
  */
 import {
   ApiError, changedSinceShown, createNote, decideNoteMove, getNote, getNotes, getNoteVersions, pickNoteProject, removeNote, restoreNote,
-  restoreNoteVersion, saveNote, SENT_ON, stopTidyingNote, summarizeNote, tidyNote, trashNote, type Note,
+  refreshDesktopSecret, restoreNoteVersion, saveNote, SENT_ON, stopTidyingNote, summarizeNote, tidyNote, trashNote, type Note,
 } from "./api";
 
 /** Where a Note's words are kept: the desktop's /api/notes or the satellite's local store. */
@@ -158,11 +158,12 @@ export class NoteDraft {
   get settled() { return !this.unsaved && !this.running && !this.busy; }
   /** A save of these words failed. */
   get failed() { return !!this.error && this.unsaved && !this.blank; }
-  /** A last request, sent on as the page goes away, could not save these words: it failed
-   * before, it is too long for that, or another one is still on its way. */
+  /** A last request as the page goes away cannot save these words if the service
+   * stopped, a save failed, they are too long, or different words are on the way. */
   get atRisk() {
-    return this.failed || (this.unsaved && !this.blank && (new Blob([JSON.stringify([this.title, this.body])]).size > SENT_ON - 200
-      || (!!this.sent && FIELDS.some((field) => this.sent?.[field] !== this[field]))));
+    if (!this.unsaved || this.blank) return false;
+    return serviceStopped || !!this.error || new Blob([JSON.stringify([this.title, this.body])]).size > SENT_ON - 200
+      || (!!this.sent && FIELDS.some((field) => this.sent?.[field] !== this[field]));
   }
 
   // ── Reading ─────────────────────────────────────────────────
@@ -254,6 +255,13 @@ export class NoteDraft {
     });
   }
 
+  /** A request sent with the old secret may still be failing. Let it finish
+   * before asking save() for a new request. */
+  async saveAfterRestart(): Promise<boolean> {
+    await this.running;
+    return this.save();
+  }
+
   private async saveAll(): Promise<boolean> {
     for (;;) {
       const words = { title: this.title, body: this.body };
@@ -264,6 +272,9 @@ export class NoteDraft {
         this.error = "";
         break;
       }
+      // Neither hiding the window nor a retry timer should send words to
+      // the old address while we wait for the desktop app to reconnect.
+      if (serviceStopped) return this.refused(UNREACHED);
       this.saving = true;
       this.sent = this.first ?? words;
       this.since = 0;
@@ -538,20 +549,44 @@ export async function leaveDraft(draft: NoteDraft) {
   if (!draft.open && draft.settled && drafts.get(draft.key) === draft) drafts.delete(draft.key);
 }
 
+/** Saves every Note with words the server does not have; done once each is saved or refused.
+ * `left`: the person is leaving, so the Notes are titled and placed too. */
+export async function saveDrafts(left: boolean): Promise<void> {
+  await Promise.all([...drafts.values()].filter((draft) => draft.unsaved).map((draft) => draft.save({ left })));
+}
+
 let guarded = false;
+let serviceStopped = false;
+
+declare global {
+  interface Window {
+    /** The desktop app awaits the saves before replacing this document. */
+    __imprintSaveNotes?: () => Promise<boolean>;
+  }
+}
 
 /** Saves what is left when the page goes away, and asks before words are lost. It stays for as long as
  * the dashboard is open: words of a Note that was left may still wait while another page is shown. */
 export function guardDrafts(): void {
   if (guarded) return;
   guarded = true;
-  const save = (left: boolean) => { for (const draft of drafts.values()) if (draft.unsaved) void draft.save({ left }); };
-  const away = () => save(true);
+  const away = () => void saveDrafts(true);
   // A phone may end the page once it is out of sight, without another word.
-  const hidden = () => { if (document.visibilityState === "hidden") save(false); };
+  const hidden = () => { if (document.visibilityState === "hidden") void saveDrafts(false); };
+  if (window.electronAPI?.asksBeforeLeaving) {
+    window.__imprintSaveNotes = async () => {
+      if (!refreshDesktopSecret()) return false;
+      serviceStopped = false;
+      const pending = () => [...drafts.values()].filter((draft) => draft.unsaved && !draft.blank);
+      const saved = await Promise.all(pending().map((draft) => draft.saveAfterRestart()));
+      return saved.every(Boolean) && !pending().length;
+    };
+  }
   // A desktop shell from before this page asks nothing: it would only stay, and could not even quit.
-  const ask = (event: BeforeUnloadEvent) => {
+  const ask = (event: Event) => {
     if (window.electronAPI && !window.electronAPI.asksBeforeLeaving) return;
+    // With no service, even short edits cannot be sent on as the page goes.
+    if (window.electronAPI && event instanceof CustomEvent && event.detail === "service-stopped") serviceStopped = true;
     if ([...drafts.values()].some((draft) => draft.atRisk)) event.preventDefault();
   };
   window.addEventListener("pagehide", away);

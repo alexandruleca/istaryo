@@ -3,6 +3,7 @@
 import json
 import os
 import subprocess
+import sys
 from types import SimpleNamespace
 import time
 from unittest.mock import Mock, patch
@@ -229,6 +230,71 @@ class CandidateTests(DeployCase):
         self.assertEqual(deploy.candidates('default'), [])  # held while main is not listed
         config_schema.set_value('dispatch.deploy_branches', 'main')
         self.assertEqual([s['id'] for s in deploy.candidates('default')], [self.task])
+
+    def test_a_restarted_land_pass_reuses_settled_answers_until_the_task_changes(self):
+        branches = {}
+        for branch in ('missing', 'merged', 'closed'):
+            task = tasks.create(branch, project='shop', status='ready', acceptance=['ok'])['id']
+            branches[branch] = task
+            tasks.system_checkpoint(task, 'Worked', branch=branch, commit=self.remote('dev'))
+            tasks.move(task, 'done', actor=SYSTEM)
+        # A separate process shares only the fixture's stores with the next pass.
+        subprocess.run([sys.executable, '-c', """
+from imprint.dispatch import deploy, prs
+prs.pull_request = lambda url, branch: None if branch == 'missing' else {'state': branch.upper()}
+deploy.candidates('default', pull_requests=True, probe=True)
+"""], check=True)
+        with patch.object(git, 'result', wraps=git.result) as commands, \
+                patch.object(prs, 'pull_request', return_value=None) as asked:
+            self.assertEqual(self.ids(pull_requests=True, probe=True), [])
+            self.assertEqual((commands.call_count, asked.call_count), (0, 0))
+            tasks.comment(branches['closed'], 'Look again', actor=tasks.USER)
+            self.assertEqual(self.ids(pull_requests=True, probe=True), [])
+            self.assertGreater(commands.call_count, 0)
+            self.assertEqual([call.args[1] for call in asked.call_args_list], ['closed'])
+
+    def test_a_branch_change_at_the_same_stamp_drops_a_settled_answer(self):
+        tasks.move(self.task, 'done', actor=SYSTEM)
+        commit = self.remote('dev')
+        with patch.object(time, 'time', return_value=time.time()), \
+                patch.object(prs, 'pull_request', return_value={'state': 'CLOSED'}) as asked:
+            tasks.system_checkpoint(self.task, 'Worked', branch='first', commit=commit)
+            self.assertEqual(self.ids(pull_requests=True), [])
+            self.assertTrue(store.settled_prs('default'))
+            tasks.system_checkpoint(self.task, 'Repointed', branch='second', commit=commit)
+            asked.return_value = {'state': 'OPEN', 'reviewDecision': 'APPROVED'}
+            self.assertEqual(self.ids(pull_requests=True), [self.task])
+            self.assertEqual([call.args[1] for call in asked.call_args_list], ['first', 'second'])
+            self.assertEqual(store.settled_prs('default'), {})
+
+    def test_land_forgets_deleted_tasks_and_tasks_that_lost_their_branch(self):
+        other = tasks.create('Other', project='shop', status='ready', acceptance=['ok'])['id']
+        commit = self.remote('dev')
+        for task in (self.task, other):
+            tasks.system_checkpoint(task, 'Worked', branch=f'task/{task}', commit=commit)
+            tasks.move(task, 'done', actor=SYSTEM)
+        with patch.object(prs, 'pull_request', return_value={'state': 'MERGED'}) as asked:
+            self.assertEqual(self.ids(pull_requests=True), [])
+            self.assertEqual(len(store.settled_prs('default')), 2)
+            tasks.delete(self.task, actor=tasks.USER)
+            tasks.system_checkpoint(other, 'Commit only', branch='', commit=commit)
+            self.assertFalse(tasks.handoff(other)['branch'])
+            self.assertEqual(self.ids(pull_requests=True), [])
+            self.assertEqual(asked.call_count, 2)
+            self.assertEqual(store.settled_prs('default'), {})
+
+    def test_a_lasting_refusal_holds_an_open_pr_but_cannot_prevent_it_from_settling(self):
+        tasks.system_checkpoint(self.task, 'Worked', branch='task/work', commit=self.remote('dev'))
+        tasks.move(self.task, 'done', actor=SYSTEM)
+        tasks.comment(self.task, deploy.NO_REMOTE, actor=SYSTEM)
+        approved = {'state': 'OPEN', 'reviewDecision': 'APPROVED'}
+        with patch.object(prs, 'pull_request', side_effect=[approved, {'state': 'CLOSED'}]) as asked, \
+                patch.object(store, 'runs_of', wraps=store.runs_of) as holds:
+            self.assertEqual(self.ids(pull_requests=True), [])  # approved but held
+            self.assertEqual(holds.call_count, 1)
+            self.assertEqual(self.ids(pull_requests=True), [])  # now closed
+            self.assertEqual(self.ids(pull_requests=True), [])
+            self.assertEqual((asked.call_count, holds.call_count), (2, 1))
 
     def test_pull_request_lookups_resolve_each_project_once_and_settle(self):
         # Two Tasks still in Review: only the approved-PR path looks them up.
@@ -791,6 +857,48 @@ class RefusalTests(DeployCase):
         with patch.object(deploy, 'PROBE_EVERY', 0.0):
             self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
 
+    def test_a_connection_that_failed_once_is_tried_again_though_nothing_moved(self):
+        self.passed()
+        real = git.result
+        ssh = ('kex_exchange_identification: read: Connection reset by peer\n'
+               'fatal: Could not read from remote repository.\n\n'
+               'Please make sure you have the correct access rights\nand the repository exists.')
+
+        def dropped(path, *args, **given):
+            return (128, '', ssh) if args[0] == 'fetch' else real(path, *args, **given)
+
+        with patch.object(git, 'result', side_effect=dropped):
+            run = self.dispatcher.land()
+        self.assertEqual(run['outcome'], 'failed')
+        self.assertIn('kex_exchange_identification: read: Connection reset by peer', run['detail'])
+        self.assertIn('Could not read from remote repository', run['detail'])
+        self.assertIsNotNone(json.loads(run['refs'])['there'])  # the remote answered right after
+        self.assertIsNone(self.dispatcher.land())  # not at once
+        self.assertEqual(self.ids(), [])
+        later = time.time() + deploy.PROBE_EVERY + 1
+        with patch.object(deploy, 'time', Mock(time=lambda: later)):
+            self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
+
+    def test_the_wait_doubles_up_to_an_hour_and_only_for_connections(self):
+        failed = {'outcome': 'failed', 'detail': 'could not deploy: fatal: Could not read from remote repository.'}
+        waits = [deploy._retry_after([failed] * count) for count in (1, 2, 3, 4, 5, 40)]
+        self.assertEqual(waits, [300, 600, 1200, 2400, 3600, 3600])
+        self.assertEqual(deploy._retry_after([failed, {'outcome': 'deployed', 'detail': ''}, failed]), 300)
+        for lasting in ('remote: error: hook declined', 'gpg failed to sign the data',
+                        'ERROR: Permission to a/b denied to c. fatal: Could not read from remote repository.',
+                        "fatal: '/gone.git' does not appear to be a git repository "
+                        'fatal: Could not read from remote repository.'):
+            with self.subTest(lasting):
+                self.assertIsNone(deploy._retry_after([{'outcome': 'failed', 'detail': lasting}, failed]))
+
+    def test_a_wsl_failure_keeps_its_own_cause(self):
+        said = ('The operation timed out because a response was not received from the virtual machine or service.\n'
+                'Error code: Wsl/Service/0x8007274c\nIf this error was unexpected, please consider searching for '
+                'existing issues or filing a new issue at https://github.com/microsoft/WSL/issues.')
+        kept = git.diagnostic('', said, 'git failed')
+        self.assertIn('Wsl/Service/0x8007274c', kept)
+        self.assertTrue(git.unreached(kept))
+
     def test_a_failure_recorded_before_its_refs_were_is_tried_once_more(self):
         self.passed()
         _git(self.repo, 'remote', 'set-url', 'origin', str(self.root / 'gone.git'))
@@ -884,6 +992,20 @@ class BlockerTests(DeployCase):
 
     def deploy_runs(self) -> list[dict]:
         return [r for r in store.runs_of(self.task) if r['role'] == 'land']
+
+    def test_a_missing_pull_request_settles_before_probing_a_done_blocker(self):
+        tasks.system_checkpoint(self.task, 'Worked', branch='task/work', commit=self.remote('dev'))
+        tasks.move(self.task, 'done', actor=SYSTEM)  # only a pull request could land it
+        blocker = self.blocker()
+        self.unlanded_work(blocker)
+        tasks.block(blocker, 'Handled elsewhere', actor=tasks.USER)  # no lookup of its own
+        with patch.object(git, 'result', wraps=git.result) as commands, \
+                patch.object(prs, 'pull_request', return_value=None) as asked:
+            self.assertEqual(self.ids(pull_requests=True, probe=True), [])
+            self.assertGreater(commands.call_count, 0)  # resolve the remote once
+            commands.reset_mock()
+            self.assertEqual(self.ids(pull_requests=True, probe=True), [])
+            self.assertEqual((asked.call_count, commands.call_count), (1, 0))
 
     def test_a_block_or_question_on_a_passed_task_is_a_visible_wait(self):
         work = self.passed()

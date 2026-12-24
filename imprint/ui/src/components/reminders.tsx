@@ -304,11 +304,12 @@ function EntryRow({ entry, now, highlighted, onEdit }: { entry: ScheduleEntry; n
       <span className="font-medium">{entry.title}</span>
       <Badge variant="outline">{KIND_LABEL[entry.kind]}</Badge>
       {entry.status !== "scheduled" && <Badge variant={entry.status === "missed" ? "destructive" : "secondary"}>{STATUS_LABEL[entry.status]}</Badge>}
-      <span className="text-xs text-muted-foreground">
+      <span className="text-xs wrap-anywhere text-muted-foreground">
         {entry.status === "scheduled"
           ? <>{localTime(entry.due_at)}{entry.repeat && ` · ${entry.repeat}`}</>
           : <>{entry.last_fired_at ? `Rang ${localTime(entry.last_fired_at)}` : `Was due ${localTime(entry.due_at)}`}</>}
         {` · from ${entry.created_by}`}
+        {entry.kind === "reminder" && entry.creator_name && ` on ${entry.creator_name}`}
         {ownerLabel(entry) ? ` · ${entry.kind === "prompt" ? "answered" : "runs"} on ${ownerLabel(entry)}` : ""}
         {detail && entry.kind !== "reminder" ? ` · ${detail}` : ""}
       </span>

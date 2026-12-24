@@ -15,20 +15,21 @@ const SIZES = { landscape: { width: 1500, height: 900 }, phone: { width: 412, he
 const NOW = new Date(2026, 11, 21, 9, 0);
 const at = (day: number, hour: number, minute = 0) => Math.floor(new Date(2026, 11, day, hour, minute).getTime() / 1000);
 const ID = (c: string) => c.repeat(32);
+const UNNAMED_DEVICE = 'abcdef0123456789'.repeat(4);
 
 type Entry = { id: string; due_at: number; [field: string]: unknown };
 const entry = (over: Record<string, unknown>): Entry => ({
   id: ID('a'), kind: 'reminder', title: 'Call the bank', message: 'About the new card', due_at: at(21, 17, 30), timezone: 'Europe/Bucharest',
   recurrence: null, repeat: '', when: 'today 17:30', workspace: 'default', payload: {}, status: 'scheduled', created_by: 'dashboard',
   created_at: at(20, 12), updated_at: at(20, 12), last_fired_at: null, snoozed_until: null, ended_at: null, alert: null,
-  owned: true, owner_name: '', created_on: 'phone', ...over,
+  owned: true, owner_name: '', created_on: 'phone', creator_name: (over.kind ?? 'reminder') === 'reminder' ? 'Kitchen phone' : undefined, ...over,
 });
 /** What is coming up on the phone: its own and its laptops', synced (ADR 0515). */
 const UPCOMING = [
   entry({ id: ID('1'), kind: 'timer', title: 'Tea', message: '', due_at: at(21, 9, 25), payload: { seconds: 1500 } }),
   entry({ id: ID('2') }),
   entry({ id: ID('3'), title: 'Standup', message: 'Standup', due_at: at(22, 9), recurrence: { every: 'weekdays', time: '09:00' },
-    repeat: 'Every weekday at 09:00', created_by: 'voice', created_on: 'studio' }),
+    repeat: 'Every weekday at 09:00', created_by: 'voice', created_on: 'studio', creator_name: 'Studio PC' }),
   entry({ id: ID('4'), title: 'Water the plants', message: 'Water the plants', due_at: at(24, 18), created_by: 'chat' }),
   entry({ id: ID('5'), kind: 'prompt', title: 'Summarize the week', message: '', due_at: at(28, 8), payload: { question: 'Summarize the week' },
     owned: false, owner_name: 'Studio PC', created_on: 'studio' }),
@@ -37,7 +38,7 @@ const UPCOMING = [
 ];
 const PAST = [
   entry({ id: ID('7'), title: 'Pay rent', message: 'Pay rent', due_at: at(20, 10), status: 'done', last_fired_at: at(20, 10), ended_at: at(20, 10, 5),
-    updated_at: at(20, 10, 5) }),
+    updated_at: at(20, 10, 5), created_on: UNNAMED_DEVICE, creator_name: UNNAMED_DEVICE }),
   entry({ id: ID('8'), kind: 'prompt', title: 'What did I do?', message: '', due_at: at(19, 20), status: 'missed', payload: { question: 'What did I do?' },
     ended_at: at(19, 20), updated_at: at(19, 20), owned: false, owner_name: 'Studio PC' }),
 ];
@@ -126,7 +127,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       const bank = upcoming.getByRole('listitem', { name: 'Call the bank' });
       await expect(bank.getByText('Reminder', { exact: true })).toBeVisible();
       await expect(bank).toContainText('About the new card');
-      await expect(upcoming.getByRole('listitem', { name: 'Standup' })).toContainText('Every weekday at 09:00 · from voice');
+      await expect(bank).toContainText('from dashboard on Kitchen phone');
+      await expect(upcoming.getByRole('listitem', { name: 'Standup' })).toContainText('Every weekday at 09:00 · from voice on Studio PC');
+      await expect(upcoming.getByRole('listitem', { name: 'Water the plants' })).toContainText('from chat on Kitchen phone');
       // A laptop's question and job name the laptop that runs them; a job is changed on a laptop.
       const question = upcoming.getByRole('listitem', { name: 'Summarize the week' });
       await expect(question.getByText('Question', { exact: true })).toBeVisible();
@@ -140,6 +143,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
 
       const past = page.getByRole('region', { name: 'Past' });
       await expect(past.getByRole('listitem', { name: 'Pay rent' }).getByText('Done', { exact: true })).toBeVisible();
+      await expect(past.getByRole('listitem', { name: 'Pay rent' })).toContainText(`from dashboard on ${UNNAMED_DEVICE}`);
       await expect(past.getByRole('listitem', { name: 'What did I do?' }).getByText('Missed', { exact: true })).toBeVisible();
       await expect(past.getByRole('button')).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
@@ -170,7 +174,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(page.getByText('Reminder set')).toBeVisible();
       // The list reads the phone's schedule again: the new reminder is tomorrow's.
       const tomorrow = group(page, 'Tomorrow');
-      await expect(tomorrow.getByRole('listitem', { name: 'Book the dentist' })).toContainText('Every Mon, Thu at 18:00');
+      await expect(tomorrow.getByRole('listitem', { name: 'Book the dentist' })).toContainText('Every Mon, Thu at 18:00 · from dashboard on Kitchen phone');
       if (size === 'landscape') await expect(page.getByRole('heading', { name: 'Reminders 7', level: 1 })).toBeVisible();
       expect(phone.laptop).toEqual([]);
     });

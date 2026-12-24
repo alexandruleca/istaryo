@@ -28,7 +28,7 @@ Always name the Kind for a deck or canvas. Other entries infer their Kind from t
 
 ## Publish and revise
 
-1. **Create** with `artifact_edit(action="create", title="…", description="…", files={"index.html":"…"})`. Add `kind` as above. Give a short, searchable title and two to four sentences about what the person can do. Send text in `files` and binary files in `paths`, e.g. `{"img/plan.png":"/tmp/plan.png"}`, from the project or temp folder.
+1. **Create** with `artifact_edit(action="create", title="…", description="…", files={"index.html":"…"})`. Add `kind` as above. Give a short, searchable title and two to four sentences about what the person can do. Send text in `files` and binary files in `paths`, e.g. `{"img/plan.png":"/tmp/plan.png"}`, from the project or temp folder. A Dispatched session stages them in its worktree, since its own `$TMPDIR` may not be readable here: keep them out of its commits and remove them once published.
 2. **Revise** the same Artifact. Call `artifacts(action="get", artifact="A-…")` for Comments and the latest `base`, then `artifacts(action="read", artifact="A-…", path="…")` for each file you need. Use `artifact_edit` with `artifact`, the exact latest Version id in `base` and a one-line `note` describing the change.
    - `edit` for precise replacements in one `path`. Send `edits=[{"old":"text that occurs once","new":"…"}]`. Include adjacent text to disambiguate.
    - `publish` for whole files. Send only changed files. Unmentioned files carry over and `null` removes a file.

@@ -32,6 +32,7 @@ from functools import partial
 
 from . import transcripts
 from .live_transcripts import EXPORTED, _cursor_tool, classify, exported_at, exported_tool, prompt_time
+from .message_paths import hidden
 from .redaction import redact
 
 TAIL_BYTES = 2 * 1024 * 1024   # the first read takes this much from the end
@@ -56,7 +57,7 @@ def _at(record: dict) -> float | None:
 
 def _text(value, limit: int) -> str:
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
-    text = redact(text)
+    text = hidden(redact(text))
     return text if len(text) <= limit else text[:limit] + f'… ({len(text) - limit} more characters)'
 
 
@@ -258,11 +259,12 @@ def line_of(entry: dict) -> int:
 def seen(raw: bytes, messages: list[dict]) -> list[str]:
     """The delivered messages whose text the transcript part ``raw`` shows,
     as the agent saw it in a tool result, a hook's context or its inbox."""
+    from .agent_messages import snippet as shown_by
     found = []
     for message in messages:
         if message.get('state') != 'delivered' or message.get('seen_at'):
             continue
-        snippet = message['text'].strip().splitlines()[0][:60] if message['text'].strip() else ''
+        snippet = shown_by(message)
         if snippet and json.dumps(snippet, ensure_ascii=False)[1:-1].encode('utf-8') in raw:
             found.append(message['id'])
     return found

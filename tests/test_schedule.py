@@ -285,6 +285,19 @@ class ApiTests(Case):
         self.assertEqual(self.client.post(f"/api/schedule/{entry['id']}/cancel").json()["status"], "cancelled")
         self.assertEqual(self.client.get("/api/schedule/nope").status_code, 404)
 
+    @patch.dict(os.environ, IMPRINT_DEVICE_NAME="Studio PC")
+    def test_reminders_list_the_creating_device_alongside_the_channel(self):
+        here = self.post({"kind": "reminder", "message": "call Dan", "in": "10m"}).json()
+        with patch.object(schedule, "_device", return_value="phonefingerprint"):
+            phone = schedule.create("reminder", message="water plants", in_="1h", created_by="voice")
+        for hostname in ("Kitchen phone", ""):
+            peer = {"fingerprint": "phonefingerprint", "hostname": hostname}
+            with self.subTest(hostname=hostname), patch("imprint.sync_pairs.pairs", return_value=[{"peer": peer}]):
+                entries = self.client.get("/api/schedule?view=upcoming").json()["entries"]
+                self.assertEqual([(e["id"], e["created_by"], e["creator_name"], e["owner_name"]) for e in entries],
+                                 [(here["id"], "dashboard", "Studio PC", ""),
+                                  (phone["id"], "voice", hostname or "phonefingerprint", "")])
+
     def test_jobs_come_only_from_the_allow_list(self):
         for payload in ({"command": "wipe", "force": True}, {"command": "config", "action": "set"},
                         {"command": "learn", "args": ["--rm", "-rf"]}, {"command": "learn", "desktop": "yes"},

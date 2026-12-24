@@ -14,6 +14,11 @@ later, outside any sandbox.
 A command that reads the person's settings outside the sandbox starts in
 ``/``: a project's ``.opencode`` folder holds plugins, and they run in
 whatever reads it. What the project adds is read inside.
+
+No session starts without Istaryo's tools. OpenCode waits two seconds for its
+MCP servers, then has the model start without those of a later one, so before
+a session, and in the check of whether OpenCode can work here, Istaryo's
+server has to list them in that time, inside the sandbox (ADR 0592).
 """
 
 from __future__ import annotations
@@ -29,7 +34,7 @@ import time
 from dataclasses import dataclass, field
 
 from .. import sandbox
-from .confined import STORE, TIMEOUT, Unready, home as _home, run as _run, tried
+from .confined import NEEDED, STORE, TIMEOUT, Unready, home as _home, run as _run, tried
 
 # OpenCode's folders: the variable that moves each, and where it is without one.
 FOLDERS = {'config': ('XDG_CONFIG_HOME', '.config'), 'data': ('XDG_DATA_HOME', '.local/share'),
@@ -60,6 +65,39 @@ COPY = ('umask 077; for kind in config data state cache; do mkdir -p -- "$1/$kin
         '[ ! -d "$3/bin" ] || cp -R -- "$3/bin" "$1/cache/opencode/"')
 # ``sh -c START sh <the run's settings> <OpenCode> <words>...``: rules for every agent can outgrow a command line.
 START = 'OPENCODE_CONFIG_CONTENT=$(cat -- "$1") && export OPENCODE_CONFIG_CONTENT && shift && exec "$@"'
+PATIENCE = 2               # seconds from the start of an MCP server in which OpenCode 2.5.1 takes its tools for the first turn
+# ``sh -c LISTED sh <seconds> <command of the MCP entry>...``: what OpenCode says to a server as it starts one, each
+# once the one before is answered, and the server's answers, as far as they came in time. No OpenCode command lists a
+# server's tools, and a client has no other program that is sure to be there, so a shell asks.
+# The clock is one ``sleep`` of whole seconds beside the loop, which POSIX has everywhere, and which the loop needs
+# anyway: ``date`` has no fractions of a second on macOS. As it ends it keeps what the server had said by then, so an
+# answer counts by when it came, however long a busy computer takes to look (T-2xzct).
+LISTED = r'''seconds=$1 dir=$TMPDIR/.tools-listed; shift
+rm -rf -- "$dir" && mkdir -- "$dir" && : >"$dir/said" || exit
+(sleep "$seconds"; exec cp -- "$dir/said" "$dir/at-the-end") </dev/null >/dev/null 2>&1 &
+clock=$!
+answered() {
+  until grep -q "\"id\": *\"$1\"" "$dir/said" && [ -z "$(tail -c 1 -- "$dir/said")" ]; do  # to the end of its line
+    [ ! -e "$dir/at-the-end" ] || return 1
+    sleep .1
+  done
+}
+{
+  printf '%s\n' '{"jsonrpc":"2.0","id":"discover","method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"istaryo","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}}}'
+  answered discover &&
+    printf '%s\n' '{"jsonrpc":"2.0","id":"initialize","method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"istaryo","version":"1"}}}' &&
+    answered initialize &&
+    printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":"list","method":"tools/list"}' &&
+    answered list && [ ! -e "$dir/at-the-end" ] && cp -- "$dir/said" "$dir/in-time"
+} | "$@" >"$dir/said"
+if [ -e "$dir/in-time" ]; then
+  { kill "$clock"; wait "$clock"; } 2>/dev/null  # some shells tell of the end
+  cat -- "$dir/in-time"
+else
+  wait "$clock"
+  cat -- "$dir/at-the-end"
+fi
+rm -rf -- "$dir"'''
 LONGEST = 120_000          # Linux starts no program with a variable of 131,072 bytes
 
 
@@ -292,27 +330,62 @@ def _store(where: str | None, tmp: str, made: dict) -> None:
     _run(where, ['sh', '-c', STORE, 'sh', _own(tmp, 'settings.json')], text)
 
 
+def listed(said: str) -> set[str]:
+    """The tools in what ``LISTED`` printed."""
+    for line in said.splitlines():
+        try:
+            answer = json.loads(line)
+            if answer['id'] == 'list':
+                return {tool['name'] for tool in answer['result']['tools']}
+        except (ValueError, KeyError, TypeError):
+            continue  # another answer, a refusal, or a line that time cut off
+    return set()
+
+
+def tools(person: Person, *, cwd: str, tmp: str, where: str | None = None) -> str | None:
+    """Why a session that starts now would lack Istaryo's tools, or None:
+    its server, started as for a session, lists them inside the sandbox as
+    fast as OpenCode wants them (ADR 0592)."""
+    if not person.server:
+        return "Istaryo's tools would not reach it: Istaryo is not connected to OpenCode here"
+    asked = sandbox.wrap(['sh', '-c', LISTED, 'sh', str(PATIENCE), *sandbox.connect(tmp)], cwd=cwd, tmp=tmp, shown=SHOWN,
+                         server=person.server, client='opencode', binary=person.binary)
+    try:
+        found = listed(_run(where, asked, limit=sandbox.STARTING + TIMEOUT))
+    except Unready as error:
+        return f"Istaryo's tools do not reach it: {error}"
+    if missing := [name for name in NEEDED if name not in found]:
+        return (f"Istaryo's tools do not reach it: its server did not list {', '.join(missing)} within {PATIENCE} seconds, "
+                'and OpenCode starts without the tools of a server that takes longer')
+    return None
+
+
 def prepare(context: dict, call, where: str | None = None) -> None:
-    """Before a session starts: its folders, and the sandbox tried with exactly the folders it gets."""
+    """Before a session starts: its folders, the sandbox tried with exactly
+    the folders it gets, and Istaryo's tools listed in it (``tools``)."""
     person = context['opencode']
     open_ = sandbox.check(call, home=person.home, cwd=context['cwd'], tmp=context['tmp_dir'], git_dir=context.get('git_dir') or '', shown=SHOWN)
     if open_:
         raise Unready(open_)
     lay_out(person, context['cwd'], context['tmp_dir'], where)
+    if why := tools(person, cwd=context['cwd'], tmp=context['tmp_dir'], where=where):
+        raise Unready(why)
 
 
 def problem(binary: str, call, where: str | None = None) -> str | None:
     """Why OpenCode cannot work unattended here, found by having it list its
-    models inside the sandbox as a session would; None when it can."""
+    models inside the sandbox as a session would, then Istaryo's server its
+    tools (``tools``); None when it can. Where Istaryo is not connected to
+    OpenCode the tools are not tried: the client list says to connect it."""
     def attempt(work: str, tmp: str) -> str | None:
         person = read(binary, where)
         if not person.model:
             return ('no model is set for it: put "model": "provider/model" in OpenCode\'s opencode.json, '
                     'so that a session nobody watches uses one you chose')
         lay_out(person, work, tmp, where)
-        listed = _run(where, confine(person, ['models'], cwd=work, tmp=tmp, server=person.server), limit=sandbox.STARTING + TIMEOUT).split()
-        if person.model.partition('#')[0] not in listed:
+        models = _run(where, confine(person, ['models'], cwd=work, tmp=tmp)).split()  # its server starts for the tools, which come next
+        if person.model.partition('#')[0] not in models:
             return (f'its model {person.model} cannot be used in a Dispatched session: sign in to {person.provider} '
                     f'with `opencode auth login`, or set another "model" in its opencode.json')
-        return None
+        return tools(person, cwd=work, tmp=tmp, where=where) if person.server else None
     return tried(call, SHOWN, attempt)

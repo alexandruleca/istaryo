@@ -7,7 +7,7 @@ decision itself, with the boundary it keeps, is ``tasks.settlements``. Each
 request is a Mend log entry, performed or refused, beside the repairs.
 
 A mending of what waits for the person (``waiting``, ADR 0494) decides only
-on the Tasks it was given, and says of what it does not settle why the person
+on the Tasks it was given, except to make one Ready, and says of what it does not settle why the person
 is needed (``LEAVE``).
 """
 
@@ -33,17 +33,22 @@ def allowed(workspace: str) -> bool:
     return mending.ROLE in store.roles(workspace) and store.mend_decides(workspace)
 
 
-def _check(run: dict):
-    """The caller's part of the check, read again inside the write."""
+def _check(run: dict, decision: str):
+    """The caller's part of the check, read again inside the write. A batch
+    may make a Task outside it Ready (ADR 0577), but never one it already
+    left with the person (ADR 0494)."""
     workspace = run['workspace']
-    of_a_batch = (mending.symptom_of(run) or {}).get('kind') == waiting.KIND
+    symptom = mending.symptom_of(run) or {}
+    batch = {row['task'] for row in symptom.get('rows') or []} if symptom.get('kind') == waiting.KIND else None
 
     def check(state: dict) -> None:
         if not allowed(workspace):
             raise PermissionError('The person has not let Mend decide here ("Decides for you", beside Mend)')
         if left := mending.left_elsewhere(state, workspace):
             raise PermissionError(left)
-        if of_a_batch and not waiting.open_rows(run, state['id']):
+        if batch is None or (decision == 'make_ready' and state['id'] not in batch):
+            return
+        if not waiting.open_rows(run, state['id']):
             raise PermissionError(f"{state['id']} is not among the Tasks this mending was given, or you left it with "
                                   'the person already')
     return check
@@ -75,6 +80,13 @@ def _start_work(task: str, given: dict, common: dict) -> dict:
     return settlements.start_work(task, _numbered(given['instructions']), **common)
 
 
+def _make_ready(task: str, given: dict, common: dict) -> dict:
+    from . import mend_work
+    if why := mend_work.persons_say(tasks.get(task, workspace=common['workspace']), common['workspace']):
+        raise ValueError(why)
+    return settlements.make_ready(task, **common)
+
+
 _MAKE = {
     'settle_question': lambda task, given, common: settlements.settle_question(
         task, given['option'], question=given['question'], **common),
@@ -88,6 +100,7 @@ _MAKE = {
     'settle_comments': lambda task, given, common: settlements.settle_comments(
         task, given['comments'] or [], reply=given['reply'], **common),
     'start_work': _start_work,
+    'make_ready': _make_ready,
 }
 
 
@@ -114,7 +127,7 @@ def request(decision: str, *, task: str = '', reason: str = '', option: str = ''
             raise ValueError('A mending decides only in its own workspace')
         if not task.strip():
             raise ValueError('Name the Task the decision is for')
-        check = _check(run)
+        check = _check(run, name)
         state = tasks.get(task, workspace=run['workspace'])
         if name == LEAVE:
             _leave(run, state['id'], reason)

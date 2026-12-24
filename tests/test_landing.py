@@ -29,6 +29,17 @@ def _commit(cwd: Path, path: str, text: str, message: str) -> str:
     return _git(cwd, 'rev-parse', 'HEAD')
 
 
+def _upstream_timeout(base: str):
+    result = git.result
+
+    def fail_config(path, *args, **options):
+        if args == ('config', '--get', f'branch.{base}.remote'):
+            raise git.GitError('Git timed out')
+        return result(path, *args, **options)
+
+    return patch.object(git, 'result', side_effect=fail_config)
+
+
 class LandingReasons(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
@@ -249,6 +260,63 @@ class LandingByOwnWork(LandingReasons):
         self.assertTrue(answer['unknown'])
         self.assertEqual(answer['reason'], landing.UNKNOWN)
         self.assertFalse(landing.waits(answer))
+        self.assertIn("checkpoint commit in this project's repository", answer['action'])
+        self.assertIn("check the project's remote", answer['action'].lower())
+        self.assertIn('move the Task', answer['action'])
+        self.assertIn('correct the checkpoint', answer['action'])
+
+    def test_feature_upstream_read_failure_is_unknown_until_the_next_read(self):
+        branch = 'feature/abc34-shop'
+        entry = dict(branch=branch, base='dev', mode='branch', landing='landed')
+        self.branch_work()
+        _git(self.repo, 'checkout', '-qb', branch)
+        _git(self.repo, 'merge', '-q', '--no-ff', '-m', 'Merge T-abc12', 'task/abc12-work')
+        merged = _git(self.repo, 'rev-parse', 'HEAD')
+        _git(self.repo, 'push', '-q', 'origin', branch, f'{branch}:dev')
+        _git(self.repo, 'checkout', '-q', 'dev')
+        self.enterContext(patch.object(folders, 'resolve', return_value=self.folder()))
+        self.enterContext(patch.object(landing, '_branch_origin', return_value=(branch, self.base)))
+        self.enterContext(patch.object(tasks.feature_branches, 'repo_entry', return_value=entry))
+        self.enterContext(patch.object(landing.actors, '_device', return_value='this-device'))
+
+        for commit, reason in ((merged, None), ('deadbeef' * 5, landing.MISSING_CHECKPOINT)):
+            state = self.state(commit=commit, branch=branch, feature='T-abc34', feature_branch=entry)
+            handoff = dict(state['last_checkpoint'])
+            if reason:
+                handoff['commit_missing_device'] = 'this-device'
+            with self.subTest(commit=commit), patch.object(tasks, 'handoff', return_value=handoff):
+                before = landing._compute_one(state, 'default', memo={})
+                with _upstream_timeout('dev'):
+                    failed = landing._compute_one(state, 'default', memo={})
+                after = landing._compute_one(state, 'default', memo={})
+                for answer in (before, after):
+                    self.assertEqual((answer['landed'], answer['reason']), (reason is None, reason))
+                self.assertEqual(failed['reason'], landing.UNKNOWN)
+                self.assertTrue(failed['unknown'])
+                self.assertTrue(failed['has_checkout'])
+                self.assertFalse(landing.waits(failed))
+                self.assertEqual(failed['action'], landing.UPSTREAM_UNREADABLE)
+
+        _git(self.repo, 'branch', '--unset-upstream', 'dev')
+        absent = self.compute(self.state(commit=merged, branch=branch, feature='T-abc34', feature_branch=entry))
+        self.assertEqual(absent['reason'], landing.NO_FOLDER)
+        self.assertEqual(absent['action'], landing.ACTIONS[landing.NO_FOLDER])
+        self.assertTrue(landing.waits(absent))
+
+    def test_a_config_error_on_the_project_base_does_not_confirm_a_missing_remote(self):
+        state = self.state(commit=self.base, branch='dev')
+        result = git.result
+
+        def fail_config(path, *args, **options):
+            if args == ('config', '--get', 'branch.dev.remote'):
+                return code, '', 'error: could not read config'
+            return result(path, *args, **options)
+
+        for code in (1, 128):
+            with self.subTest(code=code), patch.object(git, 'result', side_effect=fail_config):
+                answer = self.compute(state)
+                self.assertEqual(answer['reason'], landing.UNKNOWN)
+                self.assertFalse(landing.waits(answer))
 
     def test_a_copy_of_the_base_older_than_a_day_says_nothing_of_what_waits(self):
         work = self.branch_work()
@@ -391,6 +459,48 @@ class LandingNeedsYou(NeedsYouCase):
         self.assertIn('Waiting to land', row['reason'])
         self.assertIn('waiting for your merge', row['reason'])
         self.assertFalse(row.get('escalated'))
+
+    def test_checkpoint_from_another_repository(self):
+        base = 'stable/development'
+        _git(self.repo, 'branch', '-m', base)
+        _git(self.root, 'init', '-q', '--bare', 'remote.git')
+        _git(self.repo, 'remote', 'add', 'origin', str(self.root / 'remote.git'))
+        _git(self.repo, 'push', '-q', '-u', 'origin', base)
+
+        # Only the other repository has the Task branch and its commit (T-n5wj6).
+        branch = f'task/{self.task[2:]}-work'
+        other = self.root / 'ui-kit'
+        _git(self.root, 'init', '-q', '-b', branch, str(other))
+        _git(other, 'config', 'user.name', 'Alex Example')
+        _git(other, 'config', 'user.email', 'alex@example.test')
+        commit = _commit(other, 'widget.py', 'widget\n', 'Add a widget')
+        agent = tasks.agent('conversation:worker', name='anvil', client='codex')
+        tasks.claim(self.task, actor=agent)
+        tasks.checkpoint(self.task, 'worked', branch=branch, commit=commit, check_git=True, actor=agent)
+        tasks.move(self.task, 'review', actor=agent)
+        tasks.move(self.task, 'done')
+
+        state = tasks.get(self.task)
+        with _upstream_timeout(base):
+            failed = landing._compute_one(state, 'default', memo={})
+        self.assertEqual(failed['reason'], landing.UNKNOWN)
+        self.assertFalse(landing.waits(failed))
+
+        answer = landing.refresh('default')[self.task]
+        self.assertEqual(answer['reason'], landing.MISSING_CHECKPOINT, answer)
+        self.assertIn("this project's local repository", answer['label'])
+        self.assertIn(commit[:12], answer['action'])
+        self.assertIn("this project's repository", answer['action'])
+        self.assertIn('Move the Task to the project', answer['action'])
+        self.assertIn('correct the checkpoint', answer['action'])
+        self.assertNotIn('upstream', answer['action'])
+        self.assertNotIn('folder', answer['action'])
+        self.assertIn(answer['action'], landing.rows('default')[0]['reason'])
+
+        _git(self.repo, 'branch', '--unset-upstream', base)
+        absent = landing._compute_one(state, 'default', memo={})
+        self.assertEqual(absent['reason'], landing.NO_FOLDER)
+        self.assertEqual(absent['action'], landing.ACTIONS[landing.NO_FOLDER])
 
     def test_landed_done_task_leaves_needs_you(self):
         task, _ = self._done(landed=True, reason=None)

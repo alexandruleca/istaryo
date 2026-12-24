@@ -9,7 +9,9 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import os
+import sqlite3
 import threading
 import time
 
@@ -21,16 +23,13 @@ def setup(files_dir, keys, host=None, zone='', device_name=''):
     # transcribe: its recordings travel to a paired device that does (ADR 0514).
     os.environ.update(IMPRINT_DATA_DIR=os.path.join(files_dir, 'istaryo'), IMPRINT_DEVICE_NAME=str(device_name or ''),
                       IMPRINT_SYNC_SATELLITE='1', IMPRINT_SYNC_RECORDINGS='1', USER='android', HOME=files_dir)
-    if zone:
-        # Reminders are described, and repeat, in the phone's own time zone.
-        os.environ['TZ'] = str(zone)
-        if hasattr(time, 'tzset'):
-            time.tzset()
     from imprint import sync_pairs
     sync_pairs.set_secret_store(keys)
     if host is not None:
         from imprint import schedule
         schedule.attach(_Alarms(host))
+    if zone:
+        set_zone(zone)
     finish_orphans()
 
 
@@ -211,6 +210,42 @@ class _Alarms:
         pass
 
 
+def _zone_path():
+    from imprint import config
+    return config.get_data_dir() / 'phone-zone.txt'
+
+
+def set_zone(zone):
+    """The phone's time zone, at each start and when Android says it changed.
+    Alerts are described in it, and reminders repeating at a time of day in
+    the zone the phone left move to its clock (ADR 0589). The zone is kept in
+    a file, so a change while no process ran is noticed at the next start."""
+    from imprint import schedule, sync_pairs
+    zone = str(zone)
+    os.environ['TZ'] = zone
+    if hasattr(time, 'tzset'):
+        time.tzset()
+    schedule.forget_local_zone()
+    if schedule.local_zone_name() != zone:
+        return  # a zone the schedule cannot name, such as GMT+02:00: reminders keep theirs
+    path = _zone_path()
+    try:
+        left = path.read_text(encoding='utf-8').strip() if path.exists() else ''
+        if left == zone:
+            return
+        moved = schedule.move_reminders(left, zone) if left else 0
+        path.parent.mkdir(parents=True, exist_ok=True)
+        staged = path.with_suffix('.tmp')
+        staged.write_text(zone, encoding='utf-8')
+        staged.replace(path)
+    except (OSError, sqlite3.Error) as error:
+        # The app still opens; the old zone stays on file, so the next start tries again.
+        logging.warning('Reminders could not follow the time zone (%s)', type(error).__name__)
+        return
+    if moved:
+        sync_pairs.request_exchange()
+
+
 # Alerts the phone notifies: a job alerts only where it runs (ADR 0515).
 _NOTIFIED_KINDS = ('reminder', 'timer', 'prompt')
 _shown_lock = threading.Lock()
@@ -247,6 +282,7 @@ def alarms(fire=False):
     the process ended before posting, or whose post failed, is posted at the
     next read."""
     from imprint import schedule
+    zone = schedule.local_zone_name()
     if fire:
         schedule.run_due(schedule.default_act())
     with _shown_lock:
@@ -259,7 +295,9 @@ def alarms(fire=False):
                 named = alert.get('owner_name') or schedule.owner_name(alert) or 'the device that asked'
                 text = f'Answered in chat on {named}'
             else:
-                text = alert['message'] or ('Was due ' if alert['late'] else 'Due ') + alert['when']
+                # On the phone's own clock, whatever zone the reminder was made in.
+                when = schedule.describe(alert['occurrence_at'], zone)
+                text = alert['message'] or ('Was due ' if alert['late'] else 'Due ') + when
             listed.append({'id': alert['id'], 'entry': alert['entry_id'], 'kind': alert['kind'],
                            'title': alert['title'], 'text': text, 'snooze': alert['kind'] in ('reminder', 'timer'),
                            'ring': int(alert['ring']), 'new': int(shown.get(alert['id']) or 0) < int(alert['ring'])})
@@ -401,17 +439,22 @@ AGENT_OPS = ('answer', 'message', 'stop', 'prompt', 'cancel', 'start', 'automode
 
 
 def confirmed_action(payload):
-    """Native-only entry point after a fresh authentication for this payload."""
+    """Native-only entry point after a fresh authentication for this payload.
+    A message's files come from the page's staged ones, which go now (ADR 0602)."""
     from imprint import live_link
-    import satellite_agents
+    import satellite_agents, satellite_staged
     request = json.loads(payload)
     op = request['op']
     if op not in AGENT_OPS:
         raise ValueError('Unknown agent action')
-    # A start may wait for that device to start a WSL distribution first.
-    wait = satellite_agents.START_WAIT if op == 'start' else live_link.REQUEST_TIMEOUT
     try:
-        return json.dumps(live_link.call(request['fingerprint'], op, request['body'], wait))
+        body = satellite_staged.attached(op, request['body'])
+    except ValueError as error:
+        return json.dumps({'error': str(error)})
+    # A start may wait for that device to start a WSL distribution first, and files for their upload.
+    wait = satellite_agents.START_WAIT if op == 'start' else satellite_staged.wait(body)
+    try:
+        return json.dumps(live_link.call(request['fingerprint'], op, body, wait))
     except (live_link.LinkError, TimeoutError) as error:
         return json.dumps({'error': str(error) or 'The laptop did not respond.'})
 

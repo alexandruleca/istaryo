@@ -12,16 +12,39 @@ Releases before this fix read the vector at the chat template's `<|im_end|>`, wi
 
 On Windows and Linux, the default is [Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B), Apache-2.0, through Qwen's own [GGUF](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF), run by llama.cpp (llama-cpp-python 0.3.36). It runs on a GPU when llama.cpp finds one and on the CPU otherwise ([GPU embeddings](#gpu-embeddings), [ADR 0086](adr/0086-embeddings-run-on-llama-cpp-without-cuda.md)). The runtime uses 1024 dimensions and a 2048-token cap. The upstream model's advertised 32K context does not change this runtime cap. Weights download when first needed for a write or reindex. Search uses any available local checkpoint without downloading it.
 
+## MLX memory
+
+On Apple Silicon, `model.mlx_cache_mb` caps the reusable buffer cache in each process at 256 MiB by default.
+MLX otherwise lets freed buffers accumulate toward its memory limit, which can approach the machine's RAM; several agent servers and background upkeep each keep their own cache and can drive a 16 GB Mac into swap.
+The limit applies before an embedding or local text model loads, including CPU execution through MLX.
+It limits freed buffers retained for reuse, so active weights and inference allocations can still take more memory.
+MLX reclaims excess cached memory on a later allocation, so this is not a strict peak RSS limit.
+
+Use `istaryo config set model.mlx_cache_mb 512` or `IMPRINT_MLX_CACHE_MB=512` to allow a 512 MiB cache; 0 disables caching.
+Restart running processes to apply a changed value to models already loaded.
+The setting changes neither vectors nor embedding identity and requires no reindex.
+Windows and Linux ignore it.
+[ADR 0598](adr/0598-mlx-keeps-a-small-reusable-buffer-cache-per-process.md) records the cache policy.
+Idle embedding models still release their weights and clear the cache after `model.idle_seconds`.
+
 ## Apple Silicon upgrades
 
 A Mac whose workspace still holds GGUF vectors keeps them: they are its own kind.
 A workspace the retired MLX vectors fill, or that the earlier GGUF to MLX reindex left half done, is refused until it is converted.
 After upgrading and restarting connected Istaryo clients, open the dashboard to schedule **Reindex workspace embeddings** for each such workspace in local, Istaryo-managed Qdrant.
 Follow progress, cancel, or retry in **Queue**; restarting the dashboard also schedules an unfinished one.
-The job embeds nothing and takes minutes: it gives the workspace the shared identity and marks each vector not already the GGUF's as provisional, of the retired identity, and as one to ask a paired device for (`vector_from_peer`).
-It preserves point IDs, memory content, workspace names and data held in the other stores, and a stop leaves the old identity for a rerun.
-Search uses the retired vectors until each is replaced, holding their results to the earlier relevance rule ([ADR 0509](adr/0509-the-measured-relevance-cut-off-holds-for-the-shipped-checkpoint-on-mlx-too.md)).
-The next [sync](sync.md#embedding-profile-compatibility) brings the paired device's vector for each memory it holds, and [upkeep](queue.md) re-embeds the others here.
+The job runs without loading the embedding model and preserves point IDs, memory content, workspace names and data in the other stores.
+It keeps vectors labelled with the shared identity and restores valid GGUF copies that [upkeep saved](#vectors-received-through-sync) before the upgrade.
+
+If the earlier GGUF to MLX reindex stopped partway through, its checkpoint records how many vectors it finished.
+The old job could write up to 32 more vectors before saving the next checkpoint.
+Conversion treats that batch as uncertain and keeps the unlabelled GGUF vectors beyond it.
+Without a reliable checkpoint, even a GGUF vector may need replacement.
+
+Conversion marks retired and uncertain vectors as provisional and requests replacements from paired devices (`vector_from_peer`).
+It signals [upkeep](queue.md) before switching to the shared identity, so a stop before the switch allows a retry and a stop afterwards leaves upkeep scheduled.
+Search uses the provisional vectors until each is replaced, holding their results to the earlier relevance rule ([ADR 0509](adr/0509-the-measured-relevance-cut-off-holds-for-the-shipped-checkpoint-on-mlx-too.md)).
+The next [sync](sync.md#embedding-profile-compatibility) supplies matching vectors where available, and upkeep re-embeds the rest locally.
 The Apple Silicon upgrade requires macOS 14+.
 A backup taken before changing the embedding profile can be used to roll back to the previous runtime.
 Older precomputed vector snapshots retain their earlier profile.

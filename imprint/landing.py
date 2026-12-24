@@ -20,6 +20,7 @@ from contextvars import ContextVar
 from functools import lru_cache
 
 from . import config, tasks
+from .sqlite_rows import fetch
 from .wsl_paths import linux_to_windows
 from .dispatch import deploy, feature_work, folders, guards, git, pr_landing, prs, store
 from .tasks import actors
@@ -52,7 +53,7 @@ REASON_LABELS = {
     CONFLICTS: 'conflicts with the base',
     STACKED: 'stacked on another Task\'s branch',
     NOT_PUSHED: 'not pushed',
-    MISSING_CHECKPOINT: 'checkpoint commit missing here',
+    MISSING_CHECKPOINT: "checkpoint commit missing from this project's local repository",
     BASE_CI_RED: 'base CI red',
     NO_FOLDER: 'no folder or remote',
     UNKNOWN: 'unknown here',
@@ -72,7 +73,11 @@ ACTIONS = {
 # What an answer this device cannot give says instead (ADR 0306).
 WORK_NOT_HERE = ("This device's copy of the repository does not have the Task's commits; "
                  'a device that has them says whether they landed.')
+CHECKPOINT_NOT_HERE = ("This device could not find the checkpoint commit in this project's repository. "
+                       "Check the project's remote. If the commit belongs elsewhere, move the Task to that "
+                       "project or correct the checkpoint.")
 STALE_COPY = "This device last fetched {base} over a day ago; it says whether the Task landed once it fetches again."
+UPSTREAM_UNREADABLE = "Git could not read the upstream on this device. Istaryo will check again."
 # A device answers "not landed" only from a copy of the base fetched this recently, and
 # shows another device's "not landed" only when that device's copy was (ADR 0306).
 FRESH_FOR = 24 * 3600
@@ -204,8 +209,10 @@ def _trusted(row: dict | None, state: dict) -> bool:
         return False
     if row.get('inputs') is not None and row['inputs'] != _inputs(state):
         return False
-    if row.get('landed'):
-        return True
+    return bool(row.get('landed')) or _fresh_when_checked(row)
+
+
+def _fresh_when_checked(row: dict) -> bool:
     fetched = row.get('fetched')
     return isinstance(fetched, (int, float)) and float(row.get('computed_at') or 0) - fetched < FRESH_FOR
 
@@ -356,17 +363,18 @@ def _portable_answer(state: dict, peer: dict | None, workspace: str) -> dict | N
     trusted = peer if _trusted(peer, state) else None
     if trusted and trusted['landed']:
         return {**trusted, 'label': shown(trusted)}
+    if _merged_task(state):
+        return _on_feature(state)
     note = _refusal_note(state)
     if note and (opened := _open_pr_answer(note, state, workspace)):
         return opened
     return {**trusted, 'label': shown(trusted)} if trusted else None
 
 
-def _deploy_may_push(folder: dict, base: str, workspace: str) -> bool:
+def _deploy_may_push(folder: dict, base: str, workspace: str, remote: str | None) -> bool:
     """Whether this device's Deploy role is on and may push to ``base``."""
     if 'land' not in store.roles(workspace) or store.pr_only(workspace):
         return False
-    remote = guards.remote_of(folder, base)
     if not remote:
         return False
     default = git.default_branch(folder['path'], remote, network=False)
@@ -569,12 +577,62 @@ def _merged_task(state: dict) -> bool:
                 and (feature_work.destination(state) or (state.get('feature_branch') or {}).get('cancelled')))
 
 
+def _landing_origin(state: dict, workspace: str) -> tuple[str | None, str | None]:
+    # Land already verified the destination of this exact revision. Avoid
+    # reading every child's history again to find its original branch.
+    if _merged_task(state):
+        return state['feature_branch']['branch'], None
+    return _branch_origin(state['id'], workspace, state.get('checkpoints', 0))
+
+
+def _feature_base_ref(entry: dict, listing: dict | None, remote: str | None) -> str | None:
+    """Follow the project base's configured upstream even after the shared
+    branch has gone. The listing must agree with the strict remote lookup."""
+    base = tasks.work._project_base(entry.get('base'))
+    if not listing or not base or not remote or git.listed_remote(listing, base) != remote:
+        return None
+    ref = git.upstream_ref(listing, base)
+    if ref and tasks.work._project_base(ref.removeprefix(f'refs/remotes/{remote}/')):
+        return ref
+    return None
+
+
+def _feature_on_base(state: dict, commit: str | None, folder: dict, listing: dict | None, remote: str,
+                     memo: dict, where: dict) -> bool:
+    """A manual merge can reach the project base without updating the
+    Feature or leaving its shared ref here. Only published history counts."""
+    ref = _feature_base_ref(state['feature_branch'], listing, remote)
+    if not listing or not ref or not (tip := listing['remotes'].get(ref)):
+        return False
+    if commit:
+        if _one_question.get() and memo.get(BLOCKER_COMMITS, {}).get(commit):
+            raise guards.Deferred(f'{state["id"]}: check the Feature against the project base in the background')
+        path = folder['path']
+        if guards.recorded_landing(path, state, commit, tip) or (
+                re.fullmatch('[0-9a-f]{7,64}', commit) and guards.in_history(path, commit, tip, memo=memo)):
+            where.update(target=_target(path, ref), tip=tip)
+            return True
+    # A Task branch can prove a Feature hold even without a checkpoint
+    # commit. Peers still need the base's fetch time to trust it (ADR 0306).
+    base = ref.removeprefix(f'refs/remotes/{remote}/')
+    where['fetched'] = _fetched_at(folder, remote, base, memo)
+    return False
+
+
+def _landing_remote(folder: dict, into: str, workspace: str, memo: dict) -> str | None:
+    """Keep failed reads distinct from the Blocker check's best-effort remote lookup."""
+    return guards._once(memo, ('landing_remote', folder['path'], into),  # noqa: SLF001
+                        lambda: feature_work.upstream(folder, into, workspace, strict=True)
+                        if guards.is_feature_branch(into) else guards.remote_of(folder, into, strict=True))
+
+
 def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
     since = _since(state)
     if state.get('kind') == 'feature':
         return _answer(landed=True, since=since)  # a Feature follows its Tasks; no branch of its own
     last = state.get('last_checkpoint') or {}
-    handoff = memo.setdefault('handoffs', {}).get(state['id'])
+    merged = _merged_task(state)
+    handoff = last if merged else memo.setdefault('handoffs', {}).get(state['id'])
     if handoff is None:
         handoff = tasks.handoff(state['id'], workspace=workspace)
         memo.setdefault('handoffs', {})[state['id']] = handoff
@@ -596,7 +654,8 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
     path = folder['path']
     try:
         listing = guards._listing(memo, path)  # noqa: SLF001
-        recorded, made = _branch_origin(state['id'], workspace, state.get('checkpoints', 0))
+        entry = state.get('feature_branch')
+        recorded, made = _landing_origin(state, workspace)
         base = recorded or guards.project_base(folder, workspace, network=False, listing=listing)
     except (ValueError, git.GitError):
         return _answer(landed=False, reason=NO_FOLDER, since=since)
@@ -612,13 +671,19 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
     where['target'] = _target(path, into)
     if not commit and not state.get('landing_commit') and branch == into:
         return _answer(landed=True, since=since)  # work on the base itself, named by no commit: nothing to land
-    remote = guards._once(memo, ('remote', path, into),  # noqa: SLF001
-                          lambda: feature_work.upstream(folder, into, workspace) if guards.is_feature_branch(into)
-                          else guards.remote_of(folder, into))
-    where['as_guard'] = _as_guard(listing, into, remote)
+    try:
+        remote = _landing_remote(folder, into, workspace, memo)
+    except git.GitError:
+        return _answer(landed=False, reason=UNKNOWN, since=since, unknown=True, action=UPSTREAM_UNREADABLE)
     if not remote and not guards.is_task_branch(into):
         # No upstream to land into on this device.
         return _answer(landed=False, reason=NO_FOLDER, since=since)
+    if entry and recorded and recorded == entry.get('branch'):
+        if remote and _feature_on_base(state, commit, folder, listing, remote, memo, where):
+            return _answer(landed=True, since=since)
+        if merged:
+            return _on_feature(state)
+    where['as_guard'] = _as_guard(listing, into, remote)
 
     tip_key = (path, into, remote)
     tip = memo.setdefault('tips', {}).get(tip_key)
@@ -662,7 +727,7 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
             work and guards.landing(path, state, work, tip, branch=branch, remote_url=url or None,
                                     once=once, made=made) is not None):
         if guards.is_feature_branch(into):
-            if (feature_work.destination(state) or {}).get('branch') != into:
+            if not entry or entry.get('branch') != into:
                 return _answer(landed=False, reason=UNKNOWN, since=since, unknown=True)
             return _on_feature(state)
         return _answer(landed=True, since=since)
@@ -681,10 +746,12 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
         if commit and missing_device and missing_device == (actors._device() or tasks.device_name()):  # noqa: SLF001
             return _answer(landed=False, reason=MISSING_CHECKPOINT, since=since,
                            action=f"Git could not find {commit[:12]} in this project's repository. "
-                                  "Verify the Task branch's commit with git rev-parse HEAD and correct the checkpoint.")
+                                  "Move the Task to the project that holds it, or correct the checkpoint "
+                                  "with git rev-parse HEAD.")
         # Its commits are not in this copy: whether they were pushed or squashed away, a
         # device that has them says (ADR 0306).
-        return _answer(landed=False, reason=UNKNOWN, since=since, unknown=True, action=WORK_NOT_HERE)
+        return _answer(landed=False, reason=UNKNOWN, since=since, unknown=True,
+                       action=CHECKPOINT_NOT_HERE if commit else WORK_NOT_HERE)
     if remote:
         fetched = _fetched_at(folder, remote, into, memo)
         where['fetched'] = fetched
@@ -724,7 +791,7 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
         return _answer(landed=False, reason=WAITING_MERGE, since=note.get('at') or since,
                        action=action, links=links)
 
-    if _deploy_may_push(folder, into, workspace) and not guards.is_task_branch(base):
+    if _deploy_may_push(folder, into, workspace, remote) and not guards.is_task_branch(base):
         return _answer(landed=False, reason=WAITING_DEPLOY, since=since, links=links)
 
     action = ACTIONS[WAITING_MERGE]
@@ -758,7 +825,7 @@ def _rows(workspace: str) -> tuple[dict[str, dict], dict[str, dict]]:
     with _reading(workspace) as conn:
         if conn is None:
             return mine, others
-        rows = conn.execute("SELECT key, value, updated_at FROM settings WHERE key LIKE ?", (f'{SETTING}%',)).fetchall()
+        rows = fetch(conn, "SELECT key, value, updated_at FROM settings WHERE key LIKE ?", (f'{SETTING}%',))
     for row in rows:
         try:
             value = json.loads(row['value'])
@@ -768,6 +835,20 @@ def _rows(workspace: str) -> tuple[dict[str, dict], dict[str, dict]]:
             value['computed_at'] = float(row['updated_at'])
             (mine if value.get('device') == here else others)[row['key'][len(SETTING):]] = value
     return mine, others
+
+
+def portable_answers(states: list[dict], workspace: str) -> dict[str, dict]:
+    """The same fallback as `of` for a batch of Done Tasks outside the
+    desktop cache, including archived Tasks and a satellite's synced Board.
+    Never starts a refresh or asks Git."""
+    mine, peers = _rows(workspace)
+    answers = {}
+    for state in states:
+        task = state['id']
+        row = mine.get(task) or peers.get(task)
+        if answer := _portable_answer(state, _setting_answer(row) if row else None, workspace):
+            answers[task] = answer
+    return answers
 
 
 def _may_write(kept: dict | None, peer: dict | None, answer: dict, inputs: str) -> bool:
@@ -807,13 +888,17 @@ def _target_now(state: dict, workspace: str, memo: dict) -> tuple[str, bool] | N
             return None
         path = folder['path']
         listing = guards._listing(memo, path)  # noqa: SLF001
-        recorded, _ = _branch_origin(state['id'], workspace, state.get('checkpoints', 0))
+        entry = state.get('feature_branch')
+        recorded, _ = _landing_origin(state, workspace)
         base = recorded or guards._once(memo, ('base', path, project, workspace),  # noqa: SLF001
                                         lambda: guards.project_base(folder, workspace, network=False, listing=listing))
         into = base
         if guards.is_task_branch(base):
             into = guards.project_base(folder, workspace, network=False, listing=listing)
-        remote = guards._once(memo, ('remote', path, into), lambda: guards.remote_of(folder, into))  # noqa: SLF001
+        remote = _landing_remote(folder, into, workspace, memo)
+        if entry and recorded and recorded == entry.get('branch'):
+            ref = _feature_base_ref(entry, listing, remote)
+            return (_target(path, ref), False) if ref else None
         return _target(path, into), _as_guard(listing, into, remote)
     except (ValueError, git.GitError):
         return None
@@ -893,10 +978,9 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
              budget: float | None, fetch: bool = False) -> dict[str, dict]:
     started = time.time()
     done = [s for s in tasks.listing(status='done', workspace=active) if s.get('kind') != 'feature']
-    done_ids = {s['id'] for s in done}
-    # A Task may stay Done while Land publishes it and while the whole Feature lands.
-    # Both changes must reach warm Board reads without waiting for a Git refresh.
-    shared = {s['id']: _inputs(s) for s in done if s.get('feature_branch')}
+    # A Task may reopen and finish new work between reads. Land can also
+    # publish a Task or its whole Feature while the Task stays Done.
+    inputs = {s['id']: _inputs(s) for s in done}
     deploy_on = 'land' in store.roles(active) and not store.pr_only(active)
     with _lock:
         held = _cache.get(active)
@@ -904,8 +988,8 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
     # has not flipped (a new review pass or role change must not wait for TTL).
     if (held and fresh_ok and started - held['at'] < TTL_SEC
             and held.get('deploy_on') == deploy_on
-            and held.get('shared', {}) == shared and done_ids <= set(held['by_id'])):
-        return {task_id: held['by_id'][task_id] for task_id in done_ids}
+            and held.get('inputs', inputs) == inputs and inputs.keys() <= held['by_id'].keys()):
+        return {task_id: held['by_id'][task_id] for task_id in inputs}
     previous = dict(held['by_id']) if held else {}
     before = dict(held.get('inputs') or {}) if held else {}
     old_only = held is not None and held.get('deploy_on') == deploy_on  # held answers are current but for time
@@ -915,27 +999,27 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
         _fetch_stale(active, done, shared)
     deadline = None if budget is None else time.monotonic() + budget
     by_id: dict[str, dict] = {}
-    inputs: dict[str, str | None] = {}
     later: list[str] = []
     for state in done:
-        task_id, key = state['id'], _inputs(state)
-        if _merged_task(state):
-            by_id[task_id], inputs[task_id] = _on_feature(state), key
+        task_id = state['id']
+        key = inputs[task_id]
+        if _merged_task(state) and state['feature_branch'].get('landing') == 'landed':
+            by_id[task_id] = _on_feature(state)
             continue
         known, kept = previous.get(task_id), stored.get(task_id)
-        if task_id in shared and before.get(task_id) != key:
+        if before.get(task_id) != key:
             known = None
-        landed_known = reuse and bool(known) and bool(known.get('landed')) and before.get(task_id) == key
+        landed_known = reuse and bool(known) and bool(known.get('landed'))
         landed_kept = reuse and bool(kept) and kept.get('landed') is True and kept.get('inputs') == key
         if budget is not None:
             # A read serves what it has as it stands, a landed answer for the same work too, and
             # leaves checking it to the background refresh: no git on a read for an answer it has.
             if landed_known or (known is not None and old_only):
-                by_id[task_id], inputs[task_id] = known, before.get(task_id)
+                by_id[task_id] = known
                 later.append(task_id)
                 continue
             if landed_kept:
-                by_id[task_id], inputs[task_id] = _from_stored(kept, state, active), key
+                by_id[task_id] = _from_stored(kept, state, active)
                 later.append(task_id)
                 continue
         elif landed_known or landed_kept:
@@ -946,7 +1030,7 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
             if now and target == now[0]:
                 # Kept, with whether the Blocker check may take it as it reads the base now (ADR 0303).
                 held_answer = {**(known if landed_known else _from_stored(kept, state, active)), 'as_guard': now[1]}
-                by_id[task_id], inputs[task_id] = held_answer, key
+                by_id[task_id] = held_answer
                 if kept is not None and bool(kept.get('as_guard')) != now[1]:
                     try:
                         _write_setting(task_id, held_answer, active, inputs=key)
@@ -959,13 +1043,12 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
             portable = None
             if not known or known.get('unknown'):
                 portable = _portable_answer(state, _setting_answer(stored_row) if stored_row else None, active)
-            if kept and not (portable or known):
+            if kept and not (portable or known) and kept.get('inputs') in (None, key):
                 portable = _setting_answer(kept)
             by_id[task_id] = portable or known or _answer(landed=False, reason=UNKNOWN, since=_since(state), unknown=True)
-            inputs[task_id] = before.get(task_id) if known else None
             later.append(task_id)
             continue
-        by_id[task_id], inputs[task_id] = answer, key
+        by_id[task_id] = answer
         if _changed(kept, answer, key) and _may_write(kept, peers.get(task_id), answer, key):
             try:
                 _write_setting(task_id, answer, active, inputs=key)
@@ -975,12 +1058,10 @@ def _refresh(active: str, *, memo: dict | None, fresh_ok: bool, reuse: bool,
         current = _cache.get(active)
         if later and current and current['at'] > started:
             # A background refresh finished while this read ran: its answers are newer.
-            for task_id in [t for t in later if t in current['by_id']]:
+            for task_id in [t for t in later if current.get('inputs', {}).get(t) == inputs[t]]:
                 by_id[task_id] = current['by_id'][task_id]
-                inputs[task_id] = (current.get('inputs') or {}).get(task_id)
                 later.remove(task_id)
-        _cache[active] = {'at': time.time(), 'by_id': by_id, 'deploy_on': deploy_on, 'inputs': inputs,
-                          'shared': shared}
+        _cache[active] = {'at': time.time(), 'by_id': by_id, 'deploy_on': deploy_on, 'inputs': inputs}
     if later:
         _refresh_later(active)
     return by_id
@@ -1000,7 +1081,7 @@ def _fetch_stale(active: str, done: list[dict], memo: dict) -> None:
                 continue
             path = folder['path']
             into = guards.project_base(folder, active, network=False, listing=guards._listing(memo, path))  # noqa: SLF001
-            remote = guards._once(memo, ('remote', path, into), lambda: guards.remote_of(folder, into))  # noqa: SLF001
+            remote = _landing_remote(folder, into, active, memo)
         except (ValueError, git.GitError):
             continue
         key = (path, remote or '', into)
@@ -1022,6 +1103,9 @@ def _changed(kept: dict | None, answer: dict, inputs: str) -> bool:
     """Whether ``answer`` differs from this device's persisted one, so
     unchanged answers are not written (and synced) again every refresh."""
     if kept is None:
+        return True
+    # Upgrade an answer peers could not trust, without syncing every fetch.
+    if not answer.get('landed') and _fresh_when_checked(answer) and not _fresh_when_checked(kept):
         return True
     shown = ('landed', 'reason', 'action', 'since', 'unknown')
     return (any(kept.get(k) != answer.get(k) for k in shown) or (kept.get('links') or []) != (answer.get('links') or [])

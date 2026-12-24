@@ -10,7 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/ui/search-select";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Timestamp } from "@/components/timestamp";
@@ -167,11 +167,18 @@ function Usage({ data, className }: { data: DispatchStatus; className?: string }
   );
 }
 
+/** A due mending can run while other sessions wait for tomorrow, and vice versa (ADR 0579). */
+function nextHold(data: DispatchStatus) {
+  const next = data.next[0];
+  if (!next) return data.mend_held ?? data.held;
+  return next.role === "mend" && data.mend_held !== undefined ? data.mend_held : data.held;
+}
+
 /** Off, Working, Holding or Idle, for the open strip's header. */
 function StatusPill({ data, roles }: { data: DispatchStatus; roles: DispatchRole[] }) {
   const [label, dot, text] = roles.length === 0 ? ["Off", "bg-muted-foreground/50", "text-muted-foreground"]
     : data.running.length > 0 ? [`Working · ${data.running.length}`, "", "text-emerald-700 dark:text-emerald-300"]
-    : data.held ? ["Holding", "bg-amber-500", "text-amber-700 dark:text-amber-300"]
+    : nextHold(data) ? ["Holding", "bg-amber-500", "text-amber-700 dark:text-amber-300"]
     : ["Idle", "bg-sky-500", "text-sky-700 dark:text-sky-300"];
   return (
     <span className={cn("inline-flex items-center gap-1.5 rounded-full border bg-background px-2 py-0.5 text-xs font-medium", text)}>
@@ -198,7 +205,8 @@ function RunTask({ run, onOpen }: { run: DispatchRun; onOpen: (task: string) => 
 /** What the Dispatcher would take next, in a sentence, or why it takes nothing. */
 function NextLine({ data, roles, onOpen }: { data: DispatchStatus; roles: DispatchRole[]; onOpen: (task: string) => void }) {
   if (roles.length === 0) return <>Off. Switch on a role to let this device take the Board&apos;s tasks while nobody works on them.</>;
-  if (data.held) return <span className="text-amber-700 dark:text-amber-300">Starting nothing now: {data.held}.</span>;
+  const held = nextHold(data);
+  if (held) return <span className="text-amber-700 dark:text-amber-300">On hold: {held}.</span>;
   const next = data.next[0];
   if (!next) return <>Nothing to take for its roles right now.</>;
   const client = clientLabel(data, next.client);
@@ -234,12 +242,9 @@ function RoleClient({ data, role, label, saving, onPin }: {
     ...(pin && !allowed.some((c) => c.client === pin) ? [{ value: pin, label: clientLabel(data, pin) }] : []),
   ];
   return (
-    <Select items={choices} value={pin || ANY_CLIENT} onValueChange={(next) => { if (next) onPin(role, next); }}>
-      <SelectTrigger size="sm" className="h-7 w-32 shrink-0 text-xs" disabled={saving} aria-label={`Client for ${label}`}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>{choices.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
-    </Select>
+    <SearchSelect aria-label={`Client for ${label}`} searchPlaceholder="Find a client"
+      size="sm" className="w-32 shrink-0 text-xs" disabled={saving}
+      items={choices} value={pin || ANY_CLIENT} onValueChange={(next) => onPin(role, next)} />
   );
 }
 
@@ -298,15 +303,12 @@ function ClientsPicker({ data, onChanged }: { data: DispatchStatus; onChanged: (
         {allowed.length > 1 && (
           <label className="flex flex-wrap items-center gap-2">
             <span>For tasks assigned to no client:</span>
-            <Select items={choices} value={choice}
+            <SearchSelect aria-label="Client for unassigned tasks" searchPlaceholder="Find a client"
+              size="sm" className="text-xs" items={choices} value={choice}
               onValueChange={(next) => {
-                if (!next || next === choice) return;
                 void save("dispatch.default_client", next === IN_TURN ? "" : next,
                   next === IN_TURN ? "Clients take tasks in turn" : "Default client changed");
-              }}>
-              <SelectTrigger size="sm" className="h-7 text-xs" aria-label="Client for unassigned tasks"><SelectValue /></SelectTrigger>
-              <SelectContent>{choices.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
-            </Select>
+              }} />
           </label>
         )}
       </PopoverContent>
@@ -518,6 +520,11 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
           <span className="flex items-center gap-2">{title}<StatusPill data={data} roles={roles} /></span>
           <div className="ml-auto flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
             <Usage data={data} />
+            {roles.includes("mend") && data.limits?.mend_daily !== undefined && (
+              <span className="tabular-nums" title={`${data.limits.mend_today ?? 0} of ${data.limits.mend_daily} mendings started today`}>
+                Mend {data.limits.mend_today ?? 0}/{data.limits.mend_daily}
+              </span>
+            )}
             {data.limits && <span>{data.limits.concurrency === 1 ? "one" : data.limits.concurrency} at a time</span>}
             <GitHubUsage github={data.github} />
             <ClientsPicker data={data} onChanged={() => void status.refresh()} />
@@ -634,7 +641,7 @@ export function DispatcherStrip({ now, onOpen }: { now: Date; onOpen: (task: str
                 </div>
               ))}
               {/* What comes next shows beside running sessions too; only "nothing to take" is left out then. */}
-              {(data.running.length === 0 || roles.length === 0 || data.held || data.next.length > 0) && (
+              {(data.running.length === 0 || roles.length === 0 || nextHold(data) || data.next.length > 0) && (
                 <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground"><NextLine data={data} roles={roles} onOpen={onOpen} /></p>
               )}
               {waiting.length > 0 && (

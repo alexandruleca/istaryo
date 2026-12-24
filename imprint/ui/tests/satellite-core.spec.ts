@@ -3,9 +3,8 @@ import { fakePhone } from './phone-fixtures';
 
 // Ranyar's Core memories (T-k8fzr): from 768 px the desktop's Core memories
 // page on the phone's synced core memories, through the data seam (ADR 0556).
-// The phone writes a guideline's text and edits a core memory's text, as it
-// did before; what only the laptop changes is shown disabled, and the page
-// says so. A phone keeps today's list. Nothing asks a laptop's /api.
+// The tablet decides locally even while offline. A phone keeps its compact
+// list and text editor. Neither asks a laptop's /api.
 
 const now = Math.floor(Date.now() / 1000);
 type Core = {
@@ -52,37 +51,53 @@ const tokens = (text: string) => Math.ceil((text.length + 3) / 4);
 /** read/core as the phone answers it (satellite_http.core): the desktop's /api/core shape. */
 function view(list: Core[]) {
   const used = list.filter(m => m.tier === 'guideline' && m.state === 'active' && m.scope === '*').reduce((n, m) => n + tokens(m.text), 0);
-  return { memories: list, budget: 3000, used, kinds: ['preference', 'instruction', 'fact'], max_text: 600 };
+  return { memories: list, projects: ['board-only', 'orchard-web'], budget: 3000, used,
+    kinds: ['preference', 'instruction', 'fact'], max_text: 600 };
 }
 
 const STATUS = (last: number) => ({ pairs: [{ name: 'Studio PC', workspace: 'team', last, error: '', active: false }], pairing: {}, push: null });
 
-/** Ranyar unlocked on a fake phone whose change/save-core writes to its core memories as satellite_http.save_core
- * does: a new guideline, or a text edit refused once the version it names is no longer the one held. */
+/** The local writes the next read/core will see. A stale version refuses the whole change. */
 async function open(page: Page) {
   const store = memories();
   const views: Record<string, unknown> = { status: STATUS(now - 120), live: [], needs: [], core: view(store) };
   const phone = await fakePhone(page, views);
   const saves: Record<string, unknown>[] = [];
+  const resolutions: { id: string; keep: string }[] = [];
+  const memory = (id: string) => store.find(m => m.id === id)!;
   await page.route('**/api/satellite/change/save-core', async route => {
     const body = route.request().postDataJSON();
     saves.push(body);
-    const held = store.find(m => m.id === body.id);
-    if (body.id && held?.updated_at !== body.version) {
+    const { id, version, ...fields } = body;
+    const held = memory(id);
+    if (version !== undefined && held.updated_at !== version) {
       return route.fulfill({ status: 400, json: { error: 'It changed after it was shown: read it again before you decide' } });
     }
-    clock += 60;
-    const saved = held ? Object.assign(held, { text: body.text, updated_at: clock })
-      : core(`n${store.length}`, body.text, { origin: 'user' });
+    if (held?.amends && fields.state === 'active') memory(held.amends).state = 'retired';
+    if (held?.amends && held.state === 'active' && fields.state === 'proposed') memory(held.amends).state = 'active';
+    const saved = held ? Object.assign(held, fields, { updated_at: ++clock })
+      : core(`n${store.length}`, body.text, { origin: 'user', ...fields });
     if (!held) store.push(saved);
     views.core = view(store);
     await route.fulfill({ json: saved });
+  });
+  await page.route('**/api/satellite/change/resolve-core', async route => {
+    const { id, keep } = route.request().postDataJSON();
+    resolutions.push({ id, keep });
+    const newer = memory(id);
+    const conflict = newer.conflicts[0];
+    const earlier = memory(conflict.id);
+    earlier.state = keep === 'newer' ? 'retired' : 'active';
+    newer.state = keep === 'older' ? 'retired' : 'active';
+    conflict.resolution = keep === 'open' ? '' : keep;
+    views.core = view(store);
+    await route.fulfill({ json: { changed: [newer, earlier] } });
   });
   await page.goto('/satellite/#dashboard=unlock');
   const width = page.viewportSize()!.width;
   await expect(page.getByRole('heading', { name: width >= 768 ? 'Home' : 'Ranyar', level: 1 })).toBeVisible();
   const reads = () => phone.asked.filter(path => path === 'read/core').length;
-  return { ...phone, views, store, saves, reads };
+  return { ...phone, views, store, memory, saves, resolutions, reads };
 }
 
 /** Core memories: in the sidebar on a landscape tablet, through Menu in portrait, under More on a phone. */
@@ -100,94 +115,254 @@ async function coreMemories(page: Page) {
   await expect(page.getByRole('heading', { name: 'Core memories', level: 1 })).toBeVisible();
 }
 
-/** Buttons, selects and tabs smaller than the frame's 44 px. */
-const small = (page: Page) => page.locator('#satellite-page').locator('button, select, [role=tab]').evaluateAll(elements =>
+/** The selection boxes extend their hit area with ::after. */
+const small = (page: Page) => page.locator('#satellite-page, [role=dialog], [data-sonner-toast]')
+  .locator('button, select, [role=tab], [role=checkbox], input[type=search]').evaluateAll(elements =>
   elements.flatMap(element => {
     const box = element.getBoundingClientRect();
     if (!box.width || !box.height) return [];
+    if (element.getAttribute('role') === 'checkbox') {
+      const target = getComputedStyle(element, '::after');
+      if (parseFloat(target.width) >= 44 && parseFloat(target.height) >= 44) return [];
+    }
     return box.width < 43.5 || box.height < 43.5 ? [`${element.tagName} "${(element.getAttribute('aria-label') || element.textContent || '').trim().slice(0, 30)}"`] : [];
   }));
 
 test.describe('on a landscape tablet', () => {
   test.use({ viewport: { width: 1500, height: 900 }, hasTouch: true });
 
-  test('the desktop page shows the phone\'s core memories, the laptop\'s decisions disabled, and saves text the phone could', async ({ page }) => {
+  test('the page uses local projects for edits and a new guideline, and leaves source reading on the laptop', async ({ page }) => {
     const phone = await open(page);
     await coreMemories(page);
-    // The desktop's budget and tabs under the frame's one header, which holds Write a guideline.
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-    await expect(page.getByRole('note')).toContainText('Here you can write a guideline and edit any core memory\'s text.');
-    await expect(page.getByRole('note')).toContainText('change on your laptop');
+    await expect(page.getByRole('note')).toHaveCount(0);
+    await expect(page.getByTitle('Changes on your laptop')).toHaveCount(0);
     const used = tokens('Lead answers with the result, then the reasoning') + tokens('Commit only when I ask')
       + tokens('Run the whole test suite before every push');
     await expect(page.getByText(`${used} used by the guidelines for every project`)).toBeVisible();
     for (const [name, count] of [['Conflicts', 2], ['Guidelines', 4], ['Proposed', 1], ['Recorded', 5], ['Retired', 1]] as const) {
       await expect(page.getByRole('tab', { name: `${name}, ${count}` })).toBeVisible();
     }
-    // Conflicts open first, as on the desktop; settling one is the laptop's.
-    const conflicts = page.getByRole('list', { name: 'Conflicts to settle' });
-    const tabs = conflicts.getByRole('listitem', { name: 'Wants tabs for indentation in Go code' });
-    await expect(tabs.getByRole('group', { name: 'Earlier' })).toContainText('Wants spaces for indentation everywhere');
-    for (const name of ['Use the newer', 'Keep the earlier', 'Keep both']) await expect(tabs.getByRole('button', { name })).toBeDisabled();
-    await tabs.getByRole('button', { name: 'Use the newer' }).click({ force: true });
-    await expect(page.getByText(/^Used the newer/)).toHaveCount(0);
-    const rewrite = conflicts.getByRole('listitem', { name: /^Run the full test suite in CI/ });
-    for (const name of ['Overwrite', 'Leave as is']) await expect(rewrite.getByRole('button', { name })).toBeDisabled();
-    // A tablet's keyboard says where a decision is made, and decides nothing.
-    await tabs.click();
-    await page.keyboard.press('a');
-    await expect(page.getByText('Changes on your laptop', { exact: true }).first()).toBeAttached();
-
-    // Guidelines: the text edits, and kind, scope and Retire are read-only.
     await page.getByRole('tab', { name: 'Guidelines, 4' }).click();
     const lead = page.getByRole('listitem', { name: 'Lead answers with the result, then the reasoning' });
-    await expect(lead.getByRole('combobox', { name: /^Kind of/ })).toBeDisabled();
-    await expect(lead.getByRole('combobox', { name: /^Where .* applies$/ })).toBeDisabled();
-    await expect(lead.getByRole('button', { name: 'Retire' })).toBeDisabled();
-    // What a guideline generalises shows; the sources it came from are the laptop's.
     await lead.getByRole('button', { name: 'Generalises 2 recorded' }).click();
     await expect(lead.getByRole('group', { name: 'Recorded core memories it generalises' })).toContainText('Prefers short answers when on the phone');
     await expect(page.getByRole('button', { name: /Read where it came from/ })).toHaveCount(0);
-    const g1 = phone.store.find(m => m.id === 'g1')!.updated_at;
+
+    const g1 = phone.memory('g1');
+    const kind = lead.getByRole('combobox', { name: /^Kind of/ });
+    const scope = lead.getByRole('combobox', { name: /^Where .* applies$/ });
+    const initial = g1.updated_at;
+    await kind.selectOption('instruction');
+    await expect(kind).toHaveValue('instruction');
+    expect(phone.saves).toEqual([{ id: 'g1', kind: 'instruction', version: initial }]);
+    const changed = g1.updated_at;
+    await scope.click();
+    await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Every project', 'board-only', 'orchard-web']);
+    await page.getByRole('listbox').getByRole('option', { name: 'board-only', exact: true }).click();
+    await expect(scope).toHaveText('board-only');
+    expect(phone.saves.at(-1)).toEqual({ id: 'g1', scope: 'board-only', version: changed });
+    const opened = g1.updated_at;
     await lead.getByRole('button', { name: 'Edit' }).click();
     await lead.getByRole('textbox', { name: 'Core memory text' }).fill('Lead with the result, then why');
     await lead.getByRole('button', { name: /^Save/ }).click();
     await expect(page.getByRole('listitem', { name: 'Lead with the result, then why' })).toBeVisible();
-    expect(phone.saves).toEqual([{ id: 'g1', text: 'Lead with the result, then why', version: g1 }]);
+    expect(phone.saves.at(-1)).toEqual({ id: 'g1', text: 'Lead with the result, then why', version: opened });
 
-    // Proposed: approving and rejecting are the laptop's.
-    await page.getByRole('tab', { name: 'Proposed, 1' }).click();
-    const proposal = page.getByRole('listitem', { name: 'Keep release notes under 200 words' });
-    await expect(proposal.getByRole('button', { name: 'Approve' })).toBeDisabled();
-    await expect(proposal.getByRole('button', { name: 'Reject' })).toBeDisabled();
-    await expect(proposal.getByRole('button', { name: 'Edit' })).toBeEnabled();
-    // So are the selection's actions.
-    await proposal.getByRole('checkbox').click();
-    await expect(page.getByRole('toolbar', { name: 'Selected rows' }).getByRole('button', { name: 'Approve 1' })).toBeDisabled();
-    await page.getByRole('toolbar', { name: 'Selected rows' }).getByRole('button', { name: /^Clear/ }).click();
-
-    // Recorded: a record's text edits too, and making a guideline from it is the laptop's.
-    await page.getByRole('tab', { name: 'Recorded, 5' }).click();
-    const recorded = page.getByRole('listitem', { name: 'Trimmed the changelog to the essentials' });
-    await expect(recorded.getByRole('button', { name: 'Make a guideline' })).toBeDisabled();
-    await expect(recorded.getByRole('button', { name: 'Edit' })).toBeEnabled();
-
-    // Write a guideline: the text, a preference for every project.
     await page.getByRole('button', { name: 'Write a guideline' }).first().click();
     const dialog = page.getByRole('dialog', { name: 'Write a guideline' });
-    await expect(dialog.getByRole('combobox', { name: 'Kind of the new guideline' })).toBeDisabled();
-    await expect(dialog.getByRole('combobox', { name: 'Where the new guideline applies' })).toHaveValue('*');
-    await expect(dialog).toContainText('Here a guideline is a preference for every project. Change that on your laptop.');
-    await dialog.getByRole('textbox', { name: 'New guideline' }).fill('Name files in lower case');
+    await dialog.getByRole('combobox', { name: 'Kind of the new guideline' }).selectOption('fact');
+    await dialog.getByRole('combobox', { name: 'Where the new guideline applies' }).click();
+    await page.getByRole('listbox').getByRole('option', { name: 'orchard-web', exact: true }).click();
+    await expect(dialog.getByRole('combobox', { name: 'Where the new guideline applies' })).toHaveText('orchard-web');
+    await dialog.getByRole('textbox', { name: 'New guideline' }).fill('Our tools run on Linux');
+    expect(await small(page)).toEqual([]);
     await dialog.getByRole('button', { name: 'Add guideline' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('tab', { name: 'Guidelines, 5', selected: true })).toBeVisible();
-    await expect(page.getByRole('listitem', { name: 'Name files in lower case' })).toBeVisible();
-    expect(phone.saves.at(-1)).toEqual({ text: 'Name files in lower case' });
-    // The tab stays in the page: the shell's address is its own.
+    await expect(page.getByRole('listitem', { name: 'Our tools run on Linux' })).toBeVisible();
+    expect(phone.saves.at(-1)).toEqual({ text: 'Our tools run on Linux', kind: 'fact', scope: 'orchard-web', covers: [] });
     expect(new URL(page.url()).hash).toBe('');
     expect(await small(page)).toEqual([]);
-    expect(phone.writes.map(([name]) => name)).toEqual([]);  // every write went through save-core above
+    expect(phone.writes).toEqual([]);
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('approve a selection, undo in the toast, reject with the keyboard and undo with z', async ({ page }) => {
+    const phone = await open(page);
+    await coreMemories(page);
+    await page.getByRole('tab', { name: 'Proposed, 1' }).click();
+    const proposal = page.getByRole('listitem', { name: phone.memory('p1').text });
+    const version = phone.memory('p1').updated_at;
+    await proposal.getByRole('checkbox').click();
+    const bulk = page.getByRole('toolbar', { name: 'Selected rows' });
+    await expect(bulk.getByRole('button', { name: 'Reject 1' })).toBeEnabled();
+    expect(await small(page)).toEqual([]);
+    await bulk.getByRole('button', { name: 'Approve 1' }).click();
+    await expect.poll(() => phone.saves).toEqual([{ id: 'p1', state: 'active', version }]);
+    await expect(page.getByRole('tab', { name: 'Guidelines, 5' })).toBeVisible();
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
+    await expect(undo).toBeVisible();
+    expect(await small(page)).toEqual([]);
+    await undo.click();
+    await expect.poll(() => phone.saves.at(-1)).toEqual({ id: 'p1', state: 'proposed' });
+    await proposal.focus();
+    await page.keyboard.press('r');
+    await expect.poll(() => phone.saves.at(-1)).toEqual({ id: 'p1', state: 'retired' });
+    await expect(page.getByRole('tab', { name: 'Retired, 2' })).toBeVisible();
+    await page.keyboard.press('z');
+    await expect.poll(() => phone.saves.at(-1)).toEqual({ id: 'p1', state: 'proposed' });
+    await expect(proposal).toBeVisible();
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('a stale approval returns the changed row and the reason, then Retry approves the new version', async ({ page }) => {
+    const phone = await open(page);
+    await coreMemories(page);
+    await page.getByRole('tab', { name: 'Proposed, 1' }).click();
+    const proposal = phone.memory('p1');
+    const row = page.getByRole('list', { name: 'Proposed guidelines' }).getByRole('listitem');
+    await expect(row).toHaveAttribute('aria-label', proposal.text);
+    const version = proposal.updated_at;
+    Object.assign(proposal, { text: 'Keep release notes under 300 words', updated_at: ++clock });
+    await row.getByRole('button', { name: 'Approve' }).click();
+    await expect(row).toHaveAttribute('aria-label', proposal.text);
+    await expect(row.getByRole('alert')).toContainText('It changed after it was shown');
+    expect(proposal.state).toBe('proposed');
+    expect(phone.saves).toEqual([{ id: 'p1', state: 'active', version }]);
+    const revised = proposal.updated_at;
+    await row.getByRole('button', { name: 'Retry' }).click();
+    await expect.poll(() => phone.saves.at(-1)).toEqual({ id: 'p1', state: 'active', version: revised });
+    await expect(page.getByRole('tab', { name: 'Guidelines, 5' })).toBeVisible();
+    expect(proposal.state).toBe('active');
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('retire a guideline and restore it at the version shown', async ({ page }) => {
+    const phone = await open(page);
+    await coreMemories(page);
+    await page.getByRole('tab', { name: 'Guidelines, 4' }).click();
+    const guideline = phone.memory('g2');
+    const row = page.getByRole('listitem', { name: guideline.text });
+    await row.getByRole('button', { name: 'Retire' }).click();
+    await expect.poll(() => phone.saves).toEqual([{ id: 'g2', state: 'retired' }]);
+    await expect.poll(phone.reads).toBe(2);
+    const version = guideline.updated_at;
+    await page.getByRole('tab', { name: 'Retired, 2' }).click();
+    await row.focus();
+    await page.keyboard.press('a');
+    await expect.poll(() => phone.saves.at(-1)).toEqual({ id: 'g2', state: 'active', version });
+    await expect(page.getByRole('tab', { name: 'Retired, 1' })).toBeVisible();
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('all three choices for recorded conflicts work and undo reopens them', async ({ page }) => {
+    const phone = await open(page);
+    await coreMemories(page);
+    const row = page.getByRole('listitem', { name: phone.memory('r4').text });
+    await expect(row.getByRole('group', { name: 'Earlier' })).toContainText(phone.memory('r5').text);
+    expect(await small(page)).toEqual([]);
+    for (const keep of ['newer', 'older', 'both']) {
+      if (keep === 'both') {
+        await row.focus();
+        await page.keyboard.press('b');
+      } else {
+        await row.getByRole('button', { name: keep === 'newer' ? 'Use the newer' : 'Keep the earlier' }).click();
+      }
+      await expect.poll(() => phone.resolutions.at(-1)).toEqual({ id: 'r4', keep });
+      await expect(row).toHaveCount(0);
+      await expect(page.getByRole('tab', { name: keep === 'both' ? 'Retired, 1' : 'Retired, 2' })).toBeVisible();
+      await page.keyboard.press('z');
+      await expect.poll(() => phone.resolutions.at(-1)).toEqual({ id: 'r4', keep: 'open' });
+      await expect(row).toBeVisible();
+      await expect(page.getByRole('tab', { name: 'Recorded, 5' })).toBeVisible();
+      await expect(page.getByRole('tab', { name: 'Retired, 1' })).toBeVisible();
+    }
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('overwrite a guideline, undo to restore it, then leave it as is', async ({ page }) => {
+    const phone = await open(page);
+    await coreMemories(page);
+    const rewrite = page.getByRole('listitem', { name: phone.memory('p2').text });
+    const version = phone.memory('p2').updated_at;
+    await rewrite.getByRole('button', { name: 'Overwrite' }).click();
+    await expect.poll(() => phone.saves).toEqual([{ id: 'p2', state: 'active', version }]);
+    await expect(page.getByRole('tab', { name: 'Retired, 2' })).toBeVisible();
+    await page.keyboard.press('z');
+    await expect.poll(() => phone.saves.at(-1)).toEqual({ id: 'p2', state: 'proposed' });
+    await expect(page.getByRole('tab', { name: 'Retired, 1' })).toBeVisible();
+    await rewrite.getByRole('button', { name: 'Leave as is' }).click();
+    await expect.poll(() => phone.saves.at(-1)).toEqual({ id: 'p2', state: 'retired' });
+    await expect(page.getByRole('tab', { name: 'Conflicts, 1' })).toBeVisible();
+    expect(phone.memory('g4').state).toBe('active');
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('make guidelines from one record and from a selection', async ({ page }) => {
+    const phone = await open(page);
+    await coreMemories(page);
+    await page.getByRole('tab', { name: 'Recorded, 5' }).click();
+    const first = page.getByRole('listitem', { name: phone.memory('r3').text });
+    const second = page.getByRole('listitem', { name: phone.memory('r2').text });
+    const dialog = page.getByRole('dialog', { name: 'Make a guideline' });
+    const text = dialog.getByRole('textbox', { name: 'New guideline' });
+    await first.getByRole('button', { name: 'Make a guideline' }).click();
+    await expect(text).toHaveValue(phone.memory('r3').text);
+    await text.fill('Trim the changelog');
+    await dialog.getByRole('button', { name: 'Add guideline' }).click();
+    await expect(first).toContainText('In a guideline');
+    expect(phone.saves.at(-1)).toMatchObject({ text: 'Trim the changelog', covers: ['r3'] });
+    await first.getByRole('checkbox').click();
+    await second.getByRole('checkbox').click();
+    await page.getByRole('toolbar', { name: 'Selected rows' }).getByRole('button', { name: 'Make a guideline from 2' }).click();
+    await expect(dialog.getByRole('group')).toContainText(phone.memory('r2').text);
+    await text.fill('Use short sentences');
+    await dialog.getByRole('button', { name: 'Add guideline' }).click();
+    await expect(dialog).toBeHidden();
+    expect(phone.saves.at(-1)).toMatchObject({ text: 'Use short sentences', covers: ['r3', 'r2'] });
+    await second.focus();
+    await page.keyboard.press('g');
+    await expect(text).toHaveValue(phone.memory('r2').text);
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('leaving sends queued approvals and settlements with keepalive', async ({ page }) => {
+    await page.addInitScript(() => {
+      const sent: string[] = [], { fetch } = window;
+      Object.assign(window, { sent });
+      window.fetch = (input, init) => {
+        if (init?.keepalive) sent.push(String(input));
+        return fetch(input, init);
+      };
+    });
+    const phone = await open(page);
+    await coreMemories(page);
+    // Hold the first decision in flight so the next two wait in the queue.
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route('**/api/satellite/change/save-core', async route => {
+      await held;
+      await route.fallback();
+    }, { times: 1 });
+    try {
+      const first = page.waitForRequest('**/api/satellite/change/save-core');
+      await page.getByRole('button', { name: 'Leave as is' }).click();
+      await first;
+      await page.getByRole('button', { name: 'Keep both' }).click();
+      await page.getByRole('tab', { name: 'Proposed, 1' }).click();
+      const version = phone.memory('p1').updated_at;
+      await page.getByRole('button', { name: 'Approve', exact: true }).click();
+      expect(phone.saves).toEqual([]);
+      expect(phone.resolutions).toEqual([]);
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide')));
+      await expect.poll(() => phone.resolutions).toEqual([{ id: 'r4', keep: 'both' }]);
+      await expect.poll(() => phone.saves).toEqual([{ id: 'p1', version, state: 'active' }]);
+      expect(await page.evaluate(() => (window as unknown as { sent: string[] }).sent)).toEqual([
+        '/api/satellite/change/resolve-core', '/api/satellite/change/save-core',
+      ]);
+    } finally { release(); }
+    await expect.poll(() => phone.saves.at(-1)).toEqual({ id: 'p2', state: 'retired' });
     expect(phone.laptop).toEqual([]);
   });
 
@@ -241,11 +416,32 @@ test.describe('on a portrait tablet', () => {
     const phone = await open(page);
     await coreMemories(page);
     await expect(page.getByRole('tab', { name: 'Conflicts, 2', selected: true })).toBeVisible();
+    expect(await small(page)).toEqual([]);
+    await page.getByRole('button', { name: 'Keep both' }).click();
+    await expect.poll(() => phone.resolutions).toEqual([{ id: 'r4', keep: 'both' }]);
     await page.getByRole('tab', { name: 'Guidelines, 4' }).click();
     await expect(page.getByRole('listitem', { name: 'Use pnpm in this repository' })
-      .getByRole('combobox', { name: /^Where .* applies$/ })).toHaveValue('orchard-web');
+      .getByRole('combobox', { name: /^Where .* applies$/ })).toHaveText('orchard-web');
     expect(await small(page)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(900);
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('at 768 px the recorded text has room above the controls and a tap beside the box selects it', async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 1024 });
+    const phone = await open(page);
+    await coreMemories(page);
+    await page.getByRole('tab', { name: 'Recorded, 5' }).click();
+    const row = page.getByRole('listitem', { name: phone.memory('r4').text });
+    const text = await row.getByText(phone.memory('r4').text, { exact: true }).boundingBox();
+    const kind = await row.getByRole('combobox', { name: /^Kind/ }).boundingBox();
+    expect(text!.width).toBeGreaterThan(450);
+    expect(kind!.y).toBeGreaterThan(text!.y + text!.height);
+    expect(await small(page)).toEqual([]);
+    const check = await row.getByRole('checkbox').boundingBox();
+    await page.touchscreen.tap(check!.x + check!.width / 2 - 20, check!.y + check!.height / 2);
+    await expect(page.getByRole('toolbar', { name: 'Selected rows' })).toContainText('1 selected');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(768);
     expect(phone.laptop).toEqual([]);
   });
 });
@@ -270,6 +466,7 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: 'Save preference' }).click();
     await expect(page.getByRole('button', { name: /Name files in lower case/ })).toBeVisible();
     expect(phone.saves).toEqual([{ id: 'g2', version: g2, text: 'Commit when I say so' }, { text: 'Name files in lower case' }]);
+    expect(await small(page)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(412);
     expect(phone.laptop).toEqual([]);
   });

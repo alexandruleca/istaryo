@@ -36,11 +36,25 @@ Two paths send text unchanged:
   New memories pass through the usual redaction step.
   Chat redacts both the input and the output of the running summary of a long conversation ([ADR 0141](adr/0141-chat-summarizes-what-no-longer-fits-and-can-look-back.md)).
 
-When [a Chat message has attachments](adr/0570-chat-keeps-attachments-with-the-message.md), Chat redacts the text files, the extracted document text and the files' names before the model or a history lookup sees them. What you typed still goes as written.
-The original files and the extracted text stay on disk with the chat until deletion and can contain secrets.
+When [a Chat message has attachments](adr/0570-chat-keeps-attachments-with-the-message.md), Chat redacts the text files, the extracted document text and the files' names before the model or a history lookup sees them.
+Names and document text are redacted as given, before Chat makes a name safe or shortens either, so a cut can't leave part of a secret that no rule recognizes.
+What you typed still goes as written.
+The original files stay on disk with the chat until deletion and can contain secrets.
+The chat keeps, shows and downloads a file under its redacted name, and stores the extracted text of a document redacted.
+Files attached before this order was introduced keep the name and text saved then.
 Chat cannot redact pixels.
 It sends pictures unchanged only to the person's selected remote model, with just their names in summaries and history searches.
 Chat never indexes the pictures or puts them in memory.
+
+Files sent [with a message to a hosted session](agents/hosted-cursor.md#images-and-files) are handled the same way ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
+The text of files and documents, and every file name, is redacted before the agent gets it, and before a long text or name is shortened; what you typed goes as written.
+Pictures go unchanged to the agent you sent them to, when its client takes images, and to nothing else: the conversation's record, memory and a Task's copy hold only their names.
+When an agent refuses a message and quotes a picture in its reason, Istaryo takes the picture data out before recording it.
+The original files stay on disk and can contain secrets until 30 days after the session ended.
+
+Files sent [with a message to a session started in a terminal](agents/live.md) are written to disk for the agent to open ([ADR 0601](adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)).
+Text files, the text read from documents, and every file name are redacted before they are written, and Istaryo does not keep the files as you sent them.
+Pictures are written unchanged.
 
 A Note's own words, secrets included, stay in `person_notes.sqlite3` on their device, which only their dashboard reads ([ADR 0441](adr/0441-notes-are-the-persons-documents-with-a-redacted-searchable-copy.md)).
 `istaryo scrub` does not change them.
@@ -92,6 +106,9 @@ The setting is also on the dashboard's Settings page, under Redaction. It adds [
 - Devices that share a workspace may differ: a device with it on wins (see below).
 - A device whose filter runs on a GPU filters the memories it sends to paired devices and marks the ones the filter leaves unchanged. A receiver with the same filter on skips the model for those and still applies the rules ([sync](sync.md#secret-redaction)).
 
+ONNX Runtime, which runs the filter, has telemetry of its own that contacts Microsoft as the library loads.
+Istaryo turns it off in each of its processes with `ORT_DISABLE_TELEMETRY=1`.
+
 ## Data stored before: `istaryo scrub`
 
 Memories and facts stored before redaction existed, or under fewer rules, keep their secrets until they are scrubbed:
@@ -132,7 +149,7 @@ In a workspace synced both ways, one scrub is enough. A memory that only one dev
 
 - Each placeholder shows how many characters the secret had. Nothing that could confirm a guess of the secret is stored.
 - Source keys and URLs are not redacted; refresh needs them to re-fetch.
-- Recall prompts and what you type in dashboard Chat are sent as written; files attached to a Chat message are redacted (see [Text sent to models](#text-sent-to-models)).
+- Recall prompts and what you type in dashboard Chat are sent as written; files attached to a Chat message or to a message to an agent session are redacted (see [Text sent to models](#text-sent-to-models)).
 - An embedded token with an ambiguous prefix can be mistaken for an identifier when its body also looks like ordinary words.
   Separate it from the preceding word with a space, dot or slash and the identifier check no longer applies.
 - A password that is not assigned to a credential-named key, or a token in a format the rules do not know, passes the rules. Privacy Filter narrows that gap, but it is a redaction aid, not a guarantee.

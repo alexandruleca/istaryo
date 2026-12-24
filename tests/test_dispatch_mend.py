@@ -10,7 +10,7 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import config, landing, tasks
+from imprint import cli_tasks, config, landing, tasks
 from imprint.dispatch import claimcheck, deploy, dispatched, guards, loop, mending, status, store, symptoms
 
 from gone_process import gone_pid as _gone_pid
@@ -31,6 +31,20 @@ class RoleTests(BoardCase):
         self.assertEqual(store.roles('default'), {'mend'})
         shown = status.status('default', projects=False)
         self.assertEqual(shown['roles'], ['mend'])
+
+    def test_daily_limit_defaults_to_75_and_keeps_explicit_settings(self):
+        from imprint import config_schema
+        os.environ.pop('IMPRINT_DISPATCH_MEND_DAILY_LIMIT', None)
+        self.assertEqual(mending.daily_limit(), 75)
+        with patch.object(mending, 'started_today', side_effect=[74, 75]):
+            self.assertIsNone(mending.held())
+            self.assertIn('75 mendings started today', mending.held())
+        for saved in (0, 6, 100):
+            config_schema.set_value('dispatch.mend.daily_limit', str(saved))
+            self.assertEqual(mending.daily_limit(), saved)
+        with patch.dict(os.environ, {'IMPRINT_DISPATCH_MEND_DAILY_LIMIT': '30'}):
+            self.assertEqual(mending.daily_limit(), 30)
+
 
 class DueTests(BoardCase):
     def setUp(self):
@@ -56,6 +70,40 @@ class DueTests(BoardCase):
         self.assertEqual(lined[0]['role'], 'mend')
         self.assertEqual(lined[0]['symptom']['kind'], symptoms.PASS_OVER)
         self.assertEqual(lined[0]['id'], self.task)
+
+    def test_status_checks_a_due_mending_separately_at_the_dispatchers_daily_limit(self):
+        due = self._due_symptom()
+        with patch.object(mending, 'due', return_value=due), \
+             patch.dict(os.environ, {'IMPRINT_DISPATCH_DAILY_LIMIT': '0'}):
+            shown = status.status('default', projects=False)
+            self.assertEqual(shown['next'][0]['role'], 'mend')
+            self.assertIn('dispatch.daily_limit', shown['held'])
+            self.assertIsNone(shown['mend_held'])
+            self.assertIn(f'Next to take: {self.task}', cli_tasks._dispatch_status_text(shown))
+            with patch.object(loop.run_temp, 'full', return_value='temp disk full'):
+                full = status.status('default', projects=False)
+                self.assertEqual(full['mend_held'], 'temp disk full')
+                self.assertEqual(full['next'], [])
+                self.assertIn('Mend on hold: temp disk full', cli_tasks._dispatch_status_text(full))
+            with patch.object(loop, 'running_runs', return_value=[{'workspace': 'other'}]):
+                self.assertIn('dispatch.concurrency', status.status('default', projects=False)['mend_held'])
+            with patch.dict(os.environ, {'IMPRINT_DISPATCH_MEND_DAILY_LIMIT': '0'}):
+                self.assertIn('dispatch.mend.daily_limit', status.status('default', projects=False)['mend_held'])
+
+    def test_held_sessions_do_not_crowd_the_other_roles_out_of_the_preview(self):
+        due = self._due_symptom()
+        store.set_roles('default', {'mend', 'review', 'work'})
+        work = {'id': 'T-work1', 'title': 'Work', 'project': 'shop', 'role': 'work', 'client': 'codex'}
+        review = {**work, 'id': 'T-rev01', 'role': 'review'}
+        with patch.object(mending, 'due', return_value=due * 5) as lined, \
+             patch.object(loop, 'reviews', return_value=[review]), \
+             patch.object(loop, 'candidates', return_value=[work]), \
+             patch.object(loop.folders, 'resolve', return_value={'ok': False}):
+            with patch.dict(os.environ, {'IMPRINT_DISPATCH_MEND_DAILY_LIMIT': '0'}):
+                self.assertEqual(status.status('default', projects=False)['next'], [review, work])
+            lined.return_value = due
+            with patch.dict(os.environ, {'IMPRINT_DISPATCH_DAILY_LIMIT': '0'}):
+                self.assertEqual([s['role'] for s in status.status('default', projects=False)['next']], ['mend'])
 
     def test_nothing_is_due_while_mend_is_off(self):
         store.set_roles('default', set())
@@ -94,6 +142,32 @@ class DueTests(BoardCase):
             again = mending.due('default')
         self.assertEqual(len(again), 1)
         self.assertNotEqual(again[0]['symptom']['id'], symptom['id'])
+
+    def test_one_diagnosis_serves_every_task_that_waits_for_land_alike(self):
+        def stuck(task, project='shop', reason=landing.WAITING_DEPLOY, facts='waiting for Land.'):
+            return {'kind': symptoms.NOT_LANDED, 'id': f'symptom:not_landed:{task}:1.000', 'task': task,
+                    'title': 'Stuck', 'facts': facts, 'cause': landing.label(reason), 'since': 1.0,
+                    'workspace': 'default', 'project': project, 'device': mending.current()['id']}
+
+        others = [tasks.create(title, project='shop')['id'] for title in ('Second', 'Third')]
+        first, *rest = [stuck(task) for task in (self.task, *others)]
+        with patch.object(symptoms, 'compute', return_value=[first, *rest]):
+            self.assertEqual(self._lined(), [self.task, *others])
+            store.add({'id': 'run1', 'workspace': 'default', 'task': self.task, 'title': 'Stuck', 'project': 'shop',
+                       'client': 'codex', 'role': 'mend', 'started_at': time.time()})
+            mending.remember_attempt(first, 'run1')
+            self.assertEqual(self._lined(), [])  # one is looking at it
+            for outcome, lined in (('mended', []), ('failed', others), ('stopped', others)):
+                with self.subTest(outcome):
+                    store.update('run1', outcome=outcome, ended_at=time.time())
+                    self.assertEqual(self._lined(), lined)
+            store.update('run1', outcome='mended')
+            with patch.object(mending, 'ALIKE_FOR', -1):  # a day later Land is still stuck
+                self.assertEqual(self._lined(), others)
+        for other in (stuck(others[0], project='bakery'), stuck(others[0], reason=landing.STACKED),
+                      stuck(others[0], facts='waiting for Land since a red base.')):
+            with self.subTest(other['facts'], project=other['project'], cause=other['cause']):
+                self.assertFalse(mending.mended_alike(other))
 
     def _made_elsewhere(self, **fields) -> str:
         """A Task made on a paired device, as sync brings it, passed over long enough to be a symptom."""
@@ -441,21 +515,59 @@ class RunTests(LoopCase):
         elsewhere = ('alpha', 'work')  # on every pass; the mending on every other one, whoever starts first
         self.assertEqual(self._tried(4, slow={'default'}), [('default', 'mend'), elsewhere, elsewhere] * 2)
 
-    def test_mending_shares_concurrency_and_daily_limit(self):
-        self._symptom()
-        for n in range(10):
+    def _spent_day(self):
+        for n in range(guards.limit('dispatch.daily_limit')):
             store.add({'id': f'today{n}', 'workspace': 'default', 'task': self.task, 'title': 't',
                        'project': 'shop', 'client': 'claude-code', 'role': 'work',
                        'started_at': time.time(), 'ended_at': time.time(), 'outcome': 'review', 'pid': 4242})
-        with redirect_stderr(io.StringIO()), \
+        self.assertIn('besides mendings', guards.held())
+
+    def _passes(self, count=1):
+        """The roles ``count`` passes start, none of them really."""
+        roles = []
+
+        def start(*_, role='work', **__):
+            roles.append(role)
+            raise ValueError('not in this test')
+        with redirect_stderr(io.StringIO()), patch.object(dispatched, 'start', start), \
              patch.object(mending.folders, 'resolve', return_value=self.folder), \
-             patch.object(mending.folders, 'open_projects', return_value=[self.folder]):
-            self.assertIsNone(self.dispatcher.dispatch())
+             patch.object(mending.folders, 'open_projects', return_value=[self.folder]), \
+             patch.object(loop.folders, 'resolve', return_value=self.folder):
+            for _ in range(count):
+                self.dispatcher.dispatch()
+        return roles
+
+    def test_the_dispatchers_daily_limit_holds_work_and_not_mend(self):
+        tasks.create('Ready work', project='shop', status='ready', acceptance=['ok'])
+        review = tasks.create('Ready for review', project='shop', status='ready', acceptance=['ok'])['id']
+        tasks.move(review, 'review')
+        store.set_roles('default', {'mend', 'work', 'review'})
+        self.assertIn(review, [state['id'] for state in loop.reviews('default')])
+        self._symptom()
+        self._spent_day()
+        self.assertEqual(self._passes(), ['mend'])
+
+    def test_concurrency_and_a_full_disk_still_hold_mend(self):
+        self._symptom()
+        with patch.object(loop, 'running_runs', return_value=[{}] * guards.limit('dispatch.concurrency')):
+            self.assertIsNone(self.dispatcher.mend())
+        with patch.object(loop.run_temp, 'full', return_value='the temp disk is nearly full'):
+            self.assertEqual(self._passes(), [])
+        self._symptom()  # the held pass forgot the reason of a Task no longer passed over
+        self.assertEqual(self._passes(), ['mend'])
+
+    def test_mendings_leave_the_dispatchers_daily_count_alone(self):
+        for n in range(guards.limit('dispatch.daily_limit')):
+            store.add({'id': f'mend{n}', 'workspace': 'default', 'task': self.task, 'title': 't',
+                       'project': 'shop', 'client': 'claude-code', 'role': 'mend',
+                       'started_at': time.time(), 'ended_at': time.time(), 'outcome': 'mended', 'pid': 4242})
+        self.assertEqual(guards.started_today(), 0)
+        self.assertIsNone(guards.held())
 
     def test_mend_daily_limit_holds_further_mendings(self):
         from imprint import config_schema
         config_schema.set_value('dispatch.mend.daily_limit', '1')
-        self.addCleanup(lambda: config_schema.set_value('dispatch.mend.daily_limit', '6'))
+        self.addCleanup(lambda: config_schema.set_value('dispatch.mend.daily_limit', '75'))
         self._symptom()
         store.add({'id': 'mend0', 'workspace': 'default', 'task': self.task, 'title': 't',
                    'project': 'shop', 'client': 'claude-code', 'role': 'mend',
@@ -486,6 +598,7 @@ class RunTests(LoopCase):
     def test_builtin_skill_has_a_mending_section(self):
         text = dispatched.instructions()
         self.assertIn('## Mending', text)
+        self.assertIn('`dispatch.mend.daily_limit` defaults to 75', text)
         self.assertIn('Never edit the repository', text)
         self.assertIn('MEND: diagnosis', text)
         self.assertIn('Do **not** claim the Task', text)

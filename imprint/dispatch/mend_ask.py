@@ -7,7 +7,7 @@ session cannot ask (ADR 0229), and no MCP tool starts a mending.
 
 The mending is a Mend session like any other (ADR 0311): comment-only,
 read-only copy, one at a time on this device, within ``dispatch.mend.daily_limit``
-and the Dispatcher's own limits. It carries an ``asked`` symptom whose
+and ``dispatch.concurrency``. It carries an ``asked`` symptom whose
 facts name the Task's symptoms of the moment. Each request is an attempt
 of its own (its key carries the request's id), so the person can ask again,
 and a mending that ends with or without a diagnosis counts as the attempt
@@ -21,24 +21,11 @@ import os
 import time
 
 from .. import tasks
-from . import dispatched, guards, mending, symptoms
+from . import dispatched, loop, mending, symptoms
 
 ASKED = mending.ASKED
 REFUSED_INSIDE = ('Mend this Task is refused inside a Dispatched session: only the person asks for a mending '
                   '(ADR 0229)')
-
-
-def _limits() -> str | None:
-    """Why this device starts no mending now, or None: the Dispatcher's own
-    limits first, as for ``imprint tasks dispatch run``, then Mend's."""
-    from . import loop
-    if held := guards.held():
-        return held
-    limit = max(0, guards.limit('dispatch.concurrency'))
-    if len(loop.running_runs()) >= limit:
-        return (f'{limit} Dispatched session{"s" if limit != 1 else ""} already run on this device, '
-                'the limit (dispatch.concurrency)')
-    return mending.one_at_a_time() or mending.held()
 
 
 def ask(task: str, workspace: str | None = None, *, now: float | None = None) -> tuple[dict, dict]:
@@ -58,7 +45,7 @@ def ask(task: str, workspace: str | None = None, *, now: float | None = None) ->
         raise ValueError(f"{state['id']} is Cancelled: the flow no longer moves it")
     if elsewhere := mending.left_elsewhere(state, name):
         raise PermissionError(f'Not started: {elsewhere}')
-    if reason := _limits():
+    if reason := loop.mend_hold():
         raise PermissionError(f'Not started: {reason}')
     at = time.time() if now is None else now
     current = [found for found in symptoms.compute(name, now=at, ci=symptoms.CACHED)

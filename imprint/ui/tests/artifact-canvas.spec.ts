@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { fit, readBoard, runningIn, screenAt, zoomed } from '../src/lib/canvas-board';
-import { base, mockUi } from './ui-fixtures';
+import { base, mockUi, pinTool, POSING, withAPinKey } from './ui-fixtures';
 
 // A canvas (ADR 0470) on the Artifact page: the board and the list of its pages and screens beside it, panned and
 // zoomed by mouse, trackpad, touch and keyboard; one screen alone at its real size; each screen an agent's page in a
@@ -28,13 +28,14 @@ const BOARD = {
 const WIDE = { screens: Array.from({ length: 40 }, (_, i) => screen(`s${i}`, `Screen ${i}`, 'All', (i % 8) * 1000, Math.floor(i / 8) * 1000)) };
 
 const html = (id: string) => `<!DOCTYPE html><html><head><title>${id}</title><style>body{margin:0;background:#fdf6ec;font:24px sans-serif}</style></head>
-<body><h1>${id}</h1><button>Count</button><input><div id="next"><span>Next step</span></div><p id="ran">no script</p><script>
+<body><h1>${id}</h1><button>Count</button><input><div id="next"><span>Next step</span></div><p id="ran">no script</p>
+<a href="https://example.com/">Elsewhere</a><script>
 document.getElementById('ran').textContent = 'script ran';
 ${id === 'time' ? "document.querySelector('input').focus(); document.getElementById('ran').textContent = 'took the focus';" : ''}
 var n = 0; document.querySelector('button').onclick = function () { this.textContent = 'Count ' + (++n); };
 </script></body></html>`;
 
-async function open(page: Page, board: object = BOARD, versions: Record<string, object> = {}, links: object[] = []) {
+async function open(page: Page, board: object = BOARD, versions: Record<string, object> = {}, links: object[] = [], comments: object[] = []) {
   const made = (id: string, number: number) => ({
     id, number, note: '', at: now - 3600, by: agent, task: null, kind: 'canvas', entry: 'board.json', parent: null, restored_from: null, kept: false,
     pruned: false, thumbnail: false, shared: 0, size: 200, concurrent: false, files: [{ path: 'board.json', size: 200, type: 'application/json' }],
@@ -48,13 +49,16 @@ async function open(page: Page, board: object = BOARD, versions: Record<string, 
     link: 'http://127.0.0.1:8420/artifacts/?id=A-canvs', workspace: 'default', links, origin: { port: 8421, url: `${ORIGIN}/`, error: null }, versions: all,
   } }));
   await page.route(/\/api\/artifacts\/A-canvs\/comments(\?.*)?$/, route => route.fulfill({
-    json: { artifact: 'A-canvs', version: 'c1', number: 1, open: 0, comments: [] } }));
+    json: { artifact: 'A-canvs', version: 'c1', number: 1, open: comments.length, comments } }));
   await page.route(/\/versions\/\w+\/files\/board\.json/, route => route.fulfill({
     contentType: 'text/plain', body: JSON.stringify(boards[route.request().url().match(/versions\/(\w+)\//)![1]]) }));
-  await page.route(`${ORIGIN}/**`, route => route.fulfill({
-    contentType: 'text/html', headers: { 'content-security-policy': CSP }, body: html(route.request().url().match(/views\/(\w+)\.html/)![1])
-      .replace('</body>', () => (route.request().url().includes('?prototype') ? '<script>' + BRIDGE + '</script>' : '')
-        + (new URL(route.request().url()).searchParams.has('pin') ? '<script data-kind="page">' + PIN + '</script>' : '') + '</body>') }));
+  await page.route(`${ORIGIN}/**`, route => {
+    const url = new URL(route.request().url());
+    const bridge = url.searchParams.has('prototype') ? '<script>' + BRIDGE + '</script>' : '';
+    const tool = url.searchParams.has('pin') ? pinTool(url, 'page', PIN) : '';
+    const body = html(url.pathname.match(/views\/(\w+)\.html/)![1]).replace('</body>', () => bridge + tool + '</body>');
+    return route.fulfill({ contentType: 'text/html', headers: { 'content-security-policy': CSP }, body });
+  });
   await page.goto('/artifacts/?id=A-canvs' + (all.length > 1 ? '&v=c1' : ''));
 }
 
@@ -298,8 +302,8 @@ test('another Version keeps the place on the board, and a board that cannot be r
   await list(page).getByRole('button', { name: 'Pick a time' }).click();
   const at = await inBoard(page, 'time');
   const openVersion = async (number: number) => {
-    await page.getByRole('button', { name: /^Version \d/ }).click();
-    await page.getByRole('menuitem', { name: new RegExp(`^v${number}`) }).click();
+    await page.getByRole('combobox', { name: /^Version \d/ }).click();
+    await page.getByRole('option', { name: new RegExp(`^v${number}`) }).click();
   };
   await openVersion(2);
   await expect(page.locator('iframe[src*="/c2/"]').first()).toBeAttached();
@@ -385,7 +389,20 @@ for (const [size, viewport] of Object.entries(SIZES)) {
       await expect(width).toHaveValue(String(resized + 10));
       await editor.locator('[data-item="time"]').press('ArrowDown');
       await expect(editor.getByLabel('y', { exact: true })).toHaveValue('1');
-      await choose.selectOption('memo');
+      await choose.click();
+      const picker = page.locator('[data-slot="search-select-content"]');
+      await expect(picker).toBeVisible();
+      if (phone) await expect(picker).toHaveAttribute('data-sheet', '');
+      else await expect(picker).not.toHaveAttribute('data-sheet');
+      const search = page.getByRole('combobox', { name: 'Find an item' });
+      // Undo while typing belongs to the search box, leaving the last move intact.
+      await search.press('t');
+      await expect(search).toHaveValue('t');
+      await search.press('Control+z');
+      await expect(search).toHaveValue('');
+      await search.fill('three');
+      await expect(page.getByRole('option')).toHaveCount(1);
+      await page.getByRole('option', { name: /Three steps/ }).click();
       await editor.getByLabel('Note text').fill('Revised');
       await editor.getByRole('button', { name: 'Delete note' }).click();
       await expect(editor.locator('[data-item="memo"]')).toHaveCount(0);
@@ -488,6 +505,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     const frame = player.locator('iframe').contentFrame();
     await play.click();
     await expect(frame.locator('h1')).toHaveText('time');
+    await expect(player.locator('iframe')).toHaveAttribute('src', withAPinKey(`${ORIGIN}/default/A-canvs/c1/views/time.html?prototype`));
     const box = (await player.locator('iframe').boundingBox())!;
     expect([box.width, box.height]).toEqual([390, 844]);
     await frame.getByText('Count', { exact: true }).click();
@@ -549,15 +567,65 @@ test('Comment on the board or a screen element, binding it to the sending screen
   };
   await expect(live(page)).toHaveCount(3);
   await button.click();
+  await expect(placed(page, 'home').locator('iframe')).toHaveAttribute('src', withAPinKey(`${ORIGIN}/default/A-canvs/c1/views/home.html?prototype`));
   const screen = placed(page, 'home').locator('iframe').contentFrame();
   await expect(screen.locator('[data-imprint-pins] .catch')).toHaveCount(1);
   await screen.locator('h1').click({ force: true });
+  await expect(screen.getByRole('button', { name: 'Comment +' })).toHaveCount(1);
   await save('Shorten');
   expect(pins[0]).toMatchObject({ type: 'element', screen: 'home', path: 'h1:nth-of-type(1)' });
   await button.click();
   await boardOf(page).click({ position: { x: 8, y: 170 } });
   await save('Add a step');
   expect(pins[1]).toMatchObject({ type: 'board', page: 'Booking', x: expect.any(Number), y: expect.any(Number) });
+});
+
+async function expectOnlyHellosOutside(page: Page, frame: Locator, show?: Locator) {
+  const key = new URL((await frame.getAttribute('src'))!).searchParams.get('pin')!;
+  await frame.contentFrame().getByRole('link', { name: 'Elsewhere' }).click();
+  const away = frame.contentFrame().getByRole('heading', { name: 'Elsewhere' });
+  await expect(away).toBeVisible();
+  const answered = () => away.evaluate(() => (window as unknown as { answered: number }).answered);
+  await expect.poll(answered).toBeGreaterThan(0);
+  for (const button of [page.getByRole('button', { name: 'Comment', exact: true }), show]) {
+    if (!button) continue;
+    const before = await answered();
+    await button.click();
+    await expect.poll(answered).toBeGreaterThan(before);
+  }
+  // Wait for another round trip so the dashboard has handled the last two replies.
+  const before = await answered();
+  await away.evaluate(() => parent.postMessage({ imprint: 'pin', v: 1, type: 'ready', kind: 'page' }, '*'));
+  await expect.poll(answered).toBeGreaterThan(before);
+  const got = await away.evaluate(() => (window as unknown as { got: Record<string, unknown>[] }).got);
+  expect(got.filter(message => message.type !== 'hello')).toEqual([]);
+  expect(JSON.stringify(got)).not.toContain(key);
+}
+
+test('a site outside the canvas in Play gets only hellos, even after a screen with links', async ({ page }) => {
+  await page.route('https://example.com/**', route => route.fulfill({ contentType: 'text/html', body: POSING }));
+  await open(page, FLOW);
+  await page.getByRole('button', { name: 'Play', exact: true }).click();
+  const frame = page.getByRole('region', { name: 'Prototype' }).locator('iframe');
+  await expect(frame.contentFrame().locator('#next')).toHaveAttribute('tabindex', '0');
+  await expectOnlyHellosOutside(page, frame);
+});
+
+test('a site outside the canvas posing as the pin tool gets no pins, mode or focus', async ({ page }) => {
+  const pin = { type: 'element', screen: 'home', path: 'h1:nth-of-type(1)', x: 0.5, y: 0.5 };
+  await page.route('https://example.com/**', route => route.fulfill({ contentType: 'text/html', body: POSING }));
+  await open(page, BOARD, {}, [], [{
+    id: 'C-abc12', version: 'c1', number: 1, text: 'Shorten', author: { kind: 'person' }, pin, here: pin, where: 'own',
+    state: 'open', at: now, by: { kind: 'user' }, resolved: null, addressed: [],
+  }]);
+  // Show opens the right screen alone and its pin tool receives both the pin and the focus.
+  await page.getByRole('button', { name: 'Comments 1' }).click();
+  const show = page.getByRole('button', { name: 'Show Comment 1 on the page' });
+  await show.click();
+  const frame = alone(page, 'Home');
+  await expect(frame).toHaveAttribute('src', withAPinKey(`${ORIGIN}/default/A-canvs/c1/views/home.html`));
+  await expect(frame.contentFrame().getByRole('button', { name: 'Comment 1' })).toHaveClass(/focus/);
+  await expectOnlyHellosOutside(page, frame, show);
 });
 
 test('Present sends board bounds and the opened screen without recording sandbox content', async ({ page }) => {

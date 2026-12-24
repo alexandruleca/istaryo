@@ -27,6 +27,10 @@ Your notes are listed on the left, newest first, with the one that is open besid
   If you stay after an update, the dashboard waits for you to reload it once you have saved your work.
   Quitting the desktop app asks too, while its background service still runs, and **Cancel** shows the page that says why.
   A page that does not answer within a second is not waited for.
+- If the desktop app's background service stops unexpectedly, the app keeps the page with your unsaved words in memory behind the startup screen.
+  Choose **Try again** to restart the service and save those words before the page reloads.
+  If a save fails or the page does not answer in time, **Stay** keeps the page open and **Leave** discards any unsaved changes.
+  This protects your work while the app and its page are still running.
 - Saves less than ten minutes apart count as one sitting, for at most an hour. Istaryo keeps the text each sitting started from.
 - When more than half of the longest text of a sitting is gone, that text is kept too, whether one save deleted it or many. An accidental paste over everything can be undone later.
 - The last ten versions of a Note can be read and restored. Restoring one keeps the text it replaces.
@@ -108,9 +112,9 @@ About 20 seconds after you stop writing, Istaryo looks at which project it is ab
 
 - **A clear match moves the Note by itself.** It names one project's folder, or one project's distinctive name at least twice and no other's. The Note says where it went and why, and you can undo it. `organize.auto_move` turns these moves off.
 - **A weaker match is a suggestion**, which you take or decline on the Note.
-- **A project you picked stays**, including on paired desktops once they have synced.
-  So does a Note whose move you undid.
-  The phone keeps its own project assignments because satellite exchanges omit project placements and Organize suggestions.
+- **A project you picked stays**, including a choice to keep the Note in `notes`.
+  The choice travels with the Note between paired laptops, phones and tablets ([ADR 0586](adr/0586-a-notes-project-travels-with-the-note.md)).
+  Organize also leaves a Note alone on the device where you undid its move.
 
 This happens whether or not Organize runs in the background.
 When [Organize](dashboard.md#organize) runs, it looks at Notes too, with the local model's help, and what it finds is a suggestion.
@@ -143,5 +147,7 @@ They go end-to-end encrypted, so the relay cannot read them, and only to a paire
 
 - **Edited on one device, then on the other.** The newer words replace the older ones. Nothing is kept twice.
 - **Edited on both before they synced.** The words edited last stay, and the others become a version marked as written elsewhere, which you can restore.
+- **Filed on one device and edited on another.** The last project you picked stays with the latest words, even if you wrote them on another device.
+  If Organize moved the Note while you were writing elsewhere, the Note keeps both the move and your edits.
 - **Deleted for good on one device.** It is deleted on the others too, unless you changed or restored it there later. A title the local model gave it there does not keep it. Words the device that deleted it had never seen are not deleted: the Note goes to the Trash instead.
 - **The 30 days in the Trash** count from when each device first saw the Note there, and the first device to reach them deletes it everywhere.

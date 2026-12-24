@@ -223,6 +223,29 @@ test('an Artifact opens in a sandboxed frame from the Artifact origin that reach
   await expect(body).toHaveAttribute('data-cookie', 'blocked');
 });
 
+test('the stage finds Versions by note and author, even when two have the same number', async ({ page }) => {
+  const state = await mockArtifacts(page);
+  state.detail.versions[3].pruned = true;
+  await page.goto('/artifacts/?id=A-plans');
+  await page.getByRole('combobox', { name: 'Version 3, the latest: choose another' }).click();
+  const search = page.getByRole('combobox', { name: 'Find a Version' });
+  await expect(search).toBeFocused();
+  await expect(page.locator('[data-slot="search-select-content"]')).not.toHaveAttribute('data-sheet');
+  await expect(page.getByRole('option', { name: /Darker header/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('option', { name: /First draft/ })).toBeDisabled();
+  await search.fill('prices');
+  const options = page.getByRole('listbox').getByRole('option');
+  await expect(options).toHaveCount(1);
+  await expect(options.locator('mark')).toHaveText('prices');
+  await search.fill('RUNE');
+  await expect(options).toHaveCount(1);
+  await expect(options).toContainText('Bigger prices');
+  await expect(options.locator('mark')).toHaveText('rune');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/\?id=A-plans&v=v3b$/);
+  await expect(page.locator('iframe')).toHaveAttribute('src', withAPinKey(`${ORIGIN}/default/A-plans/v3b/index.html`));
+});
+
 test('Versions lists every one, concurrent ones together, and opens, keeps and restores one', async ({ page }) => {
   const state = await mockArtifacts(page);
   await page.goto('/artifacts/?id=A-plans');

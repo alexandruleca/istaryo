@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Dialog, type Locator, type Page } from '@playwright/test';
 
 /** Every control in `scope` (a dialog, popover or menu, which open in a portal
  * outside the page frame) is at least 44 px tall, and a dialog's buttons as
@@ -95,6 +95,21 @@ export function phonePeers(pairs: StatusPair[] = []) {
   }));
 }
 
+const prompt = (id: string, preview: string) => ({ id, kind: 'permission', tool: 'Bash', description: null, preview, questions: [],
+  suggestions: [], created_at: NOW - 60, expires_at: null });
+const agent = (id: string, name: string, title: string, workspace: string, state = 'needs_answer', prompts: unknown[] = []) => ({
+  id, client: 'claude-code', name, project: 'harbor', workspace, state, title, task: null, since: NOW - 60,
+  question: state === 'needs_answer' ? `Bash: ${title}` : null, prompts,
+  activity: { kind: 'asking', label: 'Needs your answer', detail: '', since: NOW - 60, long: false },
+});
+/** Workstation lets this phone answer its agents in team; MacBook lets it answer none. */
+export const phoneWaitingAgents = (asking = true) => [
+  { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: [],
+    report: { agents: [agent('a1', 'Field agent', 'Rate limits', 'team', asking ? 'needs_answer' : 'working', [prompt('perm', 'npm test')])] } },
+  { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [],
+    report: { agents: [agent('a2', 'Bo', 'Docs pass', 'atlas', 'needs_answer', [prompt('docs', 'npm run docs')])] } },
+];
+
 /** Whether typing `text` into `box` renders `target` again (T-w81en). React
  * gives a host element a new props object only when the component that
  * renders it runs again, so the same object after typing means the
@@ -121,4 +136,30 @@ export async function rendersWhileTyping(target: Locator, box: Locator, text: st
   await box.pressSequentially(text);
   await expect(box).toHaveValue(before + text);
   return rendered();
+}
+
+export type NativePayload = { op: string; fingerprint: string; body: Record<string, unknown> };
+let tokens = 0;
+
+/** Answers one agent action's prompt as Ranyar does (ADR 0594): a token at once,
+ * then `reply` under it once it settles; null cancels Android's confirmation. */
+export async function answerNative(dialog: Dialog, reply: unknown) {
+  const page = dialog.page()!;
+  const token = `token-${++tokens}`;
+  await dialog.accept(token);
+  const answer = await reply;
+  await page.evaluate(detail => { dispatchEvent(new CustomEvent('ranyar-agent-reply', { detail })); },
+    { token, reply: answer === null ? null : JSON.stringify(answer) });
+}
+
+/** Answers each native confirmation with `reply(payload)`, or what it resolves to, and keeps the payloads. */
+export function native(page: Page, reply: (payload: NativePayload) => unknown) {
+  const payloads: NativePayload[] = [];
+  page.on('dialog', async dialog => {
+    expect(dialog.message()).toBe('agent');
+    const payload = JSON.parse(dialog.defaultValue());
+    payloads.push(payload);
+    await answerNative(dialog, reply(payload));
+  });
+  return payloads;
 }

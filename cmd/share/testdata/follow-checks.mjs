@@ -19,6 +19,7 @@ import {fileURLToPath} from 'node:url';
 
 import {readReplica} from './present-checks.mjs';
 import {Device} from './present-device.mjs';
+import {checkStage} from './stage-checks.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const recording = JSON.parse(readFileSync(join(here, 'presentation.json'), 'utf8'));
@@ -72,6 +73,51 @@ setTimeout(() => {
 </html>
 `;
 
+// A page laid out by width, as most are (ADRs 0584 and 0585): margins between blocks, three cards in a row that a phone
+// stacks, and a table wider than a phone in a box of its own that scrolls sideways.
+const said = (n) => Array.from({length: n}, (_, i) => `<p>Paragraph ${i + 1} says what the plans hold, at a length that wraps ` +
+  'to several lines on a phone and to fewer on a desktop.</p>').join('\n');
+const LAYOUT = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Layout</title><style>
+body {margin: 0; font: 16px/1.6 sans-serif} main {max-width: 960px; margin: 0 auto; padding: 24px 18px}
+h2 {margin: 2.4em 0 .6em} p {margin: .8em 0}
+.cards {display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px; margin: 32px 0}
+@media (max-width: 700px) {.cards {grid-template-columns: 1fr; gap: 16px}}
+.card {border: 1px solid #ccc; border-radius: 8px; padding: 12px} .card h3 {margin: 0} .card p {margin: .3em 0 0}
+.tbl {overflow-x: auto; border: 1px solid #ccc} table {border-collapse: collapse; min-width: 900px} td {padding: 8px; border: 1px solid #ddd}
+</style></head>
+<body><main>
+<h1>Plans in depth</h1>
+${said(6)}
+<h2 id="tiers">Tiers</h2>
+<div class="cards"><div class="card" id="basic"><h3>Basic</h3><p>Ten a month.</p></div>
+<div class="card" id="pro"><h3>Pro</h3><p>Twenty a month.</p></div><div class="card" id="team"><h3>Team</h3><p>Forty a month.</p></div></div>
+${said(8)}
+<h2 id="compare">Compare</h2>
+<div class="tbl"><table>
+<tr><td>Seats</td><td>1</td><td>5</td><td>25</td><td>Unlimited</td><td id="far-cell">Ask us</td></tr>
+<tr><td>Storage</td><td>1 GB</td><td>10 GB</td><td>100 GB</td><td>1 TB</td><td id="far-cell-2">Ask us too</td></tr>
+</table></div>
+${said(8)}
+<div style="height: 1600px"></div>
+</main></body>
+</html>
+`;
+
+// The bridge's own code that finds the person's place and pointer (imprint/artifacts/present.js), to run in a
+// window of the person's size: the part from its place and pointer section up to where it sends them.
+function bridgeSpots() {
+  const bridge = readFileSync(join(here, '..', '..', '..', 'imprint', 'artifacts', 'present.js'), 'utf8');
+  const start = bridge.indexOf("  // -- The person's place and pointer (ADR 0426)");
+  const end = bridge.indexOf('  /** Sends the place and the pointer when they changed');
+  const lookup = bridge.slice(bridge.indexOf('  function elementAt(path) {'));
+  if (start < 0 || end < start || lookup === bridge) throw new Error('the bridge\'s spot code moved: update bridgeSpots');
+  const constant = (name) => bridge.split('\n').find((line) => line.startsWith(`  var ${name} =`));
+  return [constant('MAX_STEPS'), constant('STEP'), lookup.slice(0, lookup.indexOf('\n  }\n') + 4), bridge.slice(start, end),
+    'window.__bridge = {placeSpot: placeSpot, pointerSpot: pointerSpot};'].join('\n');
+}
+
 // Spots on the recorded page and the second one, in the pin protocol's shape.
 const PRICING = {type: 'element', path: 'section:nth-of-type(2)', x: 0.5, y: 0.05};
 const TIMELINE = {type: 'element', path: 'section:nth-of-type(3)', x: 0.5, y: 0};
@@ -116,7 +162,8 @@ function readShown() {
 
 export async function checkFollowing({browser, port, host, check, waitFor, out, status}) {
   const files = {...recording.files, 'docs/about.html': {type: 'text/html', text: ABOUT},
-    'docs/scroller.html': {type: 'text/html', text: SCROLLER}, 'docs/late.html': {type: 'text/html', text: LATE}};
+    'docs/scroller.html': {type: 'text/html', text: SCROLLER}, 'docs/late.html': {type: 'text/html', text: LATE},
+    'docs/layout.html': {type: 'text/html', text: LAYOUT}};
   const device = new Device({linkKey: secret('follow key'), proof: secret('follow proof'), files,
     title: 'Following', expiresAt: Math.floor(Date.now() / 1000) + 86400, version: VERSION});
   await device.announce(`ws://127.0.0.1:${port}/_share`);
@@ -243,9 +290,10 @@ export async function checkFollowing({browser, port, host, check, waitFor, out, 
   // 1. A phone visitor follows in their own copy, at their own full width,
   // at the person's place, the person's pointer and marks drawn over it.
   const phone = await visit('a phone visitor', {width: 390, height: 800});
-  let state = await waitFor('the phone visitor following in their copy', async () => {
+  // The copy can appear before its pin tool answers and the viewer shows Ping.
+  let state = await waitFor('the phone visitor following in their copy with Ping available', async () => {
     const seen = await bar(phone);
-    return seen.who === 'Alex is presenting' && seen.copy === 'shown' ? seen : null;
+    return seen.who === 'Alex is presenting' && seen.copy === 'shown' && seen.ping ? seen : null;
   }, 30000).catch(async (error) => {
     throw new Error(`${error.message}: ${JSON.stringify(await bar(phone))}; console:\n${phone.log.join('\n')}`);
   });
@@ -479,8 +527,95 @@ export async function checkFollowing({browser, port, host, check, waitFor, out, 
   top = await placed(late, OVERVIEW);
   check('Follow on goes back to the person\'s place', !top.missed, JSON.stringify(top));
   await late.page.screenshot({path: join(out, 'follow-late-375.png')});
+  await checkStage(late.page, check);
 
-  // 9. Nothing named goes into the page origin's frames.
+  // 9. Across layouts (ADRs 0584 and 0585): the person at 1280x800, their place and pointer found by the bridge's own code, a
+  // phone visitor at 390x844 on the same content though the phone stacks the cards and scrolls the table sideways.
+  const desk = await browser.newContext({viewport: {width: 1280, height: 800}});
+  const personTab = await desk.newPage();
+  await personTab.setContent(LAYOUT, {waitUntil: 'load'});
+  await personTab.addScriptTag({content: bridgeSpots()});
+  // The person scrolls so the top of their view is `above` pixels above an element, in the gap before it.
+  const scrollAbove = (selector, above) => personTab.evaluate(([selector, above]) => {
+    window.scrollTo({top: document.querySelector(selector).getBoundingClientRect().top + window.scrollY - above, behavior: 'instant'});
+    return window.__bridge.placeSpot();
+  }, [selector, above]);
+  // The person points at a point of an element, as fractions of its box (beyond 1: past its right edge).
+  const pointAt = (selector, fx, fy) => personTab.evaluate(([selector, fx, fy]) => {
+    const box = document.querySelector(selector).getBoundingClientRect();
+    return window.__bridge.pointerSpot(box.left + fx * box.width, box.top + fy * box.height);
+  }, [selector, fx, fy]);
+  // What is at the top of a copy's view: the card or heading there.
+  const atCopyTop = (frame) => frame.evaluate(() => {
+    const found = document.elementFromPoint(window.innerWidth / 2, 6);
+    const block = found && found.closest('.card, h2, p, td');
+    return block ? block.id || block.textContent.trim().slice(0, 30) : null;
+  });
+  page = 'docs/layout.html';
+  place = await scrollAbove('.cards', 16);
+  pointer = null;
+  await sendKey();
+  const narrow = await visit('a phone visitor at 390x844', {width: 390, height: 844});
+  top = await placed(narrow, place, 'docs/layout.html', 30000);
+  let first = !top.missed && await atCopyTop(own(narrow, 'docs/layout.html'));
+  check('the top of the person\'s view in the gap above a row of cards brings the phone to the first card',
+    first === 'basic', `${first} ${JSON.stringify(place)} ${JSON.stringify(top)}`);
+  await move({to: await scrollAbove('#compare', 20)});
+  top = await placed(narrow, place, 'docs/layout.html');
+  first = !top.missed && await atCopyTop(own(narrow, 'docs/layout.html'));
+  check('the top of the person\'s view in the margin above a heading brings the phone to that heading',
+    first === 'compare', `${first} ${JSON.stringify(place)} ${JSON.stringify(top)}`);
+  const layoutFrame = () => own(narrow, 'docs/layout.html');
+  const tableScroll = () => layoutFrame().evaluate(() => ({left: document.querySelector('.tbl').scrollLeft, view: window.scrollY}));
+  const keptAt = await tableScroll();
+  await move({at: await pointAt('#far-cell', 0.5, 0.5)});
+  // The table glides there: once it stops, the pointer is drawn where the cell now is.
+  let glide = -1;
+  await waitFor('the table at rest', async () => {
+    const now = (await tableScroll()).left;
+    const still = now > 0 && now === glide;
+    glide = now;
+    return still;
+  }, 10000).catch(() => null);
+  const far = await waitFor('the person\'s pointer on the far column, revealed', async () => {
+    const seen = await shown(narrow);
+    const want = await copyPoint(narrow, '#far-cell', 0.5, 0.5, 'docs/layout.html');
+    return seen && seen.person && near(seen.person, want) && seen.person.x > 0 && seen.person.x < 390 ? {seen, want} : null;
+  }, 10000).catch(async () => ({seen: await shown(narrow), want: await copyPoint(narrow, '#far-cell', 0.5, 0.5, 'docs/layout.html')}));
+  const revealed = await tableScroll();
+  check('the person\'s pointer on a table column past the phone\'s width scrolls that table sideways to it, never the view',
+    far.seen.person && near(far.seen.person, far.want) && far.seen.person.x < 390 && revealed.left > 0 &&
+    Math.abs(revealed.view - keptAt.view) <= 2, `${JSON.stringify(far)} ${JSON.stringify(keptAt)} ${JSON.stringify(revealed)}`);
+  // The visitor scrolls the table back themselves: the person's next point there leaves it where they put it.
+  const tableBox = await copyPoint(narrow, '.tbl', 0.5, 0.5, 'docs/layout.html');
+  await narrow.page.mouse.move(tableBox.x, tableBox.y);
+  await narrow.page.mouse.wheel(-3000, 0);
+  await narrow.page.waitForTimeout(600);
+  const theirs = await tableScroll();
+  await move({at: await pointAt('#far-cell-2', 0.5, 0.5)});
+  await narrow.page.waitForTimeout(1000);
+  const left = await tableScroll();
+  check('once the visitor moved on their own, the person\'s pointer no longer scrolls the table',
+    theirs.left === 0 && left.left === 0, `${JSON.stringify(theirs)} ${JSON.stringify(left)}`);
+  // The person points in the gap between two cards: the phone draws the pointer on the nearer card.
+  await move({to: await scrollAbove('.cards', 16), at: await pointAt('#pro', 1.03, 0.4)});
+  top = await placed(narrow, place, 'docs/layout.html');
+  const between = await waitFor('the person\'s pointer on the nearer card', async () => {
+    const seen = await shown(narrow);
+    const from = await copyPoint(narrow, '#pro', 0, 0, 'docs/layout.html');
+    const to = await copyPoint(narrow, '#pro', 1, 1, 'docs/layout.html');
+    return seen && seen.person && seen.person.x >= from.x - 3 && seen.person.x <= to.x + 3 && seen.person.y >= from.y - 3 &&
+      seen.person.y <= to.y + 3 ? seen : null;
+  }, 10000).catch(() => shown(narrow));
+  check('the person\'s pointer in the gap between two cards is drawn on the nearer card on the phone, which stacks them',
+    !top.missed && between.person && between.person.edge === null && /^main:nth-of-type\(1\) > div:nth-of-type\(1\) > div:nth-of-type\(2\)/.test(pointer.path),
+    `${JSON.stringify(between.person)} ${JSON.stringify(pointer)}`);
+  await narrow.page.screenshot({path: join(out, 'follow-layout-390x844.png')});
+  await personTab.screenshot({path: join(out, 'follow-layout-person-1280.png')});
+  await narrow.context.close();
+  await desk.close();
+
+  // 10. Nothing named goes into the page origin's frames.
   const names = ['Alex', 'Eek', 'Prices start here', 'Then this', 'Is this date fixed', 'presenting'];
   const leaks = [];
   const tops = [];

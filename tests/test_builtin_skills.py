@@ -499,6 +499,14 @@ class ShippedBuiltinTests(unittest.TestCase):
             with self.subTest(needed):
                 self.assertIn(needed, body)
 
+    def test_kit_checkpoint_uses_the_kit_base_and_landing_commit(self):
+        for name in ('imprint-tasks', 'imprint-dispatch'):
+            with self.subTest(skill=name):
+                body = (registry.BUILTINS / name / 'SKILL.md').read_text(encoding='utf-8')
+                self.assertIn('branch="<kit project base>"', body)
+                self.assertIn('commit="<full kit landing SHA>"', body)
+                self.assertIn('commit_missing', body)
+
     def test_every_tool_call_in_a_built_in_names_a_tool_and_arguments_the_server_has(self):
         import asyncio
         import re

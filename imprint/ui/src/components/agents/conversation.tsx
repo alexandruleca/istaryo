@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MessageCircleQuestion, ShieldQuestion } from "lucide-react";
 import { toast } from "sonner";
-import { Composer, ConversationView, agentTurns, useCoarsePointer, type TrailRow } from "@/components/conversation";
+import { AttachDropZone, Composer, ConversationView, agentTurns, useCoarsePointer, type FileAddress, type TrailRow } from "@/components/conversation";
 import { Spinner } from "@/components/loaders";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import {
   type AgentMessage, type AgentPrompt, type ConversationEntry, type ConversationPart, type LiveAgent,
 } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { agentAttach, useMessageDraft, type FilesDevice } from "./files";
 import { clientName, isHosted, messageState } from "./format";
 import { PromptAnswer } from "./prompt-answer";
 import { arrives, noTurn, sent, stops, write } from "./remote-write";
@@ -21,8 +22,9 @@ import { StopDialog } from "./stop-dialog";
 /** How often an open panel asks for what was written since. */
 const POLL_MS = 2500;
 
-/** A linked device whose agent's trail this panel reads over the live link (ADR 0251). */
-export type RemoteDevice = { fingerprint: string; name: string; refusal?: string };
+/** A linked device whose agent's trail this panel reads over the live link (ADR 0251); `files` when its release
+ * takes files with a message (ADR 0596). */
+export type RemoteDevice = { fingerprint: string; name: string; refusal?: string; files?: boolean };
 
 export type Row = TrailRow;
 
@@ -229,6 +231,9 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
     ? `${clientName(agent.client)} has one connection to Istaryo for several open conversations, and nothing tells it yet which one is meant, so a message could reach another one.`
     : undefined;
   const name = agent.name || clientName(agent.client);
+  // The files sent to an agent of this device are served here (ADR 0601); another device's show by name.
+  const files: FileAddress | undefined = remote ? undefined
+    : (file) => `/api/agents/${encodeURIComponent(agent.id)}/attachments/${encodeURIComponent(file)}`;
   // Another device's Dispatched run, or its hosted session's running turn (ADR 0530).
   const stop = remote ? stops(agent, true) : null;
   const stopOff = refusal ?? (stop === "turn" ? noTurn(agent) : undefined);
@@ -249,26 +254,28 @@ export function ConversationPanel({ agent, now, remote, remoteControl, onChanged
             focusableWhenDisabled title={stopOff ?? (stop === "turn" ? "Stop the turn" : undefined)} onClick={() => setStopping(true)}>Stop</Button>
         )}
       </SheetHeader>
-      <ConversationView
-        turns={agentTurns(trail.rows, { client: clientName(agent.client), message: (m) => <MessageMeta message={m} /> })}
-        now={now}
-        label={`Conversation with ${name}`}
-        before={<TrailNotes trail={trail} remote={remote} />}
-        prompt={agent.prompts && agent.prompts.length > 0 && (
-          <AsksCard prompts={agent.prompts}>
-            {refusal && !agent.prompts.some((p) => p.hosted)
-              ? <Button size="xs" variant="outline" className="justify-self-start" disabled focusableWhenDisabled title={refusal}>Answer</Button>
-              : agent.prompts.map((p) => <PromptAnswer key={p.id} prompt={p} onAnswered={onChanged} refusal={refusal}
-                remote={fingerprint ? { fingerprint, agent: agent.id } : undefined} />)}
-          </AsksCard>
-        )}
-        composer={<MessageComposer agent={agent} name={name} fingerprint={fingerprint} refusal={refusal ?? notAddressed}
-          onSent={(message) => {
-            // A prompt shows as its turn's first entry once it goes, read from the session's record.
-            if (message) trail.sent(message);
-            onChanged?.();
-          }} />}
-      />
+      <AttachDropZone className="flex min-h-0 flex-1 flex-col">
+        <ConversationView
+          turns={agentTurns(trail.rows, { client: clientName(agent.client), message: (m) => <MessageMeta message={m} />, files })}
+          now={now}
+          label={`Conversation with ${name}`}
+          before={<TrailNotes trail={trail} remote={remote} />}
+          prompt={agent.prompts && agent.prompts.length > 0 && (
+            <AsksCard prompts={agent.prompts}>
+              {refusal && !agent.prompts.some((p) => p.hosted)
+                ? <Button size="xs" variant="outline" className="justify-self-start" disabled focusableWhenDisabled title={refusal}>Answer</Button>
+                : agent.prompts.map((p) => <PromptAnswer key={p.id} prompt={p} onAnswered={onChanged} refusal={refusal}
+                  remote={fingerprint ? { fingerprint, agent: agent.id } : undefined} />)}
+            </AsksCard>
+          )}
+          composer={<MessageComposer agent={agent} name={name} remote={remote} refusal={refusal ?? notAddressed}
+            onSent={(message) => {
+              // A prompt shows as its turn's first entry once it goes, read from the session's record.
+              if (message) trail.sent(message);
+              onChanged?.();
+            }} />}
+        />
+      </AttachDropZone>
       {remote && stop && !stopOff && <StopDialog agent={agent} remote={remote} name={name}
         open={stopping} onOpenChange={setStopping} onChanged={() => onChanged?.()} />}
     </>
@@ -311,26 +318,36 @@ export function MessageMeta({ message, from = "From the dashboard" }: { message:
   );
 }
 
-/** The panel's message box. On another device's agent it sends what the session takes (ADR 0530): a prompt to a
- * hosted one, a message to the rest, and says which it sent. Enter sends; a message to a working agent goes as it works. */
-function MessageComposer({ agent, name, fingerprint, refusal, onSent }: {
-  agent: LiveAgent; name: string; fingerprint?: string; refusal?: string; onSent: (message?: AgentMessage) => void;
+/** The panel's message box, with images and files as the agent and its device take them (ADRs 0596, 0601). On another
+ * device's agent it sends what the session takes (ADR 0530): a prompt to a hosted one, a message to the rest, and says
+ * which it sent. Enter sends; a message to a working agent goes as it works. The box empties of what a send took only
+ * once it succeeded. */
+function MessageComposer({ agent, name, remote, refusal, onSent }: {
+  agent: LiveAgent; name: string; remote?: RemoteDevice; refusal?: string; onSent: (message?: AgentMessage) => void;
 }) {
-  const [text, setText] = useState("");
+  const fingerprint = remote?.fingerprint;
+  const device: FilesDevice | undefined = remote && { name: remote.name, files: remote.files };
+  const attach = agentAttach(agent, name, device);
+  const draft = useMessageDraft(attach);
   const [busy, setBusy] = useState(false);
   // A touch keyboard has no Shift+Enter: Enter adds a line there, and Send sends.
   const keys = useCoarsePointer() ? "" : " Enter sends, Shift+Enter adds a line.";
-  async function send(value: string) {
-    if (refusal || !value || busy) return;
+  async function send() {
+    if (refusal || !draft.ready || busy) return;
+    const taken = draft.take();
+    if (taken.refusal !== undefined) {
+      toast.error("Not sent", { description: taken.refusal });
+      return;
+    }
     setBusy(true);
     try {
-      const written = await write(agent, value, fingerprint);
+      const written = await write(agent, taken.text, fingerprint, taken.attachments);
       if (fingerprint) {
         const { title, description } = sent(written, name);
         toast.success(title, { description });
       }
       onSent(written.kind === "message" ? written.message : undefined);
-      setText("");
+      taken.sent();
     } catch (e) {
       toast.error("Not sent", { description: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -338,8 +355,8 @@ function MessageComposer({ agent, name, fingerprint, refusal, onSent }: {
     }
   }
   return (
-    <Composer value={text} onValueChange={setText} onSend={(value) => void send(value)} busy={busy} disabled={!!refusal}
-      label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" maxLength={4000}
+    <Composer value={draft.text} onValueChange={draft.setText} attach={attach} files={draft.files} onSend={() => void send()}
+      busy={busy} disabled={!!refusal} label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" maxLength={4000}
       footnote={<p data-testid="message-note">{refusal ?? `${arrives(agent, !!fingerprint)}${keys}`}</p>} />
   );
 }

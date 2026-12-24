@@ -305,6 +305,26 @@ begin
     Result := RegWriteExpandStringValue(HKCU, 'Environment', 'Path', UpdatedPath);
 end;
 
+// The helper runs hidden and Inno deletes its log. Show the CLI's keychain
+// warnings first, and include them in the Inno log for silent runs with /LOG.
+procedure ReportConnectionKeys();
+var
+  Lines: TArrayOfString;
+  I: Integer;
+  Warnings: string;
+begin
+  if not LoadStringsFromFile(ExpandConstant('{app}\uninstall-cleanup.log'), Lines) then Exit;
+  Warnings := '';
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    if Pos('[!] Istaryo model connection ', Lines[I]) = 1 then
+    begin
+      Log(Lines[I]);
+      Warnings := Warnings + Lines[I] + #13#10;
+    end;
+  if (Warnings <> '') and not UninstallSilent then
+    MsgBox(Warnings, mbInformation, MB_OK);
+end;
+
 // After confirmation and before any file is removed: disconnect clients,
 // stop every Imprint process and remove the runtime and, unless kept, the
 // data (ADR 0028). Any failure aborts with the installation intact.
@@ -318,8 +338,8 @@ begin
       begin
         KeepData := HasSwitch('/KEEPDATA');
         if not UninstallSilent then
-          case MsgBox('Also delete your Istaryo memories, workspaces and settings?' + #13#10#13#10 +
-              'Yes deletes everything. No keeps them in ' + ExpandConstant('{app}\data') + ' for a later reinstall.',
+          case MsgBox('Also delete your Istaryo memories, workspaces, settings and model connection keys?' + #13#10#13#10 +
+              'No keeps your data and keys for a later reinstall.',
               mbConfirmation, MB_YESNOCANCEL) of
             IDNO: KeepData := True;
             IDCANCEL: Abort;
@@ -337,6 +357,7 @@ begin
               'Check ' + ExpandConstant('{app}\uninstall-cleanup.log') + ', close any process it names or make recorded WSL distributions available, then retry uninstall.', mbError, MB_OK);
           Abort;
         end;
+        if not KeepData then ReportConnectionKeys();
         if not RemovePathEntry() then
         begin
           Log('Could not remove Istaryo from the user PATH; uninstall cancelled.');

@@ -519,19 +519,52 @@ def _read(path: str, timeout: float, *args: str) -> subprocess.CompletedProcess:
         raise GitError(f'git did not answer within {timeout:g} seconds on {path}') from None
 
 
+# What git, ssh and wsl.exe say when a connection failed, which says nothing about the work or the
+# repository (ADR 0575), and what they say beside it when the answer was a refusal that lasts.
+_UNREACHED = ('Could not read from remote repository', 'Could not resolve host', 'unable to access',
+              'Connection timed out', 'Connection reset', 'Connection closed', 'Connection refused',
+              'did not answer within', 'microsoft/WSL/issues', 'Error code: Wsl/')
+_REFUSED = ('denied', 'Repository not found', 'does not appear to be a git repository',
+            'Host key verification failed', 'Authentication failed', 'The requested URL returned error: 4')
+_WSL_FAILED = ('microsoft/WSL/issues', 'Error code: Wsl/')
+_CAUSE_CHARS = 400
+
+
+def unreached(text: str) -> bool:
+    """Whether ``text``, a failed command's reason, is a connection that failed, so the same command may work later."""
+    return any(mark in text for mark in _UNREACHED) and not any(mark in text for mark in _REFUSED)
+
+
+def _connection_cause(text: str) -> str | None:
+    """ssh's or wsl.exe's own words for a failed connection, with git's last line: git says only
+    that it could not read from the remote. None when the connection did not fail so."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    at = next((n for n, line in enumerate(lines) if 'Could not read from remote repository' in line), None)
+    if at is not None:
+        kept = lines[max(0, at - 3):at + 1]
+    elif any(mark in line for line in lines for mark in _WSL_FAILED):
+        kept = lines
+    else:
+        return None
+    said = ' '.join(kept)
+    return said if len(said) <= _CAUSE_CHARS else '…' + said[-_CAUSE_CHARS:]
+
+
 def diagnostic(out: str, err: str, fallback: str) -> str:
+    if cause := _connection_cause(err) or _connection_cause(out):
+        return cause
     lines = (err or out or fallback).splitlines()
     return next((line for line in lines if line.startswith(('fatal:', 'error:'))),
                 next((line for line in out.splitlines() if line.startswith('CONFLICT')), lines[0]))
 
 
 def run(path: str, *args: str, timeout: float = TIMEOUT, network: bool = False,
-        upload_pack: str | None = None) -> str:
+        stdin: str | None = None, upload_pack: str | None = None) -> str:
     """git's standard output, stripped; GitError when git is missing, slow or
     fails. ``network``: a fetch or push, which never prompts for credentials.
     ``upload_pack``: the program a fetch from a repository on this machine
     runs there, given by Imprint itself."""
-    code, out, err = result(path, *args, timeout=timeout, network=network, upload_pack=upload_pack)
+    code, out, err = result(path, *args, timeout=timeout, network=network, stdin=stdin, upload_pack=upload_pack)
     if code:
         raise GitError(diagnostic(out, err, f'git exited with {code}'))
     return out
@@ -546,14 +579,21 @@ def has_commit(path: str, commit: str) -> bool:
         return False
 
 
-def upstream_remote(path: str, branch: str | None) -> str | None:
+def upstream_remote(path: str, branch: str | None, *, strict: bool = False) -> str | None:
     """The remote ``branch`` tracks in the folder's repository; None when it
-    tracks none, tracks a local branch, or is not a branch (ADR 0238)."""
+    tracks none, tracks a local branch, or is not a branch (ADR 0238).
+    With ``strict``, a failed config read raises GitError instead of returning None."""
     if not branch:
         return None
     try:
-        remote = run(path, 'config', '--get', f'branch.{branch}.remote')
+        code, remote, err = result(path, 'config', '--get', f'branch.{branch}.remote')
+        if code == 1 and not remote and not err:  # no matching key
+            return None
+        if code:
+            raise GitError(diagnostic(remote, err, f'git config exited with {code}'))
     except GitError:
+        if strict:
+            raise
         return None
     return remote if remote and remote != '.' and isolation.remote_name_ok(remote) else None
 
@@ -650,7 +690,7 @@ def is_ancestor(path: str, older: str, newer: str) -> bool:
     """Whether ``older`` is in ``newer``'s history (or is it)."""
     code, _, err = result(path, 'merge-base', '--is-ancestor', older, newer)
     if code not in (0, 1):
-        raise GitError((err or f'git exited with {code}').splitlines()[-1])
+        raise GitError(_connection_cause(err) or (err or f'git exited with {code}').splitlines()[-1])
     return code == 0
 
 

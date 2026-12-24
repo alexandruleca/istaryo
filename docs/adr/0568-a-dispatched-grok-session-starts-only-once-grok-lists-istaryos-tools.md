@@ -3,11 +3,12 @@ title: ADR 0568 — A Dispatched Grok session starts only once Grok lists Istary
 description: Before a Dispatched Grok session starts, and in the check of whether Grok can work here, Grok lists Istaryo's tools from the run's Grok home inside both sandboxes, connecting twice as a session does; without tasks, task_edit and search no session starts.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-22
 - Scope: Dispatched Grok sessions. Hosted Grok sessions, which the person watches, and the other clients are unchanged. The check runs on a Mac too, where it has not been tried.
 - Amends:
   - [ADR 0463](0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md) — its "Istaryo's tools" and its "Availability": Grok lists the tools before each session and in each check, and without them Grok is unavailable and no session starts
+- Amended by: [ADR 0600](0600-a-grok-launch-checks-istaryos-tools-once-in-the-session-home.md) — the launch checks tools in the session home and clears cached availability on a failed check
 - Related: [ADR 0567](0567-each-connection-to-istaryos-server-in-the-sandbox-gets-a-server-of-its-own-started-ahead.md) (each connection gets a server of its own), [ADR 0228](0228-a-dispatched-session-that-fails-to-start-ends-the-pass-and-counts-toward-switching-off.md) (a failed start), [ADR 0510](0510-on-a-mac-groks-own-sandbox-holds-a-dispatched-session-alone.md) (Grok on a Mac), Task T-rj94b
 
 ## Context

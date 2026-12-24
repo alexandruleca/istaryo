@@ -40,7 +40,7 @@ from datetime import datetime
 
 from .. import sandbox
 from . import tomltext
-from .confined import STORE, TIMEOUT, Unready, home as _home, run as _run, text as _text, tried
+from .confined import NEEDED, STORE, TIMEOUT, Unready, home as _home, run as _run, text as _text, tried
 
 # What Grok reads of other clients' folders: the sandbox hides the rest of them.
 SHOWN = ('.claude/CLAUDE.md', '.claude/rules', '.claude/skills', '.cursor/rules', '.cursor/skills')
@@ -113,7 +113,6 @@ AFTER = ('out=$1; shift; rm -f -- "$out" "$out.said"; "$@" >"$out.said" 2>&1; [ 
          f'echo "{sandbox.NAME}: Grok\'s sandbox did not start: $(tail -n 2 -- "$out.said" | tr "\\n" " ")"; exit 1')
 SIGNED_OUT = ('You are not authenticated', 'Authentication required', 'Not logged in', 'Not signed in', 'Unauthorized (401)')
 SERVER = 'imprint'         # Istaryo's server in the run's Grok home
-NEEDED = ('tasks', 'task_edit', 'search')  # the tools without which a session cannot work its Task
 # ``sh -c LISTED sh <Grok>``: Grok lists the tools of Istaryo's server from the run's Grok home, and once more, as a
 # session connects to it twice as it starts (2.0.25: once to list the tools, once to work).
 LISTED = f'for round in 1 2; do "$1" --sandbox {PROFILE} mcp list-tools {SERVER} || exit; done'
@@ -453,11 +452,12 @@ def prepare(context: dict, call, where: str | None = None) -> None:
         raise Unready(why)
 
 
-def problem(binary: str, call, where: str | None = None) -> str | None:
+def problem(binary: str, call, where: str | None = None, *, list_tools: bool = True) -> str | None:
     """Why Grok cannot work unattended here, found by having it list its
     models, then Istaryo's tools (``tools``), inside both sandboxes as a
-    session would; None when it can. Where Istaryo is not connected to Grok
-    the tools are not tried: the client list says to connect it."""
+    session would. At launch, prepare lists the tools from the session's
+    own home, so only detection needs a listing from this scratch home.
+    Where Istaryo is not connected the client list says to connect it."""
     def attempt(work: str, tmp: str) -> str | None:
         person = read(binary, where)
         if why := outlasted(person, spare=BETWEEN):
@@ -465,12 +465,12 @@ def problem(binary: str, call, where: str | None = None) -> str | None:
         lay_out(person, work, tmp, where)
         if alone(where) and (open_ := check(person, call, cwd=work, tmp=tmp, where=where)):
             return open_
-        try:  # Istaryo's server starts for the tools, which come next
+        try:
             said = _run(where, confine(person, [person.binary, '--sandbox', PROFILE, 'models'], cwd=work, tmp=tmp),
                         limit=sandbox.STARTING + TIMEOUT)
         except Unready as error:
             raise Unready(f'it does not start inside the sandbox: {error}') from None
         if any(mark in said for mark in SIGNED_OUT):
             return 'it is not signed in here: run `grok login`'
-        return tools(person, cwd=work, tmp=tmp, where=where) if person.server else None
+        return tools(person, cwd=work, tmp=tmp, where=where) if list_tools and person.server else None
     return tried(call, SHOWN, attempt, check=not alone(where))

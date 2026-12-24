@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import re
 import signal
@@ -161,11 +162,6 @@ def _start_reason(worktree: dict) -> str:
         return ''
     error = worktree.get('refresh_error')
     return f" (start: {_line(reason)}{': ' + _line(error) if error else ''})"
-
-
-def _fallback(worktree: dict) -> str:
-    """What a run whose base fetch failed uses instead, as the prompt names it."""
-    return "the project folder's commit" if worktree.get('base_source') == 'folder' else 'cached base'
 
 
 def persons_comments(task: str, workspace: str) -> list[str]:
@@ -549,7 +545,7 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
         task_line,
         *(f"- {_line(warning)}" for warning in branch_warnings(state)),
         f'- Workspace: {workspace}: pass workspace="{workspace}" on every Istaryo call',
-        f"- Project: {project}: pass project=\"{project}\" when you create a Task",
+        f'- Project: {project}: pass project="{project}" for Tasks in this repository',
         where,
         *_device_line(worktree.get('cwd') or '', distro),
         *([f'- Your temp folder: {tmp_dir}, your $TMPDIR: build throwaway copies there, never under a /tmp path '
@@ -563,7 +559,7 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
            "return this Task to Ready for another run to take in the latest base."]
           if worktree.get('merge_pending') and worktree['merge_pending'] != worktree['base_commit']
           and not worktree.get('catch_up') else []),
-        *([f"- Base fetch failed: {_line(worktree['refresh_error'])}. Using {_fallback(worktree)} "
+        *([f"- Base fetch failed: {_line(worktree['refresh_error'])}. Using cached base "
            f"{worktree['base_commit']}."]
           if worktree.get('refresh_error') else []),
         *([f"- Uncommitted work deferred merging {worktree['base']} at {worktree['base_commit']}. "
@@ -588,7 +584,12 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
           ['- No claim token: do not claim the Task; comment only.'] if role == 'mend' else
           [f'- Your claim token: {token}']),
         *([f'- Review against: {base} (`git diff {base}...HEAD` when it is a commit)',
-           '- Your role: review. Follow the "Reviewing" part of the instructions below.'] if role == 'review' else []),
+           '- Your role: review. Follow the "Reviewing" part of the instructions below.',
+           '- Tests that must run here: the test modules covering the files the reviewed diff changes. List them '
+           'from the diff and the test suite, and run each one. If one could not run in this session (the sandbox '
+           'refused it, or it errored in setUp), do not pass the Task on the other checks: return it to Ready with '
+           'a comment starting "checks could not run here" that names each module and the refusal.']
+          if role == 'review' else []),
         *(landability_lines(worktree, handoff) if role == 'review' else []),
         *(landed_lines(landed, worktree) if role == 'review' else []),
         *(['- Your role: refine. Follow the "Refining" part of the instructions below.'] if role == 'refine' else []),
@@ -638,13 +639,15 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
     ]) + '\n'
 
 
+def _session_seconds(minutes: float | None) -> float:
+    return 60 * float(minutes if minutes is not None else guards.limit('dispatch.session_minutes'))
+
+
 def time_limit(run: dict, minutes: float | None = None) -> float:
-    """A run's time limit in seconds: the fewer minutes its client gave it as
-    it started, recorded with it (a sign-in that ends sooner, ADR 0555), else
-    ``minutes``, else dispatch.session_minutes, read now."""
+    """The run's recorded limit in seconds, including any shortening by
+    its client (ADR 0555), else the watcher's limit or dispatch.session_minutes."""
     own = run.get('minutes')
-    return 60 * float(own if own is not None else minutes if minutes is not None
-                      else guards.limit('dispatch.session_minutes'))
+    return _session_seconds(own if own is not None else minutes)
 
 
 def _env(workspace: str, run_id: str, distro: str | None = None, *, minutes: float | None = None) -> dict:
@@ -655,7 +658,7 @@ def _env(workspace: str, run_id: str, distro: str | None = None, *, minutes: flo
     env['IMPRINT_DISPATCH_RUN'] = run_id
     # Wall-clock end of the run: the MCP server stops renewing past it when the
     # watcher is gone (T-ytc4j / ADR 0376).
-    limit = 60 * float(minutes if minutes is not None else guards.limit('dispatch.session_minutes'))
+    limit = _session_seconds(minutes)
     env['IMPRINT_DISPATCH_DEADLINE'] = f'{time.time() + limit:.3f}'
     # The session's git reads the objects and history Imprint merges and pushes, not what a replace
     # ref or a grafts file says (refguard): Linux git's settings inside a distribution.
@@ -1083,6 +1086,8 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
     from .. import board_device
     if not board_device.enabled():
         raise ValueError(board_device.OFF)
+    if minutes is not None and not math.isfinite(_session_seconds(minutes)):
+        raise ValueError('The session time limit must be finite')
     from . import claimcheck, mending
     workspace = _workspace(workspace)
     skip_claim = False
@@ -1215,9 +1220,9 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
                 fetch=True, project_target=project_target)
             if waiting_on:
                 raise ValueError(f"{state['id']} is waiting for {', '.join(waiting_on)} to reach {base}")
-        elif not landing and target is None and base != folder.get('branch') and git.upstream_remote(folder['path'], base):
-            # A base this checkout does not hold starts from its remote tip: fetched
-            # before the claim, so a base Imprint never fetched here claims nothing
+        elif not landing and target is None and git.upstream_remote(folder['path'], base):
+            # A base that tracks a remote starts from its remote tip: fetched before
+            # the claim, so a base Imprint never fetched here claims nothing
             # while its remote cannot be reached (NeverFetched passes the Task over).
             target, refresh_error = git.base_tip(folder['path'], base, refresh=True)
     # Where the Task's own commits start, read before this run's checkpoint adds a base of its own (T-z4vek).
@@ -1315,7 +1320,7 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
         if role == 'mend' and task:
             reservation = mending.board_mend.claim(
                 task, mending.board_key(symptom), workspace,
-                duration=60 * guards.limit('dispatch.session_minutes') + 600)
+                duration=_session_seconds(minutes) + 600)
             if reservation is None:
                 store.update(run_id, ended_at=time.time(), outcome='refused',
                              detail='the mending was already claimed')
@@ -1331,7 +1336,7 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
                              detail='another device claimed the mending first')
                 raise ClaimLost(f'{task}: another device claimed the mending first')
         if role == 'mend' and symptom['kind'] == waiting.KIND:
-            claims = waiting.reserve(symptom, duration=60 * guards.limit('dispatch.session_minutes') + 600)
+            claims = waiting.reserve(symptom, duration=_session_seconds(minutes) + 600)
 
             def kept(symptom, claims):
                 mend_refs.update(symptom=symptom, mend_claims=claims)
@@ -1492,21 +1497,18 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
         log = store.log_path(run_id)
         log.parent.mkdir(parents=True, exist_ok=True)
         own = runner.prepare(client_dir_path(run_id), context, distro)  # Cursor CLI: the run's own settings
-        shortened = None
+        # Grok's sign-in can shorten even an explicit limit (ADR 0555).
+        run['minutes'] = context['minutes']
         if context.get('shortened'):
-            # Grok's sign-in ends before the time limit: the session gets what it leaves, and every
-            # check of the limit, the session's own server's too, keeps to that (ADR 0555).
-            shortened = run['minutes'] = context['minutes']
-            store.update(run_id, minutes=shortened)
             print(f"[imprint] dispatcher: {state.get('id') or role}: {context['shortened']}", file=sys.stderr, flush=True)
-        env = _env(workspace, run_id, distro, minutes=shortened)
+        # Record the final limit and snapshot the refs before starting the session clock.
+        store.update(run_id, minutes=run['minutes'], guard=json.dumps(refguard.snapshot(folder['path'])))
+        env = _env(workspace, run_id, distro, minutes=run['minutes'])
         if not distro:
             env.update(run_temp.variables(tmp_dir))  # inside a distribution, wsl.launch sets them there
         env.update(own)
         if distro:
             env = wsl.launch_env(env, carry=tuple(own))  # wsl.exe starts the client in its worktree inside the distribution
-        # The refs the session must leave alone, as they stand when it starts: compared when it ends.
-        store.update(run_id, guard=json.dumps(refguard.snapshot(folder['path'])))
         with open(log, 'wb') as output:
             output.write(runner.heading(context).encode('utf-8'))
             output.flush()
@@ -1517,11 +1519,11 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
             except OSError:
                 clients.forget(distro)
                 raise
+        # Count from the client's start, without the claim's wait or a slow renewal (T-2tsmh).
+        began = time.time()
         identity = processes.started(proc.pid)
         if not skip_claim:
             tasks.renew(session_of(run_id), pid=proc.pid)
-        # From here the session runs: its time limit counts from now, not from the claim (T-2tsmh).
-        began = time.time()
         store.update(run_id, pid=proc.pid, pid_started=identity, started_at=began)
         if order:
             mend_work.started(state['id'], order, run_id, workspace)

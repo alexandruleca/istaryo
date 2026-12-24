@@ -25,7 +25,7 @@ from .. import config, platform_profile, processes, tasks
 from ..tasks import refinement
 from ..tasks.view import _order as board_order
 from . import (claimcheck, clients, dispatched, feature_review, folders, guards, landing_session, mend_work, mending, pr_ci, releases,
-               runners, store, symptoms, worktrees)
+               run_temp, runners, store, symptoms, worktrees)
 
 PASS_SECONDS = 30.0
 LAND_EXTRA_SECONDS = 15.0
@@ -57,6 +57,21 @@ GUARD_CHECK, START_CHECK = 'guard', 'start'
 def running_runs() -> list[dict]:
     """Runs on this device whose client still runs, whoever started them."""
     return [run for run in store.unfinished() if dispatched.alive(run)]
+
+
+def mend_hold(running: list[dict] | None = None) -> str | None:
+    """Limits for a due or requested mending, also shown on the Board (ADR 0579)."""
+    if full := run_temp.full():
+        return full
+    limit = max(0, guards.limit('dispatch.concurrency'))
+    active = running_runs() if running is None else running
+    if len(active) >= limit:
+        return (f'{limit} Dispatched session{"s" if limit != 1 else ""} already run on this device, '
+                'the limit (dispatch.concurrency)')
+    # The other mending may belong to a different workspace. Keep its Task and run out of status.
+    if mending.one_at_a_time():
+        return 'a mending is already running on this device'
+    return mending.held()
 
 
 class _Places:
@@ -546,13 +561,14 @@ class Dispatcher:
             except Exception as error:
                 print(f'[imprint] dispatcher could not rerun runs after a base fix in {workspace}: {error}',
                       file=sys.stderr, flush=True)
-        room = (len(running_runs()) < max(0, guards.limit('dispatch.concurrency'))
-                and not guards.held())
+        free = len(running_runs()) < max(0, guards.limit('dispatch.concurrency'))
+        room = free and not guards.held()
         # Counted as a turn only in a pass that can start something; what it brings is forgotten after it.
         self._skip = {workspace: self._waited.pop(workspace) for workspace in list(self._waited)
                       if room and not claimcheck.hold_reason(workspace)}
-        # Mend first among session starts when there is room (Mend 2 / ADR 0311).
-        if room:
+        # Mend first among session starts when one may run (Mend 2 / ADR 0311): the
+        # Dispatcher's daily limit does not hold it (ADR 0579), ``mend`` checks its own.
+        if free:
             mended = self.mend()
             if mended is not None:
                 return mended
@@ -600,9 +616,7 @@ class Dispatcher:
 
     def mend(self) -> dict | None:
         """Start one mending for a due symptom when Mend is on, or None."""
-        if mending.one_at_a_time() or mending.held() or guards.held():
-            return None
-        if len(running_runs()) >= max(0, guards.limit('dispatch.concurrency')):
+        if mend_hold():
             return None
         candidates = [(workspace, state) for workspace in store.workspaces_with(mending.ROLE)
                       for state in mending.due(workspace)]
@@ -687,9 +701,9 @@ class Dispatcher:
         return states
 
     def _recheck(self, workspaces: list[str]) -> None:
-        """While concurrency is full or a limit holds the Dispatcher, a pass starts nothing,
-        but what it recorded as passed over stays true (ADR 0299). A Task its role no longer
-        lists is forgotten. One whose reason came from a check made before any start (its
+        """When Work and Review must wait, keep the recorded pass-overs
+        current (ADR 0299). A Task its role no longer lists is forgotten.
+        One whose reason came from a check made before any start (its
         project's folder, or the work a review or takeover needs) has that check made again:
         gone when it now passes, kept with its clock while the same reason holds. A reason only
         a start can give waits for the next start. Lists are read only for the roles that

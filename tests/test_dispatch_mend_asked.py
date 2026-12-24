@@ -95,13 +95,19 @@ class AskTests(BoardCase):
 
     def test_the_limits_refuse_with_their_reason(self):
         config_schema.set_value('dispatch.mend.daily_limit', '0')
-        self.addCleanup(lambda: config_schema.set_value('dispatch.mend.daily_limit', '6'))
+        self.addCleanup(lambda: config_schema.set_value('dispatch.mend.daily_limit', '75'))
         with self.assertRaisesRegex(PermissionError, 'Not started: dispatch.mend.daily_limit is 0'):
             mend_ask.ask(self.task, 'default')
-        config_schema.set_value('dispatch.mend.daily_limit', '6')
+        config_schema.set_value('dispatch.mend.daily_limit', '75')
         _run('running1', task=self.task, ended=False)
         with self.assertRaisesRegex(PermissionError, 'a mending is already running'):
             mend_ask.ask(self.task, 'default')
+
+    def test_the_dispatchers_daily_limit_does_not_refuse_the_person(self):
+        config_schema.set_value('dispatch.daily_limit', '0')
+        self.addCleanup(lambda: config_schema.set_value('dispatch.daily_limit', '10'))
+        state, _ = mend_ask.ask(self.task, 'default')
+        self.assertEqual(state['id'], self.task)
 
     def test_no_mcp_tool_starts_a_mending(self):
         from imprint import server
@@ -125,12 +131,16 @@ class AskedRunTests(LoopCase):
     def test_the_cli_mends_a_task_without_a_symptom_and_says_its_diagnosis(self):
         out = io.StringIO()
         with redirect_stdout(out), redirect_stderr(io.StringIO()):
-            code = cli_tasks.main(['mend', self.task])
+            code = cli_tasks.main(['mend', self.task, '--minutes', '120'])
         self.assertEqual(code, 0, out.getvalue())
         self.assertIn(f'Mending {self.task} with claude-code', out.getvalue())
         self.assertIn(f'{self.task} mended: The Blocker already landed', out.getvalue())
         [run] = store.runs_of(self.task)
         self.assertEqual((run['role'], run['outcome']), ('mend', 'mended'))
+        self.assertEqual(run['minutes'], 120)
+        self.assertAlmostEqual(float(self.recorded()['deadline']) - run['started_at'], 120 * 60, delta=2)
+        [reservation] = [e for e in tasks.history(self.task) if e['kind'] == 'mend_claimed']
+        self.assertAlmostEqual(reservation['data']['deadline'] - reservation['recorded_at'], 130 * 60, delta=2)
         self.assertEqual(mending.symptom_of(run)['kind'], mend_ask.ASKED)
         prompt = json.loads(self.record.read_text())['prompt']
         self.assertIn('- Your role: mend', prompt)

@@ -226,7 +226,7 @@ istaryo setup [target]     # install deps, register MCP, configure the chosen ho
 istaryo update [--version v0.3.1] [--stable|--dev] [-y] [--check]
                            # install the latest release the way this install was set up; preserves data/ and .venv/
 istaryo uninstall [-y] [--keep-data]
-                           # disconnect clients, stop Istaryo, remove runtime + memories (--keep-data keeps them)
+                           # remove Istaryo, data and model connection keys (--keep-data keeps data and keys)
 istaryo status             # is everything wired? show enabled/disabled, server pid, memory stats
 istaryo enable [target]    # re-wire MCP + hooks + start server
                            #   target: claude-code | claude-desktop | chatgpt-desktop | cursor | codex | copilot | cline | opencode | grok | openclaw | all

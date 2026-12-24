@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { expectPageFrame, phoneBoard, phoneTask, rendersWhileTyping } from './satellite-fixtures';
+import { attach, bytes, chips, imageSize, png } from './attachment-fixtures';
+import { expectPageFrame, native, phoneBoard, phoneTask, rendersWhileTyping } from './satellite-fixtures';
 import { slack } from './slack';
 
 // Agents in the phone and tablet app (T-yqjw8, ADR 0539): the sessions on every
@@ -105,20 +106,6 @@ async function open(page: Page, viewport: { width: number; height: number }, ext
   await page.goto('about:blank');
   await page.goto('/satellite/#dashboard=unlock' + fragment);
   return { writes, asked, data };
-}
-
-/** Answers each native confirmation with `reply(payload)` and keeps the payloads. */
-function native(page: Page, reply: (payload: { op: string; body: Record<string, unknown> }) => unknown) {
-  const payloads: { op: string; fingerprint: string; body: Record<string, unknown> }[] = [];
-  page.on('dialog', async dialog => {
-    expect(dialog.message()).toBe('agent');
-    const payload = JSON.parse(dialog.defaultValue());
-    payloads.push(payload);
-    const answer = reply(payload);
-    if (answer === null) await dialog.dismiss();
-    else await dialog.accept(JSON.stringify(answer));
-  });
-  return payloads;
 }
 
 const session = (page: Page, title: string) => page.getByRole('heading', { name: title, level: 1 });
@@ -307,6 +294,32 @@ test.describe('on a landscape tablet', () => {
     await expect(page.getByText('Not sent')).toBeVisible();
     await expect(box).toHaveValue('Use a burst of 20');
     expect(payloads).toHaveLength(1);
+  });
+
+  test('while a stop and a message wait for the laptop, the page goes on and neither is sent twice', async ({ page }) => {
+    await open(page, TABLET);
+    const waiting = new Map<string, (answer: unknown) => void>();
+    const payloads = native(page, payload => new Promise(done => waiting.set(payload.op, done)));
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Rate limits for uploads');
+    await page.getByRole('button', { name: 'Stop run' }).click();
+    const stopping = page.getByRole('button', { name: 'Stopping…' });
+    await expect(stopping).toBeVisible();
+    await stopping.click();
+    // A second action beside the first: each reply finds its own.
+    const box = page.getByLabel('Message to Ada');
+    await box.fill('Use a burst of 20');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await expect.poll(() => payloads.map(p => p.op)).toEqual(['stop', 'message']);
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
+    waiting.get('message')!({ error: 'Workstation refused the message.' });
+    await expect(page.getByText('Workstation refused the message.')).toBeVisible();
+    await expect(box).toHaveValue('Use a burst of 20');
+    await expect(stopping).toBeVisible();
+    waiting.get('stop')!({ stopped: true });
+    await expect(page.getByText('Stopping Ada')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Stop run' })).toBeVisible();
+    expect(payloads).toHaveLength(2);
   });
 
   test('a session that ends keeps what was read, stops reading it and shows no failed read', async ({ page }) => {
@@ -586,5 +599,164 @@ test.describe('on a phone', () => {
     await page.evaluate(() => { window.location.hash = 'open=task:T-rate'; });
     await expect(page.getByRole('heading', { name: 'Rate limits for uploads', level: 2 })).toBeVisible();
     await expect(session(page, 'Board')).toBeVisible();
+  });
+});
+
+// Files with a message to an agent (T-nxm5g, ADRs 0596, 0601, 0602): Android's picker attaches them, the page stages
+// them on the phone's own server, and Android's one confirmation says how many go and names them only by id.
+const takesFiles = (images = true) => ({ images, documents: false, max_files: 6, max_image_bytes: 2 << 20,
+  max_text_bytes: 256 << 10, max_document_bytes: 10 << 20, ...(images ? {} : { note: 'Cursor takes no images here: send text or documents instead' }) });
+const photo = { name: 'photo.png', mimeType: 'image/png', buffer: png(3000, 2000, [200, 120, 60, 255]) };
+const notes = { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Pack the tickets') };
+type Posted = { name: string; mime: string; data: string };
+
+/** Workstation with Ada (started in a terminal) and the hosted session, as a device that takes files reports them (ADR 0601). */
+function withFiles(agents: { ada?: object; hosted?: object; device?: object } = {}) {
+  const staged: Posted[][] = [];
+  const dropped: string[] = [];
+  return { staged, dropped, data: {
+    live: [{ name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: [], attachments: true,
+      ...agents.device, report: { agents: [{ ...ada, attachments: takesFiles(), ...agents.ada },
+        { ...hosted, attachments: takesFiles(), ...agents.hosted }] } }],
+    // staged/add and staged/drop, as the phone's server answers them.
+    add: (body: Record<string, unknown>) => {
+      staged.push(body.attachments as Posted[]);
+      return { id: `s${staged.length}`, count: (body.attachments as Posted[]).length };
+    },
+    drop: (body: Record<string, unknown>) => { dropped.push(body.id as string); return { dropped: true }; },
+  } };
+}
+
+/** Pick files and count the pickers that opened. */
+const pickers = (page: Page) => {
+  const opened: unknown[] = [];
+  page.on('filechooser', chooser => opened.push(chooser));
+  return opened;
+};
+
+test.describe('files with a message', () => {
+  test.use({ viewport: TABLET, hasTouch: true });
+
+  test('a prompt carries the files from Android\'s picker after one confirmation that counts them, also while it works', async ({ page }) => {
+    const { staged, dropped, data } = withFiles();
+    await open(page, TABLET, data);
+    const payloads = native(page, () => ({ prompt: { id: 'q', text: '', sent_at: now, state: 'waiting' } }));
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Schema move');
+    await attach(page, [photo, notes]);
+    await expect(page.getByRole('img', { name: 'photo.jpg' })).toBeVisible();
+    await expect(chips(page)).toHaveCount(2);
+    // Files alone are a message, and go while its turn runs: the prompt waits for the next one.
+    const send = page.getByRole('button', { name: 'Send', exact: true });
+    await expect(send).toBeEnabled();
+    await send.click();
+    await expect(page.getByText('Sent to Cursor (hosted) as a prompt')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Attachments' })).toHaveCount(0);
+    expect(staged).toHaveLength(1);
+    expect(staged[0].map(({ name, mime }) => [name, mime])).toEqual([['photo.jpg', 'image/jpeg'], ['notes.txt', 'text/plain']]);
+    expect(imageSize(bytes(staged[0][0]))).toEqual({ type: 'jpeg', width: 1568, height: 1045 });
+    expect(bytes(staged[0][1]).toString()).toBe('Pack the tickets');
+    // Android's prompt names them by id and count: their bytes never pass through it.
+    expect(payloads).toEqual([{ op: 'prompt', fingerprint: 'ws', body: { agent: 'h1', text: '', staged: { id: 's1', count: 2 } } }]);
+    expect(dropped).toEqual([]);
+  });
+
+  test('a cancelled confirmation or an offline laptop keeps the text and the files, and a send empties only what it took', async ({ page }) => {
+    const { staged, dropped, data } = withFiles();
+    await open(page, TABLET, data);
+    let release: (answer: unknown) => void = () => {};
+    const answers: unknown[] = [null, { error: 'Workstation is offline' }, new Promise(done => { release = done; })];
+    const payloads = native(page, () => answers.shift());
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Rate limits for uploads');
+    const box = page.getByLabel('Message to Ada');
+    await box.fill('What do these say?');
+    await attach(page, [notes]);
+    const send = page.getByRole('button', { name: 'Send', exact: true });
+    await send.click();
+    await expect(page.getByText('Confirmation canceled.')).toBeVisible();
+    await expect(box).toHaveValue('What do these say?');
+    await expect(chips(page)).toHaveCount(1);
+    // The phone lets the staged files go at once: the draft keeps its own copy for the next try.
+    await expect.poll(() => dropped).toEqual(['s1']);
+    await send.click();
+    await expect(page.getByText('Workstation is offline')).toBeVisible();
+    await expect(box).toHaveValue('What do these say?');
+    await expect(chips(page)).toHaveCount(1);
+    await expect.poll(() => dropped).toEqual(['s1', 's2']);
+    // A third try goes; a file attached while it waits stays for the next message.
+    await send.click();
+    await expect.poll(() => payloads.length).toBe(3);
+    await expect(send).toBeDisabled();
+    await attach(page, [{ ...notes, name: 'later.txt' }]);
+    await expect(chips(page)).toHaveCount(2);
+    release({ message: { id: 'msg', text: 'What do these say?', sent_at: now, state: 'waiting', via: null, delivered_at: null, note: null, task: null } });
+    await expect(chips(page)).toHaveCount(1);
+    await expect(chips(page)).toContainText('later.txt');
+    await expect(box).toHaveValue('');
+    expect(payloads.map(p => p.body)).toEqual(['s1', 's2', 's3'].map(id =>
+      ({ agent: 'a1', text: 'What do these say?', staged: { id, count: 1 } })));
+    expect(staged.map(files => files.map(file => file.name))).toEqual([['notes.txt'], ['notes.txt'], ['notes.txt']]);
+    expect(dropped).toEqual(['s1', 's2']);
+  });
+
+  test('a session or a device that takes no files, or no images, says why before anything is sent', async ({ page }) => {
+    // The same reasons the desktop's box gives for a paired device's agent (components/agents/files.ts).
+    const { data } = withFiles({ ada: { attachments: null }, hosted: { attachments: takesFiles(false) } });
+    const { data: earlier } = withFiles({ device: { attachments: false } });
+    const { data: stopping } = withFiles({ hosted: { attachments: null } });
+    const said = await open(page, TABLET, data);
+    const payloads = native(page, () => ({ prompt: { id: 'q', text: '', sent_at: now, state: 'waiting' } }));
+    const opened = pickers(page);
+    const toast = (title: string) => page.locator('[data-sonner-toast]').filter({ hasText: title });
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    // A session started in a terminal whose files could not be opened where it runs.
+    await fromList(page, 'Rate limits for uploads');
+    await page.getByRole('button', { name: 'Attach files' }).click();
+    await expect(toast("Can't attach files")).toContainText("Ada on Workstation can't open files sent from here, so send it text only.");
+    expect(opened).toHaveLength(0);
+    // A client that takes no images: the text file stays, the picture is refused with its reason.
+    await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
+    await fromList(page, 'Schema move');
+    await attach(page, [photo, notes]);
+    await expect(toast("Can't attach photo.png")).toContainText('Cursor takes no images here: send text or documents instead');
+    await expect(chips(page)).toHaveCount(1);
+    await expect(chips(page)).toContainText('notes.txt');
+    // Its device turns out to be an earlier release: the message, files and all, waits in the box.
+    said.data.live = earlier.live;
+    const attachButton = page.getByRole('button', { name: 'Attach files' });
+    await expect(attachButton).toHaveAttribute('title', /runs an earlier Istaryo/, { timeout: 8000 });
+    const send = page.getByRole('button', { name: 'Send', exact: true });
+    await send.click();
+    await expect(toast('Not sent')).toContainText('Workstation runs an earlier Istaryo, which takes no files with a message. Update it to send them.');
+    await expect(chips(page)).toHaveCount(1);
+    // The session stops while they wait: they are refused, not dropped.
+    said.data.live = stopping.live;
+    await expect(attachButton).toHaveAttribute('title', /is stopping/, { timeout: 8000 });
+    await send.click();
+    await expect(toast('Not sent').last()).toContainText('Cursor (hosted) on Workstation is stopping, so it takes no more files.');
+    await expect(chips(page)).toHaveCount(1);
+    expect(payloads).toEqual([]);
+    expect(opened).toHaveLength(1);
+  });
+});
+
+test.describe('files with a message on a phone', () => {
+  test.use({ viewport: PHONE, hasTouch: true });
+
+  test('Attach and each chip\'s Remove are 44 px targets with their names, and the box fits the phone', async ({ page }) => {
+    const { data } = withFiles();
+    await open(page, PHONE, data);
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'Agents', exact: true }).click();
+    await fromList(page, 'Schema move');
+    await attach(page, [photo, notes]);
+    await expect(chips(page)).toHaveCount(2);
+    for (const name of ['Attach files', 'Remove photo.jpg', 'Remove notes.txt']) {
+      const box = (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+      expect([name, box.width >= 44 && box.height >= 44]).toEqual([name, true]);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(PHONE.width);
+    await page.getByRole('button', { name: 'Remove notes.txt', exact: true }).click();
+    await expect(chips(page)).toHaveCount(1);
   });
 });

@@ -9,7 +9,8 @@ Nothing of a report is stored: links, reports and their state live in this proce
 
 Under the person's grant (ADR 0252) a device also answers ``answer``,
 ``message`` and ``stop`` for its agents, and ``prompt`` and ``cancel`` for
-its hosted sessions (ADR 0530). Under its grant "Let <device> start sessions
+its hosted sessions (ADR 0530); a ``prompt``, or a ``message`` to a hosted
+session, may carry files (ADR 0596). Under its grant "Let <device> start sessions
 here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542). It
 refuses an op it does not know, and the link stays.
 
@@ -31,6 +32,8 @@ providing. After it, sealed JSON frames::
              → {"refused": "…"}                                 a frame it would not read
 
 ``claims`` says the device answers ``claim``; an older release leaves it out.
+``attachments`` says it takes files with a message to its hosted sessions; to
+one that leaves it out, this device sends none.
 A satellite adds ``satellite: true``; a home device names its ops in ``serves``.
 
 ``P`` is ``{"sends": [pair id, …], "receives": [pair id, …]}``: the active,
@@ -41,8 +44,8 @@ workspace it receives by a pair the other one sends by, so a pause on
 either device hides that pair's workspace on both (ADR 0251).
 
 A frame over ``FRAME_LIMIT`` is opened (each direction counts its frames)
-and refused unless it is a satellite Chat upload (ADR 0570). The link
-stays. One over ``SOCKET_LIMIT`` closes it. A frame
+and refused unless it is a satellite's Chat upload (ADR 0570) or a message
+with files to an agent (ADR 0596). The link stays. One over ``SOCKET_LIMIT`` closes it. A frame
 this device cannot read is refused too and the link stays: not a JSON
 object, a request or answer without an id of 1 to 64 characters, an answer
 whose ``ok`` is not a boolean, malformed pairs, an unknown kind. A frame
@@ -68,8 +71,9 @@ import websockets
 from websockets.asyncio.client import connect as ws_connect
 
 from . import chat_replies, satellite, sync_ws
-from .chat_attachments import MAX_REQUEST
+from .chat_attachments import MAX_REQUEST, TOO_LARGE
 from .device import device_name
+from .message_paths import hidden_in
 from .sync_crypto import FrameError
 
 VERSION = 1              # the live protocol this release speaks
@@ -77,9 +81,11 @@ MIN_VERSION = 1          # the oldest one it still speaks
 PUSH_EVERY = 3.0         # seconds between Live reports while the other device watches
 SLOW_PUSH_EVERY = 15.0   # between them while only its Needs you list watches (ADR 0566)
 FRAME_LIMIT = 4 << 20    # what one frame may carry; a larger one is refused and the link stays
-CHAT_FRAME_LIMIT = MAX_REQUEST + 1024  # room for the live-link request id and op
-SOCKET_LIMIT = CHAT_FRAME_LIMIT + 16   # the sealed frame also carries its authentication tag
+UPLOAD_FRAME_LIMIT = MAX_REQUEST + 1024  # room for the live-link request id and op
+SOCKET_LIMIT = UPLOAD_FRAME_LIMIT + 16   # the sealed frame also carries its authentication tag
 REQUEST_TIMEOUT = 10.0
+UPLOAD_TIMEOUT = 60.0    # for a message with files: megabytes to send, and their text to read there
+FILE_OPS = ('prompt', 'message')  # what may carry files to an agent
 HELLO_WAIT = 30.0        # for the other device's live hello, once the key exchange is done
 AT_ONCE = 8              # requests from one device handled at the same time
 STREAMS = 2              # Chat replies have their own slots
@@ -105,8 +111,8 @@ class FrameTooLarge(LinkError):
 
 
 class Refused(LinkError):
-    """The other device answered, refusing or failing what was asked: its
-    reason, not a link that is down."""
+    """The other device answered, refusing or failing what was asked, or said
+    in its hello that it would: the reason, not a link that is down."""
 
 
 # ── Which devices get a link ─────────────────────────────────────
@@ -263,10 +269,15 @@ def _compact(value) -> str:
     return json.dumps(value, separators=(',', ':'))
 
 
-def _chat_upload(message: dict, size: int) -> bool:
-    """Only Chat requests with files get the larger allowance, in either direction."""
+def action_timeout(body: dict) -> float:
+    """How long to wait for the answer to an action on an agent."""
+    return UPLOAD_TIMEOUT if body.get('attachments') else REQUEST_TIMEOUT
+
+
+def _upload(message: dict, size: int) -> bool:
+    """Only Chat requests and messages to an agent, with files, get the larger allowance, in either direction."""
     body = message.get('body')
-    return (size <= CHAT_FRAME_LIMIT and message.get('op') == 'chat' and isinstance(body, dict)
+    return (size <= UPLOAD_FRAME_LIMIT and message.get('op') in ('chat', *FILE_OPS) and isinstance(body, dict)
             and isinstance(body.get('attachments'), list) and bool(body['attachments'])
             and (size < MAX_REQUEST or len(_compact(body)) < MAX_REQUEST))
 
@@ -275,9 +286,11 @@ def _report(workspaces: frozenset | None = None) -> dict:
     """Only a live push or answer needs this device's Needs-you rows and token use.
     Trail, action and controller checks read just the agents."""
     from . import agents_live, shared_reads, token_days
+    def shared(report: dict) -> dict:   # a permission prompt may quote where a message's file is (ADR 0601)
+        return {**report, 'agents': hidden_in(report.get('agents') or [])}
     if workspaces is None:
-        return agents_live.live()
-    report = shared_reads.shared('live', agents_live.live)
+        return shared(agents_live.live())
+    report = shared(shared_reads.shared('live', agents_live.live))
     from . import needs_you
     try:
         rows = needs_you.device_rows(workspaces)
@@ -337,11 +350,13 @@ async def _claim(link: 'Link', body: dict):
     return await asyncio.to_thread(_take_claim, link, body)
 
 
-def _remember_satellite(fingerprint: str, is_satellite: bool, hostname: str = '') -> bool:
+def _remember_satellite(fingerprint: str, is_satellite: bool, hostname: str = '',
+                        peer_pairs: frozenset[str] = frozenset()) -> bool:
     """Write what a live hello said, satellite or not, into this device's
     records of every pair with that device, as a paired handshake would, so
     the Dispatcher in any process leaves a satellite out before its first
-    sync completes (ADR 0511). Return whether the authenticated greeting
+    sync completes (ADR 0511). Ask for an exchange on the two-way pairs
+    the satellite has open too. Return whether the authenticated greeting
     supplied a name for an Android pairing saved as localhost."""
     from . import sync_pairs
     renamed = False
@@ -356,6 +371,8 @@ def _remember_satellite(fingerprint: str, is_satellite: bool, hostname: str = ''
                 renamed = True
             elif record.get('peer_satellite', False) is not is_satellite:
                 sync_pairs.update(record['id'], peer_satellite=is_satellite)
+        if is_satellite and peer_pairs and not satellite.enabled():
+            sync_pairs.request_exchange(peer_pairs, satellite_hello=fingerprint)
     except (sqlite3.Error, OSError, ValueError) as error:  # the link still knows; the next hello or sync writes it
         print(f'[imprint] live link could not update satellite details for {fingerprint[:8]}: {error}',
               file=sys.stderr, flush=True)
@@ -442,7 +459,7 @@ async def read_trail(agent: dict, after: int | None, before: int | None, *, room
     try:
         if agent_activity.is_hosted(agent):
             return await asyncio.to_thread(_hosted_trail, agent_id, after, before, room)
-        page = await asyncio.to_thread(agents_live.conversation, agent_id, after=after, before=before)
+        page = await asyncio.to_thread(agents_live.shared_conversation, agent, after=after, before=before)
         return _fitted(page, polling=after is not None, room=room)
     except OSError as error:
         raise LinkError(f'Its transcript could not be read: {error}') from error
@@ -542,7 +559,7 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
     workspace = agent['workspace']
     if not any(pair in theirs['receives'] and pair in scope.answers and here == workspace for pair, here in scope.sends):
         raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} answer its agents in this workspace")
-    return act(agent, op, body, link.plan.hostname)
+    return act(agent, op, body, link.plan.hostname, files=True)
 
 
 # Why an attached session (started in a terminal) takes neither, and what to do instead (ADR 0530).
@@ -563,15 +580,20 @@ def _hosted_session(agent: dict, op: str):
     return session
 
 
-def act(agent: dict, op: str, body: dict, source: str) -> dict:
+def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -> dict:
     """Answer a prompt of, write to, or stop an agent of this device for
     ``source``, which the conversation, the Task copy and the prompt's
     record name: a paired device once its grant was checked (ADR 0252), or a
     controller once the remote host checked it (ADR 0528).
-    ``prompt`` and ``cancel`` reach only a hosted session (ADR 0530)."""
+    ``prompt`` and ``cancel`` reach only a hosted session (ADR 0530).
+    ``files``: whether ``source`` may send some with a message, as a paired
+    device may (ADR 0596). Those of any other are refused, never dropped."""
     from . import agent_messages, config, permission_prompts
     workspace = agent['workspace']
     agent_id = agent['id']
+    attached = body.get('attachments')
+    if attached and not files:
+        raise LinkError('Files cannot be sent from here: send the message without them')
     if op == 'answer':
         prompt = body.get('prompt')
         if not isinstance(prompt, str) or not any(p['id'] == prompt for p in agent.get('prompts', [])):
@@ -581,29 +603,33 @@ def act(agent: dict, op: str, body: dict, source: str) -> dict:
     if op == 'prompt':
         # The person's next turn: it starts one when none runs, and waits for the one that does (ADR 0278).
         text = body.get('text')
-        if not isinstance(text, str):
+        if not isinstance(text, str) and not attached:
             raise LinkError('Write a prompt first')
-        return {'prompt': _hosted_session(agent, op).send(text, remote_device=source)}
+        return {'prompt': _hosted_session(agent, op).send(text, remote_device=source, files=attached)}
     if op == 'cancel':
         # As Stop and send now cancels: the requests it waits on are answered cancelled.
         return {'cancelled': _hosted_session(agent, op).cancel(remote_device=source)}
     if op == 'message':
         text = body.get('text')
-        if not isinstance(text, str):
+        if not isinstance(text, str) and not attached:
             raise LinkError('Write a message first')
         if agent.get('hosted'):
             from . import hosted
+            from .hosted import attachments
+            from .tasks.validation import TEXT_CHARS
             session = hosted.get(agent_id)
             if session.workspace != workspace:
                 raise LinkError('That agent is not shared with this device')
-            message = session.send(text, remote_device=source)
-            task = agent_messages.copy_to_task(agent['board_session'], workspace, message['text'])
+            message = session.send(text, remote_device=source, files=attached)
+            copy = attachments.task_copy(message['text'], message.get('attachments', []), TEXT_CHARS)
+            task = agent_messages.copy_to_task(agent['board_session'], workspace, copy)
             return {'message': {**message, 'state': 'waiting' if message['state'] == 'waiting' else 'delivered',
                                 'via': None, 'delivered_at': None, 'note': None, 'task': task}}
         board_session = agent_messages.board_session_of(agent_id)
         if board_session is None:
             raise LinkError("That agent's session has ended on this device")
-        return {'message': agent_messages.send(board_session, text, remote_device=source, expected_workspace=workspace)}
+        return {'message': agent_messages.send(board_session, text, remote_device=source, expected_workspace=workspace,
+                                                files=attached, card=agent_id)}
     if op != 'stop':
         raise LinkError(f'This device does not do {sync_ws._printable(op, 40)!r} for an agent')
 
@@ -883,6 +909,7 @@ class Link:
         self._last_tokens: dict | None = None
         self.version: int | None = None
         self.claims = False      # the other device answers ``claim``
+        self.takes_files = False  # and takes files with a message to its hosted sessions
         self.peer_satellite = False
         self.serves: frozenset[str] = frozenset()  # ops the other device offers
         self._offered: tuple[str, ...] = ()
@@ -923,6 +950,7 @@ class Link:
                 # Between watches a live link has no agent report. A token
                 # poll can still show the last days until the first push.
                 **({'last_tokens': history['tokens']} if history and report is None else {}),
+                'attachments': self.online and self.takes_files,
                 'watched': self.watched, 'version': self.version, 'error': self.error,
                 'answer_workspaces': sorted(self.answer_workspaces),
                 'start_workspaces': sorted(self.start_workspaces),
@@ -1006,6 +1034,15 @@ class Link:
             if not set(self._last_tokens['token_workspaces']) <= allowed:
                 self._last_tokens = None
 
+    async def _peer_scope(self, pairs: dict) -> None:
+        """A peer can announce a pause here before the next sync exchange."""
+        self.theirs = pairs
+        self._narrow()
+        withdrawn = {pair for pair, _ in self.scope.receives if pair not in pairs['sends']}
+        if withdrawn and satellite.enabled():
+            from . import satellite_summary
+            await asyncio.to_thread(satellite_summary.discard, withdrawn)
+
     def _forget_report(self) -> None:
         """Only token history may outlast a watch or connection, in memory."""
         if self.report is not None:
@@ -1047,7 +1084,7 @@ class Link:
     def _capabilities(self) -> dict:
         if satellite.enabled():
             return {'satellite': True}
-        return {'serves': [op for op in HOME_OPS if op in HANDLERS]}
+        return {'serves': [op for op in HOME_OPS if op in HANDLERS], 'attachments': True}
 
     async def _session(self) -> None:
         plan = self.plan
@@ -1080,11 +1117,13 @@ class Link:
                 raise sync_ws.HandshakeError('The other device sent a malformed live hello')
             if not plan.provider:
                 await channel.send(hello)
-            self._channel, self.version, self.theirs, self._told = channel, version, pairs, told
-            self._narrow()
+            self._channel, self.version, self._told = channel, version, told
+            await self._peer_scope(pairs)
             self.peer_satellite = theirs.get('satellite') is True
             self.claims = theirs.get('claims') is True and not self.peer_satellite
-            renamed = await asyncio.to_thread(_remember_satellite, plan.fingerprint, self.peer_satellite, peer['hostname'])
+            self.takes_files = theirs.get('attachments') is True and not self.peer_satellite
+            renamed = await asyncio.to_thread(_remember_satellite, plan.fingerprint, self.peer_satellite,
+                                              peer['hostname'], pairs['sends'] & pairs['receives'])
             if renamed and plan.hostname == 'localhost':
                 # Actions use the saved pair name. Keep this link on the updated plan.
                 self.plan = replace(plan, hostname=peer['hostname'])
@@ -1130,7 +1169,7 @@ class Link:
             if isinstance(frame, str):
                 raise sync_ws.PeerNotice(sync_ws._notice(frame))
             plain = channel.cipher.open(frame)  # FrameError: altered, dropped or replayed; the link ends
-            if len(plain) > FRAME_LIMIT and (not self.peer_satellite or len(plain) > CHAT_FRAME_LIMIT):
+            if len(plain) > FRAME_LIMIT and (len(plain) > UPLOAD_FRAME_LIMIT or satellite.enabled()):
                 await self._refuse('frame too large')
                 continue
             try:
@@ -1140,7 +1179,8 @@ class Link:
             if not isinstance(message, dict):
                 await self._refuse('malformed frame')
                 continue
-            if len(plain) > FRAME_LIMIT and not _chat_upload(message, len(plain)):
+            if len(plain) > FRAME_LIMIT and not (
+                    _upload(message, len(plain)) and (message['op'] != 'chat' or self.peer_satellite)):
                 await self._refuse('frame too large')
                 continue
             await self._dispatch(message)
@@ -1198,8 +1238,7 @@ class Link:
             if pairs is None:
                 await self._refuse('malformed pairs')
             else:
-                self.theirs = pairs
-                self._narrow()
+                await self._peer_scope(pairs)
         elif 'refused' in message:
             self.refusals += 1
         else:
@@ -1267,7 +1306,7 @@ class Link:
 
     async def _send(self, message: dict) -> None:
         data = _compact(message).encode()
-        upload = len(data) > FRAME_LIMIT and _chat_upload(message, len(data))
+        upload = len(data) > FRAME_LIMIT and _upload(message, len(data))
         await self._send_bytes(data, checked=not upload)
 
     async def _send_report(self, message: dict) -> None:
@@ -1314,7 +1353,7 @@ class Link:
         self._channel, self.online = None, False
         self.watched = self.watching = False
         self.theirs = self._told = None
-        self.claims = False
+        self.claims = self.takes_files = False
         # peer_satellite stays, as seen_at does: the device is a satellite
         # still while it sleeps, and the Dispatcher must not wait for it when
         # the hello's write to its pairs failed. The next hello replaces it.
@@ -1386,6 +1425,11 @@ class Link:
             return [part async for part in self.chat(body or {}, timeout)]
         if not self.online:
             raise LinkError(f'{self.name} is offline')
+        if op in FILE_OPS and body and body.get('attachments'):
+            if not self.takes_files:  # an earlier release would deliver the text and drop them (ADR 0596)
+                raise Refused(f'{self.name} runs an earlier Istaryo, which takes no files with a message: update it')
+            if len(_compact(body)) >= MAX_REQUEST:
+                raise FrameTooLarge(TOO_LARGE)
         ask = secrets.token_hex(8)
         waiting = asyncio.get_running_loop().create_future()
         self._pending[ask] = waiting
@@ -1564,7 +1608,7 @@ def takes_claims(fingerprint: str, pair_id: str) -> bool:
             and _claim_pair(link, pair_id) is not None)
 
 
-def _home(op: str, workspace: str, device: str = '') -> tuple[Link, str]:
+def _home(op: str, workspace: str, device: str = '') -> tuple[Link, str, str]:
     """Choose once, translating the satellite's workspace through the same pair.
     A fingerprint pins the request to the device that already keeps a chat."""
     from . import config
@@ -1586,7 +1630,7 @@ def _home(op: str, workspace: str, device: str = '') -> tuple[Link, str]:
                 continue
             if op == 'ingest' and pair not in theirs['receives']:
                 continue
-            candidates.append((link, remote))
+            candidates.append((link, remote, pair))
             break
     if not candidates:
         raise LinkError(f'No linked device serves {op} for this workspace')
@@ -1598,21 +1642,29 @@ def home_device(op: str, workspace: str = '') -> str:
     return _home(op, workspace)[0].plan.fingerprint
 
 
-async def home_request(op: str, body: dict, timeout: float = REQUEST_TIMEOUT, device: str = ''):
+def home_pair(op: str, workspace: str = '') -> tuple[str, str]:
+    """The device and exact pair that would answer, even with several workspaces on one laptop."""
+    link, _, pair_id = _home(op, workspace)
+    return link.plan.fingerprint, pair_id
+
+
+async def home_request(op: str, body: dict, timeout: float = REQUEST_TIMEOUT, device: str = '', *, pair_id: str = ''):
     """Ask one home device. Even on a timeout, never repeat a capture elsewhere.
     A capture or a Note's Tidy may take longer than the usual 10 s ``timeout``."""
     if op not in HOME_OPS or op == 'chat':
         raise LinkError('home_request takes a home op other than chat, which home_chat streams')
-    link, workspace = _home(op, body.get('workspace', ''), device)
+    link, workspace, selected = _home(op, body.get('workspace', ''), device)
+    if pair_id and selected != pair_id:
+        raise LinkError('The pairing changed before the request')
     return await request(link.plan.fingerprint, op, {**body, 'workspace': workspace}, timeout)
 
 
-def home_call(op: str, body: dict, timeout: float = REQUEST_TIMEOUT, device: str = ''):
+def home_call(op: str, body: dict, timeout: float = REQUEST_TIMEOUT, device: str = '', *, pair_id: str = ''):
     """``home_request`` for a worker thread, such as a satellite's dashboard."""
     loop = _loop
     if loop is None:
         raise LinkError('No live links run in this process')
-    asked = asyncio.run_coroutine_threadsafe(home_request(op, body, timeout, device), loop)
+    asked = asyncio.run_coroutine_threadsafe(home_request(op, body, timeout, device, pair_id=pair_id), loop)
     try:
         return asked.result(timeout + 5)
     except TimeoutError:
@@ -1661,7 +1713,7 @@ def home_chat_parts(body: dict, device: str = ''):
 
 async def home_chat(body: dict, device: str = ''):
     """On the live-links loop, yield Chat events. Use aclose() to stop between parts."""
-    link, workspace = _home('chat', body.get('workspace', ''), device)
+    link, workspace, _ = _home('chat', body.get('workspace', ''), device)
     async with contextlib.aclosing(link.chat({**body, 'workspace': workspace})) as parts:
         async for part in parts:
             yield part

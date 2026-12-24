@@ -3,6 +3,7 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {Device} from './present-device.mjs';
+import {checkStage} from './stage-checks.mjs';
 
 const recording = JSON.parse(readFileSync(new URL('./presentation.json', import.meta.url), 'utf8'));
 const secret = (label) => createHash('sha256').update('deck browser test: ' + label).digest();
@@ -35,6 +36,7 @@ export async function checkDeckFollow({browser, port, host, check, waitFor, stat
     const current = async () => frame.locator('section[data-imprint-slide="on"]').getAttribute('id');
     await frame.waitForSelector('#two[data-imprint-slide="on"]', {timeout: 15000});
     check('a visitor joining late starts on the shown slide', await current() === 'two');
+    await checkStage(page, check, {deck: true});
     await page.click('#present-follow');
     await page.click('#slide-prev');
     await frame.waitForSelector('#one[data-imprint-slide="on"]');

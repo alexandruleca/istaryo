@@ -10,7 +10,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from emulation import slack
 from imprint import sandbox
+from staging import outside_tmp
 
 
 def _runs() -> bool:
@@ -18,6 +20,39 @@ def _runs() -> bool:
     if not sys.platform.startswith('linux') or not shutil.which('bwrap'):
         return False
     return subprocess.run(['bwrap', '--unshare-pid', '--ro-bind', '/', '/', '--proc', '/proc', 'true'], capture_output=True).returncode == 0
+
+
+def late_reconnect(connect):
+    """Keep the first connection open across expiry. Only the unused server
+    can have ended when we use the first connection a second time."""
+    return f'''
+    mkfifo requests
+    {connect} <requests >first & client=$!
+    exec 3>requests
+    echo one >&3
+    for i in $(seq {int(slack(15) * 20)}); do
+        grep -q ' end$' said && break
+        sleep .05
+    done
+    grep -q ' end$' said || exit 1
+    echo two | {connect} 3>&- >second & late=$!
+    echo still-here >&3
+    exec 3>&-
+    wait "$client" || exit 1
+    wait "$late" || exit 1
+    cat first second
+    '''
+
+
+def check_late_reconnect(test, output, notes):
+    answers = [line.split() for line in output.splitlines()]
+    test.assertEqual([word for _, word in answers], ['one', 'still-here', 'two'], output)
+    first, same, new = (pid for pid, _ in answers)
+    test.assertEqual(first, same)
+    events = [(pid, what) for _, pid, what in notes]
+    spare = events[1][0]
+    test.assertEqual(len({first, spare, new}), 3)
+    test.assertEqual(events[:5], [(first, 'start'), (spare, 'start'), (spare, 'end'), (first, 'end'), (new, 'start')])
 
 
 class CommandLineTests(unittest.TestCase):
@@ -124,15 +159,95 @@ class CheckTests(unittest.TestCase):
                          "Grok's sandbox could not be checked: cannot write its settings")
 
 
+@unittest.skipUnless(sys.platform.startswith('linux'), 'the bubblewrap launcher runs on Linux')
+class DriveMountTests(unittest.TestCase):
+    def hidden(self, mounts, config=None):
+        """Give the launcher its own mount table and record what it asks bubblewrap to hide."""
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            (home / 'mounts').write_text(mounts, encoding='utf-8')
+            if config is not None:
+                (home / 'wsl.conf').write_text(config, encoding='utf-8')
+            with patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(home / 'data')}):
+                argv = sandbox.wrap(['true'], cwd=folder, tmp=folder)
+            script = argv[2].replace('/proc/mounts', 'mounts').replace('/etc/wsl.conf', 'wsl.conf')
+            argv[2] = 'bwrap() { printf "%s\\n" "$@"; }\n' + script
+            done = subprocess.run(argv, cwd=folder, env={'HOME': folder, 'PATH': os.defpath, 'GIT_CEILING_DIRECTORIES': str(home.parent)},
+                                  capture_output=True, text=True, check=True)
+            args = done.stdout.splitlines()
+            return {path for option, path in zip(args, args[1:]) if option == '--tmpfs'}
+
+    def test_drives_by_source_or_place_and_unknown_virtiofs_shares_are_hidden(self):
+        hidden = self.hidden(
+            'C:\\134 /windows/c 9p rw 0 0\n'
+            'd: /other drvfs rw 0 0\n'
+            'E: /disk virtiofs rw 0 0\n'
+            'tag /mnt/c virtiofs rw 0 0\n'
+            'tag /mnt/D 9p rw 0 0\n'
+            'tag /mnt/e drvfs rw 0 0\n'
+            'tag /other\\040share virtiofs rw 0 0\n'
+            'drivers /usr/lib/wsl/drivers 9p ro 0 0\n'
+            'share /mnt/copy 9p rw 0 0\n'
+            'share /mnt/dir/c drvfs rw 0 0\n'
+            'disk /mnt/f ext4 rw 0 0\n')
+        self.assertLessEqual({'/windows/c', '/other', '/disk', '/mnt/c', '/mnt/D', '/mnt/e', '/other share'}, hidden)
+        self.assertTrue(hidden.isdisjoint({'/usr/lib/wsl/drivers', '/mnt/copy', '/mnt/dir/c', '/mnt/f'}), hidden)
+
+    def test_only_the_driver_mount_is_exempt_and_a_drive_source_always_wins(self):
+        drivers = '/usr/lib/wsl/drivers'
+        hidden = self.hidden('drivers /usr/lib/wsl/drivers virtiofs ro 0 0\n'
+                             'drivers /usr/lib/wsl/other virtiofs rw 0 0\n')
+        self.assertNotIn(drivers, hidden)
+        self.assertIn('/usr/lib/wsl/other', hidden)
+        self.assertIn(drivers, self.hidden('X: /usr/lib/wsl/drivers virtiofs rw 0 0\n'))
+
+    def test_the_automount_root_comes_from_its_own_section(self):
+        config = '[automount]\r\n  root = "/My Drives #1/"  # Windows\r\n[other]\r\nroot=/elsewhere\r\n'
+        hidden = self.hidden('tag /My\\040Drives\\040#1/c 9p rw 0 0\n'
+                             'tag /My\\040Drives\\040#1/data 9p rw 0 0\n'
+                             'tag /elsewhere/c 9p rw 0 0\n'
+                             'tag /mnt/c drvfs rw 0 0\n', config)
+        self.assertIn('/My Drives #1/c', hidden)
+        self.assertTrue(hidden.isdisjoint({'/My Drives #1/data', '/elsewhere/c', '/mnt/c'}), hidden)
+        self.assertIn('/z', self.hidden('tag /z drvfs rw 0 0\n', '[automount]\nroot=/\n'))
+
+    def test_a_mount_that_would_split_the_list_stops_the_launch(self):
+        with self.assertRaises(subprocess.CalledProcessError) as error:
+            self.hidden('tag /split\\012name virtiofs rw 0 0\n')
+        self.assertEqual(error.exception.returncode, sandbox.FAILED)
+        self.assertIn('mounts could not be checked', error.exception.stderr)
+
+    def test_the_check_reports_a_tagged_drive_left_uncovered(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            (home / 'mountinfo').write_text('12 1 0:4 / /drives/c rw shared:2 - 9p tag rw\n'
+                                            '13 1 0:5 / /share rw - virtiofs tag rw\n'
+                                            '14 1 0:6 / /usr/lib/wsl/drivers ro - 9p drivers ro\n', encoding='utf-8')
+            (home / 'wsl.conf').write_text('[automount]\nroot=/drives\n', encoding='utf-8')
+
+            def around(argv):
+                # Exercise the inner probe with the mount table a broken sandbox would expose.
+                script = argv[2].replace('/proc/self/mountinfo', 'mountinfo').replace('/etc/wsl.conf', 'wsl.conf')
+                return [*argv[:2], 'stat() { echo 9p; }\n' + script, *argv[3:]]
+
+            def call(argv):
+                done = subprocess.run(argv, cwd=folder, env={'TMPDIR': folder, 'PATH': os.defpath}, capture_output=True, text=True)
+                return done.returncode, done.stdout
+
+            with patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(home / 'data')}):
+                why = sandbox.check(call, home=folder, cwd=folder, tmp=folder, around=around)
+            self.assertEqual((why or '').count('a Windows drive can be read'), 2, why)
+
+
 @unittest.skipUnless(_runs(), 'bubblewrap does not run here')
 class RealSandboxTests(unittest.TestCase):
     """The script itself, with a home folder, a repository and a worktree of its own.
 
-    They are under /var/tmp: the sandbox gives each run its own empty /tmp,
+    They stay outside /tmp: the sandbox gives each run its own empty /tmp,
     so a refusal there would prove nothing."""
 
     def setUp(self):
-        folder = tempfile.TemporaryDirectory(dir='/var/tmp')
+        folder = tempfile.TemporaryDirectory(dir=outside_tmp())
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name).resolve() / 'home'
         self.repo, self.tree, self.tmp = self.home / 'repo', self.home / 'worktrees' / 'task', self.home / 'runs' / 'one'
@@ -538,6 +653,39 @@ class RealSandboxTests(unittest.TestCase):
             time.sleep(.05)
         self.assertEqual([pid for pid in started if Path(f'/proc/{pid}').exists()], [])
 
+    def test_a_client_reconnects_while_the_first_pipe_folder_is_being_removed(self):
+        """Pause cleanup while now still names the first folder and its input pipe still exists (T-72xj9)."""
+        def intercept(name, before):
+            path = self.home / name
+            path.write_text(f'#!/bin/sh\n{before}\nexec {shutil.which(name)} "$@"\n', encoding='utf-8')
+            path.chmod(0o700)
+
+        # Keep now at 1 and pause rm after it unlinks the old taken marker and out.
+        # The second connect's first sleep releases both operations.
+        def wait_for(name):
+            return (f'for i in $(seq {int(slack(10) * 50)}); do '
+                    f'[ -e "$TMPDIR/{name}" ] && break; [ -e "$TMPDIR/.tools/over" ] && break; sleep .02; done; '
+                    f'[ -e "$TMPDIR/{name}" ] || exit 1')
+
+        wait = wait_for('retried')
+        intercept('mv', f'if [ "$4" = "$TMPDIR/.tools/now" ] && [ "$(cat "$3")" = 2 ]; then {wait}; fi')
+        intercept('rm', 'if [ "$3" = "$TMPDIR/.tools/1" ]; then\n'
+                        '    rm -f "$3/taken" "$3/out"; touch "$TMPDIR/removing"\n'
+                        f'    {wait}\nfi')
+        intercept('sleep', '[ -z "$RECONNECT" ] || touch "$TMPDIR/retried"')
+        connect = ' '.join(sandbox.connect(str(self.tmp)))
+        script = (f'echo one | {connect} || exit 1; {wait_for("removing")}; '
+                  f'echo two | RECONNECT=1 {connect}')
+        server = ('echo $$ >>"$HOME/pids"; while IFS= read -r line; do '
+                  'echo "$$ $line" >>"$HOME/heard"; echo "answer to $line"; done')
+        code, output = self.inside(script, server=server, env={'PATH': f'{self.home}:{self.env["PATH"]}', 'WSL_DISTRO_NAME': ''})
+        self.assertEqual((code, output), (0, 'answer to one\nanswer to two\n'))
+        self.assertTrue((self.tmp / 'retried').exists())
+        heard = [line.split() for line in (self.home / 'heard').read_text().splitlines() if '"method":"ping"' not in line]
+        self.assertEqual([request for _, request in heard], ['one', 'two'])
+        self.assertNotEqual(heard[0][0], heard[1][0])
+        self.assertEqual(self.left([int(pid) for pid in (self.home / 'pids').read_text().split()]), [])
+
     def test_a_client_that_connects_again_gets_a_server_of_its_own_that_already_runs(self):
         """Grok 2.0.25 lists the tools on one connection and works on a second it opens as the first closes, and a
         server from Windows takes seconds to end and to start: the second met the first as it ended, and closed
@@ -565,6 +713,33 @@ class RealSandboxTests(unittest.TestCase):
         self.assertLess(started[second], ended[first])  # it was ready before the first one had ended
         self.assertEqual(self.left([int(pid) for pid in started]), [])  # and the one still waiting ends with the run
 
+    def test_an_unused_spare_ends_and_its_replacement_waits_for_the_previous_server(self):
+        said = self.tree / 'said'
+        server = self.home / 'idle.py'
+        server.write_text('import os, sys, time\n'
+                          f'note = lambda what: open({str(said)!r}, "a").write(f"{{time.time()}} {{os.getpid()}} {{what}}\\n")\n'
+                          'note("start")\n'
+                          'for line in sys.stdin: print(f"{os.getpid()} " + line.strip(), flush=True)\n'
+                          'note("end")\n', encoding='utf-8')
+        script = sandbox.script().replace('spare=60', 'spare=1')
+        with patch.object(sandbox, 'script', return_value=script):
+            code, output = self.inside(late_reconnect(' '.join(sandbox.connect(str(self.tmp)))), server=f'exec {sys.executable} {server}')
+        self.assertEqual(code, 0, output)
+        notes = [line.split() for line in said.read_text(encoding='utf-8').splitlines()]
+        check_late_reconnect(self, output, notes)
+        self.assertEqual(self.left([int(pid) for _, pid, _ in notes]), [])
+
+    def test_a_request_that_races_expiry_retries_on_the_next_pair(self):
+        # Return the same status as a timeout just as the read takes the request.
+        timer = self.home / 'timeout'
+        timer.write_text('#!/bin/sh\nread -r request\necho "$request" >>"$HOME/race"\nexit 124\n', encoding='utf-8')
+        timer.chmod(0o700)
+        connect = ' '.join(sandbox.connect(str(self.tmp)))
+        code, output = self.inside(f'echo one | {connect}; echo two | {connect}', server='exec cat',
+                                   env={'PATH': f'{self.home}:{self.env["PATH"]}', 'WSL_DISTRO_NAME': ''})
+        self.assertEqual((code, output), (0, 'one\ntwo\n'))
+        self.assertIn('take', (self.home / 'race').read_text(encoding='utf-8').splitlines())
+
     def test_the_client_starts_once_its_tools_answer_and_not_without_them(self):
         """OpenCode gives a server two seconds before it goes on without its tools; from Windows one takes longer."""
         connect = ' '.join(sandbox.connect(str(self.tmp)))
@@ -586,9 +761,61 @@ class RealSandboxTests(unittest.TestCase):
         self.assertEqual(self.inside('echo done', server=f'exec {sys.executable} {server}'), (0, 'done\n'))
         self.assertEqual(self.left([int(pid) for pid in (self.home / 'pid').read_text(encoding='utf-8').split()]), [])
 
+    def finish_connection(self, *, leave_file=False):
+        """Stop the first connection's rm between unlink and rmdir until the launcher's exit trap has run."""
+        remove = self.home / 'rm'
+        remove.write_text('''#!/bin/sh
+if [ "$3" = "$TMPDIR/.tools/1" ]; then
+    /bin/rm -f -- "$3"/* || exit 1
+    echo "$$ $PPID" >"$TMPDIR/empty"
+    until [ -e "$TMPDIR/finish" ]; do sleep .01; done
+    exec rmdir -- "$3"
+fi
+exec /bin/rm "$@"
+''', encoding='utf-8')
+        remove.chmod(0o700)
+        env = {**self.env, 'PATH': f'{self.home}:{self.env["PATH"]}', 'WSL_DISTRO_NAME': ''}
+        # End with one connection midway through cleanup and the next server waiting for a client.
+        client = ('echo one | sh "$TMPDIR/.tools/connect"; '
+                  'until [ -e "$TMPDIR/empty" ] && [ "$(wc -l <"$TMPDIR/servers")" -ge 2 ]; do sleep .01; done')
+        server = 'echo $$ >>"$TMPDIR/servers"; exec cat'
+        argv = sandbox.wrap(['sh', '-c', client], cwd=str(self.tree), tmp=str(self.tmp), server=server)
+        folder = self.tmp / '.tools' / '1'
+        with subprocess.Popen(argv, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, encoding='utf-8', start_new_session=True) as run:
+            try:
+                run.wait(timeout=slack(15))
+                try:
+                    remaining = list(folder.iterdir())
+                    if leave_file:
+                        (folder / 'other').touch()
+                finally:
+                    (self.tmp / 'finish').touch()
+                output = run.communicate(timeout=slack(10))[0]
+            except subprocess.TimeoutExpired:
+                os.killpg(run.pid, 9)
+                raise
+        self.assertEqual(run.returncode, 0, output)
+        self.assertEqual(remaining, [], output)
+        pids = [int(pid) for name in ('servers', 'empty') for pid in (self.tmp / name).read_text().split()]
+        self.assertEqual(self.left(pids), [])
+        return output
+
+    def test_shutdown_does_not_recreate_pipes_while_their_folder_is_being_removed(self):
+        self.assertEqual(self.finish_connection(), 'one\n')
+        tools = self.tmp / '.tools'
+        self.assertFalse((tools / '1').exists())
+        self.assertEqual([path for path in tools.rglob('*') if path.name in ('in', 'out')], [])
+
+    def test_shutdown_reports_a_pipe_folder_it_cannot_remove(self):
+        output = self.finish_connection(leave_file=True)
+        folder = self.tmp / '.tools' / '1'
+        self.assertTrue((folder / 'other').exists())
+        self.assertIn(str(folder), output)
+
     def left(self, pids):
         """Those of ``pids`` that still run after a while."""
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + slack(10)
         while (found := [pid for pid in pids if Path(f'/proc/{pid}').exists()]) and time.monotonic() < deadline:
             time.sleep(.05)
         return found

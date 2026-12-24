@@ -148,7 +148,8 @@ export async function openArtifact(page: Page, title: string) {
 
 /** Every control in the open Artifact that is smaller than a finger: none, for 44 px targets. */
 export function smallTargets(page: Page) {
-  return page.locator('[data-artifact-viewer]').locator('button, select, summary, textarea, input, [role=tab]').evaluateAll((elements) => elements.flatMap((element) => {
+  // Base UI keeps the chosen Version in a visually hidden input beside the visible picker button.
+  return page.locator('[data-artifact-viewer]').locator('button, select, summary, textarea, input:not([aria-hidden=true]), [role=tab]').evaluateAll((elements) => elements.flatMap((element) => {
     const box = element.getBoundingClientRect();
     if (!box.width || !box.height || getComputedStyle(element).visibility === 'hidden' || element.closest('[inert]')) return [];
     return box.width < 43.5 || box.height < 43.5

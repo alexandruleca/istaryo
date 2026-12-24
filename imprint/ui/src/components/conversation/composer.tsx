@@ -9,7 +9,7 @@ import { Dictate } from "@/components/dictate";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { useFollowLatest } from "./follow";
-import { DraftChips, useDraftFiles, useDropTarget, type AttachOptions } from "./attach";
+import { DraftChips, refuseFiles, useDraftFiles, useDropTarget, type AttachOptions, type DraftFiles } from "./attach";
 import { acceptList, type OutgoingAttachment } from "./attachments";
 import type { Attachment } from "./types";
 
@@ -40,9 +40,12 @@ export type ComposerProps = {
   model?: string;
   /** The + menu; without entries there is no + button. */
   actions?: ComposerAction[];
-  /** Files and images go with a message (desktop Chat, Ranyar's Ask): what the
+  /** Files and images go with a message (desktop Chat, Ranyar's Ask, an agent's message box): what the
    * laptop takes. Without it there is no Attach button, paste or drop. */
   attach?: AttachOptions;
+  /** The draft's files, when the page keeps them (from useDraftFiles, given the same `attach`), to remove only
+   * those a send took once it succeeded; the Composer then leaves them in the box after Send. */
+  files?: DraftFiles;
   /** The microphone: Dictate by default, the page's own control, or false for none. */
   voice?: React.ReactNode | false;
   /** Starts dictation afresh when it changes, such as the open chat. */
@@ -102,7 +105,7 @@ function entersSend(event: React.KeyboardEvent) {
  * (with a mouse); a message may then be files alone. */
 export function Composer({
   onSend, onStop, running = false, sendWhileRunning = false, answering = false, value, onValueChange,
-  label = "Message", placeholder, sendLabel = "Send message", stopLabel = "Stop reply", model, actions = [], attach, voice,
+  label = "Message", placeholder, sendLabel = "Send message", stopLabel = "Stop reply", model, actions = [], attach, files: kept, voice,
   resetKey, clearKey, disabled = false, busy = false, maxLength, footnote, autoFocus, className, tour, ref,
 }: ComposerProps) {
   const [own, setOwn] = useState("");
@@ -119,13 +122,16 @@ export function Composer({
   useImperativeHandle(ref, () => field.current!, []);
   const [dictating, setDictating] = useState(false);
   const follow = useFollowLatest();
-  const files = useDraftFiles(attach);
+  const ownFiles = useDraftFiles(kept ? undefined : attach);
+  const files = kept ?? ownFiles;
   const picker = useRef<HTMLInputElement>(null);
-  useDropTarget(attach ? files.add : null);
+  // A box that is off takes no files either: they would wait where nothing can send them.
+  useDropTarget(attach && !disabled ? files.add : null);
   const stops = running && !!onStop;
   const sends = !stops || sendWhileRunning || answering;
-  // Files go with a new message, not with an answer to the running reply's question.
-  const withFiles = !!attach && files.files.length > 0 && !running;
+  // Files go with a new message, not with an answer to the running reply's question; a box that sends while a turn
+  // runs (Ranyar's, ADR 0530) sends them with that message.
+  const withFiles = !!attach && files.files.length > 0 && (!running || (sendWhileRunning && !answering));
   const canSend = !disabled && !busy && !dictating && (!running || sendWhileRunning || answering)
     && (text.trim().length > 0 || withFiles) && !(withFiles && files.preparing);
 
@@ -134,7 +140,7 @@ export function Composer({
     follow?.();
     onSend(text.trim(), withFiles ? files.outgoing() : [], withFiles ? files.shown() : []);
     if (!controlled) setOwn("");
-    if (withFiles) files.clear();
+    if (withFiles && !kept) files.clear();
   }
 
   return (
@@ -184,8 +190,8 @@ export function Composer({
           )}
           {attach && (
             <>
-              <Button type="button" variant="ghost" className={ROUND} aria-label="Attach files" title="Attach files and images"
-                disabled={disabled} onClick={() => picker.current?.click()}>
+              <Button type="button" variant="ghost" className={ROUND} aria-label="Attach files" title={attach.refusal ?? "Attach files and images"}
+                disabled={disabled} onClick={() => (attach.refusal ? refuseFiles(attach.refusal) : picker.current?.click())}>
                 <Paperclip className="size-5" />
               </Button>
               <input ref={picker} type="file" multiple hidden tabIndex={-1} accept={acceptList(attach.limits)}

@@ -195,7 +195,7 @@ See [ADR 0493](adr/0493-visitors-follow-a-canvas-in-their-own-copy.md).
 ### Arranging a canvas
 
 On the latest Version, leave full screen and choose **Arrange**.
-Pick a screen or note on the board or in the list.
+Pick a screen or note on the board or search **Selected item** by page, screen title or the start of a note.
 Drag it with a mouse or finger, or use the arrow keys to move it.
 Drag the bottom right corner of a screen or press Alt with the arrow keys to resize it.
 Hold Shift for steps of ten pixels, or enter exact values in the fields.
@@ -230,9 +230,10 @@ An Artifact's page runs there in a sandbox at an opaque origin: it cannot read t
 Its scripts, styles and fonts load from its own files and from cdnjs, jsDelivr, unpkg and Google Fonts; links open in a new tab of your browser.
 Each address holds a token drawn when the dashboard server starts, so only the dashboard and the pages it shows know them, and they change when the server restarts.
 A Version that is not a page is shown through a viewer page Istaryo renders, so a document, code or picture reads offline.
-The Artifacts page asks for a Version with `?pin=<key>`, a key it draws each time it opens the Version, and the origin then adds Istaryo's pin tool to its entry page as an inline script, which takes the spot of a Comment and draws the pins; every other response is served as stored.
+The Artifacts page asks for a Version with `?pin=<key>`, a key it draws each time it opens the Version, and the origin then adds Istaryo's pin tool to its entry page as an inline script, which takes the spot of a Comment and draws the pins.
 The dashboard takes the pin tool's messages only from the frame's own window and only in their documented shapes, and never sends the frame a Comment's text.
 It sends the pins, Comment mode and a pin to show only to a page whose pin tool answered with that key, so a site you follow a link to in the frame gets none of them, even one that poses as the pin tool.
+On a canvas, each screen's frame gets its own pins, Comment mode, a pin to show and its prototype links only when its pin tool answers with the key for this open of the Version.
 When another program holds the port, the Artifacts page and `istaryo doctor` say so; choose another with `istaryo config set artifacts.port <port>`.
 In the container image, publish the port next to the dashboard's, `-p 127.0.0.1:8421:8421` (see [Docker](docker.md)).
 
@@ -273,7 +274,8 @@ Filters narrow it by Project, Kind, the agent or client that made it, device and
 
 Opening one shows its latest Version filling the page in a sandboxed frame, under two floating bars:
 
-- On the left, **All Artifacts**, the Kind, the title and the Version shown, which opens any other Version.
+- On the left, **All Artifacts**, the Kind, the title and the Version shown.
+  Open the Version picker and search by number, note, author or the time shown.
 - On the right, the toolbar: **Comment**, **Present** while a link is live, the **Versions**, **Comments**, **Share** and **About** panels with their counts, the frame's width (the page's, a tablet's at 834 pixels or a phone's at 390), **Full screen**, and **More actions** for pinning, downloading the Version (its one file, or a zip), copying the link to the Artifact or to the Version, and renaming, describing, tagging, moving or deleting the Artifact.
 
 The panel sits beside the Artifact where the window has room, with Comments open at first, over the Artifact's side on a narrower window, and as a sheet from a dock at the bottom on a phone, where the dock holds the toolbar's buttons; Escape closes it when it lies over the Artifact.
@@ -414,9 +416,15 @@ Visitors who join later get the page as it is now, not from the start.
 ### What visitors see
 
 A visitor who follows sees their own copy of the page, laid out for their window as when no one presents, on a phone too ([ADR 0426](adr/0426-presentation-followers-see-their-own-copy-at-the-persons-place.md)).
+On a phone, the full warning stays visible with the expiry and **Comment**.
+In portrait the controls sit together below the presenter's name and Chapter, and the name field narrows to keep **Join** and **Skip** beside it.
+After either choice, the notice about who sees the visitor's name and pointer wraps beside **Change name**, with both pointer switches still in view.
 
 - **Your place.** Their copy stays on the page you show, scrolled so that what is at the top of your view is at the top of theirs, and moves as you scroll.
   They can scroll away to look around; your next move brings them back.
+  Your place and pointer are the content they are at, so a phone that stacks cards or wraps text otherwise lands on the same paragraph, heading or card: in a margin or a gap between blocks, the block beside it ([ADR 0584](adr/0584-a-spot-in-a-boxs-gap-names-the-content-beside-it.md)).
+  When you point at a column of a table that is wider than their screen, their table scrolls sideways to it, until they scroll the page themselves ([ADR 0585](adr/0585-the-persons-pointer-scrolls-a-box-that-a-followers-copy-scrolls-sideways.md)).
+  Content you show side by side, such as a row of mock-ups, comes one below the other on a phone: they are brought to the one at the middle of your view, or to the first of the row when the middle falls between two.
 - **What you show** is drawn over their copy by their viewer: your pointer with your name and a **presenting** badge, your Annotations and the Comments' pins.
 - **Exact view** shows your window itself, scaled whole into theirs, as you see it, for what only that shows: a tab you opened, text you type, a canvas you draw on.
   It keeps Follow on, and their choice stays for the tab.
@@ -500,6 +508,7 @@ A Comment's text is the person's word, or a visitor's: the tools quote a visitor
 A visitor's spot is described inside that quote too, and a passage they pin is kept only when the Version holds it, with the Version's own text around it.
 
 A text file is sent inline; any other file is a path the MCP server reads inside the session's project folder or the temp folder, never a hidden folder or a file named like a secret.
+A path anywhere else is refused with the folders that work; a Dispatched session stages its images in its worktree, as its own `$TMPDIR` may be neither.
 The file that was checked is the one that is read, even if a folder on the way becomes a link meanwhile ([ADR 0456](adr/0456-a-publish-reads-the-file-it-checked.md)).
 When Istaryo runs on Windows and the project is in WSL, the files are read inside the distribution, which needs `python3` for it.
 When Istaryo is installed in WSL and the project is on a Windows drive such as `/mnt/c`, agents copy a file to `/tmp` and publish that.

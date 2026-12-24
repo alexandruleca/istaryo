@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect, type Frame, type Page } from '@playwright/test';
-import { base, mockUi, pinTool, withAPinKey } from './ui-fixtures';
+import { base, mockUi, pinTool, POSING, withAPinKey } from './ui-fixtures';
 import { pinKey, readFrameMessage, readSpot, toFrame, withPinTool } from '../src/lib/pin-protocol';
 
 // Comments on an Artifact (ADR 0417): the person's Comment mode, the pin tool
@@ -372,22 +372,6 @@ test('the dashboard takes the pin tool\'s messages only from the Artifact\'s fra
   expect(got.join('\n')).not.toContain('secret remark');
   expect(got.join('\n')).not.toContain(key);
 });
-
-// A site outside the Version, which the person followed a link to in the frame, posing as the pin tool: it answers
-// every hello with its number, by turns without a key and with one of the key's form that is not this open's.
-const POSING = `<!DOCTYPE html><html><body><h1>Elsewhere</h1><script>
-window.got = []; window.answered = 0;
-addEventListener('message', (event) => {
-  if (event.source !== parent) return;
-  window.got.push(event.data);
-  if (!event.data || event.data.type !== 'hello') return;
-  const ready = { imprint: 'pin', v: 1, type: 'ready', kind: 'page', seq: event.data.seq };
-  if (window.answered % 2) ready.key = 'AAAAAAAAAAAAAAAAAAAAAA';
-  window.answered += 1;
-  parent.postMessage(ready, '*');
-});
-parent.postMessage({ imprint: 'pin', v: 1, type: 'ready', kind: 'page' }, '*');
-</script></body></html>`;
 
 test('a site outside the Version answering the hello as the pin tool, without its key, gets no pins, mode or focus', async ({ page }) => {
   const H1 = { type: 'element' as const, path: 'h1:nth-of-type(1)', x: 0.5, y: 0.5 };

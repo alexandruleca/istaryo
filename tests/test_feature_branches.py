@@ -11,11 +11,12 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from imprint import agent_activity, cli_tasks, config, tasks
-from imprint.dispatch import deploy, guards
+from imprint import agent_activity, cli_tasks, config, tasks, tasks_tool
+from imprint.dispatch import deploy, git, guards
 from imprint.tasks import state as projection, store
 from imprint.tasks.actors import SYSTEM, USER
 from test_dispatch_features import FeatureSwitchCase
+from test_dispatch_remote import RemoteCase, _git, _remote_tip
 
 
 class FeatureBranchesCase(unittest.TestCase):
@@ -209,31 +210,32 @@ class SettingAndGrandfatherTests(FeatureBranchesCase):
         self.assertEqual(len([e for e in tasks.history(feature) if 'branch_default' in e['data']]), 1)
 
 
-class CliTests(FeatureBranchesCase):
-    def cli(self, *args):
-        out, err = io.StringIO(), io.StringIO()
-        with redirect_stdout(out), patch('sys.stderr', err):
-            code = cli_tasks.main(['branches', *args])
-        return code, out.getvalue() + err.getvalue()
+def branches_cli(*args):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), patch('sys.stderr', err):
+        code = cli_tasks.main(['branches', *args])
+    return code, out.getvalue() + err.getvalue()
 
+
+class CliTests(FeatureBranchesCase):
     def test_the_person_opts_out_and_pauses_and_a_dispatched_session_is_refused(self):
         feature = tasks.create('Ship it', project='shop', kind='feature')['id']
         tasks.create('Part', project='shop', status='ready', acceptance=['ok'], feature=feature)
-        code, text = self.cli(feature, 'opt-out')
+        code, text = branches_cli(feature, 'opt-out')
         self.assertEqual(code, 0, text)
         self.assertEqual(tasks.get(feature)['branches']['shop']['mode'], 'per-task')
-        code, text = self.cli(feature, 'pause')
+        code, text = branches_cli(feature, 'pause')
         self.assertEqual(code, 0, text)
         self.assertIs(tasks.get(feature)['branches']['shop']['paused'], True)
-        code, text = self.cli(feature, 'resume')
+        code, text = branches_cli(feature, 'resume')
         self.assertEqual(code, 0, text)
         self.assertIs(tasks.get(feature)['branches']['shop']['paused'], False)
-        code, text = self.cli(feature, 'branch')
+        code, text = branches_cli(feature, 'branch')
         self.assertEqual(code, 0, text)
         self.assertEqual(tasks.get(feature)['branches']['shop']['mode'], 'branch')
         for action in ('opt-out', 'branch', 'pause', 'resume'):
             with self.subTest(action=action), patch.dict(os.environ, {'IMPRINT_DISPATCH_RUN': 'r1'}):
-                code, text = self.cli(feature, action)
+                code, text = branches_cli(feature, action)
                 self.assertEqual(code, 1)
                 self.assertIn('refused inside a Dispatched session', text)
         self.assertEqual(tasks.get(feature)['branches']['shop']['mode'], 'branch')
@@ -245,6 +247,148 @@ class CliTests(FeatureBranchesCase):
             tasks.feature_branches.set_mode(feature, 'shop', 'per-task', actor=agent)
         with self.assertRaises(PermissionError):
             tasks.feature_branches.set_paused(feature, 'shop', True, actor=agent)
+
+
+class ManualCheckpointTests(RemoteCase):
+    def setUp(self):
+        super().setUp()
+        self.enterContext(patch.dict(os.environ, {'IMPRINT_DISPATCH_FEATURE_BRANCHES': 'true'}))
+        self.actor = tasks.agent('manual:worker', name='Finch', client='claude-code')
+        self.feature = tasks.create('Shop launch', project='shop', kind='feature')['id']
+        self.shared = f'feature/{self.feature[2:]}-shop-launch'
+        self.work = f'task/{self.task[2:]}-checkout'
+        tasks.link(self.task, feature=self.feature)
+        tasks_tool.change('claim', self.task, actor=self.actor)
+
+    def publish(self, repo, branch):
+        _git(repo, 'switch', '-qc', branch)
+        _git(repo, 'commit', '-q', '--allow-empty', '-m', branch)
+        _git(repo, 'push', '-q', 'origin', branch)
+        return _remote_tip(self.bare, branch)
+
+    def checkpoint(self, tip):
+        tasks_tool.change('checkpoint', self.task, text='Checked', actor=self.actor,
+                          branch=self.work, commit=tip)
+
+    def test_feature_moved_before_the_first_checkpoint(self):
+        _git(self.repo, 'push', '-q', 'origin', f'dev:refs/heads/{self.shared}')
+        self.publish(self.repo, 'first-work')
+        _git(self.repo, 'switch', '-qc', self.shared, 'dev')
+        _git(self.repo, 'merge', '--no-ff', '-qm', 'Merge first work by hand', 'first-work')
+        _git(self.repo, 'push', '-q', 'origin', self.shared)
+        start = _remote_tip(self.bare, self.shared)
+        self.checkpoint(self.publish(self.repo, self.work))
+        self.assertEqual(guards.branch_origin(self.task, 'default'), (self.shared, start))
+        self.assertEqual(tasks.get(self.feature)['branches']['shop']['branch'], self.shared)
+        sibling = tasks.create('Next', feature=self.feature, project='shop')['id']
+        tasks.claim(sibling, actor=self.actor)
+        _git(self.repo, 'switch', '-q', self.shared)
+        work = f'task/{sibling[2:]}-next'
+        tasks_tool.change('checkpoint', sibling, text='Checked', actor=self.actor, branch=work,
+                          commit=self.publish(self.repo, work))
+        self.assertEqual(guards.branch_origin(sibling, 'default'), (self.shared, start))
+
+    def test_feature_and_project_have_both_advanced(self):
+        start = self.publish(self.repo, self.shared)
+        self.advance('later', 'unrelated development')
+        _git(self.repo, 'fetch', '-q', 'origin', 'dev')
+        self.checkpoint(self.publish(self.repo, self.work))
+        self.assertEqual(guards.branch_origin(self.task, 'default'), (self.shared, start))
+
+    def test_refusal_explains_how_to_record_the_branch_before_retrying(self):
+        start = self.publish(self.repo, self.shared)
+        _git(self.repo, 'switch', '-q', 'dev')
+        old = self.publish(self.repo, self.work)
+        with self.assertRaises(ValueError) as refused:
+            self.checkpoint(old)
+        self.assertIn(f'istaryo tasks branches {self.feature} branch --name', str(refused.exception))
+        self.assertFalse(tasks.get(self.task).get('feature_branch'))
+        self.assertIsNone(guards.recorded_base(self.task, 'default'))
+
+        args = (self.feature, 'branch', '--name', self.shared, '--project', 'shop')
+        with patch.dict(os.environ, {'IMPRINT_DISPATCH_RUN': 'r1'}):
+            code, text = branches_cli(*args)
+            self.assertEqual(code, 1)
+            self.assertIn('refused inside a Dispatched session', text)
+        self.assertFalse(tasks.get(self.task).get('feature_branch'))
+        tasks.feature_branches.pause(self.feature, 'shop')
+        code, text = branches_cli(*args)
+        self.assertEqual(code, 0, text)
+        self.assertIn(self.shared, text)
+        self.assertEqual(tasks.get(self.feature)['branches']['shop'],
+                         dict(mode='branch', branch=self.shared, base='dev', landing='open', paused=True))
+        # Binding the Feature alone cannot certify this Task's work.
+        with self.assertRaisesRegex(ValueError, 'Feature branch'):
+            self.checkpoint(old)
+        _git(self.repo, 'merge', '-qm', 'Take in the Feature', self.shared)
+        earlier = git.run(str(self.repo), 'rev-parse', 'HEAD')
+        _git(self.repo, 'commit', '-qm', 'More work', '--allow-empty')
+        _git(self.repo, 'push', '-q', 'origin', self.work)
+        with self.assertRaisesRegex(ValueError, 'Feature branch'):
+            self.checkpoint(earlier)  # includes the shared tip but no longer the published tip
+        self.assertIsNone(guards.recorded_base(self.task, 'default'))
+        self.checkpoint(_remote_tip(self.bare, self.work))
+        self.assertEqual(guards.branch_origin(self.task, 'default'), (self.shared, start))
+
+    def test_unrelated_history_cannot_be_registered_by_checkpoint_or_command(self):
+        _git(self.repo, 'switch', '--orphan', 'unrelated')
+        _git(self.repo, 'commit', '-qm', 'Other root', '--allow-empty')
+        self.publish(self.repo, self.shared)
+        with self.assertRaisesRegex(ValueError, 'Feature branch'):
+            self.checkpoint(self.publish(self.repo, self.work))
+        code, text = branches_cli(self.feature, 'branch', '--name', self.shared)
+        self.assertEqual(code, 1, text)
+        self.assertFalse(tasks.get(self.task).get('feature_branch'))
+
+    def test_command_only_binds_a_fetched_branch_of_this_feature_once(self):
+        def bind(name):
+            return branches_cli(self.feature, 'branch', '--name', name)
+
+        other_id = tasks.create('Foreign', project='shop', kind='feature')['id']
+        foreign = f'feature/{other_id[2:]}-foreign'
+        self.publish(self.repo, foreign)
+        for name in ('dev', self.shared, foreign):
+            with self.subTest(name=name):
+                self.assertEqual(bind(name)[0], 1)
+                self.assertFalse(tasks.get(self.task).get('feature_branch'))
+        self.publish(self.repo, self.shared)
+        self.assertEqual(bind(self.shared)[0], 0)
+        tasks.feature_branches.record(self.feature, 'shop', landing='review')
+        self.assertEqual(bind(self.shared)[0], 0)
+        self.assertEqual(tasks.get(self.task)['feature_branch']['landing'], 'review')
+        other = self.shared + '-other'
+        self.publish(self.repo, other)
+        self.assertEqual(bind(other)[0], 1)
+        self.assertEqual(tasks.get(self.task)['feature_branch']['branch'], self.shared)
+        tasks.feature_branches.record(self.feature, 'shop', landing='landed')
+        self.assertEqual(bind(self.shared)[0], 1)
+        self.assertEqual(tasks.get(self.task)['feature_branch']['landing'], 'landed')
+
+    def test_c12ep_records_the_base_before_optional_git_checks_exhaust_the_budget(self):
+        sibling = tasks.create('First', feature=self.feature, project='shop')['id']
+        tasks.claim(sibling, actor=self.actor)
+        _git(self.repo, 'push', '-q', 'origin', f'dev:refs/heads/{self.shared}')
+        branch = f'task/{sibling[2:]}-first'
+        tasks_tool.change('checkpoint', sibling, text='Checked', actor=self.actor,
+                          branch=branch, commit=self.publish(self.repo, branch))
+        start = self.publish(self.repo, self.shared)
+        tasks_tool.change('checkpoint', self.task, text='Design settled', actor=self.actor)
+        tip = self.publish(self.repo, self.work)
+        # Charge each local read (including any setup) for a slow WSL call.
+        # The checkout, object, ref listing and ancestry check fit the budget.
+        read = git.result
+        with patch.object(git, 'time') as clock:
+            clock.monotonic.return_value = 0
+
+            def slow_read(*args, **kwargs):
+                result = read(*args, **kwargs)
+                clock.monotonic.return_value += 0.75
+                return result
+
+            with patch.object(git, 'result', side_effect=slow_read):
+                self.checkpoint(tip)
+        self.assertEqual(guards.branch_origin(self.task, 'default'), (self.shared, start))
+        self.assertIs(tasks.get(self.task)['last_checkpoint']['pushed'], True)
 
 
 class LandRefusalTests(FeatureBranchesCase):

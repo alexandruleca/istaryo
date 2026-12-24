@@ -33,7 +33,6 @@ class FormerIdTests(LoopCase):
     def test_a_real_sync_collision_keeps_the_run_on_its_task_uid(self):
         """Older Task keeps the public id; the run's Task is renamed. Looking
         up only the public id would find the competing Task (ADR 0218)."""
-        import json
         ours = tasks.create('Ours', project='shop', status='ready', acceptance=['ok'])
         peer = tasks.create('Peer', project='shop', status='ready', acceptance=['ok'])
         old_id = ours['id']
@@ -153,25 +152,49 @@ class DeadlineRenewTests(LoopCase):
 
 
 class OwnTimeLimitTests(LoopCase):
-    """A run whose client gave it fewer minutes than dispatch.session_minutes,
-    as Grok does when its sign-in ends sooner, keeps to them wherever the
-    limit is kept (T-b8hdz)."""
+    """A run keeps the minutes it was given, including any shortening by
+    the client when its sign-in ends sooner (T-a9tf4, T-b8hdz)."""
+
+    def test_a_nonfinite_deadline_is_refused_before_recording_a_run(self):
+        for minutes in (float('nan'), float('inf'), 1e308):
+            with self.subTest(minutes=minutes), self.assertRaisesRegex(ValueError, 'finite'):
+                dispatched.start(self.task, minutes=minutes)
+        self.assertEqual(store.runs_of(self.task), [])
+
+    def test_a_longer_limit_reaches_the_server_an_adopting_dispatcher_and_the_unwatched_check(self):
+        with patch.dict(os.environ, {'FAKE_MODE': 'hang', 'IMPRINT_DISPATCH_SESSION_MINUTES': '60'}):
+            run, proc = dispatched.start(self.task, minutes=120)
+            self.addCleanup(lambda: proc.poll() is None and dispatched.kill(proc.pid, proc))
+            self.assertTrue(_until(lambda: self.record.exists() and self.record.stat().st_size))
+            self.assertAlmostEqual(float(self.recorded()['deadline']) - run['started_at'], 7200, delta=2)
+            self.assertEqual(store.get(run['id'])['minutes'], 120)
+            self.assertEqual(dispatched.Session(run, proc).limit, 7200)
+            self.dispatcher.recover()
+            self.assertEqual(self.dispatcher.sessions[run['id']].limit, 7200)
+
+            with patch.object(dispatched, 'request_stop') as stop, patch.object(dispatched, 'time') as clock:
+                clock.time.return_value = run['started_at'] + 7199
+                self.assertEqual(dispatched.stop_past_deadline(), [])
+                stop.assert_not_called()
+                clock.time.return_value += 1
+                self.assertEqual(dispatched.stop_past_deadline(), [run['id']])
+                stop.assert_called_once_with(run['id'], reason='reached its session time limit')
 
     def shortened(self, minutes):
         def prepare(runner, folder, context, where=None):
-            context.update(minutes=minutes, shortened=f'its sign-in ends soon, so this session has {minutes} minutes, not 60')
+            context.update(minutes=minutes, shortened=f'its sign-in ends soon, so this session has {minutes} minutes')
             return {}
         return patch.object(runners.ClaudeCode, 'prepare', prepare)
 
     def test_the_watcher_an_adopting_dispatcher_and_the_sessions_server_keep_the_shorter_limit(self):
         with self.shortened(0.05), patch.dict(os.environ, {'FAKE_MODE': 'hang'}):
-            started, proc = dispatched.start(self.task)
+            started, proc = dispatched.start(self.task, minutes=120)
             self.addCleanup(lambda: proc.poll() is None and dispatched.kill(proc.pid, proc))
             self.assertEqual(store.get(started['id'])['minutes'], 0.05)
-            self.assertEqual(dispatched.Session(started, proc).limit, 3)
+            self.assertEqual(dispatched.Session(started, proc, minutes=120).limit, 3)
             self.assertEqual(dispatched.Session(store.get(started['id'])).limit, 3)  # taken on after a restart
-            self.assertTrue(_until(self.record.exists))
-            self.assertLess(float(json.loads(self.record.read_text())['deadline']) - started['started_at'], 3)
+            self.assertTrue(_until(lambda: self.record.exists() and self.record.stat().st_size))
+            self.assertAlmostEqual(float(self.recorded()['deadline']) - started['started_at'], 3, delta=2)
             run = dispatched.watch(started, proc)
 
         self.assertEqual(run['outcome'], 'failed')

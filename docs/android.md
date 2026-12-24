@@ -35,6 +35,7 @@ The app updates only to an APK signed with the same certificate as the installed
 Ranyar opens only after a strong biometric or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
 When the app leaves the screen it closes the dashboard, and the next opening asks again.
 If Android stops Ranyar while you pick a file or take a picture, unlock again to return to the same draft ([ADR 0571](adr/0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
+Leaving Ranyar locks it at once; behind the lock, the page gets up to a second to save the last words of a Note ([ADR 0593](adr/0593-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md)).
 Turning the device or attaching a keyboard keeps it open, on the same page.
 Its window is secure, so screenshots show it blank.
 
@@ -73,6 +74,9 @@ Pair only workspaces you mean to combine.
 The pairing sends no whole workspace: the paired exchange brings the small datasets, and a laptop sends the phone no memories, facts or source snapshots ([sync](sync.md#automatic-sync-between-paired-devices)).
 
 A Task, comment or Note you save without a connection stays on the phone and syncs when both devices reconnect.
+When you unlock Ranyar, it opens a [live link](sync.md#live-link-between-paired-devices) to each online paired laptop.
+As soon as the laptop receives the phone's greeting, it starts the first exchange on its next two-second check, even if its next regular attempt is a minute away.
+If the link reconnects, the laptop keeps any exchange already queued or running and waits at least 10 seconds between requests for the same pair.
 While the app is open, it exchanges with your laptops; while it is closed, Android runs a periodic sync no more often than every 15 minutes, when a network is there.
 
 ## What the phone does
@@ -102,7 +106,8 @@ These components read only what the phone answers, its own store or what it aske
 What only a laptop does stays on the laptop: a page leaves it out, or shows its buttons disabled and says so.
 Agents and Ask keep the app's own lists around the desktop's conversation view.
 On a phone every page has its title in the top bar and its actions at the top of the page.
-A picker of projects, workspaces, devices or clients opens as a sheet at the top of the screen with a search box, so the keyboard leaves the list in view.
+Pickers of projects, workspaces, devices, clients and Versions open in a searchable sheet at the top of the screen, even with a mouse connected.
+That keeps the list in view above the on-screen keyboard.
 Home, Devices, the Board, core memories, and skills and personas keep their compact phone pages; Needs you, Tokens, Search, Shared, Notes, Recordings, Reminders and Artifacts are the desktop's at every width.
 
 ### Page by page
@@ -110,7 +115,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
 - **Home.**
   Once a laptop is paired, the app opens on **Home**: the ask box, a card for each paired device with what runs on it, and the desktop Home's **Needs you** list, with Questions and agents' prompts to answer there.
   Home counts what needs you as the laptop's Needs you does: one entry per Task, else one per agent or request ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
-  It shows the first five, on a phone with each title and reason wrapped, and **See all** or a reason's count opens **Needs you** on them.
+  It shows the first five, with titles and reasons wrapping in narrow columns, and **See all** or a reason's count opens **Needs you** on them.
   Each card's **New session** starts a session on that device, or says why it cannot: the device is not reachable, or it does not let this device start sessions (its **Let … start sessions here** switch, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)); see [Start a session on a device](#start-a-session-on-a-device).
   From 768 px the paired laptop's memory follows them: **Your memory**, with the desktop's Memories chart, its Projects, Sources, Topics and Languages tiles, **Newest Artifacts** and **Recently added**, the laptop's newest sources, which open nothing on the phone.
   From 1024 px, as on a tablet in landscape, Home has two columns that scroll on their own: the ask box, your devices and what needs you on the left, the laptop's memory on the right.
@@ -128,22 +133,35 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   [Notifications](#push-notifications) and [Updates](#updates) follow.
 - **Board.**
   You can create Tasks, comment, move and approve them, offline too; each change syncs at the next exchange.
-  From 768 px the Board is the desktop's: its columns, cards, search, filters, grouping, **Progress** and what needs you, from the Board on the phone ([ADR 0561](adr/0561-ranyars-tablet-board-is-the-desktops-boardview-and-taskdrawer-without-what-only-a-laptop-does.md)).
+  From 768 px the Board has the desktop's columns, cards, search, filters, grouping and **Progress** for the Tasks on the phone ([ADR 0561](adr/0561-ranyars-tablet-board-is-the-desktops-boardview-and-taskdrawer-without-what-only-a-laptop-does.md)).
+  Its **Needs you** strip shows waiting agents on reachable devices alongside Board requests and Questions, as on Home.
+  Tap an agent's title to open its session or answer in the strip with Android's confirmation.
+  If the device does not allow answers from this phone, the strip tells you where to turn them on.
   A card opens the desktop's Task drawer: move the Task, comment on it, to its holder or whom you name, and answer its Question.
   Editing a Task's fields, tags, assignees and links, deleting it, and the Dispatcher stay on your laptop, so the drawer leaves them out.
-  On a phone the Board keeps its list, a status at a time, and a Task opens as a page.
+  Below 768 px the Board shows a list without the strip, one status at a time, and a Task opens as a page.
+  On phones and tablets, **[Statistics](tasks.md#statistics)** shows the same four tiles as the dashboard, from the Board and landing answers synced to the device.
+  It works offline and picks up confirmed manual merges on the next sync.
 - **Needs you** is the desktop's list, at every width ([ADR 0563](adr/0563-ranyars-needs-you-is-the-desktops-list-over-the-phones-board-and-the-live-link-with-prompts-confirmed-natively.md)): one entry per Task, the agents waiting for an answer first, with each reason's count, search, pages and **Dismiss**.
   The Board's requests and Questions come from the Board on the phone, the agents from your paired devices while they are reachable.
   You can also read each device's Dispatcher Symptoms, Mend digests and requests for folder approval ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
   Approve or decline a folder on the device that asked.
   Answer a Question in place by tapping one of its options, the recommended one marked, or by writing your own, offline too; the answer syncs at the next exchange.
   An agent's request is answered in place with your fingerprint or screen lock, as in its session; a device that does not let this phone answer its agents shows the agent and says so.
+  When several agents wait on one Task, you can answer each agent's first prompt in any order here, on Home or in the tablet Board's strip.
+  An agent's next prompt appears once you answer its first.
   An entry's title opens the waiting agent's session at its request, otherwise its Task: on a tablet in the Board's drawer, on a phone as a page whose **Back** returns to the list.
   Dismissing an agent puts it away on this phone until it asks again or the app locks; a Board request is dismissed on the Board, which syncs.
 - **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state, client, project and device, whose line wraps rather than cut the device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   From 768 px the list takes the desktop Agents page's width.
   Tap one to open it as a chat, in the desktop's conversation view: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
+  **Attach**, the paperclip in the box, opens Android's file picker or the camera, as in **Ask**: up to six pictures, text files and documents go with the message, or alone, as chips above it.
+  A session Istaryo hosts takes them on a laptop whose release takes files with a message ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)); a session started in a terminal gets them as files it can open ([ADR 0601](adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)).
+  A picture is made at most 1568 px on its long side and 2 MB, a text file can be up to 256 KB and a document up to 10 MB, all under 16 MB together; documents need a reader on that laptop, and pictures a client that takes them.
+  When the session or its laptop takes no files, or no pictures, **Attach** says why before anything is sent, and the box never sends its text without the files in it.
+  The files wait on the phone, in the app's memory only, until Android's confirmation, which says how many go; they leave the phone once sent, when you cancel, when the app locks and when it restarts ([ADR 0602](adr/0602-ranyar-stages-a-messages-files-on-the-phone-and-its-confirmation-names-them-by-id-and-count.md)).
+  A message close to 16 MB may take a few minutes on a slow connection; a cancelled confirmation, a refusal or an offline laptop leaves the text and the files in the box for another try.
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each action needs a fresh biometric or screen-lock confirmation and a live connection.
@@ -179,25 +197,35 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   At 1024 px and wider the note opens beside the list, and on narrower screens **Back** returns to the list ([ADR 0538](adr/0538-the-phone-and-tablet-app-shows-the-desktops-notes-page-over-the-phones-own-store.md)).
   Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.
   The project filter and picker use the projects of notes on this phone.
+  A project you pick here or on a paired laptop travels with the Note, and Organize respects your choice on both devices ([ADR 0586](adr/0586-a-notes-project-travels-with-the-note.md)).
   Tap the microphone under the text to dictate one phrase at the cursor with Android's speech recognizer.
   **Summarize** and **Tidy up** ask a laptop ([below](#ask-a-laptop-search-chat-and-echo)).
 - **Recordings** is the laptop's Recordings page on the phone's own recordings: each one with its title, state, length and project, and **New recording** to [record a meeting](#record-a-meeting).
   Its **Transcript** opens the laptop's transcript dialog, by speaker; renaming speakers stays on the laptop, and so does the count of memories a recording made.
   **Listen** plays the phone's own audio and **Download** saves it in Downloads, named after the meeting; the phone's server serves it only to its page, at an address made for each recording at each unlock ([ADR 0562](adr/0562-the-phone-serves-a-recordings-audio-to-its-page-under-a-per-recording-key-and-saves-a-download-in-downloads.md)).
   A recording that waits says which laptop transcribes it and warns when that laptop does not take recordings.
-  **Transcribe again** then names the laptop a stop would choose, the most recently seen one that syncs recordings; with two or more such laptops, **Transcribe on** chooses another.
+  **Transcribe again** also requests a [new transcript](audio-ingestion.md#transcribing-on-a-paired-device) after a successful or failed attempt while the phone still has the audio.
+  It asks the same laptop if possible, otherwise the most recently seen laptop that syncs recordings.
+  Use **Transcribe on** to choose another laptop.
   **Delete audio**, for a transcribed recording, asks first and keeps the transcript; as on a laptop, the laptops that sync recordings delete their copy at the next exchange.
   A whole recording, with its memories, is deleted on the laptop.
 - **Reminders** is the laptop's Reminders page on the phone's own schedule ([ADR 0564](adr/0564-ranyars-reminders-page-is-the-desktops-and-sets-reminders-and-timers-on-the-phones-own-schedule.md)).
   **Now** holds the alerts waiting, with **Done** and **Snooze** for 5, 10 or 30 minutes; **Upcoming** groups what is to come by day, and **Past** keeps what rang, was done or was cancelled, each with its kind and, for a job or question a laptop runs, that laptop's name.
+  In **Upcoming** and **Past**, a reminder set with **New** on the phone reads “from dashboard” followed by the phone's name, just as one set on a laptop names that laptop.
   **New** sets a reminder or a timer, and the pencil changes one, in the laptop's editor; the phone rings it with its own alarm ([Reminders](#reminders)) and sends it to your laptops at the next exchange.
   Scheduled jobs and questions for Istaryo are set on a laptop, since only a laptop runs a job or answers a question; on the phone you can change a laptop's question and cancel its job.
 - **[Core memories](dashboard.md#core-memories)** on a tablet is the laptop's page over the core memories kept on the phone: the session budget, the **Conflicts**, **Guidelines**, **Proposed**, **Recorded** and **Retired** tabs, and their search and filters.
-  You can write a guideline, which applies to every project as a preference, and edit any core memory's text, as on a phone.
-  An edit is saved only to the version you opened.
-  When another device changed it meanwhile, the page says so and keeps your text open, with the newer text above it: **Save** again puts yours in its place, **Cancel** keeps the newer.
-  Approving, rejecting, retiring and restoring, settling a conflict, making a guideline from recorded ones, and changing a kind or where one applies happen on your laptop: the page shows those buttons and fields disabled and says so.
-  A phone keeps its short list, where tapping a core memory opens its text to edit.
+  From 768 px you can approve or reject proposals, retire or restore core memories, settle conflicts and accept or decline rewrites, from a row, a selection or the [desktop shortcuts](dashboard.md#core-memories).
+  Tap **Undo** or press `z` to take back a decision, including reopening a conflict and restoring what the decision retired.
+  Write a guideline or make one from one or more recorded core memories.
+  You can edit the text, kind and where it applies, choosing **Every project** or a project known from the synced Board or core memories.
+  Approvals, restores and edits apply only to the version you saw ([ADR 0382](adr/0382-a-review-decision-applies-only-to-the-version-the-person-was-shown.md)).
+  If another device changed it, the page shows the newer text and why the change was refused.
+  **Retry** decides on that version.
+  For a text edit the newer text appears above your draft, so you can **Save** again to replace it or **Cancel** to keep it.
+  Changes work offline and sync at the next exchange.
+  Open the original sources on your laptop.
+  Below 768 px, a phone keeps its short list, where you can write a new preference for every project or tap a core memory to edit its text.
 - **[Skills and personas](skills.md)** on a tablet is the laptop's Skills page over the skills and personas kept on the phone: the **Skills**, **Personas**, **Built-in skills** and **Removed** lists and each one's details, files, earlier versions and a fork's difference from its built-in.
   At 1024 px and wider the open one shows beside the list; on narrower screens it takes the page and **All skills and personas** returns to the list.
   You can write a new skill or persona and edit its instructions, its `SKILL.md` or `PERSONA.md`, as on a phone; an edit is saved only to the version you opened, and when another device changed it meanwhile your text stays until **Revert** shows the newer one.
@@ -226,6 +254,8 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
 4. Choose the client and its mode, write the first prompt (for a new idea, an empty prompt sends the idea), and tap **Start**.
 5. Confirm with your fingerprint or screen lock.
    The device checks its switch again, starts a hosted session with remote control on, named as started from this phone, and the app opens it as a chat.
+   This can take up to 90 seconds when that device has to start WSL first.
+   Close the sheet to go on meanwhile; a notice then offers **Open** once the session has started ([ADR 0594](adr/0594-ranyar-answers-each-agent-action-with-a-token-and-sends-the-page-its-reply-later.md)).
 
 To write to the new session, answer it or stop it from the phone, the device's **Let … answer my agents** switch must be on too; the sheet says when it is not.
 
@@ -233,7 +263,9 @@ To write to the new session, answer it or stop it from the phone, the device's *
 
 - It keeps no memories, facts or source snapshots, no vectors and no Qdrant, and runs no embedding or local model.
   Search, Chat, transcription and saving to memory happen on a paired laptop.
-  It keeps only the last memory summary a laptop sent, its counts and its ten newest sources' redacted titles, for Home to show while no laptop answers, and deletes it once that laptop's pair is paused or ended ([ADR 0557](adr/0557-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
+  Home keeps the last memory summary for offline use, including the counts and the ten newest sources' redacted titles ([ADR 0557](adr/0557-a-satellite-reads-its-laptops-memory-summary-and-keeps-the-last-answer-with-its-time.md)).
+  Ranyar deletes it as soon as you pause, end or forget that pairing on the phone, or when the phone learns of the change from the laptop.
+  Pairing the same laptop again starts without the old summary.
 - It runs no coding agents and no Dispatcher, so a Task is never meant for it, and Dispatchers neither wait for it nor send it claims.
   **New session** starts a session on a paired device, never on the phone.
 - It schedules no jobs, since it runs no queue; a job set on a laptop runs only there.
@@ -319,6 +351,8 @@ An alert due while Ranyar's notifications or its Reminders channel are off keeps
 Done or snoozed on the phone reaches your other devices at the next exchange, and done on a laptop clears the phone's notification at the next exchange.
 **Reminders** (under **More** on a phone) shows what waits and what is to come, and sets reminders and timers on the phone ([page by page](#page-by-page)).
 The app uses exact alarms, which an APK installed directly may use, and sets them again after the phone restarts.
+When the phone changes time zone, reminders that repeat at a time of day in the zone it left keep that time on the new clock, on your other devices too ([ADR 0589](adr/0589-a-phone-that-changes-time-zone-takes-its-daily-reminders-to-the-new-clock.md)).
+One-time reminders and timers still ring at the same moment.
 
 ## Push notifications
 

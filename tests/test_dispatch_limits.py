@@ -69,5 +69,8 @@ class NextPassTests(LoopCase):
         store.add({'id': 'today', 'workspace': 'default', 'task': self.task, 'title': 't', 'project': 'shop',
                    'client': 'claude-code', 'role': 'work', 'started_at': now, 'ended_at': now, 'outcome': 'review',
                    'pid': 4242})
+        store.add({'id': 'mended', 'workspace': 'default', 'task': self.task, 'title': 't', 'project': 'shop',
+                   'client': 'claude-code', 'role': 'mend', 'started_at': now, 'ended_at': now, 'outcome': 'mended',
+                   'pid': 4243})
         self.assertEqual(status.status('default', projects=False)['limits'],
-                         {'today': 1, 'daily': 25, 'concurrency': 2})
+                         {'today': 1, 'daily': 25, 'mend_today': 1, 'mend_daily': 75, 'concurrency': 2})

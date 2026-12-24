@@ -223,11 +223,12 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
   const Icon = kind.icon;
   const elsewhere = !!entry.workspace && !!here && entry.workspace !== here;
   const phone = useLocalData() !== null;
+  // Each waiting agent contributes its first prompt. Keep the agent names visible together
+  // and, on Ranyar, the whole reason that explains where to allow answers (ADR 0563).
+  const answers = entry.rows.filter((row) => row.kind === "answer");
+  const fullReason = first.kind === "answer" && (answers.length > 1 || (phone && !first.prompt));
   const dismissible = entry.rows.filter((row) => canDismiss(row, phone));
   const count = dismissible.length;
-  // An agent's prompt is answered in the entry itself, in the previews too: it blocks the agent (ADR 0249).
-  const prompt = entry.rows.find((row) => row.prompt && !row.device)?.prompt;
-  const remoteAnswers = entry.rows.filter((row) => row.kind === "answer" && row.device);
   // A Task's Question is answered in the entry too, so its work can go on (ADR 0256).
   const question = entry.rows.find((row) => row.question);
   // A day's Mend digest is read in the entry; its title opens the Mend log where there is one (ADR 0315).
@@ -237,34 +238,39 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
   const { simple } = useUiMode();
   const openEntry = () => (digest && !simple ? openMendLog() : onOpen(entry.task));
   const plainTitle = approval || (first.device?.name && !entry.task);
+  // Ranyar's two-column Home can be narrower than a phone. In a narrow entry
+  // the title wraps beside the time and Dismiss, and prompts get the full row below.
+  const compactTitle = dense && "max-w-[60%] shrink-0 truncate @max-md/entry:max-w-full @max-md/entry:whitespace-normal";
   return (
-    <li className={cn("flex items-start gap-2.5 px-3 text-sm", dense ? "py-1.5" : "py-2.5")} data-entry={entry.task ?? first.id}>
-      <Icon aria-label={kind.label} className={cn("mt-0.5 size-4 shrink-0 text-muted-foreground", first.kind === "answer" && "text-rose-600 dark:text-rose-400")} />
-      <div className="min-w-0 flex-1">
-        <div className={cn("flex min-w-0 items-baseline gap-x-2 gap-y-0.5", dense ? "flex-nowrap" : "flex-wrap")}>
-          {elsewhere || plainTitle ? (
-            <span className={cn("min-w-0 break-words font-medium", dense && plainTitle && "max-w-[60%] shrink-0 truncate")}>
-              {entry.task && <span className="font-mono text-xs">{entry.task} </span>}{entry.title}{" "}
-              {elsewhere && <span className="text-xs font-normal text-muted-foreground">(workspace {entry.workspace})</span>}
-            </span>
-          ) : (
-            <button type="button" onClick={openEntry}
-              className={cn("min-w-0 rounded text-left font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50",
-                dense && "max-w-[60%] shrink-0 truncate")}>
-              {entry.task && <span className="mr-1.5 font-mono text-xs text-muted-foreground">{entry.task}</span>}{entry.title}
-            </button>
-          )}
-          {showProject && entry.project && (
-            <Badge variant="outline" className="h-4 shrink-0 px-1.5 text-[10px] font-normal text-muted-foreground">{entry.project}</Badge>
-          )}
-          {first.device?.name && <span className="max-w-[40%] truncate text-xs text-muted-foreground" title={first.device.name}>on {first.device.name}</span>}
-          {dense && (
-            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={entry.why ? `${first.reason} ${entry.why}` : first.reason}>
-              {entry.why ?? first.reason}
-            </span>
-          )}
-        </div>
-        {!dense && <p className="line-clamp-2 text-xs break-words text-muted-foreground">{first.reason}</p>}
+    <li className={cn("grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-2.5 px-3 text-sm",
+      phone && "@container/entry", dense ? "py-1.5" : "py-2.5")} data-entry={entry.task ?? first.id}>
+      <Icon aria-label={kind.label} className={cn("mt-0.5 size-4 text-muted-foreground", first.kind === "answer" && "text-rose-600 dark:text-rose-400")} />
+      <div className={cn("flex min-w-0 items-baseline gap-x-2 gap-y-0.5", dense ? "@max-md/entry:flex-wrap" : "flex-wrap")}>
+        {elsewhere || plainTitle ? (
+          <span className={cn("min-w-0 break-words font-medium", plainTitle && compactTitle)}>
+            {entry.task && <span className="font-mono text-xs">{entry.task} </span>}{entry.title}{" "}
+            {elsewhere && <span className="text-xs font-normal text-muted-foreground">(workspace {entry.workspace})</span>}
+          </span>
+        ) : (
+          <button type="button" onClick={openEntry}
+            className={cn("min-w-0 rounded text-left font-medium underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50",
+              compactTitle, "@max-md/entry:break-words")}>
+            {entry.task && <span className="mr-1.5 font-mono text-xs text-muted-foreground">{entry.task}</span>}{entry.title}
+          </button>
+        )}
+        {showProject && entry.project && (
+          <Badge variant="outline" className="h-4 shrink-0 px-1.5 text-[10px] font-normal text-muted-foreground">{entry.project}</Badge>
+        )}
+        {first.device?.name && <span className="max-w-[40%] truncate text-xs text-muted-foreground" title={first.device.name}>on {first.device.name}</span>}
+        {dense && !fullReason && (
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground @max-md/entry:basis-full @max-md/entry:whitespace-normal @max-md/entry:break-words"
+            title={entry.why ? `${first.reason} ${entry.why}` : first.reason}>
+            {entry.why ?? first.reason}
+          </span>
+        )}
+      </div>
+      <div className="col-start-2 min-w-0 @max-md/entry:col-span-full">
+        {(!dense || fullReason) && <p className={cn("text-xs break-words text-muted-foreground", !fullReason && "line-clamp-2")}>{first.reason}</p>}
         {/* A Question's own line says already that only the person answers its category. */}
         {!dense && entry.why && !(question?.mend?.state === "yours" && !elsewhere) && <WhyYou why={entry.why} className="mt-0.5" />}
         {entry.rows.some((row) => row.links?.length) && (
@@ -280,20 +286,20 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
         {digest && !dense && (
           <MendDigestLines digest={digest} title={entry.title} onOpenTask={first.remote ? undefined : onOpen} />
         )}
-        {prompt && !elsewhere && <PromptAnswer key={prompt.id} prompt={prompt} onAnswered={onAnswered} className="mt-2" />}
-        {remoteAnswers.map((row) => {
-          const device = row.device!;
+        {answers.map((row) => {
+          const { device, agent, prompt } = row;
+          const remote = device && row.answerable && agent ? { fingerprint: device.fingerprint, agent } : undefined;
+          const canAnswer = device ? !!remote : !elsewhere;
           return (
-            <div key={row.id} className="mt-1 text-xs text-muted-foreground">
-              {row !== first && !open && <p className="break-words">{row.reason} · on {device.name}</p>}
-              {row.answerable && row.agent && row.prompt
-                ? <PromptAnswer key={row.prompt.id} prompt={row.prompt} onAnswered={onAnswered} className="mt-2 text-foreground"
-                    remote={{ fingerprint: device.fingerprint, agent: row.agent }} />
-                : <>
-                  {row.prompt?.questions.map((q, index) => !row.reason.includes(q.question) && (
+            <div key={row.id} className="text-xs text-muted-foreground">
+              {row !== first && !open && <p className="mt-3 break-words">{row.reason}{device && <> · on {device.name}</>}</p>}
+              {prompt && canAnswer
+                ? <PromptAnswer key={prompt.id} prompt={prompt} onAnswered={onAnswered} className="mt-2 text-foreground" remote={remote} />
+                : device && <>
+                  {prompt?.questions.map((q, index) => !row.reason.includes(q.question) && (
                     <p className="break-words" key={index}>{q.question}</p>
                   ))}
-                  {row.prompt?.preview && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words">{row.prompt.preview}</pre>}
+                  {prompt?.preview && <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words">{prompt.preview}</pre>}
                   <p className="break-words">Answer on {device.name}</p>
                 </>}
             </div>
@@ -335,19 +341,21 @@ export function NeedsYouItem({ entry, here, now, showProject, dense = false, onO
           </>
         )}
       </div>
-      {entry.since !== null && <Timestamp seconds={entry.since} now={now} className="mt-0.5 shrink-0 text-xs text-muted-foreground tabular-nums" />}
-      {onPickup && canPickUp(entry, here) && (
-        <Button variant="ghost" size="icon-xs" aria-label={`Ready for pickup: ${entry.title}`}
-          title="Ready for pickup: hand it back to agents and clear what it waits on you for" onClick={() => onPickup(entry)}>
-          <Forward aria-hidden />
-        </Button>
-      )}
-      {count > 0 && (
-        <Button variant="ghost" size="icon-xs" aria-label={count > 1 ? `Dismiss all ${count}: ${entry.title}` : `Dismiss: ${entry.title}`}
-          title={count > 1 ? `Dismiss all ${count}` : "Dismiss"} onClick={() => onDismiss(dismissible)}>
-          <X aria-hidden />
-        </Button>
-      )}
+      <div className="col-start-3 row-start-1 flex items-start gap-2.5">
+        {entry.since !== null && <Timestamp seconds={entry.since} now={now} className="mt-0.5 shrink-0 text-xs text-muted-foreground tabular-nums" />}
+        {onPickup && canPickUp(entry, here) && (
+          <Button variant="ghost" size="icon-xs" aria-label={`Ready for pickup: ${entry.title}`}
+            title="Ready for pickup: hand it back to agents and clear what it waits on you for" onClick={() => onPickup(entry)}>
+            <Forward aria-hidden />
+          </Button>
+        )}
+        {count > 0 && (
+          <Button variant="ghost" size="icon-xs" aria-label={count > 1 ? `Dismiss all ${count}: ${entry.title}` : `Dismiss: ${entry.title}`}
+            title={count > 1 ? `Dismiss all ${count}` : "Dismiss"} onClick={() => onDismiss(dismissible)}>
+            <X aria-hidden />
+          </Button>
+        )}
+      </div>
     </li>
   );
 }

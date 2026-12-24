@@ -25,6 +25,13 @@ It starts on the device it paired with, or on a linked device that grants **Let 
 Remote control is on for it, and a passkey confirms each start.
 The Android app starts one on a paired device that grants that switch, from its own start sheet, after Android's fingerprint or screen-lock confirmation instead of a passkey ([Android](../android.md#what-the-phone-does), [ADR 0542](../adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
 
+When you start a project from Ranyar, the agent works on the device you chose, in the folder mapped to that project or, without a mapping, the most recent session folder outside linked Git worktrees.
+For a Git project, this uses the main checkout and leaves its current branch in place.
+**New session** skips linked worktrees wherever they live, even in `~/code` or `/tmp`.
+If a mapping points to a linked worktree, map the project to its main checkout with `istaryo workspace map <project> <dir>`.
+While a WSL distribution is stopped, the list shows only its mapped projects and checks their folders at launch.
+**New idea** starts in a fresh repository under `~/istaryo-ideas` by default.
+
 The session works in the project's folder, inside its WSL distribution on Windows and natively on Linux; Cursor also on macOS, where Claude Code and Codex are unchecked.
 A project with its folder on Windows itself is listed but cannot be chosen.
 A session runs only here: a terminal cannot continue it.
@@ -122,8 +129,28 @@ Thinking is left out and everything is redacted.
 It reads what changed every second while the agent works.
 
 A message you send while a turn runs waits below the conversation and goes when the turn ends; **Stop and send now** cancels the turn and sends it at once.
-You can keep typing while a send is pending, and your edits stay in the message box when the send finishes.
+You can keep typing and attaching while a send is pending, and your edits stay in the message box when the send finishes.
 **Stop session** ends the agent and everything it started.
+
+### Images and files
+
+A message takes up to six files, with or without a text: images up to 2 MB, text files up to 256 KB and documents such as PDF or DOCX up to 10 MB, under 16 MB together ([ADR 0596](../adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
+The panel's message box attaches them as [Chat's](../dashboard.md#chat) does: its paperclip, a pasted picture and files dropped on the conversation wait as chips above the text, a picture made at most 1568 px on its long side first.
+**Send** and **Stop and send now** carry them, and either goes with files alone.
+While the session starts, or when its client takes no pictures, the box refuses a picture as you attach it, with the reason.
+A failed send leaves the text and the files in the box; a sent one empties it of what it sent, and keeps what you added meanwhile.
+
+- The agent gets the text of files and documents in its prompt, with secrets replaced ([redaction](../redaction.md#text-sent-to-models)).
+- It gets images as they are, when its client says it takes them; Claude Code, Codex, Grok, OpenCode and Cursor CLI do.
+  Whether the model you chose reads them is up to that model: when it does not, the conversation shows what the agent said.
+- When one file is refused, nothing of the message is sent.
+- Files wait with their message while a turn runs.
+  The waiting message and, once it went, the conversation show its pictures as thumbnails that open full size and its other files as downloads.
+- Istaryo keeps the originals for 30 days after the session ended.
+  Files of a message that was never sent go when the session ends, or at the next start when the dashboard server ended first.
+- A paired device that may answer your agents can send them too from its conversation panel, once both run a release that has this; there they show by name, kind and size.
+
+The first message of a session, **Work on this**, a continued terminal conversation and browser controllers take no files.
 
 ## While it runs, and after
 
@@ -165,6 +192,7 @@ A controller does the same from the controller page with its `write` and `stop` 
 [`hosted_api.py`](../../imprint/hosted_api.py) serves `/api/agents/hosted` for the [ACP client](../../imprint/hosted/__init__.py).
 What differs between agents is in [`clients.py`](../../imprint/hosted/clients.py) (Cursor), [`inside.py`](../../imprint/hosted/inside.py) (Grok and OpenCode) and [`adapters.py`](../../imprint/hosted/adapters.py) (Claude Code and Codex).
 The hosted process receives `IMPRINT_WORKSPACE` and `IMPRINT_HOSTED_SESSION`.
+[`attachments.py`](../../imprint/hosted/attachments.py) checks and keeps the files sent with a message, in `data/hosted/<id>.files`.
 [`from_task.py`](../../imprint/hosted/from_task.py) starts the session from a Board Task.
 The conversation panel checks the version of its redacted `data/hosted/<id>.jsonl` record every second during a turn.
 **Stop and send now** uses `session/cancel`, and **Reopen** and **Continue in a hosted session** use `session/load` in a new process.

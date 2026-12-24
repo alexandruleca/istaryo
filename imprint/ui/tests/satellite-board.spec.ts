@@ -1,10 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
-import { phoneBoard, phoneTask } from './satellite-fixtures';
+import { native, phoneBoard, phoneTask, phoneWaitingAgents } from './satellite-fixtures';
+import { checkStatistics, taskStats } from './task-stats';
 
 // Ranyar's Board (T-3ndz4): from 768 px the desktop's BoardView and TaskDrawer
 // on the phone's own views (ADR 0556), on a phone today's list (ADR 0559).
-// Every change is one of the phone's change/* views, and nothing asks a laptop.
+// Board changes use change/*, agent answers go through Android, and nothing asks a laptop's /api.
 const TABLET = { width: 1500, height: 900 };
 const PHONE = { width: 412, height: 915 };
 const now = Math.floor(Date.now() / 1000);
@@ -63,24 +64,29 @@ function details(id: string) {
   });
 }
 
-async function open(page: Page, viewport: { width: number; height: number } = TABLET, fragment = '') {
+async function open(page: Page, viewport: { width: number; height: number } = TABLET, fragment = '', overrides: Record<string, unknown> = {}) {
   await page.setViewportSize(viewport);
   const filters: unknown[] = [];
   const views: Record<string, unknown> = {
     status: { pairs: [{ name: 'Workstation', workspace: 'default', last: now - 120, error: '', active: false }], pairing: {}, push: null },
-    live: [], history: [], needs: NEEDS, progress: () => PROGRESS, summary: { state: 'none' },
+    live: phoneWaitingAgents(), history: [], needs: NEEDS, progress: () => PROGRESS, summary: { state: 'none' },
     board: (body: { project?: string }) => { filters.push(body); return board(body); },
+    stats: (body: { project?: string }) => taskStats(body.project),
     task: (body: { id: string }) => details(body.id),
     question: { reopened: false, follow_up: null },
+    conversation: { client: 'claude', entries: [], start: 0, next: 0, size: 0, more_before: false, messages: [], transcript: true },
+    ...overrides,
   };
   const phone = await fakePhone(page, views);
   await page.goto('/satellite/#dashboard=unlock' + fragment);
-  return { ...phone, filters };
+  return { ...phone, filters, views };
 }
 
-/** The Board, from the sidebar of a landscape tablet or More on a phone. */
+const needs = (page: Page) => page.getByRole('list', { name: 'What needs you' });
+
+/** The Board, from a tablet's sidebar or rail, or More on a phone. */
 async function reachBoard(page: Page) {
-  if (page.viewportSize()!.width >= 1024) {
+  if (page.viewportSize()!.width >= 768) {
     await page.getByRole('complementary').getByRole('button', { name: /^Board(,|$)/ }).first().click();
   } else {
     await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'More', exact: true }).click();
@@ -100,6 +106,17 @@ async function smallTargets(scope: Locator) {
     }));
 }
 
+for (const viewport of [TABLET, PHONE]) {
+  test(`Task statistics uses the local Board at ${viewport.width}px`, async ({ page }) => {
+    const phone = await open(page, viewport);
+    await reachBoard(page);
+    const card = await checkStatistics(page);
+    expect(await smallTargets(card)).toEqual([]);
+    expect(phone.asked.filter(view => view === 'read/stats')).toHaveLength(2);
+    expect(phone.laptop).toEqual([]);
+  });
+}
+
 test.describe('on a tablet', () => {
   test.use({ viewport: TABLET, hasTouch: true });
 
@@ -115,8 +132,10 @@ test.describe('on a tablet', () => {
     await expect(card.getByRole('button', { name: 'Relay hardening' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Backlog, 1 tasks' })).toContainText('Choose the backoff curve');
     await expect(page.getByRole('region', { name: 'Done, 1 tasks, folded' })).toBeVisible();
-    // The Needs-you strip, read from read/needs, with the Question to answer in place.
-    await expect(page.getByRole('heading', { name: 'Needs you (2)' })).toBeVisible();
+    // The strip combines the live agents with the Board's request and Question.
+    await expect(page.getByRole('heading', { name: 'Needs you (4)' })).toBeVisible();
+    await expect(needs(page)).toContainText('Field agent on Workstation asks: Bash: Rate limits');
+    await expect(needs(page)).toContainText('Retry banner copy');
     await expect(page.getByRole('form', { name: `Answer: ${QUESTION.text}` })).toBeVisible();
     // Only the laptop knows its Dispatcher, and sets what agents take unasked; the page header makes a Task.
     await expect(page.getByRole('region', { name: 'Dispatcher' })).toHaveCount(0);
@@ -161,6 +180,69 @@ test.describe('on a tablet', () => {
     // Needs you's reasons open Ranyar's own Needs you page, not the laptop's Agents page.
     await page.getByRole('button', { name: '1 questions: show them all' }).click();
     await expect(page.getByRole('heading', { name: 'Needs you', level: 1 })).toBeVisible();
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('a new prompt on the Board goes through Android confirmation and the counts follow', async ({ page }) => {
+    await page.clock.install();
+    const phone = await open(page, TABLET, '&open=task:T-d3e4f', { live: phoneWaitingAgents(false) });
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    const count = (n: number) => page.getByRole('complementary').getByRole('button', { name: `Needs you, ${n}` }).first();
+    await expect(count(3)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Needs you (3)' })).toBeVisible();
+    // A fresh read on focus must include agents, even if Home already filled the shared cache.
+    phone.views.live = phoneWaitingAgents();
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    const rate = needs(page).getByRole('listitem').filter({ hasText: 'Rate limits' });
+    await expect(rate.getByText('npm test')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Needs you (4)' })).toBeVisible();
+    // Let the shell poll once for the new prompt, then keep the next poll from masking a missed refresh after Allow.
+    await page.clock.pauseAt(Date.now() + 5_000);
+    await expect(count(4)).toBeVisible();
+    const confirmations = native(page, () => {
+      phone.views.live = phoneWaitingAgents(false);
+      return { state: 'delivered' };
+    });
+    await rate.getByRole('button', { name: 'Allow', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Needs you (3)' })).toBeVisible();
+    expect(confirmations).toEqual([{ op: 'answer', fingerprint: 'ws', body: { prompt: 'perm', answer: { decision: 'allow' }, agent: 'a1' } }]);
+    await expect(count(3)).toBeVisible({ timeout: 1500 });
+    expect(phone.writes).toEqual([]);
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('the Board, Home and Needs you keep the same waiting agent, whose strip entry opens its session', async ({ page }) => {
+    const phone = await open(page);
+    await reachBoard(page);
+    const sidebar = page.getByRole('complementary');
+    for (const name of ['Home', 'Needs you', 'Board']) {
+      await sidebar.getByRole('button', { name: new RegExp(`^${name}(,|$)`) }).first().click();
+      await expect(page.getByRole('heading', { name, level: 1, exact: true })).toBeVisible();
+      await expect(needs(page).getByText('npm test')).toBeVisible();
+    }
+    await needs(page).getByRole('button', { name: 'T-k7m8nRetry banner copy' }).click();
+    await expect(page.getByRole('dialog', { name: 'Retry banner copy' })).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await needs(page).getByRole('button', { name: 'Rate limits', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Rate limits', level: 1 })).toBeVisible();
+    await expect(page.locator('[data-focused]')).toContainText('npm test');
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('at 768 px even an empty Board opens sessions and tells where to enable answers on a device that refuses them', async ({ page }) => {
+    const phone = await open(page, { width: 768, height: 1024 }, '', { board: phoneBoard(), needs: [] });
+    await reachBoard(page);
+    await expect(page.getByText("No tasks on this workspace's Board yet.")).toBeVisible();
+    const docs = needs(page).getByRole('listitem').filter({ hasText: 'Docs pass' });
+    const reason = docs.getByText('On MacBook, allow this device to answer agents in Devices and sync.');
+    await expect(reason).toBeVisible();
+    expect(await reason.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+    await expect(docs.getByRole('button', { name: /^(Allow|Deny)/ })).toHaveCount(0);
+    await docs.getByRole('button', { name: 'Dismiss: Docs pass' }).click();
+    await expect(docs).toHaveCount(0);
+    await needs(page).getByRole('button', { name: 'Rate limits', exact: true }).click();
+    await expect(page.locator('[data-focused]')).toContainText('npm test');
+    expect(phone.writes).toEqual([]);
     expect(phone.laptop).toEqual([]);
   });
 
@@ -228,6 +310,8 @@ test.describe('on a phone', () => {
     await reachBoard(page);
     // A status at a time, each Task a card; not the desktop's columns.
     await expect(page.getByRole('heading', { name: 'backlog · 1' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Needs you/ })).toHaveCount(0);
+    await expect(needs(page)).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'P1 · T-a1b2c · harbor Rate limits for the sync relay' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Filters', exact: true })).toHaveCount(0);
     expect(await smallTargets(page.locator('#satellite-page'))).toEqual([]);

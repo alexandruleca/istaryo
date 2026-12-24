@@ -107,7 +107,7 @@ def worktree_project(cwd: str, workspace: str | None = None) -> str | None:
     return next(iter(candidates), slug)
 
 
-def derive_project(cwd: str) -> str:
+def derive_project(cwd: str, workspace: str | None = None) -> str:
     """Derive the project name from a recorded working directory.
 
     Dispatcher worktree paths use the canonical project when known, even
@@ -123,7 +123,7 @@ def derive_project(cwd: str) -> str:
     sessions. A home on macOS (/Users/user/code/imprint) or Windows
     (C:\\Users\\user\\code\\imprint) names projects as a Linux home does.
     """
-    if (worktree := worktree_project(cwd)) is not None:
+    if (worktree := worktree_project(cwd, workspace)) is not None:
         return worktree
     folder = re.sub(r"[^A-Za-z0-9]", "-", cwd)
     if not _HOME_FOLDER.match(folder) or "code-" not in folder:
@@ -139,7 +139,8 @@ def derive_project(cwd: str) -> str:
             return ''
         path = path.resolve()
         with policy._db(immediate=False) as conn:
-            mappings = list(conn.execute('SELECT project, path FROM project_roots WHERE workspace=?', (policy.workspace_name(),)))
+            mappings = list(conn.execute('SELECT project, path FROM project_roots WHERE workspace=?',
+                                         (policy.workspace_name(workspace),)))
         for name, root in sorted(mappings, key=lambda row: -len(row[1])):
             if path == Path(root) or Path(root) in path.parents:
                 return name
@@ -307,6 +308,20 @@ def _placement_rules(conn, workspace: str) -> dict[tuple[str, str], str]:
         "SELECT project, source, target FROM placements WHERE workspace=? AND target!=''", (workspace,))}
 
 
+def _source_rules(conn, workspace: str, origin: str, source: str) -> tuple[dict[tuple[str, str], str], float]:
+    """The two rules that can affect one source and when its placement changed."""
+    rules, stamps = {}, {}
+    for key, target, stamp in conn.execute(
+            "SELECT source, target, updated_at FROM placements WHERE workspace=? AND project=? AND source IN ('', ?)",
+            (workspace, origin, source)):
+        if target:
+            rules[(origin, key)] = target
+        stamps[key] = stamp
+    # A source rule overrides the whole project. Without one, a move of
+    # the whole project or the removal of the source rule can be newer.
+    return rules, stamps[source] if (origin, source) in rules else max(stamps.values(), default=0)
+
+
 def _save_rules(conn, workspace: str, old: dict, new: dict) -> None:
     """Write the rules that changed between ``old`` and ``new``. A removed
     rule stays as an empty target with its time, so the removal reaches
@@ -320,8 +335,12 @@ def _save_rules(conn, workspace: str, old: dict, new: dict) -> None:
             held = conn.execute("SELECT updated_at FROM placements WHERE workspace=? AND project=? AND source=?",
                                 (workspace, *key)).fetchone()
             stamp = max(now, float(held[0] or 0) + 0.001) if held else now
-            conn.execute("INSERT OR REPLACE INTO placements (workspace, project, source, target, updated_at) "
-                         "VALUES (?, ?, ?, ?, ?)", (workspace, *key, new.get(key, ""), stamp))
+            _write_rule(conn, workspace, key, new.get(key, ""), stamp)
+
+
+def _write_rule(conn, workspace: str, key: tuple[str, str], target: str, stamp: float) -> None:
+    conn.execute("INSERT OR REPLACE INTO placements (workspace, project, source, target, updated_at) "
+                 "VALUES (?, ?, ?, ?, ?)", (workspace, *key, target, stamp))
 
 
 def placement(origin: str, source: str, rules: dict[tuple[str, str], str]) -> str:
@@ -535,7 +554,7 @@ def _apply_rules(workspace: str, rules: dict, projects: set[str] | None = None,
             source_snapshots.publish(source_snapshots.rehome(snapshot, placed), workspace)
             source_snapshots.remove(metadata['source'], metadata['project'], workspace, preserve_associations=True)
             moved.add(metadata['source'])
-    person_notes.renew(workspace, moved)
+    person_notes.renew(workspace, moved, project_changed=True)
     return len(stale)
 
 
@@ -557,38 +576,62 @@ def unplace(origin: str, source: str, *, workspace: str | None = None) -> dict:
     return {"workspace": ws, "moved": moved, "project": placement(origin, source, rules)}
 
 
-def assign(origin: str, source: str, target: str, *, workspace: str | None = None, stored: bool = True) -> dict:
+def assign(origin: str, source: str, target: str, *, workspace: str | None = None, stored: bool = True,
+           stamp: float | None = None) -> dict:
     """Place one source of ``origin`` in ``target`` from now on. The rule is
     saved at once, so every later write follows it. The memories already
     stored move now, or in the queue's next ``apply-placements`` job when an
     ingestion or maintenance job holds the lock or the vector store does not
     answer. ``target`` may be where the origin's other memories are, which
-    drops the source's own rule. ``stored=False``: nothing of the source is
-    stored yet, so there is nothing to move."""
-    import logging
-    from . import placement_sync, queue, workspace_policy as policy
+    drops the source's own rule. With ``stored=False``, the caller needs
+    only the rule or will move the stored copy after its transaction."""
+    from . import workspace_policy as policy
     ws = policy.workspace_name(workspace)
     target = project_name(target)
     with policy._db() as conn:
-        old = _placement_rules(conn, ws)
+        old, _ = _source_rules(conn, ws, origin, source)
         before = placement(origin, source, old)
         rules = {key: value for key, value in old.items() if key != (origin, source)}
         if placement(origin, source, rules) != target:
             rules[(origin, source)] = target
-        _save_rules(conn, ws, old, rules)
-    moved = 0
-    if before != target and stored:
-        try:
-            moved = placement_sync.apply(ws, {before}, [source])
-        except Exception as error:
-            logging.getLogger(__name__).warning('Placing %s in %s waits for the queue: %s', source, target, error)
-            queue.submit(placement_sync.COMMAND, {"workspace": ws})
+        if stamp is None:
+            _save_rules(conn, ws, old, rules)
+        else:
+            # A Note's placement already has a time, even when it confirms
+            # the current project or removes a rule only another laptop has.
+            _write_rule(conn, ws, (origin, source), rules.get((origin, source), ''), stamp)
+    moved = apply_assignment(ws, source, before, target) if stored else 0
     return {"workspace": ws, "project": target, "from": before, "moved": moved}
+
+
+def apply_assignment(workspace: str, source: str, before: str, target: str) -> int:
+    """Move a stored copy by the saved rules, or queue the move."""
+    if before == target:
+        return 0
+    import logging
+    from . import placement_sync, queue
+    try:
+        return placement_sync.apply(workspace, {before}, [source])
+    except Exception as error:
+        logging.getLogger(__name__).warning('Placing %s in %s waits for the queue: %s', source, target, error)
+        queue.submit(placement_sync.COMMAND, {"workspace": workspace})
+        return 0
+
+
+def placed_with_time(origin: str, source: str, workspace: str | None = None) -> tuple[str, float]:
+    """One source's project and the time of the move, read together for Notes sync."""
+    from . import workspace_policy as policy
+    ws = policy.workspace_name(workspace)
+    with policy._db(immediate=False) as conn:
+        rules, stamp = _source_rules(conn, ws, origin, source)
+    return placement(origin, source, rules), stamp
 
 
 def placed(origin: str, sources: list[str], workspace: str | None = None) -> dict[str, str]:
     """The project each of ``origin``'s ``sources`` is placed in."""
     from . import workspace_policy as policy
+    if len(sources) == 1:
+        return {sources[0]: placed_with_time(origin, sources[0], workspace)[0]}
     ws = policy.workspace_name(workspace)
     with policy._db(immediate=False) as conn:
         rules = _placement_rules(conn, ws)

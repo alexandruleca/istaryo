@@ -51,6 +51,8 @@ REFUSED_ENV = frozenset({'COPILOT_ALLOW_ALL'})
 # on Windows also npm's and Scoop's.
 USER_BINS = ('.opencode/bin', '.grok/bin', '.bun/bin', '.npm-global/bin', '.local/bin', '.volta/bin', '.nvm/versions/node/*/bin')
 WINDOWS_BINS = ('AppData/Roaming/npm', 'scoop/shims')
+# Istaryo.app starts the dashboard without Homebrew's folders on PATH.
+HOMEBREW_BINS = ('/opt/homebrew/bin', '/usr/local/bin')
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,8 @@ class Runner:
     # An assignment before that sign-in command which keeps the client's binary from handing a terminal to the
     # program that took its name (ADR 0440).
     own_terminal: str = ''
+    # Whether its sessions run in Istaryo's sandbox, which hides the person's folders from them.
+    confined: bool = False
     # Folders under the home to look in when PATH has no such command (``USER_BINS``).
     folders: tuple[str, ...] = ()
 
@@ -161,6 +165,10 @@ class Runner:
         although it is new enough (its sandbox cannot run there, for one), or
         None. ``call(argv)`` runs a command there: (exit code, output)."""
         return None
+
+    def launch_problem(self, binary: str, call, where: str | None = None) -> str | None:
+        """Repeat the availability check before a claim. A runner can defer steps to prepare."""
+        return self.problem(binary, call, where)
 
     def refused(self, argv: list[str]) -> str | None:
         """Why this client never runs with ``argv``, whatever flags it holds
@@ -507,8 +515,13 @@ class Grok(Runner):
         return {'grok': grok.read(binary, where)}
 
     def prepare(self, folder: Path, context: dict, where: str | None = None) -> dict[str, str]:
-        from .clients import _call  # nothing goes into ``folder``, as for OpenCode
-        grok.prepare(context, lambda argv: _call(argv, where), where)
+        from . import clients
+        try:
+            grok.prepare(context, lambda argv: clients._call(argv, where), where)
+        except grok.Unready:
+            # A persistent tools failure must take Grok off the list before another claim.
+            clients.forget(where)
+            raise
         return {}
 
     def heading(self, context: dict) -> str:
@@ -526,6 +539,9 @@ class Grok(Runner):
     def problem(self, binary: str, call, where: str | None = None) -> str | None:
         return grok.problem(binary, call, where)
 
+    def launch_problem(self, binary: str, call, where: str | None = None) -> str | None:
+        return grok.problem(binary, call, where, list_tools=False)
+
 
 def program(path: str, said: str) -> str:
     """How a reason names a program: the line its ``--version`` printed, else its file."""
@@ -534,13 +550,15 @@ def program(path: str, said: str) -> str:
 
 @dataclass(frozen=True)
 class Foreign:
-    """Another program that holds one of a client's names on PATH (ADR 0440)."""
+    """Another program that holds one of a client's names (ADR 0440)."""
     name: str    # the name it holds: "cursor-agent"
     path: str    # its file, links followed
     said: str    # the line its --version printed, or ''
+    folder: str | None = None  # None for a name found on PATH
 
     def reason(self, runner: Runner) -> str:
-        return (f'{self.name} on PATH is {program(self.path, self.said)}, not {runner.label}: '
+        place = f'in {self.folder}' if self.folder else 'on PATH'
+        return (f'{self.name} {place} is {program(self.path, self.said)}, not {runner.label}: '
                 f'install {runner.label} or set {runner.setting}')
 
 
@@ -632,7 +650,7 @@ CURSOR = Cursor('cursor', 'Cursor CLI', 'cursor-agent', 'dispatch.cursor.command
                       '$TMPDIR and /tmp, and nowhere else; build throwaway copies under $TMPDIR. '
                       'Commit with the person\'s git identity alone: add no '
                       'Co-authored-by trailer and no other mention of Cursor to commits.'))
-OPENCODE = OpenCode('opencode', 'OpenCode', 'opencode', 'dispatch.opencode.command', folders=USER_BINS,
+OPENCODE = OpenCode('opencode', 'OpenCode', 'opencode', 'dispatch.opencode.command', confined=True, folders=USER_BINS,
                     help_args=('run', '--help'), login='opencode auth login',
                     required=('--standalone', '--format', '--session', '--agent', '--model', '--title'),
                     note=('You run in Istaryo\'s sandbox: you can write in your worktree and $TMPDIR and nowhere else, and '
@@ -642,7 +660,7 @@ OPENCODE = OpenCode('opencode', 'OpenCode', 'opencode', 'dispatch.opencode.comma
                           'Commit with the person\'s git identity alone: add no Co-authored-by trailer and no mention '
                           'of OpenCode to commits. Nobody sees a question you ask in this conversation: ask a Question '
                           'on the Task instead.'))
-GROK = Grok('grok', 'Grok', 'grok', 'dispatch.grok.command', folders=USER_BINS, login='grok login',
+GROK = Grok('grok', 'Grok', 'grok', 'dispatch.grok.command', confined=True, folders=USER_BINS, login='grok login',
             signed_out_marks=grok.SIGNED_OUT,
             required=('--prompt-file', '--output-format', 'stream-json', '--permission-mode', '--sandbox', '--session-id',
                       '--resume', '--no-memory', '--no-plan', '--allow'),
@@ -689,23 +707,25 @@ def version_said(binary: str) -> str:
 
 
 def lookup(runner: Runner) -> Found:
-    """The client's binary on this system: the runner's setting when it names
-    one for this system, else PATH, passing over another program that holds
-    its name (its folder is looked at first, its ``--version`` asked only when
-    that does not tell; ADR 0440), else the newest version its own installer
-    keeps, else the binary a VS Code extension bundles."""
+    """Look for the client's binary at its setting, on PATH, in Homebrew's
+    folders on macOS, then in its installer's folders or a VS Code extension.
+    Pass over other programs holding its name on PATH or in Homebrew's
+    folders, checking the file's location before asking for ``--version`` (ADR 0440)."""
     named = configured(runner)
     if named:
         return Found(named if os.path.isfile(named) else shutil.which(named))
     foreign, seen = None, set()
-    for name in runner.names:
-        path = shutil.which(name)
-        if not path or (real := os.path.realpath(path)) in seen:
-            continue
-        seen.add(real)
-        if runner.is_own(real) or runner.is_own(real, said := version_said(path)):
-            return Found(path)
-        foreign = foreign or Foreign(name, real, said)
+    # None lets which search PATH for every name before trying Homebrew.
+    folders = (None, *HOMEBREW_BINS) if sys.platform == 'darwin' else (None,)
+    for folder in folders:
+        for name in runner.names:
+            path = shutil.which(name, path=folder)
+            if not path or (real := os.path.realpath(path)) in seen:
+                continue
+            seen.add(real)
+            if runner.is_own(real) or runner.is_own(real, said := version_said(path)):
+                return Found(path)
+            foreign = foreign or Foreign(name, real, said, folder)
     kept = runner.installed() or in_folders(runner.binary, runner.folders)
     if kept:
         return Found(kept)

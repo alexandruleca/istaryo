@@ -260,6 +260,10 @@ def submit(command: str, body: dict | None, workspace: str | None = None, *, fir
                 if dedupe_key(command, waiting) == key:
                     # The Queue page shows how many requests the job answers.
                     waiting["_merged"] = int(waiting.get("_merged") or 0) + 1
+                    if command == 'transcribe-recording' and body.get('transcribe_request'):
+                        # A waiting desktop job will answer the phone too.
+                        # Keep its request ID for recovery after a restart.
+                        waiting['transcribe_request'] = body['transcribe_request']
                     conn.execute("UPDATE jobs SET body_json=? WHERE id=?", (json.dumps(waiting), row["id"]))
                     return {"job_id": row["id"], "merged": True}
         job_id = _insert_job(conn, command, body)
@@ -408,6 +412,21 @@ def get_job(job_id: str) -> dict | None:
     with _db_lock, _connect() as conn:
         row = conn.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
     return _row_to_dict(row) if row else None
+
+
+def has_transcription_request(recording_id: str, request: str) -> bool:
+    """Include finished jobs when recovering a missing recording receipt.
+
+    The server can stop after committing the job but before saving the
+    receipt. The worker may already be gone by the next startup.
+    """
+    _init_db()
+    with _db_lock, _connect() as conn:
+        return conn.execute(
+            "SELECT 1 FROM jobs WHERE command='transcribe-recording' "
+            "AND json_extract(body_json, '$.id')=? AND json_extract(body_json, '$.transcribe_request')=? LIMIT 1",
+            (recording_id, request),
+        ).fetchone() is not None
 
 
 def active_job() -> dict | None:
@@ -1282,7 +1301,11 @@ def build_command_args(command: str, body: dict) -> list[str]:
         return [str(x) for x in passthrough]
 
     args: list[str] = []
-    if command == 'associate-projects':
+    if command == 'transcribe-recording':
+        # _build_argv runs the recording module directly. Its id also
+        # distinguishes two meetings waiting in the same workspace.
+        args.append(str(body.get('id', '')))
+    elif command == 'associate-projects':
         if body.get('model'):
             args.append('--model')
     elif command == 'organize':

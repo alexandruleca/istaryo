@@ -164,6 +164,91 @@ class PhoneTests(unittest.TestCase):
         finally:
             client.close()
 
+    # ── The last memory summary (ADR 0557) ──
+
+    def pair(self, pair_id, remote='team'):
+        sync_pairs.save({'id': pair_id, 'peer': {'fingerprint': 'fp', 'hostname': 'Laptop'},
+                         'workspace': 'default', 'remote_workspace': remote, 'state': 'active', 'enabled': True,
+                         'direction': 'both', 'relay': 'wss://example.org', 'room': 'room', 'secret': 'secret',
+                         'created_at': time.time()})
+
+    def summary(self, *sending, answer=None):
+        # Two workspaces can share a fingerprint. Only the pairs the laptop
+        # advertises in its live hello can answer this request.
+        links = {}
+        if sending:
+            plan, scope = live_link.plans(sync_pairs.pairs(), 'phone')['fp']
+            link = live_link.Link(plan, scope, {'fingerprint': 'phone'})
+            link.online, link.serves, link.theirs = True, {'summary'}, {'sends': set(sending)}
+            links['fp'] = link
+        with patch.object(live_link, '_links', links), patch.object(live_link, 'home_call', side_effect=answer):
+            return self.json_request('read/summary', 200, {})
+
+    def keep_summary(self, pair_id):
+        shown = self.summary(pair_id, answer=lambda *a, **kw: {'total': 42})
+        self.assertEqual(shown['state'], 'live')
+        path = self.root / 'laptop-summary.json'
+        self.assertTrue(path.is_file())
+        return path
+
+    def test_pausing_or_ending_the_pair_deletes_its_summary_before_another_read(self):
+        for action in ('enabled', 'forget', 'end', 'end_here', 'remove'):
+            with self.subTest(action=action):
+                self.pair('p1')
+                path = self.keep_summary('p1')
+                self.json_request('change/peer', 200, {'id': 'p1', 'action': action, 'enabled': False, 'confirm': True})
+                self.assertFalse(path.exists())
+
+    def test_pairing_the_same_laptop_again_cannot_recover_the_previous_summary(self):
+        self.pair('old')
+        path = self.keep_summary('old')
+        old = path.read_bytes()
+        self.json_request('change/peer', 400, {'id': 'old', 'action': 'forget'})
+        self.assertEqual(path.read_bytes(), old)
+        self.json_request('change/peer', 200, {'id': 'old', 'action': 'forget', 'confirm': True})
+        self.pair('new')
+        self.assertEqual(self.summary()['state'], 'none')
+        # Even if the old file survived, neither its pair nor a file from
+        # an earlier release with just the fingerprint authorizes a read.
+        for stale in (old, json.dumps({'fingerprint': 'fp', 'received_at': 1, 'summary': {'total': 42}}).encode()):
+            path.write_bytes(stale)
+            self.assertEqual(self.summary()['state'], 'none')
+            self.assertFalse(path.exists())
+
+        self.keep_summary('new')
+        self.pair('replacement')  # pairing again can also replace an active pair directly
+        self.assertFalse(path.exists())
+
+    def test_only_the_pair_that_answered_owns_the_summary(self):
+        self.pair('p1', 'first')
+        self.pair('p2', 'second')
+        path = self.keep_summary('p2')
+        self.assertEqual(json.loads(path.read_bytes())['pair_id'], 'p2')
+        self.assertEqual(self.summary('p1', answer=LinkError('busy'))['state'], 'none')
+        sync_pairs.set_enabled('p1', False)
+        self.assertEqual(self.summary()['state'], 'kept')
+        sync_pairs.update('p2', peer_paused=True)
+        self.assertFalse(path.exists())
+
+    def test_a_pause_over_the_live_link_drops_the_summary_before_the_next_sync(self):
+        self.pair('p1')
+        path = self.keep_summary('p1')
+        plan, scope = live_link.plans(sync_pairs.pairs(), 'phone')['fp']
+        link = live_link.Link(plan, scope, {'fingerprint': 'phone'})
+        asyncio.run(link._dispatch({'pairs': {'sends': [], 'receives': []}}))
+        self.assertFalse(path.exists())
+
+    def test_a_late_answer_cannot_restore_the_summary_after_a_pause(self):
+        self.pair('p1')
+
+        def late(*args, **kwargs):
+            sync_pairs.set_enabled('p1', False)
+            sync_pairs.set_enabled('p1', True)
+            return {'total': 42}
+
+        self.assertEqual(self.summary('p1', answer=late)['state'], 'none')
+        self.assertFalse((self.root / 'laptop-summary.json').exists())
+
     # ── Search ──
 
     def test_search_and_recall_ask_the_home_device(self):
@@ -323,6 +408,21 @@ class PhoneTests(unittest.TestCase):
                                            'Send its text, or ask when your laptop is reachable.'}])
             self.assertEqual(self.ask('chats')['phone'], [])
             opener.assert_not_called()
+
+    def test_phone_key_never_sends_part_of_a_secret_in_a_file_name(self):
+        """A name made safe or short first would hide the secret from redaction, not from the provider."""
+        self.ask('cloud-save', kind='openai', model='gpt-x', key=KEY)
+        long = 'ghp_' + 'Ab12' * 9
+        with self.online(), patch.object(satellite_cloud, '_request', side_effect=ValueError) as request:
+            try:
+                self.chat('Read', attachments=[upload('password:hunter2hunter2', b'a'), upload('x' * 100 + long, b'b')])
+            except ValueError:
+                pass
+        sent = json.dumps(request.call_args.args[2])
+        self.assertEqual(sent.count('[REDACTED:'), 2)
+        for part in ('hunter', long[:8]):
+            self.assertNotIn(part, sent)
+            self.assertNotIn(part, (self.root / satellite_home.CHATS).read_text(encoding='utf-8'))
 
     def test_phone_history_counts_towards_the_limit_before_saving_or_forwarding(self):
         created = satellite_home._new_phone_chat('Earlier')

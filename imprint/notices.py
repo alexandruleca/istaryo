@@ -42,6 +42,8 @@ CAP = 8000
 # Cursor drops all that its hooks say about a call once that is over 10,000
 # characters together, so Istaryo's leaves room for the others'.
 HOOK_CAPS = {'cursor': 6000}
+# What the pointers of the other sources may take of a notice beside one item.
+OTHERS = 150
 VIAS = ('prompt', 'tool', 'reply', 'inbox')
 # The hook events the script answers, and the path each one is.
 EVENTS = {'UserPromptSubmit': 'prompt', 'PostToolUse': 'tool', 'PostToolUseFailure': 'tool'}
@@ -54,11 +56,19 @@ CONVERSATION_ID = re.compile(r'[A-Za-z0-9_-]{8,128}')
 class Section:
     """One provider's part of a notice: what it says under its heading,
     and the keys that settle it. ``more`` is said instead when the section
-    does not fit under the cap; its keys then stay pending."""
+    does not fit under the cap; its keys then stay pending. ``tight`` gives
+    the first so many lines shorter, within so many characters together, or
+    None when it cannot."""
     heading: str
     keys: list[str]
     lines: list[str]
     more: str = ''
+    tight: 'Callable[[int, int], list[str] | None] | None' = None
+
+
+def cap_of(client: str | None) -> int:
+    """How much one notice to a session of ``client`` may hold."""
+    return HOOK_CAPS.get(client, CAP)
 
 
 Provider = Callable[[dict, 'str | None'], 'Section | None']  # (the session's actor, workspace)
@@ -90,18 +100,28 @@ def compose(sections: list[Section], cap: int = CAP) -> tuple[list[str], str]:
     for section in sections:
         if not section.keys:
             continue
-        pointer = section.more or f'{section.heading} More is waiting.'
-        choices = [(len(section.keys), [section.heading, *section.lines])]
-        if len(section.keys) == len(section.lines):
-            choices += [(told, [section.heading, *section.lines[:told], pointer])
-                        for told in range(len(section.lines) - 1, 0, -1)]
-        choices.append((0, [pointer]))
-        for told, lines in choices:
-            longer = '\n\n'.join([*([text] if text else []), '\n'.join(lines)])
+        before = f'{text}\n\n' if text else ''
+        for told, lines in _choices(section, cap - len(before)):
+            longer = before + '\n'.join(lines)
             if len(longer) <= cap:
                 keys, text = keys + section.keys[:told], longer
                 break
     return keys, text
+
+
+def _choices(section: Section, cap: int):
+    """What ``compose`` may say of a section, best first: how many keys it tells, and its lines."""
+    pointer = section.more or f'{section.heading} More is waiting.'
+    all_told = len(section.keys)
+    yield all_told, [section.heading, *section.lines]
+    counts = range(all_told, 0, -1) if all_told == len(section.lines) else ()
+    for told in counts:
+        end = [pointer] if told < all_told else []
+        if end:
+            yield told, [section.heading, *section.lines[:told], *end]
+        if section.tight and (lines := section.tight(told, cap - sum(len(part) + 1 for part in (section.heading, *end)))):
+            yield told, [section.heading, *lines, *end]
+    yield 0, [pointer]
 
 
 def gather(me: dict, workspace: str | None, cap: int = CAP) -> tuple[list[str], str]:
@@ -261,19 +281,19 @@ def poke(board_sessions) -> None:
             pass  # The renewal a minute later carries it.
 
 
-def write(found: Files, keys: list[str], text: str) -> None:
+def write(found: Files, keys: list[str], text: str, *, workspace: str | None = None) -> None:
     """The notice first, then its keys, so a keys file never claims a notice
     that was not there to print."""
     found.folder.mkdir(parents=True, exist_ok=True)
     _write(found.notice, json.dumps(text))
-    _write(found.keys, json.dumps(keys))
+    _write(found.keys, json.dumps({'workspace': workspace, 'keys': keys} if workspace else keys))
 
 
-def take_back(found: Files) -> tuple[list[str], str | None, float | None]:
+def take_back(found: Files) -> tuple[list[str], str | None, float | None, str | None]:
     """Take the notice back, or learn that a hook printed it: (keys the hook
-    printed, via, at). A notice still waiting is removed with its keys and
+    printed, via, at, original workspace). A notice still waiting is removed with its keys and
     told nothing. On Windows a hook may hold the file this moment: then
-    nothing is decided and ([], None, None) comes back."""
+    nothing is decided."""
     taken = found.notice.with_name(f'{found.notice.name}.{os.getpid()}.back')
     try:
         os.replace(found.notice, taken)
@@ -282,12 +302,14 @@ def take_back(found: Files) -> tuple[list[str], str | None, float | None]:
     except FileNotFoundError:
         printed = True
     except OSError:
-        return [], None, None
+        return [], None, None, None
     said: list[str] = []
-    via = at = None
+    via = at = workspace = None
     if printed and found.keys.exists():
         try:
             loaded = json.loads(found.keys.read_text(encoding='utf-8'))
+            if isinstance(loaded, dict) and isinstance(loaded.get('workspace'), str):
+                workspace, loaded = loaded['workspace'], loaded.get('keys')
             said = [key for key in loaded if isinstance(key, str)] if isinstance(loaded, list) else []
         except (OSError, ValueError):
             said = []
@@ -298,7 +320,7 @@ def take_back(found: Files) -> tuple[list[str], str | None, float | None]:
             via, at = 'prompt', None
     found.keys.unlink(missing_ok=True)
     found.by.unlink(missing_ok=True)
-    return said, via, at
+    return said, via, at, workspace
 
 
 def _write(path: Path, text: str) -> None:

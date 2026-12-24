@@ -3,6 +3,78 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.4.0
+
+### Send files and pictures to your coding agents
+
+The message box of an agent session takes files and pictures, as Chat does: the paperclip, a paste or a drop, up to six, under 16 MB together ([Agents](agents/live.md)).
+This works for a hosted session, a session started in a terminal and a paired device's agent, on the desktop and in Ranyar.
+- **A hosted session** gets pictures as pictures, in the conversation it already has; **Stop and send now** sends the draft's files too ([hosted sessions](agents/hosted-cursor.md#images-and-files)).
+- **A session started in a terminal** gets each file at a path it can open, in a private folder of the message's own in the home where it runs, never in its project. Text files and documents are redacted first; pictures go as you sent them.
+- The conversation shows what you sent; paired devices and what Istaryo learns show the files' names, never where they were written.
+- A message is refused, with the reason, when the agent could not open them, for example in Istaryo's sandbox or in a container.
+- A failed send keeps your text and files in the box, and a session or device that takes no files says why before anything is sent.
+- **In Ranyar**, an agent's conversation attaches with Android's picker. The confirmation says how many files go, and a message near 16 MB has time to upload ([Ranyar](android.md#page-by-page)).
+
+### Task statistics
+
+**Statistics** on the Board, in the dashboard and in Ranyar, counts the Tasks that were new, started, went to review and landed over **24 hours**, **7 days** or **30 days**, by project ([Statistics](tasks.md#statistics)).
+
+### Ranyar
+
+- **Core memories** on a tablet: approve or reject proposals, retire or restore memories, settle conflicts and accept or decline rewrites ([Ranyar's pages](android.md#page-by-page)).
+- **The Board's strip** on a tablet lists the agents waiting on a Task and answers them.
+- **Transcribe again** asks a laptop for a new transcript of a recording that was transcribed or failed.
+- **Notes** keep their project between the phone and your laptops, and the last words of a note are saved before Android stops the app.
+- **Reminders** follow the phone to a new time zone.
+- An unlocked phone asks its laptop to exchange at once instead of waiting up to a minute.
+- An agent action no longer freezes the page while it waits for the laptop.
+- Leftover worktrees are no longer offered as projects to start a session in.
+- The kept memory summary of a laptop goes when its pairing is paused or forgotten.
+
+### Presentations follow on a phone
+
+A phone that follows a desktop Presentation now lands on the same content: spots anchor to the section they point at, and a table scrolled sideways keeps the pointer in view.
+On a phone, the Public link viewer's header is compact, so the presented page keeps at least 60% of the screen, in landscape too ([Public links](artifacts.md)).
+
+### Needs you and Reminders
+
+- **Needs you** answers every agent waiting on one Task, and stays readable on a phone and a tablet.
+- **Reminders** say how and where each was set, such as "from dashboard on Kitchen phone".
+- The rest of the pickers that open lists of data, the Artifact stage's version choice among them, now open with a search box.
+- A recording's length shows seconds when it is under a minute.
+
+### Dispatcher and Mend
+
+- **Mend** has a daily limit of its own (`dispatch.mend.daily_limit`, 75 by default), apart from the Dispatcher's.
+- A terminal's dispatch run starts even while a sync with a paired device takes longer than two minutes.
+- The Dispatcher finds clients that Homebrew installed on macOS.
+- Dispatched OpenCode sessions see Istaryo's tools again with OpenCode 2.5.1, and a Grok launch lists them once.
+- A sandboxed session retires its spare Istaryo server after a minute unused.
+- A Dispatched run keeps the time limit it was given, also in Cursor's reduced environment.
+- A Cursor host's server keeps each conversation's memories and Board actions in that conversation's workspace.
+- When a fetch fails, a new Task no longer starts from an old checkout of its base.
+- A Dispatched review no longer passes a Task whose tests it could not run.
+- OpenCode's check for Istaryo's tools stops at two seconds, as it should.
+
+### Fixes
+
+- **Privacy:** Istaryo turns off ONNX Runtime's built-in telemetry, which tried to contact Microsoft whenever the library loaded.
+- **Chat:** an attachment's name and a document's text are redacted before they are shortened, so no part of a secret reaches the model. Files show and download under their redacted name.
+- **Sync:** a sync cut off before the other device joined is reported as a failure, not as a successful sync.
+- **Dashboard:** a quick action opened while the dashboard loads stays open.
+- **Artifacts:** a refused file says which folders work.
+- **Sync:** `istaryo sync join <code>` works again, and the Windows CLI no longer crashes when its output is piped.
+- **Desktop app:** words typed in a Note are kept when the service stops.
+- **Uninstall** removes the model connections' keys from the system keychain, unless you keep your data.
+- **Embeddings on Apple Silicon:** MLX keeps a small buffer cache (`model.mlx_cache_mb`, 256 MiB), so a 16 GB Mac stops swapping.
+- **Landing** names the right repository for a Task whose work is in another project's, and tells a missing remote from a failed read.
+- **Remote control:** the prompt and cancel actions need the dashboard's secret, as answer, message and stop do.
+
+### Known issue
+
+- **macOS:** opening a new `.pkg` over an existing install does not run setup. Run `istaryo setup` afterwards ([updating](installation.md#updating-an-existing-install)).
+
 ## v1.3.0
 
 ### Attach files and pictures in Chat

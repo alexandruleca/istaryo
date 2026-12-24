@@ -88,6 +88,14 @@ def progress(project: str = "", feature: str = ""):
         return _refused(error)
 
 
+@router.get("/stats")
+def stats(project: str = ""):
+    """How many Tasks were new, started, went to review and landed in the
+    last 24 hours, 7 days and 30 days."""
+    from . import shared_reads, task_flow
+    return shared_reads.shared(f"task-stats:{project}", lambda: task_flow.flow(project=project or None))
+
+
 @router.get("/inbox")
 def inbox():
     """Comments agents addressed to the user, unread, and the Tasks waiting

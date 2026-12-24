@@ -243,6 +243,14 @@ class IntakeTests(ArtifactsTestCase):
             with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
                 self.make(paths={'x.png': str(local)}, files={'index.html': '<p></p>'}, roots=[os.path.realpath(self.root)])
 
+    def test_a_refused_path_is_answered_with_the_folders_that_work(self):
+        # A Dispatched session in WSL staged its screenshots in its $TMPDIR, which is no root (T-ycp29).
+        root = os.path.realpath(self.root)
+        with self.assertRaises(ValueError) as refused:
+            F.read_local(str(self.outside), [root, os.path.realpath(Path.home())])
+        self.assertIn(f'copy it into {root} and publish it from there', str(refused.exception))
+        self.assertNotIn(f' {os.path.realpath(Path.home())} ', str(refused.exception))  # too wide, so no root
+
     def test_a_filesystem_root_or_the_home_folder_is_no_root(self):
         here = Path(__file__).resolve()
         repository = here.parents[1]

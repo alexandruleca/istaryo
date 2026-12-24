@@ -443,7 +443,7 @@ export function CommentedArtifact({ artifact, shown, workspace, now, presenting 
         ),
         presentSlide: presentation.presentSlide,
         canvas: {
-          pins: drawn, commenting, focus: canvasFocus, present: presentation.presentCanvas,
+          pinKey: key, pins: drawn, commenting, focus: canvasFocus, present: presentation.presentCanvas,
           take: (pin) => { if (commenting) { setCommenting(false); setDraft({ pin }); onReveal?.(); } },
           open: (id) => { if (labels.has(id)) { setSelected(id); onReveal?.(); } },
           cancel: () => setCommenting(false),

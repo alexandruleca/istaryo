@@ -287,8 +287,8 @@ test('live Versions keep the same slide by id after insertion and fall back when
   await expect(page.frameLocator(main).locator('[data-imprint-slide="on"]')).toHaveId('pricing');
   await expect(notes(page)).toContainText('Private price list.');
   await list(page).getByRole('button', { name: 'Slide 1: Overview' }).click();
-  await page.getByRole('button', { name: /Version 2.*choose another/ }).click();
-  await page.getByRole('menuitem').filter({ hasText: 'v1' }).click();
+  await page.getByRole('combobox', { name: /Version 2.*choose another/ }).click();
+  await page.getByRole('option').filter({ hasText: 'v1' }).click();
   await expect(controls(page)).toContainText('1 of 3');
   await expect(page.frameLocator(main).locator('[data-imprint-slide="on"]')).toHaveId('intro');
 });

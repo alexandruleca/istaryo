@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fakePhone } from './phone-fixtures';
-import { phoneBoard, phonePeers, phoneTask } from './satellite-fixtures';
+import { answerNative, phoneBoard, phonePeers, phoneTask, phoneWaitingAgents } from './satellite-fixtures';
 
 // Ranyar's Needs you (T-qh2jr): the desktop's Needs-you list on its own page
 // and on Home, read from the phone's views through the data seam (ADR 0556).
@@ -8,7 +8,9 @@ import { phoneBoard, phonePeers, phoneTask } from './satellite-fixtures';
 // dismissed through change/*, also with no laptop reachable; agents waiting for
 // an answer come from read/live, and a prompt is answered through Android's own
 // confirmation. Nothing on the page asks a laptop's /api.
-const SIZES = { tablet: { width: 1500, height: 900 }, phone: { width: 412, height: 915 } } as const;
+const SIZES = {
+  tablet: { width: 1500, height: 900 }, smallTablet: { width: 1024, height: 728 }, phone: { width: 412, height: 915 },
+} as const;
 const now = Math.floor(Date.now() / 1000);
 
 const QUESTION = {
@@ -21,20 +23,6 @@ const NEEDS = [
   { kind: 'assigned', id: 'assigned:T-k7m8n:1', task: 'T-k7m8n', title: 'Retry banner copy', since: now - 7200,
     reason: 'Assigned to you.', workspace: 'default', project: 'harbor' },
 ];
-const prompt = (id: string, preview: string) => ({ id, kind: 'permission', tool: 'Bash', description: null, preview, questions: [],
-  suggestions: [], created_at: now - 60, expires_at: null });
-const agent = (id: string, name: string, title: string, workspace: string, state = 'needs_answer', prompts: unknown[] = []) => ({
-  id, client: 'claude-code', name, project: 'harbor', workspace, state, title, task: null, since: now - 60,
-  question: state === 'needs_answer' ? `Bash: ${title}` : null, prompts,
-  activity: { kind: 'asking', label: 'Needs your answer', detail: '', since: now - 60, long: false },
-});
-/** Workstation lets this phone answer its agents in team; MacBook lets it answer none. */
-const live = (asking = true) => [
-  { name: 'Workstation', fingerprint: 'ws', online: true, answer_workspaces: ['team'], start_workspaces: [],
-    report: { agents: [agent('a1', 'Field agent', 'Rate limits', 'team', asking ? 'needs_answer' : 'working', [prompt('perm', 'npm test')])] } },
-  { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [],
-    report: { agents: [agent('a2', 'Bo', 'Docs pass', 'atlas', 'needs_answer', [prompt('docs', 'npm run docs')])] } },
-];
 const status = { pairs: [{ name: 'Workstation', workspace: 'team', last: now - 120, error: '', active: false }], pairing: {}, push: null };
 const TASKS = [
   { id: 'T-g5h6j', project: 'harbor', status: 'backlog', title: 'Choose the backoff curve', priority: 'P1',
@@ -46,7 +34,7 @@ const TASKS = [
 async function open(page: Page, size: keyof typeof SIZES, views: Record<string, unknown> = {}) {
   await page.setViewportSize(SIZES[size]);
   const all: Record<string, unknown> = {
-    status, peers: phonePeers(status.pairs), live: live(), needs: NEEDS, history: [], summary: { state: 'none' },
+    status, peers: phonePeers(status.pairs), live: phoneWaitingAgents(), needs: NEEDS, history: [], summary: { state: 'none' },
     board: phoneBoard(TASKS), progress: { projects: [], features: [] },
     task: (body: { id: string }) => phoneTask(TASKS.find(t => t.id === body.id) ?? TASKS[0],
       { question: body.id === 'T-g5h6j' ? QUESTION : null }),
@@ -86,6 +74,51 @@ const item = (scope: Locator, text: string) => scope.getByRole('listitem').filte
 /** Home's Needs you. */
 const homeNeeds = (page: Page) => page.getByRole('region', { name: /^Needs you/ });
 
+const permission = (id: string, preview: string) => ({
+  id, kind: 'permission', tool: 'Bash', preview, questions: [], suggestions: ['Allow for this session'], created_at: now - 60,
+});
+
+for (const surface of ['Home', 'Needs you', 'tablet Board']) {
+  test(`${surface} shows two agents on one Task and advances only the one answered`, async ({ page }) => {
+    const [workstation, mac] = phoneWaitingAgents();
+    const first = { ...workstation.report.agents[0], task: TASKS[1] };
+    const second = { ...first, id: 'a3', name: 'Ada', question: 'Run lint?', since: now - 180,
+      prompts: [permission('lint', 'npm run lint'), permission('build', 'npm run build')] };
+    const [docs] = mac.report.agents;
+    const blocked = { ...docs, id: 'a4', name: 'Eve', task: TASKS[1], since: now - 300,
+      question: 'Run the checks?', prompts: [permission('check', 'npm run check')] };
+    const live = [{ ...workstation, report: { agents: [first, second] } }, { ...mac, report: { agents: [docs, blocked] } }];
+    const phone = await open(page, surface === 'tablet Board' ? 'tablet' : 'phone', { live, needs: [] });
+    await expect(counted(page, 2)).toBeVisible();
+    if (surface === 'Needs you') await reachNeeds(page);
+    if (surface === 'tablet Board') {
+      await page.getByRole('complementary').getByRole('button', { name: /^Board(,|$)/ }).first().click();
+      await expect(page.getByRole('heading', { name: 'Board', level: 1 })).toBeVisible();
+    }
+    // The agent working on Docs pass has no Task, so it gets its own entry.
+    await expect(list(page).getByRole('listitem')).toHaveCount(2);
+    await expect(item(list(page), 'Docs pass')).toBeVisible();
+    const task = item(list(page), 'Retry banner copy');
+    const prompts = task.getByTestId('prompt-answer');
+    await expect(prompts).toHaveCount(2);
+    await expect(prompts).toContainText(['npm test', 'npm run lint']);
+    await expect(task).not.toContainText('npm run build');
+    await expectUncut(task.getByText('On MacBook, allow this device to answer agents in Devices and sync.'));
+    const confirmations: unknown[] = [];
+    page.on('dialog', async dialog => {
+      confirmations.push(JSON.parse(dialog.defaultValue()));
+      second.prompts.shift();
+      await answerNative(dialog, { state: 'delivered' });
+    });
+    await prompts.filter({ hasText: 'npm run lint' }).getByRole('button', { name: 'Allow', exact: true }).click();
+    await expect(prompts).toContainText(['npm test', 'npm run build']);
+    expect(confirmations).toEqual([{ op: 'answer', fingerprint: 'ws', body: { prompt: 'lint', answer: { decision: 'allow' }, agent: 'a3' } }]);
+    await expect(counted(page, 2)).toBeVisible();
+    expect(phone.writes).toEqual([]);
+    expect(phone.laptop).toEqual([]);
+  });
+}
+
 /** The buttons and fields under `scope` smaller than 44 px either way. */
 async function smallTargets(scope: Locator) {
   return scope.locator('button, select, summary, textarea, input:not([type=checkbox]):not([type=radio]):not([aria-hidden=true])')
@@ -95,6 +128,49 @@ async function smallTargets(scope: Locator) {
       return box.width < 43.5 || box.height < 43.5
         ? [`${element.tagName} "${(element.getAttribute('aria-label') || element.textContent || '').trim().slice(0, 30)}" ${box.width}x${box.height}`] : [];
     }));
+}
+
+/** Text can still match a locator when a line clamp or ellipsis hides its end. */
+async function expectUncut(text: Locator) {
+  await expect(text).toBeVisible();
+  await text.scrollIntoViewIfNeeded();
+  expect(await text.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+}
+
+test('Home keeps the agent title readable beside the expanded sidebar at 1024 px', async ({ page }) => {
+  const live = phoneWaitingAgents();
+  live[0].report.agents[0].title = 'Bash: Run the tests';
+  const phone = await open(page, 'smallTablet', { live });
+  await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible();
+  await expectUncut(homeNeeds(page).getByRole('button', { name: 'Bash: Run the tests', exact: true }));
+  expect(phone.laptop).toEqual([]);
+});
+
+for (const surface of ['Home', 'Needs you']) {
+  test(`phone ${surface} shows the full allow hint and wraps prompt buttons within the entry`, async ({ page }) => {
+    const live = phoneWaitingAgents();
+    live[0].report.agents[0].prompts = [permission('perm', 'npm test')];
+    const phone = await open(page, 'phone', { live });
+    if (surface === 'Needs you') await reachNeeds(page);
+    const refused = item(list(page), 'Docs pass');
+    await expectUncut(refused.getByText('On MacBook, allow this device to answer agents in Devices and sync.'));
+    await expect(refused.getByTestId('prompt-answer')).toHaveCount(0);
+    const entry = item(list(page), 'Rate limits');
+    const buttons = entry.getByTestId('prompt-answer').getByRole('button');
+    await expect(buttons).toHaveText(['Allow', 'Allow always', 'Deny']);
+    const bounds = await entry.boundingBox();
+    const boxes = await buttons.evaluateAll(elements => elements.map(el => {
+      const { left, right, top } = el.getBoundingClientRect();
+      return { left, right, top };
+    }));
+    for (const box of boxes) {
+      expect(box.left).toBeGreaterThanOrEqual(bounds!.x);
+      expect(box.right).toBeLessThanOrEqual(bounds!.x + bounds!.width);
+    }
+    expect(new Set(boxes.map(box => box.top)).size).toBeLessThan(3);
+    expect(await smallTargets(entry)).toEqual([]);
+    expect(phone.laptop).toEqual([]);
+  });
 }
 
 for (const size of ['tablet', 'phone'] as const) {
@@ -130,8 +206,8 @@ for (const size of ['tablet', 'phone'] as const) {
         expect(dialog.message()).toBe('agent');
         confirmations.push(JSON.parse(dialog.defaultValue()));
         // Workstation takes the answer: its agent goes on.
-        phone.views.live = live(false);
-        await dialog.accept('{"state":"delivered"}');
+        phone.views.live = phoneWaitingAgents(false);
+        await answerNative(dialog, { state: 'delivered' });
       });
       await expect(counted(page, 4)).toBeVisible();
       await reachNeeds(page);
@@ -210,7 +286,7 @@ test('paired devices add read-only rows once to Home, the shell count and Needs 
     workspace: 'team', since: now - 60 };
   const folder = { ...symptom, kind: 'workspace', id: 'workspace:root', title: 'Use team for /work', reason: 'Approve this folder.',
     approval: { workspace: 'team', folder: '/work', client: 'codex', asked_at: now } };
-  const devices = live().map((peer, i) => ({ ...peer, report: { agents: [],
+  const devices = phoneWaitingAgents().map((peer, i) => ({ ...peer, report: { agents: [],
     needs_you: i ? [symptom] : [symptom, folder, { ...symptom, id: NEEDS[0].id, title: 'Already on the Board' }] } }));
   const phone = await open(page, 'phone', { live: devices });
   await expect(counted(page, 4)).toBeVisible();

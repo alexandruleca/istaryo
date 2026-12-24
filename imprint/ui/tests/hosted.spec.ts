@@ -158,6 +158,7 @@ for (const width of [1280, 390]) {
     await expect(form.getByText('Runs in WSL Ubuntu-26.04, in /home/alex/code/shop')).toBeVisible();
     await expect(form.getByTestId('no-sandbox')).toHaveText('No sandbox: commands outside your allowlist ask you');
     await form.getByRole('combobox', { name: 'Model' }).click();
+    await page.getByRole('combobox', { name: 'Find a model' }).fill('5.2');
     await page.getByRole('option', { name: 'GPT-5.2' }).click();
     await form.getByRole('button', { name: 'Plan' }).click();
     await expect(form.getByRole('button', { name: 'Plan' })).toHaveAttribute('aria-pressed', 'true');
