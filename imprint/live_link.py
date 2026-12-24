@@ -629,7 +629,7 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -
         if board_session is None:
             raise LinkError("That agent's session has ended on this device")
         return {'message': agent_messages.send(board_session, text, remote_device=source, expected_workspace=workspace,
-                                                files=attached)}
+                                                files=attached, card=agent_id)}
     if op != 'stop':
         raise LinkError(f'This device does not do {sync_ws._printable(op, 40)!r} for an agent')
 

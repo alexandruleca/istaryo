@@ -45,14 +45,21 @@ CONTAINER = "That session's Istaryo server runs in a container, whose files the 
 SANDBOXED = "That session runs in Istaryo's sandbox, which hides the files from it: send the message without them"
 IN_PROJECT = ("the folder for a message's files is inside that session's project, where they could be committed. "
               'Send the message without them')
+KEPT_IN_PROJECT = ("Istaryo's data folder, where the dashboard keeps its copy of a message's files, is inside that session's "
+                   'project, where they could be committed. Send the message without them, or move the data folder out of it')
+UNNAMED = ("That Cursor conversation has not called Istaryo yet, so which project it works in is not known and its files "
+           'could land in it: send them once it has, or the message without them')
 ELSEWHERE = 'That session now runs in another place than the one its files were written for: send them again'
 _OVERLAPS = 73   # how the shell in a distribution says IN_PROJECT
 
 
-def refusal(session: dict) -> str | None:
-    """Why the running ``session`` can be given no files, or None."""
+def refusal(session: dict, board_session: str | None = None) -> str | None:
+    """Why the running ``session`` can be given no files, or None; with
+    ``board_session``, no files through that address of it."""
     if session.get('hosted_run') or session.get('hosted_id'):
         return HOSTED
+    if board_session is not None and _unnamed_host(session, board_session):
+        return UNNAMED
     place = _place(session)
     if place is None:
         return EARLIER
@@ -65,6 +72,16 @@ def refusal(session: dict) -> str | None:
         if client not in RUNNERS or RUNNERS[client].confined:
             return SANDBOXED
     return None
+
+
+def _unnamed_host(session: dict, board_session: str) -> bool:
+    """Whether ``board_session`` reaches a Cursor host's server (ADR 0549) by
+    its process, not one conversation: the message goes to whichever of its
+    conversations calls first, whose project only that call tells."""
+    from . import agents_live
+    from .tasks.sessions import conversation_id
+    return (not conversation_id(board_session) and agents_live._client(session.get('client')) == 'cursor'
+            and agents_live._is_host(session))
 
 
 def _place(session: dict) -> dict | None:
@@ -103,11 +120,12 @@ def _name(number: int, info: dict) -> str:
     return f"{number}{ending[0].lower() if ending else '.txt'}"
 
 
-def save(message_id: str, files: list[Upload], session: dict, board_session: str) -> list[dict]:
+def save(message_id: str, files: list[Upload], session: dict, board_session: str, card: str | None = None) -> list[dict]:
     """Write the files of a message to ``board_session`` where ``session``,
     which serves it, reads them, all or none: what is known of each, with its
     ``path`` there. LookupError with the reason, which holds no path as a
-    paired device may read it, when they cannot be written."""
+    paired device may read it, when they cannot be written. ``card``, the
+    Live card it was sent through, is kept with them (:func:`card`)."""
     place = _place(session) or {}
     distro = place.get('distro')
     from .tasks import client_id
@@ -119,10 +137,13 @@ def save(message_id: str, files: list[Upload], session: dict, board_session: str
         projects = _projects(board_session, session, distro)
         if not distro and any(contains(project, Path(folder).parent.resolve()) for project in projects):
             raise RuntimeError(IN_PROJECT)
+        # This device's copy too, links followed: the data folder can be set to one inside a project.
+        if any(contains(project, kept.parent.resolve()) for project in projects):
+            raise RuntimeError(KEPT_IN_PROJECT)
         kept.mkdir(mode=0o700, parents=True)
         # First: it finds what a crash leaves, also once the distribution's home is another.
         _write(kept / PLACE, json.dumps({'distro': distro, 'folder': folder, 'session': session['id'],
-                                         'client': client_id(session.get('client'))}).encode('utf-8'))
+                                         'client': client_id(session.get('client')), 'card': card}).encode('utf-8'))
         for file, data in contents:
             _write(kept / file.info['id'], data)
         named = [(_name(number, file.info), data) for number, (file, data) in enumerate(contents, 1)]
@@ -266,6 +287,18 @@ def _sent_to(message_id: str) -> dict:
         return json.loads((_kept(message_id) / PLACE).read_text(encoding='utf-8'))
     except (FileNotFoundError, ValueError):
         return {}
+
+
+def card(message_id: str) -> str | None:
+    """The Live card a message's files were sent through: what the dashboard
+    asks for them by, also once no card stands for that conversation, as
+    after a restart before its server named it."""
+    found = _sent_to(message_id).get('card')
+    return found if isinstance(found, str) else None
+
+
+def is_id(value: str) -> bool:
+    return isinstance(value, str) and bool(_ID.fullmatch(value))
 
 
 def read(message_id: str, info: dict) -> tuple[bytes, dict]:

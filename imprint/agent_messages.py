@@ -156,14 +156,16 @@ def copy_to_task(board_session: str, workspace: str | None, text: str) -> str | 
 
 
 def send(board_session: str, text: str | None, *, remote_device: str | None = None,
-         expected_workspace: str | None = None, files=None) -> dict:
+         expected_workspace: str | None = None, files=None, card: str | None = None) -> dict:
     """Store the person's message to a running session and have its server
     tell it within seconds; a copy goes on the Task it holds. Refused, with
     the reason, when the text is empty or the session no longer runs here.
     ``files`` are uploads as Chat takes them (ADR 0601), with or without a
     text: a message with one that is refused, that cannot be written where the
     session reads it, or whose path does not fit a notice beside the text, is
-    not sent and leaves nothing."""
+    not sent and leaves nothing. ``card`` is the Live card it was sent
+    through, by which its files are fetched while that card stands for the
+    conversation (:func:`attachment`)."""
     if text is not None and not isinstance(text, str):
         raise ValueError('The message must be text')
     text = (text or '').strip()
@@ -180,7 +182,7 @@ def send(board_session: str, text: str | None, *, remote_device: str | None = No
     if remote_device:
         text = f'From {remote_device}: {text}' if text else f'From {remote_device}'
     message_id = uuid.uuid4().hex
-    kept = message_files.save(message_id, uploads, session, board_session) if uploads else []
+    kept = message_files.save(message_id, uploads, session, board_session, card) if uploads else []
     try:
         if kept:
             _check_room(text, kept, session)
@@ -236,7 +238,7 @@ def _still(board_session: str, session: dict) -> tuple[str, dict]:
 def _checked(files, board_session: str, session: dict) -> list:
     """The files of a message, checked and redacted as a hosted session's are (ADR 0596)."""
     from .hosted import attachments
-    if files and (refused := message_files.refusal(session)):
+    if files and (refused := message_files.refusal(session, board_session)):
         raise LookupError(refused)
     uploads = attachments.check(files, True, '')
     if uploads and running(board_session) is None:   # reading them can take a while
@@ -309,17 +311,26 @@ def attachment(session_id: str, attachment_id: str) -> tuple[bytes, dict]:
     """A file sent to the session with this record id, as its agent got it,
     and the headers it is served with; FileNotFoundError when it is not this
     session's or is no longer kept. A card of one conversation among several
-    names it, so its files are found when Live no longer lists it."""
+    names it, so its files are found when Live no longer lists it. So does
+    the card a message was sent through, which may have stood for its
+    conversation only while Live showed it (an OpenCode or Grok server's
+    only card), unless that card now stands for another conversation."""
+    from . import agents_live, live_stores
     from .tasks.sessions import conversation
+    if not message_files.is_id(attachment_id):
+        raise FileNotFoundError('No such attachment in this session')
     _, _, named = session_id.partition('~')
-    names = [board_session_of(session_id, running=False), f'process:{session_id}', conversation(named) if named else None]
+    names = {board_session_of(session_id, running=False), f'process:{session_id}', conversation(named) if named else None}
+    shown = live_stores.board_of(session_id) or agents_live.host_board(session_id)
     if agent_activity._db_path().exists():
         with agent_activity.connection() as conn:
-            rows = conn.execute('SELECT id, files FROM agent_messages WHERE board_session IN (?, ?, ?) AND files IS NOT NULL',
-                                names).fetchall()
+            rows = conn.execute('SELECT id, board_session, files FROM agent_messages WHERE files LIKE ?',
+                                (f'%"{attachment_id}"%',)).fetchall()
         for row in rows:
             for info in _files(row):
-                if info['id'] == attachment_id:
+                if info['id'] == attachment_id and (
+                        row['board_session'] in names
+                        or (message_files.card(row['id']) == session_id and shown in (None, row['board_session']))):
                     return message_files.read(row['id'], info)
     raise FileNotFoundError('No such attachment in this session')
 

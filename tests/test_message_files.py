@@ -197,6 +197,59 @@ class SendTests(FilesCase):
         aa.record_transcript(CONVERSATION, 'cursor', str(self.home), '')   # a home folder is no project
         self.post(sid, upload('a.txt', b'a'))
 
+    def test_a_cursor_host_takes_files_only_for_a_conversation_it_has_named(self):
+        # Until a conversation calls, a message to the host's process reaches whichever calls first,
+        # so its project is not known: the files could land in it.
+        project = self.home / '.imprint'
+        subprocess.run(['git', 'init', '-q', str(project)], check=True)
+        daemon = self.home / '.grok' / 'agent-host-daemon' / 'daemon-cwd'
+        daemon.mkdir(parents=True)
+        transcript = self.data / f'{CONVERSATION}.jsonl'
+        transcript.write_text('', encoding='utf-8')
+        sid = aa.start_session(str(daemon), 'default')
+        aa.name_client('Cursor', '3')
+        aa.record_transcript(CONVERSATION, 'cursor', str(project), str(transcript))
+        [card] = agents_live.live()['agents']
+        self.assertEqual((card['id'], card['board_session'], card['attachments']), (sid, f'process:{sid}', None))
+        self.assertIn('has not called Istaryo yet', self.post(sid, upload('a.txt', b'a'), text='Look', status=409))
+        self.nothing_is_left(f'process:{sid}')
+        self.assertEqual(subprocess.run(['git', '-C', str(project), 'status', '--porcelain', '-uall'], check=True,
+                                        capture_output=True, text=True).stdout, '')
+        # Once it has called, the conversation's own project is the one kept out of.
+        aa.set_board(BOARD)
+        self.assertIsNotNone(agents_live.live()['agents'][0]['attachments'])
+        self.assertIn("inside that session's project", self.post(sid, upload('a.txt', b'a'), status=409))
+        self.nothing_is_left()
+        aa.record_transcript(CONVERSATION, 'cursor', str(self.home / 'shop'), str(transcript))
+        subprocess.run(['git', 'init', '-q', str(self.home / 'shop')], check=True)
+        self.post(sid, upload('a.txt', b'a'))
+
+    def test_a_data_folder_inside_the_sessions_project_keeps_no_copy_there(self):
+        repo = self.home / 'shop'
+        subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+        sid = self.session(board=None, client='codex')
+        aa._write('UPDATE agent_sessions SET directory = ? WHERE id = ?', (str(repo), sid))
+        inside = repo / 'local-data'
+        kept = message_files._kept
+
+        def data_folder(folder):   # its copy only: the session's record stays where it is
+            return patch.object(message_files, '_kept', lambda message_id: folder / message_files.FOLDER / kept(message_id).name)
+        with data_folder(inside):
+            self.assertIn("Istaryo's data folder", self.post(sid, upload('a.txt', b'a'), text='Look', status=409))
+        self.assertFalse(inside.exists())
+        self.assertFalse(self.here.exists())
+        self.assertEqual(subprocess.run(['git', '-C', str(repo), 'status', '--porcelain', '-uall'], check=True,
+                                        capture_output=True, text=True).stdout, '')
+        if sys.platform != 'win32':   # there a link takes a privilege
+            outside = self.home / 'elsewhere'
+            outside.mkdir()
+            (outside / 'data').symlink_to(repo / 'local-data', target_is_directory=True)
+            (repo / 'local-data').mkdir()
+            with data_folder(outside / 'data'):
+                self.assertIn("Istaryo's data folder", self.post(sid, upload('a.txt', b'a'), status=409))
+            self.assertEqual(list((repo / 'local-data').iterdir()), [])
+        self.post(sid, upload('a.txt', b'a'))   # with the data folder outside it
+
     def test_no_name_leaves_the_folder(self):
         sid = self.session()
         names = ['../../up.sh', '/etc/passwd', 'C:\\Windows\\system.ini', 'CON', '..', 'a.b/c.$(id)']

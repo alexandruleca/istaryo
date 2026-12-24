@@ -1764,7 +1764,7 @@ async def api_agent_message(session_id: str, request: Request):
                             status_code=409)
     try:
         message = await asyncio.to_thread(agent_messages.send, board_session, body.get("text"),
-                                          files=body.get("attachments"))
+                                          files=body.get("attachments"), card=session_id)
     except LookupError as error:
         return JSONResponse({"error": str(error)}, status_code=409)
     except ValueError as error:

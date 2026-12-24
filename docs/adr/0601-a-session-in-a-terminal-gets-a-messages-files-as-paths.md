@@ -31,6 +31,8 @@ Pictures are written as sent, text files redacted, and a document as the redacte
 
 **The project is never written to.** There the files would show in `git status` and could be committed.
 When the folder, links followed, lies in a project the conversation works in, such as one at `~/.imprint`, the message is refused.
+So is one when the data folder, which keeps the dashboard's copy, lies in such a project.
+A Cursor host's server, addressed by its process before any of its conversations has called it, takes no files: the message would reach whichever calls first, whose project only that call tells.
 A home folder kept in git is no project here, as for [workspaces](../workspaces.md#workspaces).
 
 **The agent is told each file's name, kind and absolute path** under the person's text, on either path of ADR 0245, once.
@@ -51,9 +53,12 @@ That sandbox now hides `~/.imprint/message-files`, as it hides other runs' temp 
 **Views name the files without their paths.**
 A message lists each file's id, name, kind, type and size.
 `data/message-files/<message id>` holds a second copy, the same redacted one, from which the dashboard serves a file by its id with Chat's headers; a document comes as its text.
+It does so at the address of the session's card, of the conversation's, and of the card it was sent through, which it notes with the files: an OpenCode or Grok server's only card stands for its conversation only while Live shows it, so after a restart nothing else finds them.
+That card no longer serves them once it stands for another conversation.
 Istaryo does not keep what was sent, so no secret it recognizes reaches the disk.
 A Task's copy names the files, as ADR 0596's does.
 The agent's transcript repeats the paths it was told, so the conversation panel, Live and what paired devices and controllers read show `[message files]/1.png` in their place.
+So does what Istaryo learns of the conversation, which search returns and sync takes to other devices, and what a summary is made from.
 A permission prompt shows the whole path on its own device, where the person decides about it, and the short one elsewhere.
 
 **They go 30 days after the message was told**, or after it was sent when its session ended without hearing it.
@@ -94,8 +99,10 @@ A picture's pixels cannot be redacted.
 
 ## Validation
 
-`tests/test_message_files.py` covers the API, both ways to the agent, hostile names, permissions, refusals, failed writes, a session that ends, moves or learns its conversation while the files are written, the fullest message in each client's notice, also in a home folder of 181 characters, a session resumed elsewhere, a project around the folder, paths kept out of views, and removal, with a WSL distribution stood in for by the local shell.
+`tests/test_message_files.py` covers the API, both ways to the agent, hostile names, permissions, refusals (a Cursor host no conversation has called, a data folder in the project), failed writes, a session that ends, moves or learns its conversation while the files are written, the fullest message in each client's notice, also in a home folder of 181 characters, a session resumed elsewhere, a project around the folder, paths kept out of views, and removal, with a WSL distribution stood in for by the local shell.
 It passed on Linux in WSL and, without the stand-in's tests, on native Windows 11.
+`tests/test_source_snapshots.py` learns a conversation that was told the paths and syncs it to another workspace: neither has them.
+`tests/test_live_stores.py` fetches the files of an OpenCode server's only card after its server ended and the dashboard restarted, and not another conversation's.
 `tests/test_live_link.py` sent more than 4 MiB of files to a terminal session's record between two device processes through a local relay, with and without the grant and over the limits.
 On Windows 11 the real `wsl.exe` wrote a 2 MB file and a text file into Ubuntu 26.04 with the permissions above, removed them, and refused a session of another home folder.
 

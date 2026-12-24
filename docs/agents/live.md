@@ -98,10 +98,11 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   The card lists your last messages with how far each got: waiting for its next tool call, delivered (as a peer message, after its next tool call, with its next prompt or on its next Istaryo reply), held, refused or failed.
   The API also takes images and files with a message, up to six, with the kinds and limits of [a hosted session's](hosted-cursor.md#images-and-files) ([ADR 0601](../adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)); the message box does not send them yet.
   Istaryo writes them to `~/.imprint/message-files/<message id>` where the session runs, in its WSL distribution or on this device, open to you alone and never in the project, and the agent gets each one's name and path.
-  The conversation panel and paired devices show the files' names without that path.
+  The conversation panel, paired devices and what Istaryo learns of the conversation show the files' names without that path.
   Text files, and the text read from documents, are redacted first; pictures are written as you sent them.
   The agent opens them with its own tools: Claude Code may ask you before it reads outside its project, and whether the agent sees a picture depends on its client and model.
-  A message with files is refused, with the reason, when the session could not open them: it runs in Istaryo's sandbox (Dispatched OpenCode and Grok), its Istaryo server runs in a container or was started by an earlier release, or the files cannot be written there, also because that folder is inside its project.
+  A message with files is refused, with the reason, when the session could not open them: it runs in Istaryo's sandbox (Dispatched OpenCode and Grok), its Istaryo server runs in a container or was started by an earlier release, or the files cannot be written there, also because that folder, or Istaryo's data folder where the dashboard keeps its copy, is inside its project.
+  A Cursor host's card takes files only once its conversation has called Istaryo: until then a message reaches whichever of its conversations calls first, in a project Istaryo does not know.
   So is one whose text and paths together are more than the session can be told at once, which takes a very long home folder.
   When the session was resumed where it cannot open files sent before, the agent is told the text and the files' names, and the message says so.
   Istaryo does not know of a sandbox you set up yourself: an agent whose sandbox hides that folder cannot open the files.
