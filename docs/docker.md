@@ -347,7 +347,8 @@ The next wildcard instructions apply only to embedded delivery, enabled alongsid
    `--presentation-visitors N` sets how many may follow one Presentation, 50 by default; see [Sync](sync.md) for its other limits.
 
 **Taking a link down.** Add the reported id to the relay's `--public-links-block` list ([ADR 0414](adr/0414-a-relays-operator-can-take-a-public-link-down.md)).
-For an external link take the 24 characters after `v-` in `v-<id>-<tag>` or `v-<id>-<tag>-p`.
+For a short link take the 24 characters between the domain's slash and `#`.
+For an earlier external link take the 24 characters after `v-` in `v-<id>-<tag>` or `v-<id>-<tag>-p`.
 For an embedded link take the first label, dropping the page suffix `-p` if present.
 
 ```text

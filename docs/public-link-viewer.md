@@ -20,7 +20,9 @@ A paired device needs the same trusted suffix to copy an existing external link.
 
 ### Addresses and previews
 
-After [activation](#enable-short-links), a new link through the official viewer and relay looks like `https://quentistaryo.com/<id>#<key>` ([ADR 0611](adr/0611-public-links-open-at-a-path-on-the-share-domain.md)).
+The official service [enabled short links](#enable-short-links) on 2026-12-24.
+With an updated client, a new link through the official viewer and relay looks like `https://quentistaryo.com/<id>#<key>` ([ADR 0611](adr/0611-public-links-open-at-a-path-on-the-share-domain.md)).
+The sharing device builds the address, so v1.4.0 still creates the earlier format.
 Copy the whole link, including the part after `#`.
 The browser omits the [fragment](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment) from requests.
 Anyone who gets the whole link, including a chat service, can read and retain the Version.
