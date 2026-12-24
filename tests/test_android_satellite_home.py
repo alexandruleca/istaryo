@@ -18,6 +18,8 @@ from unittest.mock import Mock, patch
 from imprint import artifacts, chat_attachments, config, live_link, person_notes, sync_pairs, tasks
 from imprint.live_link import LinkError, Refused
 
+from emulation import slack
+
 APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
 with patch.object(sys, 'path', [str(APP), *sys.path]):
     import istaryo_satellite as app
@@ -128,7 +130,7 @@ class PhoneTests(unittest.TestCase):
         return patch.object(live_link, 'home_device', side_effect=home_device)
 
     def post(self, path, body):
-        client = http.client.HTTPConnection(self.server.host, timeout=10)
+        client = http.client.HTTPConnection(self.server.host, timeout=slack(10))
         client.request('POST', path, json.dumps(body), {'Origin': self.server.origin,
                                                         'X-Imprint-Dashboard': self.server.token})
         return client, client.getresponse()
