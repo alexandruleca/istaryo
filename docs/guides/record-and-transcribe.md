@@ -1,0 +1,51 @@
+---
+title: Record a meeting and get a transcript
+description: Record a call or a meeting, read who said what, and find it later in your memory.
+---
+
+Istaryo records your microphone and, if you choose, what your computer plays, then writes down who said what.
+The sound stays on your device, and the transcript becomes part of your memory.
+
+![Search, where what was said in a recording is found like anything else in your memory](../../site/src/assets/shots/search.png)
+
+Tell everyone that you are recording.
+In many places it is illegal to record people without their consent.
+
+## Steps
+
+1. Press **Echo** at the top right and choose **Recordings**.
+2. Under **New recording**, type a title, and the project the transcript belongs to.
+3. Leave **Include what this computer plays** on for a call, so that the other people are recorded too.
+4. Tick that everyone on the call knows, and press **Start recording**.
+   Allow the microphone, and on a Mac the computer's sound, when you are asked.
+5. The top of the window shows the time on every page.
+   Press **Stop and transcribe** when the meeting ends.
+6. When the recording says **Transcribed**, press **Transcript**.
+7. Give the speakers their names and press **Save names**.
+   Two speakers with the same name become one.
+
+The transcript is now in [Search](search-your-memory.md), and Echo can answer from it.
+**Listen** plays the sound, and **Delete audio** removes it and keeps the transcript.
+
+To write down a sound file you already have, add it as **Audio** on [Home](add-to-memory.md).
+
+## On your phone
+
+Ranyar records a meeting in the room, also with the screen off, and a paired computer transcribes it.
+On the computer, open **Settings** and, under **Devices**, switch on **Share recordings between my devices**.
+On the phone, open **More**, then **Recordings**.
+
+## If it does not work
+
+- **It says Waiting to transcribe for long.**
+  The first recording waits for a download of the model that turns speech into text.
+  A long recording can take about as long as the meeting did.
+- **Only your own voice is recorded.**
+  On a Mac, open System Settings, go to **Privacy & Security**, then **Screen & System Audio Recording**, and allow Istaryo.
+  In a browser, choose to share the tab or screen together with its sound.
+- **The words are wrong.**
+  In **Settings**, under **Recordings**, set **Language spoken** and a better **Transcription quality**, then press **Transcribe again** on the recording.
+
+## More
+
+[Recordings](../dashboard.md#recordings) describes the page, and [Audio ingestion](../audio-ingestion.md) the models, their sizes and the languages.

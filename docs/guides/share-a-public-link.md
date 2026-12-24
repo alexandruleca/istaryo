@@ -1,0 +1,45 @@
+---
+title: Share a Public link
+description: Show an Artifact to someone who does not have Istaryo, with a link that ends when you say.
+---
+
+An Artifact is a page, report, diagram or mockup that one of your agents made for you to look at.
+A Public link opens one Version of it in any browser, without an account, until it expires or you revoke it.
+
+![An Artifact open in Istaryo, with Present, Comments and Share above it](../../site/src/assets/shots/present.png)
+
+Your computer answers for the link itself, through the relay your devices sync with.
+So you need at least one [paired device](pair-a-device.md) first, and your computer has to be on for the link to open.
+
+## Steps
+
+1. Open **Artifacts** at the top of the window and choose the one to share.
+   To get your first, ask an agent for something to look at and add "Make it an Artifact".
+2. Press **Share**.
+3. Press **New link to v…**, with the number of the Version you are looking at.
+4. Under **Expires after**, choose from 1 hour to 7 days.
+5. **Publish a link preview** shows a title and a short description in chats.
+   Anyone who sees the link can read both, so edit them, or clear the box.
+6. Press **Create the link**, then **Copy**, and send it.
+
+Anyone who has the link can open it, so send it only to people who may see the page.
+
+To end it early, press **Share**, then **Public links**, then **Revoke** beside the link.
+People keep any copies they saved.
+
+## If it does not work
+
+- **Public links are not available.**
+  The message says why.
+  If no device is paired yet, [pair one](pair-a-device.md).
+  If your relay asks for a share token, get one from the person who runs it: in the advanced dashboard, open **Settings**, then **Public links**, and paste it there.
+- **The link does not open.**
+  Your computer is off or offline, or the link has expired.
+  **Public links** says which links are live.
+- **They see an old Version.**
+  A link always shows the Version it was made for.
+  Make a new link for a newer one.
+
+## More
+
+[Public links](../artifacts.md#public-links) covers what visitors can do and who can read a link, and [Present an Artifact](present-an-artifact.md) how to walk people through it.

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { rewriteDocLink } from './doc-links.mjs';
+import { rewriteDocImage, rewriteDocLink } from './doc-links.mjs';
 
 const source = path => fileURLToPath(new URL('../../docs/' + path, import.meta.url));
 
@@ -16,5 +16,15 @@ test('source references point to GitHub; external URLs, page anchors and absent 
   assert.equal(rewriteDocLink('../imprint/sync_ws.py', source('sync.md')), 'https://github.com/alexandruleca/istaryo/blob/main/imprint/sync_ws.py');
   for (const url of ['https://example.com/docs.md', '/benchmarks/', '#section', 'missing.md']) {
     assert.equal(rewriteDocLink(url, source('sync.md')), url);
+  }
+});
+
+test('an image of the site keeps one path that works on GitHub and through the site\'s symlink', () => {
+  // Any file under site/src will do; this one outlives the screenshots.
+  const page = fileURLToPath(new URL('../src/content/docs/guides/search-your-memory.md', import.meta.url));
+  assert.equal(rewriteDocImage('../../site/src/styles/global.css', page), '../../../styles/global.css');
+  assert.equal(rewriteDocImage('../../site/src/styles/global.css', source('guides/search-your-memory.md')), '../../site/src/styles/global.css');
+  for (const url of ['https://example.com/a.png', '/a.png', '../assets/voice/echo-companion-preview.png', '../../site/src/assets/missing.png']) {
+    assert.equal(rewriteDocImage(url, page), url);
   }
 });
