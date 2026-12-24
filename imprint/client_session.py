@@ -65,7 +65,7 @@ RECENT_SECONDS = 600.0
 # None outside a call.
 _called: ContextVar[str | None] = ContextVar('imprint_conversation', default=None)
 _served: dict[str | None, float] = {}  # conversation, or None for this process -> its last call
-_state: dict = {'last': None, 'key': None, 'named_by_hook': False, 'host': ''}
+_state: dict = {'last': None, 'key': None, 'named_by_hook': False, 'host': '', 'several': False}
 
 
 def fixed() -> str | None:
@@ -154,12 +154,25 @@ def introduce(name: str) -> bool:
     return True
 
 
+def was_unnamed(client: str | None) -> bool:
+    """Whether the first conversation named to this server is the one that
+    made the calls before it, which named none. So it is in Codex, whose
+    server has one, and in Cursor's CLI unless hooks announced several. The
+    server of Cursor's editor, Grok or OpenCode goes on with others, so there
+    nothing says whose those calls were."""
+    from .tasks import client_id
+    known = client_id(client)
+    if known == 'codex':
+        return True
+    return known == 'cursor' and (client or '').strip().lower() != 'cursor-vscode' and not _state['several']
+
+
 def forget() -> None:
     """Start over, as a new process does."""
     _called.set(None)
     _served.clear()
     _hearing.clear()
-    _state.update(last=None, key=None, named_by_hook=False, host='')
+    _state.update(last=None, key=None, named_by_hook=False, host='', several=False)
 
 
 # ── Whether the hook after a call tells what waits ───────────────
@@ -363,6 +376,8 @@ def _named_by_hook(tool: str) -> str | None:
             continue
         if name:
             found.append((at, name, said, path))
+    if len({name for _, name, *_ in found}) > 1:
+        _state['several'] = True
     same = sorted((entry for entry in found if entry[2] == tool), reverse=True) or \
         sorted((entry for entry in found if not entry[2]), reverse=True)
     if not same:
