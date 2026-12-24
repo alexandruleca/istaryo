@@ -32,27 +32,32 @@ Idle embedding models still release their weights and clear the cache after `mod
 A Mac whose workspace still holds GGUF vectors keeps them: they are its own kind.
 A workspace the retired MLX vectors fill, or that the earlier GGUF to MLX reindex left half done, is refused until it is converted.
 After upgrading and restarting connected Istaryo clients, open the dashboard to schedule **Reindex workspace embeddings** for each such workspace in local, Istaryo-managed Qdrant.
-Follow progress, cancel, or retry in **Queue**; restarting the dashboard also schedules an unfinished one, including one that only has its last cleanup left.
+Follow progress, cancel, or retry in **Queue**.
+Restarting the dashboard also schedules unfinished conversions.
 The job runs without loading the embedding model and preserves point IDs, memory content, workspace names and data in the other stores.
-It keeps vectors labelled with the shared identity and restores valid GGUF copies that [upkeep saved](#vectors-received-through-sync) before the upgrade.
+In a workspace that completed the move to MLX, conversion keeps vectors labelled with the shared identity and restores valid GGUF copies that [upkeep saved](#vectors-received-through-sync) before the upgrade.
 
 If the earlier GGUF to MLX reindex stopped partway through, its checkpoint records how many vectors it finished.
 The old job could write up to 32 more vectors before saving the next checkpoint.
-Conversion treats that batch as uncertain and keeps the GGUF vectors beyond it.
-Up to the end of that batch, a label naming the shared identity does not keep a vector, because the old job could replace the vector and leave its label: conversion restores the saved GGUF copy, or marks the vector as retired or uncertain when there is no valid copy.
+The old job could replace a vector and leave its previous label in place.
+Throughout the confirmed part of the reindex and the next batch, conversion ignores those labels and restores any valid saved GGUF copy.
+Without a valid copy, it marks confirmed vectors as retired and the next batch as uncertain.
+It keeps GGUF vectors beyond that batch.
 Without a reliable checkpoint, even a GGUF vector may need replacement.
 
 Conversion marks retired and uncertain vectors as provisional and requests replacements from paired devices (`vector_from_peer`).
 It signals [upkeep](queue.md) before switching to the shared identity, so a stop before the switch allows a retry and a stop afterwards leaves upkeep scheduled.
-After the switch the workspace is in use, and the job removes the labels that repeat the shared identity.
-If that last step fails, a retry or the next dashboard start finishes it without marking any vector again.
+After the switch you can use the workspace while the job removes labels that repeat the shared identity.
+If that last step stops or fails, a retry in **Queue** or the next dashboard start finishes it without marking any vector again.
 Search uses the provisional vectors until each is replaced, holding their results to the earlier relevance rule ([ADR 0509](adr/0509-the-measured-relevance-cut-off-holds-for-the-shipped-checkpoint-on-mlx-too.md)).
 The next [sync](sync.md#embedding-profile-compatibility) supplies matching vectors where available, and upkeep re-embeds the rest locally.
 The Apple Silicon upgrade requires macOS 14+.
 A backup taken before changing the embedding profile can be used to roll back to the previous runtime.
 Older precomputed vector snapshots retain their earlier profile.
 
-For custom or unversioned collections, or a separately managed Qdrant server, keep the original collection and follow the new-workspace instructions below. A custom MLX embedding checkpoint must use the Qwen3 embedding architecture, Safetensors and last-token pooling. Set `model.file` to `auto`. [ADR 0405](adr/0405-reindex-apple-silicon-workspaces-in-place.md)
+For custom or unversioned collections, or a separately managed Qdrant server, keep the original collection and follow the new-workspace instructions below ([ADR 0405](adr/0405-reindex-apple-silicon-workspaces-in-place.md)).
+A custom MLX embedding checkpoint must use the Qwen3 embedding architecture, Safetensors and last-token pooling.
+Set `model.file` to `auto`.
 A collection a custom MLX checkpoint filled before the end-token fix is refused as another profile: build a new workspace for it.
 
 ## Encoding contract

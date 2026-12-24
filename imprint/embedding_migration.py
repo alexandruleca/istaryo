@@ -100,10 +100,8 @@ def _remove_labels(client, name: str, metadata: dict, shared) -> None:
 
 
 def _convert_page(client, name: str, points: list, target: str, start: int, confirmed: int | None,
-                  labels_hold: bool) -> int:
-    """Keep known GGUF vectors and mark the rest for sync or upkeep. Unless
-    ``labels_hold``, a GGUF label counts only where the old job never wrote:
-    it replaced the vector and left the label."""
+                  trust_labels: bool) -> int:
+    """Keep known GGUF vectors and mark the rest for sync or upkeep."""
     from qdrant_client import models as qm
     from . import vectorstore
 
@@ -113,7 +111,11 @@ def _convert_page(client, name: str, points: list, target: str, start: int, conf
     for index, point in enumerate(points, start):
         payload = point.payload or {}
         identity = payload.get("vector_identity")
-        if identity == target and (labels_hold or confirmed is not None and index >= confirmed + _OLD_BATCH):
+        # The old job could replace the vector and leave any earlier label,
+        # including a provisional GGUF identity or an upkeep marker.
+        if not trust_labels and (confirmed is None or index < confirmed + _OLD_BATCH):
+            identity = None
+        if identity == target:
             continue
         # An old Mac may already have saved the GGUF copy (ADR 0439).
         if payload.get("received_identity") == target:
@@ -169,7 +171,7 @@ def run() -> None:
     checkpoint = metadata.get(_CHECKPOINT)
     confirmed = _reindexed_count(checkpoint, target, total) if interrupted else total
     # Once every vector was checked, a GGUF label is this job's own word for it.
-    labels_hold = not interrupted or isinstance(checkpoint, dict) and checkpoint.get("checked") is True
+    trust_labels = not interrupted or (isinstance(checkpoint, dict) and checkpoint.get("checked") is True)
     # The old cursor counts every point, including any already labelled GGUF.
     selector = None if interrupted else qm.Filter(must_not=[shared])
     done = marked = 0
@@ -184,12 +186,12 @@ def run() -> None:
                 expected = points[confirmed - done].id if confirmed else None
                 if checkpoint["offset"] != expected:
                     confirmed = None  # The cursor no longer agrees with the count.
-            marked += _convert_page(client, name, points, target, done, confirmed, labels_hold)
+            marked += _convert_page(client, name, points, target, done, confirmed, trust_labels)
             done += len(points)
             task.update(done, stored=marked)
             if offset is None:
                 break
-        if not labels_hold:
+        if not trust_labels:
             # The next write drops the saved copies: from here a retry must
             # trust the labels of the vectors restored from them.
             metadata[_CHECKPOINT] = {**(checkpoint if isinstance(checkpoint, dict) else {}), "checked": True}
