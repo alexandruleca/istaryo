@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from imprint import config, landing, tasks, workspace_policy
-from imprint.dispatch import dispatched, folders, git, guards, loop, status, store
+from imprint.dispatch import deploy, dispatched, folders, git, guards, loop, status, store, worktrees
 
 from test_dispatch_loop import LoopCase
 from test_dispatch_run import DispatchCase, _git, end, landing_settled
@@ -347,6 +347,149 @@ class EarlyPushTests(RemoteCase):
                 time.sleep(0.02)
         self.assertEqual(ended, {'outcome': 'review'})
         self.assertEqual(order, ['early push', 'finish'])
+
+def _tips(bare: Path) -> dict[str, str]:
+    """Every ref of the remote and the commit it names."""
+    out = subprocess.run(['git', '--git-dir', str(bare), 'for-each-ref', '--format=%(refname) %(objectname)'],
+                         capture_output=True, text=True, check=True).stdout
+    return dict(line.split() for line in out.splitlines())
+
+
+class OwnBranchTests(RemoteCase):
+    """Istaryo publishes a run's own Task branch, whatever the record or the
+    branch's upstream says, and refuses before anything is uploaded (T-2s7st)."""
+
+    ELSEWHERE = 'task/zzzzz-other-work'  # another Task's branch
+
+    def unreviewed(self, *names: str) -> None:
+        """A commit the remote lacks on this checkout's dev, and on ``names``: a push of any would show."""
+        _git(self.repo, 'commit', '-q', '--allow-empty', '-m', 'Nobody reviewed this')
+        for name in names:
+            _git(self.repo, 'branch', name, 'dev')
+
+    def complaints(self) -> list[str]:
+        return [c['text'] for c in tasks.user_inbox(mark=False) if 'could not push' in c['text']]
+
+    def refused(self, run: dict, why: str) -> None:
+        """Both ways to push refuse ``run`` alike; only the last one of a run tells the person."""
+        before, said = _tips(self.bare), len(self.complaints())
+        summary = f"could not push {run['branch'] or 'the work'} to origin"
+        with patch.object(git, 'push_ref', wraps=git.push_ref) as upload:
+            self.assertEqual(dispatched._push(run, quiet=True), (False, summary))
+            self.assertEqual(len(self.complaints()), said)
+            self.assertEqual(dispatched._push(run), (False, summary))
+        upload.assert_not_called()
+        self.assertEqual(_tips(self.bare), before)
+        self.assertEqual(len(self.complaints()), said + 1)
+        self.assertIn(why, self.complaints()[-1])
+
+    def test_a_branch_that_is_not_the_runs_own_is_refused_before_any_upload(self):
+        run = self.worked_here()
+        own = run['branch']
+        bare_prefix = worktrees.branch_prefix(self.task)
+        self.unreviewed(self.ELSEWHERE, 'feature/ab1cd-launch', f'{own}-again')
+        not_its = f'is not a branch of {self.task}'
+        for name, why in ((None, 'records no Task branch'), ('', 'records no Task branch'), ('dev', not_its),
+                          ('feature/ab1cd-launch', not_its), (self.ELSEWHERE, not_its), (bare_prefix, not_its)):
+            with self.subTest(recorded=name):
+                store.update(run['id'], branch=name)
+                self.refused(store.get(run['id']), why)
+        store.update(run['id'], branch=own)
+        with self.subTest('another branch of the Task than the run records'):
+            self.refused({**store.get(run['id']), 'branch': f'{own}-again'}, f'the run records {own} as its own')
+        with self.subTest('no Task'):
+            with patch.object(tasks, 'comment'), patch.object(git, 'push_ref') as upload:
+                self.assertIs(dispatched._push({**store.get(run['id']), 'task': ''})[0], False)
+            upload.assert_not_called()
+        with self.subTest('its base'):
+            _git(self.repo, 'branch', '--set-upstream-to=origin/dev', own)
+            store.update(run['id'], base=own)
+            self.refused(store.get(run['id']), 'the branch this work lands on')
+        store.update(run['id'], base='dev')
+        self.assertEqual(dispatched._push(store.get(run['id'])), (True, f'pushed {own} to origin'))
+
+    def test_a_shared_feature_base_is_refused_and_the_tasks_own_branch_still_travels(self):
+        self.enterContext(patch.dict(os.environ, {'IMPRINT_DISPATCH_FEATURE_BRANCHES': 'true'}))
+        feature = tasks.create('Shop launch', project='shop', kind='feature')['id']
+        tasks.link(self.task, feature=feature)
+        run = self.worked_here()
+        shared = run['base']
+        self.assertTrue(guards.is_feature_branch(shared), run)
+        self.assertEqual(_remote_tip(self.bare, run['branch']), tasks.handoff(self.task)['commit'])
+        self.assertEqual(_remote_tip(self.bare, shared), _remote_tip(self.bare, 'dev'))
+        _git(self.repo, 'branch', '-f', shared, run['branch'])
+        store.update(run['id'], branch=shared)
+        self.refused(store.get(run['id']), f'is not a branch of {self.task}')
+
+    def test_a_run_whose_record_names_another_branch_never_says_it_was_pushed(self):
+        for mode, outcome in (('commit', 'review'), ('commit-then-fail', 'failed')):
+            with self.subTest(mode):
+                if mode == 'commit':
+                    self.unreviewed(self.ELSEWHERE)
+                else:
+                    tasks.move(self.task, 'ready', actor=tasks.USER)
+                before = _tips(self.bare)
+                with patch.dict(os.environ, {'FAKE_MODE': mode}):
+                    run, proc = dispatched.start(self.task)
+                    started = _tips(self.bare)
+                    store.update(run['id'], branch=self.ELSEWHERE)
+                    ended = dispatched.watch(store.get(run['id']), proc)
+                self.assertEqual(ended['outcome'], outcome, ended)
+                self.assertNotIn(f'pushed {self.ELSEWHERE}', str(tasks.history(self.task)) + ended['detail'])
+                self.assertIn(f'could not push {self.ELSEWHERE} to origin', self.complaints()[-1])
+                self.assertEqual(_tips(self.bare), started)
+                self.assertNotIn(f'refs/heads/{self.ELSEWHERE}', before | started)
+
+    def test_a_refused_base_merge_leaves_the_handoff_where_the_remote_has_it(self):
+        self.worked_here()
+        first = tasks.handoff(self.task)
+        self.unreviewed(self.ELSEWHERE)
+        self.advance('base.txt', 'from dev')
+        before, prepare = _tips(self.bare), worktrees.prepare
+        with patch.object(dispatched.worktrees, 'prepare',
+                          side_effect=lambda *a, **k: {**prepare(*a, **k), 'branch': self.ELSEWHERE}), \
+                patch.dict(os.environ, {'FAKE_MODE': 'crash'}):
+            run = dispatched.run(self.task, role='review')
+        self.assertEqual(run['outcome'], 'failed', run)
+        after = tasks.handoff(self.task)
+        self.assertEqual((after['branch'], after['commit']), (first['branch'], first['commit']))
+        self.assertIn('could not publish', self.recorded()['prompt'])
+        self.assertEqual(_tips(self.bare), before)
+
+    def test_work_and_review_reach_only_the_task_branch_until_land_moves_the_base(self):
+        """What the remote showed of T-0qzwd: the base moved during the work, the
+        review took it in, and Land fast-forwarded the base to the reviewed
+        merge. The Task branch tracks the base here, where a push without a
+        destination would have gone to the base."""
+        deploy.reset()
+        self.addCleanup(deploy.reset)
+        _git(self.repo, 'push', '-q', 'origin', 'dev:main')  # Land asks before it pushes to a default branch
+        _git(self.root, '--git-dir', str(self.bare), 'symbolic-ref', 'HEAD', 'refs/heads/main')
+        _git(self.repo, 'remote', 'set-head', 'origin', 'main')
+        branch = worktrees.branch_name(self.task, tasks.get(self.task)['title'])
+        for key, value in ((f'branch.{branch}.remote', 'origin'), (f'branch.{branch}.merge', 'refs/heads/dev'),
+                           ('push.default', 'upstream')):
+            _git(self.repo, 'config', key, value)
+        ref, base = f'refs/heads/{branch}', _remote_tip(self.bare, 'dev')
+        with patch.object(git, 'result', wraps=git.result) as called:
+            self.assertEqual(self.worked_here()['branch'], branch)
+            self.assertEqual(git.run(str(self.repo), 'rev-parse', '--abbrev-ref', f'{branch}@{{upstream}}'), 'origin/dev')
+            work = tasks.handoff(self.task)['commit']
+            self.assertEqual((_remote_tip(self.bare, branch), _remote_tip(self.bare, 'dev')), (work, base))
+            target = self.advance('base.txt', 'from dev')
+            tasks.edit(self.task, title='Named otherwise since')  # the branch keeps its first name
+            review = dispatched.run(self.task, role='review')
+            self.assertEqual((review['outcome'], review['branch']), ('passed', branch), review)
+            merged = _remote_tip(self.bare, branch)
+            self.assertEqual(git.run(review['worktree'], 'show', '-s', '--format=%P', merged).split(), [work, target])
+            self.assertEqual(_remote_tip(self.bare, 'dev'), target)
+            pushes = [call.args[1:] for call in called.call_args_list if 'push' in call.args[1:]]
+        self.assertEqual(set(pushes), {('push', '--quiet', '--', 'origin', f'{tip}:{ref}') for tip in (work, merged)})
+        status.set_roles('default', {'land'})
+        landed = self.dispatcher.land()
+        self.assertEqual((landed['role'], landed['outcome']), ('land', 'deployed'), landed)
+        self.assertEqual((_remote_tip(self.bare, 'dev'), _remote_tip(self.bare, branch)), (merged, None))
+
 
 class FetchTests(RemoteCase):
     def elsewhere(self):

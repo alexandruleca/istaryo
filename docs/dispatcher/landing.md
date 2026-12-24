@@ -6,6 +6,9 @@ When a session moves its Task to Review, Istaryo itself (never the session) push
 The push follows the move within seconds, while the session may still be writing, on a thread of its own so a stalled remote never holds the Dispatcher's watcher, and again when the session ends ([ADR 0339](../adr/0339-imprint-pushes-a-work-runs-branch-as-soon-as-its-session-moves-the-task-to-review.md)).
 A device whose review finds the Task's last commit missing even after fetching waits up to ten minutes from the move to Review, fetching again on each pass, before it comments that the work is not there; a Stale takeover, or a base that tracks no remote, comments at once ([ADR 0340](../adr/0340-a-review-waits-for-a-tasks-branch-for-ten-minutes-after-it-entered-review.md)).
 A Work or Review run that ends any other way (a Question, a release, a stop, its time limit or a failure) has its branch pushed the same way when the remote lacks its last commit ([ADR 0329](../adr/0329-a-dispatched-runs-commits-reach-the-remote-however-the-run-ends.md)).
+Each of these pushes names its destination and goes only to the run's own Task branch: the one its record names, `task/<id>-…` of its own Task, and not the branch the work lands on.
+Istaryo refuses any other before it uploads anything, whatever upstream the branch has, and says so on the Task as for a push that failed.
+Only Land and a Feature's own merges move a shared branch.
 A project whose branch tracks no remote pushes nothing, and its work stays on the device that did it.
 
 If Git cannot read the base branch’s upstream, Landing shows **unknown here** and checks again on the next refresh.

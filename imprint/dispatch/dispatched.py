@@ -1946,31 +1946,49 @@ def _lost(run: dict, winner: str, started: bool) -> str:
     return detail
 
 
+def _own_branch(run: dict) -> str:
+    """The branch a Work or Review run may publish: the one its record names,
+    ``task/<id>-…`` of its own Task and not its base. GitError says why there
+    is none, before anything is uploaded: a wrong name here would put work
+    nobody reviewed on a branch others build on."""
+    branch = run.get('branch')
+    if not branch or not run.get('task'):
+        raise git.GitError('the run records no Task branch')
+    recorded = (store.get(run['id']) or {}).get('branch')
+    if branch != recorded:
+        raise git.GitError(f'the run records {recorded or "no branch"} as its own')
+    prefix = worktrees.branch_prefix(run['task'])
+    if not branch.startswith(prefix) or branch == prefix:
+        raise git.GitError(f"it is not a branch of {run['task']}, whose branches start with {prefix}")
+    if branch == run.get('base'):
+        raise git.GitError('it is the branch this work lands on')
+    return branch
+
+
 def _push(run: dict, *, quiet: bool = False) -> tuple[bool | None, str]:
-    """Push a run's Task branch to the remote its base tracks, never with
-    force, as Imprint and not as the session (ADR 0238). Return whether
-    it succeeded (None when there is no remote), and a summary. A failure
-    is said on the Task, or with ``quiet`` only logged (ADR 0339)."""
-    if not run.get('branch'):
-        return None, ''
+    """Push a run's own Task branch (``_own_branch``) to the remote its base
+    tracks, never with force, as Imprint and not as the session (ADR 0238).
+    Return whether it succeeded (None when there is no remote), and a
+    summary. A failure or refusal is said on the Task, or with ``quiet``
+    only logged (ADR 0339)."""
     folder = folders.resolve(run['project'], run['workspace'])
     if not folder.get('ok'):
         return None, ''
     remote = feature_work.upstream(folder, run.get('base'), run['workspace'])
     if not remote:
         return None, ''
+    named = run.get('branch') or 'the work'
     try:
-        git.push_branch(folder['path'], remote, run['branch'])
+        git.push_branch(folder['path'], remote, _own_branch(run))
     except git.GitError as error:
         if quiet:
-            print(f"[imprint] dispatcher could not push {run['branch']} to {remote}: {error}", file=sys.stderr,
-                  flush=True)
+            print(f'[imprint] dispatcher could not push {named} to {remote}: {error}', file=sys.stderr, flush=True)
         else:
-            tasks.comment(run['task'], f"Istaryo could not push {run['branch']} to {remote}: {error}. Other devices "
+            tasks.comment(run['task'], f'Istaryo could not push {named} to {remote}: {error}. Other devices '
                           'cannot review or take over this work until the branch is pushed.', to=['user'],
                           actor=SYSTEM, workspace=run['workspace'])
-        return False, f"could not push {run['branch']} to {remote}"
-    return True, f"pushed {run['branch']} to {remote}"
+        return False, f'could not push {named} to {remote}'
+    return True, f'pushed {named} to {remote}'
 
 
 def _push_unpublished(run: dict) -> str:
