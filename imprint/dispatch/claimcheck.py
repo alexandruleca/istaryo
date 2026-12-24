@@ -208,6 +208,10 @@ def standing(task: str, workspace: str, session: str) -> tuple[str, str | None]:
             ending = event
         elif kind == 'moved' and data.get('status') in _MOVES:
             ending = event
+    if ending is None and state['status'] in ('done', 'cancelled'):
+        # A claim made before its device saw the person's close never held (ADR 0606).
+        ending = next((e for e in reversed(events) if e['kind'] == 'moved' and e['actor'] == 'user'
+                       and e['data'].get('status') == state['status']), None)
     if ending is None:
         return ENDED, 'its claim ended'
     if ending['kind'] == 'claimed':

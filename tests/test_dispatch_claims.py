@@ -6,6 +6,7 @@ import os
 from contextlib import contextmanager
 from pathlib import Path
 import re
+import secrets
 import sqlite3
 import subprocess
 import sys
@@ -946,6 +947,30 @@ class ClaimEndedTests(DispatchCase):
     def test_the_persons_done_stops_the_session(self):
         run, ended = self._run_until('hang', lambda: tasks.move(self.task, 'done', actor=tasks.USER))
         self.assertEqual((ended['outcome'], ended['detail']), ('stopped', 'was stopped: the person moved the Task to Done'))
+
+    def _closed_elsewhere(self, status, *, before_the_claim=False):
+        """The person's close, made on a paired device, arrives here."""
+        events = tasks.history(self.task)
+        seen = next(e for e in events if e['kind'] == 'created') if before_the_claim else events[-1]
+        wall, _, counter = seen['hlc'].partition('.')
+        tasks.import_events([{**seen, 'id': secrets.token_hex(16), 'kind': 'moved', 'actor': 'user', 'session': None, 'agent': None,
+                              'client': None, 'device': 'device-b', 'data': {'status': status, 'stands': True},
+                              'hlc': f'{wall}.{int(counter) + 1:04d}'}])
+
+    def test_the_persons_close_on_another_device_stops_the_session_once_it_arrives(self):
+        from imprint.dispatch import guards
+        for status, said in (('done', 'moved the Task to Done'), ('cancelled', 'cancelled the Task')):
+            for before in (False, True):  # the second sorts before a claim the other device had not seen
+                with self.subTest(status=status, before_the_claim=before):
+                    self.task = tasks.create('Elsewhere', project='shop', status='ready', acceptance=['ok'])['id']
+                    Path(str(self.record) + '.took').unlink(missing_ok=True)
+                    run, ended = self._run_until('hang', lambda: self._closed_elsewhere(status, before_the_claim=before))
+                    self.assertEqual((ended['outcome'], ended['detail']), ('stopped', f'was stopped: the person {said}'),
+                                     _story(self.task, run))
+                    self.assertEqual(claimcheck.standing(self.task, run['workspace'], dispatched.session_of(run['id'])),
+                                     (claimcheck.ENDED, f'the person {said}'))
+                    self.assertEqual((tasks.get(self.task)['status'], tasks.get(self.task)['holder']), (status, None))
+        self.assertEqual(guards.failures_in_a_row(), 0)
 
     def test_a_task_that_becomes_a_feature_stops_the_session_without_a_failure(self):
         # T-e5zyz: a Task linked to the held Task on a paired device that had not seen the claim (ADR 0250).

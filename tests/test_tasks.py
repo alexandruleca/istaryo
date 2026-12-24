@@ -489,7 +489,7 @@ class ClaimTests(TasksTestCase):
         self.assertNotIn('claim it again', str(raised.exception))
 
     def test_a_lost_session_can_reopen_done_when_no_claim_is_live(self):
-        """After a competing claim ends Done, the earlier session may reopen it (T-j1q82)."""
+        """After agents finish the Task, the earlier session may reopen it (T-j1q82)."""
         task = self.ready()
         with at(10):
             tasks.claim(task, actor=AGENT, workspace='default')
@@ -500,7 +500,9 @@ class ClaimTests(TasksTestCase):
                   'client': 'codex', 'recorded_at': T0 + 5, 'data': {'token_hash': 'y' * 64}}
         self.assertEqual(tasks.import_events([remote], workspace='default'), 1)
         self.assertTrue(tasks.lost_claims('session-1', workspace='default'))
-        tasks.move(task, 'done', workspace='default')  # person ends it; no live claim
+        quill = tasks.agent('session-9', name='quill', client='codex')
+        tasks.move(task, 'review', actor=quill, workspace='default')
+        tasks.move(task, 'done', actor=CODEX, workspace='default')  # an agent ends it; no live claim
         self.assertIsNone(tasks.get(task, workspace='default')['holder'])
         reopened = tasks.move(task, 'ready', actor=AGENT, workspace='default')
         self.assertEqual(reopened['status'], 'ready')
@@ -521,6 +523,194 @@ class ClaimTests(TasksTestCase):
             tasks.claim(task, actor=AGENT, workspace='default')
         moved = tasks.move(task, 'cancelled', actor=AGENT, workspace='default')
         self.assertEqual(moved['status'], 'cancelled')
+
+
+class PersonsCloseTests(TasksTestCase):
+    """No agent undoes the person's move to Done or Cancelled (ADR 0606, T-vm9fn)."""
+
+    def ready(self, **fields):
+        return tasks.create('Work', project='p', status='ready', acceptance=['ok'], workspace='default', **fields)['id']
+
+    def held(self, workspace='default'):
+        task = self.ready()
+        tasks.claim(task, actor=AGENT, workspace='default')
+        return task
+
+    def event(self, task, kind, data, *, after=1, n='a', actor='agent', session='session-1', hlc=None):
+        """An event of a paired device that had not seen this device's last ones."""
+        last = tasks.history(task, workspace='default')[-1]
+        wall, _, counter = last['hlc'].partition('.')
+        return {'id': n * 32, 'task': last['task'], 'kind': kind, 'data': data,
+                'hlc': hlc or f'{int(wall) + after:013d}.{counter}', 'device': 'device-b', 'actor': actor,
+                'session': session if actor == 'agent' else None, 'agent': None, 'client': None,
+                'recorded_at': last['recorded_at'] + after / 1000}
+
+    def import_(self, *events, workspace='default'):
+        return tasks.import_events(list(events), workspace=workspace)
+
+    def state(self, task, workspace='default'):
+        got = tasks.get(task, workspace=workspace)
+        return got['status'], (got['holder'] or {}).get('session')
+
+    def unmarked(self, task):
+        """Make the person's close one an earlier release recorded."""
+        with tasks.store._writing('default') as conn:
+            conn.execute("UPDATE events SET data = json_remove(data, '$.stands')")
+            tasks.store._project(conn, tasks.store._uid(conn, task))
+
+    def test_the_former_holder_cannot_move_the_task_off_the_persons_done(self):
+        task = self.held()
+        tasks.move(task, 'done', workspace='default')  # as istaryo tasks move does (T-90vqp)
+        self.assertEqual(self.state(task), ('done', None))
+        with self.assertRaisesRegex(PermissionError, f'The person moved {task} to Done'):
+            tasks.move(task, 'review', actor=AGENT, workspace='default')
+        with self.assertRaisesRegex(PermissionError, f'The person moved {task} to Done'):
+            tasks.checkpoint(task, 'Merged the base', actor=AGENT, workspace='default')
+        with self.assertRaisesRegex(ValueError, f'The person moved {task} to Done'):
+            tasks.claim(task, actor=AGENT, workspace='default')
+        self.assertEqual(self.state(task), ('done', None))
+
+    def test_every_agent_is_refused_and_the_person_and_istaryo_are_not(self):
+        for closed in ('done', 'cancelled'):
+            for status in {'backlog', 'ready', 'in_progress', 'review', 'done', 'cancelled'} - {closed}:
+                with self.subTest(closed=closed, status=status):
+                    task = self.ready()
+                    tasks.move(task, closed, workspace='default')
+                    with self.assertRaisesRegex(PermissionError, 'The person moved'):
+                        tasks.move(task, status, actor=CODEX, workspace='default')
+                    self.assertEqual(self.state(task)[0], closed)
+                    for actor in (tasks.USER, tasks.actors.SYSTEM):
+                        tasks.move(task, closed, workspace='default')
+                        self.assertEqual(tasks.move(task, status, actor=actor, workspace='default')['status'], status)
+
+    def test_agents_work_a_task_again_once_the_person_or_istaryo_reopened_it(self):
+        for actor in (tasks.USER, tasks.actors.SYSTEM):
+            with self.subTest(actor=actor['kind']):
+                task = self.held()
+                tasks.move(task, 'done', workspace='default')
+                tasks.move(task, 'ready', actor=actor, workspace='default')
+                tasks.claim(task, actor=AGENT, workspace='default')
+                self.assertEqual(tasks.closed_by_person('session-1', workspace='default'), [])
+                tasks.move(task, 'review', actor=AGENT, workspace='default')
+                tasks.move(task, 'done', actor=CODEX, workspace='default')
+                self.assertEqual(tasks.move(task, 'ready', actor=AGENT, workspace='default')['status'], 'ready')
+
+    def test_dragging_an_agents_done_within_its_column_does_not_make_it_the_persons(self):
+        task = self.held()
+        tasks.move(task, 'review', actor=AGENT, workspace='default')
+        tasks.move(task, 'done', actor=CODEX, workspace='default')
+        tasks.move(task, 'done', position=2, workspace='default')
+        self.assertEqual(tasks.move(task, 'ready', actor=AGENT, workspace='default')['status'], 'ready')
+        tasks.move(task, 'done', workspace='default')
+        tasks.move(task, 'done', position=1, workspace='default')
+        with self.assertRaisesRegex(PermissionError, 'The person moved'):
+            tasks.move(task, 'ready', actor=AGENT, workspace='default')
+
+    def test_an_imported_close_ends_the_claim_and_a_later_agent_move_changes_nothing(self):
+        for closed in ('done', 'cancelled'):
+            with self.subTest(closed=closed):
+                task = self.held()
+                review = {**self.event(task, 'moved', {'status': 'review'}, after=2),
+                          'id': secrets.token_hex(16)}
+                close = {**self.event(task, 'moved', {'status': closed, 'stands': True}, actor='user'),
+                         'id': secrets.token_hex(16)}
+                self.import_(review)
+                self.assertEqual(self.state(task), ('review', None))
+                self.import_(close)  # it comes later and sorts before the move
+                self.assertEqual(self.state(task), (closed, None))
+                self.assertIn(task, [c['task'] for c in tasks.closed_by_person('session-1', workspace='default')])
+
+    def test_both_devices_agree_whatever_order_the_events_arrive_in(self):
+        task = self.held()
+        tasks.move(task, 'done', workspace='default')
+        self.import_(self.event(task, 'moved', {'status': 'review'}))
+        events = tasks.history(task, workspace='default')
+        self.import_(*reversed(events), workspace='work')
+        for workspace in ('default', 'work'):
+            self.assertEqual(self.state(task, workspace), ('done', None))
+
+    def test_a_move_with_the_same_timestamp_does_not_undo_the_close(self):
+        for n in ('0', 'f'):  # the event id decides which of the two comes first
+            with self.subTest(id=n):
+                task = self.held()
+                tasks.move(task, 'done', workspace='default')
+                last = tasks.history(task, workspace='default')[-1]
+                move = {**self.event(task, 'moved', {'status': 'review'}, hlc=last['hlc']),
+                        'id': n * 8 + secrets.token_hex(12)}
+                self.import_(move)
+                self.assertEqual(self.state(task), ('done', None))
+
+    def test_claims_and_releases_made_unaware_of_the_close_change_nothing(self):
+        task = self.ready()
+        tasks.move(task, 'done', workspace='default')
+        self.import_(self.event(task, 'claimed', {'token_hash': 'x' * 64}, n='b', session='far'))
+        self.assertEqual(self.state(task), ('done', None))
+        for actor in ('agent', 'system'):
+            self.import_({**self.event(task, 'released', {'claim': 'b' * 32, 'status': 'ready'}, actor=actor,
+                                       session='far'), 'id': secrets.token_hex(16)})
+            self.assertEqual(self.state(task), ('done', None))
+        self.assertEqual([c['claim'] for c in tasks.closed_by_person('far', workspace='default')], ['b' * 32])
+
+    def test_a_landing_claim_still_holds_a_task_the_person_moved_to_done(self):
+        task = self.ready()
+        tasks.move(task, 'done', workspace='default')
+        tasks.claim(task, actor=AGENT, landing=True, workspace='default')
+        self.assertEqual(self.state(task), ('done', 'session-1'))
+        tasks.checkpoint(task, 'Resolved', actor=AGENT, workspace='default')
+        tasks.release(task, actor=tasks.actors.SYSTEM, workspace='default', expected_session='session-1')
+        self.assertEqual(self.state(task), ('done', None))
+
+    def test_a_task_an_agent_reopened_before_this_rule_keeps_its_status(self):
+        task = self.held()
+        tasks.move(task, 'done', workspace='default')
+        self.unmarked(task)
+        self.import_(self.event(task, 'moved', {'status': 'ready'}))
+        self.assertEqual(self.state(task)[0], 'ready')
+        tasks.comment(task, 'Projected again', workspace='default')
+        with tasks.store._writing('default') as conn:
+            conn.execute('PRAGMA user_version = 5')
+        tasks.claim(task, actor=AGENT, workspace='default')
+        self.assertEqual(self.state(task), ('in_progress', 'session-1'))
+
+    def test_a_close_made_before_this_rule_refuses_agents_from_now_on(self):
+        task = self.held()
+        tasks.move(task, 'done', workspace='default')
+        self.unmarked(task)
+        with tasks.store._writing('default') as conn:  # as an earlier release projected it
+            conn.execute("UPDATE tasks SET state = json_remove(state, '$.closed_by_person', '$.closed_claims')")
+        with self.assertRaisesRegex(PermissionError, 'The person moved'):
+            tasks.move(task, 'review', actor=AGENT, workspace='default')
+
+    def test_a_store_an_earlier_release_folded_returns_to_the_persons_close_on_upgrade(self):
+        task = self.held()
+        tasks.move(task, 'done', workspace='default')
+        self.import_(self.event(task, 'moved', {'status': 'review'}))
+        with tasks.store._writing('default') as conn:
+            conn.execute("UPDATE tasks SET state = json_set(json_remove(state, '$.closed_by_person'), '$.status', 'review')")
+            conn.execute('PRAGMA user_version = 5')
+        self.assertEqual(self.state(task), ('done', None))
+
+    def test_a_feature_follows_tasks_the_person_closed_and_keeps_the_persons_cancel(self):
+        feature = tasks.create('Whole', project='p', kind='feature', workspace='default')['id']
+        task = self.ready(feature=feature)
+        tasks.claim(task, actor=AGENT, workspace='default')
+        tasks.move(task, 'done', workspace='default')
+        self.import_(self.event(task, 'moved', {'status': 'review'}))
+        self.assertEqual(self.state(feature)[0], 'done')
+        tasks.move(feature, 'cancelled', actor=AGENT, workspace='default')
+        self.assertEqual(tasks.move(feature, 'backlog', actor=AGENT, workspace='default')['status'], 'done')
+        tasks.move(feature, 'cancelled', workspace='default')
+        with self.assertRaisesRegex(PermissionError, f'The person moved {feature} to Cancelled'):
+            tasks.move(feature, 'backlog', actor=AGENT, workspace='default')
+        self.assertEqual(tasks.move(feature, 'backlog', workspace='default')['status'], 'done')
+
+    def test_a_refinement_that_ends_leaves_the_persons_close(self):
+        task = self.held()
+        tasks.move(task, 'done', workspace='default')
+        self.import_(self.event(task, 'moved', {'status': 'review'}))
+        from imprint.tasks import refinement
+        refinement.finish(task, {'session-1'}, ready=True, started_at=0, workspace='default')
+        self.assertEqual(self.state(task), ('done', None))
 
 
 class NameTests(TasksTestCase):

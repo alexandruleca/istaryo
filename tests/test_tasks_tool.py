@@ -457,6 +457,33 @@ class TasksToolTests(unittest.TestCase):
         self.assertNotIn('took over your claim', second)
         self.assertNotIn('took over your claim', taker)
 
+    def test_the_persons_close_is_told_once_to_the_former_holder_who_then_changes_nothing(self):
+        """ADR 0606, T-vm9fn: also when the close arrives from another device."""
+        for status, label, synced in (('done', 'Done', False), ('cancelled', 'Cancelled', True)):
+            with self.subTest(status=status, synced=synced):
+                task = tasks.create('Held', project='imprint', acceptance=['x'], status='ready',
+                                    workspace='default')['id']
+                self.as_session('conv-1', ('task_edit', {'action': 'claim', 'task': task}))
+                if synced:
+                    last = tasks.history(task, workspace='default')[-1]
+                    tasks.import_events([{**last, 'id': 'd' * 32, 'kind': 'moved', 'actor': 'user', 'session': None,
+                                          'device': 'device-b', 'data': {'status': status, 'stands': True},
+                                          'hlc': f"{int(last['hlc'].split('.')[0]) + 1:013d}.0000"}], workspace='default')
+                else:
+                    with patch('imprint.notices.poke') as poke:
+                        tasks.move(task, status, workspace='default')
+                    poke.assert_called_once_with(['conversation:conv-1'])
+                (_, first), (_, second), checkpoint, move = self.as_session(
+                    'conv-1', ('tasks', {}), ('tasks', {}),
+                    ('task_edit', {'action': 'checkpoint', 'task': task, 'text': 'More'}),
+                    ('task_edit', {'action': 'move', 'task': task, 'status': 'Review'}))
+                self.assertIn(f'The person moved {task} (Held) to {label}, which ended your claim. Stop working', first)
+                self.assertNotIn('ended your claim', second)
+                for failed, said in (checkpoint, move):
+                    self.assertTrue(failed, said)
+                    self.assertIn(f'The person moved {task} to {label}', said)
+                self.assertEqual(tasks.get(task, workspace='default')['status'], status)
+
     def test_a_claim_taken_back_with_its_token_tells_nobody(self):
         task = tasks.create('Resumed', project='imprint', acceptance=['x'], status='ready', workspace='default')['id']
         [(_, claimed)] = self.as_session('conv-1', ('task_edit', {'action': 'claim', 'task': task}))
