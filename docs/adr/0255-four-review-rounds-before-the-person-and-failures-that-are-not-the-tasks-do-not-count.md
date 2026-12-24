@@ -11,6 +11,7 @@ description: A Task goes to the person after four returned reviews instead of tw
 - Amended by:
   - [ADR 0266](0266-ready-for-pickup-hands-a-task-back-to-agents-and-the-dispatchers-counts-start-again.md) — what counts toward handing a Task to the person: only runs that ended after the person last took themselves off it
   - [ADR 0271](0271-the-shepherd-hands-back-tasks-the-review-round-limit-stopped-unless-they-need-the-person.md) — what the review-round limit's hand-off means: with the Shepherd on, it is judged before it waits for the person
+  - [ADR 0607](0607-an-opencode-session-whose-model-cannot-be-reached-is-stopped-after-five-minutes.md) — what does not count as a failure: also an OpenCode session whose model's provider was never reached
 - Related: [ADR 0228](0228-a-dispatched-session-that-fails-to-start-ends-the-pass-and-counts-toward-switching-off.md) (a failed start ends the pass)
 
 ## Context

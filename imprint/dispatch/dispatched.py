@@ -1634,6 +1634,8 @@ class Session:
         # whether its branch was pushed for that already (ADR 0339). The push itself
         # runs on a thread of its own so a stalled remote never holds the watcher.
         self.finished, self.published = False, False
+        self.startup = opencode.Startup(store.log_path(run['id'])) if run.get('client') == 'opencode' else None
+        self.outside: str | None = None  # why its failure says nothing about its Task (ADR 0607)
         self._early_push: threading.Thread | None = None
 
     def running(self) -> bool:
@@ -1655,6 +1657,9 @@ class Session:
                 self.stop(board_device.OFF)
             elif time.time() - self.run['started_at'] > self.limit:
                 self.stop(f'ran past its {self.limit / 60:g}-minute limit and was stopped', stopped=False)
+            elif self.startup and not self.reason and (unreached := self.startup.unreachable(time.time())):
+                self.outside = UNREACHED
+                self.stop(unreached, stopped=False)
             elif time.monotonic() - self.checked >= LOST_CHECK and (ended := self._claim_ended()):
                 self.stop(ended[0], stopped=ended[1])
             elif time.monotonic() - self.renewed >= RENEW_EVERY:
@@ -1673,7 +1678,8 @@ class Session:
         self._early_push = None
         code = self.proc.wait() if self.proc else None  # An adopted session's exit code is not known.
         end_leftovers(self.run)
-        return finish(self.run['id'], code, reason=self.reason, stopped=self.stopped, lost=self.lost)
+        return finish(self.run['id'], code, reason=self.reason, stopped=self.stopped, lost=self.lost,
+                      outside=self.outside)
 
     def _claim_ended(self) -> tuple[str, bool] | None:
         """Why the session must stop because it no longer holds its claim,
@@ -1819,6 +1825,10 @@ def _tag(run: dict, outcome: str, counted: bool = True) -> dict:
     if conflicts:  # a landing that began with conflicts, which every device's Mend counts (ADR 0299)
         tag['conflicts'] = conflicts[:20]
     return tag
+
+
+# Why a failure does not count when the session's model was never reached (ADR 0607).
+UNREACHED = 'the provider of its model could not be reached before its first turn'
 
 
 def _uncounted(run: dict, exit_code: int | None, tail: str, took_over: bool) -> str | None:
@@ -2053,7 +2063,7 @@ def _tell_moved_refs(run: dict) -> None:
 
 
 def finish(run_id: str, exit_code: int | None, *, reason: str | None = None, stopped: bool = False,
-           lost: str | None = None, started: bool = True) -> dict:
+           lost: str | None = None, started: bool = True, outside: str | None = None) -> dict:
     """Record how the run ended. A worker whose session moved the Task to
     Review during the run succeeded (ADR 0296), even when the Task has left
     Review by the time this is recorded; a review whose session moved the
@@ -2068,7 +2078,8 @@ def finish(run_id: str, exit_code: int | None, *, reason: str | None = None, sto
     Any other end releases the claim this run holds, with a comment.
     One whose claim another device won is ``lost`` (ADR 0224), including
     when the session exited before the periodic check saw it (ADR 0296),
-    any other end ``failed`` (ADR 0220)."""
+    any other end ``failed`` (ADR 0220). ``outside`` says why a failure with
+    a ``reason`` is not the Task's (ADR 0607)."""
     from . import claimcheck, clients
     run = store.get(run_id)
     if run['ended_at'] is not None:
@@ -2083,6 +2094,9 @@ def finish(run_id: str, exit_code: int | None, *, reason: str | None = None, sto
         reason, stopped = stop_reason, True
     if exit_code not in (0, None) and not (stopped or lost or reason):
         clients.forget(run.get('distro'))
+    if run['client'] == 'opencode' and exit_code != 0 and not (stopped or lost or reason) and (
+            unreached := opencode.Startup(store.log_path(run_id)).gave_up()):
+        reason, outside = unreached, UNREACHED
     state = _state_or_none(task, workspace)
     if plan := combined_review(run):
         outcome, detail = 'stopped' if stopped else 'failed', reason or 'The review did not finish'
@@ -2253,9 +2267,9 @@ def finish(run_id: str, exit_code: int | None, *, reason: str | None = None, sto
         holder = state.get('holder') or (state.get('previous_holder') if state.get('stale') else None)
         ours = _our_sessions(task, run_id, workspace)
         tail = log_tail(store.log_path(run_id), client=run['client'])
-        # Only a failure that ended by itself is judged: a time limit or a stop says what it says.
+        # Only a failure that ended by itself is judged: a time limit or a stop says what it says, or says why (``outside``).
         uncounted = (_uncounted(run, exit_code, tail, took_over=bool(ours - {session_of(run_id)}))
-                     if outcome == 'failed' and not reason else None)
+                     if outcome == 'failed' and not reason else outside if outcome == 'failed' else None)
         released = False
         if holder and holder['session'] in ours and \
                 (state['status'] != 'review' or run['role'] == 'review'):

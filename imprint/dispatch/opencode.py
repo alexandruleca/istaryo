@@ -98,6 +98,13 @@ else
   cat -- "$dir/at-the-end"
 fi
 rm -rf -- "$dir"'''
+# When a session whose model's provider cannot be reached is stopped (ADR 0607). OpenCode 2.5.1 tries again for an hour,
+# half a minute apart once it has failed five times.
+UNREACHED_FOR = 300        # seconds from the first failed try to the last
+UNREACHED_TRIES = 3
+# A try that lasts longer had a connection, perhaps to a slow model: the systems give one up that is not answered after
+# some 75 (macOS) to 130 seconds (Linux).
+CONNECTED_AFTER = 180
 LONGEST = 120_000          # Linux starts no program with a variable of 131,072 bytes
 
 
@@ -239,9 +246,82 @@ def refused(argv: list[str]) -> str | None:
     return None
 
 
+class Startup:
+    """What the log of a session says, as it grows, of whether the provider
+    of its model was reached before the first turn (ADR 0607). OpenCode
+    prints nothing while a model works, so only its own reports of failed
+    tries count, and anything a provider answered settles it."""
+
+    def __init__(self, path) -> None:
+        self.path, self.read_to = path, 0
+        self.reached = False         # it answered with a part of a turn: nothing later is about the start
+        self.gone = ''               # why OpenCode gave up, when it could not reach it
+        self._again()
+
+    def _again(self) -> None:
+        self.tries, self.first, self.last, self.next, self.why = 0, 0.0, 0.0, 0.0, ''
+
+    def _read(self) -> None:
+        if self.reached:
+            return
+        try:
+            with open(self.path, 'rb') as log:
+                log.seek(self.read_to)
+                new = log.read()
+        except OSError:
+            return
+        whole = new[:new.rfind(b'\n') + 1]
+        self.read_to += len(whole)
+        for line in whole.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue  # not OpenCode's
+            if isinstance(event, dict) and not self.reached:
+                self._take(event)
+
+    def _take(self, event: dict) -> None:
+        kind, error = event.get('type'), event.get('error')
+        if kind not in ('retry', 'error'):
+            # A step starts before its first try has failed or been answered.
+            self.reached = kind not in ('istaryo_session', 'step_start')
+            return
+        if not isinstance(error, dict) or error.get('type') != 'provider.transport':
+            self._again()  # it answered, if only that it is busy
+            return
+        why = ' '.join(str(error.get('message') or 'no reason given').split())[:300]
+        if kind == 'error':
+            self.gone = why
+            return
+        try:
+            at, following = float(event['timestamp']) / 1000, float(event['nextRetryAt']) / 1000
+        except (KeyError, TypeError, ValueError):
+            return
+        if self.tries and at - self.next > CONNECTED_AFTER:
+            self._again()
+        self.tries, self.first = self.tries + 1, self.first if self.tries else at
+        self.last, self.next, self.why = at, following, why
+
+    def unreachable(self, now: float) -> str | None:
+        """Why the session is to be stopped, or None. Never during a try,
+        which a slow model may be answering: only while OpenCode waits for
+        the next one."""
+        self._read()
+        if self.reached or self.tries < UNREACHED_TRIES or self.last - self.first < UNREACHED_FOR or now >= self.next:
+            return None
+        return f'could not reach the provider of its model for {UNREACHED_FOR / 60:g} minutes and was stopped: {self.why}'
+
+    def gave_up(self) -> str | None:
+        """Why a session that ended by itself never had a turn, when it could
+        not reach the provider."""
+        self._read()
+        return f'could not reach the provider of its model: {self.gone}' if self.gone and not self.reached else None
+
+
 def last_words(lines: list[str]) -> str:
     """How a session ended, from its log: its last text or error, else its
-    last step, or why the sandbox did not start it; '' when it says none."""
+    last step or failed try, or why the sandbox did not start it; '' when it
+    says none."""
     step = ''
     for line in reversed(lines):
         try:
@@ -251,6 +331,9 @@ def last_words(lines: list[str]) -> str:
                 return line.partition(': ')[2]
             continue
         kind = event.get('type') if isinstance(event, dict) else None
+        if kind == 'retry' and isinstance(event.get('error'), dict):
+            step = step or str(event['error'].get('message') or '').strip()
+            continue
         said = event.get('error' if kind == 'error' else 'part') if kind in ('text', 'error', 'tool_use') else None
         if not isinstance(said, dict):
             continue
