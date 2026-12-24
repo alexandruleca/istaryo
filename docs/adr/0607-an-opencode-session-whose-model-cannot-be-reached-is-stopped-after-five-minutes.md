@@ -1,5 +1,5 @@
 ---
-title: ADR 0602 — An OpenCode session whose model cannot be reached is stopped after five minutes
+title: ADR 0607 — An OpenCode session whose model cannot be reached is stopped after five minutes
 description: The Dispatcher stops an OpenCode session once OpenCode has reported for five minutes, before the first turn, that it cannot reach the model's provider; the failure does not count against the Task, and a try under way is never cut off.
 ---
 

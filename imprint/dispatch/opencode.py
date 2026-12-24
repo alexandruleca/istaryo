@@ -88,7 +88,7 @@ answered() {
 } | "$@" >"$dir/said"
 cat -- "$dir/in-time" 2>/dev/null
 rm -rf -- "$dir"'''
-# When a session whose model's provider cannot be reached is stopped (ADR 0602). OpenCode 2.5.1 tries again for an hour,
+# When a session whose model's provider cannot be reached is stopped (ADR 0607). OpenCode 2.5.1 tries again for an hour,
 # half a minute apart once it has failed five times.
 UNREACHED_FOR = 300        # seconds from the first failed try to the last
 UNREACHED_TRIES = 3
@@ -238,7 +238,7 @@ def refused(argv: list[str]) -> str | None:
 
 class Startup:
     """What the log of a session says, as it grows, of whether the provider
-    of its model was reached before the first turn (ADR 0602). OpenCode
+    of its model was reached before the first turn (ADR 0607). OpenCode
     prints nothing while a model works, so only its own reports of failed
     tries count, and anything a provider answered settles it."""
 

@@ -1605,7 +1605,7 @@ class Session:
         # runs on a thread of its own so a stalled remote never holds the watcher.
         self.finished, self.published = False, False
         self.startup = opencode.Startup(store.log_path(run['id'])) if run.get('client') == 'opencode' else None
-        self.outside: str | None = None  # why its failure says nothing about its Task (ADR 0602)
+        self.outside: str | None = None  # why its failure says nothing about its Task (ADR 0607)
         self._early_push: threading.Thread | None = None
 
     def running(self) -> bool:
@@ -1797,7 +1797,7 @@ def _tag(run: dict, outcome: str, counted: bool = True) -> dict:
     return tag
 
 
-# Why a failure does not count when the session's model was never reached (ADR 0602).
+# Why a failure does not count when the session's model was never reached (ADR 0607).
 UNREACHED = 'the provider of its model could not be reached before its first turn'
 
 
@@ -2049,7 +2049,7 @@ def finish(run_id: str, exit_code: int | None, *, reason: str | None = None, sto
     One whose claim another device won is ``lost`` (ADR 0224), including
     when the session exited before the periodic check saw it (ADR 0296),
     any other end ``failed`` (ADR 0220). ``outside`` says why a failure with
-    a ``reason`` is not the Task's (ADR 0602)."""
+    a ``reason`` is not the Task's (ADR 0607)."""
     from . import claimcheck, clients
     run = store.get(run_id)
     if run['ended_at'] is not None:
