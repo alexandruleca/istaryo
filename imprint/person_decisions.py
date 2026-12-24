@@ -37,11 +37,17 @@ def _open(data_dir, timeout: float) -> sqlite3.Connection:
     # Readable by this user only, in binary mode: see private_store.connect.
     os.close(os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_BINARY', 0), 0o600))
     conn = sqlite3.connect(path, timeout=timeout)
-    conn.row_factory = sqlite3.Row
-    conn.execute('CREATE TABLE IF NOT EXISTS decisions (id TEXT PRIMARY KEY, at REAL NOT NULL, asked_at REAL, '
-                 'client TEXT NOT NULL, session TEXT, cwd TEXT, tool TEXT, kind TEXT NOT NULL, description TEXT, '
-                 'preview TEXT, questions TEXT NOT NULL, suggestions TEXT NOT NULL, decision TEXT NOT NULL, '
-                 'answers TEXT NOT NULL, message TEXT, answered_from TEXT)')
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute('CREATE TABLE IF NOT EXISTS decisions (id TEXT PRIMARY KEY, at REAL NOT NULL, asked_at REAL, '
+                     'client TEXT NOT NULL, session TEXT, cwd TEXT, tool TEXT, kind TEXT NOT NULL, description TEXT, '
+                     'preview TEXT, questions TEXT NOT NULL, suggestions TEXT NOT NULL, decision TEXT NOT NULL, '
+                     'answers TEXT NOT NULL, message TEXT, answered_from TEXT)')
+    except BaseException:
+        # A busy or broken store would otherwise stay open until collected, and
+        # on Windows its file could not be deleted meanwhile.
+        conn.close()
+        raise
     return conn
 
 
