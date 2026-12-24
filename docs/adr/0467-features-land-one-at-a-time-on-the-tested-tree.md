@@ -3,9 +3,10 @@ title: ADR 0467 — Features land one at a time on the tested tree
 description: Land publishes a merge of the current base and the reviewed Feature whose files are identical to the ones that passed the checks.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-16
 - Scope: Direct landing of dispatched Features in repositories using Feature branches
+- Amended by: [ADR 0602](0602-a-feature-merged-by-hand-is-recorded-as-landed-without-a-review.md) — a merge Land did not make is recorded too, without a review
 - Related: [ADR 0453](0453-a-features-tasks-land-on-its-own-branch-before-the-feature-lands-whole.md) (Feature branches), [ADR 0465](0465-review-and-ci-must-pass-on-the-same-feature-commit.md) (review and CI), [ADR 0321](0321-land-integrates-adrs-before-publication.md) (numbering), [ADR 0239](0239-the-dispatcher-deploys-tasks-a-dispatched-review-passed.md) (default branch), [landing](../dispatcher/landing.md#landing-a-complete-feature)
 
 ## Context

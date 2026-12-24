@@ -398,7 +398,7 @@ For a [shared Feature branch](#features), Land records the day it publishes the 
 A merge into the shared branch alone does not count.
 Work merged by hand counts on the day its Task became Done, once this device or a paired one confirms the work on the project base.
 That confirmation still counts if this desktop lacks the commit or last fetched the base before the merge.
-This includes a Feature merged by hand while its Board entry still says open.
+This includes a Feature merged by hand while its Board entry still says open, until [Land records that merge](dispatcher/landing.md#a-feature-merged-by-hand).
 Istaryo checks the Task's recorded merge or checkpoint commit in the history of the project base's configured upstream, even after the shared branch is gone.
 If the upstream is missing or Git cannot read it, this device cannot confirm that manual merge from its local copy.
 Done Tasks whose work no device could check are left out of Landed, and the answer says how many there are.

@@ -412,6 +412,8 @@ def _lasting_hold(state: dict, workspace: str, history: list[dict], *, probe: bo
                 return False
         if marker == TASK_BASE and probe and _already_in_project_base(state, workspace):
             return False
+        if marker == pr_landing.UNNAMED and probe and _merged_by_hand(state, workspace):
+            return False
         if marker == PR_ONLY_REFUSED and not store.pr_only(workspace):
             return False
         if marker in (DEFAULT_REFUSED, PR_ONLY_REFUSED, TASK_BASE) and via == 'review' and \
@@ -473,6 +475,19 @@ def _already_in_project_base(state: dict, workspace: str) -> bool:
             url = out.strip() if code == 0 else ''
         return guards.landed(path, state, work, target, branch=branch, remote_url=url or None,
                              made=guards.made_from(state['id'], workspace))
+    except git.GitError:
+        return False
+
+
+def _merged_by_hand(state: dict, workspace: str) -> bool:
+    """Whether this copy's refs show the Task and its Feature branch in the
+    project base; ``deploy`` fetches them before it records that."""
+    folder = folders.resolve(state['project'], workspace)
+    commit = tasks.handoff(state['id'], workspace=workspace).get('commit')
+    if not folder.get('ok') or not commit:
+        return False
+    try:
+        return feature_work.task_on_base(folder['path'], state, commit, workspace, fetch=False) is not None
     except git.GitError:
         return False
 
@@ -732,6 +747,12 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
                 fresh = git.fetch_branch(path, remote, 'dev') or git.remote_tip(path, remote, 'dev')
                 if fresh and guards.in_history(path, work, fresh):
                     into, target, found = 'dev', fresh, ('ancestor', work)
+        by_hand = None
+        if shared and not found and work.startswith(commit):
+            # The Feature branch was merged into the project base by hand, and the last checkpoint names that base.
+            by_hand = feature_work.task_on_base(path, current, work, workspace, fetch=True)
+            if by_hand:
+                (into, target), found = by_hand, ('ancestor', work)
         default = git.default_branch(path, remote, refresh=True) if not found else None
         can_push = _allowed(into, default, never_default=pr_only)
         approved = None if shared else state.get('approved_pr')
@@ -916,7 +937,7 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
         return run
     spent = (branch if branch and branch.startswith('task/') else None,
              spent_pr if spent_pr and spent_pr.startswith(pr_landing.LAND) else None)
-    for name in dict.fromkeys(b for b in spent if b and b != into):
+    for name in dict.fromkeys(b for b in spent if b and b != into and not by_hand):
         if shared:
             # Delete only this Task's reviewed revision. A sibling device may
             # already have published another commit while Land was running.
@@ -935,7 +956,7 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
     _note(task, workspace, run_id, 'deployed',
           f'Deployed {shown[:12]} to {remote}/{into}: {how}' + (f' ({pushed[:12]}).' if pushed != shown else '.'),
           reviewed=work, landed=pushed)
-    if shared:
+    if shared and not by_hand:
         feature_trials.check(folder, workspace, remote, into)
     run = _record(run_id, state, workspace, started, 'deployed', f'{how}; {remote}/{into} at {pushed[:12]}',
                   branch, into)

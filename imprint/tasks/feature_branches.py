@@ -443,8 +443,10 @@ def resume(feature: str, project: str, *, workspace: str | None = None) -> dict:
     return set_paused(feature, project, False, actor=USER, workspace=workspace)
 
 
-def landed(feature: dict, project: str, commit: str, run_id: str, workspace: str) -> None:
-    """Record the same remote publication on the Feature and its children atomically."""
+def landed(feature: dict, project: str, commit: str, run_id: str, workspace: str, *,
+           reviewed: dict[str, str] | None = None) -> None:
+    """Record the same remote publication on the Feature and its children atomically.
+    ``reviewed``: the commit of each child Land never merged itself."""
     from .comments import _dispatch_tag
 
     expected = feature['branches'][project]
@@ -467,7 +469,7 @@ def landed(feature: dict, project: str, commit: str, run_id: str, workspace: str
                 work = child.get('landing_commit') or {}
                 if work.get('commit') != proof['members'][child['id']] or child['status'] != 'done':
                     raise ValueError('The completed Tasks changed after publication')
-                source = work.get('reviewed') or proof['head']
+                source = (reviewed or {}).get(child['id']) or work.get('reviewed') or proof['head']
             tag = _dispatch_tag(dict(run=run_id, role='land', outcome='deployed', started=False,
                                      landing={'reviewed': source, 'commit': commit}), actor)
             text = f"Feature {feature['id']} landed on {expected['base']} at {commit}."
