@@ -54,20 +54,14 @@ const (
 	relayRegisterEvery   = time.Minute
 	relayPeerCallTimeout = 3 * time.Second
 	relayPeerDialTimeout = 3 * time.Second
-	// Connections on the peer port still proving themselves, in all and from
-	// one address, so nobody holds the port with connections that never
-	// answer.
+	// Limit running handshakes and, separately, connections waiting for a
+	// handshake. A single address cannot fill either pool.
 	relayPeerHandshakes            = 32
 	relayPeerHandshakesFromAddress = 4
-	// A listed peer's connection past those waits this long for one to end,
-	// and as many of its address may wait as may run; any other is closed at
-	// once. An instance may well be past them: it is done with a handshake
-	// before the peer, which counts it until it has read the dialer's last
-	// bytes, and a close would look like the peer being down. One that waits
-	// holds up its dialer, so no more pile up.
-	relayPeerTurnWait = time.Second
-	// Handshakes this instance runs toward one peer at once: fewer than may
-	// wait there. A burst of forwards waits its turn here.
+	// A dialer can start its next handshake before the listener has read
+	// the last bytes of the previous one. Let a listed peer wait briefly
+	// for a slot: a refusal would make a healthy home look unreachable.
+	relayPeerTurnWait    = time.Second
 	relayPeerDialsAtOnce = 2
 	// A registration lists at most every link, room and remote-control id
 	// one instance may hold (256 connections of 1,000 links, or of 64 ids,
@@ -1181,23 +1175,29 @@ type relayPeerListener struct {
 	mu      sync.Mutex
 	proving int                // handshakes running
 	from    map[netip.Addr]int // handshakes running, by remote address
+	queued  int                // connections waiting for a handshake
 	waiting map[netip.Addr]int // connections waiting for one, by remote address
+	freed   chan struct{}      // closed when a handshake ends
 
 	done      chan struct{}
 	closeOnce sync.Once
 }
 
-// take reserves a handshake for a connection from addr, or says the port
-// has none to give it.
-func (l *relayPeerListener) take(addr netip.Addr) bool {
+// take reserves a handshake and returns nil, or returns the signal to
+// try again. Checking the limits and getting the signal under the same
+// lock keeps a release between take and the wait from going unnoticed.
+func (l *relayPeerListener) take(addr netip.Addr) <-chan struct{} {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.proving >= relayPeerHandshakes || l.from[addr] >= relayPeerHandshakesFromAddress {
-		return false
+		if l.freed == nil {
+			l.freed = make(chan struct{})
+		}
+		return l.freed
 	}
 	l.proving++
 	l.from[addr]++
-	return true
+	return nil
 }
 
 func (l *relayPeerListener) give(addr netip.Addr) {
@@ -1207,39 +1207,50 @@ func (l *relayPeerListener) give(addr netip.Addr) {
 	if l.from[addr]--; l.from[addr] <= 0 {
 		delete(l.from, addr)
 	}
+	if l.freed != nil {
+		close(l.freed)
+		l.freed = nil
+	}
 }
 
-// queue lets a connection from addr wait for a handshake, or says too many
-// of its address wait already or no peer has it. turn ends the wait.
+// Bound the waiters before starting a goroutine for each connection.
 func (l *relayPeerListener) queue(addr netip.Addr) bool {
 	if !l.cluster.listedIP(addr) {
 		return false
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.waiting[addr] >= relayPeerHandshakesFromAddress {
+	if l.queued >= relayPeerHandshakes || l.waiting[addr] >= relayPeerHandshakesFromAddress {
 		return false
 	}
+	l.queued++
 	l.waiting[addr]++
 	return true
 }
 
-// turn waits until the port has a handshake for a queued connection from
-// addr and reserves it, or says none came free in time.
-func (l *relayPeerListener) turn(addr netip.Addr) bool {
+// Wait for capacity without blocking the listener or extending the
+// deadline when another address releases a handshake.
+func (l *relayPeerListener) turn(addr netip.Addr, freed <-chan struct{}) bool {
 	defer func() {
 		l.mu.Lock()
 		defer l.mu.Unlock()
+		l.queued--
 		if l.waiting[addr]--; l.waiting[addr] <= 0 {
 			delete(l.waiting, addr)
 		}
 	}()
-	for deadline := time.Now().Add(relayPeerTurnWait); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
-		if l.take(addr) {
-			return true
+	timeout := time.After(relayPeerTurnWait)
+	for freed != nil {
+		select {
+		case <-freed:
+			freed = l.take(addr)
+		case <-l.done:
+			return false
+		case <-timeout:
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 func relayRemoteAddr(conn net.Conn) netip.Addr {
@@ -1265,13 +1276,13 @@ func (l *relayPeerListener) accept() {
 			continue
 		}
 		addr := relayRemoteAddr(conn)
-		taken := l.take(addr)
-		if !taken && !l.queue(addr) {
+		freed := l.take(addr)
+		if freed != nil && !l.queue(addr) {
 			conn.Close()
 			continue
 		}
 		go func() {
-			if !taken && !l.turn(addr) {
+			if freed != nil && !l.turn(addr, freed) {
 				conn.Close()
 				return
 			}

@@ -17,6 +17,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/hunter/imprint/internal/testtime"
@@ -298,26 +299,22 @@ func TestRelayPeerPortKeepsRoomForPeersWhileAStrangerWaits(t *testing.T) {
 	}
 }
 
-// An instance may open its next connection while the peer still counts its
-// last ones as proving themselves: the peer is done with one only when it
-// runs again after the dialer's last bytes. That connection waits its turn;
-// closing it would read as the peer being down.
-func TestRelayPeerPortHoldsAPeerPastItsHandshakesUntilOneEnds(t *testing.T) {
+// Hold the handshakes the listener can still be counting when the dialer
+// has already moved on to the next forward.
+func TestRelayPeerPortWaitsForAHandshakeSlot(t *testing.T) {
 	a, b := newTestInstance(t, testPeerSecret, nil), newTestInstance(t, testPeerSecret, nil)
-	listAll(a, b)
-	var counted []net.Conn
+	discoverAll(a, b)
+	var held net.Conn
 	for range relayPeerHandshakesFromAddress {
-		conn, err := net.Dial("tcp", b.addr)
+		conn, err := net.DialTimeout("tcp", b.addr, testtime.Slack(5*time.Second))
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer conn.Close()
-		counted = append(counted, conn)
+		held = conn
 	}
-	// Accepted after those, as a listener accepts in order.
 	answered := make(chan error, 1)
 	go func() {
-		// A dial of its own: a call could reuse a connection.
 		conn, err := a.dial(context.Background(), "tcp", b.addr)
 		if err == nil {
 			conn.Close()
@@ -326,15 +323,68 @@ func TestRelayPeerPortHoldsAPeerPastItsHandshakesUntilOneEnds(t *testing.T) {
 	}()
 	select {
 	case err := <-answered:
-		t.Fatalf("a peer past its handshakes did not wait its turn: %v", err)
+		t.Fatalf("peer dial finished while all slots were taken: %v", err)
 	case <-time.After(200 * time.Millisecond):
 	}
-	for _, conn := range counted {
-		conn.Close()
-	}
+	held.Close()
 	if err := <-answered; err != nil {
-		t.Fatalf("a peer whose turn came was refused: %v", err)
+		t.Fatalf("peer dial failed after a slot opened: %v", err)
 	}
+}
+
+func TestRelayPeerHandshakeWaitIsBounded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		addr := netip.MustParseAddr("127.0.0.1")
+		l := &relayPeerListener{
+			cluster: &relayCluster{listed: []string{"127.0.0.1:8431"}},
+			from:    make(map[netip.Addr]int),
+			waiting: make(map[netip.Addr]int),
+			done:    make(chan struct{}),
+		}
+		if l.queue(addr.Next()) {
+			t.Fatal("an unlisted address could queue")
+		}
+		for range relayPeerHandshakesFromAddress {
+			if l.take(addr) != nil {
+				t.Fatal("an available handshake was refused")
+			}
+		}
+		results := make(chan bool, relayPeerHandshakesFromAddress)
+		for range relayPeerHandshakesFromAddress {
+			freed := l.take(addr)
+			if freed == nil || !l.queue(addr) {
+				t.Fatal("a listed peer could not wait at the handshake limit")
+			}
+			go func() { results <- l.turn(addr, freed) }()
+		}
+		synctest.Wait()
+		if l.queue(addr) {
+			t.Fatal("one address exceeded the waiting limit")
+		}
+		start := time.Now()
+		time.Sleep(relayPeerTurnWait / 2)
+		l.give(addr)
+		if !<-results || time.Since(start) != relayPeerTurnWait/2 {
+			t.Fatal("no waiter took the slot as soon as it opened")
+		}
+		for range relayPeerHandshakesFromAddress - 1 {
+			if <-results {
+				t.Fatal("one free slot let multiple waiters through")
+			}
+		}
+		if time.Since(start) != relayPeerTurnWait || l.queued != 0 || len(l.waiting) != 0 {
+			t.Fatal("the remaining waiters did not leave at the original deadline")
+		}
+		if !l.queue(addr) {
+			t.Fatal("could not queue after the waiters expired")
+		}
+		freed := l.take(addr)
+		close(l.done)
+		start = time.Now()
+		if l.turn(addr, freed) || time.Since(start) != 0 || l.queued != 0 {
+			t.Fatal("a waiter outlived the listener")
+		}
+	})
 }
 
 func TestRelayHomesFollowRendezvousHashing(t *testing.T) {
