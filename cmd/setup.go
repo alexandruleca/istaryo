@@ -833,22 +833,15 @@ func SetupClaudeCode(backend func() backendPaths) {
 	bp := backend()
 
 	output.Info("Checking MCP server registration...")
-	former := claudeNamesFormerProject(bp.ProjectDir)
-	protectEntries(claudeCodeRegistrations(), bp.ProjectDir)
-	if mcpOut, err := runner.RunCapture("claude", "mcp", "list"); err == nil && strings.Contains(mcpOut, "imprint") && !former {
+	renewClaudeCodeEntries(bp)
+	if mcpOut, err := runner.RunCapture("claude", "mcp", "list"); err == nil && strings.Contains(mcpOut, "imprint") {
 		output.Skip("MCP server 'imprint' already registered")
 	} else {
-		if former {
-			// A release before the rename registered the runtime in
-			// Imprint.app, whose link goes once nothing names it (ADR 0434).
-			output.Info("Moving the MCP server's registration from Imprint.app to Istaryo.app...")
-			runner.RunCapture("claude", "mcp", "remove", "--scope", "user", "imprint")
-		}
 		if mcpOut, err := runner.RunCapture("claude", "mcp", "list"); err == nil && strings.Contains(mcpOut, "mempalace") {
 			runner.RunCapture("claude", "mcp", "remove", "mempalace")
 		}
 		output.Info("Registering MCP server with Claude Code (user scope)...")
-		args := []string{"mcp", "add", "--scope", "user", "imprint", "-e", "PYTHONPATH=" + bp.ProjectDir, "--", bp.VenvPython}
+		args := []string{"mcp", "add", "--scope", "user", "imprint", "-e", "PYTHONPATH=" + bp.ProjectDir, "-e", "IMPRINT_DATA_DIR=" + bp.DataDir, "--", bp.VenvPython}
 		for _, arg := range mcpServerArgs() {
 			args = append(args, arg.(string))
 		}
