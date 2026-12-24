@@ -147,7 +147,7 @@ try {
     const found = await page.waitForFunction((framed) => {
       const box = document.querySelector('.state[data-state]');
       if (box) return {state: box.dataset.state, text: box.textContent};
-      return framed && document.querySelector('iframe') ? {state: 'framed'} : null;
+      return framed && document.querySelector('iframe:not([hidden])') ? {state: 'framed'} : null;
     }, framed, {timeout: 30000}).then((handle) => handle.jsonValue());
     return {page, response, found};
   }
@@ -176,7 +176,20 @@ try {
 
   // 1. The bundle vector: a multi-file page whose script fetches data.json.
   if (classic) {
+    await context.addCookies([
+      {name:'previous', value:'old', url:pageOrigin('page') + '/'},
+      {name:'previous', value:'other', url:pageOrigin('probe') + '/'},
+    ]);
     const {page, response, frame} = await framed(context, 'page', 'index.html');
+    const cookies = await context.cookies();
+    check('the viewer clears the previous visit on this page host only',
+      !cookies.some(c => c.name === 'previous' && c.value === 'old') &&
+      cookies.some(c => c.name === 'previous' && c.value === 'other'));
+    check('the page has temporary storage and ordinary cookie writes do not stick',
+      await frame.evaluate(() => {
+        document.cookie = 'sample=value; Path=/';
+        return window.credentialless && !document.cookie && !window.cookieStore;
+      }) && !(await context.cookies()).some(c => c.name === 'sample'));
     const headers = response.headers();
     check('viewer CSP names the page origin',
       headers['content-security-policy'].includes(`frame-src ${pageOrigin('page')};`), headers['content-security-policy']);
@@ -195,7 +208,7 @@ try {
     check('the entry carries the Artifact policy', csp.includes("connect-src 'self'") && csp.includes('https://cdn.jsdelivr.net') &&
       csp.includes(`frame-ancestors http://${links.page.id}.${host}`) && csp.includes('sandbox allow-scripts allow-same-origin'), csp);
     await page.screenshot({path: join(out, 'page.png')});
-    // A second visit finds the service worker already in place.
+    // A second visit can open the same files in a fresh partition.
     await page.reload();
     const again = await waitFor('the reloaded frame', async () => page.frames().find((f) => f.url() === `${pageOrigin('page')}/index.html`));
     await again.waitForFunction(() => document.querySelectorAll('#plans li').length > 0, null, {timeout: 15000});
@@ -232,22 +245,24 @@ try {
     check('the page cannot replace itself with an error', (await page.$('.state')) === null && (await page.$('iframe')) !== null);
     check('the banner is still there', /Shared by an Istaryo user/.test(await page.textContent('.banner')));
     await page.screenshot({path: join(out, 'probe.png')});
+    await frame.goto(pageOrigin('probe') + '/unicode.html');
+    check('a secondary UTF-16 page runs the guard before its scripts and keeps its text',
+      await frame.textContent('p') === 'café' && await frame.evaluate(() => window.ran && document.compatMode === 'CSS1Compat' &&
+        !document.cookie && !window.cookieStore) && !(await context.cookies()).some(c => c.name === 'unicode'));
     await page.close();
   }
 
-  // 4. After a visit, the page's own address opened in a tab of the same
-  // browser: the service worker controls that origin now, and refuses.
+  // 4. Another tab has neither the page worker nor its cached files.
   if (classic) {
     const page = await context.newPage();
     const response = await page.goto(`${pageOrigin('page')}/index.html`);
     const text = (await page.textContent('body')).replace(/\s+/g, ' ').trim();
     check('after a visit, the page opened in a tab shows nothing of it',
-      response.status() === 403 && response.fromServiceWorker() && /only inside its Public link/.test(text) &&
+      response.status() === 404 && !response.fromServiceWorker() &&
       (await page.$('#plans')) === null && (await page.evaluate(() => window.top === window)),
       `${response.status()}, from the service worker: ${response.fromServiceWorker()}: ${text}`);
-    await page.goto(`${pageOrigin('probe')}/docs/.imprint-view.html`);
-    const dotted = (await page.textContent('body')).replace(/\s+/g, ' ').trim();
-    check('nor any other of its files as a document', /only inside its Public link/.test(dotted), dotted);
+    const dotted = await page.goto(`${pageOrigin('probe')}/docs/.imprint-view.html`);
+    check('nor any other of its files as a document', dotted.status() === 404 && !dotted.fromServiceWorker());
     await page.close();
   }
 

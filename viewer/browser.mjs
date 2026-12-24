@@ -16,6 +16,7 @@ import {Device} from '../cmd/share/testdata/present-device.mjs';
 import {serve, releases, current} from '../dist/viewer/gateway.mjs';
 
 const external = process.env.LIVE_VIEWER === '1';
+const temporary = !process.argv.includes('--without-credentialless');
 const dir = mkdtempSync(tmpdir() + '/viewer-browser-');
 const {chromium} = createRequire(import.meta.url)(resolve(process.env.PLAYWRIGHT_PATH || 'imprint/ui/node_modules/playwright-core'));
 const python = process.env.PYTHON || 'python3';
@@ -26,6 +27,16 @@ const suffix = external ? 'quentistaryo.com' : 'viewer.example.com:' + port;
 const env = {VIEWER_HOST:suffix, PATH_VIEWER:'on', BUCKET_ORIGIN:'https://test.nbg1.your-objectstorage.com'};
 const children = [];
 const recording = JSON.parse(readFileSync('cmd/share/testdata/presentation.json'));
+// The first Artifact script must not see the parent cookie, persist a cookie
+// on its own host or share one with another link. Use a disposable profile.
+const cookieDomain = suffix.split(':')[0];
+const entry = recording.files['index.html'];
+entry.text = '\ufeff<!-- test -->' + entry.text.replace('<head>', `<head><script>
+  document.cookie = 'artifactLocal=1; Path=/private; Secure';
+  document.cookie = 'artifactWide=1; Path=/; Domain=${cookieDomain}; Secure';
+  if (window.cookieStore) cookieStore.set('artifactStore','1');
+  window.cookieCheck = [document.cookie, !!window.cookieStore, document.compatMode];
+</script>`);
 const fixture = name => createHash('sha256').update('test-only external viewer ' + name).digest();
 const device = new Device({linkKey:fixture('key'), proof:fixture('proof'), title:'Launch plan',
   files:recording.files, expiresAt:Math.floor(Date.now()/1000)+3600});
@@ -118,8 +129,22 @@ try {
   await once(server,'listening');
   browser = await chromium.launch({executablePath:process.env.CHROMIUM,
     args:['--no-proxy-server','--ignore-certificate-errors-spki-list='+pin,
+      ...(temporary ? [] : ['--disable-blink-features=AnonymousIframe']),
       '--host-resolver-rules=MAP viewer.example.com 127.0.0.1, MAP *.viewer.example.com 127.0.0.1, MAP '+relayName+' 127.0.0.1']});
   const context = await browser.newContext();
+  await context.addCookies([
+    {name:'previous',value:'page',url:'https://' + new URL(link).host.replace('.'+suffix, '-p.'+suffix) + '/'},
+    {name:'previous',value:'parent',domain:'.' + cookieDomain,path:'/',secure:true},
+    {name:'previous',value:'sibling',url:'https://sync.' + suffix + '/'},
+  ]);
+  async function checkCookies(frame) {
+    await frame.waitForFunction(()=>window.cookieCheck);
+    assert.deepEqual(await frame.evaluate(()=>window.cookieCheck),['',false,'CSS1Compat']);
+    assert.equal(await frame.evaluate(()=>!!window.credentialless),temporary);
+    const stored = await context.cookies();
+    assert.deepEqual(stored.filter(c=>c.name === 'previous').map(c=>c.value).sort(),['parent','sibling']);
+    assert.ok(!stored.some(c=>c.name.startsWith('artifact')));
+  }
   if (external) {
     // The public staging origin talks to our loopback TLS proxy. Chromium
     // requires an explicit grant even when the certificate and CORS are valid.
@@ -159,6 +184,7 @@ try {
   mode='normal';
   await page.reload();
   const frame = await waitFor(()=>page.frames().find(f=>f.url().endsWith('/index.html')));
+  await checkCookies(frame);
   assert.equal(await frame.evaluate(()=>!!navigator.serviceWorker.controller),true);
   assert.equal(await frame.evaluate(()=>{try {return parent.location.hash;} catch {return 'isolated';}}),'isolated');
   await waitFor(()=>paths.some(s=>s.endsWith('/present')));
@@ -168,6 +194,7 @@ try {
   await device.onSnapshot();
   const replica = await waitFor(()=>page.frames().find(f=>f.url().endsWith('/replica')));
   await replica.waitForSelector('.replayer-wrapper');
+  assert.equal(await replica.evaluate(()=>!!window.credentialless),temporary);
   if (!external) {
     const clean = (id, key) => 'https://' + suffix + '/' + id + '#' + key;
     const url = clean(device.id, device.linkKey.toString('base64url'));
@@ -177,6 +204,7 @@ try {
     assert.equal(paths.slice(before).filter(p => p.endsWith('/bundle')).length, 0);
     await page.goto(url);
     const nested = await waitFor(()=>page.frames().find(f=>f.url().endsWith('/index.html')));
+    await checkCookies(nested);
     await nested.waitForFunction(()=>window.__imprintPin && !!navigator.serviceWorker.controller);
     assert.equal(await page.title(),'Public card');
     assert.equal(await nested.evaluate(()=>{try {return top.location.hash;} catch {return 'isolated';}}),'isolated');
@@ -207,7 +235,7 @@ try {
   assert.ok(all.every(s=>!s.includes(device.linkKey.toString('base64url'))));
   assert.ok(delivered.length >= 5 && delivered.every(v => v === current), 'unexpected viewer release');
   assert.deepEqual(errors,[]);
-  console.log('PASS', external ? 'live viewer' : 'local viewer + Comments', 'tag, redirects, HTML, tamper, SW, isolation, WSS, replica');
+  console.log('PASS', external ? 'live viewer' : 'local viewer + Comments', 'tag, redirects, HTML, tamper, SW, isolation, cookie cleanup, WSS, replica');
 } finally {
   if (browser) await browser.close();
   device.socket?.close();

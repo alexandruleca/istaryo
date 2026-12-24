@@ -49,6 +49,10 @@ The viewer verifies the tag before requesting data or framing the fresh page ori
 The [frame policy checks every ancestor](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors), so only path links include the apex as an additional ancestor.
 Messages from the page still go to the per-link viewer.
 The key, page files, service worker, Comment identity and Presentation controls remain separate from other links.
+The viewer requests temporary browser storage for the page, Canvas screens and Presentation replay ([ADR 0612](adr/0612-public-link-pages-use-temporary-frames-and-clear-old-cookies.md)).
+The page bootstrap expires script-visible root cookies on that link's page host, including on a later visit to a revoked link.
+Existing parent-domain cookies and cookies on other hosts stay in place.
+The viewer suppresses ordinary cookie APIs in shared HTML, but browsers without temporary frame support cannot guarantee isolation from domain cookies.
 Credentials are omitted from HTTP fetches and redirects fail.
 Browser WebSockets can carry ambient cookies, so keep relay origins cookie-free and never authenticate visitors by cookie or Origin.
 The gateway and relay require fully qualified ASCII DNS hosts without local suffixes, IP literals or IDNA labels.
@@ -109,6 +113,7 @@ make viewer-dist VERSION=v2-$(git rev-parse --short HEAD)
 node --test cmd/share/testdata/*.test.mjs viewer/gateway.test.mjs
 go build -o build/imprint .
 node viewer/browser.mjs
+node viewer/browser.mjs --without-credentialless
 ```
 
 To exercise the packaged Worker with the Cloudflare runtime, install Miniflare in a temporary directory and run the test from the repository root.

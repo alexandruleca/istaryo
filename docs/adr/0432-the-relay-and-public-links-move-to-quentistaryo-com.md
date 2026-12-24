@@ -11,6 +11,7 @@ description: The public relay's sync host and Public links move under quentistar
 - Amended by:
   - [ADR 0506](0506-public-links-open-in-an-independent-viewer.md) — v2 names belong to the viewer gateway
   - [ADR 0611](0611-public-links-open-at-a-path-on-the-share-domain.md) — the independent gateway serves the apex
+  - [ADR 0612](0612-public-link-pages-use-temporary-frames-and-clear-old-cookies.md) — reduce cookie sharing before a public suffix entry
 - Related: [ADR 0430](0430-the-product-is-named-istaryo-and-its-internal-names-stay-imprint.md) (the product is named Istaryo), [ADR 0431](0431-the-website-moves-to-istaryo-com.md) (the website moves in the same sitting), [ADR 0031](0031-website-analytics-and-public-relay-status.md) (the public relay's hosts and status), [ADR 0194](0194-website-and-relay-analytics-load-only-after-consent.md) (analytics on the relay page), [ADR 0415](0415-relay-instances-find-each-other-and-forward-connections.md) (the relay's Swarm stack), [ADR 0420](0420-the-relay-counts-cloudflare-visitors-by-the-address-cloudflare-names.md) (the relay behind Cloudflare and a shared Traefik)
 
 ## Context

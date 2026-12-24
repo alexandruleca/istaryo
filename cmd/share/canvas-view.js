@@ -47,6 +47,7 @@ window.ImprintCanvas = function (origin, files) {
   function makeFrame(s, play) {
     const f = el('iframe');
     // The per-link page origin is separate from the viewer. Its service worker needs that origin to serve the files.
+    f.setAttribute('credentialless', '');
     f.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     f.referrerPolicy = 'no-referrer';
     f.title = s.title;
