@@ -141,7 +141,7 @@ class Scope:
     receive_only: tuple[tuple[str, str], ...] = ()  # local names absent from sends, never advertised
     starts: frozenset[str] = frozenset()       # "Let <device> start sessions here" on sending pairs (ADR 0531)
     autos: frozenset[str] = frozenset()        # "Let <device> turn on automode" beside answers, on sending pairs (ADR 0554)
-    dispatches: frozenset[str] = frozenset()   # "Let <device> control this Dispatcher" on sending pairs (ADR 0609)
+    dispatches: frozenset[str] = frozenset()   # "Let <device> control this Dispatcher" on sending pairs (ADR 0610)
 
     def told(self) -> dict:
         """What the other device hears of it: the ids only."""
@@ -708,7 +708,7 @@ def _set_automode(link: 'Link', channel, on: bool, hours, *, extend: bool = Fals
 @handler('dispatcher')
 async def _dispatcher(link: 'Link', body: dict):
     """``{pair, change?}``: this device's Dispatcher in the pair's workspace,
-    after ``change`` when given (ADR 0609). Reading needs the switch too."""
+    after ``change`` when given (ADR 0610). Reading needs the switch too."""
     pair, change = body.get('pair'), body.get('change')
     if not _an_id(pair) or (change is not None and not isinstance(change, dict)):
         raise LinkError('Malformed Dispatcher request')

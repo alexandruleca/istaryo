@@ -1,5 +1,5 @@
 ---
-title: ADR 0609 — A paired device controls this Dispatcher only when the person allows it here
+title: ADR 0610 — A paired device controls this Dispatcher only when the person allows it here
 description: A switch per pair, off by default and set only on the device itself, lets a paired device read and change its Dispatcher roles, pins and limits over the live link.
 ---
 

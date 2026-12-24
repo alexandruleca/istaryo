@@ -1,4 +1,4 @@
-"""This device's Dispatcher, read and changed by a paired device (ADR 0609).
+"""This device's Dispatcher, read and changed by a paired device (ADR 0610).
 
 The person turns on "Let <device> control this Dispatcher" for a pair, here
 and nowhere else. The other device then reads and changes, over the live

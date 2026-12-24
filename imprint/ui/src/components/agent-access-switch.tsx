@@ -14,7 +14,7 @@ const FAILURES = { answer: "Could not change agent access", start: "Could not ch
 /** A local grant on one pair, set only on this device and never synced: "answer" lets the other device answer,
  * message and stop this device's agents (ADR 0252); "start" lets it start new sessions here (ADR 0531);
  * "automode" lets it have this device allow its agents' permission requests for a while (ADR 0554);
- * "dispatch" lets it read and change this device's Dispatcher roles and limits (ADR 0609). */
+ * "dispatch" lets it read and change this device's Dispatcher roles and limits (ADR 0610). */
 export function AgentAccessSwitch({ peer, onChanged, grant = "answer" }: {
   peer: PairedDevice; onChanged: () => Promise<unknown>; grant?: keyof typeof ACTIONS;
 }) {

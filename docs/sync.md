@@ -518,7 +518,7 @@ It carries another device's agents, token use and what waits for you there, clai
   Each report this device sends carries `automode`, `{on, since, until, at}`, for the device it goes to, and no other device's; `at` is when this device read it, and the op's answer has the same shape, so the phone tells an outdated report from a newer one.
   The hello's and each pairs frame's `pairs` carries `starts` beside `answers`: the ids of sending pairs that grant starting sessions, missing from a device of an earlier release and then counted as off.
   `autos` lists the sending pairs with both automode switches on, and is likewise missing from an earlier release.
-  `dispatcher` takes `{pair, change?}` and answers this device's Dispatcher in that pair's workspace, after the change when one is given ([ADR 0609](adr/0609-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)).
+  `dispatcher` takes `{pair, change?}` and answers this device's Dispatcher in that pair's workspace, after the change when one is given ([ADR 0610](adr/0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)).
   `change` holds one or more of `roles` (exactly the roles on), `role_clients`, `mend_decides`, `keep` and `limits`; it is checked whole first, so a bad value changes nothing.
   Reading and changing both need **Let `<device>` control this Dispatcher** on a pair both devices have on, read from this device's records at the request; `dispatches` lists the sending pairs with it on.
   It refuses any other op as unknown (`unknown op '<op>'`) and the link stays, so a device of an earlier release refuses `prompt` and `cancel` that way, and the dashboard says that device needs an update.

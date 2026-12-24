@@ -236,7 +236,7 @@ def set_lets_peer_automode(pair_id, allowed):
 
 
 def set_lets_peer_dispatch(pair_id, allowed):
-    """"Let <device> control this Dispatcher" (ADR 0609): local consent, as
+    """"Let <device> control this Dispatcher" (ADR 0610): local consent, as
     :func:`set_lets_peer_answer`, and separate from it."""
     _set_grant(pair_id, 'lets_peer_dispatch', allowed)
 
