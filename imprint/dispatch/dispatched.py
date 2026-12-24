@@ -34,7 +34,7 @@ from ..tasks import refinement, settlements
 from ..tasks.actors import SYSTEM
 from ..tasks.feature_trials import lines as branch_warnings
 from ..tasks.text import indented, one_line
-from . import feature_repair, feature_review, feature_work, folders, git, grok, guards, keeper, landing_session, mend_work, opencode, refguard, run_temp, runners, store, waiting, worktrees
+from . import base_holds, feature_repair, feature_review, feature_work, folders, git, grok, guards, keeper, landing_session, mend_work, opencode, refguard, run_temp, runners, store, waiting, worktrees
 
 DISPATCH = 'dispatch:'
 # Keep the landing handoff usable with personal copies of an older skill.
@@ -329,10 +329,16 @@ def landability_lines(worktree: dict, handoff: dict | None = None) -> list[str]:
         lines.append(f'- Landability: stacked on {named} — the branch carries another Task\'s commits '
                      'that were outside the base at checkpoint time. Verify against the current remote base '
                      'and any published dev integration before returning the Task for a dependency still missing.')
-    if worktree.get('merge_pending') and not worktree.get('catch_up'):
+    if worktree.get('base_holds'):
+        lines.append(f"- Landability: the base merge is unclean, but {worktree['base']} at {worktree['base_commit']} "
+                     f"already holds this Task's work, through {worktree['base_holds']}. The merge is not a finding: "
+                     'judge the landed diff as step 4 of "Reviewing" says, and pass or fail the Task on it. '
+                     'Never return the Task to Ready to redo this merge.')
+    elif worktree.get('merge_pending') and not worktree.get('catch_up'):
         lines.append('- Landability: base merge unclean — Istaryo could not take the base in cleanly '
                      '(conflicts remain). That is a finding once settled, or return the Task to Ready '
-                     'if the base still needs to be merged.')
+                     'if the base still needs to be merged, unless the remote base holds this Task\'s work by '
+                     'then (step 4 of "Reviewing").')
     elif worktree.get('merge_deferred') and not worktree.get('catch_up'):
         lines.append('- Landability: base merge unclean — uncommitted work deferred merging the base. '
                      'Return this Task to Ready so a worker can preserve the edits and take in the base.')
@@ -380,6 +386,21 @@ def landed_work(path: str, worktree: dict, *, checked: str | None, made: str | N
         if since and git.is_ancestor(path, since, work):
             return {'work': work, 'since': since}
         return {'work': work} if work == git.tip_of(path, checked) else None
+    except git.GitError:
+        return None
+
+
+def base_holds_work(path: str, worktree: dict, state: dict, *, made: str | None) -> str | None:
+    """The commit through which the base holds a reviewed Task's work when
+    taking that base into its branch did not go cleanly (T-8eqj8), where
+    ``landed_work`` has no merged tree to compare. None when it does not, or
+    Git cannot tell: the review then judges the merge as usual."""
+    if worktree.get('scratch') or worktree.get('catch_up') or worktree.get('handoff_pending') \
+            or not (worktree.get('merge_pending') or worktree.get('merge_deferred')):
+        return None
+    try:
+        return base_holds.through(path, state, worktree['tip'], worktree['base_commit'],
+                                  branch=worktree['branch'], made=made)
     except git.GitError:
         return None
 
@@ -557,18 +578,25 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
            'of your own; it goes when this run ends'] if tmp_dir else []),
         *([f"- Base: {worktree['base']} at {worktree['base_commit']}"]
           if not worktree.get('scratch') and not worktree.get('fresh', True) else []),
-        *([f"- Base merge in progress: Istaryo started merging {worktree['base']} at "
+        *([f"- Base merge in progress: Istaryo started merging {worktree['base']} at {worktree['merge_pending']} into "
+           "your Task branch, but that base already holds this Task's work. Leave the merge as it is and do not commit "
+           'it. To run the tests on the landed work, use a throwaway clone of this repository in your temp folder.']
+          if worktree.get('merge_pending') and worktree.get('base_holds') else
+          [f"- Base merge in progress: Istaryo started merging {worktree['base']} at "
            f"{worktree['merge_pending']} into your Task branch. After taking over the claim and reading the Task, resolve and commit this merge."]
           if worktree.get('merge_pending') and not worktree.get('catch_up') else []),
         *([f"- The base has advanced to {worktree['base_commit']} since this merge began. After committing it, "
            "return this Task to Ready for another run to take in the latest base."]
           if worktree.get('merge_pending') and worktree['merge_pending'] != worktree['base_commit']
-          and not worktree.get('catch_up') else []),
+          and not worktree.get('catch_up') and not worktree.get('base_holds') else []),
         *([f"- Base fetch failed: {_line(worktree['refresh_error'])}. Using {_fallback(worktree)} "
            f"{worktree['base_commit']}."]
           if worktree.get('refresh_error') else []),
         *([f"- Uncommitted work deferred merging {worktree['base']} at {worktree['base_commit']}. "
-           + ("Return this Task to Ready so a worker can preserve the edits and take in the base."
+           + ("That base already holds this Task's committed work. Read the uncommitted edits: they are a finding only "
+              "when the criteria need them. Name them in your comment either way."
+              if worktree.get('base_holds') else
+              "Return this Task to Ready so a worker can preserve the edits and take in the base."
               if role == 'review' else "Preserve and commit the edits before merging that base into your Task branch.")
            ] if worktree.get('merge_deferred') and not worktree.get('catch_up') else []),
         *([f"- The Task branch also advanced to {worktree['catch_up']} on another device. "
@@ -1473,6 +1501,8 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
         else:
             review_base = (worktree['merge_pending'] or worktree['base_commit']) if role == 'review' else None
             landed = landed_work(folder['path'], worktree, checked=start_at, made=made) if role == 'review' else None
+            if role == 'review':
+                worktree['base_holds'] = base_holds_work(folder['path'], worktree, state, made=made)
             text = prompt(prompt_state, workspace=workspace, worktree=worktree, token=claimed.get('token') or '',
                           role=role, note=runner.note, handoff=handoff, base=review_base,
                           said=persons_comments(state['id'], workspace) if state.get('id') else (),

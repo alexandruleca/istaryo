@@ -24,7 +24,7 @@ import time
 from .. import config, platform_profile, processes, tasks
 from ..tasks import refinement
 from ..tasks.view import _order as board_order
-from . import (claimcheck, clients, dispatched, feature_review, folders, guards, landing_session, mend_work, mending, pr_ci, releases,
+from . import (base_holds, claimcheck, clients, dispatched, feature_review, folders, guards, landing_session, mend_work, mending, pr_ci, releases,
                run_temp, runners, store, symptoms, worktrees)
 
 PASS_SECONDS = 30.0
@@ -820,7 +820,8 @@ class Dispatcher:
         """Why ``state`` cannot start on this device before any session is tried, or None,
         with its project's folder: the folder (resolved once a pass for a project), then the
         work a review or a Stale takeover needs (ADRs 0223, 0238; a review's work may still
-        be on its way, ADR 0340). Starts nothing: a held pass makes these checks again (ADR 0299)."""
+        be on its way, ADR 0340), and that the base does not already hold a Ready Task's work
+        (ADR 0602). Starts nothing: a held pass makes these checks again (ADR 0299)."""
         if not state.get('landing') and state['project'] in self.skipped:
             return self.skipped[state['project']], None
         folder = folders.resolve(state['project'], workspace)
@@ -830,6 +831,9 @@ class Dispatcher:
         checks = ([{'doing': 'review this Task', 'wait_for_push': True}]
                   if state['role'] == 'review' and not state.get('handback') and not state.get('combined') else []) \
             + ([{}] if state.get('stale') else [])
+        if state['role'] == 'work' and state.get('status') == 'ready' and not state.get('stale'):
+            if reason := base_holds.skip(state, workspace):
+                return reason, folder
         for extra in checks:
             ok, handoff = guards.takeover(state, folder, workspace, **extra)
             if not ok:

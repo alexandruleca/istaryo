@@ -19,6 +19,20 @@ A mending never changes a repository itself.
 A Task that needs work it sends to a Work session, which the device that ran the mending starts even while its Work role is off; no other Task is worked there ([ADR 0496](../adr/0496-mend-sends-a-task-that-needs-work-to-a-work-session.md)).
 When `dispatch.failure_limit` sessions fail in a row, those sessions stop too, until you switch Mend or another role off and on.
 
+## Work that already landed
+
+A Task's work can reach its base while a review of it runs, as when you merge the branch by hand.
+A review that would return the Task over its base first fetches that base and checks whether it holds the Task's own work.
+When it does, the review judges the landed changes and passes or fails the Task on them, and a conflict with the base is no finding.
+
+Work does not start on a Ready Task that was in Review or Done before and whose work its freshly fetched remote base holds ([ADR 0602](../adr/0602-work-starts-no-session-on-a-ready-task-whose-work-the-base-holds.md)).
+You get one comment each time such a Task becomes Ready, which names the base and the commit the work landed through.
+Move the Task to Done when nothing is left to do, or create a new Task for what a review found.
+`istaryo tasks dispatch run T-…` starts a session on it anyway.
+When the landing is reverted, or this device cannot check (no folder, remote or work commit, or a failed fetch), Work starts as usual.
+Stale takeovers, reviews and Land do not use this check.
+Mend cannot send such a Task to a Work session either.
+
 ## Features and follow-ups
 
 It works a Feature's Tasks only while you let it: switch **Let the Dispatcher work it** on for that Feature on the Features tab, or run `istaryo tasks dispatch feature T-… on`, and every device with Work on takes the Feature's Tasks in order as their Blockers finish and land, and with Review on reviews them; agents in your own sessions still take a Feature's Tasks only when you ask ([ADR 0258](../adr/0258-the-person-lets-the-dispatcher-work-a-feature.md)).
