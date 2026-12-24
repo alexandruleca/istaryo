@@ -29,7 +29,7 @@ const steps = [
 // What guards a shared Artifact (docs/artifacts.md, docs/threat-model.md).
 const trust = [
   { icon: 'laptop', title: 'Nothing is uploaded', body: 'Your own device answers for its link, so a link works while one of your devices with that Version is online.' },
-  { icon: 'lock', title: 'Encrypted under the link’s key', body: 'The relay passes on what it cannot read. By default, the page that opens a link comes from a separate viewer; a link made for embedding trusts the relay to supply it.' },
+  { icon: 'lock', title: 'Encrypted under the link’s key', body: 'The relay passes the page on without being able to read it. By default, the page that opens a link comes from a separate viewer; a link made for embedding trusts the relay to supply it.' },
   { icon: 'key', title: 'Only you share', body: 'Agents publish Artifacts, but never make a link. A visitor’s Comment reaches them as unverified text.' },
   { icon: 'link', title: 'You decide on the preview', body: 'Chat apps show a title and description for a link. That text is public and stays where it was posted, so clear “Publish a link preview” when even the title is private.' },
 ] as const;
@@ -41,7 +41,7 @@ const teammate = [
 ];
 
 // docs/sync.md, docs/threat-model.md
-const relaySees = ['A room number', 'IP addresses', 'The size and timing of encrypted data', 'Any link preview text you publish through it'];
+const relaySees = ['A room number', 'IP addresses', 'The size and timing of encrypted data', 'A link preview’s title and description, unless you turn the preview off'];
 const relayNever = ['Your memories, pages and recordings', 'Device names', 'The secret half of a code'];
 ---
 
@@ -129,7 +129,7 @@ const relayNever = ['Your memories, pages and recordings', 'Device names', 'The 
       <div class="wrap">
         <div class="grid grid-cols-1 items-start gap-10 lg:grid-cols-2">
           <div>
-            <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">The relay carries it. It cannot read it.</h2>
+            <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">What the relay can and cannot see</h2>
             <p class="lede">
               Your devices find each other through a small server, the relay. What they exchange is encrypted from one
               device to the other, and the relay keeps none of it. You can run your own.
