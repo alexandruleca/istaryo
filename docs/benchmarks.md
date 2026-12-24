@@ -105,7 +105,7 @@ python benchmark/runtime.py stop --state benchmark/results/RUN_ID/state.json
 Raw event streams, model files, storage and local paths stay in ignored
 `benchmark/results/`. Published manifests, sanitized answers/metrics, retrieval
 trials and JSON summaries live in `benchmark/published/RUN_ID/`. `latest.json`
-selects the measured run for the site. The adapter preserves existing
+selects the measured run for the site, and its `retrievalRunId` a later run of the search half alone, which publishing a complete run replaces. The adapter preserves existing
 `overall`, `categories` and `env` fields and adds counts, confidence intervals,
 retrieval metrics and methodology. The timestamp is the measurement-report
 timestamp, never a fresh site-build timestamp.

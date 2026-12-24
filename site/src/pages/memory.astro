@@ -1,0 +1,100 @@
+---
+import Landing from '../layouts/Landing.astro';
+import Nav from '../components/Nav.astro';
+import Footer from '../components/Footer.astro';
+import PageHero from '../components/PageHero.astro';
+import IdeaRow from '../components/IdeaRow.astro';
+import Facts from '../components/Facts.astro';
+import Shot from '../components/Shot.astro';
+import Benchmarks from '../components/Benchmarks.astro';
+import Questions from '../components/Questions.astro';
+import search from '../assets/shots/search.png';
+import home from '../assets/shots/home.png';
+import homeDark from '../assets/shots/home-dark.png';
+import connected from '../assets/shots/connected-agents.png';
+
+const title = 'Memory — one memory for all your AI agents | Istaryo';
+const description =
+  'Istaryo remembers your files, conversations, decisions and calls, and your AI agents search them with the source of every result. One memory in Claude Code, Codex, Cursor and the rest, kept on your computer.';
+
+// What memory is made from (docs/indexing-retrieval.md, docs/audio-ingestion.md, docs/browser-extension.md, docs/mcp.md).
+const sources = [
+  { icon: 'terminal', title: 'Your agents’ work', body: 'Agents save decisions, patterns and fixes as they go, and Istaryo learns the finished conversations of Claude Code, Codex, Cursor and others.' },
+  { icon: 'folder', title: 'Folders and projects', body: 'Choose a folder, and its files become searchable. Only what changed is read again.' },
+  { icon: 'file', title: 'Documents and web pages', body: 'PDFs, office documents and pages by their address. A saved page is fetched again only when it has changed.' },
+  { icon: 'globe', title: 'What you find in the browser', body: 'Save a page, a passage, a file or the text in a screenshot with the extension for Chrome and Firefox.' },
+  { icon: 'mic', title: 'Calls and audio', body: 'Record a call or add an audio file. It is transcribed on your computer, with times.' },
+  { icon: 'message', title: 'Your AI chats', body: 'Add the export of your conversations from Claude or ChatGPT.' },
+] as const;
+---
+
+<Landing title={title} description={description} pathname="/memory/" followsTheme>
+  <Nav />
+  <main>
+    <PageHero
+      name="Memory"
+      title="Your agents start where yesterday stopped."
+      lede="Istaryo keeps what you and your agents learned: files, conversations, decisions and calls. Search it in plain words, and each result shows where it came from. It all stays on your own computer until you share it."
+      docs={{ href: '/indexing-retrieval/', label: 'How search works' }}
+    >
+      <Shot
+        src={search}
+        alt="Search in the dashboard: two memories match “Why does the upload retry twice?”, the decision, which is open beside them, and the recorded call behind it"
+        machine="alice-laptop"
+        page="Search"
+        sizes="(min-width: 1024px) 660px, 100vw"
+        eager
+      />
+    </PageHero>
+
+    <section id="learns" class="section border-t border-[color:var(--color-border)]">
+      <div class="wrap">
+        <IdeaRow
+          title="It fills itself as you work."
+          points={[
+            'Home shows how much it remembers, and what was added last',
+            'Add a folder, a document, a web page or a recording from the same page',
+            'Passwords and keys it detects are hidden before anything is stored',
+          ]}
+          flip
+        >
+          <Shot
+            src={home}
+            dark={homeDark}
+            alt="Home in the dashboard: what needs Alice, three agents at work, how much Istaryo remembers with a column per month, and the call with Northwind added minutes ago"
+            machine="alice-laptop"
+            page="Home"
+            sizes="(min-width: 1024px) 660px, 100vw"
+          />
+        </IdeaRow>
+        <Facts facts={sources} class="mt-16" />
+      </div>
+    </section>
+
+    <section id="every-agent" class="section border-t border-[color:var(--color-border)]">
+      <div class="wrap">
+        <IdeaRow
+          title="The same memory in every agent."
+          points={[
+            'Claude Code, Codex, Cursor, Copilot and more search one memory',
+            'What you settled in one agent is there in the next, and in your other projects',
+            'Connect or disconnect each one under Connected agents',
+          ]}
+          link={{ href: '/integrations/', label: 'What each agent gets' }}
+        >
+          <Shot
+            src={connected}
+            alt="Connected agents in the dashboard: each agent on this computer, with Connect or Disconnect beside it"
+            machine="alice-laptop"
+            page="Connected agents"
+            sizes="(min-width: 1024px) 660px, 100vw"
+          />
+        </IdeaRow>
+      </div>
+    </section>
+
+    <Benchmarks />
+    <Questions page="memory" />
+  </main>
+  <Footer />
+</Landing>

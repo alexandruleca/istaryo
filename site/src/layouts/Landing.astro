@@ -132,7 +132,7 @@ const ogImage = new URL('/og.png', Astro.site ?? siteOrigin).toString();
       }
     </style>
     {noindex ? (
-      <meta name="robots" content="noindex, nofollow" />
+      <meta name="robots" content="noindex, follow" />
     ) : (
       <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
     )}

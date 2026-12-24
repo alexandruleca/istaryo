@@ -41,7 +41,20 @@ export function loadBenchmarks(root) {
         || priorManifest.index.embeddingIdentity !== manifest.index.embeddingIdentity
         || previous.repetitions !== report.repetitions || previous.promptCount !== report.promptCount) throw new Error('Incompatible benchmark comparison');
   }
-  return { ...report, previous, measurement: {hardware: manifest.hardware, index: manifest.index,
+  // Search is measured again on its own when the embedder changes (docs/benchmarks.md).
+  let retrievalRun = {id: report.runId, measuredAt: report.generatedAt.slice(0, 10), index: manifest.index};
+  let retrieval = report.retrieval;
+  if (pointer.retrievalRunId) {
+    const [, year, month, day] = /^retrieval-(\d{4})(\d{2})(\d{2})T\d{6}Z$/.exec(pointer.retrievalRunId) ?? [];
+    if (!year) throw new Error('Invalid retrieval run selector');
+    const read = (file) => JSON.parse(readFileSync(resolve(root, 'benchmark/published', pointer.retrievalRunId, file), 'utf8'));
+    retrieval = read('retrieval-report.json');
+    const hybrid = retrieval.groups?.hybrid;
+    if (!(hybrid?.p50Ms > 0 && hybrid?.at?.['5']?.recall >= 0)) throw new Error('Invalid retrieval run');
+    delete retrieval.queries;  // one row per search; the page shows the groups
+    retrievalRun = {id: pointer.retrievalRunId, measuredAt: `${year}-${month}-${day}`, index: read('index.json')};
+  }
+  return { ...report, retrieval, previous, measurement: {hardware: manifest.hardware, index: manifest.index, retrievalRun,
     runtimeRevision: manifest.runtimeRevision ?? manifest.sourceRevision, corpusRevision: manifest.sourceRevision} };
 }
 
