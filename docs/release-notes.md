@@ -3,6 +3,33 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.5.0
+
+### Connect your agents without a terminal
+
+**Settings → Connected agents** lists every AI agent Istaryo can connect to, says which ones use it on this computer and in WSL, and connects or disconnects each on its own row ([Settings](dashboard.md#settings)).
+- A row shows that it is working, then the agent's new state, or why it did not work. The other rows stay as they are.
+- Before a disconnect it names what goes with it: another agent that shares the same settings, such as Codex beside ChatGPT Desktop, and each WSL profile, with how to bring it back.
+- When WSL does not answer for one of its profiles, the row keeps **Disconnect in WSL**, so you can try again.
+- The macOS installer and the installation page point here first, before the terminal.
+
+`istaryo clients --json` now also names each client's WSL profiles (`wsl_places`) and the clients that share its settings (`shared_with`).
+
+### Guides for the app
+
+The docs open with twelve short [guides](guides/connect-your-agents.md) that need no terminal once Istaryo is installed: connect your agents, add to your memory and search it, hand off a Task, answer your agents at your desk or from your phone, pair a device, present and share a page, talk to Echo, set a reminder, and record and transcribe a call.
+Everything that was in the docs is under **Reference**, at the same addresses.
+
+### A new istaryo.com
+
+- The front page shows the app: one memory, one Board, and four things to do with them. Memory, Agents, Share and Echo each have a page with its own questions, and old addresses lead to the right place.
+- Every picture comes from one demo workspace that a script sets up and takes away again, so each release can show the app you download ([website screenshots](website-screenshots.md)).
+- The search figures are those of the model Istaryo ships today: 79% of what a question needs in the first five results, in about 0.3 seconds on the processor alone. The page still showed the earlier model's.
+
+### Fixes
+
+- **Live output of a job** ends when the job does, also when you open it late, when the job was cancelled while it waited or when it could not start. Output past 20,000 lines keeps coming ([a job's stream](queue.md#a-jobs-stream)).
+
 ## v1.4.1
 
 ### Updating on a Mac
