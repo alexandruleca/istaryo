@@ -17,6 +17,7 @@ from unittest.mock import patch
 from imprint import sandbox, tasks
 from imprint.dispatch import clients, confined, dispatched, opencode, runners, store
 from test_dispatch_run import DispatchCase, _git, executable
+from staging import outside_tmp
 from test_sandbox import _runs
 
 BINARY = '/home/me/.opencode/bin/opencode'
@@ -447,7 +448,7 @@ class RunTests(DispatchCase):
 
     def setUp(self):
         # The sandbox gives the session a /tmp of its own: what the runs use must lie elsewhere.
-        outside = patch.object(tempfile, 'tempdir', '/var/tmp')
+        outside = patch.object(tempfile, 'tempdir', outside_tmp())
         outside.start()
         self.addCleanup(outside.stop)
         super().setUp()
