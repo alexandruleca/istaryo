@@ -89,6 +89,15 @@ If the dashboard reports **Failed to connect to API**, it retries automatically 
 
 **Memory index needs rebuilding** means the collection's embedding profile is incompatible with the configured encoder. The workspace menu remains available to create and switch to a fresh workspace. This preserves the old workspace; reindex sources and reimport any durable notes you need in the new workspace. Earlier releases report this as HTTP 500 and **Failed to connect to API**, even while `/api/ping` returns 200. See [rebuilding after upgrading](embeddings.md#rebuild-for-a-different-embedding-profile), including the CLI recovery command and limits on copying old vectors.
 
+### Connect your agents
+
+Setup connects Istaryo to every AI agent it finds on this computer, such as Claude Code, Codex and Cursor.
+To see which ones use Istaryo, or to connect one you installed later, open Istaryo and go to **Settings → Connected agents** ([dashboard](dashboard.md#settings)).
+Each row shows an agent, whether it is connected here and in which WSL profiles, and connects or disconnects it.
+The simple dashboard links there from **Settings → App**.
+From a terminal, `istaryo clients` lists the same and `istaryo connect <name>` connects one ([below](#disable-and-uninstall)).
+If setup did not finish, run `istaryo setup`; the macOS package's closing page says the same, after pointing to Connected agents.
+
 ### Clients inside WSL
 
 The Windows installer offers **Connect clients in WSL** after copying its files. Select the detected Claude Code, Codex, Cursor, GitHub Copilot, Cline, OpenCode and/or Grok profiles you want to connect. They share the Windows installation's memories and dashboard; a second Linux runtime is not installed. Discovery may start a distribution, skips Docker/Rancher utility distributions and inspects the distro's default Linux user. No choices are selected on a fresh install.
@@ -167,7 +176,7 @@ Use the same user/profile override flags when removing a custom registration. Re
 
 `istaryo disable` disconnects this runtime from supported local clients and recorded WSL profiles, removes its hooks, Claude permission and managed instructions, and stops the explicit dashboard daemon and Qdrant. Runtime and memories remain available for `istaryo enable`. Another installation's MCP registration and associated rules are preserved. Cursor/Cline standalone rules are removed only when their contents match the generated rule; edited files are retained and reported. Other settings, servers, hooks and user-authored text are preserved. Configuration backups remain as inert recovery files.
 
-`istaryo connect [client]` and `istaryo disconnect [client]` (default: all clients) rehook and unhook clients without the rest. Connect registers the installed runtime as setup would, but installs and starts nothing, and fails with "Run istaryo setup first" when the runtime is missing. Disconnect removes only the chosen clients' registrations, including the WSL profiles recorded for them, and stops nothing. ChatGPT Desktop registers through Codex's profile, so disconnecting either disconnects both; a WSL registration comes back with `istaryo wsl setup`. `istaryo clients` shows which clients are connected, and the dashboard's Commands page offers both commands ([ADR 0053](adr/0053-connect-clients-without-touching-the-runtime.md)). Both also write your [skills and personas](skills.md) into the folders the connected clients read, and take them out of folders no connected client reads any more.
+`istaryo connect [client]` and `istaryo disconnect [client]` (default: all clients) rehook and unhook clients without the rest. Connect registers the installed runtime as setup would, but installs and starts nothing, and fails with "Run istaryo setup first" when the runtime is missing. Disconnect removes only the chosen clients' registrations, including the WSL profiles recorded for them, and stops nothing. ChatGPT Desktop registers through Codex's profile, so disconnecting either disconnects both; a WSL registration comes back with `istaryo wsl setup`. `istaryo clients` shows which clients are connected (`--json` adds `wsl_places`, the WSL profiles each is registered in, with `custom` on one for another user or home), the dashboard's **Settings → Connected agents** shows the same and runs both commands for one client per row, and its Commands page offers both commands ([ADR 0053](adr/0053-connect-clients-without-touching-the-runtime.md)). Both also write your [skills and personas](skills.md) into the folders the connected clients read, and take them out of folders no connected client reads any more.
 
 After you confirm, uninstall disconnects clients and stops this installation's desktop app, local service, MCP servers, running jobs and Qdrant.
 If a process cannot be stopped or a client cannot be disconnected, removal stops before it reaches your data or keys.

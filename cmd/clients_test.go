@@ -108,6 +108,41 @@ func TestClientsSharingARegistryListItOnce(t *testing.T) {
 	}
 }
 
+// ChatGPT Desktop registers through the Codex profile it shares, so the two
+// name each other in shared registrations only while ChatGPT Desktop is
+// installed and off WSL; the dashboard's Connected agents warns about that
+// before a disconnect.
+func TestClientsNameTheClientsSharingTheirRegistrations(t *testing.T) {
+	_, marker := chatGPTDesktopCase(t, false)
+	shared := sharedRegistrations()
+	if slices.Contains(shared["codex"], "chatgpt-desktop") || slices.Contains(shared["chatgpt-desktop"], "codex") {
+		t.Fatalf("an uninstalled ChatGPT Desktop shares Codex's registrations: %v", shared)
+	}
+	if err := os.MkdirAll(marker, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	shared = sharedRegistrations()
+	if !slices.Contains(shared["codex"], "chatgpt-desktop") || !slices.Contains(shared["chatgpt-desktop"], "codex") {
+		t.Fatalf("an installed ChatGPT Desktop does not share Codex's registrations both ways: %v", shared)
+	}
+	// The pair is the only sharing the clients table has: every other
+	// client registers through files of its own.
+	for name, others := range shared {
+		if name != "codex" && name != "chatgpt-desktop" {
+			t.Errorf("%s shares registrations with no documented partner: %v", name, others)
+		}
+	}
+	// From WSL, ChatGPT Desktop registers nothing even installed, so it
+	// shares nothing.
+	_, wslMarker := chatGPTDesktopCase(t, true)
+	if err := os.MkdirAll(wslMarker, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if shared := sharedRegistrations(); slices.Contains(shared["codex"], "chatgpt-desktop") || slices.Contains(shared["chatgpt-desktop"], "codex") {
+		t.Fatalf("ChatGPT Desktop from WSL shares Codex's registrations: %v", shared)
+	}
+}
+
 // Connect registers one client with the given runtime and disconnect
 // removes only that client's registrations, in a disposable profile.
 func TestConnectAndDisconnectOneClientLeaveTheOthersAlone(t *testing.T) {
@@ -336,8 +371,38 @@ func TestClientsListTheirFoldersInRecordedWSLProfiles(t *testing.T) {
 		"opencode": {Distribution: "Ubuntu-26.04", Label: "OpenCode in WSL Ubuntu-26.04",
 			Skills: []string{unc("/home/alex/.agents/skills"), unc("/home/alex/.config/opencode/skills"), unc("/home/alex/.claude/skills")}},
 	}
-	if got := wslPlaces("cursor", records); !slices.Equal(got, []string{"WSL Ubuntu-26.04"}) {
+	if got := wslPlaces("cursor", records); !slices.Equal(got, []wslPlace{{Name: "WSL Ubuntu-26.04"}}) {
 		t.Errorf("imprint clients names Cursor's WSL profiles %v", got)
+	}
+	// Cline has no folders in WSL, so only its places say where it is
+	// connected there (wsl_places, which Connected agents shows).
+	if got := wslPlaces("cline", records); !slices.Equal(got, []wslPlace{{Name: "WSL Ubuntu-26.04"}}) {
+		t.Errorf("imprint clients names Cline's WSL profiles %v", got)
+	}
+	// Only a default profile can be enrolled again on the WSL profiles screen,
+	// so one for another user or home is told apart, also beside the default.
+	mixed := []wslRegistration{{Profile: profile, Target: "cline"}, {Profile: profile, User: "bob", Target: "cline"},
+		{Profile: profile, Target: "cline", CustomProfile: true}, {Profile: profile, User: "bob", Target: "cline", CustomProfile: true}}
+	if got, want := wslPlaces("cline", mixed), []wslPlace{{Name: "WSL Ubuntu-26.04"}, {Name: "WSL Ubuntu-26.04 (bob)", Custom: true},
+		{Name: "WSL Ubuntu-26.04 (custom home)", Custom: true}}; !slices.Equal(got, want) {
+		t.Errorf("default and custom places = %v, want %v", got, want)
+	}
+	// The installer's selections from before the journal are removed by a
+	// disconnect too, so they are named beside the recorded profiles.
+	project := t.TempDir()
+	writeCleanupFixture(t, filepath.Join(project, ".wsl-integrations.txt"),
+		"\ufeffDebian|cursor\r\nUbuntu-26.04|cursor\r\nDebian|codex\r\nbroken\r\na/b|cursor\r\nDebian|nobody\r\n")
+	saved, err := savedWSLSelections(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := wslRegistration{Profile: profile, Target: "cursor", CustomProfile: true}
+	if got, want := wslPlaces("cursor", append([]wslRegistration{home}, saved...)), []wslPlace{{Name: "WSL Ubuntu-26.04 (custom home)", Custom: true},
+		{Name: "WSL Debian"}, {Name: "WSL Ubuntu-26.04"}}; !slices.Equal(got, want) {
+		t.Errorf("places with the installer's selections = %v, want %v", got, want)
+	}
+	if got, want := wslPlaces("cursor", append(slices.Clone(records), saved...)), []wslPlace{{Name: "WSL Ubuntu-26.04"}, {Name: "WSL Debian"}}; !slices.Equal(got, want) {
+		t.Errorf("a profile both recorded and selected is listed more than once: %v, want %v", got, want)
 	}
 	for _, c := range clients {
 		got := wslClientFolders(c, records)

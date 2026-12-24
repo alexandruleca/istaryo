@@ -1,7 +1,7 @@
 "use client";
 
 import { useUiMode } from "@/lib/ui-mode";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Disc3, Download, FileText, Play, RotateCcw, Square, Trash2 } from "lucide-react";
 import {
@@ -287,7 +287,10 @@ export function MeetingRecordings({ device }: { device?: DeviceRecordings }) {
   const [deleting, setDeleting] = useState<{ recording: Recording; audioOnly: boolean } | null>(null);
 
   const { refresh } = list;
-  const load = refresh;
+  // The cache's refresh resolves with the answer it published; these
+  // callers only need the re-read, so hand them the same call as a plain
+  // re-read that says nothing about its answer.
+  const load = useCallback(async () => { await refresh(); }, [refresh]);
   const busy = data?.recordings.some((r) => r.status === "stopped" || r.status === "transcribing");
   // A device's recorder is stopped there too, from its notification, say.
   const recording = device ? !!data?.recordings.some((r) => r.status === "recording") : recorder.phase !== "idle";

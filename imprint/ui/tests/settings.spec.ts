@@ -395,7 +395,7 @@ test('the GPU section gathers every GPU setting, the GPU device first, each unde
   ] } }));
   const sections = page.getByRole('navigation', { name: 'Settings sections' });
   await page.goto('/settings/#settings-gpu');
-  await expect(sections.getByRole('link')).toHaveText([/Embeddings/, /GPU/, /Tagging/, /Chat/, 'Workspaces', 'Model connections']);
+  await expect(sections.getByRole('link')).toHaveText([/Embeddings/, /GPU/, /Tagging/, /Chat/, 'Connected agents', 'Workspaces', 'Model connections']);
   const card = page.locator('#settings-gpu');
   await expect(card.locator('p.font-mono')).toHaveText(['model.gpu_device', 'model.device', 'tagger.local.n_gpu_layers', 'chat.n_gpu_layers']);
   await expect(card).toContainText('Embeddings');

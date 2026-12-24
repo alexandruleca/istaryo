@@ -270,16 +270,33 @@ func enrolledWSL(project string) (map[string]bool, error) {
 			enrolled[r.Profile.Distribution+"|"+r.Target] = true
 		}
 	}
+	saved, err := savedWSLSelections(project)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range saved {
+		enrolled[r.Profile.Distribution+"|"+r.Target] = true
+	}
+	return enrolled, nil
+}
+
+// savedWSLSelections are the default profiles the Windows installer enrolled,
+// as it saves them ("distribution|target" lines). One from before the cleanup
+// journal is in no other list, and disconnect removes it all the same. Their
+// profiles hold only the distribution: finding the rest starts it.
+func savedWSLSelections(project string) ([]wslRegistration, error) {
 	selections, err := os.ReadFile(filepath.Join(project, ".wsl-integrations.txt"))
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
+	var saved []wslRegistration
 	for _, line := range strings.Split(strings.TrimPrefix(string(selections), "\ufeff"), "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			enrolled[line] = true
+		distro, target, ok := strings.Cut(strings.TrimSpace(line), "|")
+		if ok && validDistro(distro) && slices.Contains(wslTargets(), target) {
+			saved = append(saved, wslRegistration{Profile: wslProfile{Distribution: distro}, Target: target})
 		}
 	}
-	return enrolled, nil
+	return saved, nil
 }
 
 func printWSLListing(listing wslListing) {
