@@ -4,6 +4,8 @@ through Istaryo's sandbox and real server with a stand-in for OpenCode (ADR 0455
 import fnmatch
 import json
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -321,6 +323,26 @@ class ToolsTests(unittest.TestCase):
                 self.assertEqual(listed(1, IMPRINT_LATE=asked, IMPRINT_LATE_BY='3'), set(), asked)
             server.write_text('', encoding='utf-8')  # one that ends at once
             self.assertEqual(listed(1), set())
+
+    @unittest.skipIf(sys.platform == 'win32', 'POSIX shells')
+    def test_time_counts_and_not_how_often_a_busy_computer_looked(self):
+        """Each look takes half a second, so 20 of them took ten and passed a server that came in after three (T-2xzct)."""
+        with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as programs:
+            server, looks = Path(temp) / 'late.py', Path(programs) / 'looks'
+            server.write_text(LATE, encoding='utf-8')
+            executable(Path(programs) / 'grep', f'#!/bin/sh\necho >>{shlex.quote(str(looks))}\nsleep .5\nexec {shutil.which("grep")} "$@"\n')
+
+            def listed(seconds, late_by):
+                looks.write_text('')
+                done = subprocess.run(['sh', '-c', opencode.LISTED, 'sh', str(seconds), sys.executable, str(server)], capture_output=True,
+                                      encoding='utf-8', timeout=60, env={
+                                          **os.environ, 'TMPDIR': temp, 'PATH': os.pathsep.join((programs, os.environ['PATH'])),
+                                          'IMPRINT_LATE': 'tools/list', 'IMPRINT_LATE_BY': str(late_by)})
+                self.assertEqual((done.returncode, os.listdir(temp)), (0, ['late.py']), done.stderr)
+                self.assertLess(len(looks.read_text().splitlines()), 20)
+                return opencode.listed(done.stdout)
+            self.assertEqual(listed(opencode.PATIENCE, 3), set())
+            self.assertEqual(listed(10, 1), {'search', 'store', 'task_edit', 'tasks'})
 
 
 @unittest.skipUnless(sys.platform.startswith('linux') or sys.platform == 'darwin', 'needs POSIX process groups')
