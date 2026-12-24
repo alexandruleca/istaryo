@@ -21,6 +21,9 @@ is ``held`` (Claude Code may hold it for approval or refuse it; the two
 cannot be told apart), and one that could not be written is ``failed``;
 both go to the notice path.
 
+A message may come with files (ADR 0601). They are written where the session
+runs (``message_files``), and what tells the message lists their paths.
+
 A message's state is ``waiting`` until it is told, then ``delivered`` with
 how (``via``: ``reply``, ``tool``, ``prompt`` or ``inbox``) and when.
 """
@@ -34,22 +37,27 @@ import sys
 import time
 import uuid
 
-from . import agent_activity, notices, tasks
+from . import agent_activity, message_files, notices, tasks
 from .redaction import redact
 
 PREFIX = 'msg'
 TEXT_CHARS = 4000
+# How the files are told where a notice has little room, widest first: the characters of each name, and whether with its kind.
+TIGHT = ((None, True), (40, True), (40, False), (24, False), (16, False), (8, False))
 HEADING = "From the user, sent from Istaryo's dashboard:"
+MORE = "More messages from the user wait: they are on Istaryo's dashboard."
 STATES = ('waiting', 'inbox', 'delivered', 'held', 'refused', 'failed')
 UNNAMED = ("Cursor's hooks have not named this conversation to Istaryo, so its server cannot tell a message for it "
            'from one for its other conversations: run `istaryo connect cursor`, restart Cursor, and send it again '
            'once the agent has taken a step')
+MOVED = "That agent's session changed while the files were prepared, so nothing was sent: send it again"
+ENDED = "That agent's session has ended on this device, so it can no longer be told anything"
 INBOX_WAIT = 30.0     # seconds a message may be out in Claude Code's inbox before the notice path takes it
 HELD_NOTE = ("Claude Code has not taken it in: it may be holding it for your approval in the session, or refusing "
              "messages from other sessions. It hears it on its next Istaryo call instead.")
 
 
-def _running(board_session: str) -> dict | None:
+def running(board_session: str) -> dict | None:
     """The running session on this device that ``board_session`` names, if
     any: also a server that serves it as one of several conversations
     (OpenCode, and Cursor's hosts, ADR 0551)."""
@@ -147,45 +155,195 @@ def copy_to_task(board_session: str, workspace: str | None, text: str) -> str | 
         return None
 
 
-def send(board_session: str, text: str, *, remote_device: str | None = None,
-         expected_workspace: str | None = None) -> dict:
+def send(board_session: str, text: str | None, *, remote_device: str | None = None,
+         expected_workspace: str | None = None, files=None, card: str | None = None) -> dict:
     """Store the person's message to a running session and have its server
     tell it within seconds; a copy goes on the Task it holds. Refused, with
-    the reason, when the text is empty or the session no longer runs here."""
-    text = redact((text or '').strip())
-    if not text:
+    the reason, when the text is empty or the session no longer runs here.
+    ``files`` are uploads as Chat takes them (ADR 0601), with or without a
+    text: a message with one that is refused, that cannot be written where the
+    session reads it, or whose path does not fit a notice beside the text, is
+    not sent and leaves nothing. ``card`` is the Live card it was sent
+    through, by which its files are fetched while that card stands for the
+    conversation (:func:`attachment`)."""
+    if text is not None and not isinstance(text, str):
+        raise ValueError('The message must be text')
+    text = (text or '').strip()
+    text = redact(text) if text else ''
+    if not text and not files:
         raise ValueError('Write a message first')
     if len(text) > TEXT_CHARS:
         raise ValueError(f'A message is at most {TEXT_CHARS} characters')
-    session = _running(board_session)
+    session = running(board_session)
     if session is None:
-        raise LookupError("That agent's session has ended on this device, so it can no longer be told anything")
+        raise LookupError(ENDED)
+    workspace = _checked_workspace(board_session, session, remote_device, expected_workspace)
+    uploads = _checked(files, board_session, session) if files is not None else []
+    if remote_device:
+        text = f'From {remote_device}: {text}' if text else f'From {remote_device}'
+    message_id = uuid.uuid4().hex
+    kept = message_files.save(message_id, uploads, session, board_session, card) if uploads else []
+    try:
+        if kept:
+            _check_room(text, kept, session)
+            # Preparing them can take a while.
+            board_session, now = _still(board_session, session)
+            workspace = _checked_workspace(board_session, now, remote_device, expected_workspace)
+        message = {'id': message_id, 'board_session': board_session, 'text': text, 'sent_at': time.time(),
+                   'state': 'waiting', 'via': None, 'delivered_at': None, 'seen_at': None, 'note': None,
+                   'task': copy_to_task(board_session, workspace, _task_copy(text, kept)) if workspace else None,
+                   'workspace': workspace, 'files': json.dumps(kept, ensure_ascii=False) if kept else None}
+        with agent_activity.connection() as conn:
+            # In one statement: a server that learns its conversation now has either
+            # recorded it, or hands on this message afterwards (follow).
+            conn.execute('INSERT INTO agent_messages (id, board_session, text, sent_at, state, task, workspace, files) '
+                         "VALUES (?, COALESCE((SELECT board_session FROM agent_sessions WHERE 'process:' || id = ?), ?),"
+                         ' ?, ?, ?, ?, ?, ?)',
+                         (message_id, board_session, board_session, text, message['sent_at'], 'waiting', message['task'],
+                          workspace, message['files']))
+            [[message['board_session']]] = conn.execute('SELECT board_session FROM agent_messages WHERE id = ?',
+                                                        (message_id,)).fetchall()
+            conn.commit()
+    except BaseException:
+        if kept:
+            message_files.discard(message_id)
+        raise
+    notices.poke([message['board_session']])
+    return _view(message)
+
+
+def _checked_workspace(board_session: str, session: dict, remote_device: str | None, expected: str | None) -> str | None:
+    """The workspace of a session that may be written to from ``remote_device``; LookupError when it may not."""
     workspace = _target_workspace(board_session, session)
-    if ((expected_workspace is not None and workspace != expected_workspace)
-            or (remote_device is not None and not expected_workspace)):
+    if (expected is not None and workspace != expected) or (remote_device is not None and not expected):
         raise LookupError('That agent is not shared with this device')
     _addressable(board_session, session)
-    if remote_device:
-        text = f'From {remote_device}: {text}'
-    message = {'id': uuid.uuid4().hex, 'board_session': board_session, 'text': text, 'sent_at': time.time(),
-               'state': 'waiting', 'via': None, 'delivered_at': None, 'seen_at': None, 'note': None,
-               'task': copy_to_task(board_session, workspace, text) if workspace else None, 'workspace': workspace}
-    with agent_activity.connection() as conn:
-        conn.execute('INSERT INTO agent_messages (id, board_session, text, sent_at, state, task, workspace) '
-                     'VALUES (?, ?, ?, ?, ?, ?, ?)',
-                     (message['id'], board_session, text, message['sent_at'], 'waiting', message['task'], workspace))
-        conn.commit()
-    notices.poke([board_session])
+    return workspace
+
+
+def _still(board_session: str, session: dict) -> tuple[str, dict]:
+    """The address and record of ``session`` now that its files are written:
+    it may have learned its conversation since. LookupError when it ended, or
+    now runs where the files are not."""
+    now = running(board_session)
+    if now is None:
+        raise LookupError(ENDED)
+    if now.get('place') != session.get('place') or message_files.refusal(now):
+        raise LookupError(MOVED)
+    if board_session == f"process:{now['id']}":
+        board_session = now.get('board_session') or board_session
+    return board_session, now
+
+
+def _checked(files, board_session: str, session: dict) -> list:
+    """The files of a message, checked and redacted as a hosted session's are (ADR 0596)."""
+    from .hosted import attachments
+    if files and (refused := message_files.refusal(session, board_session)):
+        raise LookupError(refused)
+    uploads = attachments.check(files, True, '')
+    if uploads and running(board_session) is None:   # reading them can take a while
+        raise LookupError(ENDED)
+    return uploads
+
+
+def _check_room(text: str, files: list[dict], session: dict) -> None:
+    """Refuse a message that, told as briefly as it can be, would not fit one
+    notice of its client: it would wait for ever, and all after it."""
+    briefest = '- ' + _with_files(text, message_files.told(files, *TIGHT[-1]))
+    over = len('\n'.join([HEADING, briefest, MORE])) + notices.OTHERS - notices.cap_of(tasks.client_id(session.get('client')))
+    if over > 0:
+        raise ValueError(f'The text and the paths of its files do not fit in what that session can be told at once: '
+                         f'shorten the text by {over} characters, or send fewer files')
+
+
+def _task_copy(text: str, files: list[dict]) -> str:
+    if not files:
+        return text
+    from .hosted import attachments
+    from .tasks.validation import TEXT_CHARS as COMMENT_CHARS
+    return attachments.task_copy(text, files, COMMENT_CHARS).strip()
+
+
+def _files(row) -> list[dict]:
+    """The files of a stored message, each with the path its agent is told."""
+    return json.loads(row['files']) if row['files'] else []
+
+
+def _view(row) -> dict:
+    """A message as the dashboard and paired devices see it: its files without their paths."""
+    message = dict(row)
+    files = _files(message)
+    del message['files']
+    if files:
+        message['attachments'] = [{key: value for key, value in file.items() if key != 'path'} for file in files]
     return message
+
+
+def _told(message: dict, why: str | None = None, name_chars: int | None = None, kinds: bool = True) -> str:
+    """What the agent reads: the person's text, then where the files are or,
+    with ``why`` (:func:`_unreachable`), that it cannot open them."""
+    files = _files(message)
+    if not files:
+        return message['text']
+    return _with_files(message['text'], message_files.withheld(message['id'], files, why, name_chars) if why
+                       else message_files.told(files, name_chars, kinds))
+
+
+def _with_files(text: str, files: str) -> str:
+    return f'{text}\n\n{files}' if text else files
+
+
+def _unreachable(message: dict) -> str | None:
+    """In the session's own server: why its agent cannot open the files of a message, if it cannot."""
+    return message_files.unreachable(message['id'], agent_activity.own_session()) if message['files'] else None
+
+
+def snippet(message: dict) -> str:
+    """What shows, in a transcript, that the agent got ``message``: the start
+    of its text, or its id, which is told with its files."""
+    if message.get('files') or message.get('attachments'):
+        return message['id']
+    text = message['text'].strip()
+    return text.splitlines()[0][:60] if text else ''
+
+
+def attachment(session_id: str, attachment_id: str) -> tuple[bytes, dict]:
+    """A file sent to the session with this record id, as its agent got it,
+    and the headers it is served with; FileNotFoundError when it is not this
+    session's or is no longer kept. A card of one conversation among several
+    names it, so its files are found when Live no longer lists it. So does
+    the card a message was sent through, which may have stood for its
+    conversation only while Live showed it (an OpenCode or Grok server's
+    only card), unless that card now stands for another conversation."""
+    from . import agents_live, live_stores
+    from .tasks.sessions import conversation
+    if not message_files.is_id(attachment_id):
+        raise FileNotFoundError('No such attachment in this session')
+    _, _, named = session_id.partition('~')
+    names = {board_session_of(session_id, running=False), f'process:{session_id}', conversation(named) if named else None}
+    shown = live_stores.board_of(session_id) or agents_live.host_board(session_id)
+    if agent_activity._db_path().exists():
+        with agent_activity.connection() as conn:
+            rows = conn.execute('SELECT id, board_session, files FROM agent_messages WHERE files LIKE ?',
+                                (f'%"{attachment_id}"%',)).fetchall()
+        for row in rows:
+            for info in _files(row):
+                if info['id'] == attachment_id and (
+                        row['board_session'] in names
+                        or (message_files.card(row['id']) == session_id and shown in (None, row['board_session']))):
+                    return message_files.read(row['id'], info)
+    raise FileNotFoundError('No such attachment in this session')
 
 
 def follow(before: str, now: str) -> None:
     """Hand what waits for a session under the name ``before`` to ``now``,
-    the name its server learned for it since."""
+    the name its server learned for it since, and the messages it was told
+    whose files are kept, which its page still shows."""
     if before == now or not agent_activity._db_path().exists():
         return
     with agent_activity.connection() as conn:
-        conn.execute("UPDATE agent_messages SET board_session = ? WHERE board_session = ? AND state != 'delivered'",
+        conn.execute("UPDATE agent_messages SET board_session = ? WHERE board_session = ?"
+                     " AND (state != 'delivered' OR files IS NOT NULL)",
                      (now, before))
         conn.commit()
 
@@ -197,7 +355,7 @@ def messages(board_session: str, *, limit: int = 200) -> list[dict]:
     with agent_activity.connection() as conn:
         rows = conn.execute('SELECT * FROM agent_messages WHERE board_session = ? ORDER BY sent_at DESC LIMIT ?',
                             (board_session, limit)).fetchall()
-    return [dict(row) for row in reversed(rows)]
+    return [_view(row) for row in reversed(rows)]
 
 
 def recent(board_sessions: list[str], per_session: int = 3) -> dict[str, list[dict]]:
@@ -212,7 +370,7 @@ def recent(board_sessions: list[str], per_session: int = 3) -> dict[str, list[di
     for row in rows:
         shown = found.setdefault(row['board_session'], [])
         if len(shown) < per_session:
-            shown.insert(0, dict(row))
+            shown.insert(0, _view(row))
     return found
 
 
@@ -238,28 +396,44 @@ def _section(me: dict, workspace: str | None):
         pending = [message for message in pending if message.get('workspace') in (None, workspace)]
     if not pending:
         return None
-    lines = []
-    for message in pending:
-        lines.append(f"- {message['text']}" if '\n' not in message['text']
-                     else '- ' + message['text'].replace('\n', '\n  '))
-    return notices.Section(HEADING, [f"{PREFIX}:{m['id']}" for m in pending], lines,
-                           more="More messages from the user wait: they are on Istaryo's dashboard.")
+    reasons = [_unreachable(message) for message in pending]
+    lines = ['- ' + _told(message, why).replace('\n', '\n  ') for message, why in zip(pending, reasons)]
+
+    def tight(told: int, room: int) -> list[str] | None:
+        """Not indented, as many short lines would outgrow a notice, and with
+        the files' names as long as there is room for."""
+        for name_chars, kinds in TIGHT:
+            shorter = ['- ' + _told(message, why, name_chars, kinds) for message, why in zip(pending[:told], reasons)]
+            if len('\n'.join(shorter)) <= room:
+                return shorter
+        return None
+    return notices.Section(HEADING, [f"{PREFIX}:{m['id']}" for m in pending], lines, more=MORE, tight=tight)
 
 
 def _settle(keys: list[str], session: str, via: str, at: float, *, workspace: str | None = None) -> list[str]:
     """Mark the messages ``keys`` name delivered to ``session`` by ``via``;
-    returns the keys newly marked, so no path tells a message twice."""
+    returns the keys newly marked, so no path tells a message twice. A
+    message whose files its agent could not open says so to the person."""
     told = []
     with agent_activity.connection() as conn:
         for key in keys:
             message_id = key.split(':', 1)[1]
-            cursor = conn.execute("UPDATE agent_messages SET state = 'delivered', via = ?, delivered_at = ?, note = NULL "
+            cursor = conn.execute("UPDATE agent_messages SET state = 'delivered', via = ?, delivered_at = ?, note = ? "
                                   "WHERE id = ? AND board_session = ? AND state != 'delivered'",
-                                  (via, at, message_id, session))
+                                  (via, at, _files_note(conn, message_id), message_id, session))
             if cursor.rowcount:
                 told.append(key)
         conn.commit()
     return told
+
+
+def _files_note(conn: sqlite3.Connection, message_id: str) -> str | None:
+    row = conn.execute('SELECT id, files FROM agent_messages WHERE id = ?', (message_id,)).fetchone()
+    try:
+        why = _unreachable(row) if row else None
+    except OSError:   # it was told all the same
+        return None
+    return f'Its files did not reach the agent. {why}' if why else None
 
 
 def mark(message_id: str, state: str, note: str | None = None) -> None:
@@ -284,11 +458,11 @@ def mark_seen(message_ids: list[str], at: float | None = None) -> None:
         conn.commit()
 
 
-def _queued(raw: bytes, text: str) -> bool:
+def _queued(raw: bytes, first: str) -> bool:
     """Whether a part of a Claude Code transcript shows the inbox message
-    ``text`` queued for the agent: an enqueue, a queued command or a turn
-    started on it. A notice about a held message does not count."""
-    first = text.strip().splitlines()[0][:60] if text.strip() else ''
+    that holds ``first`` (``snippet``) queued for the agent: an enqueue, a
+    queued command or a turn started on it. A notice about a held message
+    does not count."""
     needle = json.dumps(first, ensure_ascii=False)[1:-1].encode('utf-8') if first else b''
     if not needle or needle not in raw:
         return False
@@ -348,7 +522,7 @@ def by_inbox(board_session: str, now: float | None = None) -> None:
     if out:
         raw = _tail(path) if path else b''
         for message in out:
-            if _queued(raw, message['text']):
+            if _queued(raw, snippet(message)):
                 _settle([f"{PREFIX}:{message['id']}"], board_session, 'inbox', now)
             elif now - (message['inbox_at'] or now) > INBOX_WAIT:
                 mark(message['id'], 'held', HELD_NOTE)
@@ -362,7 +536,7 @@ def by_inbox(board_session: str, now: float | None = None) -> None:
         if not claimed:
             continue  # A reply told it meanwhile.
         try:
-            claude_inbox.send(message['text'], inbox)
+            claude_inbox.send(_told(message, _unreachable(message)), inbox)
         except (OSError, subprocess.SubprocessError, ValueError) as error:
             mark(message['id'], 'failed', f'Its inbox could not be reached ({error}). It hears it on its next Istaryo call instead.')
 

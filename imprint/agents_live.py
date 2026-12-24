@@ -935,7 +935,8 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
     workspaces = {s['workspace'] for s in sessions if s.get('workspace')} | {_active_workspace()}
     boards = _boards(workspaces) if full else {}
     runs = _runs() if full else []
-    from . import agent_messages
+    from . import agent_messages, chat_attachments, message_files
+    takes_files = chat_attachments.capabilities(True) if full else None
     sent = agent_messages.recent([s['board_session'] for s in sessions]) if full else {}
     today = token_days.Day(date.fromtimestamp(now).isoformat())
     agents = []
@@ -994,8 +995,13 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
             'actions': actions,
             'tokens': state.tokens() if state and client not in TOKENLESS else None, 'transcript': path is not None,
             'last_call_at': session.get('last_call_at'),
+            # What a message to it may carry; None when its files could not reach the agent, or a Cursor
+            # host's card names no conversation and they would reach whichever calls first (ADR 0601).
+            'attachments': None if (message_files.refusal(session, session.get('board_session') or f"process:{session['id']}")
+                                    or (session['id'] in _hosted and not conversation)) else takes_files,
             # The person's last messages to it, with how far each got (ADR 0245).
-            'messages': [{key: m[key] for key in ('id', 'text', 'sent_at', 'state', 'via', 'delivered_at', 'note', 'task')}
+            'messages': [{key: m[key] for key in ('id', 'text', 'sent_at', 'state', 'via', 'delivered_at', 'note', 'task', 'attachments')
+                          if key in m}
                          for m in sent.get(session['board_session'], [])],
         })
     # Hosted sessions: Live cards from Imprint's stream record, not from

@@ -84,6 +84,8 @@ class Runner:
     # An assignment before that sign-in command which keeps the client's binary from handing a terminal to the
     # program that took its name (ADR 0440).
     own_terminal: str = ''
+    # Whether its sessions run in Istaryo's sandbox, which hides the person's folders from them.
+    confined: bool = False
     # Folders under the home to look in when PATH has no such command (``USER_BINS``).
     folders: tuple[str, ...] = ()
 
@@ -648,7 +650,7 @@ CURSOR = Cursor('cursor', 'Cursor CLI', 'cursor-agent', 'dispatch.cursor.command
                       '$TMPDIR and /tmp, and nowhere else; build throwaway copies under $TMPDIR. '
                       'Commit with the person\'s git identity alone: add no '
                       'Co-authored-by trailer and no other mention of Cursor to commits.'))
-OPENCODE = OpenCode('opencode', 'OpenCode', 'opencode', 'dispatch.opencode.command', folders=USER_BINS,
+OPENCODE = OpenCode('opencode', 'OpenCode', 'opencode', 'dispatch.opencode.command', confined=True, folders=USER_BINS,
                     help_args=('run', '--help'), login='opencode auth login',
                     required=('--standalone', '--format', '--session', '--agent', '--model', '--title'),
                     note=('You run in Istaryo\'s sandbox: you can write in your worktree and $TMPDIR and nowhere else, and '
@@ -658,7 +660,7 @@ OPENCODE = OpenCode('opencode', 'OpenCode', 'opencode', 'dispatch.opencode.comma
                           'Commit with the person\'s git identity alone: add no Co-authored-by trailer and no mention '
                           'of OpenCode to commits. Nobody sees a question you ask in this conversation: ask a Question '
                           'on the Task instead.'))
-GROK = Grok('grok', 'Grok', 'grok', 'dispatch.grok.command', folders=USER_BINS, login='grok login',
+GROK = Grok('grok', 'Grok', 'grok', 'dispatch.grok.command', confined=True, folders=USER_BINS, login='grok login',
             signed_out_marks=grok.SIGNED_OUT,
             required=('--prompt-file', '--output-format', 'stream-json', '--permission-mode', '--sandbox', '--session-id',
                       '--resume', '--no-memory', '--no-plan', '--allow'),

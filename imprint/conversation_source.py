@@ -2,7 +2,9 @@
 
 Opaque/encrypted reasoning and binary attachments are counted, never decoded or
 invented. Client-injected messages retain a context role rather than becoming
-human questions. All text is redacted before offsets or chunks are derived.
+human questions. All text is redacted before offsets or chunks are derived, and
+the paths of a message's files are cut to their names first (ADR 0601), so a
+learned conversation never carries them to search or to another device.
 """
 from __future__ import annotations
 
@@ -10,6 +12,7 @@ import json
 import re
 
 from . import transcripts
+from .message_paths import hidden
 from .source_memory import document
 
 
@@ -46,6 +49,7 @@ def prepare(path: str) -> dict:
         nonlocal turn
         if not isinstance(text, str) or not text:
             return
+        text = hidden(text)
         if role == 'user' and kind == 'message':
             turn += 1
         meta = {'event': len(events), 'role': role, 'kind': kind, 'turn': turn}

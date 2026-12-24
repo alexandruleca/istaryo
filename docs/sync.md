@@ -503,10 +503,10 @@ It carries another device's agents, token use and what waits for you there, clai
   The conversation names the asking device on the prompt and in a notice for the stop.
   A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
-- **Files with a message.** `prompt`, and `message` to a hosted session, take `attachments` as the [hosted messages API](api.md) does ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
+- **Files with a message.** `prompt` and `message` take `attachments` as the [messages API](api.md) does ([ADR 0601](adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md), [ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
   A device that takes them says `attachments: true` in its hello.
   To one that does not, this device sends nothing of the message and says to update that device.
-  A session started in a terminal and a browser controller take and send none.
+  A browser controller sends none.
 - **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start`, and the asking device's own, need **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
   `automode` takes `{on: true, hours}` for 1, 8 or 24 hours.
   With `extend: true` it adds those hours to the current end, up to 24 hours from now, or starts automode if it is off ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).

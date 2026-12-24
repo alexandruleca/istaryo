@@ -311,6 +311,7 @@ hidden='.ssh
 .password-store
 .local/share/imprint/data
 .imprint/git-settings
+.imprint/message-files
 .imprint/tmp'
 # The Windows drives a WSL distribution mounts, one per line. The preflight
 # check uses the same rule (sandbox.py supplies sandbox_drives.sh to both).

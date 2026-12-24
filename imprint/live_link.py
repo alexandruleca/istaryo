@@ -73,6 +73,7 @@ from websockets.asyncio.client import connect as ws_connect
 from . import chat_replies, satellite, sync_ws
 from .chat_attachments import MAX_REQUEST, TOO_LARGE
 from .device import device_name
+from .message_paths import hidden_in
 from .sync_crypto import FrameError
 
 VERSION = 1              # the live protocol this release speaks
@@ -285,9 +286,11 @@ def _report(workspaces: frozenset | None = None) -> dict:
     """Only a live push or answer needs this device's Needs-you rows and token use.
     Trail, action and controller checks read just the agents."""
     from . import agents_live, shared_reads, token_days
+    def shared(report: dict) -> dict:   # a permission prompt may quote where a message's file is (ADR 0601)
+        return {**report, 'agents': hidden_in(report.get('agents') or [])}
     if workspaces is None:
-        return agents_live.live()
-    report = shared_reads.shared('live', agents_live.live)
+        return shared(agents_live.live())
+    report = shared(shared_reads.shared('live', agents_live.live))
     from . import needs_you
     try:
         rows = needs_you.device_rows(workspaces)
@@ -622,12 +625,11 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False) -
             task = agent_messages.copy_to_task(agent['board_session'], workspace, copy)
             return {'message': {**message, 'state': 'waiting' if message['state'] == 'waiting' else 'delivered',
                                 'via': None, 'delivered_at': None, 'note': None, 'task': task}}
-        if attached:
-            raise LinkError('That session was started in a terminal, so it takes no files from elsewhere')
         board_session = agent_messages.board_session_of(agent_id)
         if board_session is None:
             raise LinkError("That agent's session has ended on this device")
-        return {'message': agent_messages.send(board_session, text, remote_device=source, expected_workspace=workspace)}
+        return {'message': agent_messages.send(board_session, text, remote_device=source, expected_workspace=workspace,
+                                                files=attached, card=agent_id)}
     if op != 'stop':
         raise LinkError(f'This device does not do {sync_ws._printable(op, 40)!r} for an agent')
 

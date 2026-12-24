@@ -282,8 +282,6 @@ class SendTests(AttachmentCase):
             for op in ('prompt', 'message'):
                 with self.assertRaisesRegex(live_link.LinkError, 'Files cannot be sent from here'):
                     live_link.act(agent, op, {'text': 'See', 'attachments': [image]}, 'phone browser')
-            with self.assertRaisesRegex(live_link.LinkError, 'started in a terminal'):
-                live_link.act({**agent, 'hosted': False}, 'message', {'text': 'See', 'attachments': [image]}, 'laptop', files=True)
         self.assertEqual(len(self.asked(session)), 2)
 
     def test_a_malformed_capability_from_a_linked_device_is_left_out(self):

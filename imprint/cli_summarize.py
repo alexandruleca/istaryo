@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from imprint import text_files
 from imprint import config_schema
 from imprint import transcripts
+from imprint.message_paths import hidden
 from imprint import vectorstore as vs
 
 _SUMMARIZER_PROMPT = (
@@ -57,7 +58,8 @@ def _extract_transcript_text(path: Path, max_tokens: int) -> str:
         message = transcripts.message(record, legacy=True)
         if message:
             role, text = message
-            if text := text.strip():
+            # The model's memories never name where a message's files were (ADR 0601).
+            if text := hidden(text).strip():
                 entries.append(f"{role.upper()}:\n{text}")
 
     # Drop oldest entries until under budget
