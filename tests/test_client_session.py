@@ -231,11 +231,19 @@ class WhoseCallTests(Served):
         self.assertNotIn('Use the blue label', self.call())  # its hook says it
         self.assertIn('Use the blue label', self.waiting(ONE))
 
+
+class MessageHistoryTests(Served):
+    def setUp(self):
+        super().setUp()
+        from imprint import agent_activity
+        self.enterContext(patch.object(agent_activity, '_session_id', None))
+        self.enterContext(patch.object(agent_activity, '_client', None))
+        self.addCleanup(agent_activity.end_session)
+
     def told_unnamed(self, client):
         """A session told a message by the reply to a call that named no conversation."""
         from imprint import agent_activity, agent_messages
-        self.enterContext(patch.object(agent_activity, '_session_id', None))
-        self.addCleanup(agent_activity.end_session)
+        agent_activity.end_session()
         sid = agent_activity.start_session(str(self.data), 'default')
         agent_activity.name_client(client, '1')
         client_session.forget()
@@ -248,6 +256,7 @@ class WhoseCallTests(Served):
         """What the session's page and its Live card show of its messages."""
         from imprint import agent_messages
         board = agent_messages.board_session_of(sid)
+        self.assertEqual(board, tasks_tool.session())
         listed = agent_messages.messages(board)
         self.assertEqual(agent_messages.recent([board]).get(board, []), listed)
         return [(m['id'], m['text'], m['state'], m['via'], m['delivered_at']) for m in listed]
@@ -265,6 +274,16 @@ class WhoseCallTests(Served):
                     self.assertEqual(tasks_tool.session(), f'conversation:{name}')
                     self.assertEqual(self.waiting(name), '')
                     self.assertEqual(self.history(sid), before)
+
+    def test_codex_hook_can_name_the_conversation_before_the_next_tool_call(self):
+        sid = self.told_unnamed('codex-mcp-client')
+        before = self.history(sid)
+        # A hook without client info uses the name recorded at the handshake.
+        self.assertEqual(tasks_tool.hook_reply('PostToolUse', ONE), '')
+        self.assertEqual(tasks_tool.session(), f'conversation:{ONE}')
+        self.assertEqual(self.history(sid), before)
+        self.assertNotIn('blue', self.call('codex-mcp-client', {'threadId': ONE}))
+        self.assertEqual(self.waiting(ONE), '')
 
     def test_a_later_conversation_of_the_same_server_does_not_get_the_first_ones_history(self):
         from imprint import agent_messages
@@ -292,7 +311,6 @@ class WhoseCallTests(Served):
 
     def test_two_conversations_of_a_cursor_cli_calling_together_leave_what_was_told_to_neither(self):
         from imprint import agent_activity, agent_messages
-        self.addCleanup(agent_activity.end_session)
         sid = agent_activity.start_session(str(self.data), 'default')
         agent_activity.name_client('Cursor', '1')
         agent_messages.send(f'process:{sid}', 'Use the blue label')
