@@ -162,7 +162,7 @@ export interface PairedDevice {
   lets_peer_start?: boolean;
   /** "Let <device> turn on automode" (ADR 0554): local, off by default, never synced; needs lets_peer_answer. */
   lets_peer_automode?: boolean;
-  /** "Let <device> control this Dispatcher" (ADR 0580): local, off by default, never synced. */
+  /** "Let <device> control this Dispatcher" (ADR 0609): local, off by default, never synced. */
   lets_peer_dispatch?: boolean;
   /** The other device is Ranyar, the phone and tablet app, which alone turns automode on. */
   peer_satellite?: boolean;

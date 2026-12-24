@@ -728,7 +728,7 @@ OpenAPI schema at `/openapi.json` always matches the running container.
 `{"action":"lets_peer_answer","enabled":true}`, `{"action":"lets_peer_start","enabled":true}`, `{"action":"lets_peer_automode","enabled":true}`, `{"action":"lets_peer_dispatch","enabled":true}`, `{"action":"forget","confirm":true}` or `{"action":"remove","confirm":true}`.
 `lets_peer_answer` and `lets_peer_start` (**Let `<device>` start sessions here**, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)) change the local grant for this pair only and return the updated `peers` list.
 `lets_peer_automode` (**Let `<device>` turn on automode**, [ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)) needs `lets_peer_answer` beside it; turning either off ends an automode that device turned on.
-`lets_peer_dispatch` (**Let `<device>` control this Dispatcher**, [ADR 0580](adr/0580-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)) lets that device read and change this one's Dispatcher over the live link.
+`lets_peer_dispatch` (**Let `<device>` control this Dispatcher**, [ADR 0609](adr/0609-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)) lets that device read and change this one's Dispatcher over the live link.
 Forget and remove require prior user confirmation (the literal `true`) and cover
 every paired workspace with that device. Forget revokes and reports remote
 removal as pending until the other device acknowledges. Remove deletes this

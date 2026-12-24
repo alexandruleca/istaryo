@@ -1,4 +1,4 @@
-"""A paired device reads and changes this device's Dispatcher (ADR 0580)."""
+"""A paired device reads and changes this device's Dispatcher (ADR 0609)."""
 import asyncio
 import io
 import os
