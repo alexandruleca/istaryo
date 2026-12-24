@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from imprint import config, landing, tasks, workspace_policy
-from imprint.dispatch import deploy, dispatched, folders, git, guards, loop, status, store, worktrees
+from imprint.dispatch import deploy, dispatched, folders, git, guards, loop, mend_ask, status, store, worktrees
 
 from test_dispatch_loop import LoopCase
 from test_dispatch_run import DispatchCase, _git, end, landing_settled
@@ -907,7 +907,7 @@ class BaseRefreshTests(RemoteCase):
 
 
 class FreshBaseTests(RemoteCase):
-    """A new Task branch starts from its base's remote tip, never the checkout's possibly stale commit (T-0cdkz)."""
+    """New Task branches and read-only copies start from the remote tip (T-0cdkz, T-jw74v)."""
 
     def first_checkpoint(self) -> str:
         return next(e for e in tasks.history(self.task) if e['kind'] == 'checkpoint')['data']['text']
@@ -915,6 +915,53 @@ class FreshBaseTests(RemoteCase):
     def checkout(self) -> tuple[str, str, str]:
         return (git.run(str(self.repo), 'rev-parse', 'HEAD'), git.run(str(self.repo), 'rev-parse', 'refs/heads/dev'),
                 git.run(str(self.repo), 'status', '--porcelain', '--untracked-files=all'))
+
+    def backlog(self):
+        tasks.move(self.task, 'backlog', actor=tasks.USER)
+        tasks.edit(self.task, acceptance=[], actor=tasks.USER)
+
+    def test_refinement_reads_the_remote_tip_while_the_checkout_on_dev_lags(self):
+        self.backlog()
+        tip = self.advance('landed.txt', 'landed elsewhere')
+        (self.repo / 'README.md').write_text('unfinished edits')
+        before = self.checkout()
+        list_heads = ('for-each-ref', '--format=%(HEAD) %(refname) %(objectname)', 'refs/heads')
+        branches = git.run(str(self.repo), *list_heads)
+        self.assertNotEqual(before[0], tip)
+        seen = []
+
+        def inspect(run):
+            path = run['worktree']
+            seen.append((git.run(path, 'rev-parse', 'HEAD'), Path(path, 'landed.txt').exists()))
+
+        run = dispatched.run(self.task, role='refine', on_start=inspect)
+
+        self.assertEqual(run['outcome'], 'refined', run)
+        self.assertEqual(seen, [(tip, True)])
+        self.assertIn(f'a throwaway copy of dev at {tip}', self.recorded()['prompt'])
+        self.assertIn(f"of dev at {tip} (start: dev's remote tip, fetched from origin)", self.first_checkpoint())
+        self.assertEqual(self.checkout(), before)
+        self.assertEqual(git.run(str(self.repo), *list_heads), branches)
+        self.assertEqual((self.repo / 'README.md').read_text(), 'unfinished edits')
+
+    def test_refinement_keeps_a_detached_head_even_when_dev_tracks_a_remote(self):
+        self.backlog()
+        self.advance('landed.txt', 'landed elsewhere')
+        _git(self.repo, 'checkout', '-q', '--detach')
+        before = self.checkout()
+        run = dispatched.run(self.task, role='refine')
+        self.assertEqual(run['outcome'], 'refined', run)
+        self.assertIn(f"at {before[0]} (start: the folder's detached HEAD)", self.first_checkpoint())
+        self.assertEqual(self.checkout(), before)
+
+    def test_refinement_without_a_fetched_tip_waits_before_claiming(self):
+        self.backlog()
+        before = self.lose_the_remote()
+        with self.assertLogs('imprint.dispatch.git', level='WARNING'), self.assertRaises(git.NeverFetched):
+            dispatched.start(self.task, role='refine')
+        self.assertNotIn('claimed', [event['kind'] for event in tasks.history(self.task)])
+        self.assertEqual(store.recent(5), [])
+        self.assertEqual(self.checkout(), before)
 
     def test_a_fresh_branch_starts_from_the_remote_tip_while_the_checkout_on_dev_lags(self):
         tip = self.advance('landed.txt', 'landed elsewhere')
@@ -941,6 +988,32 @@ class FreshBaseTests(RemoteCase):
         _git(self.repo, 'commit', '-qm', 'Local work')
         _git(self.repo, 'remote', 'set-url', 'origin', str(self.root / 'gone.git'))
         return self.checkout()
+
+    def test_mending_fetches_the_remote_tip_then_uses_it_again_offline(self):
+        tip = self.advance('landed.txt', 'landed elsewhere')
+        seen = []
+
+        def inspect(run):
+            seen.append(git.run(run['worktree'], 'rev-parse', 'HEAD'))
+
+        before = self.checkout()
+        online = mend_ask.run(self.task, on_start=inspect)
+        self.assertEqual(online['outcome'], 'mended', online)
+        self.assertEqual(seen, [tip])
+        self.assertEqual(self.checkout(), before)
+
+        before = self.lose_the_remote()
+        _git(self.repo, 'update-ref', 'refs/remotes/origin/dev', 'HEAD')  # only Istaryo's own fetch counts
+        with self.assertLogs('imprint.dispatch.git', level='WARNING'):
+            run = mend_ask.run(self.task, on_start=inspect)
+
+        self.assertEqual(run['outcome'], 'mended', run)
+        self.assertEqual(seen, [tip, tip])
+        first = store.log_path(run['id']).read_text(encoding='utf-8').splitlines()[0]
+        self.assertIn(tip, first)
+        self.assertIn("dev's remote tip as last fetched, as fetching it from origin failed", first)
+        self.assertIn(f'Using cached base {tip}.', self.recorded()['prompt'])
+        self.assertEqual(self.checkout(), before)
 
     def test_a_failed_fetch_starts_from_the_tip_istaryo_fetched_not_the_older_checkout(self):
         tip = self.advance('landed.txt', 'landed elsewhere')
