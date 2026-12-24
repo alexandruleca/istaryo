@@ -416,6 +416,9 @@ Visitors who join later get the page as it is now, not from the start.
 ### What visitors see
 
 A visitor who follows sees their own copy of the page, laid out for their window as when no one presents, on a phone too ([ADR 0426](adr/0426-presentation-followers-see-their-own-copy-at-the-persons-place.md)).
+On a phone, the full warning stays visible with the expiry and **Comment**.
+In portrait the controls sit together below the presenter's name and Chapter, and the name field narrows to keep **Join** and **Skip** beside it.
+After either choice, the notice about who sees the visitor's name and pointer wraps beside **Change name**, with both pointer switches still in view.
 
 - **Your place.** Their copy stays on the page you show, scrolled so that what is at the top of your view is at the top of theirs, and moves as you scroll.
   They can scroll away to look around; your next move brings them back.
