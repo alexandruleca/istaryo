@@ -286,7 +286,7 @@ def _report(workspaces: frozenset | None = None) -> dict:
     """Only a live push or answer needs this device's Needs-you rows and token use.
     Trail, action and controller checks read just the agents."""
     from . import agents_live, shared_reads, token_days
-    def shared(report: dict) -> dict:   # a permission prompt may quote where a message's file is (ADR 0599)
+    def shared(report: dict) -> dict:   # a permission prompt may quote where a message's file is (ADR 0601)
         return {**report, 'agents': hidden_in(report.get('agents') or [])}
     if workspaces is None:
         return shared(agents_live.live())

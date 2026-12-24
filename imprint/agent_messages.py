@@ -21,7 +21,7 @@ is ``held`` (Claude Code may hold it for approval or refuse it; the two
 cannot be told apart), and one that could not be written is ``failed``;
 both go to the notice path.
 
-A message may come with files (ADR 0599). They are written where the session
+A message may come with files (ADR 0601). They are written where the session
 runs (``message_files``), and what tells the message lists their paths.
 
 A message's state is ``waiting`` until it is told, then ``delivered`` with
@@ -160,7 +160,7 @@ def send(board_session: str, text: str | None, *, remote_device: str | None = No
     """Store the person's message to a running session and have its server
     tell it within seconds; a copy goes on the Task it holds. Refused, with
     the reason, when the text is empty or the session no longer runs here.
-    ``files`` are uploads as Chat takes them (ADR 0599), with or without a
+    ``files`` are uploads as Chat takes them (ADR 0601), with or without a
     text: a message with one that is refused, that cannot be written where the
     session reads it, or whose path does not fit a notice beside the text, is
     not sent and leaves nothing."""

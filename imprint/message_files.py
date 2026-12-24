@@ -1,4 +1,4 @@
-"""Files sent with a message to a session started in a terminal (ADR 0599).
+"""Files sent with a message to a session started in a terminal (ADR 0601).
 
 Neither Claude Code's inbox nor a notice carries a file, so the agent gets
 paths. Each message's files go into a folder of its own,

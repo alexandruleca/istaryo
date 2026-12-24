@@ -48,7 +48,7 @@ Pictures go unchanged to the agent you sent them to, when its client takes image
 When an agent refuses a message and quotes a picture in its reason, Istaryo takes the picture data out before recording it.
 The original files stay on disk and can contain secrets until 30 days after the session ended.
 
-Files sent [with a message to a session started in a terminal](agents/live.md) are written to disk for the agent to open ([ADR 0599](adr/0599-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)).
+Files sent [with a message to a session started in a terminal](agents/live.md) are written to disk for the agent to open ([ADR 0601](adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)).
 Text files, the text read from documents, and every file name are redacted before they are written, and Istaryo does not keep the files as you sent them.
 Pictures are written unchanged.
 

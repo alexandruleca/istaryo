@@ -503,7 +503,7 @@ It carries another device's agents, token use and what waits for you there, clai
   The conversation names the asking device on the prompt and in a notice for the stop.
   A session started in a terminal refuses both, and keeps taking `message` ([ADR 0245](adr/0245-the-persons-messages-reach-an-agent-session-through-its-inbox-or-its-next-imprint-call.md)).
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
-- **Files with a message.** `prompt` and `message` take `attachments` as the [messages API](api.md) does ([ADR 0599](adr/0599-a-session-in-a-terminal-gets-a-messages-files-as-paths.md), [ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
+- **Files with a message.** `prompt` and `message` take `attachments` as the [messages API](api.md) does ([ADR 0601](adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md), [ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
   A device that takes them says `attachments: true` in its hello.
   To one that does not, this device sends nothing of the message and says to update that device.
   A browser controller sends none.

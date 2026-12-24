@@ -1,5 +1,5 @@
 ---
-title: ADR 0599 — A session in a terminal gets a message's files as paths
+title: ADR 0601 — A session in a terminal gets a message's files as paths
 description: Files sent with a message to an agent session started in a terminal are written, text redacted, into a private folder of the message's own in the home where the session runs, told to the agent as absolute paths, and removed 30 days after it was told.
 ---
 

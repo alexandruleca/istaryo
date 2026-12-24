@@ -1,4 +1,4 @@
-"""Keep the paths of a message's files out of what people and other devices are shown (ADR 0599).
+"""Keep the paths of a message's files out of what people and other devices are shown (ADR 0601).
 
 An agent is told where the files of a message are, so its transcript and its
 permission prompts repeat those paths, home folder included. Views name the

@@ -995,7 +995,7 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
             'actions': actions,
             'tokens': state.tokens() if state and client not in TOKENLESS else None, 'transcript': path is not None,
             'last_call_at': session.get('last_call_at'),
-            # What a message to it may carry; None when its files could not reach the agent (ADR 0599).
+            # What a message to it may carry; None when its files could not reach the agent (ADR 0601).
             'attachments': None if message_files.refusal(session) else takes_files,
             # The person's last messages to it, with how far each got (ADR 0245).
             'messages': [{key: m[key] for key in ('id', 'text', 'sent_at', 'state', 'via', 'delivered_at', 'note', 'task', 'attachments')
