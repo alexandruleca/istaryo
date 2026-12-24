@@ -67,7 +67,8 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   If the folder has no clear workspace, you can still write locally.
   The message stays off the Board and waits for the folder to have an owner.
   A conversation whose hooks never ran takes no message, and the reason says to run `istaryo connect cursor` and restart Cursor.
-  Until the hooks name any, the host's card goes by the server's process, and Message is off there, since a message could reach another conversation.
+  Until the hooks name any, the host's card goes by the server's process, and Message is off there, also when it shows the only conversation, since a message could reach another one.
+  A message sent there all the same is refused, and the reason says to send it again once the agent has called Istaryo.
 - **Grok** and **OpenCode** sessions read the same way from an export of their databases ([ADR 0478](../adr/0478-grok-and-opencode-sessions-are-read-as-exports-that-only-grow.md)).
   A question either asks with its own tool shows with its options; it is answered in the terminal.
   After `/new` in Grok the card and the panel go on with the new conversation, and so does the window's remote-control switch.
@@ -105,7 +106,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Text files, and the text read from documents, are redacted first; pictures are written as you sent them.
   The agent opens them with its own tools: Claude Code may ask you before it reads outside its project, and whether the agent sees a picture depends on its client and model.
   A message with files is refused, with the reason, when the session could not open them: it runs in Istaryo's sandbox (Dispatched OpenCode and Grok), its Istaryo server runs in a container or was started by an earlier release, or the files cannot be written there, also because that folder, or Istaryo's data folder where the dashboard keeps its copy, is inside its project.
-  A Cursor host's card takes files only once its conversation has called Istaryo: until then a message reaches whichever of its conversations calls first, in a project Istaryo does not know.
+  A Cursor host's card takes files only once its conversation has called Istaryo: until then it takes no message at all.
   So is one whose text and paths together are more than the session can be told at once, which takes a very long home folder.
   When the session was resumed where it cannot open files sent before, the agent is told the text and the files' names, and the message says so.
   The card says only that such a session takes no files, not which of these reasons holds: its message box refuses files as you attach them and names the cases.

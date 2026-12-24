@@ -507,6 +507,67 @@ class CursorHostTests(Fixture):
         self.assertEqual({m['workspace']: m['state'] for m in agent_messages.messages(board)},
                          {'alpha': 'waiting', None: 'delivered', 'beta': 'delivered'})
 
+    def test_an_unnamed_host_of_one_conversation_refuses_a_message_until_it_is_named(self):
+        self.refused_until_named(several=False)
+
+    def test_an_unnamed_host_of_several_conversations_refuses_a_message_until_they_are_named(self):
+        self.refused_until_named(several=True)
+
+    def refused_until_named(self, several):
+        from dashboard_client import dashboard_client
+        from imprint import agent_messages
+        from imprint.api import app
+        api = dashboard_client(app)
+
+        def working(conversation, folder):
+            """Its transcript, in a turn under way: it is the host's, on the host's card or its own."""
+            path = self.home / '.cursor' / 'projects' / 'one' / 'agent-transcripts' / conversation / f'{conversation}.jsonl'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({'role': 'user', 'message': {'content': [{'type': 'text', 'text': 'Go'}]}}) + '\n')
+            agent_activity.record_transcript(conversation, 'cursor', str(folder), str(path))
+
+        def cards():
+            with patch.object(agents_live, '_runs', return_value=[]):
+                return {card['id']: card for card in agents_live.live()['agents']}
+
+        def post(card, text):
+            return api.post(f'/api/agents/{card}/messages', json={'text': text})
+
+        host = agent_activity.start_session(str(self.daemon), 'default')
+        self.addCleanup(agent_activity.end_session)
+        agent_activity.name_client('Cursor', '3')
+        working(A, self.a)
+        if several:
+            working(B, self.b)
+        shown = cards()
+        self.assertEqual(len(shown), 2 if several else 1)
+        self.assertEqual((shown[host]['board_session'], shown[host]['served_by']), (f'process:{host}', host))
+        refused = post(host, 'Too early')
+        self.assertEqual(refused.status_code, 409, refused.text)
+        self.assertIn('send it again once', refused.json()['error'])
+        for who, workspace in ((A, 'alpha'), (B, 'beta')):
+            reply = self.call(who, 'tasks')
+            self.assertIn(f'workspace {workspace}', reply)
+            self.assertNotIn('Too early', reply)
+        tasks_tool.renew_now()
+        with agent_activity.connection() as conn:
+            self.assertEqual(conn.execute("SELECT * FROM agent_messages WHERE text = 'Too early'").fetchall(), [])
+        # Named now, each card takes a message for the conversation it shows, which alone hears it.
+        notices.leave_stamp(A, 'PostToolUse')
+        [card] = [card for card in cards().values() if card['board_session'] == 'conversation:' + A]
+        self.assertNotIn('served_by', card)
+        text = 'For the shop'
+        sent = post(card['id'], text)
+        self.assertEqual(sent.status_code, 200, sent.text)
+        self.assertNotIn(text, self.call(B, 'tasks'))
+        self.call(A, 'tasks')
+        self.assertFalse(notices.files('conversation:' + B).notice.exists())
+        self.assertIn(text, notices.take(notices.files('conversation:' + A), 'PostToolUse'))  # A's hook tells it
+        tasks_tool.renew_now()
+        self.assertEqual([m['state'] for m in agent_messages.messages('conversation:' + A)], ['delivered'])
+        for who in (A, B):
+            self.assertNotIn(text, self.call(who, 'tasks'))
+
     def test_refusal_withdraws_prepared_text_before_the_post_hook_can_take_it(self):
         self.call(A, 'tasks')
         self.pending(A, 'alpha')
