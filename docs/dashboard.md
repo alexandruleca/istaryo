@@ -476,8 +476,10 @@ Settings that currently have no effect say so.
   A failed run keeps its reason on that row and leaves the other rows as they are; a run that ends without the state it asked for, such as connecting an agent that is not installed, says so with the run's last line.
   A run that was cancelled in the Queue, or could not start, says so.
   A row whose job stream ends without saying how the run ended asks the queue how the job ended and shows that, without running it again; when the queue does not answer either, the row says that the outcome is unknown, with the run's last message.
+  Such a message goes once the list shows the state the run asked for.
   Disconnecting names any agent that shares the agent's settings and would stop using Istaryo too, such as Codex beside ChatGPT Desktop.
   It also removes the agent from its WSL profiles: **WSL profiles** enrolls a distribution's default-user profile again, while a profile for another user or a custom home is enrolled again from the CLI with `istaryo wsl setup` and the same options; the dialog says which is which.
+  When a WSL profile stays registered, because WSL did not answer for one, the row keeps **Disconnect in WSL** beside **Connect** so you can try again.
   The simple dashboard links to it from **Settings → App**.
   **Workspaces** creates, switches, edits the roots of, wipes and deletes workspaces, and copies or moves memories between them; wiping and deleting are confirmed by typing, and the default and active workspaces cannot be deleted.
   **Model connections** holds the servers and company APIs that Chat, Echo and session recaps can use ([how to add one](configuration.md#model-connections)).

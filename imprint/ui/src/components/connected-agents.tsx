@@ -24,7 +24,11 @@ type Action = "connect" | "disconnect";
  * that failed and why, a run whose end nobody could tell, or a run that
  * finished without the state it asked for (a client that is not installed
  * connects nothing). */
-type RowRun = { action: Action; state: "running" | "failed" | "unknown" | "unchanged"; reason?: string };
+type RowRun = {
+  action: Action; state: "running" | "failed" | "unknown" | "unchanged"; reason?: string;
+  /** It failed although the client is as asked, so the list does not contradict its message. */
+  partly?: boolean;
+};
 
 const VERB: Record<Action, { doing: string; failed: string; unknown: string }> = {
   connect: { doing: "Connecting…", failed: "Could not connect", unknown: "Connecting may not have finished" },
@@ -41,16 +45,21 @@ const ANSI = /\u001b\[[0-9;]*m/g;
 
 const names = (all: { name: string }[]) => all.map((one) => one.name).join(", ");
 
-/** The line of a run's output that says why it ended as it did: the CLI's
- * failure ("[x] …"), else its last warning ("[!] …"), else its last line. */
-function runReason(output: string): string {
-  const lines = output.replace(ANSI, "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const line = [...lines].reverse().find((l) => l.startsWith("[x]"))
-    ?? [...lines].reverse().find((l) => l.startsWith("[!]"))
-    ?? lines.at(-1)
-    ?? "";
+/** Whether a client is as the action asks. Disconnecting covers its WSL
+ * profiles too, one of which can stay behind when WSL does not answer. */
+function achieved(client: ClientTarget, action: Action): boolean {
+  return action === "connect" ? client.connected : !client.connected && !client.wsl_places?.length;
+}
+
+/** The last line of a run's output with one of these marks, without it;
+ * "" is any line. The CLI marks a failure "[x]" and a warning "[!]". */
+function lastLine(output: string, ...marks: string[]): string {
+  const lines = output.replace(ANSI, "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean).reverse();
+  const line = marks.map((mark) => lines.find((l) => l.startsWith(mark))).find(Boolean) ?? "";
   return line.replace(/^\[[x!+*-]\]\s*/, "");
 }
+/** The line that says most about how a run ended. */
+const runReason = (output: string) => lastLine(output, "[x]", "[!]", "");
 
 /** Settings → Connected agents: the AI apps on this computer that Istaryo can
  * connect to, as `istaryo clients --json` reports them through
@@ -68,7 +77,8 @@ export function ConnectedAgents() {
   const error = catalog.error ? catalog.error.message : "";
   const checking = catalog.loading || catalog.refreshing;
   const [runs, setRuns] = useState<Record<string, RowRun>>({});
-  const [disconnecting, setDisconnecting] = useState<ClientTarget | null>(null);
+  // By name: the dialog shows the client as the latest list has it.
+  const [asking, setAsking] = useState<string | null>(null);
   const streams = useRef(new Map<string, AbortController>());
   const alive = useRef(true);
 
@@ -114,12 +124,15 @@ export function ConnectedAgents() {
     const finish = async () => {
       const found = await reload();
       const now = found?.find((c) => c.name === client.name);
-      const wanted = action === "connect";
-      settle(now && now.connected !== wanted ? { action, state: "unchanged", reason: runReason(output) } : null);
+      settle(now && !achieved(now, action) ? { action, state: "unchanged", reason: runReason(output) } : null);
     };
-    const fail = (reason: string) => {
-      settle({ action, state: "failed", reason });
-      void reload();
+    const fail = async (reason: string) => {
+      const failed: RowRun = { action, state: "failed", reason };
+      settle(failed);
+      const now = (await reload())?.find((c) => c.name === client.name);
+      if (now && achieved(now, action)) {
+        setRuns((all) => (all[client.name] === failed ? { ...all, [client.name]: { ...failed, partly: true } } : all));
+      }
     };
     /** The stream did not say how or why the run ended: it dropped, or the
      * job was cancelled, could not start or printed nothing. Ask the queue
@@ -138,11 +151,12 @@ export function ConnectedAgents() {
       } else if (job.status === "queued" || job.status === "running" || job.status === "yielded") {
         poll = setTimeout(() => void reconcile(), JOB_READ_MS);
       } else if (job.status === "cancelled") {
-        fail("The run was cancelled.");
+        void fail("The run was cancelled.");
       } else if (job.status === "done") {
         await finish();
       } else {
-        fail(runReason(output) || job.error?.trim() || `It ended with exit code ${job.exit_code ?? "unknown"}.`);
+        // What the queue recorded says more than a line of progress.
+        void fail(lastLine(output, "[x]") || job.error?.trim() || runReason(output) || `It ended with exit code ${job.exit_code ?? "unknown"}.`);
       }
     };
     const stream = streamCommand(action, { target: client.name }, (ev) => {
@@ -152,13 +166,15 @@ export function ConnectedAgents() {
         output += String(ev.text ?? "");
       } else if (ev.type === "done") {
         finished = true;
-        const reason = runReason(output);
+        const reason = lastLine(output, "[x]");
         if (ev.exit_code === 0) void finish();
-        else if (typeof ev.exit_code === "number" && ev.status !== "cancelled" && reason) fail(reason);
+        else if (reason && ev.status !== "cancelled") void fail(reason);
         else void reconcile();
       } else if (ev.type === "error") {
         finished = true;
-        settle({ action, state: "failed", reason: String(ev.error ?? "") });
+        // Once the queue has the job, this says only that its output could not be read.
+        if (jobId) void reconcile();
+        else settle({ action, state: "failed", reason: String(ev.error ?? "") });
       } else if (ev.type === "end" && !finished && !settled) {
         void reconcile();
       }
@@ -191,6 +207,7 @@ export function ConnectedAgents() {
       ? "None of them uses Istaryo on this computer, though some are connected in WSL."
       : "None of them uses Istaryo yet."
     : `${connected} of ${clients.length} use Istaryo on this computer.`;
+  const disconnecting = clients.find((c) => c.name === asking);
   const places = disconnecting?.wsl_places ?? [];
   const customPlaces = places.filter((place) => place.custom);
   const defaultPlaces = places.filter((place) => !place.custom);
@@ -220,7 +237,9 @@ export function ConnectedAgents() {
 
       <ul aria-label="Agents" className="divide-y divide-border rounded-lg border border-border">
         {clients.map((client) => {
-          const row = runs[client.name];
+          const told = runs[client.name];
+          // A message the list has since overtaken goes, whoever changed the client.
+          const row = told && told.state !== "running" && !told.partly && achieved(client, told.action) ? undefined : told;
           const running = row?.state === "running";
           return (
             <li key={client.name} aria-label={client.label} aria-busy={running}
@@ -236,7 +255,7 @@ export function ConnectedAgents() {
                   {client.connected ? "Also in" : "Connected in"} {names(client.wsl_places)}
                 </span>
               ) : null}
-              <span className="ml-auto">
+              <span className="ml-auto flex flex-wrap justify-end gap-2">
                 {running ? (
                   <Button variant="outline" size="sm" disabled>
                     <Spinner />
@@ -244,13 +263,21 @@ export function ConnectedAgents() {
                   </Button>
                 ) : client.connected ? (
                   <Button variant="outline" size="sm" className="text-destructive" aria-label={`Disconnect ${client.label}`}
-                    onClick={() => setDisconnecting(client)}>
+                    onClick={() => setAsking(client.name)}>
                     Disconnect
                   </Button>
                 ) : (
-                  <Button variant="outline" size="sm" aria-label={`Connect ${client.label}`} onClick={() => run(client, "connect")}>
-                    Connect
-                  </Button>
+                  <>
+                    {client.wsl_places?.length ? (
+                      <Button variant="outline" size="sm" className="text-destructive" aria-label={`Disconnect in WSL: ${client.label}`}
+                        onClick={() => setAsking(client.name)}>
+                        Disconnect in WSL
+                      </Button>
+                    ) : null}
+                    <Button variant="outline" size="sm" aria-label={`Connect ${client.label}`} onClick={() => run(client, "connect")}>
+                      Connect
+                    </Button>
+                  </>
                 )}
               </span>
               {client.error && (
@@ -269,7 +296,8 @@ export function ConnectedAgents() {
               )}
               {row?.state === "unchanged" && (
                 <p role="status" className="w-full text-xs text-muted-foreground">
-                  {row.action === "connect" ? "Still not connected" : "Still connected"}
+                  {row.action === "connect" ? "Still not connected"
+                    : client.connected ? "Still connected" : `Still connected in ${names(client.wsl_places ?? [])}`}
                   {row.reason ? `: ${row.reason}` : "."}
                 </p>
               )}
@@ -278,20 +306,23 @@ export function ConnectedAgents() {
         })}
       </ul>
 
-      <AlertDialog open={disconnecting !== null} onOpenChange={(open) => { if (!open) setDisconnecting(null); }}>
+      <AlertDialog open={disconnecting !== undefined} onOpenChange={(open) => { if (!open) setAsking(null); }}>
         {disconnecting && (
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Disconnect {disconnecting.label}?</AlertDialogTitle>
               <AlertDialogDescription>
-                {disconnecting.label} stops using Istaryo: its MCP server, hooks and instructions are removed from its
-                settings. Memories, the runtime and this dashboard stay, and Connect brings it back.
+                {achieved(disconnecting, "disconnect")
+                  ? `${disconnecting.label} is not connected any more.`
+                  : disconnecting.connected
+                    ? `${disconnecting.label} stops using Istaryo: its MCP server, hooks and instructions are removed from its settings. Memories, the runtime and this dashboard stay, and Connect brings it back.`
+                    : `${disconnecting.label} stops using Istaryo in WSL. Memories, the runtime and this dashboard stay.`}
                 {shared.length === 1
                   ? ` Disconnecting also removes the settings ${shared[0].label} is connected through, so it stops using Istaryo too.`
                   : shared.length > 1
                     ? ` Disconnecting also removes the settings ${shared.map((c) => c.label).join(", ")} are connected through, so they stop using Istaryo too.`
                     : ""}
-                {places.length > 0 ? ` It is removed in ${names(places)} too.` : ""}
+                {places.length > 0 ? ` It is removed in ${names(places)}${disconnecting.connected ? " too" : ""}.` : ""}
                 {defaultPlaces.length > 0 ? ` Enroll ${names(defaultPlaces)} again under WSL profiles.` : ""}
                 {customPlaces.length > 0
                   ? ` To bring back ${names(customPlaces)}, run istaryo wsl setup with the same distribution, user and home options as before; the WSL profiles screen cannot do it.`
@@ -300,7 +331,10 @@ export function ConnectedAgents() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <Button variant="destructive" onClick={() => { run(disconnecting, "disconnect"); setDisconnecting(null); }}>
+              {/* Only what the latest list says may be confirmed. */}
+              <Button variant="destructive" disabled={checking || achieved(disconnecting, "disconnect")}
+                onClick={() => { run(disconnecting, "disconnect"); setAsking(null); }}>
+                {checking && <Spinner />}
                 Disconnect
               </Button>
             </AlertDialogFooter>

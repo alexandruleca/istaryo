@@ -18,6 +18,8 @@ type Run = {
   output?: string; exit?: number; gate?: Promise<void>; then?: () => void;
   /** The done event's own fields, or null for a stream that drops without one. */
   done?: { exit_code: number | null; status: string } | null;
+  /** The stream fails while the job goes on, as when its log cannot be read. */
+  error?: string;
 };
 
 const sse = (events: Record<string, unknown>[]) => events.map(e => `data: ${JSON.stringify(e)}\n\n`).join('');
@@ -50,7 +52,7 @@ async function mockApi(page: Page, runs: Record<string, Run> = {}) {
       headers: { 'content-type': 'text/event-stream' },
       body: sse([
         ...(run.output ? [{ type: 'output', text: run.output }] : []),
-        ...(run.done === null ? [] : [{ type: 'done', exit_code: run.exit ?? 0, status: (run.exit ?? 0) === 0 ? 'done' : 'failed', ...run.done }]),
+        ...(run.error ? [{ type: 'error', error: run.error }] : run.done === null ? [] : [{ type: 'done', exit_code: run.exit ?? 0, status: (run.exit ?? 0) === 0 ? 'done' : 'failed', ...run.done }]),
       ]),
     });
   });
@@ -271,6 +273,149 @@ for (const [how, job, reason] of [
     await expect(row(page, 'Cline').getByRole('button', { name: 'Connect Cline' })).toBeEnabled();
   });
 }
+
+for (const [how, done] of [
+  ['ends without an exit code', { status: 'failed', exit_code: null }],
+  ['loses its stream', null],
+  ['fails without naming a reason', { status: 'failed', exit_code: 1 }],
+] as const) {
+  test(`a run that ${how} after some progress shows what the queue recorded`, async ({ page }) => {
+    await mockApi(page, { 'connect-cursor': { output: '[*] Checking Cursor MCP registration...\n', done } });
+    await mockJob(page, 'connect-cursor', () => ({ json: { id: 'connect-cursor', command: 'connect', created_at: 0, status: 'failed', exit_code: null, error: 'api_restart' } }));
+    await page.goto('/settings/#connected-agents');
+    await row(page, 'Cursor').getByRole('button', { name: 'Connect Cursor' }).click();
+    await expect(row(page, 'Cursor').getByRole('alert')).toHaveText('Could not connect: api_restart');
+  });
+}
+
+test('a stream that fails after the job was accepted leaves the outcome to the job', async ({ page }) => {
+  const runs: Record<string, Run> = { 'connect-cursor': { output: '[+] Cursor configured\n', error: 'database is locked' } };
+  const state = await mockApi(page, runs);
+  runs['connect-cursor'].then = () => set(state, 'cursor', true);
+  const reads = await mockJob(page, 'connect-cursor', () => ({ json: { id: 'connect-cursor', command: 'connect', created_at: 0, status: 'done', exit_code: 0, error: null } }));
+  await page.goto('/settings/#connected-agents');
+  await row(page, 'Cursor').getByRole('button', { name: 'Connect Cursor' }).click();
+  await expect(row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' })).toBeVisible();
+  await expect(row(page, 'Cursor').getByRole('alert')).toHaveCount(0);
+  expect(reads.count).toBe(1);
+});
+
+test('a run the queue refuses says why at once', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/api/commands/connect', route => route.fulfill({ status: 409, json: { error: 'An update is being installed' } }));
+  await page.goto('/settings/#connected-agents');
+  await row(page, 'Cursor').getByRole('button', { name: 'Connect Cursor' }).click();
+  await expect(row(page, 'Cursor').getByRole('alert')).toContainText('Could not connect: ');
+  await expect(row(page, 'Cursor').getByRole('alert')).toContainText('An update is being installed');
+  await expect(row(page, 'Cursor').getByRole('button', { name: 'Connect Cursor' })).toBeEnabled();
+});
+
+test('the confirmation follows the list, and waits while it is read', async ({ page }) => {
+  const state = await mockApi(page);
+  state.clients = [{ name: 'cursor', label: 'Cursor', connected: true }];
+  await page.goto('/settings/#connected-agents');
+  await expect(row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' })).toBeVisible();
+  let release = () => {};
+  const hold = () => page.route('**/api/commands', async (route) => {
+    await new Promise<void>((resolve) => { release = resolve; });
+    await route.fulfill({ json: { commands, clients: state.clients } });
+  });
+  await hold();
+  await section(page).getByRole('button', { name: 'Check again' }).click();
+  await row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Disconnect Cursor?' });
+  const confirm = dialog.getByRole('button', { name: 'Disconnect' });
+  await expect(confirm).toBeDisabled();
+  await expect(dialog).not.toContainText('WSL');
+
+  // The read finds a WSL profile that was not there when the dialog opened.
+  state.clients = [{ name: 'cursor', label: 'Cursor', connected: true, wsl_places: [{ name: 'WSL Ubuntu-26.04 (custom home)', custom: true }] }];
+  release();
+  await expect(dialog).toContainText('It is removed in WSL Ubuntu-26.04 (custom home) too.');
+  await expect(dialog).toContainText('run istaryo wsl setup');
+  await expect(confirm).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  // Disconnected elsewhere while the dialog is open: nothing is left to confirm.
+  await section(page).getByRole('button', { name: 'Check again' }).click();
+  await row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' }).click();
+  state.clients = [{ name: 'cursor', label: 'Cursor', connected: false }];
+  release();
+  await expect(dialog).toContainText('Cursor is not connected any more.');
+  await expect(confirm).toBeDisabled();
+  expect(state.posts).toEqual([]);
+});
+
+test('a disconnect that leaves a WSL profile behind can be tried again', async ({ page }) => {
+  const wsl = [{ name: 'WSL Ubuntu-26.04' }];
+  const runs: Record<string, Run> = { 'disconnect-claude-code': { output: '[x] Cleanup incomplete; run istaryo disconnect again after fixing it: WSL Ubuntu-26.04: WSL is not running\n', exit: 1 } };
+  const state = await mockApi(page, runs);
+  runs['disconnect-claude-code'].then = () => set(state, 'claude-code', false);
+  await page.goto('/settings/#connected-agents');
+  const claude = row(page, 'Claude Code');
+  await claude.getByRole('button', { name: 'Disconnect Claude Code' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
+  await expect(claude).toContainText('Connected in WSL Ubuntu-26.04');
+  await expect(claude.getByRole('alert')).toContainText('Could not disconnect: Cleanup incomplete');
+  // It can be connected here again, or the rest of the disconnect retried.
+  await expect(claude.getByRole('button', { name: 'Connect Claude Code' })).toBeEnabled();
+  expect(state.clients.find(c => c.name === 'claude-code')!.wsl_places).toEqual(wsl);
+
+  runs['disconnect-claude-code'] = { output: '[+] Disconnected Istaryo from Claude Code.\n', then: () => {
+    state.clients = state.clients.map(c => (c.name === 'claude-code' ? { ...c, wsl_places: undefined } : c));
+  } };
+  await claude.getByRole('button', { name: 'Disconnect in WSL: Claude Code' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Disconnect Claude Code?' });
+  await expect(dialog).toContainText('Claude Code stops using Istaryo in WSL.');
+  await expect(dialog).toContainText('It is removed in WSL Ubuntu-26.04. Enroll WSL Ubuntu-26.04 again under WSL profiles.');
+  await dialog.getByRole('button', { name: 'Disconnect' }).click();
+  await expect(claude.getByRole('button', { name: 'Disconnect in WSL: Claude Code' })).toHaveCount(0);
+  await expect(claude).toContainText('Not connected');
+  await expect(claude.getByRole('alert')).toHaveCount(0);
+  expect(state.posts).toEqual([
+    { command: 'disconnect', body: { target: 'claude-code' } }, { command: 'disconnect', body: { target: 'claude-code' } }]);
+});
+
+test('a disconnect that ends well but leaves a WSL profile says where', async ({ page }) => {
+  const runs: Record<string, Run> = { 'disconnect-claude-code': { output: '[!] WSL did not answer\n' } };
+  const state = await mockApi(page, runs);
+  runs['disconnect-claude-code'].then = () => set(state, 'claude-code', false);
+  await page.goto('/settings/#connected-agents');
+  await row(page, 'Claude Code').getByRole('button', { name: 'Disconnect Claude Code' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
+  await expect(row(page, 'Claude Code').getByRole('status')).toHaveText('Still connected in WSL Ubuntu-26.04: WSL did not answer');
+});
+
+test("a run's message goes once the list shows what it asked for", async ({ page }) => {
+  const runs: Record<string, Run> = {
+    'connect-cursor': { output: '[!] Cursor is not installed on this computer; skipped\n' },
+    'connect-codex': { output: '[x] Could not write its settings\n', exit: 1 },
+  };
+  const state = await mockApi(page, runs);
+  await page.goto('/settings/#connected-agents');
+  await row(page, 'Cursor').getByRole('button', { name: 'Connect Cursor' }).click();
+  await expect(row(page, 'Cursor').getByRole('status')).toContainText('Still not connected');
+  await row(page, 'Codex').getByRole('button', { name: 'Connect Codex' }).click();
+  await expect(row(page, 'Codex').getByRole('alert')).toContainText('Could not write its settings');
+
+  // Both are connected from a terminal meanwhile.
+  set(state, 'cursor', true);
+  set(state, 'codex', true);
+  await section(page).getByRole('button', { name: 'Check again' }).click();
+  await expect(row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' })).toBeVisible();
+  await expect(row(page, 'Cursor').getByRole('status')).toHaveCount(0);
+  await expect(row(page, 'Codex').getByRole('alert')).toHaveCount(0);
+});
+
+test('a run that failed although the agent is connected keeps its message', async ({ page }) => {
+  const runs: Record<string, Run> = { 'connect-codex': { output: '[x] Could not write its instructions\n', exit: 1 } };
+  const state = await mockApi(page, runs);
+  runs['connect-codex'].then = () => set(state, 'codex', true);
+  await page.goto('/settings/#connected-agents');
+  await row(page, 'Codex').getByRole('button', { name: 'Connect Codex' }).click();
+  await expect(row(page, 'Codex').getByRole('button', { name: 'Disconnect Codex' })).toBeVisible();
+  await expect(row(page, 'Codex').getByRole('alert')).toHaveText('Could not connect: Could not write its instructions');
+});
 
 test('a run cancelled while it ran is not shown as its last output line', async ({ page }) => {
   const cancelled = { status: 'cancelled', exit_code: 143 };

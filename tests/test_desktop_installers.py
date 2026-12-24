@@ -100,7 +100,7 @@ class MacPackageNamesTests(unittest.TestCase):
         self.assertFalse((MACOS / 'Uninstall Imprint.command').exists())
 
     def test_the_closing_page_sends_people_to_connected_agents_before_the_terminal(self):
-        build = (MACOS / 'build-pkg.sh').read_text()
+        build = (MACOS / 'build-pkg.sh').read_text(encoding='utf-8')
         screen = build.find('<strong>Settings → Connected agents</strong>')
         terminal = build.find('open Terminal and run <code>istaryo setup</code>')
         self.assertGreater(screen, 0)
