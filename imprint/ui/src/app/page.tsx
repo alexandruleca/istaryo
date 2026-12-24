@@ -87,7 +87,8 @@ export default function DashboardPage() {
             </EmptyHeader>
           </Empty>
         )}
-        {empty && <QuickIngest />}
+        {/* Its two places share a key, so a form opened before the summary arrives moves instead of closing. */}
+        {empty && <QuickIngest key="quick-ingest" />}
 
         {loading && !error && <DashboardSkeleton />}
 
@@ -122,7 +123,7 @@ export default function DashboardPage() {
           </>
         )}
 
-        {!empty && !profileConflict && <QuickIngest />}
+        {!empty && !profileConflict && <QuickIngest key="quick-ingest" />}
 
         {summary && !empty && !simple && (
           <section aria-labelledby="breakdown-heading" className="space-y-3">
