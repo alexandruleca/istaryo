@@ -493,7 +493,7 @@ class CursorHostTests(Fixture):
         from imprint import agent_messages
         board = 'conversation:' + A
         host = {'id': 'host', 'board_session': board, 'client': 'Cursor', 'directory': str(self.daemon)}
-        with patch.object(agent_messages, '_running', return_value=host):
+        with patch.object(agent_messages, 'running', return_value=host):
             agent_messages.send(board, 'private alpha')
             workspace_policy.add_root(str(self.a), 'beta', allow_overlap=True)
             agent_messages.send(board, 'local message')

@@ -1501,6 +1501,7 @@ async def main():
         from imprint import agent_activity, config, permission_prompts, processes, tasks
         from imprint.dispatch import store
         board = 'conversation:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+        agent_activity._in_container = lambda: False   # a CI runner is one, where files are refused (ADR 0601)
         sid = agent_activity.start_session(None, 'default')
         agent_activity.name_client('claude-code', '2.1')
         agent_activity.set_board(board)
@@ -2019,6 +2020,9 @@ class TwoDeviceTests(unittest.TestCase):
         from imprint import agent_messages, config, permission_prompts, tasks
         from imprint.dispatch import store
 
+        home = Path(self.env[A]['IMPRINT_DATA_DIR']).parent / 'home-a'
+        home.mkdir()
+        self.env[A].update(HOME=str(home), USERPROFILE=str(home))
         server = self._start(A, 'serve_control', B, REPORT_B)
         fixture = self._events(server, 'fixture')[-1]
         viewer = self._start(B, 'control', A, REPORT_A)
@@ -2066,15 +2070,30 @@ class TwoDeviceTests(unittest.TestCase):
         trail = request('trail')['body']
         self.assertEqual(trail['remote_actions'][0]['text'], 'Answered from device-b')
         self.assertEqual(trail['messages'][0]['text'], 'From device-b: Check the fixture')
+        # Files go to a session in a terminal as paths there, past a usual frame's size (ADR 0601).
+        from test_chat_attachments import picture, upload
+        image = upload('screen.png', picture().ljust(1536 << 10, b'0'), 'image/png')
+        attached = {'attachments': [image] * 3}
+        self.assertGreater(len(json.dumps(attached)), live_link.FRAME_LIMIT)
+        self.assertIn('less than 16 MB', request('message', {'attachments': [image] * 8})['error'])
+        self.assertIn('at most 6 files', request('message', {'attachments': [upload('a', b'a')] * 7})['error'])
+        with_files = request('message', attached)['body']['message']
+        self.assertEqual((with_files['text'], [f['name'] for f in with_files['attachments']]), ('From device-b', ['screen.png'] * 3))
+        written = home / '.imprint' / 'message-files'
+        self.assertEqual([p.name for p in sorted((written / with_files['id']).iterdir())], ['1.png', '2.png', '3.png'])
+        self.assertNotIn('message-files', json.dumps([with_files, request('trail')['body']]))
         self.assertEqual(request(*actions[2])['body'], {'stopped': True})
         self.assertNotEqual(self._events(server, 'child_exit')[-1]['code'], 0)
         self.assertIn('Stop requested from device-b', [a['text'] for a in request('trail')['body']['remote_actions']])
         with self._as(A):
             comments = tasks.get(fixture['task'], workspace='default')['comments']
-            self.assertEqual([comment['text'] for comment in comments], ['From device-b: Check the fixture'])
+            self.assertEqual([comment['text'] for comment in comments], [
+                'From device-b: Check the fixture', 'From device-b\n\n[Files: `screen.png`, `screen.png`, `screen.png`]'])
             self.assertEqual(store.get('fixture-run')['stop_reason'], 'was stopped by the person from device-b')
             sync_pairs.set_lets_peer_answer(P1, False)
         self.assertIn("doesn't let", request(*actions[1])['error'])
+        self.assertIn("doesn't let", request('message', attached)['error'])
+        self.assertEqual(len(list(written.iterdir())), 1)
         with self._as(B):
             self.assertFalse(sync_pairs.get(P1).get('lets_peer_answer', False))
 

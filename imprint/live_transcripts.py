@@ -32,6 +32,7 @@ from collections import deque
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from .message_paths import hidden
 from .redaction import redact
 
 EXPORTED = ('grok', 'opencode')   # clients whose conversations are read from an export of their database
@@ -82,7 +83,7 @@ OPTIONS = 6                    # a choice question's options shown
 
 def _short(text: str, limit: int = DETAIL_CHARS) -> str:
     text = ' '.join(str(text or '').split())
-    text = redact(text)
+    text = hidden(redact(text))
     return text if len(text) <= limit else text[:limit - 1] + '…'
 
 
