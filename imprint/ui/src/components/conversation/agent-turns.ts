@@ -1,5 +1,5 @@
-import type { AgentMessage, ConversationEntry } from "@/lib/api";
-import type { ActionStep, AssistantTurn, Turn } from "./types";
+import type { AgentMessage, ConversationEntry, SentFile } from "@/lib/api";
+import type { ActionStep, AssistantTurn, Attachment, Turn } from "./types";
 
 /** One line of an agent's trail as Live orders it: a transcript entry (a tool
  * call carrying its result) or a message the person sent from the dashboard. */
@@ -64,15 +64,29 @@ function action(entry: ConversationEntry, result: ConversationEntry | undefined,
   };
 }
 
+/** Where a device serves the files sent to one of its agents, by their ids. */
+export type FileAddress = (id: string) => string;
+
+/** A message's files as its turn shows them (ADRs 0596, 0601): served from `address` where this device keeps them, an
+ * image as a thumbnail and another file as a download; without it, as on another device, by name, kind and size. */
+export function sentFiles(files: SentFile[] | undefined, address?: FileAddress): Attachment[] | undefined {
+  if (!files?.length) return undefined;
+  return files.map(({ id, name, kind, mime, size, width, height }) => ({
+    name, kind, mime, size, width, height, ...(address ? { url: address(id) } : {}),
+  }));
+}
+
 /** An agent's trail as turns: its prompts and the person's messages as
- * bubbles ("Prompt", "Your message"), each reply as plain text ("Reply"), the
+ * bubbles ("Prompt", "Your message") with the files sent with them, each reply as plain text ("Reply"), the
  * tool calls between them as one run of rows, and the end of each turn, the
  * answers its requests got and its notices as marks (ADRs 0244, 0276, 0278). */
-export function agentTurns(rows: TrailRow[], { client, message }: {
+export function agentTurns(rows: TrailRow[], { client, message, files }: {
   /** The client's name, for a call whose result it never records. */
   client: string;
   /** The line under a message: how far it got. */
   message?: (message: AgentMessage) => React.ReactNode;
+  /** Where this device serves the files sent to the agent; left out for another device's agent. */
+  files?: FileAddress;
 }): Turn[] {
   const turns: Turn[] = [];
   let run: AssistantTurn | null = null;
@@ -80,7 +94,10 @@ export function agentTurns(rows: TrailRow[], { client, message }: {
     if (row.type === "message") {
       run = null;
       const sent = row.message;
-      turns.push({ role: "user", id: `m-${sent.id}`, label: "Your message", text: sent.text, meta: message?.(sent), at: sent.sent_at });
+      turns.push({
+        role: "user", id: `m-${sent.id}`, label: "Your message", text: sent.text, attachments: sentFiles(sent.attachments, files),
+        meta: message?.(sent), at: sent.sent_at,
+      });
       continue;
     }
     const { entry, result } = row;
@@ -94,7 +111,7 @@ export function agentTurns(rows: TrailRow[], { client, message }: {
     }
     run = null;
     if (entry.kind === "prompt") {
-      turns.push({ role: "user", id: entry.id, label: "Prompt", text: entry.text ?? "", at: entry.at });
+      turns.push({ role: "user", id: entry.id, label: "Prompt", text: entry.text ?? "", attachments: sentFiles(entry.attachments, files), at: entry.at });
     } else if (entry.kind === "reply") {
       turns.push({
         role: "assistant", id: entry.id, label: "Reply", steps: [{ kind: "text", text: entry.text ?? "" }], streaming: !!entry.open,
