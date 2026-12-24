@@ -176,6 +176,7 @@ export default defineConfig({
             { label: 'Configuration', slug: 'configuration' },
             { label: 'Docker', slug: 'docker' },
             { label: 'Building from source', slug: 'building' },
+            { label: 'Website screenshots', slug: 'website-screenshots' },
             { label: 'Threat model', slug: 'threat-model' },
             { label: 'Security scanning', slug: 'security-scanning' },
             { label: 'CI runners', slug: 'ci-runners' },
