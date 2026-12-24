@@ -298,6 +298,45 @@ func TestRelayPeerPortKeepsRoomForPeersWhileAStrangerWaits(t *testing.T) {
 	}
 }
 
+// An instance may open its next connection while the peer still counts its
+// last ones as proving themselves: the peer is done with one only when it
+// runs again after the dialer's last bytes. That connection waits its turn;
+// closing it would read as the peer being down.
+func TestRelayPeerPortHoldsAPeerPastItsHandshakesUntilOneEnds(t *testing.T) {
+	a, b := newTestInstance(t, testPeerSecret, nil), newTestInstance(t, testPeerSecret, nil)
+	listAll(a, b)
+	var counted []net.Conn
+	for range relayPeerHandshakesFromAddress {
+		conn, err := net.Dial("tcp", b.addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		counted = append(counted, conn)
+	}
+	// Accepted after those, as a listener accepts in order.
+	answered := make(chan error, 1)
+	go func() {
+		// A dial of its own: a call could reuse a connection.
+		conn, err := a.dial(context.Background(), "tcp", b.addr)
+		if err == nil {
+			conn.Close()
+		}
+		answered <- err
+	}()
+	select {
+	case err := <-answered:
+		t.Fatalf("a peer past its handshakes did not wait its turn: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	for _, conn := range counted {
+		conn.Close()
+	}
+	if err := <-answered; err != nil {
+		t.Fatalf("a peer whose turn came was refused: %v", err)
+	}
+}
+
 func TestRelayHomesFollowRendezvousHashing(t *testing.T) {
 	members := []string{"10.0.0.1:8431", "10.0.0.2:8431", "10.0.0.3:8431"}
 	reversed := []string{"10.0.0.3:8431", "10.0.0.1:8431", "10.0.0.2:8431"}

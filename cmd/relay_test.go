@@ -30,8 +30,7 @@ import (
 // Returns the ws:// base URL (e.g. "ws://127.0.0.1:PORT").
 func newTestRelay(t *testing.T) string {
 	t.Helper()
-	srv := httptest.NewServer(relayHandler(relayPage))
-	t.Cleanup(srv.Close)
+	srv := relayTestServer(t, relayHandler(relayPage))
 	u, err := url.Parse(srv.URL)
 	if err != nil {
 		t.Fatalf("parse httptest URL: %v", err)

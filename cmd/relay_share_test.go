@@ -46,8 +46,7 @@ func newShareTestWith(t *testing.T, host string, set func(*shareRelay)) *shareTe
 	t.Helper()
 	share := newShareRelay(host)
 	set(share)
-	srv := httptest.NewServer(share.handler(relayMux("v1.2.3", relayPage, share, nil)))
-	t.Cleanup(srv.Close)
+	srv := relayTestServer(t, share.handler(relayMux("v1.2.3", relayPage, share, nil)))
 	return &shareTest{t: t, share: share, srv: srv}
 }
 

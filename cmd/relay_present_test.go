@@ -785,6 +785,7 @@ func TestPresentEndsAndTellsVisitorsWhy(t *testing.T) {
 		p.announce(proof)
 		st.waitAnnounced(id, 1)
 		p.present(id)
+		st.waitPresented(id) // or the visitor's first state may be that nobody presents
 		v := st.follow(id)
 		v.expectState(true)
 		p.send(map[string]any{"type": "withdraw", "proofs": []string{proof}})

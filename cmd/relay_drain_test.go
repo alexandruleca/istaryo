@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -206,9 +207,12 @@ func TestRelayPingsFreeTheRoleOfAMemberThatStopsAnswering(t *testing.T) {
 	}
 }
 
+// The short pings run only while the relay itself says the transfer is held
+// up. Before that and once it moves again, a member is spared for what it
+// sends, and how soon it sends is this machine's business: on a loaded CI
+// host longer than any short wait.
 func TestRelayPingsSpareAMemberWhoseAnswerWaitsBehindATransfer(t *testing.T) {
-	shortPings(t, 100*time.Millisecond, 200*time.Millisecond)
-	provider, consumer := pairedRoom(t)
+	provider, consumer, id := pairedRoomID(t)
 	ctx, cancel := context.WithTimeout(context.Background(), testtime.Slack(30*time.Second))
 	defer cancel()
 	// More than every buffer on the way holds: the relay's write to the
@@ -216,7 +220,27 @@ func TestRelayPingsSpareAMemberWhoseAnswerWaitsBehindATransfer(t *testing.T) {
 	big := bytes.Repeat([]byte("p"), 48<<20)
 	sent := make(chan error, 1)
 	go func() { sent <- provider.Write(ctx, websocket.MessageBinary, big) }()
-	time.Sleep(testtime.Slack(1500 * time.Millisecond))
+	var from, to *relayClient
+	heldUp := func(r *relayRoom) bool {
+		from, to = relayClientOf(r.provider), relayClientOf(r.consumer)
+		return from != nil && to != nil && from.busy.Load() > 0 && to.busy.Load() > 0
+	}
+	waitRoom(t, id, "held up the transfer", heldUp)
+	time.Sleep(testtime.Slack(200 * time.Millisecond)) // every buffer on the way is full
+	waitRoom(t, id, "still held up the transfer", heldUp)
+	shortPings(t, 50*time.Millisecond, 100*time.Millisecond)
+	pinging, stop := context.WithCancel(ctx)
+	var pings sync.WaitGroup
+	for _, cl := range []*relayClient{from, to} {
+		pings.Add(1)
+		go func() {
+			defer pings.Done()
+			cl.keepAlive(pinging)
+		}()
+	}
+	time.Sleep(testtime.Slack(time.Second)) // many pings and their waits
+	stop()
+	pings.Wait()
 	_, data, err := consumer.Read(ctx)
 	if err != nil || len(data) != len(big) {
 		t.Fatalf("the slow receiver got %d bytes, %v: pings closed a member that was busy", len(data), err)
