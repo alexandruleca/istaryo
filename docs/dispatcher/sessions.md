@@ -125,3 +125,6 @@ What you ask for and merges in progress still go through: opening or editing a p
 When GitHub refuses a call for a rate limit, every call of that kind (REST or GraphQL) waits until the time GitHub gives: the budget's reset when it is spent, a retry-after when GitHub names one, else a minute that doubles while GitHub keeps refusing.
 One list of a repository's open pull requests, asked at most every five minutes, answers every open Task branch there; a branch with none open is asked about alone.
 `istaryo tasks dispatch status`, the Board's strip and Settings' Dispatcher section show this device's `gh` calls in the last hour and each budget left with the time it resets.
+
+Istaryo runs the `gh` on PATH.
+On macOS, when PATH has none, it uses the one in Homebrew's `/opt/homebrew/bin`, then `/usr/local/bin`, because Istaryo.app starts the dashboard with a shorter PATH than your terminal uses.
