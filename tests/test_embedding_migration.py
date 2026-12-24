@@ -180,6 +180,7 @@ class AppleSiliconConversionTests(unittest.TestCase):
             models.PointStruct(id=i, vector={config.QDRANT_VECTOR_NAME: [1., 0.]}, payload={"content": str(i)})
             for i in range(1, count + 1)])
         client.set_payload(name, {"vector_provisional": True, "vector_identity": target}, [2, 3, 40, 41, 68])
+        client.set_payload(name, {"vector_provisional": True, "vector_identity": vectorstore.REEMBEDDING}, [4, 69])
         saved = base64.b64encode(struct.pack("<2e", 0., 1.)).decode("ascii")
         client.set_payload(name, {"received_identity": target, "received_vector": saved}, [3, 41])
         return client, name
@@ -187,8 +188,10 @@ class AppleSiliconConversionTests(unittest.TestCase):
     def assert_half_reindexed_converted(self, client, name):
         points = {p.id: p for p in client.scroll(name, limit=100, with_vectors=True)[0]}
         marks = {"vector_provisional": True, "vector_from_peer": True}
-        self.assertEqual(points[2].payload, {"content": "2", "vector_identity": self.retired, **marks})
-        self.assertEqual(points[40].payload, {"content": "40", "vector_identity": vectorstore.REEMBEDDING, **marks})
+        for i in (2, 4):
+            self.assertEqual(points[i].payload, {"content": str(i), "vector_identity": self.retired, **marks})
+        for i in (40, 69):
+            self.assertEqual(points[i].payload, {"content": str(i), "vector_identity": vectorstore.REEMBEDDING, **marks})
         for i, vector in ((3, [0., 1.]), (41, [0., 1.]), (68, [1., 0.])):
             self.assertEqual(points[i].payload, {"content": str(i)})
             self.assertEqual(points[i].vector[config.QDRANT_VECTOR_NAME], vector)
