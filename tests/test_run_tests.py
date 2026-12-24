@@ -7,6 +7,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / 'scripts' / 'run-tests.py'
@@ -63,6 +64,18 @@ class RunTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn('test_fine', done.stdout)
         self.assertIn('skipped=1', done.stdout)
+
+    def test_a_worker_tries_neither_the_model_hub_nor_onnx_telemetry(self):
+        self.module('test_env', '''
+            def test_offline(self):
+                import os
+                self.assertEqual(os.environ.get('HF_HUB_OFFLINE'), '1')
+                self.assertEqual(os.environ.get('ORT_DISABLE_TELEMETRY'), '1')
+        ''')
+        with patch.dict(os.environ):
+            os.environ.pop('ORT_DISABLE_TELEMETRY', None)
+            done = self.run_suite()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_output_the_console_cannot_show_is_escaped_not_fatal(self):
         # On Windows the console was cp1252 and a worker's output crashed the runner (2026-12-02).
