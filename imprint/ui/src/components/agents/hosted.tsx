@@ -28,9 +28,11 @@ import {
 import { useCached } from "@/lib/use-cached";
 import { cn } from "@/lib/utils";
 import {
-  Composer, ConversationView, agentTurns, useCoarsePointer, useFollowLatest, type ConversationViewHandle,
+  AttachDropZone, Composer, ConversationView, TurnAttachments, agentTurns, sentFiles, useCoarsePointer, useFollowLatest,
+  type ConversationViewHandle, type FileAddress,
 } from "@/components/conversation";
 import { AsksCard, rows } from "./conversation";
+import { hostedAttach, useMessageDraft } from "./files";
 import { clientName, hostedClient } from "./format";
 import { PromptAnswer } from "./prompt-answer";
 
@@ -583,6 +585,8 @@ export function HostedPanel({ id, now, remoteControl, onChanged }: {
   const shown = rows(entries.filter((e) => e.kind !== "reply" || e.text?.trim() || e.open), []);
   const view = useRef<ConversationViewHandle>(null);
   const changed = () => { poke.current(); onChanged?.(); };
+  // This device keeps the files sent to its session, waiting ones too (ADR 0596).
+  const files: FileAddress = (file) => `/api/agents/hosted/${encodeURIComponent(id)}/attachments/${encodeURIComponent(file)}`;
   return (
     <>
       <SheetHeader className="gap-1 border-b border-border pr-12">
@@ -608,65 +612,76 @@ export function HostedPanel({ id, now, remoteControl, onChanged }: {
         )}
         {session?.state !== "ended" && remoteControl}
       </SheetHeader>
-      <ConversationView
-        turns={agentTurns(shown, { client: session?.label ?? "Agent" })}
-        now={now}
-        label={`Conversation with ${session ? named(session) : "the agent"}`}
-        ref={view}
-        before={<>
-          {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
-          {!session && !error && <div className="flex justify-center py-8"><Spinner /></div>}
-          {session?.state === "starting" && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Starting {hostedClient(session)} in {session.project}…</p>
+      <AttachDropZone className="flex min-h-0 flex-1 flex-col">
+        <ConversationView
+          turns={agentTurns(shown, { client: session?.label ?? "Agent", files })}
+          now={now}
+          label={`Conversation with ${session ? named(session) : "the agent"}`}
+          ref={view}
+          before={<>
+            {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
+            {!session && !error && <div className="flex justify-center py-8"><Spinner /></div>}
+            {session?.state === "starting" && (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Starting {hostedClient(session)} in {session.project}…</p>
+            )}
+          </>}
+          after={session && session.queue.length > 0 && (
+            <ul className="grid gap-2" aria-label="Waiting to be sent">
+              {session.queue.map((m) => (
+                <li key={m.id} className="flex flex-col items-end gap-1">
+                  {!!m.attachments?.length && <TurnAttachments attachments={sentFiles(m.attachments, files)!} />}
+                  <div className="grid max-w-[85%] gap-1 rounded-3xl border border-dashed border-primary/40 px-4 py-2.5">
+                    {m.text && <p className="text-sm break-words whitespace-pre-wrap">{m.text}</p>}
+                    <p className="text-[11px] text-muted-foreground">
+                      {session.state === "starting" ? `Sent once ${hostedClient(session)} has started` : "Waits for this turn to end"}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
-        </>}
-        after={session && session.queue.length > 0 && (
-          <ul className="grid gap-2" aria-label="Waiting to be sent">
-            {session.queue.map((m) => (
-              <li key={m.id} className="ml-auto grid max-w-[85%] gap-1 rounded-3xl border border-dashed border-primary/40 px-4 py-2.5">
-                <p className="text-sm break-words whitespace-pre-wrap">{m.text}</p>
-                <p className="text-[11px] text-muted-foreground">
-                  {session.state === "starting" ? `Sent once ${hostedClient(session)} has started` : "Waits for this turn to end"}
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-        prompt={session && session.prompts.length > 0 && (
-          // The same prompt Live and Needs you show; the first answer, from any of them, counts (ADR 0281).
-          <AsksCard prompts={session.prompts}>
-            {session.prompts.map((p) => (
-              <PromptAnswer key={p.id} prompt={p} onAnswered={() => { view.current?.follow(); changed(); }} quiet />
-            ))}
-          </AsksCard>
-        )}
-        composer={session && (session.state === "ended"
-          ? <p className="py-2 text-center text-xs text-muted-foreground">This session has ended. Start a new one from Live.</p>
-          : <HostedComposer session={session} onSent={changed} />)}
-      />
+          prompt={session && session.prompts.length > 0 && (
+            // The same prompt Live and Needs you show; the first answer, from any of them, counts (ADR 0281).
+            <AsksCard prompts={session.prompts}>
+              {session.prompts.map((p) => (
+                <PromptAnswer key={p.id} prompt={p} onAnswered={() => { view.current?.follow(); changed(); }} quiet />
+              ))}
+            </AsksCard>
+          )}
+          composer={session && (session.state === "ended"
+            ? <p className="py-2 text-center text-xs text-muted-foreground">This session has ended. Start a new one from Live.</p>
+            : <HostedComposer session={session} onSent={changed} />)}
+        />
+      </AttachDropZone>
       <StopHosted session={stopping} onOpenChange={(o) => { if (!o) setStopping(null); }} onStopped={changed} />
     </>
   );
 }
 
+/** A hosted session's message box: text, and images and files as the session takes them (ADR 0596). Send and
+ * Stop and send now carry both; the box empties of what a send took only once it succeeded. */
 function HostedComposer({ session, onSent }: { session: HostedSession; onSent: () => void }) {
-  const [draft, setDraft] = useState({ text: "" });
-  const { text } = draft;
+  const attach = hostedAttach(session);
+  const draft = useMessageDraft(attach);
   const [busy, setBusy] = useState(false);
   const working = session.state === "working";
   const follow = useFollowLatest();
   // A touch keyboard has no Shift+Enter: Enter adds a line there, and Send sends.
   const touch = useCoarsePointer();
   async function send(now: boolean) {
-    if (!text.trim() || busy) return;
+    if (!draft.ready || busy) return;
+    const taken = draft.take();
+    if (taken.refusal !== undefined) {
+      toast.error("Not sent", { description: taken.refusal });
+      return;
+    }
     // Stop and send now goes past the Composer, so it follows here as Send does.
     if (now) follow?.();
     setBusy(true);
     try {
       // A waiting message shows in the panel until it goes.
-      await sendHostedMessage(session.id, text, now);
-      // Each edit creates a new draft, even if it restores the same text.
-      setDraft((current) => current === draft ? { text: "" } : current);
+      await sendHostedMessage(session.id, taken.text, now, taken.attachments);
+      taken.sent();
       onSent();
     } catch (e) {
       toast.error("Not sent", { description: e instanceof Error ? e.message : String(e) });
@@ -675,7 +690,7 @@ function HostedComposer({ session, onSent }: { session: HostedSession; onSent: (
     }
   }
   return (
-    <Composer value={text} onValueChange={(value) => setDraft({ text: value })} onSend={() => void send(false)} busy={busy}
+    <Composer value={draft.text} onValueChange={draft.setText} attach={attach} files={draft.files} onSend={() => void send(false)} busy={busy}
       label={`Message to ${hostedClient(session)}`} placeholder={`Message ${hostedClient(session)}`} sendLabel="Send" maxLength={20000}
       footnote={
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
@@ -685,7 +700,7 @@ function HostedComposer({ session, onSent }: { session: HostedSession; onSent: (
             </p>
           )}
           {working && (
-            <Button type="button" size="xs" variant="outline" className="pointer-coarse:h-11" disabled={busy || !text.trim()}
+            <Button type="button" size="xs" variant="outline" className="pointer-coarse:h-11" disabled={busy || !draft.ready}
               onClick={() => void send(true)}>
               <Zap aria-hidden /> Stop and send now
             </Button>
