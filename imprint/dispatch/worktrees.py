@@ -346,7 +346,7 @@ def scratch_location(folder: dict, task_id: str) -> str:
 
 
 def scratch_base(folder: dict, combined: dict | None = None) -> dict:
-    """Resolve the read-only copy before claiming anything (ADR 0611).
+    """Resolve the read-only copy before claiming anything (ADR 0613).
 
     A combined review must read the exact Feature head its plan names,
     even if the branch moves after the Dispatcher verifies that plan.

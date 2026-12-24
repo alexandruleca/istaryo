@@ -36,7 +36,7 @@ With no upstream remote or with a detached HEAD, the copy starts at your folder'
 Your local branches and files stay as they are.
 A combined Feature review always reads the exact head selected for review.
 The first checkpoint names the commit and explains the choice.
-For Mend and combined Feature reviews, the first line of the run log gives that information ([ADR 0611](../adr/0611-read-only-sessions-start-from-the-fetched-branch-tip.md)).
+For Mend and combined Feature reviews, the first line of the run log gives that information ([ADR 0613](../adr/0613-read-only-sessions-start-from-the-fetched-branch-tip.md)).
 
 ## A start that finds an old branch
 

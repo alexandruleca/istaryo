@@ -1,5 +1,5 @@
 ---
-title: ADR 0611 — Read-only sessions start from the fetched branch tip
+title: ADR 0613 — Read-only sessions start from the fetched branch tip
 description: Refinements, mendings and hand-back reviews use the project branch's fetched tip while a combined Feature review keeps its verified head.
 ---
 
