@@ -28,6 +28,8 @@ type RowRun = {
   action: Action; state: "running" | "failed" | "unknown" | "unchanged"; reason?: string;
   /** It failed although the client is as asked, so the list does not contradict its message. */
   partly?: boolean;
+  /** The list could not be read after it failed: the next one says whether it failed partly. */
+  unread?: boolean;
 };
 
 const VERB: Record<Action, { doing: string; failed: string; unknown: string }> = {
@@ -49,6 +51,17 @@ const names = (all: { name: string }[]) => all.map((one) => one.name).join(", ")
  * profiles too, one of which can stay behind when WSL does not answer. */
 function achieved(client: ClientTarget, action: Action): boolean {
   return action === "connect" ? client.connected : !client.connected && !client.wsl_places?.length;
+}
+
+/** The runs once a new list is in: one that failed while the list could not
+ * be read learns now whether the client is as asked all the same. */
+function judged(runs: Record<string, RowRun>, clients: ClientTarget[]): Record<string, RowRun> {
+  const next = { ...runs };
+  for (const client of clients) {
+    const run = runs[client.name];
+    if (run?.unread) next[client.name] = { ...run, unread: false, partly: achieved(client, run.action) };
+  }
+  return next;
 }
 
 /** The last line of a run's output with one of these marks, without it;
@@ -77,6 +90,11 @@ export function ConnectedAgents() {
   const error = catalog.error ? catalog.error.message : "";
   const checking = catalog.loading || catalog.refreshing;
   const [runs, setRuns] = useState<Record<string, RowRun>>({});
+  const [listed, setListed] = useState(clients);
+  if (clients !== listed) {
+    setListed(clients);
+    if (clients) setRuns((all) => judged(all, clients));
+  }
   // By name: the dialog shows the client as the latest list has it.
   const [asking, setAsking] = useState<string | null>(null);
   const streams = useRef(new Map<string, AbortController>());
@@ -129,10 +147,10 @@ export function ConnectedAgents() {
     const fail = async (reason: string) => {
       const failed: RowRun = { action, state: "failed", reason };
       settle(failed);
-      const now = (await reload())?.find((c) => c.name === client.name);
-      if (now && achieved(now, action)) {
-        setRuns((all) => (all[client.name] === failed ? { ...all, [client.name]: { ...failed, partly: true } } : all));
-      }
+      const found = await reload();
+      const now = found?.find((c) => c.name === client.name);
+      const told: RowRun = { ...failed, unread: !found, partly: !!now && achieved(now, action) };
+      setRuns((all) => (all[client.name] === failed ? { ...all, [client.name]: told } : all));
     };
     /** The stream did not say how or why the run ended: it dropped, or the
      * job was cancelled, could not start or printed nothing. Ask the queue
@@ -239,7 +257,7 @@ export function ConnectedAgents() {
         {clients.map((client) => {
           const told = runs[client.name];
           // A message the list has since overtaken goes, whoever changed the client.
-          const row = told && told.state !== "running" && !told.partly && achieved(client, told.action) ? undefined : told;
+          const row = told && told.state !== "running" && !told.partly && !told.unread && achieved(client, told.action) ? undefined : told;
           const running = row?.state === "running";
           return (
             <li key={client.name} aria-label={client.label} aria-busy={running}
