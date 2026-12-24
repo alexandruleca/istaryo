@@ -90,6 +90,7 @@ def pairs(*, public=False):
     with _database() as conn:
         rows = sqlite_rows.fetch(conn, 'SELECT body FROM pairs ORDER BY id')
     return [{'lets_peer_answer': False, 'lets_peer_start': False, 'lets_peer_automode': False,
+             'lets_peer_dispatch': False,
              **{k: v for k, v in _loaded(row['body'], public=True).items()
                 if k not in {'room', 'local_digest', 'remote_digest', 'peer_push'}}}
             for row in rows]
@@ -232,6 +233,12 @@ def set_lets_peer_automode(pair_id, allowed):
     :func:`set_lets_peer_answer`, which it needs beside it. Turning it off
     ends an automode that device turned on."""
     _set_grant(pair_id, 'lets_peer_automode', allowed)
+
+
+def set_lets_peer_dispatch(pair_id, allowed):
+    """"Let <device> control this Dispatcher" (ADR 0610): local consent, as
+    :func:`set_lets_peer_answer`, and separate from it."""
+    _set_grant(pair_id, 'lets_peer_dispatch', allowed)
 
 
 def _set_grant(pair_id, grant, allowed):

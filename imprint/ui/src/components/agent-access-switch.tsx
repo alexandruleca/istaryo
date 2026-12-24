@@ -6,13 +6,15 @@ import { Switch } from "@/components/ui/switch";
 import { useApi } from "@/lib/data-source";
 import type { PairedDevice } from "@/lib/sync-api";
 
-const ACTIONS = { answer: "lets_peer_answer", start: "lets_peer_start", automode: "lets_peer_automode" } as const;
+const ACTIONS = { answer: "lets_peer_answer", start: "lets_peer_start", automode: "lets_peer_automode",
+  dispatch: "lets_peer_dispatch" } as const;
 const FAILURES = { answer: "Could not change agent access", start: "Could not change who starts sessions here",
-  automode: "Could not change who turns on automode" };
+  automode: "Could not change who turns on automode", dispatch: "Could not change who controls this Dispatcher" };
 
 /** A local grant on one pair, set only on this device and never synced: "answer" lets the other device answer,
  * message and stop this device's agents (ADR 0252); "start" lets it start new sessions here (ADR 0531);
- * "automode" lets it have this device allow its agents' permission requests for a while (ADR 0554). */
+ * "automode" lets it have this device allow its agents' permission requests for a while (ADR 0554);
+ * "dispatch" lets it read and change this device's Dispatcher roles and limits (ADR 0610). */
 export function AgentAccessSwitch({ peer, onChanged, grant = "answer" }: {
   peer: PairedDevice; onChanged: () => Promise<unknown>; grant?: keyof typeof ACTIONS;
 }) {
@@ -41,6 +43,7 @@ export function AgentAccessSwitch({ peer, onChanged, grant = "answer" }: {
         }} />
       {grant === "start" ? <>Let {peer.peer.hostname} start sessions here</>
         : grant === "automode" ? <>Let {peer.peer.hostname} turn on automode</>
+        : grant === "dispatch" ? <>Let {peer.peer.hostname} control this Dispatcher</>
         : <>Let {peer.peer.hostname} answer my agents</>}
       {" "}<span className="text-muted-foreground">· {peer.workspace}</span>
     </label>
@@ -55,6 +58,7 @@ export function AgentAccessSwitches({ peer, onChanged }: { peer: PairedDevice; o
     <>
       <AgentAccessSwitch peer={peer} onChanged={onChanged} />
       <AgentAccessSwitch peer={peer} onChanged={onChanged} grant="start" />
+      <AgentAccessSwitch peer={peer} onChanged={onChanged} grant="dispatch" />
       {(peer.peer_satellite || peer.lets_peer_automode) && <AgentAccessSwitch peer={peer} onChanged={onChanged} grant="automode" />}
     </>
   );
