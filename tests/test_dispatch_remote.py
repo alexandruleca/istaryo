@@ -6,6 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -837,7 +838,7 @@ class FreshBaseTests(RemoteCase):
         run = self.worked_here()
         tip = git.run(str(self.repo), 'rev-parse', run['branch'])
         tasks.move(self.task, 'ready', actor=tasks.USER)
-        with store._connect() as conn:
+        with closing(store._connect()) as conn, conn:
             conn.execute('DELETE FROM fetched_tips')
         before = self.lose_the_remote()
         claims = [e['kind'] for e in tasks.history(self.task)].count('claimed')
