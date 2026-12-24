@@ -1,0 +1,38 @@
+package com.istaryo.satellite
+
+import org.json.JSONObject
+
+/** What Android asks before the app sends an agent action to a paired device (ADRs 0252, 0554),
+ * and how long the action may take. A message's files wait on the phone, staged by the page; the
+ * action names them by id and count, and Python sends them only if that count is theirs (ADR 0602). */
+internal object AgentActions {
+    /** How many staged files a message or a prompt carries. */
+    fun files(body: JSONObject?): Int = body?.optJSONObject("staged")?.optInt("count")?.coerceAtLeast(0) ?: 0
+
+    /** The confirmation's title, or null for an action the app does not send. */
+    fun title(op: String?, body: JSONObject?): String? {
+        val files = when (val count = files(body)) {
+            0 -> ""
+            1 -> " with 1 file"
+            else -> " with $count files"
+        }
+        return when (op) {
+            "answer" -> "Send this answer?"
+            "message" -> "Send this message$files?"
+            "prompt" -> "Send this prompt$files?"
+            "stop" -> "Stop this run?"
+            "cancel" -> "Stop this turn?"
+            "start" -> "Start this session?"
+            // The device keeps it on for the hours given, also while this phone is locked (ADR 0554).
+            "automode" -> body?.takeIf { it.optBoolean("on") }?.let {
+                val more = if (it.optBoolean("extend")) " more" else ""
+                "Allow its agents' requests without asking for ${it.optInt("hours")} h$more?"
+            } ?: "Turn off automode?"
+            else -> null
+        }
+    }
+
+    /** Off the shared executor: a start may wait up to 90 s for a device to begin the session, and files
+     * minutes to upload (ADRs 0596, 0602), while pairing, closing and unlock work queue there. */
+    fun slow(op: String?, body: JSONObject?) = op == "start" || files(body) > 0
+}

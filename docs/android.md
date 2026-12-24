@@ -156,6 +156,12 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   From 768 px the list takes the desktop Agents page's width.
   Tap one to open it as a chat, in the desktop's conversation view: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
+  **Attach**, the paperclip in the box, opens Android's file picker or the camera, as in **Ask**: up to six pictures, text files and documents go with the message, or alone, as chips above it.
+  A session Istaryo hosts takes them on a laptop whose release takes files with a message ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)); a session started in a terminal gets them as files it can open ([ADR 0601](adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)).
+  A picture is made at most 1568 px on its long side and 2 MB, a text file can be up to 256 KB and a document up to 10 MB, all under 16 MB together; documents need a reader on that laptop, and pictures a client that takes them.
+  When the session or its laptop takes no files, or no pictures, **Attach** says why before anything is sent, and the box never sends its text without the files in it.
+  The files wait on the phone, in the app's memory only, until Android's confirmation, which says how many go; they leave the phone once sent, when you cancel, when the app locks and when it restarts ([ADR 0602](adr/0602-ranyar-stages-a-messages-files-on-the-phone-and-its-confirmation-names-them-by-id-and-count.md)).
+  A message close to 16 MB may take a few minutes on a slow connection; a cancelled confirmation, a refusal or an offline laptop leaves the text and the files in the box for another try.
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each action needs a fresh biometric or screen-lock confirmation and a live connection.

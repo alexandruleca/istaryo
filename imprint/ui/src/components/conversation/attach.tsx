@@ -21,11 +21,18 @@ export type DraftFile = {
   width?: number; height?: number;
 };
 
-/** What the Composer's Attach button needs: what the laptop takes, and where its chat settings open. */
-export type AttachOptions = { limits: AttachLimits; openSettings?: () => void };
+/** What the Composer's Attach button needs: what the laptop takes, and where its chat settings open.
+ * `refusal` says why this box takes no files at all now, such as an agent that cannot open them:
+ * the Attach button, paste and drop then say it instead of adding any. */
+export type AttachOptions = { limits: AttachLimits; openSettings?: () => void; refusal?: string };
 
 function refuse(name: string, reason: string, action?: { label: string; onClick: () => void }) {
   toast.error(`Can't attach ${name}`, { description: reason, action });
+}
+
+/** Says why a box that takes no files refuses them. */
+export function refuseFiles(reason: string) {
+  toast.error("Can't attach files", { description: reason });
 }
 
 /** The files of a draft. They live in the Composer, beside its text, so a
@@ -68,7 +75,11 @@ export function useDraftFiles(options: AttachOptions | undefined) {
   /** Take the files that fit, and say for each one that does not why it was left out. */
   function add(picked: Iterable<File>) {
     if (!options) return;
-    const { limits, openSettings } = options;
+    const { limits, openSettings, refusal } = options;
+    if (refusal) {
+      if ([...picked].length) refuseFiles(refusal);
+      return;
+    }
     // What a file takes in the request; an image still being made smaller, the most it may take.
     const carries = (kind: AttachmentKind, size: number, ready: boolean) =>
       encodedBytes(kind === "image" && !ready ? Math.min(size, limits.maxImageBytes) : size);
@@ -113,10 +124,15 @@ export function useDraftFiles(options: AttachOptions | undefined) {
   return { files, add, remove, clear, outgoing, shown, preparing: files.some((file) => file.data === undefined) };
 }
 
+/** A draft's files: the Composer keeps its own, or a page that empties them only once a send succeeded passes them in. */
+export type DraftFiles = ReturnType<typeof useDraftFiles>;
+
 const fileIcon = (kind: AttachmentKind, name: string) =>
   kind === "image" ? ImageIcon : kind === "document" ? FileText : /\.(md|markdown|txt|text|csv|tsv|log|rst)$/i.test(name) ? FileText : FileCode;
 
 const extensionOf = (name: string) => (name.includes(".") ? name.split(".").pop()!.toUpperCase() : "");
+
+const KINDS: Record<AttachmentKind, string> = { image: "Image", text: "Text file", document: "Document" };
 
 /** The draft's files above its text, in a row that scrolls sideways: an
  * image as its thumbnail, another file as its icon, name and size. */
@@ -279,7 +295,12 @@ export function TurnAttachments({ attachments }: { attachments: Attachment[] }) 
                 </span>
                 <span className="min-w-0 leading-tight">
                   <span className="block truncate text-sm font-medium">{attachment.name}</span>
-                  {attachment.size !== undefined && <span className="block text-xs text-muted-foreground">{formatBytes(attachment.size)}</span>}
+                  {/* A file this device does not serve, such as one sent to another device's agent, also says what it is. */}
+                  {(attachment.size !== undefined || !source) && (
+                    <span className="block text-xs text-muted-foreground">
+                      {[!source && KINDS[attachment.kind], attachment.size !== undefined && formatBytes(attachment.size)].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
                 </span>
               </>
             );

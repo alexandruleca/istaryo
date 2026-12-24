@@ -222,7 +222,7 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
 - The conversation reads as ChatGPT's does: your messages in bubbles, replies as plain Markdown with a cursor while one is written, and **Jump to latest** once you scroll up.
   The **+** in the message box holds **New chat**, **Talk with Echo** and **Chat settings**.
   Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and **Send** sends.
-  Live's conversation panel and the [phone and tablet app](android.md#what-the-phone-does) use the same view.
+  Live's conversation panel and the [phone and tablet app](android.md#what-the-phone-does) use the same view, and the message boxes of [agents' conversations](#agents) attach files the same way.
 - The microphone beside the message box [dictates into the draft](notes.md#dictating).
   Stop dictation, check the text and press **Send** when ready.
 - Chats are listed by date; each can be renamed or deleted (deleting asks first).
@@ -414,6 +414,10 @@ Istaryo runs one job at a time ([ADR 0064](adr/0064-single-slot-command-queue-an
 - [Mend](agents/mend.md)
 - [Tokens](agents/tokens.md)
 - [Hosted sessions](agents/hosted-cursor.md)
+
+The message box of an agent's conversation attaches pictures and files as [Chat's](#chat) does, up to six under 16 MB together, also without text.
+A [hosted session](agents/hosted-cursor.md#images-and-files) gets them in its prompt, a [session started in a terminal](agents/live.md) as paths outside its project, and a [paired device's agent](agents/live.md) through that device when its release takes them.
+A box whose session or device takes no files, or no pictures, refuses them as you attach them and says why.
 
 ### Commands
 
