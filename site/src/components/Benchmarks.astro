@@ -1,0 +1,100 @@
+---
+// How well search finds things and what searching costs, from the two runs
+// BENCHMARK.md publishes (scripts/build-benchmarks.mjs): the tasks, and search
+// with the embedder Istaryo ships. Increases stand beside savings.
+import benchmarks from '../data/benchmarks.json';
+import BenchmarkEvidence from './BenchmarkEvidence.astro';
+import { signed } from '../lib/format';
+
+const overall = benchmarks.overall;
+const hybrid = benchmarks.retrieval.groups.hybrid;
+const searchRun = benchmarks.measurement.retrievalRun;
+const costUnclear = overall.costChangeCI95[0] <= 0 && overall.costChangeCI95[1] >= 0;
+const cards = [
+  { value: `${Math.round(hybrid.at['5'].recall * 100)}%`, label: 'of what a question needs is in its first five results', detail: `${hybrid.queries} labelled questions, ${searchRun.measuredAt}` },
+  { value: `${Math.round(hybrid.p50Ms)} ms`, label: 'for a typical search', detail: 'on the processor alone, once the model is loaded' },
+  { value: signed(overall.tokenPct), label: 'tokens used with Istaryo on', detail: `${benchmarks.validPairs} pairs of trials` },
+  { value: signed(overall.costPct), label: 'estimated cost with Istaryo on', detail: costUnclear ? 'within a range that includes no change' : 'at list prices' },
+];
+const methodology = [benchmarks.methodology.overview, benchmarks.methodology.cost, benchmarks.methodology.cache]
+  .map((part) => part.replace(/\.?$/, '.')).join(' ');
+
+const tokens = (n?: number) => (typeof n === 'number' ? n.toLocaleString('en-US') : '—');
+const tone = (change?: string) => {
+  const value = parseFloat((change ?? '').replace(/^([+-]?)\$/, '$1'));
+  return value < 0 ? 'text-[color:var(--color-success)]' : value > 0 ? 'text-[color:var(--color-warning)]' : '';
+};
+---
+
+<section id="benchmarks" class="section border-t border-[color:var(--color-border)]">
+  <div class="wrap">
+    <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">How well it finds things.</h2>
+    <p class="lede max-w-3xl">
+      Tokens and cost were measured on {benchmarks.generatedAt.slice(0, 10)}: {benchmarks.promptCount} tasks, each run {benchmarks.repetitions} times
+      with Claude Code, with Istaryo and without. Searching first reads more, and the numbers say so.
+    </p>
+    <dl class="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {cards.map((card) => (
+        <div class="card flex flex-col p-6">
+          <dt class="order-last mt-2 text-[15px] text-[color:var(--color-text-muted)]">{card.label}<span class="mt-1 block text-sm text-[color:var(--color-text-dim)]">{card.detail}</span></dt>
+          <dd class="text-4xl font-bold tracking-tight">{card.value}</dd>
+        </div>
+      ))}
+    </dl>
+
+    <details class="group mt-6 rounded-2xl border border-[color:var(--color-border)] bg-[color:var(--color-surface)]">
+      <summary class="cursor-pointer list-none px-5 py-4 sm:px-6 flex items-center justify-between gap-4 [&::-webkit-details-marker]:hidden">
+        <span class="font-semibold">Every task, and how it was measured</span>
+        <span class="text-[color:var(--color-text-muted)] group-open:rotate-45 transition-transform text-xl leading-none" aria-hidden="true">+</span>
+      </summary>
+      <div class="px-5 pb-6 sm:px-6">
+        <p class="text-sm leading-relaxed text-[color:var(--color-text-muted)]">
+          {benchmarks.runCount} trials with {benchmarks.env.model}, {benchmarks.validPairs} complete pairs, {benchmarks.failedRuns} failed.
+          Both sides get the same public files and history; Istaryo adds its read-only tools and the advice to search first.
+          {methodology}
+          No better answers are claimed: checking for a reference in an answer does not prove it right.
+        </p>
+        <BenchmarkEvidence />
+        <div class="mt-8 space-y-6">
+          {benchmarks.categories.map((category: any) => (
+            <div class="overflow-hidden rounded-xl border border-[color:var(--color-border)]">
+              <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-[color:var(--color-border)] px-5 py-3">
+                <h3 class="font-semibold">{category.label}</h3>
+                <p class="font-mono text-sm"><span class={tone(category.avgTokens)}>tokens {category.avgTokens}</span> · <span class={tone(category.avgCost)}>cost {category.avgCost}</span></p>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                  <thead class="text-left text-xs text-[color:var(--color-text-dim)]">
+                    <tr>
+                      <th class="px-5 py-2.5 font-medium">Task</th>
+                      <th class="px-3 py-2.5 text-right font-medium">Tokens without</th>
+                      <th class="px-3 py-2.5 text-right font-medium">Tokens with</th>
+                      <th class="px-3 py-2.5 text-right font-medium">Change</th>
+                      <th class="px-3 py-2.5 text-right font-medium">Cost without</th>
+                      <th class="px-3 py-2.5 text-right font-medium">Cost with</th>
+                      <th class="px-5 py-2.5 text-right font-medium">Change</th>
+                    </tr>
+                  </thead>
+                  <tbody class="font-mono">
+                    {category.rows.map((row: any) => (
+                      <tr class="border-t border-[color:var(--color-border)]">
+                        <td class="px-5 py-2.5 font-sans">{row.prompt}</td>
+                        <td class="px-3 py-2.5 text-right text-[color:var(--color-text-muted)]">{tokens(row.offTokens)}</td>
+                        <td class="px-3 py-2.5 text-right">{tokens(row.onTokens)}</td>
+                        <td class={`px-3 py-2.5 text-right ${tone(row.pct)}`}>{row.pct}</td>
+                        <td class="px-3 py-2.5 text-right text-[color:var(--color-text-muted)]">{row.offCost}</td>
+                        <td class="px-3 py-2.5 text-right">{row.onCost}</td>
+                        <td class={`px-5 py-2.5 text-right ${tone(row.costDelta)}`}>{row.costDelta}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {category.note && <p class="border-t border-[color:var(--color-border)] px-5 py-3 text-sm text-[color:var(--color-text-muted)]"><strong class="font-semibold text-[color:var(--color-text)]">{category.note.headline}</strong> {category.note.body}</p>}
+            </div>
+          ))}
+        </div>
+      </div>
+    </details>
+  </div>
+</section>

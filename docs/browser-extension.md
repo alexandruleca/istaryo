@@ -72,7 +72,7 @@ does not read the browser's downloads folder on its own.
 
 ## Download and install
 
-The [Chrome extension page](https://istaryo.com/chrome-extension/)
+The [Chrome extension page](https://istaryo.com/download/#browser-extension)
 links to the newest published stable release containing the extension ZIP. A
 newer desktop release without that asset does not break the previous download.
 
@@ -113,7 +113,7 @@ It behaves as described above; the differences are where the browser differs.
 
 - **Install.** Stable releases go to the add-on's addons.mozilla.org listing, and Firefox
   updates copies installed from it ([ADR 0207](adr/0207-the-firefox-add-on-is-listed-on-addons-mozilla-org-again.md)).
-  The [extension page](https://istaryo.com/chrome-extension/)'s
+  The [extension page](https://istaryo.com/download/#browser-extension)'s
   **Add to Firefox** button opens the listing once Mozilla has approved a listed version.
   Until then the button reads **Firefox add-on** and downloads v0.60.0's
   `imprint-firefox-extension.xpi`, the last release signed as an unlisted add-on: open it

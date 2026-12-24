@@ -172,6 +172,7 @@ cat > "$BUILD_RES/conclusion.html" <<HTML
 <h1>Istaryo is installed</h1>
 <p>Launch <strong>Istaryo</strong> from Launchpad or Spotlight. The first launch sets up its runtime in a progress window, then opens Istaryo.</p>
 <p>From a terminal, the <code>istaryo</code> command is available on <code>PATH</code>; <code>imprint</code> runs it too.</p>
+<p>To see which of your AI agents use Istaryo, or to connect one, open Istaryo and go to <strong>Settings → Connected agents</strong>.</p>
 <p>If setup did not finish automatically, open Terminal and run <code>istaryo setup</code>.</p>
 </body></html>
 HTML

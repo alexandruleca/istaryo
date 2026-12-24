@@ -62,6 +62,17 @@
   color: var(--color-text);
 }
 
+/* A picture with a dark variant (Shot.astro) shows the page's theme. */
+.only-dark {
+  display: none;
+}
+html[data-theme='dark'] .only-dark {
+  display: block;
+}
+html[data-theme='dark'] .only-light {
+  display: none;
+}
+
 html {
   scroll-padding-top: 5rem;
 }
@@ -233,6 +244,13 @@ code, pre, kbd, samp {
 }
 .btn-primary:hover {
   background: #262626;
+}
+.island .btn-primary {
+  color: #0a0a0a;
+  background: #fff;
+}
+.island .btn-primary:hover {
+  background: #e5e5e5;
 }
 .btn-ghost {
   color: var(--color-ink);

@@ -1,24 +1,16 @@
 ---
 import Icon from './Icon.astro';
 
-// A link, or a menu of links whose button opens it.
-type NavLink = { label: string } & ({ href: string; children?: never } | { href?: never; children: { href: string; label: string }[] });
-const links: NavLink[] = [
-  { href: '/#benefits', label: 'Why Istaryo' },
-  { href: '/#forge', label: 'Forge' },
-  {
-    label: 'Share & collaborate',
-    children: [
-      { href: '/#sync', label: 'Sync & share' },
-      { href: '/#remote', label: 'Remote control' },
-      { href: '/#artifacts', label: 'Artifacts' },
-    ],
-  },
-  { href: '/chrome-extension/', label: 'Browser extension' },
-  { href: '/ranyar/', label: 'Mobile app' },
-  { href: '/installation', label: 'Docs' },
-  { href: '/faq', label: 'FAQ' },
+const links = [
+  { href: '/memory/', label: 'Memory' },
+  { href: '/agents/', label: 'Agents' },
+  { href: '/share/', label: 'Share' },
+  { href: '/echo/', label: 'Echo' },
+  { href: '/ranyar/', label: 'Mobile' },
+  { href: '/guides/connect-your-agents/', label: 'Docs' },
 ];
+const here = Astro.url.pathname.replace(/\/?$/, '/');
+const current = (href: string) => (here === href ? 'page' : undefined);
 const repo = 'https://github.com/alexandruleca/istaryo';
 ---
 
@@ -30,36 +22,20 @@ const repo = 'https://github.com/alexandruleca/istaryo';
     </a>
 
     <div class="hidden lg:flex items-center gap-1">
-      {links.map((l, i) => l.children ? (
-        <div class="relative group" data-nav-menu>
-          <button type="button" aria-expanded="false" aria-controls={`nav-menu-${i}`} data-nav-menu-toggle class="inline-flex items-center gap-1 px-2.5 xl:px-3 py-1.5 text-sm whitespace-nowrap rounded-md text-[color:var(--color-text-muted)] hover:text-ink group-data-[open]:text-ink transition cursor-pointer">
-            {l.label}
-            <Icon name="chevronDown" size={14} class="transition-transform group-data-[open]:rotate-180" />
-          </button>
-          <div id={`nav-menu-${i}`} class="absolute left-0 top-full pt-2 invisible opacity-0 group-data-[open]:visible group-data-[open]:opacity-100 transition">
-            <div class="w-48 card p-1.5 shadow-2xl shadow-black/10">
-              {l.children.map((c) => (
-                <a href={c.href} class="block px-3 py-2 text-sm rounded-lg text-[color:var(--color-text-muted)] hover:text-ink hover:bg-fill focus-visible:text-ink">{c.label}</a>
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <a href={l.href} class="px-2.5 xl:px-3 py-1.5 text-sm whitespace-nowrap rounded-md text-[color:var(--color-text-muted)] hover:text-ink transition">
+      {links.map((l) => (
+        <a href={l.href} aria-current={current(l.href)} class="px-3 py-1.5 text-sm whitespace-nowrap rounded-md text-[color:var(--color-text-muted)] hover:text-ink aria-[current=page]:text-ink aria-[current=page]:font-semibold transition">
           {l.label}
         </a>
       ))}
     </div>
 
     <div class="flex items-center gap-2">
-      {/* Icon only from 1024 to 1279 px, where the links need the room. */}
       <a
         href={repo}
-        aria-label="GitHub"
-        class="hidden sm:inline-flex items-center gap-2 px-3 lg:px-2 xl:px-3 py-1.5 text-sm rounded-md text-[color:var(--color-text-muted)] hover:text-ink transition"
+        class="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 text-sm rounded-md text-[color:var(--color-text-muted)] hover:text-ink transition"
       >
         <Icon name="github" size={16} />
-        <span class="lg:hidden xl:inline">GitHub</span>
+        <span>GitHub</span>
       </a>
       <a href="/download/" class="btn btn-primary !py-2 !px-3.5 !text-sm">Download</a>
 
@@ -69,17 +45,8 @@ const repo = 'https://github.com/alexandruleca/istaryo';
           <Icon name="x" size={18} class="hidden group-open:block" />
         </summary>
         <div class="absolute right-0 mt-2 w-56 card p-2 shadow-2xl shadow-black/10">
-          {links.map((l) => l.children ? (
-            <>
-              <div class="px-3 pt-2.5 pb-1 text-xs font-semibold uppercase tracking-[0.12em] text-[color:var(--color-text-dim)]">{l.label}</div>
-              {l.children.map((c) => (
-                <a href={c.href} class="block pl-6 pr-3 py-2 text-sm rounded-lg text-[color:var(--color-text-muted)] hover:text-ink hover:bg-fill">
-                  {c.label}
-                </a>
-              ))}
-            </>
-          ) : (
-            <a href={l.href} class="block px-3 py-2.5 text-sm rounded-lg text-[color:var(--color-text-muted)] hover:text-ink hover:bg-fill">
+          {links.map((l) => (
+            <a href={l.href} aria-current={current(l.href)} class="block px-3 py-2.5 text-sm rounded-lg text-[color:var(--color-text-muted)] hover:text-ink hover:bg-fill aria-[current=page]:text-ink aria-[current=page]:font-semibold">
               {l.label}
             </a>
           ))}
@@ -98,31 +65,5 @@ const repo = 'https://github.com/alexandruleca/istaryo';
     menu.addEventListener('click', (e) => {
       if ((e.target as HTMLElement).closest('a')) menu.open = false;
     });
-  });
-
-  // A desktop menu such as Share & collaborate: its button opens it and never navigates.
-  // A mouse resting on it opens it until the mouse leaves; a click or tap
-  // pins it open until a second click, Escape, a click elsewhere, focus
-  // moving away, or choosing one of its items.
-  document.querySelectorAll<HTMLElement>('[data-nav-menu]').forEach((menu) => {
-    const toggle = menu.querySelector<HTMLButtonElement>('[data-nav-menu-toggle]');
-    if (!toggle) return;
-    let state: 'closed' | 'hover' | 'pinned' = 'closed';
-    const set = (next: typeof state) => {
-      state = next;
-      menu.toggleAttribute('data-open', next !== 'closed');
-      toggle.setAttribute('aria-expanded', String(next !== 'closed'));
-    };
-    menu.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && state === 'closed') set('hover'); });
-    menu.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && state === 'hover') set('closed'); });
-    toggle.addEventListener('click', () => set(state === 'pinned' ? 'closed' : 'pinned'));
-    menu.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('a')) set('closed'); });
-    menu.addEventListener('focusout', (e) => { if (!menu.contains(e.relatedTarget as Node | null)) set('closed'); });
-    menu.addEventListener('keydown', (e) => {
-      if (e.key !== 'Escape' || state === 'closed') return;
-      set('closed');
-      toggle.focus();
-    });
-    document.addEventListener('click', (e) => { if (state !== 'closed' && !menu.contains(e.target as Node)) set('closed'); });
   });
 </script>

@@ -2,14 +2,12 @@
 import { hosts } from '../hosts';
 ---
 
-<section class="border-y border-[color:var(--color-border)] bg-[color:var(--color-bg-elevated)]/60">
-  <div class="wrap py-7 flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-10">
-    <p class="text-sm text-[color:var(--color-text-dim)] shrink-0">
-      One memory for every MCP agent · <code class="cmd">istaryo setup all</code>
-    </p>
-    <ul class="flex flex-wrap gap-x-7 gap-y-2.5">
-      {hosts.map((h) => (
-        <li class="text-[15px] font-semibold tracking-tight text-[color:var(--color-text-muted)]">{h}</li>
+<section id="works-with" class="border-y border-[color:var(--color-border)] bg-[color:var(--color-surface)]">
+  <div class="wrap py-9 text-center">
+    <h2 class="text-xs font-semibold uppercase tracking-[0.14em] text-balance text-[color:var(--color-text-dim)]">Works with the agents you already use</h2>
+    <ul class="mt-4 flex flex-wrap justify-center gap-x-7 gap-y-2.5">
+      {hosts.map((host) => (
+        <li class="text-[15px] font-semibold tracking-tight text-[color:var(--color-text-muted)]">{host}</li>
       ))}
     </ul>
   </div>

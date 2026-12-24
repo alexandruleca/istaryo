@@ -151,6 +151,12 @@ class CatalogStateTests(unittest.TestCase):
         self.assertIn("Anthropic", report["lines"][0])
         self.assertIn("OpenAI", report["lines"][1])
 
+    def test_the_app_group_links_to_connected_agents(self):
+        item = self._item("app-agents")
+        self.assertEqual((item["kind"], item["href"]), ("link", "#connected-agents"))
+        with self.assertRaises(KeyError):
+            config_simple.apply("app-agents", on=True)
+
     def test_unknown_items_and_bad_choices_are_refused(self):
         with self.assertRaises(KeyError):
             config_simple.apply("no-such-item", on=True)

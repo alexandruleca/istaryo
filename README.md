@@ -26,7 +26,7 @@
 
 ---
 
-![Istaryo dashboard overview: 9,988 memories with a column per month, counts of projects, sources, topics and languages, and the most recently added sources](site/src/assets/dashboard-overview.png)
+![Istaryo dashboard Home: two entries under Needs you, three agents at work, and what it remembers with a column per month](site/src/assets/shots/home.png)
 
 ### Beyond the model
 
@@ -68,19 +68,19 @@ A Public link shows one Version to anyone for a time you choose, through a relay
 
 <table>
   <tr>
-    <td width="50%"><img src="site/src/assets/dashboard-graph.png" alt="Istaryo dashboard graph: four projects linked by shared topics, with the qdrant topic open in a side panel" /></td>
-    <td width="50%"><img src="site/src/assets/dashboard-search.png" alt="Istaryo dashboard search: six ranked results for a question about Qdrant, the first open with its source, fingerprint and similarity" /></td>
+    <td width="50%"><img src="site/src/assets/shots/search.png" alt="Istaryo dashboard search: two memories that match a question, the first open beside them" /></td>
+    <td width="50%"><img src="site/src/assets/shots/board.png" alt="The Board: Tasks in Backlog, Ready, In progress and Review, with the agents Ada and Cy at work" /></td>
   </tr>
   <tr>
-    <td align="center"><sub>Graph: projects linked by the topics they share</sub></td>
-    <td align="center"><sub>Search: ranked results, each with its source</sub></td>
+    <td align="center"><sub>Search: each match with its source</sub></td>
+    <td align="center"><sub>The Board: Tasks every connected agent shares</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="site/src/assets/artifacts/library.png" alt="The Artifacts page: eight Artifacts (pages, documents, diagrams and an SVG) with their Version, who made them and when" /></td>
-    <td width="50%"><img src="site/src/assets/artifacts/present.png" alt="Presenting a pricing page: the viewers' pointers over the page and the presenting bar with Callout, Highlight, Arrow, Chapter and Stop" /></td>
+    <td width="50%"><img src="site/src/assets/shots/agent.png" alt="An agent's conversation in the dashboard: what it did, and the question it waits on" /></td>
+    <td width="50%"><img src="site/src/assets/shots/present.png" alt="Presenting a pricing page: the viewers' pointers over the page and the presenting bar with Callout, Highlight, Arrow, Chapter and Stop" /></td>
   </tr>
   <tr>
-    <td align="center"><sub>Artifacts: what your agents made, every Version kept</sub></td>
+    <td align="center"><sub>Live: read an agent's conversation and answer it</sub></td>
     <td align="center"><sub>Present an Artifact live, with everyone's pointers</sub></td>
   </tr>
 </table>

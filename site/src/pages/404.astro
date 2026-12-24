@@ -7,7 +7,7 @@ const title = 'Not found — Istaryo';
 const description = 'That page is missing or moved.';
 ---
 
-<Landing title={title} description={description} pathname="/404/" noindex={true}>
+<Landing title={title} description={description} pathname="/404/" noindex followsTheme>
   <Nav />
   <main class="min-h-[60vh] max-w-3xl mx-auto px-6 py-24 text-center">
     <div class="text-sm font-mono text-[color:var(--color-accent)] uppercase tracking-widest">Error 404</div>
@@ -21,8 +21,8 @@ const description = 'That page is missing or moved.';
       <a href="/" class="btn btn-primary">
         Back to overview
       </a>
-      <a href="/installation" class="btn btn-ghost">
-        Install Istaryo
+      <a href="/download/" class="btn btn-ghost">
+        Download Istaryo
       </a>
     </div>
   </main>

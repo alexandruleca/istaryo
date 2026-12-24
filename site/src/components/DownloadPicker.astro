@@ -1,5 +1,6 @@
 ---
 import releases from '../data/releases.json';
+import { buildsFor, primaryBuild } from '../lib/installers.mjs';
 
 interface Props {
   className?: string;
@@ -14,53 +15,29 @@ const pubDate = latest?.publishedAt
     })
   : '';
 
-const grouped = {
-  macos: (latest?.assets ?? []).filter((a) => a.os === 'macos'),
-  windows: (latest?.assets ?? []).filter((a) => a.os === 'windows'),
-  linux: (latest?.assets ?? []).filter((a) => a.os === 'linux'),
-};
-
-// macOS: Apple silicon only; Intel Macs are not supported (ADR 0111).
-// Windows/Linux: prefer amd64 (arm64 is still niche on both).
-function primary(list, os) {
-  if (!list.length) return null;
-  const installer = list.find((a) => a.kind === 'installer');
-  const archive   = list.find((a) => a.kind === 'archive');
-  const preferArch = os === 'macos' ? 'arm64' : 'amd64';
-  const byArch = (a) => a?.arch === preferArch ? 0 : 1;
-
-  const installers = list.filter((a) => a.kind === 'installer').sort((a, b) => byArch(a) - byArch(b));
-  if (installers.length) return installers[0];
-  const archives = list.filter((a) => a.kind === 'archive').sort((a, b) => byArch(a) - byArch(b));
-  return archives[0] || list[0] || null;
-}
-
-const cards = [
+const cards = ([
   {
     id: 'macos',
     label: 'macOS',
     icon: '',
-    assets: grouped.macos,
-    primary: primary(grouped.macos, 'macos'),
     fallbackHint: 'Prefer the CLI? The <code class="font-mono">.tar.gz</code> below contains the same binary — extract and run <code class="font-mono">./bin/imprint setup</code>.',
   },
   {
     id: 'windows',
     label: 'Windows',
     icon: '',
-    assets: grouped.windows,
-    primary: primary(grouped.windows, 'windows'),
     fallbackHint: 'Prefer the CLI? The <code class="font-mono">.zip</code> below contains the same binary — unzip and run <code class="font-mono">bin\\imprint.exe setup</code>.',
   },
   {
     id: 'linux',
     label: 'Linux',
     icon: '',
-    assets: grouped.linux,
-    primary: primary(grouped.linux, 'linux'),
-    fallbackHint: 'Extract the archive and run <code class="font-mono">./bin/imprint setup</code>.',
+    fallbackHint: 'Set it up from a terminal: extract the archive and run <code class="font-mono">./bin/imprint setup</code>.',
   },
-];
+] as const).map((card) => {
+  const assets = buildsFor(latest, card.id);
+  return { ...card, assets, primary: primaryBuild(assets, card.id) };
+});
 ---
 
 <section class={`relative ${className}`}>
@@ -82,7 +59,7 @@ const cards = [
     </a>
   </div>
 
-  <div class="grid gap-4 sm:grid-cols-3" data-download-grid>
+  <div class="grid grid-cols-1 gap-4 sm:grid-cols-3" data-download-grid>
     {cards.map((c) => (
       <div
         data-download-card={c.id}
@@ -151,53 +128,14 @@ const cards = [
     ))}
   </div>
 
-  <p class="mt-6 text-xs text-[color:var(--color-text-muted)]">
-    The one-line installers below download the same archives and run <code class="font-mono">istaryo setup</code> for you.
-  </p>
 </section>
 
 <script>
-  type Os = 'macos' | 'windows' | 'linux';
-  type Arch = 'amd64' | 'arm64';
+  import { detectArch, detectOs } from '../lib/installers.mjs';
 
-  const ua = navigator.userAgent;
-  let detectedOs: Os | null = null;
-  if (/Mac OS X|Macintosh/i.test(ua)) detectedOs = 'macos';
-  else if (/Windows/i.test(ua)) detectedOs = 'windows';
-  else if (/Linux|X11/i.test(ua)) detectedOs = 'linux';
+  const detectedOs = detectOs(navigator);
 
-  // Arch detection is best-effort:
-  //   - Chromium: navigator.userAgentData.getHighEntropyValues(['architecture'])
-  //   - macOS fallback: WebGL renderer string names the M-series chip
-  //   - Otherwise assume amd64 (still the common case on Win/Linux)
-  async function detectArch(os: Os): Promise<Arch> {
-    const nav = navigator as any;
-    try {
-      if (nav.userAgentData?.getHighEntropyValues) {
-        const hints = await nav.userAgentData.getHighEntropyValues(['architecture', 'bitness']);
-        if (hints?.architecture === 'arm') return 'arm64';
-        if (hints?.architecture === 'x86' && hints?.bitness === '64') return 'amd64';
-      }
-    } catch { /* ignore */ }
-
-    if (os === 'macos') {
-      try {
-        const canvas = document.createElement('canvas');
-        const gl = canvas.getContext('webgl') as WebGLRenderingContext | null;
-        if (gl) {
-          const ext = gl.getExtension('WEBGL_debug_renderer_info');
-          const renderer = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '';
-          if (typeof renderer === 'string' && /Apple (M\d|GPU)/i.test(renderer)) return 'arm64';
-          if (typeof renderer === 'string' && /Intel|AMD|NVIDIA/i.test(renderer)) return 'amd64';
-        }
-      } catch { /* ignore */ }
-      // Apple Silicon shipped Nov 2020 → sensible default for today's visitors.
-      return 'arm64';
-    }
-    return 'amd64';
-  }
-
-  function swapPrimary(os: Os, arch: Arch) {
+  function swapPrimary(os: string, arch: string) {
     const btn = document.querySelector<HTMLAnchorElement>(`[data-download-primary="${os}"]`);
     const meta = document.querySelector<HTMLElement>(`[data-download-filename="${os}"]`);
     if (!btn) return;
@@ -223,7 +161,7 @@ const cards = [
     }
     if (badge) badge.classList.remove('hidden');
 
-    const arch = await detectArch(detectedOs);
+    const arch = await detectArch(detectedOs, navigator, document);
     if (detectedOs === 'macos' && arch === 'amd64') {
       // No Intel macOS build exists (ADR 0111): say so instead of offering one.
       document.querySelector<HTMLElement>('[data-download-intel-note]')?.classList.remove('hidden');

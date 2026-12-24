@@ -3,10 +3,11 @@ import Landing from '../layouts/Landing.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 import Icon from '../components/Icon.astro';
+import ArchDiagram from '../components/ArchDiagram.astro';
 
 const title = 'Privacy policy — Istaryo';
 const description = 'What the Istaryo app, the Istaryo Capture browser extension, the sync relay and this website collect, where it goes and how to remove it.';
-const updated = '14 December 2026';
+const updated = '24 December 2026';
 const repo = 'https://github.com/alexandruleca/istaryo';
 // Volenti's consent banner exists only in builds with analytics (Analytics.astro).
 const analytics = Boolean(import.meta.env.PUBLIC_GA4_ID);
@@ -26,12 +27,14 @@ const contents = [
   ['sharing', 'Sharing and selling'],
   ['choices', 'Your choices'],
   ['changes', 'Changes and contact'],
+  ['architecture', 'What runs where'],
 ] as const;
 ---
 
-<Landing title={title} description={description} pathname="/privacy/">
+<Landing title={title} description={description} pathname="/privacy/" followsTheme>
   <Nav />
-  <main class="wrap max-w-3xl py-16 sm:py-20">
+  <main class="py-16 sm:py-20">
+    <div class="wrap max-w-3xl">
     <div class="eyebrow"><Icon name="shield" size={14} /> Privacy</div>
     <h1 class="mt-4 text-4xl sm:text-5xl font-extrabold tracking-tight">Privacy policy</h1>
     <p class="lede max-w-2xl">
@@ -251,9 +254,9 @@ const contents = [
         {analytics && <p><button type="button" class="consent-button" data-volenti-open>Change cookie settings</button></p>}
         <p>
           Fonts are loaded from Google Fonts, so Google also receives your IP address and browser details when a page
-          loads. On the home page, your browser checks the public relay’s status at
-          <code>sync.quentistaryo.com/health</code> every 30 seconds while the tab is visible. The download page reads
-          your operating system, processor architecture and graphics card name in your browser to suggest an
+          loads. On the Share page, your browser checks the public relay’s status at
+          <code>sync.quentistaryo.com/health</code> every 30 seconds while the tab is visible. The home, Memory, Agents,
+          Share, Echo and download pages read your operating system, processor architecture and graphics card name in your browser to suggest an
           installer; they stay in your browser. The website has no forms and no sign-in, and asks for no personal
           information.
         </p>
@@ -295,6 +298,9 @@ const contents = [
         </p>
       </section>
     </article>
+    </div>
+
+    <div class="mt-20 border-t border-[color:var(--color-border)] pt-20"><ArchDiagram /></div>
   </main>
   <Footer />
 </Landing>

@@ -1,0 +1,140 @@
+---
+// The four jobs as tabs. Without JavaScript the tab bar stays hidden and the
+// four panels follow each other down the page.
+import IdeaRow from './IdeaRow.astro';
+import Shot from './Shot.astro';
+import search from '../assets/shots/search.png';
+import board from '../assets/shots/board.png';
+import boardDark from '../assets/shots/board-dark.png';
+import present from '../assets/shots/present.png';
+import echo from '../assets/shots/echo.png';
+
+const jobs = [
+  {
+    id: 'remember',
+    tab: 'Remember',
+    title: 'Your agents start where yesterday stopped.',
+    points: [
+      'Decisions, code and conversations, searchable with the source of each answer',
+      'The same memory in Claude Code, Codex, Cursor and the rest',
+      'Add a folder, a PDF, a web page or a recording, or save a page from your browser',
+    ],
+    link: { href: '/memory/', label: 'How memory works' },
+    shot: { src: search, page: 'Search', alt: 'Search in the dashboard: the question “Why does the upload retry twice?” finds the decision and the call it came from' },
+  },
+  {
+    id: 'hand-off',
+    tab: 'Hand off',
+    title: 'Hand off the work. Step in only where you’re needed.',
+    points: [
+      'One Board of Tasks that every connected agent reads and updates',
+      'Switch on the Dispatcher’s roles, and it starts agents on Ready work, has it reviewed, and merges it or opens a pull request',
+      'Questions, approvals and reviews wait for you in Needs you',
+    ],
+    link: { href: '/agents/', label: 'How agents work together' },
+    shot: { src: board, dark: boardDark, page: 'Board', alt: 'The Board: Tasks in Ready, In progress and Review, with the agents Ada and Cy on them' },
+  },
+  {
+    id: 'show',
+    tab: 'Show',
+    title: 'Show what they made, live.',
+    points: [
+      'Pages, decks and designs kept as Artifacts, with their earlier Versions',
+      'Present: everyone who opens your link can follow you live, and you see their pointers',
+      'Comments pinned to a spot, and Public links that end when you say, within 7 days',
+    ],
+    link: { href: '/share/', label: 'How sharing works' },
+    shot: { src: present, page: 'Artifacts', alt: 'Alice presents a Northwind page while three visitors follow, each with a named pointer' },
+  },
+  {
+    id: 'ask',
+    tab: 'Ask',
+    title: 'Ask, and it answers from what you know.',
+    points: [
+      'Chat with Echo or talk to it: it looks in your memory and answers in the same chat',
+      'Turn on “Hey Echo” in the desktop app and ask without touching the keyboard, in English',
+      'Set reminders by asking; they ring on your computer and on your paired phone',
+      'Record a meeting and get a transcript you can search',
+    ],
+    link: { href: '/echo/', label: 'Meet Echo' },
+    shot: { src: echo, page: 'Echo', alt: 'A question spoken to Echo, answered in the chat, with a reminder set from it' },
+  },
+];
+---
+
+<section id="jobs" class="section">
+  <div class="wrap">
+    <h2 class="h2 !mt-0">What it does for you</h2>
+    <div
+      hidden
+      data-jobs-tabs
+      role="tablist"
+      aria-label="Jobs"
+      class="mt-7 grid grid-cols-2 sm:inline-grid sm:grid-cols-4 gap-1 rounded-xl border border-[color:var(--color-border)] bg-[color:var(--color-bg-elevated)] p-1 [&[hidden]]:hidden"
+    >
+      {jobs.map((job) => (
+        <button
+          type="button"
+          role="tab"
+          id={`tab-${job.id}`}
+          aria-controls={job.id}
+          class="rounded-lg px-4 py-2 text-[15px] font-semibold text-[color:var(--color-text-muted)] transition hover:text-ink aria-selected:bg-[color:var(--color-surface)] aria-selected:text-ink aria-selected:shadow-[0_1px_2px_rgba(0,0,0,0.1)] [html[data-theme=dark]_&]:aria-selected:bg-fill-strong cursor-pointer"
+        >{job.tab}</button>
+      ))}
+    </div>
+    <div class="mt-10 flex flex-col gap-20">
+      {jobs.map((job) => (
+        <div id={job.id} class="scroll-mt-32">
+          <IdeaRow title={job.title} points={job.points} link={job.link} level={3}>
+            <Shot {...job.shot} machine="alice-laptop" sizes="(min-width: 1024px) 660px, 100vw" />
+          </IdeaRow>
+        </div>
+      ))}
+    </div>
+  </div>
+
+  {/* Runs as the page is read, so the panels never show stacked first. */}
+  <script is:inline>
+    (() => {
+      const bar = document.querySelector('[data-jobs-tabs]');
+      const tabs = [...bar.querySelectorAll('[role="tab"]')];
+      const panelOf = (tab) => document.getElementById(tab.getAttribute('aria-controls'));
+      const select = (chosen) => tabs.forEach((tab) => {
+        const on = tab === chosen;
+        tab.setAttribute('aria-selected', String(on));
+        tab.tabIndex = on ? 0 : -1;
+        panelOf(tab).hidden = !on;
+      });
+      // The address names the open job, so a link to a job works again after another tab.
+      const open = (tab) => {
+        select(tab);
+        history.replaceState(null, '', `#${tab.getAttribute('aria-controls')}`);
+      };
+      const named = () => tabs.find((tab) => `#${tab.getAttribute('aria-controls')}` === location.hash);
+
+      for (const tab of tabs) {
+        panelOf(tab).setAttribute('role', 'tabpanel');
+        panelOf(tab).setAttribute('aria-labelledby', tab.id);
+        tab.addEventListener('click', () => open(tab));
+      }
+      bar.addEventListener('keydown', (event) => {
+        const at = tabs.indexOf(event.target);
+        const next = { ArrowRight: at + 1, ArrowLeft: at - 1 + tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+        if (at < 0 || next === undefined || event.ctrlKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        const tab = tabs[next % tabs.length];
+        open(tab);
+        tab.focus();
+      });
+      // A link such as /#hand-off opens that job.
+      addEventListener('hashchange', () => {
+        const tab = named();
+        if (!tab) return;
+        select(tab);
+        panelOf(tab).scrollIntoView();
+      });
+      bar.hidden = false;
+      select(named() ?? tabs[0]);
+    })();
+  </script>
+</section>
