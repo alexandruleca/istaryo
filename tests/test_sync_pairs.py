@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 
 import httpx
 from websockets.asyncio.server import serve
+from websockets.protocol import State
 
 from imprint import cli_sync, config, satellite, sync_delta, sync_pairs, sync_ws
 from imprint.sync_pair_lock import owner
@@ -1336,6 +1337,85 @@ class PairedSyncTests(unittest.TestCase):
             self.assertIsInstance(a, sync_pairs.AttemptFailed)
             self.assertIn('disconnected before the sync finished', str(a))
             self.assertIsNone(self.record('a')['last_sync'])
+        self.scenario(scenario)
+
+    async def waiting_alone(self, relay, room):
+        """The relay's end of the connection that waits in ``room`` for the other device."""
+        def alone():
+            members = list(relay.rooms.get(room, {}).values())
+            return members[0] if len(members) == 1 and members[0].state is State.OPEN else None
+        ws = await until(alone)
+        self.assertTrue(ws)
+        return ws
+
+    def test_an_attempt_the_relay_closes_before_the_handshake_is_a_failure_and_not_a_sync(self):
+        """T-vw8g2: the serving device took it for a finished transfer."""
+        async def scenario(endpoint, relay):
+            await self.initial(endpoint)
+            await self.repeat()
+            room = self.record('a')['room']
+            self.assertTrue(await until(lambda: room not in relay.rooms))
+            for side in 'ab':
+                for code in (1000, 1001, 1012, None):
+                    with self.subTest(side=side, code=code):
+                        before = self.record(side)
+
+                        async def alone():
+                            sync_pairs.request_exchange([before['id']])
+                            attempt = asyncio.create_task(sync_pairs._attempt(sync_pairs.pairs()[0]))
+                            ws = await self.waiting_alone(relay, room)
+                            if code is None:
+                                ws.transport.abort()
+                            else:
+                                await ws.close(code)
+                            async with asyncio.timeout(slack(10)):
+                                await asyncio.gather(attempt, return_exceptions=True)
+                            self.assertIsInstance(attempt.exception(), sync_pairs.AttemptFailed)
+                            self.assertRegex(str(attempt.exception()), 'connection .*before the sync finished')
+                        await self.at(side, alone)
+                        after = self.record(side)
+                        for key in ('last_sync', 'last_checked', 'last_seen', 'last_exchange_began', 'last_result',
+                                    'local_digest', 'remote_digest'):
+                            self.assertEqual(after.get(key), before.get(key), key)
+                        self.assertTrue(sync_pairs._asked_now(after))  # what asked for it still waits
+                        self.assertTrue(await until(lambda: room not in relay.rooms))
+        self.scenario(scenario)
+
+    def test_an_older_peer_that_leaves_before_it_asks_for_anything_is_no_sync(self):
+        """Without delta sync the serving device learns of the end only as the other one leaves."""
+        async def scenario(endpoint, relay):
+            await self.initial(endpoint)
+            older_b = lambda: None if self.side.get() == 'b' else sync_delta.VERSION
+            with patch.object(sync_delta, 'offered', side_effect=older_b), \
+                    patch.object(sync_ws, 'plan_sync', side_effect=ValueError('gone')):
+                a, b = await self.attempts()
+            self.assertIsInstance(b, sync_pairs.AttemptFailed)
+            self.assertIsInstance(a, sync_pairs.AttemptFailed)
+            self.assertIsNone(self.record('a')['last_sync'])
+        self.scenario(scenario)
+
+    def test_a_relay_restart_before_the_other_device_joins_is_retried_and_then_syncs(self):
+        async def scenario(endpoint, relay):
+            await self.initial(endpoint)
+            room = self.record('a')['room']
+
+            async def worker():
+                task = asyncio.create_task(sync_pairs.watch(interval=60, tick=.01))
+                try:
+                    ws = await self.waiting_alone(relay, room)
+                    await ws.close(1012)
+                    self.assertTrue(await until(lambda: self.record('a')['last_error']))
+                    self.assertIsNone(self.record('a')['last_sync'])
+                    await self.waiting_alone(relay, room)
+                    joining = asyncio.create_task(self.at('b', lambda: sync_pairs._attempt(sync_pairs.pairs()[0])))
+                    await asyncio.wait_for(joining, slack(10))
+                    self.assertTrue(await until(lambda: self.record('a')['last_sync']))
+                    self.assertEqual(self.record('a')['last_error'], '')
+                finally:
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+            with patch.object(sync_ws, 'restart_delay', return_value=.05):
+                await self.at('a', worker)
         self.scenario(scenario)
 
     def test_a_device_without_delta_sync_gets_and_sends_whole_workspaces(self):
