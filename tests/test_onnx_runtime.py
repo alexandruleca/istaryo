@@ -1,3 +1,5 @@
+import os
+import subprocess
 import sys
 
 import numpy  # noqa: F401  Imported once: tests swap sys.modules.
@@ -15,6 +17,16 @@ def _install(site: Path, distribution: str, files: list[str]) -> None:
     (info / 'METADATA').write_text(f'Metadata-Version: 2.1\nName: {distribution}\nVersion: 1.31.0\n')
     (info / 'top_level.txt').write_text('onnxruntime\n')
     (info / 'RECORD').write_text(''.join(f'{path},,\n' for path in files + [f'{info.name}/RECORD']))
+
+
+class TelemetryTests(unittest.TestCase):
+    def test_importing_imprint_turns_onnx_runtimes_telemetry_off(self):
+        # A process of its own: ONNX Runtime reads the variable as it is imported.
+        env = {name: value for name, value in os.environ.items() if name != 'ORT_DISABLE_TELEMETRY'}
+        asked = subprocess.run([sys.executable, '-c', 'import os, imprint; print(os.environ.get("ORT_DISABLE_TELEMETRY"))'],
+                               cwd=Path(__file__).resolve().parents[1], env=env, capture_output=True, text=True,
+                               encoding='utf-8', timeout=60)
+        self.assertEqual(asked.stdout.strip(), '1', asked.stderr)
 
 
 class OnnxRuntimeProviderTests(unittest.TestCase):

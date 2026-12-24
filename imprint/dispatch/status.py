@@ -215,6 +215,7 @@ def _status(workspace: str, *, projects: bool, refresh: bool, places: list[str],
     mend_held = loop.mend_hold(running) if mendings else None
     next_tasks, skipped = [], []
     projects_here = {}
+    passed = {(entry['task'], entry['role']): entry['reason'] for entry in loop.pass_overs(workspace)}
     for state in next_states:
         candidate = {key: state[key] for key in ('id', 'title', 'project', 'client', 'role')}
         if state.get('handback'):
@@ -233,6 +234,8 @@ def _status(workspace: str, *, projects: bool, refresh: bool, places: list[str],
                 pass  # Status is advisory; the actual start checks again.
         if occupied:
             skipped.append({**candidate, **occupied})
+        elif reason := passed.get((state['id'], 'handback' if state.get('handback') else state['role'])):
+            skipped.append({**candidate, 'reason': reason})
         elif roles and state['role'] != 'land' and (mend_held if state['role'] == 'mend' else held):
             # Apply the two limits before taking five, so a held role cannot fill the preview (ADR 0579).
             continue

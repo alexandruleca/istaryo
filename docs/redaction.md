@@ -36,8 +36,12 @@ Two paths send text unchanged:
   New memories pass through the usual redaction step.
   Chat redacts both the input and the output of the running summary of a long conversation ([ADR 0141](adr/0141-chat-summarizes-what-no-longer-fits-and-can-look-back.md)).
 
-When [a Chat message has attachments](adr/0570-chat-keeps-attachments-with-the-message.md), Chat redacts the text files, the extracted document text and the files' names before the model or a history lookup sees them. What you typed still goes as written.
-The original files and the extracted text stay on disk with the chat until deletion and can contain secrets.
+When [a Chat message has attachments](adr/0570-chat-keeps-attachments-with-the-message.md), Chat redacts the text files, the extracted document text and the files' names before the model or a history lookup sees them.
+Names and document text are redacted as given, before Chat makes a name safe or shortens either, so a cut can't leave part of a secret that no rule recognizes.
+What you typed still goes as written.
+The original files stay on disk with the chat until deletion and can contain secrets.
+The chat keeps, shows and downloads a file under its redacted name, and stores the extracted text of a document redacted.
+Files attached before this order was introduced keep the name and text saved then.
 Chat cannot redact pixels.
 It sends pictures unchanged only to the person's selected remote model, with just their names in summaries and history searches.
 Chat never indexes the pictures or puts them in memory.
@@ -101,6 +105,9 @@ The setting is also on the dashboard's Settings page, under Redaction. It adds [
 - The model reads context, so it catches credentials the rules cannot name. It can also mark a hash or an identifier as a secret: in Istaryo's tests it marked a UUID and a SHA-256 digest that the rules leave alone. On ordinary code it rarely marks anything.
 - Devices that share a workspace may differ: a device with it on wins (see below).
 - A device whose filter runs on a GPU filters the memories it sends to paired devices and marks the ones the filter leaves unchanged. A receiver with the same filter on skips the model for those and still applies the rules ([sync](sync.md#secret-redaction)).
+
+ONNX Runtime, which runs the filter, has telemetry of its own that contacts Microsoft as the library loads.
+Istaryo turns it off in each of its processes with `ORT_DISABLE_TELEMETRY=1`.
 
 ## Data stored before: `istaryo scrub`
 

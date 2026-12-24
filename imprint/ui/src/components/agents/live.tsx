@@ -63,7 +63,7 @@ const ACTIONS_SHOWN = 3;
 /** What the summary's chips narrow Live to. */
 type LiveFilter = LiveAgent["state"] | "others";
 /** The linked device a remote agent runs on; none for this device's own (ADR 0251). */
-type Remote = Pick<LiveDevice, "fingerprint" | "name" | "online" | "answer_workspaces">;
+type Remote = Pick<LiveDevice, "fingerprint" | "name" | "online" | "answer_workspaces" | "attachments">;
 /** Which conversation panel is open: this device's agent, or a linked device's, with the card it was opened from so
  * the panel keeps a remote agent as last seen while its device is offline (ADR 0251). */
 type Talking = { id: string; remote?: Remote; seen: LiveAgent };
@@ -360,7 +360,7 @@ function remoteFor(device: Remote | undefined, agent: LiveAgent): RemoteDevice |
   const refusal = !device.online ? `${device.name} is offline`
     : agent.workspace && device.answer_workspaces?.includes(agent.workspace) ? undefined
       : `${device.name} doesn't let this device answer its agents in this workspace`;
-  return { fingerprint: device.fingerprint, name: device.name, refusal };
+  return { fingerprint: device.fingerprint, name: device.name, refusal, files: device.attachments === true };
 }
 
 /** A paired phone has this device allow its agents' permission requests (ADR 0554): who, until when, and Turn off. */

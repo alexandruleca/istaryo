@@ -27,6 +27,7 @@ import satellite_audio
 import satellite_cloud
 import satellite_files
 import satellite_home
+import satellite_staged
 
 # What the phone shows of a recording (ADR 0514); the audio stays a file, served at its own address (ADR 0562).
 RECORDING = ('id', 'title', 'project', 'status', 'started_at', 'duration', 'error', 'audio_bytes', 'transcript')
@@ -547,6 +548,15 @@ def note(op, body):
     return result
 
 
+def staged(op, body):
+    """A message's files for an agent, held until Android confirms it (ADR 0602)."""
+    if op == 'add':
+        return satellite_staged.add(body)
+    if op == 'drop':
+        return {'dropped': satellite_staged.drop(body.get('id'))}
+    raise LookupError('Unknown request')
+
+
 def ask(op, body, server):
     """What needs the home device, the phone's cloud key or its share outbox (ADRs 0512, 0525)."""
     if op == 'home':
@@ -603,6 +613,7 @@ class Dashboard(ThreadingHTTPServer):
 
     def close(self):
         self.token = None
+        satellite_staged.clear()
         self.pairing.closed = True
         self.pairing.cancel()
         self.shutdown()
@@ -708,14 +719,16 @@ class Handler(BaseHTTPRequestHandler):
         if (server.locked or self.headers.get('Host') != server.host or self.headers.get('Origin') != server.origin
                 or not server.token or not secrets.compare_digest(token.encode(), server.token.encode())):
             return self.reply(403)
-        route = re.fullmatch(r'/api/satellite/(read|change|ask|note)/([a-z-]+)|/api/satellite/(chat)', self.path)
+        route = re.fullmatch(r'/api/satellite/(read|change|ask|note|staged)/([a-z-]+)|/api/satellite/(chat)', self.path)
         if not route:
             return self.reply(404)
+        # Only Chat's question and a message's staged files carry files (ADRs 0570, 0602).
+        files = bool(route[3]) or (route[1], route[2]) == ('staged', 'add')
         try:
             size = int(self.headers.get('Content-Length', '0'))
-            if route[3] and size >= chat_attachments.MAX_REQUEST:
+            if files and size >= chat_attachments.MAX_REQUEST:
                 return self.reply(413, json.dumps({'error': chat_attachments.TOO_LARGE}).encode())
-            if size <= 0 or (not route[3] and size > (2 << 20)):
+            if size <= 0 or (not files and size > (2 << 20)):
                 return self.reply(413)
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict) or not server.token or server.locked:
@@ -724,6 +737,8 @@ class Handler(BaseHTTPRequestHandler):
                 events = satellite_home.chat(body, server.cloud)
             elif route[1] == 'ask':
                 value = ask(route[2], body, server)
+            elif route[1] == 'staged':
+                value = staged(route[2], body)
             elif route[1] == 'note':
                 # Match person_notes_api._answer before the generic 400 below.
                 try:

@@ -69,12 +69,17 @@ PATIENCE = 2               # seconds from the start of an MCP server in which Op
 # ``sh -c LISTED sh <seconds> <command of the MCP entry>...``: what OpenCode says to a server as it starts one, each
 # once the one before is answered, and the server's answers, as far as they came in time. No OpenCode command lists a
 # server's tools, and a client has no other program that is sure to be there, so a shell asks.
-LISTED = r'''most=$(($1 * 10)) dir=$TMPDIR/.tools-listed waited=0; shift
+# The clock is one ``sleep`` of whole seconds beside the loop, which POSIX has everywhere, and which the loop needs
+# anyway: ``date`` has no fractions of a second on macOS. As it ends it keeps what the server had said by then, so an
+# answer counts by when it came, however long a busy computer takes to look (T-2xzct).
+LISTED = r'''seconds=$1 dir=$TMPDIR/.tools-listed; shift
 rm -rf -- "$dir" && mkdir -- "$dir" && : >"$dir/said" || exit
+(sleep "$seconds"; exec cp -- "$dir/said" "$dir/at-the-end") </dev/null >/dev/null 2>&1 &
+clock=$!
 answered() {
   until grep -q "\"id\": *\"$1\"" "$dir/said" && [ -z "$(tail -c 1 -- "$dir/said")" ]; do  # to the end of its line
-    [ "$waited" -lt "$most" ] || return 1
-    sleep .1; waited=$((waited + 1))
+    [ ! -e "$dir/at-the-end" ] || return 1
+    sleep .1
   done
 }
 {
@@ -83,10 +88,15 @@ answered() {
     printf '%s\n' '{"jsonrpc":"2.0","id":"initialize","method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"istaryo","version":"1"}}}' &&
     answered initialize &&
     printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":"list","method":"tools/list"}' &&
-    answered list
-  cp -- "$dir/said" "$dir/in-time"
+    answered list && [ ! -e "$dir/at-the-end" ] && cp -- "$dir/said" "$dir/in-time"
 } | "$@" >"$dir/said"
-cat -- "$dir/in-time" 2>/dev/null
+if [ -e "$dir/in-time" ]; then
+  { kill "$clock"; wait "$clock"; } 2>/dev/null  # some shells tell of the end
+  cat -- "$dir/in-time"
+else
+  wait "$clock"
+  cat -- "$dir/at-the-end"
+fi
 rm -rf -- "$dir"'''
 LONGEST = 120_000          # Linux starts no program with a variable of 131,072 bytes
 

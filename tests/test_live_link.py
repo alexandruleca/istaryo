@@ -1550,10 +1550,34 @@ async def main():
         # The Android app's own entry points (ADR 0539): its host's reads, and the
         # action the native confirmation sends once the person confirmed it.
         sys.path.insert(0, os.path.join(sys.argv[1], 'android', 'app', 'src', 'main', 'python'))
-        import istaryo_satellite, satellite_agents, satellite_http
+        import http.client, istaryo_satellite, satellite_agents, satellite_http, satellite_staged
+        server = istaryo_satellite.open_dashboard(None)
+
+        def stage(files):
+            # As the page does before it asks Android to confirm a message with files (ADR 0602).
+            client = http.client.HTTPConnection(server.host, timeout=60)
+            try:
+                try:
+                    client.request('POST', '/api/satellite/staged/add', json.dumps({'attachments': files}),
+                                   {'Origin': server.origin, 'X-Imprint-Dashboard': server.token})
+                except BrokenPipeError:
+                    pass  # refused by its declared size before the rest was read: the answer waits
+                response = client.getresponse()
+                return response.status, json.loads(response.read())
+            finally:
+                client.close()
+
         while line := await asyncio.to_thread(sys.stdin.readline):
             op, body = json.loads(line)
-            if op == 'live':
+            if body.get('attachments'):
+                status, staged = await asyncio.to_thread(stage, body.pop('attachments'))
+                if status != 200:  # refused on the phone, before Android would ask
+                    say(event='reply', body={**staged, 'status': status})
+                    continue
+                body['staged'] = staged
+            if op == 'staged':  # what still waits on the phone
+                answer = sorted(satellite_staged._staged)
+            elif op == 'live':
                 answer = await asyncio.to_thread(satellite_http.read, 'live', {}, None)
             elif op == 'conversation':
                 try:
@@ -1923,8 +1947,7 @@ class TwoDeviceTests(unittest.TestCase):
 
                 over = request('prompt', {'text': 'x', 'attachments': [image] * 8})
                 self.assertIn('less than 16 MB', over['body']['error'])
-                if mode == 'dashboard':
-                    self.assertEqual(over['status'], 413)
+                self.assertEqual(over['status'] if mode == 'dashboard' else over['body']['status'], 413)
                 self.assertIn('at most 6 files', request('prompt', {'attachments': [upload('a', b'a')] * 7})['body']['error'])
                 self.assertNotIn(image['data'][:200], json.dumps(request('live')))
 
@@ -1934,6 +1957,18 @@ class TwoDeviceTests(unittest.TestCase):
                 while request('cancel')['body'] != {'cancelled': False}:
                     self.assertLess(time.monotonic(), deadline)
                     time.sleep(.05)
+                if mode == 'phone':
+                    # The phone staged each message's files and let them go after each send and refusal (ADR 0602).
+                    self.assertEqual(request('staged')['body'], [])
+                    # A message close to the limit gets to the laptop too: Ranyar's Attach makes pictures at most 2 MB.
+                    last = upload('last.png', picture().ljust(1300 << 10, b'0'), 'image/png')
+                    full = upload('full.png', picture().ljust(2 << 20, b'0'), 'image/png')
+                    near = {'text': 'All of them', 'attachments': [full] * 5 + [last]}
+                    self.assertGreater(len(json.dumps(near, separators=(',', ':'))), 15 << 20)
+                    went = request('message', near)['body']['message']
+                    self.assertEqual([f['name'] for f in went['attachments']], ['full.png'] * 5 + ['last.png'])
+                    self.assertEqual(self._events(server, 'acp_call')[-1]['images'], [full['data']] * 5 + [last['data']])
+                    self.assertEqual(request('staged')['body'], [])
                 viewer.kill()
                 viewer.wait()
 

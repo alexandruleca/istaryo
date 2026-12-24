@@ -82,7 +82,8 @@ def _checked(name, path, bases):
         if not os.path.isfile(target):
             raise ValueError(f'{name} is not a file')
         return target
-    raise ValueError(f'{name} is outside this session\'s project folder and the temp folder')
+    instead = f': copy it into {" or ".join(map(str, bases))} and publish it from there' if bases else ''
+    raise ValueError(f'{name} is outside this session\'s project folder and the temp folder{instead}')
 
 
 def too_wide(root):

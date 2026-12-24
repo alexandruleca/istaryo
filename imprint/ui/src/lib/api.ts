@@ -174,6 +174,7 @@ import type {
   ConfigSetting,
   ChatSession,
   ChatMessage,
+  ChatAttachment,
   ChatStatus,
   ChatSummary,
   ChatEvent,
@@ -1442,18 +1443,33 @@ export type LiveAgent = {
   hosted?: boolean; title?: string | null;
   /** One of several OpenCode conversations open in a folder before any has called Istaryo: the session whose server they share (ADR 0478). */
   served_by?: string;
+  /** What a message to it may carry, in the shape of Chat's status; null when it takes no files (ADRs 0596, 0601).
+   * A paired device's agent has it as that device reported it, and lacks it where that device's release takes none. */
+  attachments?: AgentFiles | null;
 };
+/** What a message to an agent may carry: Chat's kinds and limits, `images` false with a `note` saying why (ADR 0596). */
+export type AgentFiles = NonNullable<ChatStatus["attachments"]>;
+/** A file sent with a message to an agent, as views name it: never its content, nor where the agent got it (ADRs 0596, 0601). */
+export type SentFile = Omit<ChatAttachment, "url">;
+/** A file ready to post with a message, as POST /api/chat takes it: `data` is base64 without a `data:` prefix. */
+export type Upload = { name: string; mime: string; data: string };
+/** The message's text and, when there are any, its files. */
+const withFiles = (text: string, attachments: Upload[]) => ({ text, ...(attachments.length ? { attachments } : {}) });
 /** One of the person's messages to an agent session, and how far it got (ADR 0245). */
 export type AgentMessage = {
   id: string; text: string; sent_at: number; state: "waiting" | "delivered" | "held" | "refused" | "failed";
   /** How it was told: on an Imprint tool reply, after a tool call, on a prompt, or through Claude Code's inbox. */
   via: "reply" | "tool" | "prompt" | "inbox" | null; delivered_at: number | null; note: string | null; task: string | null;
   seen_at?: number | null;
+  /** The files sent with it (ADR 0601); served at `/api/agents/{id}/attachments/{file id}` on the agent's own device. */
+  attachments?: SentFile[];
 };
-/** Send the person's message to a running agent session on this device. */
-export function sendAgentMessage(sessionId: string, text: string, fingerprint?: string) {
-  if (fingerprint) return remoteAgentAction<{ message: AgentMessage }>(fingerprint, sessionId, "message", { text });
-  return fetchAPI<{ message: AgentMessage }>(`/api/agents/${encodeURIComponent(sessionId)}/messages`, { method: "POST", body: JSON.stringify({ text }) });
+/** Send the person's message to a running agent session on this device, or through a linked device to one there;
+ * with `attachments`, Chat's kinds of files, and the text may then be empty (ADRs 0596, 0601). */
+export function sendAgentMessage(sessionId: string, text: string, fingerprint?: string, attachments: Upload[] = []) {
+  const body = withFiles(text, attachments);
+  if (fingerprint) return remoteAgentAction<{ message: AgentMessage }>(fingerprint, sessionId, "message", body);
+  return fetchAPI<{ message: AgentMessage }>(`/api/agents/${encodeURIComponent(sessionId)}/messages`, { method: "POST", body: JSON.stringify(body) });
 }
 export function getAgentMessages(sessionId: string) {
   return fetchAPI<{ messages: AgentMessage[] }>(`/api/agents/${encodeURIComponent(sessionId)}/messages`);
@@ -1469,6 +1485,8 @@ export type ConversationEntry = {
   /** A hosted record's order and version (ADR 0278); a transcript's entries have neither. */
   n?: number; v?: number;
   decision?: "allowed" | "rejected" | "unanswered" | "answered" | "skipped";
+  /** The files a hosted session's prompt was sent with (ADR 0596). */
+  attachments?: SentFile[];
 };
 export type ConversationPart = {
   client: "claude" | "codex" | "cursor" | "grok" | "opencode" | null; entries: ConversationEntry[]; start: number; next: number; size: number; more_before: boolean;
@@ -1491,9 +1509,10 @@ export function stopRemoteAgent(fingerprint: string, agent: string, run: string)
 }
 /** A prompt to a linked device's hosted session (ADR 0530): `sent` when it started a turn, `waiting` for the one that runs. */
 export type HostedPrompt = { id: string; text: string; sent_at: number; state: "sent" | "waiting" };
-/** The person's next turn in a session a linked device hosts; it names this device in the conversation. */
-export function promptRemoteAgent(fingerprint: string, agent: string, text: string) {
-  return remoteAgentAction<{ prompt: HostedPrompt }>(fingerprint, agent, "prompt", { text });
+/** The person's next turn in a session a linked device hosts; it names this device in the conversation.
+ * `attachments` go with it as with a message (ADR 0596). */
+export function promptRemoteAgent(fingerprint: string, agent: string, text: string, attachments: Upload[] = []) {
+  return remoteAgentAction<{ prompt: HostedPrompt }>(fingerprint, agent, "prompt", withFiles(text, attachments));
 }
 /** Stop the running turn of a session a linked device hosts, as Stop and send now does; `cancelled` is false when none ran. */
 export function cancelRemoteTurn(fingerprint: string, agent: string) {
@@ -1523,6 +1542,8 @@ export type LiveDevice = {
   answer_workspaces?: string[];
   /** Where that device lets this one turn on its automode (ADR 0554); absent from an older release. */
   automode_workspaces?: string[];
+  /** It takes files with a message to its agents (ADR 0596); false for an earlier release, which would drop them. */
+  attachments?: boolean;
   /** When its report came; null until one has. */
   report_at: number | null; agents: LiveAgent[];
   counts: { needs_answer: number; waiting: number; working: number; idle: number };
@@ -1604,7 +1625,11 @@ export type HostedSession = {
   state: HostedState; turn_at: number | null;
   started_at: number; ended_at: number | null; outcome: string | null; detail: string | null; last_at: number | null;
   active_at?: number | null; sandbox: boolean; notice: string; hosted?: boolean; reopenable?: boolean;
-  queue: { id: string; text: string; sent_at: number }[];
+  /** What a message to it may carry (ADR 0596): `images` false with a `note` while it starts or when its client takes none;
+   * null once it stops. */
+  attachments?: AgentFiles | null;
+  /** Messages waiting for the turn to end, with the files sent with each. */
+  queue: { id: string; text: string; sent_at: number; attachments?: SentFile[] }[];
   /** Its permission requests and questions, as Live and Needs you show them, answered with `answerAgentPrompt` (ADR 0281). */
   prompts: AgentPrompt[];
 };
@@ -1661,9 +1686,11 @@ export function getHostedConversation(id: string, after = 0) {
   return fetchAPI<HostedConversation>(`/api/agents/hosted/${encodeURIComponent(id)}/conversation?after=${after}`);
 }
 /** Sent at once when no turn runs, else when it ends; `now` cancels the running turn and sends it next. */
-export function sendHostedMessage(id: string, text: string, now = false) {
-  return fetchAPI<{ message: { id: string; text: string; sent_at: number; state: "waiting" | "sent" } }>(
-    `/api/agents/hosted/${encodeURIComponent(id)}/messages`, { method: "POST", body: JSON.stringify({ text, now }) });
+/** The person's message to a hosted session; `now` cancels the running turn and sends it next. With `attachments`,
+ * Chat's kinds of files, and the text may then be empty (ADR 0596). */
+export function sendHostedMessage(id: string, text: string, now = false, attachments: Upload[] = []) {
+  return fetchAPI<{ message: { id: string; text: string; sent_at: number; state: "waiting" | "sent"; attachments?: SentFile[] } }>(
+    `/api/agents/hosted/${encodeURIComponent(id)}/messages`, { method: "POST", body: JSON.stringify({ ...withFiles(text, attachments), now }) });
 }
 export function stopHosted(id: string) {
   return fetchAPI<{ session: HostedSession }>(`/api/agents/hosted/${encodeURIComponent(id)}/stop`, { method: "POST" });

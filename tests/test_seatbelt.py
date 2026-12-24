@@ -16,6 +16,7 @@ import unittest
 from unittest.mock import patch
 
 from imprint import sandbox
+from staging import outside_tmp
 from test_sandbox import _runs
 
 
@@ -64,7 +65,7 @@ print(json.dumps(failed))
 @unittest.skipUnless(sys.platform == 'darwin' or _runs(), 'requires Seatbelt or bubblewrap')
 class SandboxParityTests(unittest.TestCase):
     def test_a_task_commit_is_allowed_but_unrelated_writes_and_docker_are_refused(self):
-        with tempfile.TemporaryDirectory(dir='/var/tmp') as folder:
+        with tempfile.TemporaryDirectory(dir=outside_tmp()) as folder:
             self.probe(Path(folder).resolve())
 
     def probe(self, root):
@@ -128,7 +129,7 @@ class SandboxParityTests(unittest.TestCase):
               f'Clients on PATH: {", ".join(name for name in ("grok", "opencode") if shutil.which(name)) or "none"}.')
 
     def test_each_connection_to_istaryos_server_has_one_of_its_own_that_the_client_cannot_redirect(self):
-        with tempfile.TemporaryDirectory(dir='/var/tmp') as folder:
+        with tempfile.TemporaryDirectory(dir=outside_tmp()) as folder:
             root = Path(folder).resolve()
             tree, tmp, data, server = root / 'tree', root / 'scratch', root / 'data', root / 'server.py'
             for made in (tree, tmp, data):
@@ -152,7 +153,7 @@ class SandboxParityTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS opens applications outside the profile of who asks')
     def test_no_application_is_opened_outside_for_the_client(self):
-        with tempfile.TemporaryDirectory(dir='/var/tmp') as folder:
+        with tempfile.TemporaryDirectory(dir=outside_tmp()) as folder:
             root = Path(folder).resolve()
             tree, tmp, data, marker = root / 'tree', root / 'scratch', root / 'data', root / 'opened'
             for made in (tree, tmp, data):

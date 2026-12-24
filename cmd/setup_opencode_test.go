@@ -248,6 +248,7 @@ func TestOpenCodePluginTellsASessionWhatWaits(t *testing.T) {
 	host := filepath.Join(dir, "host.mjs")
 	write(host, `import plugin from "./imprint.mjs"
 import { existsSync, readFileSync } from "node:fs"
+process.emitWarning("a warning of Node's own, on stderr")
 const hooks = {}
 const parents = {}
 const stop = await plugin.setup({
@@ -273,14 +274,25 @@ console.log(JSON.stringify([
 console.log(stamps.size, existsSync(folder + "ses_0two22222222.notice"), readFileSync(folder + one + ".notice-by", "utf8"))
 stop()
 `)
-	out, err := exec.Command(node, host, folder).CombinedOutput()
-	if err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
 	want := `[{"content":"done"},null,{"content":[{"type":"text","text":"ok"},{"type":"text","text":"New comment: use \"blue\""}],"title":"kept"},{"content":"done"},{"content":"done"}]` +
 		"\n4 true PostToolUse\n"
+	expectPluginSays(t, want, node, host, folder)
+}
+
+// expectPluginSays runs a host script and compares its stdout alone: Node
+// prints warnings of its own on stderr, which vary with its version and are
+// shown only when the script fails or says something else.
+func expectPluginSays(t *testing.T, want, node string, args ...string) {
+	t.Helper()
+	var stderr strings.Builder
+	command := exec.Command(node, args...)
+	command.Stderr = &stderr
+	out, err := command.Output()
+	if err != nil {
+		t.Fatalf("%v\nstdout:\n%s\nstderr:\n%s", err, out, stderr.String())
+	}
 	if string(out) != want {
-		t.Fatalf("plugin said:\n%s\nwant\n%s", out, want)
+		t.Fatalf("plugin said:\n%s\nwant\n%s\nstderr:\n%s", out, want, stderr.String())
 	}
 }
 
@@ -304,6 +316,7 @@ func TestOpenCodePluginNamesTheSessionASubagentWorksFor(t *testing.T) {
 		filepath.Join(dir, "imprint.mjs"):                openCodePlugin(dir, node),
 		host: `import plugin from "./imprint.mjs"
 import { readdirSync, readFileSync } from "node:fs"
+process.emitWarning("a warning of Node's own, on stderr")
 const hooks = {}, asked = []
 const parents = { ses_0grandchild1: "ses_0child111111", ses_0child111111: "ses_0main1111111" }
 let failing = true
@@ -332,16 +345,10 @@ stop()
 			t.Fatal(err)
 		}
 	}
-	out, err := exec.Command(node, host, folder).CombinedOutput()
-	if err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
 	want := `"done" ses_0grandchild1.hook
 "done" "done" ses_0child111111.root ses_0grandchild1.hook ses_0grandchild1.root ses_0main1111111.hook
 ses_0main1111111 ses_0main1111111
 "done" [{"type":"text","text":"done"},{"type":"text","text":"For the main session"}] 1
 `
-	if string(out) != want {
-		t.Fatalf("plugin said:\n%s\nwant\n%s", out, want)
-	}
+	expectPluginSays(t, want, node, host, folder)
 }

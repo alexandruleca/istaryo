@@ -237,6 +237,43 @@ class ChatFiles(ChatCase):
             self.assertTrue(text.startswith('read ' + CREDENTIAL + '\n\n<attachment'))
             self.assertEqual(text.count(CREDENTIAL), 1)
 
+    def test_a_secret_in_a_name_or_across_a_limit_never_reaches_the_model_in_part(self):
+        """Cleaning or cutting first would leave a piece that no rule recognizes."""
+        secret = 'hunter2hunter2'
+        names = [f'password:{secret}', 'x' * 100 + CREDENTIAL + '.txt', CREDENTIAL[:9] + '\u200b' + CREDENTIAL[9:]]
+        limit = files.MAX_TEXT - len(files.CUT)
+        documents = {b'%PDF-1': 'y' * (limit - 22) + ' ' + CREDENTIAL + ' z' * files.MARGIN,
+                     b'%PDF-2': 'y' * (files.MAX_TEXT + files.MARGIN - 21) + ' ' + CREDENTIAL + ' z' * files.MARGIN}
+        sent = [upload(names[0], picture()), upload(names[1], b'one'), upload(names[2], b'two'),
+                *(upload(f'{data[-1:].decode()}.pdf', data, 'application/pdf') for data in documents)]
+
+        def extract(_mime, data):
+            return [extractors.ExtractedDoc(text=documents[data])]
+        self.enterContext(patch.object(extractors, 'dispatch_by_mime', side_effect=extract))
+        self.enterContext(patch.object(chat, '_prompt_tokens', return_value=100))
+        with patch.object(chat, 'stream_reply', side_effect=lambda *a, **k: iter([{'type': 'error', 'error': 'offline'}])) as reply:
+            self.send(*sent)                 # fails, so both retries below are of this question
+            first = self.messages()
+            self.send(*sent)
+            self.send(retry=True)
+            heard = [call.args[1] for call in reply.call_args_list]
+        self.assertEqual(self.messages(), first)
+        self.send(message='next')            # and then as history, from what was stored
+        heard += [next(m['content'] for m in self.heard() if m['role'] == 'user')]
+        self.assertEqual(len(heard), 4)
+        for value in heard:
+            seen = json.dumps([part for part in value if part['type'] == 'text']) + value[1].get('_name', '') + files.plain(value)
+            for part in (secret[:6], CREDENTIAL[:8], CREDENTIAL[4:12]):
+                self.assertNotIn(part, seen)
+            self.assertIn('[REDACTED:github-token:40]', seen)
+            self.assertEqual(files.plain(value).count(files.CUT), 2)
+        self.assertIn('[REDACTED:password:14]', files.plain(heard[0]))
+        for info, item in zip(first[0]['attachments'], sent):
+            self.assertLessEqual(len(info['name']), 128)
+            self.assertEqual(self.client.get(info['url']).content, base64.b64decode(item['data']))
+        for saved in self.folder.glob('*.txt'):
+            self.assertLessEqual(saved.stat().st_size, files.MAX_TEXT)
+
     def test_no_document_reader_and_local_model(self):
         with patch.object(files, 'find_spec', return_value=None):
             self.assertFalse(self.client.get('/api/chat/status').json()['attachments']['documents'])

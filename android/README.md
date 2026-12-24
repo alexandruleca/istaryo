@@ -61,6 +61,8 @@ Use a fresh install for testing if you previously ran the development spike, whi
    Open **Live** for agents or **Needs you** for pending prompts and Board requests.
    Each answer, message and request to stop a Dispatched run needs a fresh biometric or screen-lock confirmation.
    These actions need a live connection.
+   **Attach** in a session's message box sends up to six pictures, text files and documents with a message, under 16 MB together; the confirmation says how many go ([what it takes](../docs/android.md#page-by-page)).
+   They wait in the app's memory until then and leave the phone once sent, cancelled or locked ([ADR 0602](../docs/adr/0602-ranyar-stages-a-messages-files-on-the-phone-and-its-confirmation-names-them-by-id-and-count.md)).
 
 **More** holds Recordings, Reminders, Artifacts, core memories, skills and personas, and Devices.
 Artifacts shows the desktop's cards with their thumbnails, plays decks and canvases, runs pages in a sandboxed frame and takes Comments on the Version being read ([what the page does](../docs/android.md#what-the-phone-does)).

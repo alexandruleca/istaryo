@@ -164,11 +164,6 @@ def _start_reason(worktree: dict) -> str:
     return f" (start: {_line(reason)}{': ' + _line(error) if error else ''})"
 
 
-def _fallback(worktree: dict) -> str:
-    """What a run whose base fetch failed uses instead, as the prompt names it."""
-    return "the project folder's commit" if worktree.get('base_source') == 'folder' else 'cached base'
-
-
 def persons_comments(task: str, workspace: str) -> list[str]:
     """The person's comments on ``task`` since its last Dispatched run ended,
     on any paired device, or since it was created; each a prompt line with
@@ -564,7 +559,7 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
            "return this Task to Ready for another run to take in the latest base."]
           if worktree.get('merge_pending') and worktree['merge_pending'] != worktree['base_commit']
           and not worktree.get('catch_up') else []),
-        *([f"- Base fetch failed: {_line(worktree['refresh_error'])}. Using {_fallback(worktree)} "
+        *([f"- Base fetch failed: {_line(worktree['refresh_error'])}. Using cached base "
            f"{worktree['base_commit']}."]
           if worktree.get('refresh_error') else []),
         *([f"- Uncommitted work deferred merging {worktree['base']} at {worktree['base_commit']}. "
@@ -589,7 +584,12 @@ def prompt(state: dict, *, workspace: str, worktree: dict, token: str, role: str
           ['- No claim token: do not claim the Task; comment only.'] if role == 'mend' else
           [f'- Your claim token: {token}']),
         *([f'- Review against: {base} (`git diff {base}...HEAD` when it is a commit)',
-           '- Your role: review. Follow the "Reviewing" part of the instructions below.'] if role == 'review' else []),
+           '- Your role: review. Follow the "Reviewing" part of the instructions below.',
+           '- Tests that must run here: the test modules covering the files the reviewed diff changes. List them '
+           'from the diff and the test suite, and run each one. If one could not run in this session (the sandbox '
+           'refused it, or it errored in setUp), do not pass the Task on the other checks: return it to Ready with '
+           'a comment starting "checks could not run here" that names each module and the refusal.']
+          if role == 'review' else []),
         *(landability_lines(worktree, handoff) if role == 'review' else []),
         *(landed_lines(landed, worktree) if role == 'review' else []),
         *(['- Your role: refine. Follow the "Refining" part of the instructions below.'] if role == 'refine' else []),
@@ -1220,9 +1220,9 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
                 fetch=True, project_target=project_target)
             if waiting_on:
                 raise ValueError(f"{state['id']} is waiting for {', '.join(waiting_on)} to reach {base}")
-        elif not landing and target is None and base != folder.get('branch') and git.upstream_remote(folder['path'], base):
-            # A base this checkout does not hold starts from its remote tip: fetched
-            # before the claim, so a base Imprint never fetched here claims nothing
+        elif not landing and target is None and git.upstream_remote(folder['path'], base):
+            # A base that tracks a remote starts from its remote tip: fetched before
+            # the claim, so a base Imprint never fetched here claims nothing
             # while its remote cannot be reached (NeverFetched passes the Task over).
             target, refresh_error = git.base_tip(folder['path'], base, refresh=True)
     # Where the Task's own commits start, read before this run's checkpoint adds a base of its own (T-z4vek).

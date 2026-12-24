@@ -1,4 +1,4 @@
-import { promptRemoteAgent, sendAgentMessage, type AgentMessage, type HostedPrompt, type LiveAgent } from "@/lib/api";
+import { promptRemoteAgent, sendAgentMessage, type AgentMessage, type HostedPrompt, type LiveAgent, type Upload } from "@/lib/api";
 import { isHosted, messageState } from "./format";
 
 /** What the message box sent: a prompt to a session a linked device hosts, a message to any other (ADR 0530). */
@@ -14,10 +14,12 @@ export function arrives(agent: LiveAgent, remote: boolean): string {
   return "Goes as a message: it hears it after its next tool call.";
 }
 
-/** Send the message box's text the way the session takes it. */
-export async function write(agent: LiveAgent, text: string, fingerprint?: string): Promise<Written> {
-  if (fingerprint && promptsTo(agent, true)) return { kind: "prompt", prompt: (await promptRemoteAgent(fingerprint, agent.id, text)).prompt };
-  return { kind: "message", message: (await sendAgentMessage(agent.id, text, fingerprint)).message };
+/** Send the message box's text, and its files (ADRs 0596, 0601), the way the session takes them. */
+export async function write(agent: LiveAgent, text: string, fingerprint?: string, attachments: Upload[] = []): Promise<Written> {
+  if (fingerprint && promptsTo(agent, true)) {
+    return { kind: "prompt", prompt: (await promptRemoteAgent(fingerprint, agent.id, text, attachments)).prompt };
+  }
+  return { kind: "message", message: (await sendAgentMessage(agent.id, text, fingerprint, attachments)).message };
 }
 
 /** The toast that says which was sent, and where it got to. */

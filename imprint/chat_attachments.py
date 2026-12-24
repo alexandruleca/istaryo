@@ -11,11 +11,16 @@ from dataclasses import dataclass
 from importlib.util import find_spec
 from urllib.parse import quote
 
+from . import redaction
+
 MAX_FILES = 6
 MAX_REQUEST = 16 << 20
 MAX_IMAGE = 2 << 20
 MAX_TEXT = 256 << 10
 MAX_DOCUMENT = 10 << 20
+NAME_CHARS = 128
+# Read past a long document's cut, so a secret that crosses it is recognized whole.
+MARGIN = 16 << 10
 IMAGE_TURNS = 3
 LOCAL_NOTE = "The local model can't read images. Choose a cloud model in Chat settings to send them."
 TOO_LARGE = "Send a message and files totaling less than 16 MB, including base64."
@@ -55,7 +60,6 @@ class Upload:
     info: dict
     data: bytes
     text: str = ''
-    given: str = ''  # the name as sent, before it was made safe and short
 
 
 def _kreuzberg() -> bool:
@@ -87,13 +91,35 @@ def _document(name: str, data: bytes, mime: str, reader: str | None) -> str:
     return text
 
 
-def shown_chars(text: str) -> int:
-    """How many characters of a document's text fit before the note that it was cut."""
-    return len(text.encode('utf-8')[:MAX_TEXT - len(CUT)].decode('utf-8', errors='ignore'))
+def redact_all(texts: list[str]) -> list[str]:
+    try:
+        return redaction.redact_all(texts)
+    except RuntimeError:
+        raise Refused('The files could not be redacted. Check the Privacy Filter settings.') from None
 
 
-def _cut(text: str) -> str:
-    return text[:shown_chars(text)] + CUT if len(text.encode('utf-8')) > MAX_TEXT else text
+def _safe_names(given: list[str]) -> list[str]:
+    """File names as sent, redacted, then made safe and short. In that order:
+    a name without its colon, or cut, may no longer show that it holds a secret."""
+    names = [redaction.clean_name(name.replace('\\', '/').rsplit('/', 1)[-1], UNSAFE) for name in redact_all(given)]
+    # Again: a character taken out may have hidden one.
+    return [redaction.shorten(name.strip(' .'), NAME_CHARS).rstrip(' .') or 'attachment' for name in redact_all(names)]
+
+
+def _fit(texts: list[str]) -> list[str]:
+    """Documents' texts, redacted and then cut to the limit. A longer one is
+    read only MARGIN past it, and that end is left out, as it may begin a
+    secret that could not be recognized."""
+    window = MAX_TEXT + MARGIN
+    fitted = []
+    for text, whole in zip(redact_all([text[:window] for text in texts]), texts):
+        if more := len(whole) > window:
+            text = text[:-MARGIN]
+        if more or len(text.encode('utf-8')) > MAX_TEXT:
+            room = len(text.encode('utf-8')[:MAX_TEXT - len(CUT)].decode('utf-8', errors='ignore'))
+            text = redaction.shorten(text, room) + CUT
+        fitted.append(text)
+    return fitted
 
 
 def _image_mime(data: bytes) -> str | None:
@@ -122,13 +148,8 @@ def _image(data: bytes, name: str, images: bool, note: str) -> dict:
     return info
 
 
-def _upload(item: dict) -> Upload:
-    if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ('name', 'mime', 'data')):
-        raise Refused("Each file needs a name, type and base64 data.")
+def _upload(item: dict, name: str) -> Upload:
     leaf = item['name'].replace('\\', '/').rsplit('/', 1)[-1]
-    name = ''.join(c for c in leaf if c.isprintable() and c not in UNSAFE).strip(' .')[:128].rstrip(' .')
-    if not name:
-        name = 'attachment'
     try:
         data = base64.b64decode(item['data'], validate=True)
     except ValueError:
@@ -137,7 +158,7 @@ def _upload(item: dict) -> Upload:
     if image := _image_mime(data):
         if len(data) > MAX_IMAGE:
             raise TooLarge(f"{name} is over the 2 MB image limit.")
-        return Upload({**info, 'kind': 'image', 'mime': image}, data, given=item['name'])
+        return Upload({**info, 'kind': 'image', 'mime': image}, data)
     ext = leaf.lower().rpartition('.')[2] if '.' in leaf else ''
     mime = item['mime'].partition(';')[0].strip().lower()
     if mime.startswith('image/') or ext in ('png', 'jpeg', 'jpg', 'gif', 'webp'):
@@ -146,7 +167,7 @@ def _upload(item: dict) -> Upload:
     if document in _READERS:
         if len(data) > MAX_DOCUMENT:
             raise TooLarge(f"{name} is over the 10 MB document limit.")
-        return Upload({**info, 'kind': 'document', 'mime': document}, data, given=item['name'])
+        return Upload({**info, 'kind': 'document', 'mime': document}, data)
     try:
         text = data.decode('utf-8')
     except UnicodeDecodeError:
@@ -157,7 +178,7 @@ def _upload(item: dict) -> Upload:
         raise TooLarge(f"{name} is over the 256 KB text limit.")
     if not re.fullmatch(r'[a-z0-9.+-]{1,64}/[a-z0-9.+-]{1,64}', mime):
         mime = 'text/plain'
-    return Upload({**info, 'kind': 'text', 'mime': mime}, data, text, given=item['name'])
+    return Upload({**info, 'kind': 'text', 'mime': mime}, data, text)
 
 
 def unpack(body: dict) -> list[Upload]:
@@ -169,20 +190,26 @@ def unpack(body: dict) -> list[Upload]:
         raise Refused("Send at most 6 files with one message.")
     if not isinstance(body.get('message', ''), str):
         raise Refused("The message must be text.")
-    return [_upload(item) for item in items]
+    if not all(isinstance(item, dict) and all(isinstance(item.get(k), str) for k in ('name', 'mime', 'data'))
+               for item in items):
+        raise Refused("Each file needs a name, type and base64 data.")
+    return [_upload(item, name) for item, name in zip(items, _safe_names([item['name'] for item in items]))]
 
 
-def validate(body: dict, images: bool, note: str = LOCAL_NOTE, *, whole: bool = False) -> list[Upload]:
-    """``note`` says why images are refused when ``images`` is false. With
-    ``whole`` a document's text is not cut: the caller does, once it is redacted."""
+def validate(body: dict, images: bool, note: str = LOCAL_NOTE) -> list[Upload]:
+    """The files of a message, their names and the documents' text redacted. A
+    text file's text is as sent. ``note`` says why images are refused when
+    ``images`` is false."""
     files = unpack(body)
     for file in files:
         info = file.info
         if info['kind'] == 'image':
             info.update(_image(file.data, info['name'], images, note))
         elif info['kind'] == 'document':
-            text = _document(info['name'], file.data, info['mime'], _READERS[info['mime']])
-            file.text = text if whole else _cut(text)
+            file.text = _document(info['name'], file.data, info['mime'], _READERS[info['mime']])
+    documents = [file for file in files if file.info['kind'] == 'document']
+    for file, text in zip(documents, _fit([file.text for file in documents])):
+        file.text = text
     return files
 
 
@@ -217,7 +244,6 @@ def content(message: str, files: list[Upload]) -> str | list:
     already redacted."""
     if not files:
         return message
-    from .redaction import redact_all
     blocks, pictures, names = [], [], []
     for file in files:
         name = file.info['name']
@@ -229,10 +255,7 @@ def content(message: str, files: list[Upload]) -> str | list:
             names.append(name)
         else:
             blocks.append(f'[image: {name}]')
-    try:
-        cleaned = redact_all([*blocks, *names])
-    except RuntimeError:
-        raise Refused("Chat could not redact the files. Check the Privacy Filter settings.") from None
+    cleaned = redact_all([*blocks, *names])
     text = '\n\n'.join(([message] if message else []) + cleaned[:len(blocks)])
     for picture, label in zip(pictures, cleaned[len(blocks):]):
         picture['_name'] = label

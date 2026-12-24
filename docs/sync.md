@@ -362,6 +362,8 @@ message was over its size limit says so; the public relay takes 80 MiB and a
 sync message is at most 64 MiB, so only a relay or proxy with a lower limit does
 that. Any other close on the joining side says that the relay closed the
 connection, and why when the relay gave a reason or the other device left.
+The opening side says the same when the connection closes before both devices have compared what they hold, for example while it still waits for the other one to join.
+Such an attempt counts as neither a sync nor a check on either side: the times and result of the last one stay, and an exchange that was asked for is still due.
 
 Pause/forget control frames run before opening either index, so revocation also
 works after a workspace is removed or embedding settings become incompatible.

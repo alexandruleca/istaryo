@@ -4,6 +4,8 @@ through Istaryo's sandbox and real server with a stand-in for OpenCode (ADR 0455
 import fnmatch
 import json
 import os
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +19,7 @@ from unittest.mock import patch
 from imprint import sandbox, tasks
 from imprint.dispatch import clients, confined, dispatched, opencode, runners, store
 from test_dispatch_run import DispatchCase, _git, executable
+from staging import outside_tmp
 from test_sandbox import _runs
 
 BINARY = '/home/me/.opencode/bin/opencode'
@@ -321,6 +324,26 @@ class ToolsTests(unittest.TestCase):
             server.write_text('', encoding='utf-8')  # one that ends at once
             self.assertEqual(listed(1), set())
 
+    @unittest.skipIf(sys.platform == 'win32', 'POSIX shells')
+    def test_time_counts_and_not_how_often_a_busy_computer_looked(self):
+        """Each look takes half a second, so 20 of them took ten and passed a server that came in after three (T-2xzct)."""
+        with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as programs:
+            server, looks = Path(temp) / 'late.py', Path(programs) / 'looks'
+            server.write_text(LATE, encoding='utf-8')
+            executable(Path(programs) / 'grep', f'#!/bin/sh\necho >>{shlex.quote(str(looks))}\nsleep .5\nexec {shutil.which("grep")} "$@"\n')
+
+            def listed(seconds, late_by):
+                looks.write_text('')
+                done = subprocess.run(['sh', '-c', opencode.LISTED, 'sh', str(seconds), sys.executable, str(server)], capture_output=True,
+                                      encoding='utf-8', timeout=60, env={
+                                          **os.environ, 'TMPDIR': temp, 'PATH': os.pathsep.join((programs, os.environ['PATH'])),
+                                          'IMPRINT_LATE': 'tools/list', 'IMPRINT_LATE_BY': str(late_by)})
+                self.assertEqual((done.returncode, os.listdir(temp)), (0, ['late.py']), done.stderr)
+                self.assertLess(len(looks.read_text().splitlines()), 20)
+                return opencode.listed(done.stdout)
+            self.assertEqual(listed(opencode.PATIENCE, 3), set())
+            self.assertEqual(listed(10, 1), {'search', 'store', 'task_edit', 'tasks'})
+
 
 @unittest.skipUnless(sys.platform.startswith('linux') or sys.platform == 'darwin', 'needs POSIX process groups')
 class LimitTests(unittest.TestCase):
@@ -447,7 +470,7 @@ class RunTests(DispatchCase):
 
     def setUp(self):
         # The sandbox gives the session a /tmp of its own: what the runs use must lie elsewhere.
-        outside = patch.object(tempfile, 'tempdir', '/var/tmp')
+        outside = patch.object(tempfile, 'tempdir', outside_tmp())
         outside.start()
         self.addCleanup(outside.stop)
         super().setUp()

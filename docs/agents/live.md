@@ -96,7 +96,8 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   A session without an inbox or a transcript, a message the transcript has not shown after 30 seconds (Claude Code held or refused it) or that could not be sent, and every message to another client, is told once [as a comment is](../tasks.md#comments), in most clients after the agent's next tool call: an agent idle at its prompt hears it only once someone types there.
   An agent holding a Task also gets the message there as your comment, already told, so the Task's history and your paired devices see it.
   The card lists your last messages with how far each got: waiting for its next tool call, delivered (as a peer message, after its next tool call, with its next prompt or on its next Istaryo reply), held, refused or failed.
-  The API also takes images and files with a message, up to six, with the kinds and limits of [a hosted session's](hosted-cursor.md#images-and-files) ([ADR 0601](../adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)); the message box does not send them yet.
+  A message can carry pictures and files, also without text ([ADR 0601](../adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)): up to six, pictures up to 2 MB, text files up to 256 KB and documents up to 10 MB, under 16 MB together, the kinds and limits of [a hosted session's](hosted-cursor.md#images-and-files).
+  The message box of the conversation panel attaches them as [Chat's](../dashboard.md#chat) does: its paperclip, a pasted picture and files dropped on the conversation, as chips above the text, a picture made at most 1568 px on its long side first; the card's quick **Message** sends text only.
   Istaryo writes them to `~/.imprint/message-files/<message id>` where the session runs, in its WSL distribution or on this device, open to you alone and never in the project, and the agent gets each one's name and path.
   The conversation panel, paired devices and what Istaryo learns of the conversation show the files' names without that path.
   Text files, and the text read from documents, are redacted first; pictures are written as you sent them.
@@ -105,6 +106,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   A Cursor host's card takes files only once its conversation has called Istaryo: until then a message reaches whichever of its conversations calls first, in a project Istaryo does not know.
   So is one whose text and paths together are more than the session can be told at once, which takes a very long home folder.
   When the session was resumed where it cannot open files sent before, the agent is told the text and the files' names, and the message says so.
+  The card says only that such a session takes no files, not which of these reasons holds: its message box refuses files as you attach them and names the cases.
   Istaryo does not know of a sandbox you set up yourself: an agent whose sandbox hides that folder cannot open the files.
   The files go 30 days after the agent was told, or after you sent them when its session ended first and no server that could still tell it runs; those in a WSL distribution that is not running go once it runs again.
   A message does not answer a permission prompt or close a choice dialog.
@@ -114,6 +116,8 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   Ranyar's Agents and the controller page fold them the same way.
   It shows the end first, **Load earlier** reads further back, and every 2.5 seconds it adds the complete lines written since.
   Your messages appear where you sent them with their state, marked **seen** once their text shows up in the transcript, and a box at the bottom sends another.
+  A message's pictures show as thumbnails that open full size, and its other files download, from the copy this device keeps; a document comes as the text the agent got.
+  A failed send leaves the text and the files in the box; a sent one empties it of what it sent, and keeps what you typed or attached meanwhile.
   Nothing read is kept, synced or sent to a model.
   Claude Code, Codex, Cursor CLI, Grok and OpenCode sessions have it.
   - A **Cursor CLI** session's panel ([ADR 0276](../adr/0276-the-conversation-panel-reads-cursor-cli-sessions-without-tool-results-or-seen-marks.md)) shows your words from Cursor's `<user_query>`, without its `<timestamp>`, and a line at each turn's end, in red with its status when the turn did not succeed.
@@ -130,6 +134,8 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
     **Message**, **Stop** and prompt answers in cards, List rows and the conversation are available when that device has granted this device access for the agent's workspace.
     The disabled controls give the reason.
     The message box sends a session that device hosts a prompt, its next turn, and a session started in a terminal a message; it says under the box how the text will arrive and in the toast which it sent ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
+    Both carry pictures and files when that device runs a release that takes them and the agent can open them ([ADR 0596](../adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)); otherwise the box refuses them as you attach them and says why, such as that device asking to be updated, so no message goes without them.
+    Files sent to another device's agent show by name, kind and size, since only that device keeps them.
     **Stop** on a hosted session asks, then stops its running turn and answers the requests it waits on as cancelled; the session stays open, and it is off while no turn runs.
     The **⋯** menu has **Open Task** because the Board syncs.
     History, the floating button and the tray use this device's own agents.

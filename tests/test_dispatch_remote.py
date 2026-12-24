@@ -6,11 +6,12 @@ import tempfile
 import threading
 import time
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
 from imprint import config, landing, tasks, workspace_policy
-from imprint.dispatch import dispatched, folders, git, guards, loop
+from imprint.dispatch import dispatched, folders, git, guards, loop, status, store
 
 from test_dispatch_loop import LoopCase
 from test_dispatch_run import DispatchCase, _git, end, landing_settled
@@ -115,6 +116,7 @@ class PushTests(RemoteCase):
         self.assertFalse([c for c in tasks.user_inbox(mark=False) if 'push' in c['text']])
 
     def test_a_failed_push_leaves_a_comment_and_the_task_in_review(self):
+        git.base_tip(str(self.repo), 'dev', refresh=True)  # fetched before the remote went away
         _git(self.repo, 'remote', 'set-url', 'origin', str(self.root / 'gone.git'))
         self.worked_here()
         self.assertEqual(tasks.get(self.task)['status'], 'review')
@@ -787,27 +789,81 @@ class FreshBaseTests(RemoteCase):
         self.assertEqual(self.checkout(), before)
         self.assertFalse((self.repo / 'landed.txt').exists())
 
-    def test_a_failed_fetch_starts_from_the_folders_commit_and_says_why(self):
-        self.advance('landed.txt', 'landed elsewhere')  # out of reach from here
+    def lose_the_remote(self) -> tuple[str, str, str]:
+        """The remote stops answering while this checkout's dev holds a commit of its own."""
         (self.repo / 'local.txt').write_text('committed here, not pushed\n')
         _git(self.repo, 'add', 'local.txt')
         _git(self.repo, 'commit', '-qm', 'Local work')
-        cached = git.run(str(self.repo), 'rev-parse', 'origin/dev')
         _git(self.repo, 'remote', 'set-url', 'origin', str(self.root / 'gone.git'))
-        before = self.checkout()
-        self.assertNotEqual(before[0], cached)
+        return self.checkout()
+
+    def test_a_failed_fetch_starts_from_the_tip_istaryo_fetched_not_the_older_checkout(self):
+        tip = self.advance('landed.txt', 'landed elsewhere')
+        self.assertEqual(git.base_tip(str(self.repo), 'dev', refresh=True), (tip, None))  # Istaryo's own fetch
+        before = self.lose_the_remote()
 
         with self.assertLogs('imprint.dispatch.git', level='WARNING'):
             run = dispatched.run(self.task)
 
-        self.assertEqual(run['worktree'], str(self.home / '.imprint' / 'worktrees' / 'shop' / self.task))
+        self.assertEqual(run['outcome'], 'review', run)
         text = self.first_checkpoint()
-        self.assertIn("(start: the folder's commit, as fetching dev from origin failed: fatal:", text)
-        self.assertTrue(text.endswith(f'made from dev at {before[0]}.'), text)
-        self.assertIn(f"Using the project folder's commit {before[0]}.", self.recorded()['prompt'])
-        self.assertTrue(git.is_ancestor(run['worktree'], before[0], 'HEAD'))
-        self.assertFalse((Path(run['worktree']) / 'landed.txt').exists())
+        self.assertIn("(start: dev's remote tip as last fetched, as fetching it from origin failed: fatal:", text)
+        self.assertTrue(text.endswith(f'made from dev at {tip}.'), text)
+        self.assertIn(f'Using cached base {tip}.', self.recorded()['prompt'])
+        self.assertTrue((Path(run['worktree']) / 'landed.txt').exists())
+        self.assertFalse((Path(run['worktree']) / 'local.txt').exists())
         self.assertEqual(guards.recorded_base(self.task, 'default'), 'dev')
+        self.assertEqual(self.checkout(), before)
+
+    def test_a_failed_fetch_with_no_recorded_tip_claims_nothing_and_status_says_why(self):
+        self.advance('landed.txt', 'landed elsewhere')  # out of reach from here
+        before = self.lose_the_remote()
+        store.switch('default', True)
+
+        with self.assertLogs('imprint.dispatch.git', level='WARNING'):
+            for _ in range(guards.limit('dispatch.failure_limit') + 1):
+                self.assertIsNone(self.dispatcher.dispatch())
+
+        self.assertEqual(store.recent(5), [])
+        self.assertFalse(self.record.exists())  # no client started
+        self.assertNotIn('claimed', [event['kind'] for event in tasks.history(self.task)])
+        self.assertEqual(guards.failures_in_a_row(), 0)
+        self.assertTrue(store.roles('default'))  # no role switched off
+        [passed] = status.status('default')['skipped']
+        self.assertEqual(passed['id'], self.task)
+        self.assertRegex(passed['reason'], 'could not fetch dev from origin .*gone.git')
+        self.assertEqual(self.checkout(), before)
+
+    def test_a_continuing_branch_with_no_recorded_tip_is_not_claimed_when_the_fetch_fails(self):
+        run = self.worked_here()
+        tip = git.run(str(self.repo), 'rev-parse', run['branch'])
+        tasks.move(self.task, 'ready', actor=tasks.USER)
+        with closing(store._connect()) as conn, conn:
+            conn.execute('DELETE FROM fetched_tips')
+        before = self.lose_the_remote()
+        claims = [e['kind'] for e in tasks.history(self.task)].count('claimed')
+
+        with self.assertLogs('imprint.dispatch.git', level='WARNING'), self.assertRaises(git.NeverFetched):
+            dispatched.start(self.task)
+
+        self.assertEqual([e['kind'] for e in tasks.history(self.task)].count('claimed'), claims)
+        self.assertEqual([r['id'] for r in store.recent(5)], [run['id']])
+        self.assertEqual(git.run(str(self.repo), 'rev-parse', run['branch']), tip)
+        self.assertEqual(self.checkout(), before)
+
+    def test_a_continuing_branch_takes_in_the_recorded_tip_when_the_fetch_fails(self):
+        run = self.worked_here()
+        tasks.move(self.task, 'ready', actor=tasks.USER)
+        tip = self.advance('landed.txt', 'landed elsewhere')
+        git.base_tip(str(self.repo), 'dev', refresh=True)
+        before = self.lose_the_remote()
+
+        with self.assertLogs('imprint.dispatch.git', level='WARNING'):
+            again = dispatched.run(self.task)
+
+        self.assertEqual(again['branch'], run['branch'])
+        self.assertTrue(git.is_ancestor(again['worktree'], tip, 'HEAD'))
+        self.assertFalse((Path(again['worktree']) / 'local.txt').exists())
         self.assertEqual(self.checkout(), before)
 
     def test_a_task_branch_checked_out_starts_from_the_mainlines_remote_tip(self):
