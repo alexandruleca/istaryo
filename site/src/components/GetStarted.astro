@@ -1,0 +1,41 @@
+---
+import DownloadButton from './DownloadButton.astro';
+import DownloadNote from './DownloadNote.astro';
+import Shot from './Shot.astro';
+import connected from '../assets/shots/connected-agents.png';
+
+const steps = [
+  { title: 'Download Istaryo', body: 'For macOS on Apple silicon, Windows and Linux. It is free, and there is no account to make.' },
+  { title: 'Let setup connect your agents', body: 'It finds Claude Code, Codex, Cursor and the others on this computer. Change any of them later under Connected agents.' },
+  { title: 'Ask, or hand off a Task', body: 'Your agents now share one memory and one Board.' },
+];
+---
+
+<section id="get-started" class="island section border-t border-[color:var(--color-border)] bg-[color:var(--color-bg)]">
+  <div class="wrap grid grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-14">
+    <div>
+      <h2 class="h2 !mt-0">Three steps to start.</h2>
+      <p class="lede">Setup chooses what suits your computer and downloads the models it needs. You can change it all later.</p>
+      <ol class="mt-8 space-y-6">
+        {steps.map((step, at) => (
+          <li class="flex gap-4">
+            <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[color:var(--color-border-strong)] text-sm font-semibold" aria-hidden="true">{at + 1}</span>
+            <div>
+              <h3 class="font-semibold leading-8">{step.title}</h3>
+              <p class="mt-1 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">{step.body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <DownloadButton class="mt-9" />
+      <DownloadNote class="mt-4" />
+    </div>
+    <Shot
+      src={connected}
+      alt="Connected agents in the dashboard: each agent on this computer, with Connect or Disconnect beside it"
+      machine="alice-laptop"
+      page="Connected agents"
+      sizes="(min-width: 1024px) 600px, 100vw"
+    />
+  </div>
+</section>

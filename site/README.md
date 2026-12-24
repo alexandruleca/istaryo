@@ -8,13 +8,13 @@ The marketing + docs site deployed to https://istaryo.com via GitHub Pages.
 - **Starlight 0.42** — docs UI with Pagefind search; reads from `src/content/docs/` which is a symlink to the repo-root `../docs/` folder so Markdown stays the single source of truth. Markdown runs through Sätteri; a small mdast plugin in `astro.config.mjs` turns ```` ```mermaid ```` fences into `<pre class="mermaid">` before Expressive Code highlights code, and a head script renders them.
 - **Tailwind CSS v4** — landing/benchmarks/FAQ styling. Design tokens and shared classes (`.wrap`, `.section`, `.card`, `.btn`, `.term`, …) live in `src/styles/global.css`; icons are inline SVG via `src/components/Icon.astro`.
 - **Dashboard screenshots** in `src/assets/` are optimized by `astro:assets` at build time. They show the real dashboard with a sample workspace.
-- `scripts/build-benchmarks.mjs` parses `../BENCHMARK.md` into `src/data/benchmarks.json` at build time so hero numbers, the benchmarks page, and the benefit cards stay in sync with reality.
+- `scripts/build-benchmarks.mjs` parses `../BENCHMARK.md` into `src/data/benchmarks.json` at build time so the benchmarks page stays in sync with reality.
 
 ## Pages
 
 | Path | Source |
 |------|--------|
-| `/` | `src/pages/index.astro` — hand-authored landing |
+| `/` | `src/pages/index.astro` — the landing: six sections, one component each (`Hero`, `Hosts`, `Jobs`, `Everywhere`, `Yours`, `GetStarted`) |
 | `/benchmarks` | `src/pages/benchmarks.astro` — full benchmark tables from `BENCHMARK.md` |
 | `/faq` | `src/pages/faq.astro` — SEO-targeted "MCP memory layer" Q&A |
 | `/chrome-extension/` | `src/pages/chrome-extension.astro` — Chrome ZIP and signed Firefox add-on downloads, manual installation and coming-soon integrations |
@@ -23,7 +23,7 @@ The marketing + docs site deployed to https://istaryo.com via GitHub Pages.
 | `/installation`, `/mcp`, `/architecture`, … | `../docs/*.md` via Starlight content collection |
 | `/404` | `src/pages/404.astro` |
 
-Links to a section (`/#sync`, a docs heading) land on it after the web fonts arrive: `public/scripts/anchors.js`, loaded by the landing layout and the Starlight head, lands again once fonts and images have loaded unless the visitor has scrolled, then turns on smooth scrolling for in-page links (`html.smooth-scroll`).
+Links to a section (`/#jobs`, a docs heading) land on it after the web fonts arrive: `public/scripts/anchors.js`, loaded by the landing layout and the Starlight head, lands again once fonts and images have loaded unless the visitor has scrolled, then turns on smooth scrolling for in-page links (`html.smooth-scroll`).
 
 ## Develop
 
@@ -44,15 +44,21 @@ normal Pages rebuild so the new ZIP appears automatically. Preview source is
 kept in `extensions/chrome`; runtime ZIP assembly and validation live in
 `scripts/package_chrome_extension.py` and `extensions/chrome/tests`.
 
-The landing page's Istaryo Ranyar section (`src/components/Ranyar.astro`), the
-app's own page `/ranyar/`, the download page and the FAQ link the Android app's
+The landing page's download buttons (`src/components/DownloadButton.astro`) and
+the download page's picker choose the same build for the visitor's computer with
+`src/lib/installers.mjs`; without JavaScript, on a phone and where no build runs
+they lead to `/download/`. A job page shows one idea per section with
+`src/components/IdeaRow.astro` around a `Shot` or a `PhoneShot`, as the landing
+does. A `Shot` with a `dark` picture follows the page's theme.
+
+The app's own page `/ranyar/`, the download page and the FAQ link the Android app's
 `istaryo-ranyar-arm64.apk` from the latest stable release that carries it
 (`src/lib/android-app.mjs`, `src/components/AndroidApp.astro`), and the releases
-page until one does. The landing section, the install card, the nav's **Mobile
+page until one does. The landing's Everywhere section, the nav's **Mobile
 app** and the footer lead to `/ranyar/`, which follows the docs' theme choice;
 the docs page, with the install and pairing steps, is `../docs/android.md`. An
 iOS app is planned: until it exists, the pages point iPhone users to the browser
-remote control (`/#remote`).
+remote control (`/dashboard/#devices-and-sync`).
 
 ## Analytics
 
@@ -72,7 +78,7 @@ The [privacy policy](src/pages/privacy.astro) describes these events and cookies
 
 Every event also carries `placement`: the id of the nearest `section[id]`, or the nearest `header`, `footer`, `nav`, `aside` or `main`. To give an element its own event, add `data-track="<event>"` and `data-track-<param>` attributes; `data-track-ignore` on an element or an ancestor sends nothing. `link_text`, `link_url`, `file_name`, `file_extension` and `outbound` fill GA's built-in dimensions; register `placement`, `command`, `tab_group`, `tab`, `label`, `option` and `version` as event-scoped custom dimensions to report on them.
 
-The landing page's Sync section shows the public relay's live status (`src/components/RelayStatus.astro`): the browser reads `https://sync.quentistaryo.com/health` on load and every 30 seconds while the tab is visible, and links to the relay in a new tab.
+The Sync and share page shows the public relay's live status (`src/components/RelayStatus.astro`): the browser reads `https://sync.quentistaryo.com/health` on load and every 30 seconds while the tab is visible, and links to the relay in a new tab.
 
 ## Build
 

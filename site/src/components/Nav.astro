@@ -4,14 +4,14 @@ import Icon from './Icon.astro';
 // A link, or a menu of links whose button opens it.
 type NavLink = { label: string } & ({ href: string; children?: never } | { href?: never; children: { href: string; label: string }[] });
 const links: NavLink[] = [
-  { href: '/#benefits', label: 'Why Istaryo' },
-  { href: '/#forge', label: 'Forge' },
+  { href: '/#jobs', label: 'Why Istaryo' },
+  { href: '/#hand-off', label: 'Forge' },
   {
     label: 'Share & collaborate',
     children: [
-      { href: '/#sync', label: 'Sync & share' },
-      { href: '/#remote', label: 'Remote control' },
-      { href: '/#artifacts', label: 'Artifacts' },
+      { href: '/sync-and-share/', label: 'Sync & share' },
+      { href: '/dashboard/#devices-and-sync', label: 'Remote control' },
+      { href: '/artifacts-and-presentations/', label: 'Artifacts' },
     ],
   },
   { href: '/chrome-extension/', label: 'Browser extension' },

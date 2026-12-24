@@ -1,0 +1,18 @@
+---
+// The line under a DownloadButton: the other systems, and the way in for
+// people who prefer a terminal.
+interface Props {
+  class?: string;
+}
+const { class: className = '' } = Astro.props;
+---
+
+<p class={`text-sm text-[color:var(--color-text-dim)] ${className}`}>
+  <span
+    data-download-systems
+    data-macos="Also for Windows and Linux"
+    data-windows="Also for macOS and Linux"
+    data-linux="Also for macOS and Windows"
+  >For macOS, Windows and Linux</span> ·
+  <a href="/download/#from-the-terminal" class="underline underline-offset-4 hover:text-ink">Install from the terminal</a>
+</p>

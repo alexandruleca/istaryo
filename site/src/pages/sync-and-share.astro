@@ -3,6 +3,7 @@ import Landing from '../layouts/Landing.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
 import Icon from '../components/Icon.astro';
+import RelayStatus from '../components/RelayStatus.astro';
 import Shot from '../components/Shot.astro';
 import serveSetup from '../assets/sync/serve-setup.png';
 import serveCode from '../assets/sync/serve-code.png';
@@ -138,7 +139,7 @@ const faqs = [
             Both kinds of sync are end-to-end encrypted.
           </p>
           <div class="mt-8 flex flex-wrap gap-3">
-            <a href="/#install" class="btn btn-primary">Install Istaryo <Icon name="arrowRight" size={16} /></a>
+            <a href="/download/" class="btn btn-primary">Download Istaryo <Icon name="arrowRight" size={16} /></a>
             <a href="/sync/" class="btn btn-ghost">Read the sync docs</a>
           </div>
           <p class="mt-6 text-sm text-[color:var(--color-text-dim)] max-w-xl">
@@ -350,6 +351,7 @@ istaryo sync remove &lt;id&gt;        <span class="text-[color:var(--color-text-
           </div>
         </div>
       </div>
+      <div class="wrap mt-10"><RelayStatus /></div>
     </section>
 
     <section class="section border-t border-[color:var(--color-border)]">
@@ -369,7 +371,7 @@ istaryo sync remove &lt;id&gt;        <span class="text-[color:var(--color-text-
           ))}
         </div>
         <div class="mt-12 flex flex-wrap gap-3">
-          <a href="/#install" class="btn btn-primary">Install Istaryo <Icon name="arrowRight" size={16} /></a>
+          <a href="/download/" class="btn btn-primary">Download Istaryo <Icon name="arrowRight" size={16} /></a>
           <a href="/sync/" class="btn btn-ghost">Sync reference</a>
         </div>
       </div>

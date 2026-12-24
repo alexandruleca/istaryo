@@ -3,44 +3,26 @@ import Landing from '../layouts/Landing.astro';
 import Nav from '../components/Nav.astro';
 import Hero from '../components/Hero.astro';
 import Hosts from '../components/Hosts.astro';
-import Benefits from '../components/Benefits.astro';
-import Forge from '../components/Forge.astro';
+import Jobs from '../components/Jobs.astro';
+import Everywhere from '../components/Everywhere.astro';
 import Yours from '../components/Yours.astro';
-import Sync from '../components/Sync.astro';
-import Remote from '../components/Remote.astro';
-import Artifacts from '../components/Artifacts.astro';
-import Ranyar from '../components/Ranyar.astro';
-import Workspaces from '../components/Workspaces.astro';
-import Capture from '../components/Capture.astro';
-import Recall from '../components/Recall.astro';
-import ArchDiagram from '../components/ArchDiagram.astro';
-import Install from '../components/Install.astro';
-import CTA from '../components/CTA.astro';
+import GetStarted from '../components/GetStarted.astro';
 import Footer from '../components/Footer.astro';
 
-const title = 'Istaryo — Intelligence without boundaries.';
+const title = 'Istaryo — One memory and one Board for all your AI agents';
 const description =
-  'The independent intelligence platform. Persistent project memory for your AI coding agents. Search locally, sync workspaces with end-to-end encryption, and carry shared knowledge across sessions, tools and devices. Open source.';
+  'Istaryo remembers what your AI agents learn, gives them one Board to work from, lets you show what they made, and answers when you ask Echo. It runs on your computer. Free and open source, for macOS, Windows and Linux.';
 ---
 
-<Landing title={title} description={description} pathname="/">
+<Landing title={title} description={description} pathname="/" followsTheme>
   <Nav />
   <main>
     <Hero />
     <Hosts />
-    <Benefits />
+    <Jobs />
+    <Everywhere />
     <Yours />
-    <Forge />
-    <Sync />
-    <Remote />
-    <Artifacts />
-    <Ranyar />
-    <Workspaces />
-    <Capture />
-    <Recall />
-    <ArchDiagram />
-    <Install />
-    <CTA />
+    <GetStarted />
   </main>
   <Footer />
 </Landing>

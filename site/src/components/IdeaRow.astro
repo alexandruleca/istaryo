@@ -1,0 +1,38 @@
+---
+// One idea beside one picture: the shape every section of the landing page and
+// the job pages shares. The picture goes in the slot.
+import Icon from './Icon.astro';
+
+interface Props {
+  title: string;
+  /** Two to four things it does. */
+  points: readonly string[];
+  link?: { href: string; label: string };
+  /** The heading's level: 3 under a section's own heading. */
+  level?: 2 | 3;
+  /** Put the picture first on wide screens. */
+  flip?: boolean;
+}
+const { title, points, link, level = 2, flip = false } = Astro.props;
+const Heading = `h${level}` as 'h2' | 'h3';
+---
+
+<div class={`grid grid-cols-1 items-center gap-8 lg:gap-14 ${flip ? 'lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]' : 'lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)]'}`}>
+  <div class={flip ? 'lg:order-last' : ''}>
+    <Heading class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight text-balance">{title}</Heading>
+    <ul class="mt-5 space-y-3 text-[color:var(--color-text-muted)] leading-relaxed">
+      {points.map((point) => (
+        <li class="flex gap-3">
+          <Icon name="check" size={18} class="mt-1 shrink-0 text-accent" />
+          <span>{point}</span>
+        </li>
+      ))}
+    </ul>
+    {link && (
+      <a href={link.href} class="mt-6 inline-flex items-center gap-1.5 text-[15px] font-semibold text-ink underline underline-offset-4 decoration-[color:var(--color-border-strong)] hover:decoration-current">
+        {link.label} <Icon name="arrowRight" size={16} />
+      </a>
+    )}
+  </div>
+  <div class="min-w-0"><slot /></div>
+</div>
