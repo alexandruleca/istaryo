@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from emulation import slack
 from imprint import sandbox
+from staging import outside_tmp
 
 
 def _runs() -> bool:
@@ -246,8 +247,7 @@ class RealSandboxTests(unittest.TestCase):
     so a refusal there would prove nothing."""
 
     def setUp(self):
-        root = Path(tempfile.gettempdir()).resolve()
-        folder = tempfile.TemporaryDirectory(dir='/var/tmp' if root.is_relative_to('/tmp') else root)
+        folder = tempfile.TemporaryDirectory(dir=outside_tmp())
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name).resolve() / 'home'
         self.repo, self.tree, self.tmp = self.home / 'repo', self.home / 'worktrees' / 'task', self.home / 'runs' / 'one'
