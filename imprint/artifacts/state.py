@@ -7,6 +7,7 @@ Versions, the same latest one, and the same Versions pruned.
 from __future__ import annotations
 
 from ..event_clock import seconds
+from ..public_link import EVENT_FORMATS
 from .anchors import valid as valid_pin
 
 
@@ -80,8 +81,8 @@ def fold(events: list[dict]) -> dict:
             if version is not None and not version['thumbnail']:
                 version['thumbnail'] = data['sha256']  # the earliest thumbnail wins on every device
             continue
-        elif kind in ('shared', 'shared_external', 'unshared', 'share_views'):
-            if kind == 'shared_external':
+        elif kind in EVENT_FORMATS or kind in ('unshared', 'share_views'):
+            if kind in EVENT_FORMATS and kind != 'shared':
                 # Earlier versions stored unknown events without validating them.
                 from .sync import valid_external_event
                 if not valid_external_event(event):
@@ -147,12 +148,12 @@ def _link_event(links: dict[str, dict], event: dict, at: float) -> None:
     the person or, once it expired, by Imprint; its views are each device's
     highest count. The key and proof stay in the event, never in the state."""
     kind, data = event['kind'], event['data']
-    if kind in ('shared', 'shared_external'):
+    if kind in EVENT_FORMATS:
         if data['link'] not in links and event['actor'] == 'user':
             links[data['link']] = {'link': data['link'], 'version': data['version'], 'host': data['host'],
                                    'expires_at': data['expires_at'], 'created_at': at, 'created_by': _who(event),
                                    'ended': None, 'views': {}}
-            if kind == 'shared_external':
+            if kind != 'shared':
                 links[data['link']].update({k: data[k] for k in ('link_format', 'viewer_host', 'relay_origin')})
         return
     link = links.get(data['link'])

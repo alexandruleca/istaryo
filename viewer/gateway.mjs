@@ -61,20 +61,28 @@ function select(request, env) {
   const url = new URL(request.url);
   if (url.protocol !== 'https:' || url.username || url.password || url.hash) throw Error();
   if (url.host === 'remote.' + env.VIEWER_HOST) return selectRemote(url, env);
-  const role = roleOf(url.host, env.VIEWER_HOST);
+  const entry = url.host === env.VIEWER_HOST;
+  const role = entry ? {role: 'entry', origin: url.origin} : roleOf(url.host, env.VIEWER_HOST);
+  if ((entry || role.parent) && env.PATH_VIEWER !== 'on') throw Error();
+  if (entry && url.href.includes('?')) throw Error();
   const viewer = role.role === 'viewer';
   let release = current, key;
-  if (url.pathname === '/') key = viewer ? 'viewer.html' : 'bootstrap.html';
+  if (entry && url.pathname === '/') key = 'relay.html';
+  else if (entry && !url.pathname.startsWith('/.imprint/viewer/')) {
+    role.id = pathID(url, env.VIEWER_HOST);
+    key = 'entry.html';
+  } else if (url.pathname === '/') key = viewer ? 'viewer.html' : 'bootstrap.html';
   else if (url.pathname === '/sw.js') key = 'sw.js';
   else {
     const m = /^\/\.imprint\/viewer\/([A-Za-z0-9._-]+)\/([A-Za-z0-9.-]+)$/.exec(url.pathname);
-    if (!m || m[2] === 'viewer.html') throw Error();
+    if (!m || ['viewer.html','entry.html','relay.html'].includes(m[2])) throw Error();
     [, release, key] = m;
   }
   if (!Object.hasOwn(releases, release)) throw Error();
   const files = releases[release].files;
   if (!Object.hasOwn(files, key) || !files[key].roles.includes(role.role)) throw Error();
-  const params = key === 'viewer.html' ? routing(url) : null;
+  if (role.parent && url.href.includes('?')) throw Error();
+  const params = key === 'viewer.html' ? (role.parent ? {relay: pathRelay(env.VIEWER_HOST)} : routing(url)) : null;
   if (!params && url.href.includes('?')) throw Error();
   return {role, params, release, key, file: files[key]};
 }
@@ -83,7 +91,20 @@ function security({role, params, relays, release, key, file}) {
   const headers = {...baseHeaders, 'Content-Type': file.mime};
   const common = "default-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none'; ";
   const prefix = role.page + '/.imprint/viewer/' + release + '/';
-  if (role.role === 'remote') {
+  const ancestors = role.parent ? role.viewer + ' ' + role.parent : role.viewer;
+  if (role.role === 'entry') {
+    headers['X-Frame-Options'] = 'DENY';
+    headers['Cross-Origin-Opener-Policy'] = 'same-origin';
+    if (key === 'relay.html') {
+      headers['Content-Security-Policy'] = common + "frame-ancestors 'none'; style-src 'unsafe-inline'; img-src data:;";
+    } else if (key === 'entry.html') {
+      // The script further narrows frame-src to the exact origin derived
+      // from the fragment before creating the only frame.
+      headers['Content-Security-Policy'] = common + "frame-ancestors 'none'; style-src 'unsafe-inline'; " +
+        'script-src ' + role.origin + '/.imprint/viewer/' + release + "/entry.js; worker-src 'none'; img-src data:; " +
+        'frame-src https://*.' + role.origin.slice(8) + ';';
+    }
+  } else if (role.role === 'remote') {
     const pinned = role.origin + '/.imprint/viewer/' + release + '/';
     if (key === 'remote.html') {
       headers['X-Frame-Options'] = 'DENY';
@@ -98,18 +119,18 @@ function security({role, params, relays, release, key, file}) {
       headers['Content-Security-Policy'] = "default-src 'none'; connect-src 'self'";
     }
   } else if (role.role === 'viewer') {
-    headers['X-Frame-Options'] = 'DENY';
+    if (!role.parent) headers['X-Frame-Options'] = 'DENY';
     headers['Cross-Origin-Opener-Policy'] = 'same-origin';
     if (params) headers['Content-Security-Policy'] = common +
-      "script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; img-src 'self' data:; " +
+      "script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors " + (role.parent || "'none'") + "; img-src 'self' data:; " +
       'connect-src ' + params.relay + ' wss:' + params.relay.slice(6) + '; frame-src ' + role.page + ';';
   } else if (key === 'bootstrap.html') {
-    headers['Content-Security-Policy'] = common + "worker-src 'self'; script-src " + prefix + 'bootstrap.js; frame-ancestors ' + role.viewer;
+    headers['Content-Security-Policy'] = common + "worker-src 'self'; script-src " + prefix + 'bootstrap.js; frame-ancestors ' + ancestors;
   } else if (key === 'replica') {
     headers['Content-Security-Policy'] = common + 'script-src ' +
       ['rrweb-replay.js','present.js','replica.js'].map(name => prefix + name).join(' ') +
       "; style-src 'self' 'unsafe-inline' blob: " + cdns + "; font-src 'self' data: blob: " + cdns +
-      "; img-src 'self' data: blob: " + cdns + "; media-src 'self' data: blob:; frame-ancestors " + role.viewer +
+      "; img-src 'self' data: blob: " + cdns + "; media-src 'self' data: blob:; frame-ancestors " + ancestors +
       '; sandbox allow-scripts allow-same-origin';
   } else if (key === 'sw.js') {
     headers['Service-Worker-Allowed'] = '/';
@@ -137,11 +158,9 @@ function viewerHTML(bytes, params, host) {
     .replace('<head>', '<head><meta name="viewer-host" content="' + host + '">');
 }
 
-async function verified(response, file) {
-  if (response.status !== 200 || response.redirected ||
-      response.headers.get('Content-Type')?.split(';')[0] !== file.mime.split(';')[0]) throw Error();
+async function readBounded(response, limit) {
   const reader = response.body.getReader();
-  const bytes = new Uint8Array(file.size);
+  const bytes = new Uint8Array(limit);
   let length = 0;
   for (;;) {
     const {value, done} = await reader.read();
@@ -153,8 +172,15 @@ async function verified(response, file) {
     bytes.set(value, length);
     length += value.length;
   }
+  return bytes.subarray(0, length);
+}
+
+async function verified(response, file) {
+  if (response.status !== 200 || response.redirected ||
+      response.headers.get('Content-Type')?.split(';')[0] !== file.mime.split(';')[0]) throw Error();
+  const bytes = await readBounded(response, file.size);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  if (length !== file.size || Array.from(digest, b => b.toString(16).padStart(2,'0')).join('') !== file.sha256) throw Error();
+  if (bytes.length !== file.size || Array.from(digest, b => b.toString(16).padStart(2,'0')).join('') !== file.sha256) throw Error();
   return bytes;
 }
 
@@ -181,6 +207,29 @@ async function object(route, env, load, cache, ctx) {
   return {bytes, result: cache ? 'MISS' : 'BYPASS'};
 }
 
+// Preview text is public and untrusted. Never pass through provider HTML,
+// headers, redirects or a visitor-selected destination. A missing card must
+// not prevent the browser from opening the encrypted link.
+async function publicPreview(role, suffix, load) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1500);
+  try {
+    const target = pathRelay(suffix) + '/api/public-links/v2/' + role.id + '/preview';
+    const response = await load(new Request(target, {redirect:'manual', credentials:'omit',
+      headers:{Origin:role.origin}, signal:controller.signal}));
+    if (response.status !== 200 || response.redirected ||
+        response.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return {};
+    const bytes = await readBounded(response, 4096);
+    const card = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes));
+    if (!Number.isSafeInteger(card.expires_at) || card.expires_at <= Date.now() / 1000) return {};
+    return previewFields(card.title, card.description);
+  } catch {
+    return {};
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 export async function serve(request, env, load, cache, ctx) {
   let route;
   try {
@@ -190,11 +239,14 @@ export async function serve(request, env, load, cache, ctx) {
   }
   if (!['GET','HEAD'].includes(request.method)) return refuse(405);
   try {
-    const {bytes, result} = await object(route, env, load, cache, ctx);
+    const [{bytes, result}, params] = await Promise.all([
+      object(route, env, load, cache, ctx),
+      route.key === 'entry.html' ? publicPreview(route.role, env.VIEWER_HOST, load) : route.params,
+    ]);
     const headers = security(route);
     headers['X-Viewer-Cache'] = result;
     headers['X-Viewer-Release'] = route.release;
-    const body = route.params ? viewerHTML(bytes, route.params, env.VIEWER_HOST) : bytes;
+    const body = params ? viewerHTML(bytes, params, env.VIEWER_HOST) : bytes;
     return new Response(request.method === 'HEAD' ? null : body, {headers});
   } catch {
     return refuse(503);

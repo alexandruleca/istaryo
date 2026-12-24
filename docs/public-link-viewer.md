@@ -18,20 +18,35 @@ Return to it with `istaryo config set share.viewer_mode external`.
 The settings are local and do not move existing links.
 A paired device needs the same trusted suffix to copy an existing external link.
 
-A v2 link opens at `https://v-<id>-<tag>.quentistaryo.com/?r=https%3A%2F%2Fsync.quentistaryo.com#v=2&key=<key>`.
-The optional `title` and `description` query fields supply public Open Graph and Twitter summary tags in the initial response.
-The dashboard starts with these fields enabled, editable up to 100 and 200 characters.
-Turn off **Publish a link preview** to omit both.
-The gateway never requests a page or a title from the relay.
-A card can be forged by editing the query or retained after revocation, and some apps omit text-only cards.
+### Addresses and previews
+
+After [activation](#enable-short-links), a new link through the official viewer and relay looks like `https://quentistaryo.com/<id>#<key>` ([ADR 0611](adr/0611-public-links-open-at-a-path-on-the-share-domain.md)).
+Copy the whole link, including the part after `#`.
+The browser omits the [fragment](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Fragment) from requests.
+Anyone who gets the whole link, including a chat service, can read and retain the Version.
+
+The dashboard starts with **Publish a link preview** checked.
+Edit the public title and description up to 100 and 200 characters or clear the checkbox for a generic Istaryo card.
+A path link has no query fields.
+The device sends the public text and expiry with its proof to the relay.
+The gateway reads that text from the fixed sync host and includes escaped Open Graph and Twitter summary tags in the first HTML response.
+If a preview is unavailable, expired, malformed or slow, the page still opens with a generic card.
+Some apps omit text-only cards or keep them after revocation.
 The decrypted title comes from the authenticated bundle.
-Anyone with the whole address can read and retain the Version.
-The URL fragment stays out of browser requests but the service you paste a URL into can see it.
+
+Existing and custom external links keep the v2 format, such as `https://v-<id>-<tag>.quentistaryo.com/?r=https%3A%2F%2Fsync.quentistaryo.com#v=2&key=<key>`.
+On those links, `title` and `description` are optional public query fields that can be changed by editing the URL.
+
+### Origin isolation
 
 The id still comes from the separate proof.
 The public tag is lowercase unpadded base32 of the first 16 bytes of SHA-256 over `istaryo-viewer-origin-v2`, the id, canonical relay origin and 32 raw key bytes separated by single zero bytes.
 Use only random keys.
+For a path link the apex entry script computes this tag locally and restricts framing to `s-<id>-<tag>.<viewer host>` before it opens that viewer.
 The viewer verifies the tag before requesting data or framing the fresh page origin, whose first label adds `-p`.
+The [frame policy checks every ancestor](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors), so only path links include the apex as an additional ancestor.
+Messages from the page still go to the per-link viewer.
+The key, page files, service worker, Comment identity and Presentation controls remain separate from other links.
 Credentials are omitted from HTTP fetches and redirects fail.
 Browser WebSockets can carry ambient cookies, so keep relay origins cookie-free and never authenticate visitors by cookie or Origin.
 The gateway and relay require fully qualified ASCII DNS hosts without local suffixes, IP literals or IDNA labels.
@@ -42,7 +57,7 @@ No server fetches the locator.
 
 ## Compatibility and transport
 
-The client pins the paired secure relay and locally chosen viewer in a `shared_external` event with `link_format: 2`.
+The client pins the paired secure relay and locally chosen viewer in a `shared_external` event with `link_format: 2` or a `shared_path` event with `link_format: 3`.
 Legacy readers preserve unknown events without generating an address.
 Update all serving devices before issuance so they also retain the Version and understand visitor Comments.
 Legacy `shared` events keep their original URLs.
@@ -54,12 +69,23 @@ This enables `public_links_api_version: 2` in health.
 On an API-only relay, `public_links_scope` reports the sharing domain and the legacy `public_links` field is absent so old clients cannot issue broken links.
 By default the relay permits the official viewer.
 Repeat `--public-links-viewer-host` to give the complete allowed list of suffixes with optional ports.
-The exact viewer Origin is mandatory for every v2 request including native clients.
+The exact per-link viewer Origin is mandatory for bundles, Comments and Presentations, including native clients.
 It identifies a browser origin, without proving possession of the key.
 The relay checks id and label syntax and cannot verify the tag.
 Use GET on `/api/public-links/v2/<id>/bundle`, POST sealed bytes to its `comment` sibling and upgrade its `present` sibling to WSS.
 The [encrypted channels](public-link-channels.md), quotas, admission, blocks and home routing stay in effect.
 Keep Host, Origin and Upgrade at the proxy, disable caching on the API and omit credentials from logs.
+
+For a path link, a provider may include a `previews` map in its `announce` frame.
+Only ids derived from proofs in that frame count.
+Each value supplies `title`, `description` and `expires_at` in Unix seconds.
+The relay holds a card in memory on its provider connection.
+A withdrawal, disconnect or reannouncement without the card removes it.
+On revocation a device reannounces without the card while it can still answer 410.
+Other devices can answer until they learn of the revocation or the link expires.
+Only the matching apex Origin can request `GET /api/public-links/v2/<id>/preview` on its sync host.
+This lookup follows the usual cluster route and block list without counting a view or opening a bundle.
+The gateway accepts at most 4 KiB of JSON within 1.5 seconds and never follows a redirect.
 
 Existing deployments without the new API flag keep embedded service with a warning.
 Add `--public-links-embedded-viewer` alongside the API flag to keep old links alive.
@@ -95,6 +121,7 @@ The browser smoke needs Node 22+, dashboard dependencies and Chromium, OpenSSL a
 Use `RELAY`, `CHROMIUM` and `PLAYWRIGHT_PATH` for alternate paths.
 It tests only synthetic links.
 Use `EXISTING_RELAY=1` to test an isolated relay already listening on the loopback port immediately above `LOCAL_HTTPS_PORT` (default 19447).
+For that local check, configure the share host and viewer as `viewer.example.com:19447`, the API origin as `https://sync.viewer.example.com:19447` and enable open admission and the path viewer.
 Use `LIVE_VIEWER=1 node viewer/browser.mjs --hosts` for the two exact staging route names.
 After binding them, `LIVE_VIEWER=1 node viewer/browser.mjs` opens them against the local independent test relay.
 The temporary Chromium session grants the synthetic staging viewer origin local network access so it can reach the loopback test proxy.
@@ -177,11 +204,35 @@ Keep the staging routes more specific than the wildcard.
 
 Upload only manifest objects under an unused release prefix and verify anonymous reads at the regional bucket endpoint.
 Use a proxied wildcard with first-level TLS, HTTPS enforcement and fail-closed routing.
-Exclude the apex, sync and every other named service with more specific routes before binding `*.quentistaryo.com/*`.
+Initially exclude the apex, sync and every other named service with [more specific routes](https://developers.cloudflare.com/workers/configuration/routing/routes/) before binding `*.quentistaryo.com/*`.
 Do not exclude `remote`: the controller page lives there.
 Keep the reverse proxy restricted to legacy labels.
 Disable analytics, Rocket Loader and script rewriting on viewer names.
 Do not log request URLs or headers.
+
+### Enable short links
+
+1. Deploy the compatible relay to every instance, initially without `--public-links-path-viewer`.
+   Keep the existing API, token, block list and embedded viewer settings.
+   Upgrade the devices that will serve the new links.
+2. Run the synthetic browser and workerd tests above and the staged release checks.
+   Deploy the verified viewer with `PATH_VIEWER = "on"` and retain active manifests.
+   The wildcard still handles isolated viewer and page frames.
+3. On the existing proxied apex, replace the exclusion for `quentistaryo.com/*` with the `istaryo-viewer` Worker.
+   Keep the sync and push exclusions, the remote controller and the more specific staging routes.
+   The entire apex must serve only the trusted gateway, even for errors.
+   It serves the pinned home page at `/` without analytics.
+   Use `sync.quentistaryo.com` for the relay page with operator settings, sync connections and health checks.
+4. Check the home page, a synthetic 24-character lowercase base32 path, its release header and script, a malformed path, the old viewer and Sync health.
+   Confirm that the gateway can reach the preview endpoint and that no script injection, redirects or challenge pages occur.
+   Only then add `--public-links-path-viewer` to the relay and check `public_links_path_viewer: true` in its health response.
+   The official client requires that flag, `quentistaryo.com` for both viewer and share host and `https://sync.quentistaryo.com` for the paired relay.
+   Check a new link with and without preview text, a Comment, a Presentation and revocation.
+
+To stop new issuance, remove the relay flag first.
+Devices may cache health for ten minutes.
+Keep the trusted apex, wildcard and API routes serving issued links, even during rollback.
+Use a compatible trusted release and never return the apex to a relay while links can still be opened.
 
 ### Storage traffic
 

@@ -3,7 +3,7 @@ title: ADR 0506 — Public links open in an independent viewer
 description: The person chooses who supplies the browser code that can read a Public link, independently of the relay that carries it.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-19
 - Scope: The external client and relay contract, independently deployable viewer and staged compatibility mode.
 - Amends:
@@ -12,6 +12,7 @@ description: The person chooses who supplies the browser code that can read a Pu
   - [ADR 0417](0417-the-person-and-public-link-visitors-comment-on-artifact-versions.md) — visitor Comment destination
   - [ADR 0418](0418-presentations-let-a-public-links-visitors-follow-the-person-live.md) — visitor socket and replica delivery
   - [ADR 0432](0432-the-relay-and-public-links-move-to-quentistaryo-com.md) — v2 names belong to the viewer gateway
+- Amended by: [ADR 0611](0611-public-links-open-at-a-path-on-the-share-domain.md) — path addresses, share events and previews
 
 ## Context
 

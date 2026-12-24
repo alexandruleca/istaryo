@@ -146,6 +146,7 @@ class Provider:
         self.served = served  # (workspace, artifact, link) → bundles served since last recorded
         self._ws = None
         self._announced: set[str] = set()
+        self._previewed: set[str] = set()
         self._answers: dict[int, asyncio.Task] = {}
         self._cancelled: set[int] = set()
         # link → (when packing started, the shared packing): requests of one
@@ -182,17 +183,34 @@ class Provider:
         async with self._sync:
             if self._ws is None:
                 return
-            want = {item['proof'] for item in self.links.values()}
-            gone, new = sorted(self._announced - want), sorted(want - self._announced)
+            items = {item['proof']: item for item in self.links.values()}
+            want = set(items)
+            cards = {proof for proof, item in items.items() if item.get('link_format') == 3 and item.get('preview')}
+            gone = sorted(self._announced - want)
+            # Revoked links still answer 410. Reannounce without the card even
+            # while the proof remains on this connection.
+            new = sorted((want - self._announced) | (want & (cards ^ self._previewed)))
             try:
                 if gone:
                     presentations.withdrawing(self, gone)  # before the relay takes nothing more for them
                     await self._send({'type': 'withdraw', 'proofs': gone})
-                if new:
-                    await self._send({'type': 'announce', 'proofs': new})
+                # At most 300 Unicode characters per card, up to 12 bytes
+                # each in ASCII JSON. Keep frames below 64 KiB.
+                batch = 16 if cards else MAX_LINKS
+                for start in range(0, len(new), batch):
+                    proofs = new[start:start + batch]
+                    message = {'type': 'announce', 'proofs': proofs}
+                    previews = {}
+                    for proof in proofs:
+                        if proof in cards:
+                            item = items[proof]
+                            previews[item['link']] = {**item['preview'], 'expires_at': int(item['expires_at'])}
+                    if previews:
+                        message['previews'] = previews
+                    await self._send(message)
             except (OSError, websockets.exceptions.WebSocketException):
                 return
-            self._announced = want
+            self._announced, self._previewed = want, cards
 
     async def run(self) -> None:
         while True:

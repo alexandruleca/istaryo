@@ -1,7 +1,7 @@
 """Public links (ADR 0412): the person shares one Version for a limited
 time through an independent viewer or an explicitly trusted relay.
 
-A link has a synced ``shared`` or ``shared_external`` event (the person's, with the
+A link has a synced sharing event (the person's, with the
 link's key and proof), ``unshared`` (the person's revocation, or Imprint's
 note that it expired) and ``share_views`` (each answering device's count).
 The fold (``state.py``) lists them without the key and proof; only
@@ -134,7 +134,7 @@ def _asked(url: str) -> tuple[str | None, str, bool, str, dict]:
         host = host.lower()
         if SHARE_HOST.fullmatch(host):
             caps = {k: body[k] for k in ('public_links_api_version', 'public_links_viewer_hosts',
-                                         'public_links_embedded_viewer') if k in body}
+                                         'public_links_embedded_viewer', 'public_links_path_viewer') if k in body}
             return host, '', True, access, caps
         return None, f"Your relay reports the share host {host[:80]!r}, which is not a host name", True, access, {}
     return None, "Your relay does not serve Public links: its operator starts it with --public-links <share host>", True, access, {}
@@ -343,8 +343,8 @@ def address(host: str, link: str, key: str, *, link_format: int = 1, relay_origi
             viewer_host: str = '', preview: dict | None = None) -> str:
     """The link to give out: the key rides in the fragment, which browsers
     never send."""
-    if link_format == 2:
-        return public_link.external(link, key, relay_origin, viewer_host, preview)
+    if link_format in (2, 3):
+        return public_link.external(link, key, relay_origin, viewer_host, preview, path=link_format == 3)
     if link_format != 1 or relay_origin or viewer_host:
         raise ValueError('Unsupported Public link format')
     query = '?' + urllib.parse.urlencode(public_link.preview_fields(preview)) if preview else ''
@@ -376,8 +376,13 @@ def create(artifact: str, version: str | None = None, hours: float = DEFAULT_HOU
             relay, host, why = share_relay(ws, viewer=viewer)
             if relay is None:
                 raise Unavailable(why)
-            route.update(link_format=2, viewer_host=viewer,
-                         relay_origin=public_link.origin(health_url(relay).removesuffix('/health')))
+            url = health_url(relay)
+            origin = public_link.origin(url.removesuffix('/health'))
+            with _hosts_lock:
+                cached = _hosts.get(url)
+                ready = cached and cached[4].get('public_links_path_viewer') is True
+            path = ready and public_link.path_route(host, viewer, origin)
+            route.update(link_format=3 if path else 2, viewer_host=viewer, relay_origin=origin)
         else:
             host, why = share_host(ws)
         if host is None:
@@ -392,7 +397,7 @@ def create(artifact: str, version: str | None = None, hours: float = DEFAULT_HOU
         found = version_of(state_of(conn, uid), version)
         if found['pruned']:
             raise ValueError(f'v{found["number"]} was pruned; its files are gone, so it cannot be shared')
-        kind = 'shared_external' if route.get('link_format') == 2 else 'shared'
+        kind = public_link.SHARE_EVENTS[route.get('link_format', 1)]
         append(conn, uid, kind, {'version': found['id'], 'link': link, 'proof': b64(proof), 'key': b64(key),
                                  'host': host, 'expires_at': expires_at, **route}, who)
         state = project(conn, uid, released)
@@ -463,13 +468,13 @@ def shared_until(state: dict, version: str, now: float | None = None) -> float |
 def _shared_events(conn, uid: str) -> dict[str, dict]:
     found = {}
     for event in events(conn, uid):
-        if event['kind'] in ('shared', 'shared_external') and event['actor'] == 'user':
+        if event['kind'] in public_link.EVENT_FORMATS and event['actor'] == 'user':
             data = event['data']
-            if event['kind'] == 'shared_external':
+            if event['kind'] != 'shared':
                 from .sync import valid_external_event
                 if not valid_external_event(event):
                     continue
-            elif not public_link.valid_route(data, False):
+            elif not public_link.valid_route(data, 'shared'):
                 continue
             found.setdefault(data['link'], data)
     return found
@@ -522,6 +527,9 @@ def answerable(workspace: str, host: str | None = None, now: float | None = None
                 if data is None or (not over and (version is None or version['pruned'] or not all(
                         has_file(workspace, item['sha256']) for item in version['files']))):
                     continue
+                if over:
+                    # Still announce the proof to answer 410, without a public card.
+                    data.pop('preview', None)
                 found.append({'workspace': workspace, 'artifact': state['id'], 'uid': state['uid'], **data})
     return found
 

@@ -10,6 +10,7 @@ enabled = false
 name = "istaryo-viewer-staging"
 [env.staging.vars]
 VIEWER_HOST = "quentistaryo.com"
+PATH_VIEWER = "on"
 BUCKET_ORIGIN = "https://REPLACE.REGION.your-objectstorage.com"
 LEGACY = "off"
 
@@ -17,5 +18,6 @@ LEGACY = "off"
 name = "istaryo-viewer"
 [env.production.vars]
 VIEWER_HOST = "quentistaryo.com"
+PATH_VIEWER = "on"
 BUCKET_ORIGIN = "https://REPLACE.REGION.your-objectstorage.com"
 LEGACY = "on"
