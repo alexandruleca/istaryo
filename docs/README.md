@@ -8,6 +8,27 @@ The documentation website reads it through `site/src/content/docs`, which is a s
 Keep YAML front matter on new Markdown pages so the site can build them.
 Repository-relative documentation links remain readable on GitHub; the site maps them to Starlight routes (including custom slugs) and repository source links at build time.
 
+## Guides
+
+Short how-tos for people who use the app and never open a terminal.
+They name each button as the dashboard and Istaryo Ranyar show it, so a change to a button's name changes its guide too.
+Each shows one screen from `site/src/assets/shots/`, which the website's screenshot script writes.
+
+- [Install Istaryo and connect your agents](guides/connect-your-agents.md)
+- [Add a folder or a document](guides/add-to-memory.md)
+- [Search your memory](guides/search-your-memory.md)
+- [Hand off your first Task](guides/hand-off-a-task.md)
+- [Follow your agents and answer them](guides/answer-your-agents.md)
+- [Answer your agents from your phone](guides/answer-from-your-phone.md)
+- [Pair a second device](guides/pair-a-device.md)
+- [Share a Public link](guides/share-a-public-link.md)
+- [Present an Artifact](guides/present-an-artifact.md)
+- [Talk to Echo](guides/talk-to-echo.md)
+- [Set a reminder](guides/set-a-reminder.md)
+- [Record a meeting and get a transcript](guides/record-and-transcribe.md)
+
+Every other page is reference, and the website lists it under **Reference**.
+
 ## Start
 
 [Release notes](release-notes.md) describe what changes on upgrade.

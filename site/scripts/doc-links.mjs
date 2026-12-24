@@ -38,12 +38,31 @@ export function rewriteDocLink(url, sourceFile) {
   return `https://github.com/alexandruleca/istaryo/${statSync(target).isDirectory() ? 'tree' : 'blob'}/main/${path}${match[2] ?? ''}`;
 }
 
+/** An image under site/src, written from the page's own place in docs/ so
+ * GitHub shows it too. The site reads docs/ through a symlink, so its path
+ * starts from there. */
+export function rewriteDocImage(url, sourceFile) {
+  if (!url || /^(?:[a-z][a-z\d+.-]*:|\/|#)/i.test(url)) return url;
+  let target;
+  try {
+    target = resolve(dirname(realpathSync(sourceFile)), decodeURIComponent(url));
+  } catch { return url; }
+  if (!target.startsWith(resolve(root, 'site/src') + sep) || !existsSync(target)) return url;
+  return relative(dirname(sourceFile), target).split(sep).map(encodeURIComponent).join('/');
+}
+
 function link(node, context) {
   if (context.fileURL?.protocol !== 'file:') return;
   const url = rewriteDocLink(node.url, fileURLToPath(context.fileURL));
   if (url !== node.url) return { ...node, url };
 }
 
+function image(node, context) {
+  if (context.fileURL?.protocol !== 'file:') return;
+  const url = rewriteDocImage(node.url, fileURLToPath(context.fileURL));
+  if (url !== node.url) return { ...node, url };
+}
+
 // Sätteri visitor API; preserve repository-relative Markdown for GitHub while
 // emitting actual Starlight routes and source links on the presentation site.
-export const docLinks = { name: 'repository-doc-links', link, definition: link };
+export const docLinks = { name: 'repository-doc-links', link, definition: link, image };
