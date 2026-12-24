@@ -45,7 +45,7 @@ There is no iOS app yet, but an iPhone can answer from its browser, with nothing
 
 ## If it does not work
 
-- **It says this phone may not answer.**
+- **It says “On …, allow this device to answer agents in Devices and sync”.**
   Step 3 is missing for that computer, or for the workspace the agent works in.
 - **The agent is not listed.**
   Your computer is off, asleep or offline.

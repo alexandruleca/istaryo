@@ -2,8 +2,9 @@
 import Icon from './Icon.astro';
 
 // Every line must stay true of the code: where data and models live
-// (docs/architecture.md), sync (docs/sync.md), Public links (ADR 0412) and the
-// optional model providers (docs/configuration.md). /privacy/ has the details.
+// (docs/architecture.md), sync (docs/sync.md), Public links (ADR 0412), their
+// previews, which start switched on (ADR 0611), and the optional model
+// providers (docs/configuration.md). /privacy/ has the details.
 const facts = [
   {
     icon: 'laptop',
@@ -18,7 +19,7 @@ const facts = [
   {
     icon: 'lock',
     title: 'Encrypted',
-    body: 'Sync and Public links are end-to-end encrypted. The relay in between sees your content only as ciphertext.',
+    body: 'Sync is end-to-end encrypted, and a shared page is encrypted with its link’s key. The relay in between can read neither. It does see a link preview’s title and description, which you can turn off.',
   },
   {
     icon: 'code',
