@@ -40,7 +40,7 @@ _PERSON_ACTIONS = (
     ("POST", re.compile(r"^/api/agents/remote-control$")),
     # Ending the automode a paired phone turned on here (ADR 0554).
     ("POST", re.compile(r"^/api/agents/automode/off$")),
-    # What the person decided when agents asked: theirs to read and delete (ADR 0580).
+    # What the person decided when agents asked: theirs to read and delete (ADR 0609).
     ("GET", re.compile(r"^/api/agents/decisions$")),
     ("DELETE", re.compile(r"^/api/agents/decisions/[^/]+$")),
     # Controllers (ADR 0528): only the person lists, pairs, changes, revokes

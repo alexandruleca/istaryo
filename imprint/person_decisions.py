@@ -1,4 +1,4 @@
-"""What the person decided when an agent asked them (ADR 0580).
+"""What the person decided when an agent asked them (ADR 0609).
 
 Each answer they give from Istaryo to a permission prompt or a question is
 kept here, in ``data/person-decisions.sqlite3``: what was asked, as the

@@ -1,5 +1,5 @@
 ---
-title: ADR 0580 — Istaryo keeps what the person decided when an agent asked
+title: ADR 0609 — Istaryo keeps what the person decided when an agent asked
 description: Each answer the person gives from Istaryo to a permission prompt or question is kept on the device with what was asked, as evidence of their preferences and never as an authorization.
 ---
 

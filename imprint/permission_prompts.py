@@ -13,7 +13,7 @@ says so. It stops waiting when the terminal answers first (the tool call's
 result, an interrupt or a new prompt appears in the conversation's
 transcript), when Claude Code goes away, or after :data:`WAIT_SECONDS`, and
 removes the record and any answer it did not take as it ends. What the person
-decided outlives it, in ``person_decisions`` (ADR 0580).
+decided outlives it, in ``person_decisions`` (ADR 0609).
 
 The record holds only what the dashboard shows, redacted by Imprint's rules:
 the tool, a preview of its input, a question's text and options, and what
@@ -446,7 +446,7 @@ def take(path: Path, record: dict) -> dict | None:
     taken file, which tells the API it was delivered, and returned as kept.
     None while there is none or it is held open (Windows: looked at again
     next time); an answer the record cannot take is removed. What the person
-    decided is kept (ADR 0580)."""
+    decided is kept (ADR 0609)."""
     answer_path, taken = _answer_paths(path)
     given = _read(answer_path)
     if given is None:
@@ -516,7 +516,7 @@ def answer(data_dir, prompt_id: str, given, now: float | None = None, settle: fl
     waiting for the hook's next look. LookupError when the prompt was settled
     already, also when the terminal settled it while this answer was being
     written; ValueError for an answer it cannot take. ``automatic`` is one
-    automode gives, not the person (ADR 0580)."""
+    automode gives, not the person (ADR 0609)."""
     if not isinstance(prompt_id, str) or not _ID.fullmatch(prompt_id):
         raise LookupError('No such prompt')
     path = folder(data_dir) / f'{prompt_id}.json'
