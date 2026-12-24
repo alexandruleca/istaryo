@@ -69,6 +69,9 @@ class LinkOpTests(LinkHarness):
     async def test_the_switch_is_read_at_each_request_and_reaches_the_pairs_workspace_only(self):
         data = self.enterContext(tempfile.TemporaryDirectory())
         self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
+        # The paired device acts for the person, even when a Dispatched session runs this test.
+        for name in ('IMPRINT_DISPATCH_RUN', 'IMPRINT_WORKSPACE'):
+            os.environ.pop(name, None)
         agent_activity.close()
         self.addCleanup(agent_activity.close)
         self.enterContext(redirect_stderr(io.StringIO()))
