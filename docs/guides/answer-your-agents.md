@@ -20,7 +20,7 @@ Agents stop when they need a decision or your permission.
    With **Deny** you can add why, or what to do instead.
 5. For a question, choose one of the answers or type your own, then press **Answer**.
    For a question on a Task, one click on an option answers it, and the recommended one is marked.
-   Where an entry has no buttons, answer in the agent's own window, or press **Message** and write to it.
+   Where an entry has no buttons, answer in the agent's own window: a message does not answer it.
 6. Dismiss what you do not want to act on with the **×** at the end of its entry.
 
 ## What you can answer here
