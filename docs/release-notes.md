@@ -26,13 +26,15 @@ Everything that was in the docs is under **Reference**, at the same addresses.
 - Every picture comes from one demo workspace that a script sets up and takes away again, so each release can show the app you download ([website screenshots](website-screenshots.md)).
 - The search figures are those of the model Istaryo ships today: 79% of what a question needs in the first five results, in about 0.3 seconds on the processor alone. The page still showed the earlier model's.
 
-### Shorter Public links, ready to switch on
+### Shorter Public links
 
-Public links through the official service can have an address people recognise, `https://quentistaryo.com/<id>#<key>`, with its preview text no longer in the address.
-They come once the service switches them on; until then new links look as before, and every link you already shared keeps working ([addresses and previews](public-link-viewer.md#addresses-and-previews)).
-With short links, the relay can read the title and description you choose to publish for chat previews, and nothing else of the page.
+After you update, new Public links through the official viewer and relay use `https://quentistaryo.com/<id>#<key>`.
+The [address](public-link-viewer.md#addresses-and-previews) leaves out the preview text.
+Every link you already shared keeps working.
+The relay can read the title and description you choose to publish for chat previews.
+The page stays encrypted.
 
-For relay operators: the [order to enable them in](public-link-viewer.md#enable-short-links) protects links that are already out.
+Relay operators can follow the [rollout steps](public-link-viewer.md#enable-short-links) to keep existing links working.
 
 ### Fixes
 

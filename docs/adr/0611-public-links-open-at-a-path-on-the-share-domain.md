@@ -67,4 +67,11 @@ Go tests checked origin limits, proof ownership, expired and blocked cards and c
 Three loopback relay instances returned the same preview and dropped it on reannouncement.
 Local workerd exercised the packaged Worker with synthetic upstream responses.
 Chromium opened the path through a local TLS proxy and relay, checked isolation, sent a Comment and showed a live Presentation.
-Production routing, real chat clients, native Windows and macOS remain unverified.
+On 2026-12-24 the live staging browser check passed on both viewer origins.
+The production gateway took over `quentistaryo.com/*` with the earlier viewer manifest retained and the Sync and push exclusions unchanged.
+After activation, twelve public health responses covered all three relay instances, each advertising path links with two peers.
+In an isolated profile the updated client issued 93-character links through the live service.
+Six preview requests returned the expected custom and generic cards without a bundle view.
+Mobile-sized Chromium opened both address formats, sent a Comment, followed a Presentation and showed the ended state after revocation.
+The revoked address returned a generic card.
+Real chat clients, native Windows and macOS remain unverified for this rollout.
