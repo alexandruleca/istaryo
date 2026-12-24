@@ -37,8 +37,9 @@ To change that, press **More** on the strip, then **Limits**.
 
 ## If it does not work
 
-- **Ready for agents cannot be ticked.**
-  Add at least one line under **Acceptance criteria** first.
+- **Create task stays grey.**
+  With **Ready for agents** ticked, the Task needs at least one line under **Acceptance criteria**.
+  It always needs a **Title** and a **Project**.
 - **Nobody takes the Task.**
   Press **More** on the Dispatcher strip: **Needs a look** says what stands in the way.
   If it says that the folder is not in a Git repository, open an agent there and ask it to make the folder one, as in step 7.
