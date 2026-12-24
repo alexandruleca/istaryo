@@ -310,8 +310,8 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
     Each other card goes by its conversation's Board session, which a
     message to it names (ADR 0551). So does the host's own once its hooks
     name conversations to its server; until then it keeps the server's
-    process, which a message reaches through whichever conversation calls
-    first: then it is marked ``served_by`` when the host shows others.
+    process, which names no conversation, so it is marked ``served_by`` and
+    takes no message.
 
     Every card, the host's own too, is in its conversation's workspace
     (:func:`conversation_workspace`), never the server's, which a paired
@@ -361,6 +361,9 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
         return owners[folder]
 
     for host in hosts:
+        told = conversation_id(host.get('board_session'))
+        if not told:
+            host['served_by'] = host['id']  # its server can tell no conversation a message to its process
         mine = served.get(host['id'])
         if not mine:
             # No conversation's transcript rides on it: _resolve matches no host.
@@ -369,7 +372,6 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
         # Only one written within HOST_TURN may be at work: the others' tails are not read.
         working = {name for written, name, _, path in mine
                    if now - written <= HOST_TURN and live_transcripts.read(path, 'cursor').turn_running}
-        told = conversation_id(host.get('board_session'))
         mine.sort(key=lambda one: (one[1] in working, one[1] == told, one[0]), reverse=True)
         (_, main, record, path), *rest = mine
         host['directory'] = record.get('cwd') or host.get('directory')
@@ -379,7 +381,6 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
             host['board_session'] = conversation(main)
             host['agent_name'] = names.name_of(host['board_session'], host['workspace']) if host['workspace'] else None
         shows[host['id']] = _HostConversation(host['board_session'], path, record.get('cwd'))
-        before = len(further)
         for written, name, record, path in rest:
             if now - written > WAITING_MINUTES * 60 and name not in working:
                 continue
@@ -388,12 +389,10 @@ def _host_conversations(sessions: list[dict], paths: dict[str, str], now: float)
             shows[own] = _HostConversation(board, path, record.get('cwd'))
             workspace = owner(record.get('cwd'))
             further.append({**host, 'id': own, 'directory': record.get('cwd'), 'workspace': workspace,
-                            'board_session': board, 'agent_name': names.name_of(board, workspace) if workspace else None,
+                            'served_by': None, 'board_session': board, 'agent_name': names.name_of(board, workspace) if workspace else None,
                             'calls': 0, 'errors': 0,
                             'last_tool': None, 'started_at': max(host['started_at'], record['recorded_at']),
                             'last_seen': written})
-        if not told and len(further) > before:
-            host['served_by'] = host['id']  # a message to its process reaches whichever conversation calls first
     _hosted = shows
     return further, idle
 
@@ -996,7 +995,7 @@ def _live_report(now: float | None, *, tokens: bool, answers_only: bool, meter_o
             'tokens': state.tokens() if state and client not in TOKENLESS else None, 'transcript': path is not None,
             'last_call_at': session.get('last_call_at'),
             # What a message to it may carry; None when its files could not reach the agent, or a Cursor
-            # host's card names no conversation and they would reach whichever calls first (ADR 0601).
+            # host's card names no conversation, so it takes no message (ADRs 0551, 0601).
             'attachments': None if (message_files.refusal(session, session.get('board_session') or f"process:{session['id']}")
                                     or (session['id'] in _hosted and not conversation)) else takes_files,
             # The person's last messages to it, with how far each got (ADR 0245).
