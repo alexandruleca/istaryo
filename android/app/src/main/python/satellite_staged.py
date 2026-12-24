@@ -37,6 +37,12 @@ def _expire(now: float) -> None:
         del _staged[staged]
 
 
+def _sweep() -> None:
+    """Let files go once their time is up, also when no later call looks."""
+    with _lock:
+        _expire(time.monotonic())
+
+
 def add(body: dict) -> dict:
     """Keep ``{attachments}``, checked as Chat checks them, until a confirmed
     action takes them or the page drops them: ``{id, count}``."""
@@ -52,6 +58,9 @@ def add(body: dict) -> dict:
         while len(_staged) >= AT_ONCE:
             del _staged[next(iter(_staged))]
         _staged[staged] = (now, kept)
+    sweep = threading.Timer(KEEP_FOR + 1, _sweep)
+    sweep.daemon = True
+    sweep.start()
     return {'id': staged, 'count': len(kept)}
 
 

@@ -247,6 +247,14 @@ class DashboardTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'no longer on this phone'):
                 satellite_staged.take(second)
         self.assertEqual(satellite_staged._staged, {})
+        # Their time up, they go even when nothing stages or sends again.
+        with patch.object(satellite_staged.threading, 'Timer') as timer:
+            self.api('staged/add', attachments=[note])
+        [(delay, sweep), _] = timer.call_args
+        self.assertGreater(delay, satellite_staged.KEEP_FOR)
+        with patch.object(satellite_staged.time, 'monotonic', return_value=time.monotonic() + delay):
+            sweep()
+        self.assertEqual(satellite_staged._staged, {})
         # Locking the app lets every one go; nothing was written to the data folder.
         self.api('staged/add', attachments=[note])
         other = app.open_dashboard(Assets())
