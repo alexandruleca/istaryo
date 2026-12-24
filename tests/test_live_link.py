@@ -1555,13 +1555,19 @@ async def main():
 
         def stage(files):
             # As the page does before it asks Android to confirm a message with files (ADR 0602).
+            data = json.dumps({'attachments': files}).encode()
             client = http.client.HTTPConnection(server.host, timeout=60)
             try:
-                try:
-                    client.request('POST', '/api/satellite/staged/add', json.dumps({'attachments': files}),
-                                   {'Origin': server.origin, 'X-Imprint-Dashboard': server.token})
-                except BrokenPipeError:
-                    pass  # refused by its declared size before the rest was read: the answer waits
+                client.putrequest('POST', '/api/satellite/staged/add')
+                for name, value in (('Origin', server.origin), ('X-Imprint-Dashboard', server.token),
+                                    ('Content-Length', str(len(data)))):
+                    client.putheader(name, value)
+                client.endheaders()
+                # The server refuses a body this large by its declared size, before reading a byte.
+                # Sending it anyway races that refusal: the server closes with the body unread, and
+                # macOS resets the connection before the answer can be read.
+                if len(data) < satellite_http.chat_attachments.MAX_REQUEST:
+                    client.send(data)
                 response = client.getresponse()
                 return response.status, json.loads(response.read())
             finally:
