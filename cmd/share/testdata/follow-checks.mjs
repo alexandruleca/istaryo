@@ -19,6 +19,7 @@ import {fileURLToPath} from 'node:url';
 
 import {readReplica} from './present-checks.mjs';
 import {Device} from './present-device.mjs';
+import {checkStage} from './stage-checks.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const recording = JSON.parse(readFileSync(join(here, 'presentation.json'), 'utf8'));
@@ -526,6 +527,7 @@ export async function checkFollowing({browser, port, host, check, waitFor, out, 
   top = await placed(late, OVERVIEW);
   check('Follow on goes back to the person\'s place', !top.missed, JSON.stringify(top));
   await late.page.screenshot({path: join(out, 'follow-late-375.png')});
+  await checkStage(late.page, check);
 
   // 9. Across layouts (ADRs 0584 and 0585): the person at 1280x800, their place and pointer found by the bridge's own code, a
   // phone visitor at 390x844 on the same content though the phone stacks the cards and scrolls the table sideways.
