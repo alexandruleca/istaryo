@@ -27,6 +27,7 @@ with patch.object(sys, 'path', [str(APP), *sys.path]):
     import satellite_audio
     import satellite_files
     import satellite_http
+    import satellite_staged
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures'
 PNG = b'\x89PNG\r\n\x1a\n' + b'\0' * 64
@@ -99,11 +100,12 @@ class DashboardTests(unittest.TestCase):
 
     def test_only_chat_allows_uploads_above_two_mib_and_stops_before_sixteen(self):
         # Refuse by declared size before reading a byte, even on a slow client.
-        for route, size in [('ask/home', (2 << 20) + 1), ('change/comment', (2 << 20) + 1), ('chat', 16 << 20)]:
+        for route, size in [('ask/home', (2 << 20) + 1), ('change/comment', (2 << 20) + 1), ('staged/drop', (2 << 20) + 1),
+                            ('chat', 16 << 20), ('staged/add', 16 << 20)]:
             with self.subTest(route=route):
                 status, error = self.request('/api/satellite/' + route, {}, **{'Content-Length': str(size)})
                 self.assertEqual(status, 413)
-                if route == 'chat':
+                if size == 16 << 20:
                     self.assertIn('16 MB', json.loads(error)['error'])
         file = {'name': 'photo.png', 'mime': 'image/png',
                 'data': base64.b64encode(PNG.ljust(2 << 20, b'x')).decode('ascii')}
@@ -172,6 +174,93 @@ class DashboardTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 app.confirmed_action(json.dumps({'op': 'claim'}))
             send.assert_not_called()
+
+    def test_a_messages_files_wait_on_the_phone_until_its_confirmed_action_sends_them(self):
+        """ADR 0602: the page stages a message's files on the phone's own server
+        before Android asks; the confirmed action names them by id and count,
+        sends them with the message over the live link, and lets them go,
+        whatever the laptop answers. Nothing else can send them."""
+        self.addCleanup(satellite_staged.clear)
+        note = {'name': 'notes.txt', 'mime': 'text/plain', 'data': base64.b64encode(b'Pack the tickets').decode()}
+        photo = {'name': 'photo.png', 'mime': 'image/png', 'data': base64.b64encode(PNG).decode()}
+
+        def act(op, body, answer=None):
+            payload = {'op': op, 'fingerprint': 'laptop', 'body': {'agent': 'h1', **body}}
+            with patch.object(live_link, 'call', **(answer or {})) as send:
+                return json.loads(app.confirmed_action(json.dumps(payload))), send
+
+        staged = self.api('staged/add', attachments=[photo, note])
+        self.assertEqual(staged['count'], 2)
+        reply, send = act('prompt', {'text': '', 'staged': staged}, {'return_value': {'prompt': {'state': 'sent'}}})
+        self.assertEqual(reply, {'prompt': {'state': 'sent'}})
+        body = {'agent': 'h1', 'text': '', 'attachments': [photo, note]}
+        send.assert_called_once_with('laptop', 'prompt', body, satellite_staged.wait(body))
+        # They went with it: the same action again sends nothing.
+        reply, send = act('prompt', {'text': '', 'staged': staged})
+        self.assertEqual(reply, {'error': satellite_staged.GONE})
+        send.assert_not_called()
+
+        # A laptop that is offline, or refuses: the files leave the phone all the same; the page keeps its draft.
+        for error in (live_link.LinkError('Workstation is offline'), live_link.Refused('Cursor takes no images here')):
+            staged = self.api('staged/add', attachments=[photo])
+            reply, send = act('message', {'text': 'Look', 'staged': staged}, {'side_effect': error})
+            self.assertEqual(reply, {'error': str(error)})
+            send.assert_called_once()
+            self.assertEqual(satellite_staged._staged, {})
+
+        # Android said how many files go: another count, files in the action itself, or files on an
+        # answer send nothing, and the staged ones go.
+        stage = lambda *files: self.api('staged/add', attachments=list(files))  # noqa: E731
+        for op, body in (('message', lambda: {'staged': {'id': stage(photo, note)['id'], 'count': 1}}),
+                         ('message', lambda: {'staged': {'id': stage(photo)['id']}}),
+                         ('message', lambda: {'text': 'Look', 'attachments': [photo]}),
+                         ('answer', lambda: {'prompt': 'p', 'staged': stage(note)})):
+            with self.subTest(op=op):
+                reply, send = act(op, body())
+                self.assertIn('error', reply)
+                send.assert_not_called()
+                self.assertEqual(satellite_staged._staged, {})
+
+        # A cancelled confirmation: the page lets them go.
+        staged = self.api('staged/add', attachments=[note])
+        self.assertEqual(self.api('staged/drop', id=staged['id']), {'dropped': True})
+        self.assertEqual(self.api('staged/drop', id=staged['id']), {'dropped': False})
+        self.assertEqual(act('message', {'text': 'x', 'staged': staged})[0], {'error': satellite_staged.GONE})
+
+    def test_the_phone_checks_staged_files_as_chat_does_and_keeps_them_only_in_memory_for_a_while(self):
+        self.addCleanup(satellite_staged.clear)
+        words = b'Only in the phone memory'
+        note = {'name': 'notes.txt', 'mime': 'text/plain', 'data': base64.b64encode(words).decode()}
+        for files, said in (([], 'Attach a file first.'), ([note] * 7, 'Send at most 6 files with one message.'),
+                            ([{**note, 'data': base64.b64encode(b'\0\1').decode()}], 'Cannot read notes.txt'),
+                            ([{'name': 'a.png', 'mime': 'image/png', 'data': base64.b64encode(PNG.ljust((2 << 20) + 1, b'x')).decode()}],
+                             'over the 2 MB image limit')):
+            status, body = self.request('/api/satellite/staged/add', {'attachments': files})
+            self.assertEqual(status, 400 if 'limit' not in said else 413)
+            self.assertIn(said, json.loads(body)['error'])
+        self.assertEqual(satellite_staged._staged, {})
+        # Two messages' files wait at most, and none for over ten minutes.
+        first, second, third = (self.api('staged/add', attachments=[note]) for _ in range(3))
+        self.assertEqual(sorted(satellite_staged._staged), sorted([second['id'], third['id']]))
+        later = time.monotonic() + satellite_staged.KEEP_FOR + 1
+        with patch.object(satellite_staged.time, 'monotonic', return_value=later):
+            with self.assertRaisesRegex(ValueError, 'no longer on this phone'):
+                satellite_staged.take(second)
+        self.assertEqual(satellite_staged._staged, {})
+        # Locking the app lets every one go; nothing was written to the data folder.
+        self.api('staged/add', attachments=[note])
+        other = app.open_dashboard(Assets())
+        other.close()
+        self.assertEqual(satellite_staged._staged, {})
+        written = [path.read_bytes() for path in self.root.rglob('*') if path.is_file()]
+        self.assertFalse([data for data in written if words in data or note['data'].encode() in data])
+
+    def test_a_message_close_to_sixteen_mb_waits_long_enough_for_a_slow_upload(self):
+        """Over the 10 s of other actions and the laptop's own 60 s: about three
+        minutes at 1 Mbit/s for a message near the 16 MB limit."""
+        near = {'text': 'x', 'attachments': [{'name': 'a.pdf', 'mime': 'application/pdf', 'data': 'A' * (15 << 20)}]}
+        self.assertGreaterEqual(satellite_staged.wait(near), live_link.UPLOAD_TIMEOUT + 120)
+        self.assertEqual(satellite_staged.wait({'text': 'x'}), live_link.REQUEST_TIMEOUT)
 
     def test_start_options_are_asked_of_their_device_and_its_refusal_or_an_earlier_release_say_why(self):
         """ADR 0542: the start sheet's options come from the device that would
@@ -1257,12 +1346,17 @@ class RotationTests(unittest.TestCase):
     def test_actions_that_wait_long_run_off_the_lifecycle_executor(self):
         activity = (APP.parent / 'kotlin/com/istaryo/satellite/MainActivity.kt').read_text(encoding='utf-8')
         action = activity[activity.index('private fun confirmAction('):activity.index('private fun unlocked()')]
-        self.assertRegex(action, r'val slow = op == "start" \|\| \(body\?\.optJSONArray\("attachments"\)\?\.length\(\) \?: 0\) > 0')
-        self.assertIn('if (slow) Thread(act, "istaryo-action").start() else Satellite.executor.execute(act)', action)
+        self.assertIn('if (AgentActions.slow(op, body)) Thread(act, "istaryo-action").start() else Satellite.executor.execute(act)',
+                      action)
+        actions = (APP.parent / 'kotlin/com/istaryo/satellite/AgentActions.kt').read_text(encoding='utf-8')
+        self.assertIn('fun slow(op: String?, body: JSONObject?) = op == "start" || files(body) > 0', actions)
+        self.addCleanup(satellite_staged.clear)
+        file = {'name': 'a.txt', 'mime': '', 'data': 'YQ=='}
         with patch.object(live_link, 'call', return_value={}) as send:
-            body = {'agent': 'a', 'attachments': [{'name': 'a.txt', 'mime': '', 'data': 'YQ=='}]}
-            app.confirmed_action(json.dumps({'op': 'message', 'fingerprint': 'laptop', 'body': body}))
-        send.assert_called_once_with('laptop', 'message', body, live_link.UPLOAD_TIMEOUT)
+            staged = satellite_staged.add({'attachments': [file]})
+            app.confirmed_action(json.dumps({'op': 'message', 'fingerprint': 'laptop', 'body': {'agent': 'a', 'staged': staged}}))
+        body = {'agent': 'a', 'attachments': [file]}
+        send.assert_called_once_with('laptop', 'message', body, live_link.UPLOAD_TIMEOUT + 4 / satellite_staged.UPLOAD_RATE)
 
 
 class WorkerTests(unittest.TestCase):

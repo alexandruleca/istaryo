@@ -439,17 +439,22 @@ AGENT_OPS = ('answer', 'message', 'stop', 'prompt', 'cancel', 'start', 'automode
 
 
 def confirmed_action(payload):
-    """Native-only entry point after a fresh authentication for this payload."""
+    """Native-only entry point after a fresh authentication for this payload.
+    A message's files come from the page's staged ones, which go now (ADR 0602)."""
     from imprint import live_link
-    import satellite_agents
+    import satellite_agents, satellite_staged
     request = json.loads(payload)
     op = request['op']
     if op not in AGENT_OPS:
         raise ValueError('Unknown agent action')
-    # A start may wait for that device to start a WSL distribution first.
-    wait = satellite_agents.START_WAIT if op == 'start' else live_link.action_timeout(request['body'])
     try:
-        return json.dumps(live_link.call(request['fingerprint'], op, request['body'], wait))
+        body = satellite_staged.attached(op, request['body'])
+    except ValueError as error:
+        return json.dumps({'error': str(error)})
+    # A start may wait for that device to start a WSL distribution first, and files for their upload.
+    wait = satellite_agents.START_WAIT if op == 'start' else satellite_staged.wait(body)
+    try:
+        return json.dumps(live_link.call(request['fingerprint'], op, body, wait))
     except (live_link.LinkError, TimeoutError) as error:
         return json.dumps({'error': str(error) or 'The laptop did not respond.'})
 

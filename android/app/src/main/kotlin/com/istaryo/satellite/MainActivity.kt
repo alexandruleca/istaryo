@@ -347,20 +347,8 @@ class MainActivity : ComponentActivity() {
     private fun confirmAction(payload: String, result: JsPromptResult) {
         val op = runCatching { JSONObject(payload).getString("op") }.getOrNull()
         val body = runCatching { JSONObject(payload).getJSONObject("body") }.getOrNull()
-        val title = when (op) {
-            "answer" -> "Send this answer?"
-            "message" -> "Send this message?"
-            "prompt" -> "Send this prompt?"
-            "stop" -> "Stop this run?"
-            "cancel" -> "Stop this turn?"
-            "start" -> "Start this session?"
-            // The device keeps it on for the hours given, also while this phone is locked (ADR 0554).
-            "automode" -> body?.takeIf { it.optBoolean("on") }?.let {
-                val more = if (it.optBoolean("extend")) " more" else ""
-                "Allow its agents' requests without asking for ${it.optInt("hours")} h$more?"
-            } ?: "Turn off automode?"
-            else -> return result.cancel()
-        }
+        // It says how many files go with a message (ADR 0602).
+        val title = AgentActions.title(op, body) ?: return result.cancel()
         val token = replies.ask()
         result.confirm(token)
         authenticate(title, {
@@ -373,10 +361,7 @@ class MainActivity : ComponentActivity() {
                 }
                 runOnUiThread { deliver(replies.reply(token, response)) }
             }
-            // Off the shared executor: a start may wait up to 90 s for a device to begin the
-            // session, and files up to 60 s to arrive (ADR 0596), while pairing, closing and unlock work queue there.
-            val slow = op == "start" || (body?.optJSONArray("attachments")?.length() ?: 0) > 0
-            if (slow) Thread(act, "istaryo-action").start() else Satellite.executor.execute(act)
+            if (AgentActions.slow(op, body)) Thread(act, "istaryo-action").start() else Satellite.executor.execute(act)
         }, { deliver(replies.reply(token, null)) })
     }
 
