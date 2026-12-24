@@ -62,3 +62,20 @@ test('quick actions say when a job joined an identical waiting one', async ({ pa
   await expect(page.getByRole('status')).toContainText('Already queued at position 2');
   await expect(page.getByRole('status')).toContainText('runs once');
 });
+
+test('a quick action opened while the Dashboard loads stays open once its summary arrives', async ({ page }) => {
+  await mockApi(page);
+  await mockQueue(page, {});
+  let arrive = () => {};
+  const loaded = new Promise<void>(resolve => { arrive = resolve; });
+  await page.route('**/api/{overview,dashboard}*', async route => { await loaded; await route.fulfill({ json: { total: 0 } }); });
+  await page.goto('/');
+  const run = page.getByRole('button', { name: 'Run', exact: true });
+  await expect(async () => {
+    if (!await run.isVisible()) await page.getByRole('button', { name: /^Conversations/ }).click();
+    await expect(run).toBeVisible({ timeout: 1000 });
+  }).toPass();
+  arrive();
+  await expect(page.getByText('Build your first memory')).toBeVisible();
+  await expect(run).toBeVisible();
+});
