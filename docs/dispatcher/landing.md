@@ -145,7 +145,7 @@ See [ADR 0467](../adr/0467-features-land-one-at-a-time-on-the-tested-tree.md).
 
 ### A Feature merged by hand
 
-When you or a session merges a Feature branch into the project base yourself, Land records it on a later pass ([ADR 0602](../adr/0602-a-feature-merged-by-hand-is-recorded-as-landed-without-a-review.md)).
+When you or a session merges a Feature branch into the project base yourself, Land records it on a later pass ([ADR 0605](../adr/0605-a-feature-merged-by-hand-is-recorded-as-landed-without-a-review.md)).
 Every Task of the Feature in that repository must be Done, and the fetched base must hold the branch's tip and each Task's commit.
 The Feature and its Tasks then show as landed at your merge, or at the branch's tip after a fast-forward.
 Istaryo records no review for it and deletes none of its branches.

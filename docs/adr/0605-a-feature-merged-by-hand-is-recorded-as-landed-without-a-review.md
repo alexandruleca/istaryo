@@ -1,5 +1,5 @@
 ---
-title: ADR 0602 — A Feature merged by hand is recorded as landed without a review
+title: ADR 0605 — A Feature merged by hand is recorded as landed without a review
 description: When a person or session merges a Feature branch into the project base, Land records the Feature and its Tasks as landed at that merge once every Task is Done and Git shows the work there; it claims no review and deletes no branch.
 ---
 
