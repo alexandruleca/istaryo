@@ -1059,13 +1059,18 @@ export type CatalogCommand = {
   confirm?: string;
 };
 
+/** A WSL profile a client is registered in, such as "WSL Ubuntu-26.04 (bob)".
+ * A `custom` one is for another user or home than the distribution's default,
+ * which only `istaryo wsl setup` can enroll. */
+export type WslPlace = { name: string; custom?: boolean };
+
 /** An AI client the CLI connects to (`imprint clients --json`). `connected`
- * is this device's own profile; `wsl_places` names each WSL profile this
- * installation registered it in, such as "WSL Ubuntu-26.04 (bob)";
+ * is this device's own profile; `wsl_places` are the WSL profiles this
+ * installation registered it in;
  * `shared_with` names the clients that register through the same files, so
  * disconnecting one also disconnects them (ChatGPT Desktop shares Codex's
  * profile). */
-export type ClientTarget = { name: string; label: string; connected: boolean; error?: string; wsl_places?: string[]; shared_with?: string[] };
+export type ClientTarget = { name: string; label: string; connected: boolean; error?: string; wsl_places?: WslPlace[]; shared_with?: string[] };
 
 export type CommandCatalog = { commands: CatalogCommand[]; clients: ClientTarget[] };
 
@@ -1170,9 +1175,9 @@ export async function getJobDetail(jobId: string): Promise<QueueJob> {
  * cancelling the job itself. To cancel, call cancelJob(jobId) instead.
  *
  * Events come as the job emits them, with a final `end` when the stream
- * closes and the request was not aborted: a `done` usually arrives first,
- * but a subscriber that joined late can miss it (T-adz72), so a caller that
- * needs the outcome asks getJobDetail after an `end` without one.
+ * closes and the request was not aborted. A `done` comes first unless the
+ * connection dropped, as when the dashboard restarts, so a caller that needs
+ * the outcome asks getJobDetail after an `end` without one.
  */
 export function tailJobStream(
   jobId: string,

@@ -70,11 +70,10 @@ type clientStatus struct {
 	// WSL are the WSL profiles this installation registered the client in,
 	// each with the same folders in that profile's home (ADR 0301).
 	WSL []wslFolders `json:"wsl,omitempty"`
-	// WSLPlaces names every WSL profile the client is registered in, as the
-	// text list prints them ("WSL Ubuntu-26.04 (bob)"), also for a client
-	// with no folders there, such as Cline: the dashboard's Connected agents
-	// shows them.
-	WSLPlaces []string `json:"wsl_places,omitempty"`
+	// WSLPlaces are the WSL profiles the client is registered in, also for a
+	// client with no folders there, such as Cline: the dashboard's Connected
+	// agents shows them.
+	WSLPlaces []wslPlace `json:"wsl_places,omitempty"`
 	// SharedWith names the clients that register through the same files as
 	// this one, so disconnecting either removes the registrations both are
 	// connected through: ChatGPT Desktop registers through the Codex profile
@@ -172,16 +171,28 @@ func wslClientFolders(c client, records []wslRegistration) []wslFolders {
 	return found
 }
 
-// wslPlaces names the WSL profiles recorded for a client, for imprint clients.
-func wslPlaces(name string, records []wslRegistration) []string {
-	var places []string
+// wslPlace is one WSL profile a client is registered in, named as the text
+// list prints it: "WSL Ubuntu-26.04", with the user or "custom home" after a
+// Custom one. Settings -> WSL profiles and the installer enroll only a
+// distribution's default profile; a Custom one takes imprint wsl setup with
+// the user and home options it was enrolled with.
+type wslPlace struct {
+	Name   string `json:"name"`
+	Custom bool   `json:"custom,omitempty"`
+}
+
+// wslPlaces lists the WSL profiles recorded for a client, for imprint clients.
+func wslPlaces(name string, records []wslRegistration) []wslPlace {
+	var places []wslPlace
 	for _, r := range records {
 		if r.Target != name {
 			continue
 		}
-		place := "WSL " + r.Profile.Distribution
+		place := wslPlace{Name: "WSL " + r.Profile.Distribution, Custom: r.User != "" || r.CustomProfile}
 		if r.User != "" {
-			place += " (" + r.User + ")"
+			place.Name += " (" + r.User + ")"
+		} else if r.CustomProfile {
+			place.Name += " (custom home)"
 		}
 		if !slices.Contains(places, place) {
 			places = append(places, place)
@@ -242,7 +253,7 @@ func Clients(args []string) {
 		}
 		fmt.Printf("  %-16s %-16s %s\n", s.Label, s.Name, state)
 		for _, place := range s.WSLPlaces {
-			fmt.Printf("  %-16s %-16s connected in %s\n", "", "", place)
+			fmt.Printf("  %-16s %-16s connected in %s\n", "", "", place.Name)
 		}
 	}
 	fmt.Println()

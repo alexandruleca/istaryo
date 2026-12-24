@@ -371,16 +371,21 @@ func TestClientsListTheirFoldersInRecordedWSLProfiles(t *testing.T) {
 		"opencode": {Distribution: "Ubuntu-26.04", Label: "OpenCode in WSL Ubuntu-26.04",
 			Skills: []string{unc("/home/alex/.agents/skills"), unc("/home/alex/.config/opencode/skills"), unc("/home/alex/.claude/skills")}},
 	}
-	if got := wslPlaces("cursor", records); !slices.Equal(got, []string{"WSL Ubuntu-26.04"}) {
+	if got := wslPlaces("cursor", records); !slices.Equal(got, []wslPlace{{Name: "WSL Ubuntu-26.04"}}) {
 		t.Errorf("imprint clients names Cursor's WSL profiles %v", got)
 	}
 	// Cline has no folders in WSL, so only its places say where it is
 	// connected there (wsl_places, which Connected agents shows).
-	if got := wslPlaces("cline", records); !slices.Equal(got, []string{"WSL Ubuntu-26.04"}) {
+	if got := wslPlaces("cline", records); !slices.Equal(got, []wslPlace{{Name: "WSL Ubuntu-26.04"}}) {
 		t.Errorf("imprint clients names Cline's WSL profiles %v", got)
 	}
-	if got := wslPlaces("cline", []wslRegistration{{Profile: profile, User: "bob", Target: "cline"}}); !slices.Equal(got, []string{"WSL Ubuntu-26.04 (bob)"}) {
-		t.Errorf("a custom user's place = %v", got)
+	// Only a default profile can be enrolled again on the WSL profiles screen,
+	// so one for another user or home is told apart, also beside the default.
+	mixed := []wslRegistration{{Profile: profile, Target: "cline"}, {Profile: profile, User: "bob", Target: "cline"},
+		{Profile: profile, Target: "cline", CustomProfile: true}, {Profile: profile, User: "bob", Target: "cline", CustomProfile: true}}
+	if got, want := wslPlaces("cline", mixed), []wslPlace{{Name: "WSL Ubuntu-26.04"}, {Name: "WSL Ubuntu-26.04 (bob)", Custom: true},
+		{Name: "WSL Ubuntu-26.04 (custom home)", Custom: true}}; !slices.Equal(got, want) {
+		t.Errorf("default and custom places = %v, want %v", got, want)
 	}
 	for _, c := range clients {
 		got := wslClientFolders(c, records)

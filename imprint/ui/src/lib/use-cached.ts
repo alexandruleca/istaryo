@@ -74,8 +74,8 @@ export type Cached<T> = {
   /** When the shown answer arrived (ms since epoch), from memory or storage. */
   updatedAt: number | null;
   /** Fetch now, asking the server for an up-to-date answer. Resolves with
-   * the answer this fetch published, or undefined when it failed or a newer
-   * request replaced it, so a caller that just asked reads in order. */
+   * the newest answer: this fetch's, or that of a newer request that
+   * replaced it. Undefined when that one failed. */
   refresh: () => Promise<T | undefined>;
   /** Replace the shown answer, e.g. after a write whose result is known. */
   mutate: (data: T) => void;
@@ -227,9 +227,11 @@ function revalidate(entry: Entry, ctx: FetchContext = { fresh: false }): Promise
   clearTimeout(entry.timer);
   entry.fetching = true;
   publish(entry);
-  const request = fetcher(ctx)
+  // What a request that was replaced resolves with: the newer one's answer.
+  const newer = () => entry.promise ?? (entry.error ? undefined : entry.data);
+  const request: Promise<unknown> = fetcher(ctx)
     .then((data) => {
-      if (entry.promise !== request) return undefined; // A newer request replaced this one.
+      if (entry.promise !== request) return newer();
       const options = entry.options;
       const owner = options.workspaceOf?.(data);
       const scope = options.global || isLocal(entry.key) ? null : entry.key.slice(0, entry.key.indexOf("\u0000"));
@@ -248,7 +250,7 @@ function revalidate(entry: Entry, ctx: FetchContext = { fresh: false }): Promise
       return data;
     })
     .catch((cause: unknown) => {
-      if (entry.promise !== request) return;
+      if (entry.promise !== request) return newer();
       entry.error = cause instanceof Error ? cause : new Error(String(cause));
       const retry = entry.options.retryMs ?? 3000;
       if (retry > 0 && !isLocal(entry.key) && !(cause instanceof ApiError)) schedule(entry, retry);

@@ -21,24 +21,25 @@ import { useCached } from "@/lib/use-cached";
 
 type Action = "connect" | "disconnect";
 /** What a row shows besides the client's state: a run in progress, a run
- * that failed and why, or a run that finished without the state it asked
- * for (a client that is not installed connects nothing). */
-type RowRun = { action: Action; state: "running" | "failed" | "unchanged"; reason?: string };
+ * that failed and why, a run whose end nobody could tell, or a run that
+ * finished without the state it asked for (a client that is not installed
+ * connects nothing). */
+type RowRun = { action: Action; state: "running" | "failed" | "unknown" | "unchanged"; reason?: string };
 
-const VERB: Record<Action, { doing: string; failed: string }> = {
-  connect: { doing: "Connecting…", failed: "Could not connect" },
-  disconnect: { doing: "Disconnecting…", failed: "Could not disconnect" },
+const VERB: Record<Action, { doing: string; failed: string; unknown: string }> = {
+  connect: { doing: "Connecting…", failed: "Could not connect", unknown: "Connecting may not have finished" },
+  disconnect: { doing: "Disconnecting…", failed: "Could not disconnect", unknown: "Disconnecting may not have finished" },
 };
+
+// How often a row asks the queue about its job, and how many failed reads in
+// a row it takes to give up: a restarting dashboard answers within seconds.
+const JOB_READ_MS = 2000;
+const JOB_READ_TRIES = 5;
 
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;]*m/g;
 
-/** "WSL Ubuntu-26.04 (bob)" names a profile for a user other than the
- * distribution's default; the WSL profiles screen manages default-user
- * profiles only, so such a place is enrolled again from the CLI. */
-function customWslPlace(place: string) {
-  return / \([^()]+\)$/.test(place);
-}
+const names = (all: { name: string }[]) => all.map((one) => one.name).join(", ");
 
 /** The line of a run's output that says why it ended as it did: the CLI's
  * failure ("[x] …"), else its last warning ("[!] …"), else its last line. */
@@ -116,28 +117,33 @@ export function ConnectedAgents() {
       const wanted = action === "connect";
       settle(now && now.connected !== wanted ? { action, state: "unchanged", reason: runReason(output) } : null);
     };
-    /** The stream ended without saying how the run ended — a subscriber
-     * that joined late can miss the job's done event (T-adz72). Ask the
-     * queue how the job it followed ended and show that here, without
-     * running it again; while the job is still on, look again. */
-    const reconcile = async () => {
-      if (!jobId) return;
-      const job = await getJobDetail(jobId).catch(() => null);
+    const fail = (reason: string) => {
+      settle({ action, state: "failed", reason });
+      void reload();
+    };
+    /** The stream did not say how or why the run ended: it dropped, or the
+     * job was cancelled, could not start or printed nothing. Ask the queue
+     * and show what it recorded, without running the job again; while the
+     * job is still on, look again. */
+    const reconcile = async (failedReads = 0) => {
+      const job = jobId ? await getJobDetail(jobId).catch(() => null) : null;
       if (settled || !alive.current) return;
       if (!job) {
-        settle(null);
-        return;
-      }
-      if (job.status === "done" && (job.exit_code ?? 0) === 0) {
+        if (failedReads + 1 < JOB_READ_TRIES) {
+          poll = setTimeout(() => void reconcile(failedReads + 1), JOB_READ_MS);
+          return;
+        }
+        settle({ action, state: "unknown", reason: runReason(output) });
+        void reload();
+      } else if (job.status === "queued" || job.status === "running" || job.status === "yielded") {
+        poll = setTimeout(() => void reconcile(), JOB_READ_MS);
+      } else if (job.status === "cancelled") {
+        fail("The run was cancelled.");
+      } else if (job.status === "done") {
         await finish();
-        return;
+      } else {
+        fail(runReason(output) || job.error?.trim() || `It ended with exit code ${job.exit_code ?? "unknown"}.`);
       }
-      if (job.status === "queued" || job.status === "running" || job.status === "yielded") {
-        poll = setTimeout(() => void reconcile(), 2000);
-        return;
-      }
-      settle({ action, state: "failed", reason: runReason(output) || job.error?.trim() || `It ended as ${job.status}.` });
-      void reload();
     };
     const stream = streamCommand(action, { target: client.name }, (ev) => {
       if (ev.type === "queued") {
@@ -146,12 +152,10 @@ export function ConnectedAgents() {
         output += String(ev.text ?? "");
       } else if (ev.type === "done") {
         finished = true;
-        if (ev.exit_code !== 0) {
-          settle({ action, state: "failed", reason: runReason(output) || `It ended with exit code ${String(ev.exit_code)}.` });
-          void reload();
-          return;
-        }
-        void finish();
+        const reason = runReason(output);
+        if (ev.exit_code === 0) void finish();
+        else if (typeof ev.exit_code === "number" && ev.status !== "cancelled" && reason) fail(reason);
+        else void reconcile();
       } else if (ev.type === "error") {
         finished = true;
         settle({ action, state: "failed", reason: String(ev.error ?? "") });
@@ -188,8 +192,8 @@ export function ConnectedAgents() {
       : "None of them uses Istaryo yet."
     : `${connected} of ${clients.length} use Istaryo on this computer.`;
   const places = disconnecting?.wsl_places ?? [];
-  const customPlaces = places.filter(customWslPlace);
-  const standardPlaces = places.filter((place) => !customPlaces.includes(place));
+  const customPlaces = places.filter((place) => place.custom);
+  const defaultPlaces = places.filter((place) => !place.custom);
   const shared = disconnecting
     ? (disconnecting.shared_with ?? [])
         .map((name) => clients.find((c) => c.name === name))
@@ -229,7 +233,7 @@ export function ConnectedAgents() {
               )}
               {client.wsl_places?.length ? (
                 <span className="text-xs text-muted-foreground">
-                  {client.connected ? "Also in" : "Connected in"} {client.wsl_places.join(", ")}
+                  {client.connected ? "Also in" : "Connected in"} {names(client.wsl_places)}
                 </span>
               ) : null}
               <span className="ml-auto">
@@ -257,6 +261,12 @@ export function ConnectedAgents() {
                   {VERB[row.action].failed}: {row.reason}
                 </p>
               )}
+              {row?.state === "unknown" && (
+                <p role="alert" className="w-full text-xs text-destructive">
+                  {VERB[row.action].unknown}: the dashboard lost track of the run.
+                  {row.reason ? ` Its last message: ${row.reason}` : ""}
+                </p>
+              )}
               {row?.state === "unchanged" && (
                 <p role="status" className="w-full text-xs text-muted-foreground">
                   {row.action === "connect" ? "Still not connected" : "Still connected"}
@@ -281,12 +291,10 @@ export function ConnectedAgents() {
                   : shared.length > 1
                     ? ` Disconnecting also removes the settings ${shared.map((c) => c.label).join(", ")} are connected through, so they stop using Istaryo too.`
                     : ""}
-                {places.length > 0 ? ` It is removed in ${places.join(", ")} too.` : ""}
-                {standardPlaces.length > 0
-                  ? ` Enroll ${standardPlaces.length === 1 ? "it" : "them"} again under WSL profiles.`
-                  : ""}
+                {places.length > 0 ? ` It is removed in ${names(places)} too.` : ""}
+                {defaultPlaces.length > 0 ? ` Enroll ${names(defaultPlaces)} again under WSL profiles.` : ""}
                 {customPlaces.length > 0
-                  ? ` The WSL profiles screen manages only a distribution's default user: ${customPlaces.length === 1 ? "it" : "they"} ${customPlaces.length === 1 ? "is" : "are"} re-enrolled from the CLI, with istaryo wsl setup and the same distribution, user and home options ${customPlaces.length === 1 ? "it" : "they"} was enrolled with.`
+                  ? ` To bring back ${names(customPlaces)}, run istaryo wsl setup with the same distribution, user and home options as before; the WSL profiles screen cannot do it.`
                   : ""}
               </AlertDialogDescription>
             </AlertDialogHeader>
