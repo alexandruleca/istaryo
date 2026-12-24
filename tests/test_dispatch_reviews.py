@@ -84,6 +84,23 @@ class ReviewOutcomeTests(LoopCase):
         self.assertIn('done.txt is empty', json.loads(self.record.read_text())['prompt'] + ''.join(
             e['data'].get('text', '') for e in tasks.history(self.task) if e['kind'] == 'comment'))
 
+    def test_a_reviewer_is_told_to_return_work_whose_tests_could_not_run(self):
+        # T-bmz46: reviews passed changes whose Git-backed tests their sandbox refused.
+        dispatched.run(self.task)
+        self.assertNotIn('- Tests that must run here:', json.loads(self.record.read_text())['prompt'])
+        dispatched.run(self.task, role='review')
+        prompt = json.loads(self.record.read_text())['prompt']
+        [line] = [line for line in prompt.splitlines() if line.startswith('- Tests that must run here:')]
+        self.assertIn('the test modules covering the files the reviewed diff changes', line)
+        self.assertIn('do not pass the Task', line)
+        self.assertIn('"checks could not run here"', line)
+
+        reviewing = dispatched.instructions().split('## Reviewing\n')[1].split('\n## ')[0]
+        [rule] = [part for part in reviewing.splitlines() if 'could not run' in part and 'Never pass' in part]
+        for told in ('setUp', 'git init', 'git push', 'refused on the base too', 'status="Ready"',
+                     '"checks could not run here"'):
+            self.assertIn(told, rule)
+
     def test_two_failed_reviews_hand_the_task_to_the_person(self):
         self.enterContext(patch.dict(os.environ, {'IMPRINT_DISPATCH_REVIEW_ROUNDS': '2'}))  # four by default (ADR 0255)
         with patch.dict(os.environ, {'FAKE_REVIEW': 'return'}):
