@@ -129,22 +129,26 @@ Thinking is left out and everything is redacted.
 It reads what changed every second while the agent works.
 
 A message you send while a turn runs waits below the conversation and goes when the turn ends; **Stop and send now** cancels the turn and sends it at once.
-You can keep typing while a send is pending, and your edits stay in the message box when the send finishes.
+You can keep typing and attaching while a send is pending, and your edits stay in the message box when the send finishes.
 **Stop session** ends the agent and everything it started.
 
 ### Images and files
 
-The API takes up to six files with a message, with or without a text: images up to 2 MB, text files up to 256 KB and documents such as PDF or DOCX up to 10 MB, under 16 MB together ([ADR 0596](../adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
-The dashboard's message box does not offer them yet.
+A message takes up to six files, with or without a text: images up to 2 MB, text files up to 256 KB and documents such as PDF or DOCX up to 10 MB, under 16 MB together ([ADR 0596](../adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
+The panel's message box attaches them as [Chat's](../dashboard.md#chat) does: its paperclip, a pasted picture and files dropped on the conversation wait as chips above the text, a picture made at most 1568 px on its long side first.
+**Send** and **Stop and send now** carry them, and either goes with files alone.
+While the session starts, or when its client takes no pictures, the box refuses a picture as you attach it, with the reason.
+A failed send leaves the text and the files in the box; a sent one empties it of what it sent, and keeps what you added meanwhile.
 
 - The agent gets the text of files and documents in its prompt, with secrets replaced ([redaction](../redaction.md#text-sent-to-models)).
 - It gets images as they are, when its client says it takes them; Claude Code, Codex, Grok, OpenCode and Cursor CLI do.
   Whether the model you chose reads them is up to that model: when it does not, the conversation shows what the agent said.
 - When one file is refused, nothing of the message is sent.
-- Files wait with their message while a turn runs, and the conversation lists them by name.
+- Files wait with their message while a turn runs.
+  The waiting message and, once it went, the conversation show its pictures as thumbnails that open full size and its other files as downloads.
 - Istaryo keeps the originals for 30 days after the session ended.
   Files of a message that was never sent go when the session ends, or at the next start when the dashboard server ended first.
-- A paired device that may answer your agents can send them too, once both run a release that has this.
+- A paired device that may answer your agents can send them too from its conversation panel, once both run a release that has this; there they show by name, kind and size.
 
 The first message of a session, **Work on this**, a continued terminal conversation and browser controllers take no files.
 
