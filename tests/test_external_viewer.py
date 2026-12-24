@@ -1,7 +1,8 @@
 """The external viewer boundary, including the historic client's event gate."""
+import asyncio
 import json
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlsplit
 
 from imprint import artifacts, config, config_schema, sync_ws
@@ -19,6 +20,61 @@ class ExternalViewerTests(LinksTestCase):
                        'viewer_host': 'malicious.example.com', 'relay_origin': 'https://other.example.com'}
         self.reply = self.enterContext(patch('urllib.request.urlopen'))
         self.reply.return_value.__enter__.return_value.read.side_effect = lambda _: json.dumps(self.health).encode()
+
+    def test_path_link_is_stable_across_sync_and_only_announces_the_public_preview(self):
+        relay = sync_ws.Relay('wss', 'sync.quentistaryo.com')
+        self.relays.return_value = [relay]
+        self.health.update(public_links='quentistaryo.com', public_links_path_viewer=True)
+        preview = {'title': 'Poftă & <salut>', 'description': 'Descriere scurtă'}
+        made = links.create(self.state['id'], preview=preview)
+        plain = links.create(self.state['id'])
+        for item in (made, plain):
+            data = links.secrets_of('default', item['link'])
+            self.assertEqual(item['url'], f"https://quentistaryo.com/{item['link']}#{data['key']}")
+            self.assertNotIn(data['proof'], item['url'])
+            self.assertNotIn(data['key'], json.dumps(artifacts.get(self.state['id'])))
+        records = [dict(e, type='event') for e in self.events()]
+        event = next(e for e in records if e['kind'] == 'shared_path')
+        self.assertEqual(sync.import_records(records, 'peer')['skipped'], 0)
+        self.assertEqual({row['url'] for row in links.addresses(self.state['id'], workspace='peer')},
+                         {made['url'], plain['url']})
+        for change in [{'relay_origin': 'https://other.example.com'}, {'viewer_host': 'evil.com'},
+                       {'link_format': 2}, {'host': 'other.example.com'}]:
+            bad = dict(event, data={**event['data'], **change})
+            self.assertEqual(sync.import_records([bad], 'peer')['skipped'], 1)
+        for kind in ('shared', 'shared_external'):
+            self.assertEqual(sync.import_records([dict(event, kind=kind)], 'peer')['skipped'], 1)
+
+        async def announce():
+            provider = share_provider.Provider(relay, 'quentistaryo.com', {})
+            provider._ws = AsyncMock()
+
+            def items():
+                return {item['link']: item for item in links.answerable('default')}
+
+            await provider.set_links(items())
+            message = json.loads(provider._ws.send.call_args.args[0])
+            self.assertEqual(message['previews'], {made['link']: {**preview, 'expires_at': int(made['expires_at'])}})
+            self.assertNotIn(event['data']['key'], json.dumps(message))
+            links.revoke(self.state['id'], made['link'])
+            await provider.set_links(items())
+            self.assertEqual(provider._ws.send.call_count, 2)
+            self.assertEqual(json.loads(provider._ws.send.call_args.args[0]),
+                             {'type': 'announce', 'proofs': [event['data']['proof']]})
+        asyncio.run(announce())
+
+    def test_path_issuance_requires_both_the_official_pair_and_a_ready_relay(self):
+        self.health.update(public_links='quentistaryo.com', public_links_path_viewer=True)
+        self.assertIn('https://v-', links.create(self.state['id'])['url'])
+        self.relays.return_value = [sync_ws.Relay('wss', 'sync.quentistaryo.com')]
+        del self.health['public_links_path_viewer']
+        old = links.create(self.state['id'])
+        self.assertIn('https://v-', old['url'])
+        self.health['public_links_path_viewer'] = True
+        links.share_host(fresh=True)
+        self.assertIn(old['url'], [row['url'] for row in links.addresses(self.state['id'])])
+        config_schema.set_value('share.viewer_host', 'custom.example.com')
+        self.assertIn('.custom.example.com/', links.create(self.state['id'])['url'])
 
     def test_address_vector(self):
         vector = json.loads((Path(__file__).parents[1] / 'cmd/share/testdata/viewer-vector.json').read_bytes())

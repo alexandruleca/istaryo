@@ -79,7 +79,8 @@ _TEXT = 64 * 1024
 _LINK = re.compile(r'[a-z2-7]{24}')
 _SECRET = re.compile(r'[A-Za-z0-9_-]{43}')
 # Who may write each link event, and how far ahead a link may expire.
-_LINK_ACTORS = {'shared': {'user'}, 'shared_external': {'user'}, 'unshared': {'user', 'system'}, 'share_views': {'system'}}
+_LINK_ACTORS = {kind: {'user'} for kind in public_link.EVENT_FORMATS}
+_LINK_ACTORS.update(unshared={'user', 'system'}, share_views={'system'})
 _LONGEST_LINK = 7 * 86400 + 300
 
 log = logging.getLogger(__name__)
@@ -405,7 +406,7 @@ def _commentable(conn, event: dict, batch: list[dict]) -> bool:
     if not _logged(conn, artifact, 'published', 'version', data['version'], batch):
         return False
     return data['author']['kind'] != 'visitor' or any(
-        _logged(conn, artifact, kind, 'link', data['author']['link'], batch) for kind in ('shared', 'shared_external'))
+        _logged(conn, artifact, kind, 'link', data['author']['link'], batch) for kind in public_link.EVENT_FORMATS)
 
 
 def _comment_known(conn, event: dict) -> bool:
@@ -580,7 +581,7 @@ def _checked(record: dict) -> dict | None:
             and isinstance(event['data'], dict)
             and _number(recorded)):
         return None
-    sharing = event['kind'] in ('shared', 'shared_external')
+    sharing = event['kind'] in public_link.EVENT_FORMATS
     check = _DATA.get('shared' if sharing else event['kind'])
     if check is not None and not check(event['data']):
         return None
@@ -597,7 +598,7 @@ def _checked(record: dict) -> dict | None:
         data = event['data']
         if not 0 < data['expires_at'] - recorded <= _LONGEST_LINK:
             return None
-        if not public_link.valid_route(data, event['kind'] == 'shared_external'):
+        if not public_link.valid_route(data, event['kind']):
             return None
         try:
             if len(unb64(data['key'])) != 32:

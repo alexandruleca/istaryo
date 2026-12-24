@@ -145,3 +145,52 @@ test('the controller page has its own origin, this release only and no connectio
     assert.equal((await get(bad)).status, 404, bad);
   }
 });
+
+test('path links render only the live public card, with no visitor data in the lookup', async () => {
+  const url = 'https://' + suffix + '/' + id;
+  const active = {...env, PATH_VIEWER:'on'};
+  const card = {title:'Plans <script> & "notes"',description:'It’s public',expires_at:Math.floor(Date.now()/1000)+3600};
+  const calls = [];
+  let preview = () => Response.json(card);
+  const load = async request => {
+    calls.push(request);
+    if (request.url.endsWith('/preview')) return preview();
+    const path = new URL(request.url).pathname;
+    return new Response(readFileSync('dist/viewer'+path), {headers:{'Content-Type':'text/html'}});
+  };
+  const entry = async (target=url, method='GET') => serve(new Request(target,{method,headers:{
+    Cookie:'secret', Authorization:'secret', Referer:'https://example.com/secret',
+  }}), active, load);
+  assert.equal((await get(url)).status,404);
+  for (const bad of [url+'/', url+'?title=spoof', url+'?r=https://evil.com', url.toUpperCase(),
+    url.replace(id,'sw.js'),url.replace(id,pinned+'entry.html'),url.replace(id,pinned+'viewer.js')]) {
+    assert.equal((await entry(bad)).status,404,bad);
+  }
+  assert.equal((await entry(url,'POST')).status,405);
+  assert.equal(calls.length,0);
+  const result = await entry();
+  assert.equal(result.status,200);
+  assert.equal(result.headers.get('Cache-Control'),'no-store, no-transform');
+  assert.equal(result.headers.get('Referrer-Policy'),'no-referrer');
+  assert.equal(result.headers.get('X-Frame-Options'),'DENY');
+  assert.equal(calls.length,2);
+  const lookup = calls.find(r=>r.url.endsWith('/preview'));
+  assert.equal(lookup.url, 'https://sync.' + suffix + '/api/public-links/v2/' + id + '/preview');
+  assert.equal(lookup.redirect,'manual');
+  assert.equal(lookup.credentials,'omit');
+  assert.deepEqual(Object.fromEntries(lookup.headers),{origin:'https://'+suffix});
+  const html = await result.text();
+  assert.ok(html.includes('property="og:title" content="Plans &lt;script&gt; &amp; &quot;notes&quot;"'));
+  assert.ok(html.includes('name="twitter:description" content="It’s public"'));
+  assert.ok(html.includes(pinned+'entry.js'));
+  assert.doesNotMatch(html,/secret|<script>|v=2|\?r=/);
+  for (preview of [()=>Response.json({...card,expires_at:1}), ()=>Response.json({...card,title:'x'.repeat(101)}),
+    ()=>Response.json({...card,description:'a\nb'}), ()=>Response.json({...card,pad:' '.repeat(4096)}),
+    ()=>Response.redirect('https://evil.com/'),()=>new Response('not json'),()=>{throw Error('offline');},
+    ...[404,410,503].map(status=>()=>new Response('',{status}))]) {
+    const generic = await entry();
+    assert.equal(generic.status,200);
+    assert.match(await generic.text(),/property="og:title" content="Shared with Istaryo"/);
+  }
+  assert.equal(await (await entry(url,'HEAD')).text(),'');
+});

@@ -19,11 +19,11 @@ const external = process.env.LIVE_VIEWER === '1';
 const dir = mkdtempSync(tmpdir() + '/viewer-browser-');
 const {chromium} = createRequire(import.meta.url)(resolve(process.env.PLAYWRIGHT_PATH || 'imprint/ui/node_modules/playwright-core'));
 const python = process.env.PYTHON || 'python3';
-const relayName = 'sync.relay.example.com';
+const relayName = external ? 'sync.relay.example.com' : 'sync.viewer.example.com';
 const port = Number(process.env.LOCAL_HTTPS_PORT || 19447);
 const relayOrigin = 'https://' + relayName + ':' + port;
 const suffix = external ? 'quentistaryo.com' : 'viewer.example.com:' + port;
-const env = {VIEWER_HOST:suffix, BUCKET_ORIGIN:'https://test.nbg1.your-objectstorage.com'};
+const env = {VIEWER_HOST:suffix, PATH_VIEWER:'on', BUCKET_ORIGIN:'https://test.nbg1.your-objectstorage.com'};
 const children = [];
 const recording = JSON.parse(readFileSync('cmd/share/testdata/presentation.json'));
 const fixture = name => createHash('sha256').update('test-only external viewer ' + name).digest();
@@ -63,11 +63,14 @@ try {
   const cert = readFileSync(dir+'/cert');
   const pin = createHash('sha256').update(new X509Certificate(cert).publicKey.export({format:'der',type:'spki'})).digest('base64');
   const api = port+1;
-  if (!process.env.EXISTING_RELAY) child(process.env.RELAY || './build/imprint',['relay','--port',String(api),'--public-links','links.example.com',
-    '--public-links-open','--public-links-api-origin',relayOrigin,'--public-links-viewer-host',suffix]);
+  if (!process.env.EXISTING_RELAY) child(process.env.RELAY || './build/imprint',['relay','--port',String(api),'--public-links',external ? 'links.example.com' : suffix,
+    '--public-links-open','--public-links-api-origin',relayOrigin,'--public-links-viewer-host',suffix, ...(external ? [] : ['--public-links-path-viewer'])]);
   await waitFor(() => fetch('http://127.0.0.1:'+api+'/health').then(r=>r.ok,()=>false));
   const providerURL = 'ws://127.0.0.1:'+api+'/_share';
   await device.announce(providerURL);
+  if (!external) device.sink({type:'announce', proofs:[device.proof.toString('base64url')], previews:{
+    [device.id]:{title:'Public card', description:'Public summary', expires_at:device.expiresAt},
+  }});
   server = createServer({cert,key:readFileSync(dir+'/key')}, async (req,res) => {
     const host = req.headers.host;
     if (host === relayName+':'+port) {
@@ -85,8 +88,17 @@ try {
       }));
       return;
     }
-    const result = await serve(new Request('https://' + host + req.url),env,async request => {
-      const file = new URL(request.url).pathname;
+    const result = await serve(new Request('https://' + host + req.url),env,async upstream => {
+      const file = new URL(upstream.url).pathname;
+      if (upstream.url.startsWith(relayOrigin + '/')) {
+        // Reach only the test relay while preserving the public Host.
+        return new Promise((resolve, reject) => {
+          request({host:'127.0.0.1', port:api, path:file, headers:{host:relayName+':'+port,
+            origin:upstream.headers.get('origin')}}, r => {
+            resolve(new Response(r, {status:r.statusCode,headers:r.headers}));
+          }).on('error',reject).end();
+        });
+      }
       const [, , id, name] = file.split('/');
       return new Response(readFileSync('dist/viewer'+file),{headers:{'Content-Type':releases[id].files[name].mime}});
     });
@@ -106,7 +118,7 @@ try {
   await once(server,'listening');
   browser = await chromium.launch({executablePath:process.env.CHROMIUM,
     args:['--no-proxy-server','--ignore-certificate-errors-spki-list='+pin,
-      '--host-resolver-rules=MAP *.viewer.example.com 127.0.0.1, MAP '+relayName+' 127.0.0.1']});
+      '--host-resolver-rules=MAP viewer.example.com 127.0.0.1, MAP *.viewer.example.com 127.0.0.1, MAP '+relayName+' 127.0.0.1']});
   const context = await browser.newContext();
   if (external) {
     // The public staging origin talks to our loopback TLS proxy. Chromium
@@ -114,7 +126,7 @@ try {
     await context.grantPermissions(['local-network-access'], {origin: new URL(link).origin});
   }
   await context.addInitScript(() => {
-    if (location.protocol === 'https:' && top === self) sessionStorage.setItem('imprint-presence', JSON.stringify({exact:true}));
+    if (location.protocol === 'https:' && (top === self || location.hostname.startsWith('s-'))) sessionStorage.setItem('imprint-presence', JSON.stringify({exact:true}));
   });
   const page = await context.newPage();
   const errors = [];
@@ -157,17 +169,37 @@ try {
   const replica = await waitFor(()=>page.frames().find(f=>f.url().endsWith('/replica')));
   await replica.waitForSelector('.replayer-wrapper');
   if (!external) {
+    const clean = (id, key) => 'https://' + suffix + '/' + id + '#' + key;
+    const url = clean(device.id, device.linkKey.toString('base64url'));
+    const before = paths.length;
+    await page.goto(url.split('#')[0]);
+    await page.waitForSelector('[role=status]:has-text("complete link")');
+    assert.equal(paths.slice(before).filter(p => p.endsWith('/bundle')).length, 0);
+    await page.goto(url);
+    const nested = await waitFor(()=>page.frames().find(f=>f.url().endsWith('/index.html')));
+    await nested.waitForFunction(()=>window.__imprintPin && !!navigator.serviceWorker.controller);
+    assert.equal(await page.title(),'Public card');
+    assert.equal(await nested.evaluate(()=>{try {return top.location.hash;} catch {return 'isolated';}}),'isolated');
+    assert.ok(nested.parentFrame().url().startsWith('https://s-' + device.id + '-'));
+    assert.equal(page.url(),url);
+    assert.equal(await page.evaluate(()=>navigator.serviceWorker.controller),null);
+    const copy = await waitFor(()=>page.frames().find(f=>f.url().endsWith('/replica')));
+    await copy.waitForSelector('.replayer-wrapper');
     const provider = child(python,['cmd/share/testdata/provider.py', providerURL]);
     const [line] = await once(createInterface({input:provider.stdout}),'line');
     const data = JSON.parse(line)['comment-page'];
-    await page.goto(address(data.id,data.key));
-    await page.click('#ic-comment');
-    await page.fill('#ic-name','Visitor');
-    await page.click('#ic-name-save');
-    if (!await page.isVisible('#ic-text')) await page.click('#ic-whole');
-    await page.fill('#ic-text','Test comment');
-    await page.click('#ic-send');
-    await page.waitForFunction(()=>document.querySelector('#ic-status')?.textContent.includes('Sent.'));
+    for (const target of [address(data.id,data.key), clean(data.id,data.key)]) {
+      await page.goto(target);
+      const viewer = target.startsWith('https://v-') ? page :
+        await waitFor(()=>page.frames().find(f=>f.url().startsWith('https://s-' + data.id + '-')));
+      await viewer.click('#ic-comment');
+      await viewer.fill('#ic-name','Visitor');
+      await viewer.click('#ic-name-save');
+      if (!await viewer.isVisible('#ic-text')) await viewer.click('#ic-whole');
+      await viewer.fill('#ic-text','Test comment');
+      await viewer.click('#ic-send');
+      await viewer.waitForFunction(()=>document.querySelector('#ic-status')?.textContent.includes('Sent.'));
+    }
     assert.ok(paths.some(p=>p.endsWith('/comment')));
     assert.ok(all.every(s=>!s.includes(data.key)));
   }

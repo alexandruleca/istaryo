@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {openLink, relayOrigin, roleOf} from '../address.mjs';
+import {openLink, relayOrigin, roleOf, pathViewer, pageAncestors} from '../address.mjs';
 
 const vector = JSON.parse(readFileSync(new URL('./viewer-vector.json', import.meta.url)));
 const {id, tag, relay, key} = vector;
@@ -30,5 +30,25 @@ test('public HTTPS origins have a single spelling', () => {
   for (const name of ['127.1','[::1]','home.local','a.localhost','user@a.com','a.com?','a.com#x',
     'a.com:65536','a.com:00','a.com/x','a.com.','a.com\n','a.com\\@b.com','x.0xFF','a.home.arpa']) {
     assert.throws(() => relayOrigin('https://' + name), name);
+  }
+});
+
+test('a path link derives its isolated viewer and page locally', async () => {
+  const clean = 'https://' + suffix + '/' + id + '#' + key;
+  const inner = await pathViewer(new URL(clean), suffix);
+  assert.equal(inner, viewer.replace('v-', 's-'));
+  const child = inner + '/#' + key;
+  const opened = await openLink(new URL(child), suffix);
+  assert.equal(opened.bundle, relay + '/api/public-links/v2/' + id + '/bundle');
+  assert.equal(opened.page, inner.replace('.quent', '-p.quent'));
+  assert.equal(pageAncestors(new URL(opened.page)), inner + ' https://' + suffix);
+  for (const bad of [clean.replace('#','?title=hi#'), clean.replace(id, id + '/'),
+    clean.replace(id,id.toUpperCase()), clean.replace('#','#v=2&key='), clean.slice(0,-1),
+    clean.replace('https://','https://v.'), clean.replace('https://','https://user@')]) {
+    await assert.rejects(pathViewer(new URL(bad), suffix));
+  }
+  for (const bad of [child.replace(key,'B'+key.slice(1)),child.replace('#','?r='+relay+'#'),
+    child.replace(tag, 'a'.repeat(26)),child.replace('s-', 'v-')]) {
+    await assert.rejects(openLink(new URL(bad), suffix));
   }
 });

@@ -13,6 +13,7 @@ SOURCE = Path('cmd/share')
 GATEWAY = Path('viewer')
 REMOTE_SOURCE = Path('viewer/remote')
 OUT = Path('dist/viewer')
+ENTRY = ('entry.html', 'entry.js', 'relay.html')
 VIEWER = ('viewer.html', 'viewer.js', 'canvas-view.js', 'comment.js', 'present.js')
 PAGE = ('bootstrap.html', 'bootstrap.js', 'canvas.js', 'deck.js', 'pin.js', 'sw.js', 'present.js',
         'replica', 'replica.js', 'rrweb-replay.js', 'rrweb-replay.css')
@@ -36,15 +37,18 @@ def digest(data):
 
 def asset(name, prefix, parser):
     source = (REMOTE_SOURCE if name in REMOTE else SOURCE) / RENAMED.get(name, name)
+    if name == 'relay.html':
+        # The original apex homepage, pinned like the viewer, without analytics.
+        source = SOURCE.parent / name
     data = source.read_bytes()
-    if name in ('bootstrap.js', 'bootstrap.html', 'viewer.html', 'replica'):
+    if name in ('bootstrap.js', 'bootstrap.html', 'viewer.html', 'entry.html', 'replica'):
         data = re.sub(rb'(?<=["\'])/(?:\.imprint/)?(?=[a-z-]+\.(?:js|css)["\'])', prefix.encode(), data)
     if name == 'remote.html':
         # Its scripts, styles, manifest and icons come from this release; the page and its worker stay at the root.
         data = re.sub(rb'(?<=["\'])/(?=remote[a-z0-9.-]*\.(?:mjs|css|png|webmanifest)["\'])', prefix.encode(), data)
-    if name in ('viewer.js', 'bootstrap.js', 'sw.js', 'replica.js'):
+    if name in ('viewer.js', 'bootstrap.js', 'sw.js', 'replica.js', 'entry.js'):
         data = (f"'use strict';\nconst ExternalViewer = (() => {{\n{parser}\n"
-                f"return {{openLink, pairedViewer, path: '{prefix}'}};\n}})();\n").encode() + data
+                f"return {{openLink, pairedViewer, pageAncestors, pathViewer, path: '{prefix}'}};\n}})();\n").encode() + data
     return data
 
 
@@ -55,11 +59,11 @@ def build(version, commit, retained):
     gateway = (GATEWAY / 'gateway.mjs').read_text(encoding='utf-8')
     objects = {}
     files = {}
-    for key in sorted(set(VIEWER + PAGE + REMOTE)):
+    for key in sorted(set(VIEWER + PAGE + REMOTE + ENTRY)):
         data = asset(key, f'/.imprint/viewer/{version}/', parser.replace('export ', ''))
         objects[f'releases/{version}/{key}'] = data
         mime = MIME[Path(key).suffix or '.html']
-        roles = [r for r, group in [('viewer', VIEWER), ('page', PAGE), ('remote', REMOTE)] if key in group]
+        roles = [r for r, group in [('viewer', VIEWER), ('page', PAGE), ('remote', REMOTE), ('entry', ENTRY)] if key in group]
         files[key] = dict(roles=roles,
                           mime=mime if mime.startswith('image/') else mime + '; charset=utf-8',
                           immutable=mime != 'text/html' and key not in WORKERS, size=len(data), sha256=digest(data))

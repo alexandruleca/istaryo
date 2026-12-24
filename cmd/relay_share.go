@@ -5,13 +5,13 @@ package cmd
 // it decrypts in the visitor's browser, which the relay asks for from one of
 // the devices that announced the link and streams back as it arrives. The
 // page itself runs at https://<id>-p.<share host>/, from a bootstrap page and
-// a service worker the relay serves there. The relay keeps nothing but an
-// in-memory map from link ids to the connections that announced them.
+// a service worker the relay serves there. In memory, the relay maps link ids to
+// announcing connections and any public preview those devices supply.
 //
 // A device's share provider is one WebSocket to /_share. Every JSON text
 // frame is an object whose "type" names it:
 //
-//	device → relay  {"type":"announce","proofs":["<base64url>",…]}
+//	device → relay  {"type":"announce","proofs":["<base64url>",…],"previews":{"<id>":{…}}}
 //	                {"type":"withdraw","proofs":[…]}
 //	relay → device  {"type":"get","req":N,"link":"<id>"}
 //	                {"type":"cancel","req":N}
@@ -160,6 +160,7 @@ type shareRelay struct {
 	apiHost     string
 	viewerHosts []string
 	embedded    bool
+	pathViewer  bool   // advertise readiness for new links, independent of serving existing ones
 	host        string // as links carry it, with its port if it has one
 	name        string // without the port: what Host headers are matched against
 	// Pages on localhost and under .localhost are secure contexts over plain
@@ -216,7 +217,7 @@ type shareProvider struct {
 	// one: its connection ends when the token leaves the file.
 	token shareToken
 	// Under shareRelay.mu.
-	links  map[string]struct{}
+	links  map[string]*sharePreview
 	gets   map[uint32]*shareRequest
 	issued uint32 // the last request number sent on this connection
 	gone   bool
@@ -911,7 +912,7 @@ func (s *shareRelay) serveProvider(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(max(4+shareChunkLimit, presentMessageLimit))
 	// A drain closes it with 1012, and the device connects again at once.
 	defer relayUntrack(relayTrack(conn, nil))
-	p := &shareProvider{conn: conn, token: token, links: make(map[string]struct{}), gets: make(map[uint32]*shareRequest),
+	p := &shareProvider{conn: conn, token: token, links: make(map[string]*sharePreview), gets: make(map[uint32]*shareRequest),
 		presents: make(map[string]*presentRoute)}
 	if !s.join(p) {
 		s.dropProvider(p)
@@ -1049,11 +1050,12 @@ func (s *shareRelay) readProvider(p *shareProvider) string {
 }
 
 type shareCommand struct {
-	Type   string   `json:"type"`
-	Proofs []string `json:"proofs"`
-	Req    *uint32  `json:"req"`
-	Status int      `json:"status"`
-	Size   *int64   `json:"size"`
+	Type     string                   `json:"type"`
+	Proofs   []string                 `json:"proofs"`
+	Previews map[string]*sharePreview `json:"previews"`
+	Req      *uint32                  `json:"req"`
+	Status   int                      `json:"status"`
+	Size     *int64                   `json:"size"`
 	// A Presentation's (relay_present.go).
 	Link   string `json:"link"`
 	Key    bool   `json:"key"`
@@ -1086,7 +1088,7 @@ func (s *shareRelay) command(p *shareProvider, data []byte) string {
 			}
 			return ""
 		}
-		if !s.announce(p, ids) {
+		if !s.announce(p, ids, c.Previews) {
 			return fmt.Sprintf("a connection announces at most %d links", shareLinksPerConnection)
 		}
 		return ""
@@ -1130,7 +1132,7 @@ func shareLinkIDs(proofs []string) ([]string, string) {
 	return ids, ""
 }
 
-func (s *shareRelay) announce(p *shareProvider, ids []string) bool {
+func (s *shareRelay) announce(p *shareProvider, ids []string, previews map[string]*sharePreview) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	fresh := make(map[string]struct{})
@@ -1142,8 +1144,16 @@ func (s *shareRelay) announce(p *shareProvider, ids []string) bool {
 	if len(p.links)+len(fresh) > shareLinksPerConnection {
 		return false
 	}
+	// Only a proof in THIS frame can set a public card. Reannouncing a
+	// proof without one clears it even when the device still answers 410.
+	for _, id := range ids {
+		card := previews[id]
+		if card != nil && !card.valid() {
+			card = nil
+		}
+		p.links[id] = card
+	}
 	for id := range fresh {
-		p.links[id] = struct{}{}
 		if s.announced[id] == nil {
 			s.announced[id] = make(map[*shareProvider]struct{})
 		}

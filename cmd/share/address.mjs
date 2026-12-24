@@ -15,15 +15,49 @@ export function relayOrigin(input) {
 
 export function roleOf(host, suffix) {
   const label = host.split('.')[0];
-  const matched = /^v-([a-z2-7]{24})-([a-z2-7]{26})(-p)?$/.exec(label);
+  const matched = /^[vs]-([a-z2-7]{24})-([a-z2-7]{26})(-p)?$/.exec(label);
   if (!matched || host !== label + '.' + suffix || suffix.split(':')[0].length > 197 ||
       relayOrigin('https://' + suffix) !== 'https://' + suffix) throw Error('host');
-  const base = 'https://v-' + matched[1] + '-' + matched[2];
-  return {id: matched[1], tag: matched[2], role: matched[3] ? 'page' : 'viewer',
+  const base = 'https://' + label.slice(0, 2) + matched[1] + '-' + matched[2];
+  const parent = label.startsWith('s-') ? 'https://' + suffix : null;
+  return {parent, id: matched[1], tag: matched[2], role: matched[3] ? 'page' : 'viewer',
     viewer: base + '.' + suffix, page: base + '-p.' + suffix};
 }
 
-// The public query is the only per-link input the gateway needs.
+// Path links always use the viewer's fixed sync host. No request can
+// choose the relay the gateway contacts for preview text.
+export function pathRelay(suffix) {
+  return relayOrigin('https://sync.' + suffix);
+}
+
+export function pathID(url, suffix) {
+  const match = /^\/([a-z2-7]{24})$/.exec(url.pathname);
+  if (!match || url.origin !== 'https://' + suffix || url.username || url.password ||
+      url.href.split('#')[0].includes('?')) throw Error('address');
+  return match[1];
+}
+
+function decodeKey(hash, path) {
+  const match = (path ? /^#([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/ :
+    /^#v=2&key=([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/).exec(hash);
+  if (!match) throw Error('capability');
+  return Uint8Array.from(atob(match[1].replace(/-/g, '+').replace(/_/g, '/') + '='), c => c.charCodeAt(0));
+}
+
+export async function pathViewer(url, suffix) {
+  const id = pathID(url, suffix);
+  const tag = await originTag(id, pathRelay(suffix), decodeKey(url.hash, true));
+  return roleOf('s-' + id + '-' + tag + '.' + suffix, suffix).viewer;
+}
+
+export function previewFields(title, description) {
+  if (typeof title !== 'string' || typeof description !== 'string' ||
+      !title.trim() || !description.trim() || [...title].length > 100 || [...description].length > 200 ||
+      /[\x00-\x1f\x7f-\x9f\ufffd]/.test(title + description)) throw Error('preview');
+  return {title, description};
+}
+
+// Original v2 addresses carry the public fields in their query.
 export function routing(url) {
   const params = url.searchParams;
   if (/%(?![0-9a-f]{2})/i.test(url.search) || url.search.includes('&&') || url.search.endsWith('&')) throw Error('query');
@@ -33,8 +67,7 @@ export function routing(url) {
   }
   const title = params.get('title'), description = params.get('description');
   if (title !== null || description !== null) {
-    if (!title?.trim() || !description?.trim() || [...title].length > 100 ||
-        [...description].length > 200) throw Error('preview');
+    previewFields(title, description);
   }
   return {relay: relayOrigin(params.get('r')), title, description};
 }
@@ -53,12 +86,11 @@ async function originTag(id, relay, key) {
 }
 
 export async function openLink(url, suffix) {
-  const {id, tag, role, page, viewer} = roleOf(url.host, suffix);
-  const match = /^#v=2&key=([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/.exec(url.hash);
-  if (!match || role !== 'viewer' || url.origin !== viewer || url.pathname !== '/' ||
-      url.username || url.password) throw Error('capability');
-  const {relay} = routing(url);
-  const raw = Uint8Array.from(atob(match[1].replace(/-/g, '+').replace(/_/g, '/') + '='), c => c.charCodeAt(0));
+  const {id, tag, role, page, viewer, parent} = roleOf(url.host, suffix);
+  if (role !== 'viewer' || url.origin !== viewer || url.pathname !== '/' ||
+      url.username || url.password || (parent && url.href.includes('?'))) throw Error('capability');
+  const relay = parent ? pathRelay(suffix) : routing(url).relay;
+  const raw = decodeKey(url.hash, !!parent);
   if (raw.length !== 32 || await originTag(id, relay, raw) !== tag) throw Error('capability');
   const api = relay + '/api/public-links/v2/' + id + '/';
   return {id, page, raw, bundle: api + 'bundle', comment: api + 'comment', present: 'wss:' + api.slice(6) + 'present'};
@@ -68,4 +100,11 @@ export function pairedViewer(location) {
   const match = roleOf(location.host, location.host.slice(location.host.indexOf('.') + 1));
   if (match.role !== 'page' || location.origin !== match.page) throw Error('page');
   return match.viewer;
+}
+
+// CSP checks all ancestors, while postMessage still trusts only the
+// immediate, per-link viewer. Legacy viewer origins remain top-level only.
+export function pageAncestors(location) {
+  const viewer = pairedViewer(location);
+  return location.host.startsWith('s-') ? viewer + ' https://' + location.host.slice(location.host.indexOf('.') + 1) : viewer;
 }

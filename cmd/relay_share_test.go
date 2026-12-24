@@ -1808,7 +1808,7 @@ func TestShareWorkerKeepsTheArtifactPolicy(t *testing.T) {
 }
 
 func TestRelayPageDescribesPublicLinks(t *testing.T) {
-	for _, want := range []string{"Public links", "only ciphertext", "keeps none of it"} {
+	for _, want := range []string{"Public links", "only ciphertext", "keeps none of it", "preview title and description"} {
 		if !bytes.Contains(relayPage, []byte(want)) {
 			t.Errorf("the relay page does not say %q", want)
 		}
