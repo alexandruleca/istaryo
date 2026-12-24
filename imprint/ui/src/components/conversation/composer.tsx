@@ -129,8 +129,9 @@ export function Composer({
   useDropTarget(attach && !disabled ? files.add : null);
   const stops = running && !!onStop;
   const sends = !stops || sendWhileRunning || answering;
-  // Files go with a new message, not with an answer to the running reply's question.
-  const withFiles = !!attach && files.files.length > 0 && !running;
+  // Files go with a new message, not with an answer to the running reply's question; a box that sends while a turn
+  // runs (Ranyar's, ADR 0530) sends them with that message.
+  const withFiles = !!attach && files.files.length > 0 && (!running || (sendWhileRunning && !answering));
   const canSend = !disabled && !busy && !dictating && (!running || sendWhileRunning || answering)
     && (text.trim().length > 0 || withFiles) && !(withFiles && files.preparing);
 

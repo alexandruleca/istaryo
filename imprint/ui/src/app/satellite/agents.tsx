@@ -7,8 +7,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Info, MessageCircleQuestion, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { Composer, ConversationView, agentTurns, diffCounts, type ConversationViewHandle, type TrailRow } from "@/components/conversation";
+import {
+  Composer, ConversationView, DEFAULT_LIMITS, agentTurns, diffCounts, type AttachOptions, type ComposerProps,
+  type ConversationViewHandle, type OutgoingAttachment, type TrailRow,
+} from "@/components/conversation";
 import { AsksCard, MessageMeta, TrailNotes, useAgentTrail, type AgentTrail } from "@/components/agents/conversation";
+import { agentAttach, useMessageDraft } from "@/components/agents/files";
 import { PromptAnswer } from "@/components/agents/prompt-answer";
 import { arrives, noTurn, promptsTo, sent, stops } from "@/components/agents/remote-write";
 import { clientName } from "@/components/agents/format";
@@ -95,6 +99,14 @@ export function confirmed(device: Pick<Peer, "fingerprint">, agent: Pick<LiveAge
 }
 
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
+
+/** A message's files, posted to the phone's own server to wait for Android's confirmation, which names
+ * them by id and says how many go: megabytes never pass through the prompt (ADR 0602). */
+type Staged = { id: string; count: number };
+const stage = (files: OutgoingAttachment[]): Promise<Staged> =>
+  request("staged/add", JSON.stringify({ attachments: files }));
+/** Let them go: the confirmation was cancelled or the action failed. Once it ran, the phone already let them go. */
+const unstage = (staged: Staged) => request("staged/drop", JSON.stringify({ id: staged.id })).catch(() => undefined);
 
 /** What a session view shows: an agent on a device, or the agent that asked a
  * notification's prompt until a report names it. `at` tells openings apart. */
@@ -410,24 +422,34 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
   const question = agent.state === "needs_answer" && !prompts.length
     ? agent.question || agent.activity?.question || "It is waiting for your answer." : null;
 
-  /** True once sent: only then does the box empty. */
-  async function send(text: string): Promise<boolean> {
+  // What the agent and its device take, as the desktop's box says it (ADRs 0596, 0601); nothing while the box is off.
+  const attach: AttachOptions = refusal ? { limits: DEFAULT_LIMITS, refusal }
+    : agentAttach(agent, name, { name: peer.name, files: peer.attachments });
+
+  /** True once sent: only then does the box empty, of its text and of the files that went. */
+  async function send(text: string, attached: OutgoingAttachment[]): Promise<boolean> {
     if (busy) return false;
     setBusy(true);
+    let staged: Staged | undefined;
+    let done = false;
     try {
+      if (attached.length) staged = await stage(attached);
+      const body = { text, ...(staged ? { staged } : {}) };
       if (promptsTo(agent, true)) {
-        const { title, description } = sent({ kind: "prompt", prompt: (await confirmed(peer, agent, "prompt", { text })).prompt }, name);
+        const { title, description } = sent({ kind: "prompt", prompt: (await confirmed(peer, agent, "prompt", body)).prompt }, name);
         toast.success(title, { description });
       } else {
-        const { message } = await confirmed(peer, agent, "message", { text });
+        const { message } = await confirmed(peer, agent, "message", body);
         if (message) trail.sent(message);
       }
+      done = true;
       changed();
       return true;
     } catch (e) {
       toast.error("Not sent", { description: errorText(e) });
       return false;
     } finally {
+      if (staged && !done) void unstage(staged);
       setBusy(false);
     }
   }
@@ -476,7 +498,7 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
       now={now} label={`Conversation with ${name}`}
       before={<TrailNotes trail={trail} remote={peer} />}
       prompt={asks}
-      composer={<SessionComposer onSend={send} busy={busy} disabled={!!refusal}
+      composer={<SessionComposer onSend={send} attach={attach} busy={busy} disabled={!!refusal}
         running={!!stop && (stopping || !stopOff)} onStop={stop && (stopping || !stopOff) ? () => void stopIt() : undefined} sendWhileRunning
         label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" stopLabel={stopping ? "Stopping…" : stop === "turn" ? "Stop the turn" : "Stop run"}
         voice={false} maxLength={4000} footnote={<p data-testid="message-note">{refusal ?? arrives(agent, true)}</p>} />} />
@@ -486,13 +508,25 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
 }
 
 /** The message box keeps its own draft, so typing re-renders the box and not
- * the conversation (T-w81en). The text stays when a send fails. */
-function SessionComposer({ onSend, ...props }: Omit<React.ComponentProps<typeof Composer>, "value" | "onValueChange" | "onSend"> & {
-  onSend: (text: string) => Promise<boolean>;
+ * the conversation (T-w81en). The text and the files stay when a send fails or
+ * Android's confirmation is cancelled; once it is sent, what was sent goes and
+ * what was added meanwhile stays. */
+function SessionComposer({ onSend, attach, ...props }: Omit<ComposerProps, "value" | "onValueChange" | "onSend" | "attach" | "files"> & {
+  onSend: (text: string, files: OutgoingAttachment[]) => Promise<boolean>;
+  attach: AttachOptions;
 }) {
-  const [draft, setDraft] = useState("");
-  return <Composer {...props} value={draft} onValueChange={setDraft}
-    onSend={text => void onSend(text).then(sent => { if (sent) setDraft(now => now.trim() === text ? "" : now); })} />;
+  const draft = useMessageDraft(attach);
+  return <Composer {...props} attach={attach} files={draft.files} value={draft.text} onValueChange={draft.setText}
+    onSend={() => {
+      if (!draft.ready) return;
+      // A message never goes without the files the box shows: one the agent cannot take now is refused, not dropped.
+      const taken = draft.take();
+      if (taken.refusal !== undefined) {
+        toast.error("Not sent", { description: taken.refusal });
+        return;
+      }
+      void onSend(taken.text, taken.attachments).then(sent => { if (sent) taken.sent(); });
+    }} />;
 }
 
 /** The session header's chip in the top bar, on a tablet: its state, client,
