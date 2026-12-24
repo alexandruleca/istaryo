@@ -141,11 +141,13 @@ class Scope:
     receive_only: tuple[tuple[str, str], ...] = ()  # local names absent from sends, never advertised
     starts: frozenset[str] = frozenset()       # "Let <device> start sessions here" on sending pairs (ADR 0531)
     autos: frozenset[str] = frozenset()        # "Let <device> turn on automode" beside answers, on sending pairs (ADR 0554)
+    dispatches: frozenset[str] = frozenset()   # "Let <device> control this Dispatcher" on sending pairs (ADR 0609)
 
     def told(self) -> dict:
         """What the other device hears of it: the ids only."""
         return {'sends': sorted(pair for pair, _ in self.sends), 'receives': sorted(pair for pair, _ in self.receives),
-                'answers': sorted(self.answers), 'starts': sorted(self.starts), 'autos': sorted(self.autos)}
+                'answers': sorted(self.answers), 'starts': sorted(self.starts), 'autos': sorted(self.autos),
+                'dispatches': sorted(self.dispatches)}
 
 
 def _their_pairs(value) -> dict | None:
@@ -153,8 +155,9 @@ def _their_pairs(value) -> dict | None:
     if not isinstance(value, dict):
         return None
     out = {}
-    for key in ('sends', 'receives', 'answers', 'starts', 'autos'):
-        ids = value.get(key, [] if key in ('answers', 'starts', 'autos') else None)  # an older release sends no grants
+    grants = ('answers', 'starts', 'autos', 'dispatches')
+    for key in ('sends', 'receives', *grants):
+        ids = value.get(key, [] if key in grants else None)  # an older release sends no grants
         if (not isinstance(ids, list) or len(ids) > PAIRS_LIMIT
                 or not all(isinstance(pair, str) and 0 < len(pair) <= 64 for pair in ids)):
             return None
@@ -195,6 +198,8 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
                                        if policy.send and r.get('lets_peer_start') is True),
                       autos=frozenset(r['id'] for r, policy in enabled if policy.send and r.get('lets_peer_answer') is True
                                       and r.get('lets_peer_automode') is True),
+                      dispatches=frozenset(r['id'] for r, policy in enabled
+                                           if policy.send and r.get('lets_peer_dispatch') is True),
                       receive_only=tuple((r['id'], r['workspace']) for r, policy in enabled
                                          if policy.receive and not policy.send))
         if not scope.sends or not scope.receives:
@@ -700,6 +705,35 @@ def _set_automode(link: 'Link', channel, on: bool, hours, *, extend: bool = Fals
         raise LinkError(str(error)) from error
 
 
+@handler('dispatcher')
+async def _dispatcher(link: 'Link', body: dict):
+    """``{pair, change?}``: this device's Dispatcher in the pair's workspace,
+    after ``change`` when given (ADR 0609). Reading needs the switch too."""
+    pair, change = body.get('pair'), body.get('change')
+    if not _an_id(pair) or (change is not None and not isinstance(change, dict)):
+        raise LinkError('Malformed Dispatcher request')
+    return await asyncio.to_thread(_do_dispatcher, link, link._channel, pair, change)
+
+
+def _do_dispatcher(link: 'Link', channel, pair: str, change: dict | None) -> dict:
+    from . import remote_dispatch, sync_pairs
+    # As for an answer: the local records at the point of use, not the advertised scope.
+    current = plans(sync_pairs.pairs(), link.identity['fingerprint']).get(link.plan.fingerprint)
+    theirs = link.theirs
+    if not link.online or link._channel is not channel or theirs is None or current is None or current[0] != link.plan:
+        raise LinkError('That pairing is no longer active')
+    scope = current[1]
+    workspace = dict(scope.sends).get(pair)
+    if workspace is None or pair not in theirs['receives'] or pair not in scope.dispatches:
+        raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} control its Dispatcher: "
+                        f"switch it on in {device_name()}'s Devices page")
+    try:
+        return remote_dispatch.view(workspace) if change is None else remote_dispatch.change(
+            workspace, change, link.plan.hostname)
+    except (LookupError, ValueError, PermissionError) as error:
+        raise LinkError(str(error)) from error
+
+
 def _automode_of(fingerprint: str) -> dict | None:
     """What a paired device's report says of its own automode here."""
     from . import automode
@@ -954,7 +988,8 @@ class Link:
                 'watched': self.watched, 'version': self.version, 'error': self.error,
                 'answer_workspaces': sorted(self.answer_workspaces),
                 'start_workspaces': sorted(self.start_workspaces),
-                'automode_workspaces': sorted(self._granted('autos'))}
+                'automode_workspaces': sorted(self._granted('autos')),
+                'dispatch_workspaces': sorted(self._granted('dispatches'))}
 
     @property
     def answer_workspaces(self) -> frozenset:
