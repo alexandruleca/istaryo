@@ -4,7 +4,7 @@ import os
 from unittest.mock import patch
 
 from imprint import needs_you, tasks, tasks_tool
-from imprint.dispatch import feature_ci, feature_review, guards, loop, status, store
+from imprint.dispatch import feature_ci, feature_review, git, guards, loop, status, store
 from test_dispatch_deploy import DeployCase, _git
 
 
@@ -37,6 +37,7 @@ class CombinedCase(DeployCase):
         with patch.dict(os.environ, {'FAKE_MODE': 'combined', 'FAKE_VERDICT': verdict}):
             run = self.dispatcher._start(state, 'default')
             self.assertIsInstance(run, dict)
+            self.assertEqual(git.run(run['worktree'], 'rev-parse', 'HEAD'), head)
             self.settle()
         return store.get(run['id'])
 
@@ -44,6 +45,8 @@ class CombinedCase(DeployCase):
 class CombinedReviewTests(CombinedCase):
     def test_one_review_of_the_latest_base_without_ci_then_a_new_commit_needs_its_own(self):
         head = self.merged()
+        # A local branch with the Feature's name can track a different commit.
+        _git(self.repo, 'branch', '--track', self.branch, 'origin/dev')
         self.assertEqual(self.entry()['landing'], 'review')
         self.assertEqual(self.entry()['verification']['ci'], 'none')
         self.assertEqual(self.review()['outcome'], 'passed')

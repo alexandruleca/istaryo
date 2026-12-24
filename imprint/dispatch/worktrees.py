@@ -213,7 +213,7 @@ def _take_in(where: str, tip: str, message: str) -> str | None:
 
 def _fresh_base(folder: dict, base: str, target: str | None = None,
                 refresh_error: str | None = None) -> tuple[str, str | None, str, str]:
-    """Where a new Task branch starts (T-0cdkz): (commit, fetch error, source, why).
+    """Where a new Task branch or read-only copy starts: (commit, fetch error, source, why).
 
     It starts from the base's remote tip, fetched now, whenever the base
     tracks a remote. That holds even when the project's folder has the base
@@ -345,25 +345,39 @@ def scratch_location(folder: dict, task_id: str) -> str:
     return location(folder, task_id) + '.refine'
 
 
-def scratch(folder: dict, task_id: str) -> dict:
-    """A throwaway copy of the project at its checked-out commit, for a
-    refinement to read (ADR 0230): a detached worktree with no branch,
-    made afresh each time; ``remove_scratch`` takes it away. Returns the
-    keys ``prepare`` returns, ``branch`` None and ``scratch`` True."""
+def scratch_base(folder: dict, combined: dict | None = None) -> dict:
+    """Resolve the read-only copy before claiming anything (ADR 0611).
+
+    A combined review must read the exact Feature head its plan names,
+    even if the branch moves after the Dispatcher verifies that plan.
+    """
+    if combined:
+        return {'base': combined['branch'], 'base_commit': combined['head'],
+                'base_source': 'feature', 'base_reason': 'the head selected for combined Feature review'}
+    base = folder.get('branch') or folder['commit']
+    commit, error, source, reason = _fresh_base(folder, base)
+    return {'base': base, 'base_commit': commit, 'refresh_error': error,
+            'base_source': source, 'base_reason': reason}
+
+
+def scratch(folder: dict, task_id: str, *, start: dict | None = None) -> dict:
+    """Make a throwaway detached worktree at the resolved base (ADR 0230).
+    ``remove_scratch`` takes it away when the session ends."""
+    start = start or scratch_base(folder)
     path = scratch_location(folder, task_id)
     if any(_same(folder, listed, path) for listed in listing(folder)):
         git.run(folder['path'], 'worktree', 'remove', '--force', path)
     elif _exists(folder, path):
         raise FileExistsError(f'{path} exists and is not a worktree of {folder["repository"]}: move it away')
     _make_parent(folder, path)
-    add(folder, path, folder['commit'], '--detach')
+    add(folder, path, start['base_commit'], '--detach')
     join = posixpath.join if folder.get('distro') else os.path.join
     cwd = join(path, *folder['subfolder'].split('/')) if folder.get('subfolder') else path
     git_dir = git.run(wsl_native(folder, path), 'rev-parse', '--path-format=absolute', '--git-common-dir')
     if not folder.get('distro'):
         git_dir = os.path.normpath(git_dir)
-    return {'path': path, 'cwd': cwd, 'branch': None, 'base': folder.get('branch') or folder['commit'],
-            'base_commit': folder['commit'], 'tip': folder['commit'], 'fresh': False, 'git_dir': git_dir,
+    return {**start, 'path': path, 'cwd': cwd, 'branch': None,
+            'tip': start['base_commit'], 'fresh': False, 'git_dir': git_dir,
             'created': True, 'scratch': True}
 
 
