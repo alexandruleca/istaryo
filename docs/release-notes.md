@@ -26,6 +26,14 @@ Everything that was in the docs is under **Reference**, at the same addresses.
 - Every picture comes from one demo workspace that a script sets up and takes away again, so each release can show the app you download ([website screenshots](website-screenshots.md)).
 - The search figures are those of the model Istaryo ships today: 79% of what a question needs in the first five results, in about 0.3 seconds on the processor alone. The page still showed the earlier model's.
 
+### Shorter Public links, ready to switch on
+
+Public links through the official service can have an address people recognise, `https://quentistaryo.com/<id>#<key>`, with its preview text no longer in the address.
+They come once the service switches them on; until then new links look as before, and every link you already shared keeps working ([addresses and previews](public-link-viewer.md#addresses-and-previews)).
+With short links, the relay can read the title and description you choose to publish for chat previews, and nothing else of the page.
+
+For relay operators: the [order to enable them in](public-link-viewer.md#enable-short-links) protects links that are already out.
+
 ### Fixes
 
 - **Live output of a job** ends when the job does, also when you open it late, when the job was cancelled while it waited or when it could not start. Output past 20,000 lines keeps coming ([a job's stream](queue.md#a-jobs-stream)).
