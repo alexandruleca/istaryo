@@ -6,7 +6,7 @@ description: Record a call or a meeting, read who said what, and find it later i
 Istaryo records your microphone and, if you choose, what your computer plays, then writes down who said what.
 The sound stays on your device, and the transcript becomes part of your memory.
 
-![Recordings, with a finished recording and the transcript of who said what](../../site/src/assets/shots/recordings.png)
+![Recordings, with New recording at the top and two finished recordings below, each with a Transcript button](../../site/src/assets/shots/recordings.png)
 
 Tell everyone that you are recording.
 In many places it is illegal to record people without their consent.
