@@ -6,8 +6,8 @@ const measurement = benchmarks.measurement;
 const interval = (values: number[] | null) => values ? `${values[0].toFixed(1)}% to ${values[1].toFixed(1)}%` : 'not estimated';
 const points = (values: number[]) => `${(values[0]*100).toFixed(1)} to ${(values[1]*100).toFixed(1)} percentage points`;
 ---
-<section class="mt-8 rounded-2xl p-6 bg-[color:var(--color-surface)] border border-[color:var(--color-border)]">
-  <h2 class="text-lg font-semibold">Uncertainty and latency</h2>
+<div class="mt-6">
+  <h3 class="font-semibold">Uncertainty and latency</h3>
   <p class="mt-2 text-sm text-[color:var(--color-text-muted)]">
     Token change, 95% interval: {interval(stats.tokenChangeCI95)}. Cost change: {interval(stats.costChangeCI95)}.
     End-to-end p50: {(stats.latency.off.p50Ms / 1000).toFixed(1)}s OFF → {(stats.latency.on.p50Ms / 1000).toFixed(1)}s ON;
@@ -16,7 +16,7 @@ const points = (values: number[]) => `${(values[0]*100).toFixed(1)} to ${(values
     {stats.costChangeCI95 && stats.costChangeCI95[0] <= 0 && stats.costChangeCI95[1] >= 0 && 'The cost interval includes no change, so the point estimate does not establish a clear saving.'}
   </p>
   {benchmarks.previous && <>
-    <h2 class="mt-6 text-lg font-semibold">Before and after compact MCP responses</h2>
+    <h3 class="mt-6 font-semibold">Before and after compact MCP responses</h3>
     <div class="overflow-x-auto mt-3">
       <table class="w-full text-sm text-left">
         <thead><tr><th class="py-2 pr-4">Run</th><th class="pr-4">Trials</th><th class="pr-4">Token change ON vs OFF</th><th>Estimated cost change ON vs OFF</th></tr></thead>
@@ -35,7 +35,7 @@ const points = (values: number[]) => `${(values[0]*100).toFixed(1)} to ${(values
     </p>
   </>}
   {retrieval && <>
-    <h2 class="mt-6 text-lg font-semibold">Retrieval on the labeled public corpus</h2>
+    <h3 class="mt-6 font-semibold">Retrieval on the labeled public corpus</h3>
     <div class="overflow-x-auto mt-3">
       <table class="w-full text-sm text-left">
         <thead><tr><th class="py-2 pr-4">Mode</th><th class="pr-4">Recall@5</th><th class="pr-4">MRR@10</th><th class="pr-4">nDCG@10</th><th class="pr-4">Warm p50</th><th>Warm p95</th></tr></thead>
@@ -70,4 +70,4 @@ const points = (values: number[]) => `${(values[0]*100).toFixed(1)} to ${(values
     <a href="/docs/benchmarks/" class="underline underline-offset-2">Methodology, corpus and limitations</a>
     {' · '}<a href={`https://github.com/alexandruleca/istaryo/tree/main/benchmark/published/${benchmarks.runId}`} class="underline underline-offset-2">Trial evidence and manifest</a>
   </p>
-</section>
+</div>

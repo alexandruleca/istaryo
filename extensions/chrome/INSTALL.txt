@@ -44,5 +44,5 @@ Reload on the extension at chrome://extensions. Keep the folder in the same
 place to retain the unpacked extension ID and settings.
 
 HELP
-https://imprintmcp.alexandruleca.com/chrome-extension/
+https://istaryo.com/download/#browser-extension
 https://github.com/alexandruleca/istaryo

@@ -1,0 +1,161 @@
+---
+import Landing from '../layouts/Landing.astro';
+import Nav from '../components/Nav.astro';
+import Footer from '../components/Footer.astro';
+import PageHero from '../components/PageHero.astro';
+import IdeaRow from '../components/IdeaRow.astro';
+import Facts from '../components/Facts.astro';
+import Shot from '../components/Shot.astro';
+import PhoneShot from '../components/PhoneShot.astro';
+import Questions from '../components/Questions.astro';
+import board from '../assets/shots/board.png';
+import boardDark from '../assets/shots/board-dark.png';
+import agent from '../assets/shots/agent.png';
+import home from '../assets/shots/home.png';
+import homeDark from '../assets/shots/home-dark.png';
+import phone from '../assets/shots/ranyar-phone.png';
+
+const title = 'Agents — one Board for all your AI agents | Istaryo';
+const description =
+  'Hand Tasks to Claude Code, Codex, Cursor and your other agents from one Board. Istaryo can start them, have their work checked and land it, and asks you only for what needs you, on your computer or your phone. Each part is off until you switch it on.';
+
+// The Dispatcher's roles in the order a Task meets them (docs/dispatcher/roles.md). Each is off until switched on.
+const roles = [
+  { name: 'Refine', body: 'says what done means for a rough Task' },
+  { name: 'Work', body: 'takes Ready Tasks, each in a copy of the project of its own' },
+  { name: 'Review', body: 'has another agent check the work' },
+  { name: 'Land', body: 'merges what passed; for your main branch it opens a pull request, unless you allow more' },
+  { name: 'Mend', body: 'finds out why a Task got stuck' },
+];
+
+const skills = [
+  { icon: 'sparkles', title: 'Skills', body: 'Write down how you want something done once. Every connected agent can use it.' },
+  { icon: 'users', title: 'Personas', body: 'Roles to hand work to, such as a reviewer, in the agents that take them.' },
+  { icon: 'sync', title: 'The same everywhere', body: 'Both reach the devices you pair, and an edit made in an agent’s own folder comes back.' },
+] as const;
+---
+
+<Landing title={title} description={description} pathname="/agents/" followsTheme>
+  <Nav />
+  <main>
+    <PageHero
+      name="Agents"
+      title="Hand off the work. Step in only where you’re needed."
+      lede="Your agents share one Board. They take Tasks, leave notes on what is done and what comes next, and hand over to each other, across every app and device you connect."
+      docs={{ href: '/tasks/', label: 'How the Board works' }}
+    >
+      <Shot
+        src={board}
+        dark={boardDark}
+        alt="The Board: Tasks in Backlog, Ready, In progress and Review, with Ada and Cy at work on two of them"
+        machine="alice-laptop"
+        page="Board"
+        sizes="(min-width: 1024px) 660px, 100vw"
+        eager
+      />
+    </PageHero>
+
+    <section id="dispatcher" class="section border-t border-[color:var(--color-border)]">
+      <div class="wrap">
+        <IdeaRow
+          title="Let it run while you’re away."
+          points={[
+            'Switch on the Dispatcher’s Work role, and it starts agents on Ready Tasks by itself',
+            'Give each device its part: one works, another only reviews and lands',
+            'Agents run in their app’s sandbox or with its check on each action, and a daily limit holds the spending',
+          ]}
+          link={{ href: '/dispatcher/roles/', label: 'What each role does' }}
+        >
+          <ol class="card divide-y divide-[color:var(--color-border)]" aria-label="The Dispatcher’s roles, each off until you switch it on">
+            {roles.map((role) => (
+              <li class="flex flex-wrap items-baseline gap-x-5 gap-y-1 px-5 py-4 sm:px-6">
+                <span class="w-20 font-semibold">{role.name}</span>
+                <span class="min-w-0 flex-1 basis-56 text-[15px] text-[color:var(--color-text-muted)]">{role.body}</span>
+              </li>
+            ))}
+            <li class="px-5 py-3.5 text-sm text-[color:var(--color-text-dim)] sm:px-6">Each is off until you switch it on.</li>
+          </ol>
+        </IdeaRow>
+      </div>
+    </section>
+
+    <section id="live" class="section border-t border-[color:var(--color-border)]">
+      <div class="wrap">
+        <IdeaRow
+          title="See what each one is doing."
+          points={[
+            'Live shows every agent at work on your devices, and on which Task',
+            'Open its conversation to read what it did and what it found',
+            'Send it a message, or answer the question it stopped on',
+          ]}
+          link={{ href: '/agents/live/', label: 'More about Live' }}
+          flip
+        >
+          <Shot
+            src={agent}
+            alt="Ada’s conversation: what was asked, what she changed and tested, and her question about paused uploads with two answers to choose from"
+            machine="alice-laptop"
+            page="Live"
+            sizes="(min-width: 1024px) 660px, 100vw"
+          />
+        </IdeaRow>
+      </div>
+    </section>
+
+    <section id="needs-you" class="section border-t border-[color:var(--color-border)]">
+      <div class="wrap">
+        <IdeaRow
+          title="One list of what needs you."
+          points={[
+            'Questions, permissions, reviews and work ready to merge, each with its reason',
+            'Answer in place, or hand a Task back to the agents',
+            'It is on Home, on the Board and in Ranyar on Android',
+          ]}
+          link={{ href: '/agents/needs-you/', label: 'More about Needs you' }}
+        >
+          <Shot
+            src={home}
+            dark={homeDark}
+            alt="Home in the dashboard: Needs you with Ada’s question waiting for one of two answers, and Cy’s question about the words an upload shows when it fails"
+            machine="alice-laptop"
+            page="Home"
+            sizes="(min-width: 1024px) 660px, 100vw"
+          />
+        </IdeaRow>
+      </div>
+    </section>
+
+    <section id="phone" class="section border-t border-[color:var(--color-border)]">
+      <div class="wrap">
+        <IdeaRow
+          title="Answer from your phone."
+          points={[
+            'Ranyar, the Android app, shows the same list and opens each session as a chat',
+            'Allow it once on the computer your agents run on; each answer then asks for your fingerprint or screen lock',
+            'On an iPhone or iPad, use remote control in the browser, with nothing to install',
+          ]}
+          link={{ href: '/ranyar/', label: 'Ranyar for Android' }}
+          flip
+        >
+          <PhoneShot
+            src={phone}
+            alt="Ranyar on a phone: Ada’s question waiting under Needs you, with two answers to choose from"
+            sizes="(min-width: 640px) 260px, 65vw"
+            class="mx-auto w-[65%] max-w-[260px]"
+          />
+        </IdeaRow>
+      </div>
+    </section>
+
+    <section id="skills" class="section border-t border-[color:var(--color-border)]">
+      <div class="wrap">
+        <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">Teach them once.</h2>
+        <Facts facts={skills} class="mt-9" />
+        <p class="mt-9 text-[15px]"><a href="/skills/" class="font-semibold text-ink underline underline-offset-4 decoration-[color:var(--color-border-strong)] hover:decoration-current">How skills and personas work</a></p>
+      </div>
+    </section>
+
+    <Questions page="agents" />
+  </main>
+  <Footer />
+</Landing>
