@@ -25,7 +25,7 @@ type Run = {
 const sse = (events: Record<string, unknown>[]) => events.map(e => `data: ${JSON.stringify(e)}\n\n`).join('');
 
 async function mockApi(page: Page, runs: Record<string, Run> = {}) {
-  const state = { clients: initial(), posts: [] as { command: string; body: unknown }[], loads: 0 };
+  const state = { clients: initial(), posts: [] as { command: string; body: unknown }[], loads: 0, unreadable: false };
   await page.route('**/api/**', route => route.fulfill({ json: {} }));
   await page.route('**/api/ping', route => route.fulfill({ json: { ok: true } }));
   await page.route('**/api/version', route => route.fulfill({ json: { version: 'test' } }));
@@ -35,6 +35,7 @@ async function mockApi(page: Page, runs: Record<string, Run> = {}) {
   await page.route('**/api/stream', route => route.fulfill({ status: 204 }));
   await page.route('**/api/commands', route => {
     state.loads++;
+    if (state.unreadable) return route.fulfill({ status: 500, json: { error: 'istaryo clients did not answer' } });
     return route.fulfill({ json: { commands, clients: state.clients } });
   });
   await page.route('**/api/commands/*', async route => {
@@ -416,6 +417,43 @@ test('a run that failed although the agent is connected keeps its message', asyn
   await expect(row(page, 'Codex').getByRole('button', { name: 'Disconnect Codex' })).toBeVisible();
   await expect(row(page, 'Codex').getByRole('alert')).toHaveText('Could not connect: Could not write its instructions');
 });
+
+// The list cannot be read right after the run fails, so only the next one
+// can say whether the agent is connected all the same (T-rnne0).
+for (const [connected, title] of [
+  [true, 'a run that failed halfway keeps its message when the list could not be read at once'],
+  [false, 'a failure the first readable list confirms goes once the agent is connected'],
+] as const) {
+  test(title, async ({ page }) => {
+    const runs: Record<string, Run> = { 'connect-codex': { output: '[x] Could not write its instructions\n', exit: 1 } };
+    const state = await mockApi(page, runs);
+    runs['connect-codex'].then = () => { set(state, 'codex', connected); state.unreadable = true; };
+    await page.goto('/settings/#connected-agents');
+    const codex = row(page, 'Codex');
+    const message = 'Could not connect: Could not write its instructions';
+    await codex.getByRole('button', { name: 'Connect Codex' }).click();
+    await expect(section(page)).toContainText('Connected agents could not be checked again');
+    await expect(codex.getByRole('alert')).toHaveText(message);
+
+    const check = async () => {
+      const loads = state.loads;
+      await section(page).getByRole('button', { name: 'Check again' }).click();
+      await expect.poll(() => state.loads).toBeGreaterThan(loads);
+      await expect(section(page).getByRole('button', { name: 'Check again' })).toBeEnabled();
+    };
+    state.unreadable = false;
+    await check();
+    await expect(section(page)).not.toContainText('Connected agents could not be checked again');
+    await expect(codex.getByRole('button', { name: connected ? 'Disconnect Codex' : 'Connect Codex' })).toBeVisible();
+    await expect(codex.getByRole('alert')).toHaveText(message);
+
+    // Connected from a terminal meanwhile, or still.
+    set(state, 'codex', true);
+    await check();
+    await expect(codex.getByRole('button', { name: 'Disconnect Codex' })).toBeVisible();
+    await expect(codex.getByRole('alert')).toHaveCount(connected ? 1 : 0);
+  });
+}
 
 test('a run cancelled while it ran is not shown as its last output line', async ({ page }) => {
   const cancelled = { status: 'cancelled', exit_code: 143 };
