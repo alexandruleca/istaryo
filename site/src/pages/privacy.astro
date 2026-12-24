@@ -6,7 +6,7 @@ import Icon from '../components/Icon.astro';
 
 const title = 'Privacy policy — Istaryo';
 const description = 'What the Istaryo app, the Istaryo Capture browser extension, the sync relay and this website collect, where it goes and how to remove it.';
-const updated = '14 December 2026';
+const updated = '24 December 2026';
 const repo = 'https://github.com/alexandruleca/istaryo';
 // Volenti's consent banner exists only in builds with analytics (Analytics.astro).
 const analytics = Boolean(import.meta.env.PUBLIC_GA4_ID);
@@ -251,8 +251,8 @@ const contents = [
         {analytics && <p><button type="button" class="consent-button" data-volenti-open>Change cookie settings</button></p>}
         <p>
           Fonts are loaded from Google Fonts, so Google also receives your IP address and browser details when a page
-          loads. On the home page, your browser checks the public relay’s status at
-          <code>sync.quentistaryo.com/health</code> every 30 seconds while the tab is visible. The download page reads
+          loads. On the Sync and share page, your browser checks the public relay’s status at
+          <code>sync.quentistaryo.com/health</code> every 30 seconds while the tab is visible. The home and download pages read
           your operating system, processor architecture and graphics card name in your browser to suggest an
           installer; they stay in your browser. The website has no forms and no sign-in, and asks for no personal
           information.

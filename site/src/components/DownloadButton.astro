@@ -23,17 +23,20 @@ const builds = Object.fromEntries(systems.map(({ id, label }) => {
 </a>
 
 <script>
-  import { detectArch, detectOs } from '../lib/installers.mjs';
+  import { detectArch, detectOs, offerFor } from '../lib/installers.mjs';
 
   const os = detectOs(navigator);
   if (os) {
     detectArch(os, navigator, document).then((arch) => {
+      let offered = false;
       document.querySelectorAll<HTMLAnchorElement>('[data-download-button]').forEach((button) => {
-        const { label, ...urls } = JSON.parse(button.dataset.builds!)[os];
-        if (!urls[arch]) return;
-        button.href = urls[arch];
-        button.querySelector('[data-download-label]')!.textContent = `Download for ${label}`;
+        const offer = offerFor(JSON.parse(button.dataset.builds!), os, arch);
+        if (!offer) return;
+        offered = true;
+        button.href = offer.href;
+        button.querySelector('[data-download-label]')!.textContent = offer.label;
       });
+      if (!offered) return;
       // "For macOS, Windows and Linux" names the other two once one is on the button.
       document.querySelectorAll<HTMLElement>('[data-download-systems]').forEach((line) => {
         const others = line.dataset[os];
