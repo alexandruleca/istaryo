@@ -102,6 +102,9 @@ The setting is also on the dashboard's Settings page, under Redaction. It adds [
 - Devices that share a workspace may differ: a device with it on wins (see below).
 - A device whose filter runs on a GPU filters the memories it sends to paired devices and marks the ones the filter leaves unchanged. A receiver with the same filter on skips the model for those and still applies the rules ([sync](sync.md#secret-redaction)).
 
+ONNX Runtime, which runs the filter, has telemetry of its own that contacts Microsoft as the library loads.
+Istaryo turns it off in each of its processes with `ORT_DISABLE_TELEMETRY=1`.
+
 ## Data stored before: `istaryo scrub`
 
 Memories and facts stored before redaction existed, or under fewer rules, keep their secrets until they are scrubbed:
