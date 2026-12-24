@@ -28,7 +28,8 @@ A checkpoint that names only the base commit a session started from does not cou
 
 When the base holds the work, no session starts, and the person gets one comment each time the Task becomes Ready.
 It says where the work landed and what they can do.
-A session the person starts with `istaryo tasks dispatch run` is not held.
+A Task the person moves to Ready themselves is not held: that move asks for more work.
+Nor is a session the person starts with `istaryo tasks dispatch run`.
 Mend's `start_work` is refused with the same reason, so it cannot promise a session that would not start.
 
 The check fails open.
@@ -42,7 +43,7 @@ Stale takeovers, Reviews and Land are not affected.
 
 ## Consequences
 
-A landed Task that comes back to Ready waits for the person, also when a review found a real defect in it.
+A landed Task that a session or Istaryo returns to Ready waits for the person, also when a review found a real defect in it.
 Each pass that considers a Ready Task with earlier reviewed work fetches its base.
 A fast-forward or a direct commit on the base whose messages do not name the Task cannot be told from commits its branch only took in, so Work starts on it as before.
 With Mend on, a Task passed over for longer than `dispatch.mend.pass_over_minutes` starts a mending, as with any other reason.
@@ -55,6 +56,6 @@ If people often run `istaryo tasks dispatch run` on such Tasks, then reopen the 
 ## Validation
 
 `tests/test_dispatch_base_holds.py` runs the Dispatcher against a local repository with a bare remote, on Linux.
-It covers work landed by a merge and by a squash, a landing the Task branch took in since, a reverted landing, one comment per return to Ready, and the cases that must still start Work.
+It covers work landed by a merge and by a squash, a landing the Task branch took in since, a reverted landing, one comment per return to Ready, a Task the person moved back, and the cases that must still start Work.
 It also covers the review prompt when the base merge conflicts with the Task's own landing, and checks that the review instructions name the Git commands.
 Whether each client's reviewer follows those instructions was not run, nor were Windows and macOS.

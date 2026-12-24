@@ -60,11 +60,14 @@ def _names(state: dict, branch: str | None) -> list[str]:
     return guards._evidence_needles(state['id'], branch)
 
 
-def _finished_once(state: dict, workspace: str) -> bool:
-    """Whether the Task was ever in Review or Done. Until then a landed
-    checkpoint is a part of its work, and the rest waits for a session."""
-    return any(event['kind'] == 'moved' and event['data'].get('status') in ('review', 'done')
-               for event in tasks.history(state['id'], workspace=workspace))
+def _sent_back(state: dict, workspace: str) -> bool:
+    """Whether the Task left Review or Done without the person asking for more.
+    Until it was there, a landed checkpoint is a part of its work, and the rest
+    waits for a session. The person's own move to Ready is a request for work."""
+    moves = [event for event in tasks.history(state['id'], workspace=workspace) if event['kind'] == 'moved']
+    if not any(event['data'].get('status') in ('review', 'done') for event in moves):
+        return False
+    return not (moves[-1]['actor'] == 'user' and moves[-1]['data'].get('status') == 'ready')
 
 
 def landed(state: dict, workspace: str) -> dict | None:
@@ -74,7 +77,7 @@ def landed(state: dict, workspace: str) -> dict | None:
     this device cannot tell, so Work starts as it would without this check."""
     from . import deploy
     try:
-        if not state.get('checkpoints') or not _finished_once(state, workspace):
+        if not state.get('checkpoints') or not _sent_back(state, workspace):
             return None
         target = deploy._target(state, workspace)
         if not target:
@@ -117,7 +120,7 @@ def skip(state: dict, workspace: str) -> str | None:
     if not deploy._said(task, workspace, SKIPPED, since_moved=True):
         tasks.comment(task, f"{SKIPPED}. {held['base']} holds it through {held['through'][:12]}, so a session would "
                       'only merge it again. If nothing is left to do, move the Task to Done. If a review or a comment '
-                      'names something still to fix, create a new Task for it or fix it yourself. To start a session '
-                      f'on this Task anyway, run `istaryo tasks dispatch run {task}`.',
+                      'names something still to fix, create a new Task for it or fix it yourself. To have a session '
+                      f'work on this Task anyway, run `istaryo tasks dispatch run {task}`.',
                       to=['user'], actor=SYSTEM, workspace=workspace)
     return f"its work is already in {held['base']}"

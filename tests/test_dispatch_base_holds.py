@@ -91,7 +91,8 @@ class SkippedWorkTests(BaseHoldsCase):
         self.land(self.sent_back()['branch'])
         self.assertIsNone(self.dispatcher.dispatch())
         tasks.move(self.task, 'review', actor=tasks.USER)
-        tasks.move(self.task, 'ready', actor=tasks.USER)
+        with patch.dict(os.environ, {'FAKE_REVIEW': 'return'}):
+            self.assertEqual(dispatched.run(self.task, role='review')['outcome'], 'returned')
         self.assertIsNone(self.dispatcher.dispatch())
         self.assertIsNone(self.dispatcher.dispatch())
         self.assertEqual(len(self.told()), 2)
@@ -115,6 +116,13 @@ class StartedWorkTests(BaseHoldsCase):
     def test_work_not_in_the_base_starts(self):
         self.sent_back()
         self.advance('unrelated.txt', 'unrelated')
+        self.assertStarts()
+
+    def test_landed_work_the_person_moves_back_to_ready_starts(self):
+        self.land(self.sent_back()['branch'])
+        tasks.move(self.task, 'done', actor=tasks.USER)
+        tasks.move(self.task, 'ready', actor=tasks.USER)
+        self.assertIsNone(mend_work.refusal(tasks.get(self.task), 'default'))
         self.assertStarts()
 
     def test_a_commit_that_only_mentions_the_task_is_no_landing(self):
