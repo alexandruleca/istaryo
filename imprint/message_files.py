@@ -45,8 +45,9 @@ CONTAINER = "That session's Istaryo server runs in a container, whose files the 
 SANDBOXED = "That session runs in Istaryo's sandbox, which hides the files from it: send the message without them"
 IN_PROJECT = ("the folder for a message's files is inside that session's project, where they could be committed. "
               'Send the message without them')
-KEPT_IN_PROJECT = ("Istaryo's data folder, where the dashboard keeps its copy of a message's files, is inside that session's "
-                   'project, where they could be committed. Send the message without them, or move the data folder out of it')
+KEPT_IN_PROJECT = ("Nothing was sent: Istaryo's data folder, where the dashboard keeps its copy of a message's files, is "
+                   "inside that session's project, where they could be committed. Send the message without them, or move "
+                   'the data folder out of it')
 UNNAMED = ("That Cursor conversation has not called Istaryo yet, so which project it works in is not known and its files "
            'could land in it: send them once it has, or the message without them')
 ELSEWHERE = 'That session now runs in another place than the one its files were written for: send them again'
@@ -139,7 +140,7 @@ def save(message_id: str, files: list[Upload], session: dict, board_session: str
             raise RuntimeError(IN_PROJECT)
         # This device's copy too, links followed: the data folder can be set to one inside a project.
         if any(contains(project, kept.parent.resolve()) for project in projects):
-            raise RuntimeError(KEPT_IN_PROJECT)
+            raise LookupError(KEPT_IN_PROJECT)
         kept.mkdir(mode=0o700, parents=True)
         # First: it finds what a crash leaves, also once the distribution's home is another.
         _write(kept / PLACE, json.dumps({'distro': distro, 'folder': folder, 'session': session['id'],

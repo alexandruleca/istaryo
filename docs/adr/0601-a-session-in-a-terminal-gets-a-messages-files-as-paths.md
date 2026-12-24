@@ -58,7 +58,7 @@ That card no longer serves them once it stands for another conversation.
 Istaryo does not keep what was sent, so no secret it recognizes reaches the disk.
 A Task's copy names the files, as ADR 0596's does.
 The agent's transcript repeats the paths it was told, so the conversation panel, Live and what paired devices and controllers read show `[message files]/1.png` in their place.
-So does what Istaryo learns of the conversation, which search returns and sync takes to other devices, and what a summary is made from.
+So does what Istaryo learns of the conversation, which search returns and sync takes to other devices, the replies it keeps as decisions, and what a summary is made from.
 A permission prompt shows the whole path on its own device, where the person decides about it, and the short one elsewhere.
 
 **They go 30 days after the message was told**, or after it was sent when its session ended without hearing it.

@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from imprint import text_files
 from imprint import tagger, vectorstore as vs
+from imprint.message_paths import hidden
 
 # Minimum length for a message to be worth storing
 MIN_LENGTH = 200
@@ -166,7 +167,8 @@ def extract(transcript_path: str, project: str = "") -> int:
                     continue
                 if entry.get("type") == "assistant":
                     msg = entry.get("message", {})
-                    text = extract_text_from_message(msg)
+                    # A memory never names where a message's files were (ADR 0601).
+                    text = hidden(extract_text_from_message(msg))
                     if text:
                         messages.append(text)
     except Exception:

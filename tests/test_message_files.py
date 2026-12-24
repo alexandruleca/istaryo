@@ -558,6 +558,28 @@ class ViewTests(FilesCase):
             for part in (message_files.FOLDER, str(self.home), '.imprint'):
                 self.assertNotIn(part, json.dumps(view))
 
+    def test_what_a_summary_or_an_extract_learns_names_the_files_without_their_paths(self):
+        from imprint import cli_extract, cli_summarize
+        path = f'{self.home}/.imprint/{message_files.FOLDER}/{"0b" * 16}/1.png'
+        reply = (f'I opened {path} and we decided to keep the old layout because the new one hid the total. '
+                 'The trade-off is a wider table, which is fine because it is intentional and by design, '
+                 'and the person agreed to it after comparing both on the phone.')
+        transcript = self.data / 'session.jsonl'
+        transcript.write_text(''.join(json.dumps(record) + '\n' for record in (
+            {'type': 'user', 'message': {'role': 'user', 'content': f'Look\n\n- screen.png (image): {path}'}},
+            {'type': 'assistant', 'message': {'role': 'assistant', 'content': [{'type': 'text', 'text': reply}]}})),
+            encoding='utf-8')
+        summarized = cli_summarize._extract_transcript_text(transcript, 10_000)
+        with patch.object(cli_extract.vs, 'store') as store, patch.object(cli_extract.tagger, 'build_payload_tags', return_value={}), \
+                patch('imprint.tag_backlog.marking', return_value=False):
+            self.assertEqual(cli_extract.extract(str(transcript), 'p'), 1)
+        extracted = store.call_args.kwargs['content']
+        for learned in (summarized, extracted):
+            self.assertIn(f'I opened {message_paths.SHOWN}/1.png and we decided', learned)
+            for part in (message_files.FOLDER, str(self.home)):
+                self.assertNotIn(part, learned)
+        self.assertIn(f'- screen.png (image): {message_paths.SHOWN}/1.png', summarized)
+
     def test_a_path_is_cut_to_its_file_whatever_home_it_is_in(self):
         folder = f'.imprint/{message_files.FOLDER}/{"a" * 32}'
         windows = folder.replace('/', '\\')
