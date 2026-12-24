@@ -37,6 +37,27 @@
   }
   const tell = (message) => window.parent.postMessage(message, viewer);
 
+  // This host belongs to one link. Expire visible root cookies left by
+  // older viewers. Never supply Domain, even for a visible parent cookie.
+  function clearPageCookies() {
+    try {
+      for (const pair of document.cookie.split(';')) {
+        const name = pair.split('=', 1)[0].trim();
+        if (!name) continue;
+        const remove = name + '=; Path=/; Max-Age=0';
+        document.cookie = remove;
+        if (isSecureContext) {
+          document.cookie = remove + '; Secure';
+          document.cookie = remove + '; Secure; Partitioned';
+        }
+      }
+    } catch (error) {
+      // Some private contexts refuse cookie access altogether.
+      if (error.name !== 'SecurityError') throw error;
+    }
+  }
+  clearPageCookies();
+
   class Refusal extends Error {
     constructor(reason) {
       super(reason);
@@ -95,26 +116,53 @@
     return -1;
   }
 
-  // withPinTool is an HTML page with the pin tool's script before its last
-  // </body>, or at its end; a page in UTF-16 is left as it is. The entry
+  // Suppress ordinary cookie APIs before Artifact scripts run, including
+  // where credentialless frames are unsupported. This compatibility measure
+  // in the page's own realm is not a browser-enforced isolation boundary.
+  const COOKIE_GUARD = new TextEncoder().encode('<script>' +
+    'Object.defineProperty(Document.prototype,"cookie",{configurable:false,get(){return ""},set(value){}});' +
+    'Object.defineProperty(window,"cookieStore",{value:undefined,configurable:false});' +
+    '</script>');
+
+  // Keep the original BOM and doctype, so standards-mode pages stay in
+  // standards mode. A single-byte decoding keeps offsets in bytes.
+  function guardOffset(page) {
+    const bom = page[0] === 0xef && page[1] === 0xbb && page[2] === 0xbf ? 3 : 0;
+    const prefix = new TextDecoder('latin1').decode(page.subarray(bom, bom + 4096));
+    let offset = 0;
+    const comment = /\s*<!--[\s\S]*?-->/y;
+    while (comment.test(prefix)) offset = comment.lastIndex;
+    const declaration = /^\s*<!doctype\s+html\b[^>]*>/i.exec(prefix.slice(offset));
+    return bom + offset + (declaration?.[0].length || 0);
+  }
+
+  // Prepare each HTML page with the guard and put the pin tool before its last
+  // </body>, or at its end. The entry
   // takes Comments; every other page is a page that reports presence alone
   // (ADR 0425), since Comments are pinned on the entry.
-  function withPinTool(file, kind, entry) {
-    const page = new Uint8Array(file.data);
-    if (file.type !== 'text/html' || (page[0] === 0xff && page[1] === 0xfe) || (page[0] === 0xfe && page[1] === 0xff)) {
-      return file;
+  function preparePage(file, kind, entry) {
+    if (file.type !== 'text/html') return file;
+    let page = new Uint8Array(file.data);
+    // The service worker serves UTF-8. Normalize BOM-marked UTF-16 before
+    // inserting scripts so the guard also precedes this page's first script.
+    if ((page[0] === 0xff && page[1] === 0xfe) || (page[0] === 0xfe && page[1] === 0xff)) {
+      const encoding = page[0] === 0xff ? 'utf-16le' : 'utf-16be';
+      page = new TextEncoder().encode(new TextDecoder(encoding).decode(page));
     }
     const deck = kind === 'deck' ? '<script src="/.imprint/deck.js"></script>' : '';
-    const tag = new TextEncoder().encode(entry
+    const tag = new TextEncoder().encode(kind === 'demo' ? '' : entry
       ? deck + `<script src="/.imprint/pin.js" data-kind="${KINDS.includes(kind) ? kind : 'page'}"></script>`
       : kind === 'canvas' ? '<script src="/.imprint/canvas.js"></script>'
       : '<script src="/.imprint/pin.js" data-kind="page" data-comments="off"></script>');
     const found = lastBodyEnd(page);
-    const at = found === -1 ? page.length : found;
-    const out = new Uint8Array(page.length + tag.length);
-    out.set(page.subarray(0, at));
-    out.set(tag, at);
-    out.set(page.subarray(at), at + tag.length);
+    const start = guardOffset(page);
+    const at = found < start ? page.length : found;
+    const out = new Uint8Array(page.length + COOKIE_GUARD.length + tag.length);
+    out.set(page.subarray(0, start));
+    out.set(COOKIE_GUARD, start);
+    out.set(page.subarray(start, at), start + COOKIE_GUARD.length);
+    out.set(tag, at + COOKIE_GUARD.length);
+    out.set(page.subarray(at), at + COOKIE_GUARD.length + tag.length);
     return {path: file.path, type: file.type, data: out.buffer};
   }
 
@@ -125,7 +173,7 @@
       const item = {path: file.path, type: mediaOf(file.type), data: file.data};
       // A Demo's entry is Imprint's player (ADR 0419): Comments on it are on
       // the whole Demo, and the presented pages it holds are not shown as pages.
-      return kind !== 'demo' ? withPinTool(item, kind, item.path === entry) : item;
+      return preparePage(item, kind, item.path === entry);
     });
     if (!items.some((file) => file.path === entry)) throw new Refusal('files');
     await caches.delete(CACHE);
