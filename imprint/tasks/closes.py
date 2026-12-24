@@ -1,5 +1,5 @@
 """The person's close: their move to Done or Cancelled, which no agent undoes
-(ADR 0602). ``state`` keeps it when the events are folded; here agents are
+(ADR 0606). ``state`` keeps it when the events are folded; here agents are
 refused by it and told of it."""
 
 from __future__ import annotations

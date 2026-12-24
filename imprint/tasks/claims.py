@@ -115,7 +115,7 @@ def claim(task: str, *, actor: dict, token: str | None = None, pid: int | None =
 
 def _poke(session: str) -> None:
     """Have the session whose Stale claim was taken over (ADR 0317), or whose
-    Task the person closed (ADR 0602), hear it within seconds rather than at
+    Task the person closed (ADR 0606), hear it within seconds rather than at
     its server's next renewal."""
     try:
         from .. import notices

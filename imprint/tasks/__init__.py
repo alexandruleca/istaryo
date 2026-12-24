@@ -18,7 +18,7 @@ Text is redacted before it is stored (ADR 0060).
 The package is split by reason to change: ``store`` (events, clock,
 projection), ``state`` (folding events into a Task's state), ``view``
 (reading the Board), ``changes`` (the user's and agents' changes),
-``claims``, ``closes`` (the person's Done or Cancelled, ADR 0602), ``names``, ``comments``, ``pickup`` (the person's hand-back,
+``claims``, ``closes`` (the person's Done or Cancelled, ADR 0606), ``names``, ``comments``, ``pickup`` (the person's hand-back,
 ADR 0266), ``questions`` (Questions to the person, ADR 0256), ``work`` (what to take next, handoffs),
 ``generations`` (how far dispatched work is from the person's, ADR 0259),
 ``platforms`` (where a Task's work can be done, ADR 0438),

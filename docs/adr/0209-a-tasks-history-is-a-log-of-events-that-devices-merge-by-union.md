@@ -9,7 +9,7 @@ description: Every change to a Task is an immutable event in its log; paired dev
 - Amended by:
   - [ADR 0218](0218-imprint-renames-a-task-whose-id-another-device-gave-out.md) — how colliding ids are renamed, and where the old id leads
   - [ADR 0384](0384-times-a-paired-device-sends-are-held-to-a-day-past-this-devices-clock.md) — an imported event never moves the Board's clock past a day ahead of this device's, and the clock keeps thirteen digits
-  - [ADR 0602](0602-no-agent-undoes-the-persons-done-or-cancelled.md) — "the last edit wins", for an agent's change of status after the person's Done or Cancelled
+  - [ADR 0606](0606-no-agent-undoes-the-persons-done-or-cancelled.md) — "the last edit wins", for an agent's change of status after the person's Done or Cancelled
 - Related: [ADR 0208](0208-agents-track-work-as-tasks-on-a-board-in-each-workspace.md) (the Board), [ADR 0168](0168-skills-and-personas-are-kept-once-and-synced-to-paired-devices.md) (the newest-wins rule this declines), [ADR 0116](0116-paired-devices-send-only-what-the-other-lacks-in-stored-chunks.md) (the paired exchange), [ADR 0060](0060-redact-secrets-before-memories-are-stored.md) (redaction), [ADR 0210](0210-claims-are-leases-held-by-the-agent-session.md) (claims), [sync](../sync.md)
 
 ## Context

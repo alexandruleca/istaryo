@@ -6,7 +6,7 @@ description: Check session ownership before accepting an agent’s status change
 - Status: Amended
 - Date: 2026-12-05
 - Amends: [ADR 0210](0210-claims-are-leases-held-by-the-agent-session.md) — authority to move a Task under a claim
-- Amended by: [ADR 0602](0602-no-agent-undoes-the-persons-done-or-cancelled.md) — a move by an agent once no claim is live, on a Task the person closed
+- Amended by: [ADR 0606](0606-no-agent-undoes-the-persons-done-or-cancelled.md) — a move by an agent once no claim is live, on a Task the person closed
 
 ## Context
 

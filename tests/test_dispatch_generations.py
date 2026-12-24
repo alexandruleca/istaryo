@@ -102,7 +102,7 @@ class GenerationTests(GenerationCase):
         for ended in ('done', 'cancelled'):
             with self.subTest(ended=ended):
                 old = ready(f'Was {ended}', tasks.USER)
-                tasks.move(old, ended, actor=tasks.agent('another-session'))  # only the person reopens their own (ADR 0602)
+                tasks.move(old, ended, actor=tasks.agent('another-session'))  # only the person reopens their own (ADR 0606)
                 tasks.move(old, 'ready', actor=second)
                 self.assertEqual(tasks.generation(old), 2)
 

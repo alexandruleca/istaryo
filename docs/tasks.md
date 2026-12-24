@@ -219,7 +219,7 @@ When you move a Task to Done or Cancelled, its claim ends and only you or Istary
 An agent's move, claim or checkpoint is then refused, naming your move; an agent asked to open the Task again has to leave that to you.
 The former holder is told once to stop, the way a comment would reach it, also when you closed the Task on a paired device.
 A move or claim that an agent made on a device your close had not reached yet stays in the history and changes nothing.
-Tasks an agent reopened before this rule keep their status, and a device on an earlier release follows the rule once it updates ([ADR 0602](adr/0602-no-agent-undoes-the-persons-done-or-cancelled.md)).
+Tasks an agent reopened before this rule keep their status, and a device on an earlier release follows the rule once it updates ([ADR 0606](adr/0606-no-agent-undoes-the-persons-done-or-cancelled.md)).
 
 A claim is a lease, not a lock, and the Board runs work at least once, not exactly once.
 Two devices can claim a Task within the same minute, and a takeover can overlap a holder that was only slow; the earlier claim holds and the other holder is told to stop, but its work stays on its branch.

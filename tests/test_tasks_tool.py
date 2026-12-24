@@ -458,7 +458,7 @@ class TasksToolTests(unittest.TestCase):
         self.assertNotIn('took over your claim', taker)
 
     def test_the_persons_close_is_told_once_to_the_former_holder_who_then_changes_nothing(self):
-        """ADR 0602, T-vm9fn: also when the close arrives from another device."""
+        """ADR 0606, T-vm9fn: also when the close arrives from another device."""
         for status, label, synced in (('done', 'Done', False), ('cancelled', 'Cancelled', True)):
             with self.subTest(status=status, synced=synced):
                 task = tasks.create('Held', project='imprint', acceptance=['x'], status='ready',

@@ -526,7 +526,7 @@ class ClaimTests(TasksTestCase):
 
 
 class PersonsCloseTests(TasksTestCase):
-    """No agent undoes the person's move to Done or Cancelled (ADR 0602, T-vm9fn)."""
+    """No agent undoes the person's move to Done or Cancelled (ADR 0606, T-vm9fn)."""
 
     def ready(self, **fields):
         return tasks.create('Work', project='p', status='ready', acceptance=['ok'], workspace='default', **fields)['id']

@@ -76,7 +76,7 @@ def _end_claim(state: dict) -> None:
 
 def _close_stands(state: dict) -> bool:
     """Whether the person closed the Task with a move no agent's event undoes
-    (ADR 0602). A close recorded before that rule carries no ``stands``: the
+    (ADR 0606). A close recorded before that rule carries no ``stands``: the
     agent moves that followed it keep the effect they had."""
     return bool((state.get('closed_by_person') or {}).get('stands'))
 

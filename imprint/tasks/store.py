@@ -161,7 +161,7 @@ _FOLD_READS = {
     3: ('feature_trial',),  # ADR 0464
     4: ('branches',),  # ADR 0469: retain earlier Feature publications
     5: ('by',),  # ADR 0491: Mend's answer to an access Question, and its name on what it writes
-    6: ('stands',),  # ADR 0602: the person's move to Done or Cancelled, which no agent's event undoes
+    6: ('stands',),  # ADR 0606: the person's move to Done or Cancelled, which no agent's event undoes
 }
 FOLD_VERSION = max(_FOLD_READS)
 

@@ -1,5 +1,5 @@
 ---
-title: ADR 0602 — No agent undoes the person's Done or Cancelled
+title: ADR 0606 — No agent undoes the person's Done or Cancelled
 description: A Task the person moved to Done or Cancelled leaves it only by the person or Istaryo; an agent's move is refused, one made on a device that had not seen the close changes nothing, and logs from before this rule keep the status they had.
 ---
 

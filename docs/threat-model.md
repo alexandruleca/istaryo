@@ -107,7 +107,7 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
   The earlier claim holds and the later holder is told to stop, but the work it did stays on its branch.
 - Local status changes preserve claim ownership: a live Task can be moved by its holder, the person or Istaryo.
   The check uses the accepting device’s current Board state ([ADR 0351](adr/0351-only-the-live-holder-can-move-a-claimed-task-as-an-agent.md)).
-- The person's move to Done or Cancelled is undone only by the person or Istaryo, on every device that runs this rule ([ADR 0602](adr/0602-no-agent-undoes-the-persons-done-or-cancelled.md)).
+- The person's move to Done or Cancelled is undone only by the person or Istaryo, on every device that runs this rule ([ADR 0606](adr/0606-no-agent-undoes-the-persons-done-or-cancelled.md)).
 - A Stale Task taken over while its holder was only slow can be worked twice, the same way.
 - Landing merges a Task's branch into its base. Merging work the base already holds changes nothing.
   A step that acts outside the repository, such as a push, a pull request or a message to the person, can happen twice when the work runs twice.
