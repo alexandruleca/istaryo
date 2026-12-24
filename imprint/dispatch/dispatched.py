@@ -155,8 +155,7 @@ _line, _block = one_line, indented
 
 
 def _start_reason(worktree: dict) -> str:
-    """`` (<which commit>: <why>)`` for a new branch's first checkpoint, with
-    git's reason when a fetch failed; empty when ``prepare`` gave none."""
+    """Why a branch or read-only copy starts at this commit, including any fetch error."""
     reason = worktree.get('base_reason')
     if not reason:
         return ''
@@ -1213,6 +1212,7 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
     if problem := clients.launch_problem(runner, binary, distro):
         raise LookupError(f'{runner.label} is not available{where}: {problem}')
     scratch = role in READ_ONLY_ROLES or bool(combined)
+    scratch_start = worktrees.scratch_base(folder, combined) if scratch else None
     base = target = refresh_error = origin = fetched = None
     # A Task worked on before continues from its Handoff (ADR 0223).
     handoff = (tasks.handoff(state['id'], workspace=workspace)
@@ -1428,9 +1428,8 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
                 feature, children = feature_review.current(combined, folder, workspace)
             except (git.GitError, ValueError, LookupError) as error:
                 raise Cancelled(str(error)) from error
-            folder = dict(folder, commit=combined['head'], branch=combined['branch'])
         worktree = (landing_session.prepare(folder, state, run_id, landing) if landing
-                    else worktrees.scratch(folder, scratch_id) if scratch  # read only, no branch (ADR 0230)
+                    else worktrees.scratch(folder, scratch_id, start=scratch_start) if scratch
                     else worktrees.prepare(folder, state['id'], state['title'], start=start_at,
                                            base=base, target=target, refresh_error=refresh_error,
                                            prior_branch=prior_branch, prior_tip=prior_tip, handoff=continued,
@@ -1455,12 +1454,13 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
         if role == 'mend':
             text = (f"{MEND_MARK} with {runner.label} on this device{where}: "
                     f"a read-only copy at {worktree['path']} of {worktree['base']} at {worktree['base_commit']}"
-                    f" for {(symptom or {}).get('kind')}"
+                    f"{_start_reason(worktree)} for {symptom['kind']}"
                     + (f" on {state['id']}" if state.get('id') else '') + '.')
             branch = commit = None
         elif scratch:
             text = (f"{REFINE_MARK if role == 'refine' else HANDBACK_MARK} with {runner.label} on this device{where}: "
-                    f"a read-only copy at {worktree['path']} of {worktree['base']} at {worktree['base_commit']}.")
+                    f"a read-only copy at {worktree['path']} of {worktree['base']} at {worktree['base_commit']}"
+                    f"{_start_reason(worktree)}.")
             branch = commit = None
         else:
             # Keep the previous Handoff reachable if an integration cannot be published.
@@ -1540,6 +1540,9 @@ def start(task: str, *, workspace: str | None = None, client: str | None = None,
         if distro:
             env = wsl.launch_env(env, carry=tuple(own))  # wsl.exe starts the client in its worktree inside the distribution
         with open(log, 'wb') as output:
+            if role == 'mend' or combined:  # Neither writes a starting checkpoint.
+                header = {'type': 'istaryo_session', 'client': runner.client, **scratch_start}
+                output.write((json.dumps(header) + '\n').encode('utf-8'))
             output.write(runner.heading(context).encode('utf-8'))
             output.flush()
             try:

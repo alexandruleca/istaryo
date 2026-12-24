@@ -20,6 +20,8 @@ from imprint import (agent_activity, artifacts, config, core_memories, device, l
                      sync_delta, sync_pairs, sync_ws, tasks)
 from imprint.artifacts import comments as artifact_comments, sync as artifact_sync
 
+from emulation import slack
+
 APP = Path(__file__).resolve().parents[1] / 'android/app/src/main/python'
 with patch.object(sys, 'path', [str(APP), *sys.path]):
     import istaryo_satellite as app
@@ -66,7 +68,7 @@ class DashboardTests(unittest.TestCase):
         self.addCleanup(self.server.close)
 
     def request(self, path, body=None, **headers):
-        client = http.client.HTTPConnection(self.server.host, timeout=5)
+        client = http.client.HTTPConnection(self.server.host, timeout=slack(10))
         try:
             auth = {'Origin': self.server.origin, 'X-Imprint-Dashboard': self.server.token}
             client.request('GET' if body is None else 'POST', path, None if body is None else json.dumps(body),
@@ -83,7 +85,7 @@ class DashboardTests(unittest.TestCase):
 
     def frame(self, path, **headers):
         """A GET as an Artifact's sandboxed frame makes it: no token, an opaque origin."""
-        client = http.client.HTTPConnection(self.server.host, timeout=5)
+        client = http.client.HTTPConnection(self.server.host, timeout=slack(10))
         try:
             client.request('GET', path, None, {'Sec-Fetch-Dest': 'iframe', **headers})
             response = client.getresponse()
@@ -122,7 +124,7 @@ class DashboardTests(unittest.TestCase):
         """The page's policy lets an <audio> element load from its own origin,
         so Listen plays a recording through the audio route (T-w5ck9); the
         rest stays as strict as before."""
-        client = http.client.HTTPConnection(self.server.host, timeout=5)
+        client = http.client.HTTPConnection(self.server.host, timeout=slack(10))
         try:
             client.request('GET', '/satellite/')
             response = client.getresponse()
@@ -730,7 +732,7 @@ class DashboardTests(unittest.TestCase):
         for path, body in (('/api/satellite/read/artifact', {'id': made['id']}),
                            ('/api/satellite/change/artifact-comment', {'id': made['id'], 'version': made['latest'],
                                                                      'text': 'from the frame'})):
-            client = http.client.HTTPConnection(self.server.host, timeout=5)
+            client = http.client.HTTPConnection(self.server.host, timeout=slack(10))
             try:
                 client.request('POST', path, json.dumps(body), {'Origin': 'null', 'Content-Type': 'application/json'})
                 self.assertEqual(client.getresponse().status, 403)
@@ -738,7 +740,7 @@ class DashboardTests(unittest.TestCase):
                 client.close()
         self.assertEqual(artifacts.get(made['id'])['comments'], [])
         # Files are read here, never written.
-        client = http.client.HTTPConnection(self.server.host, timeout=5)
+        client = http.client.HTTPConnection(self.server.host, timeout=slack(10))
         try:
             client.request('POST', address, b'<p>Changed</p>', {'Origin': 'null'})
             self.assertEqual(client.getresponse().status, 403)
@@ -1704,7 +1706,7 @@ class PhoneRecordingTests(unittest.TestCase):
 
     def get(self, server, path, **headers):
         """A GET as the page's audio player or the Android host's download makes it: no token."""
-        client = http.client.HTTPConnection(server.host, timeout=5)
+        client = http.client.HTTPConnection(server.host, timeout=slack(10))
         try:
             client.request('GET', path, None, headers)
             response = client.getresponse()
@@ -1746,7 +1748,7 @@ class PhoneRecordingTests(unittest.TestCase):
         self.assertEqual(self.get(server, row['audio'], Range='bytes=0-1,5-9')[::2], (200, audio))
         # Read only, and on the dashboard's own host.
         self.assertEqual(self.get(server, row['audio'], Host='example.org')[0], 403)
-        client = http.client.HTTPConnection(server.host, timeout=5)
+        client = http.client.HTTPConnection(server.host, timeout=slack(10))
         try:
             client.request('POST', row['audio'], b'{}', {'Origin': server.origin, 'X-Imprint-Dashboard': server.token})
             self.assertEqual(client.getresponse().status, 404)
