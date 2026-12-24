@@ -483,7 +483,9 @@ class OwnBranchTests(RemoteCase):
             merged = _remote_tip(self.bare, branch)
             self.assertEqual(git.run(review['worktree'], 'show', '-s', '--format=%P', merged).split(), [work, target])
             self.assertEqual(_remote_tip(self.bare, 'dev'), target)
-            pushes = [call.args[1:] for call in called.call_args_list if 'push' in call.args[1:]]
+            # Where Git LFS is set up, as in Git for Windows, its own push sends objects and moves no ref.
+            pushes = [call.args[1:] for call in called.call_args_list
+                      if 'push' in call.args[1:] and 'lfs' not in call.args[1:]]
         self.assertEqual(set(pushes), {('push', '--quiet', '--', 'origin', f'{tip}:{ref}') for tip in (work, merged)})
         status.set_roles('default', {'land'})
         landed = self.dispatcher.land()
