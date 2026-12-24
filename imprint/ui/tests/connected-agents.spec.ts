@@ -4,7 +4,7 @@ import { commands } from './command-catalog';
 // Settings → Connected agents lists the clients GET /api/commands reports
 // (`istaryo clients --json`) and runs `istaryo connect|disconnect <name>`
 // through the queue, one row at a time. The page names no client itself.
-type Client = { name: string; label: string; connected: boolean; error?: string; wsl_places?: string[] };
+type Client = { name: string; label: string; connected: boolean; error?: string; wsl_places?: string[]; shared_with?: string[] };
 
 const initial = (): Client[] => [
   { name: 'claude-code', label: 'Claude Code', connected: true, wsl_places: ['WSL Ubuntu-26.04'] },
@@ -105,7 +105,7 @@ test('disconnecting asks first, names the WSL profiles it leaves, and runs only 
   await row(page, 'Claude Code').getByRole('button', { name: 'Disconnect Claude Code' }).click();
   const dialog = page.getByRole('alertdialog', { name: 'Disconnect Claude Code?' });
   await expect(dialog).toContainText('Memories, the runtime and this dashboard stay');
-  await expect(dialog).toContainText('It is removed in WSL Ubuntu-26.04 too; enroll it there again under WSL profiles.');
+  await expect(dialog).toContainText('It is removed in WSL Ubuntu-26.04 too. Enroll it again under WSL profiles.');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
   expect(state.posts).toEqual([]);
@@ -171,4 +171,130 @@ test('a list that cannot load says why and offers to try again', async ({ page }
   fail = false;
   await section(page).getByRole('button', { name: 'Try again' }).click();
   await expect(section(page).getByRole('listitem')).toHaveCount(5);
+});
+
+test('an older catalog answer released last cannot undo a newer row', async ({ page }) => {
+  const runs: Record<string, Run> = {
+    'connect-cline': { output: '[+] Cline configured\n' },
+    'connect-grok': { output: '[+] Grok configured\n' },
+  };
+  const state = await mockApi(page, runs);
+  state.clients = [
+    { name: 'cline', label: 'Cline', connected: false },
+    { name: 'grok', label: 'Grok', connected: false },
+  ];
+  runs['connect-cline'].then = () => set(state, 'cline', true);
+  runs['connect-grok'].then = () => set(state, 'grok', true);
+
+  // Hold the catalog read that follows the first connect — its answer
+  // names only that connect — and answer the second one at once.
+  let loads = 0;
+  let release = () => {};
+  let heldAsked = () => {};
+  const asked = new Promise<void>((resolve) => { heldAsked = resolve; });
+  await page.route('**/api/commands', async (route) => {
+    loads++;
+    const snapshot = state.clients.map((c) => ({ ...c }));
+    if (loads === 2) {
+      heldAsked();
+      await new Promise<void>((resolve) => { release = resolve; });
+    }
+    await route.fulfill({ json: { commands, clients: snapshot } });
+  });
+
+  await page.goto('/settings/#connected-agents');
+  await row(page, 'Cline').getByRole('button', { name: 'Connect Cline' }).click();
+  await asked;
+  await row(page, 'Grok').getByRole('button', { name: 'Connect Grok' }).click();
+  await expect(row(page, 'Grok').getByRole('button', { name: 'Disconnect Grok' })).toBeVisible();
+  await expect(row(page, 'Cline')).toContainText('Connecting…');
+
+  // The held answer is the older one: shown last, it must not undo the
+  // newer row, and the row that asked for it settles on the list as it is.
+  release();
+  await expect(row(page, 'Cline').getByRole('button', { name: 'Disconnect Cline' })).toBeVisible();
+  await expect(row(page, 'Grok').getByRole('button', { name: 'Disconnect Grok' })).toBeVisible();
+  await expect(section(page)).toContainText('2 of 2 use Istaryo on this computer.');
+});
+
+test('a run whose stream drops before it says done shows how the job ended', async ({ page }) => {
+  await mockApi(page);
+  // The stream sends its output and then closes without a done event, as
+  // it does for a subscriber that joined late (T-adz72).
+  await page.route('**/api/jobs/*/stream', route => route.fulfill({
+    headers: { 'content-type': 'text/event-stream' },
+    body: sse([{ type: 'output', text: '[*] Connecting Cline\n[x] Could not write ~/.cline/mcp.json: permission denied\n' }]),
+  }));
+  await page.route('**/api/jobs/connect-cline', route => route.fulfill({
+    json: { id: 'connect-cline', command: 'connect', body: { target: 'cline' }, status: 'failed', exit_code: 1, error: 'exit status 1', created_at: 0 },
+  }));
+  await page.goto('/settings/#connected-agents');
+  await row(page, 'Cline').getByRole('button', { name: 'Connect Cline' }).click();
+  await expect(row(page, 'Cline')).toContainText('Connecting…');
+  // The row asks the queue how its job ended instead of staying busy.
+  await expect(row(page, 'Cline').getByRole('alert')).toHaveText('Could not connect: Could not write ~/.cline/mcp.json: permission denied');
+  await expect(row(page, 'Cline').getByRole('button', { name: 'Connect Cline' })).toBeEnabled();
+});
+
+test('disconnecting names the connected clients that share its settings', async ({ page }) => {
+  const state = await mockApi(page);
+  state.clients = [
+    { name: 'codex', label: 'Codex', connected: true, shared_with: ['chatgpt-desktop'] },
+    { name: 'chatgpt-desktop', label: 'ChatGPT Desktop', connected: true, shared_with: ['codex'] },
+  ];
+  await page.goto('/settings/#connected-agents');
+
+  await row(page, 'ChatGPT Desktop').getByRole('button', { name: 'Disconnect ChatGPT Desktop' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Disconnect ChatGPT Desktop?' }))
+    .toContainText('Disconnecting also removes the settings Codex is connected through, so it stops using Istaryo too.');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+  // The other direction names ChatGPT Desktop too.
+  await row(page, 'Codex').getByRole('button', { name: 'Disconnect Codex' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Disconnect Codex?' }))
+    .toContainText('Disconnecting also removes the settings ChatGPT Desktop is connected through, so it stops using Istaryo too.');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+  // A client that shares the settings but is not connected is not named.
+  set(state, 'chatgpt-desktop', false);
+  await section(page).getByRole('button', { name: 'Check again' }).click();
+  await row(page, 'Codex').getByRole('button', { name: 'Disconnect Codex' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Disconnect Codex?' })).not.toContainText('ChatGPT Desktop');
+});
+
+test('the disconnect dialog sends a WSL profile for another user to the CLI', async ({ page }) => {
+  const state = await mockApi(page);
+  state.clients = [
+    { name: 'claude-code', label: 'Claude Code', connected: true, wsl_places: ['WSL Ubuntu-26.04', 'WSL Debian (bob)'] },
+    { name: 'cline', label: 'Cline', connected: true, wsl_places: ['WSL Ubuntu-26.04 (bob)'] },
+  ];
+  await page.goto('/settings/#connected-agents');
+
+  // A default-user profile goes to the WSL profiles screen; the other
+  // user's does not, and says how to enroll it again instead.
+  await row(page, 'Claude Code').getByRole('button', { name: 'Disconnect Claude Code' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Disconnect Claude Code?' });
+  await expect(dialog).toContainText('It is removed in WSL Ubuntu-26.04, WSL Debian (bob) too.');
+  await expect(dialog).toContainText('Enroll it again under WSL profiles.');
+  await expect(dialog).toContainText("The WSL profiles screen manages only a distribution's default user: it is re-enrolled from the CLI, with istaryo wsl setup and the same distribution, user and home options it was enrolled with.");
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+  await row(page, 'Cline').getByRole('button', { name: 'Disconnect Cline' }).click();
+  const clineDialog = page.getByRole('alertdialog', { name: 'Disconnect Cline?' });
+  await expect(clineDialog).toContainText('It is removed in WSL Ubuntu-26.04 (bob) too.');
+  await expect(clineDialog).toContainText('istaryo wsl setup');
+  await expect(clineDialog).not.toContainText('Enroll it again under WSL profiles.');
+});
+
+test('the summary counts this computer, not the WSL profiles', async ({ page }) => {
+  const state = await mockApi(page);
+  state.clients = [
+    { name: 'cline', label: 'Cline', connected: false, wsl_places: ['WSL Ubuntu-26.04', 'WSL Debian (bob)'] },
+    { name: 'cursor', label: 'Cursor', connected: false },
+  ];
+  await page.goto('/settings/#connected-agents');
+  await expect(section(page)).toContainText('None of them uses Istaryo on this computer, though some are connected in WSL.');
 });

@@ -75,6 +75,42 @@ type clientStatus struct {
 	// with no folders there, such as Cline: the dashboard's Connected agents
 	// shows them.
 	WSLPlaces []string `json:"wsl_places,omitempty"`
+	// SharedWith names the clients that register through the same files as
+	// this one, so disconnecting either removes the registrations both are
+	// connected through: ChatGPT Desktop registers through the Codex profile
+	// it shares (cmd/cleanup.go). The dashboard's Connected agents warns
+	// about them before a disconnect.
+	SharedWith []string `json:"shared_with,omitempty"`
+}
+
+// sharedRegistrations pairs the clients whose registrations name the same
+// file, computed from the clients table's own registration lists so the
+// pairing follows the table and needs no second list. A client with no
+// registrations (an uninstalled ChatGPT Desktop, for one) shares nothing.
+func sharedRegistrations() map[string][]string {
+	shared := map[string][]string{}
+	lists := make([][]clientCleanup, len(clients))
+	for i, c := range clients {
+		if c.registrations != nil {
+			lists[i] = c.registrations()
+		}
+	}
+	for i := range clients {
+		seen := map[string]bool{}
+		for _, r := range lists[i] {
+			seen[r.registry] = true
+		}
+		for j := i + 1; j < len(clients); j++ {
+			for _, r := range lists[j] {
+				if seen[r.registry] {
+					shared[clients[i].name] = append(shared[clients[i].name], clients[j].name)
+					shared[clients[j].name] = append(shared[clients[j].name], clients[i].name)
+					break
+				}
+			}
+		}
+	}
+	return shared
 }
 
 // wslFolders are a client's skill and persona folders in one registered WSL
@@ -170,9 +206,10 @@ func Clients(args []string) {
 		output.Fail("Could not read WSL client registrations: " + err.Error())
 	}
 	list := make([]clientStatus, 0, len(clients))
+	shared := sharedRegistrations()
 	for _, c := range clients {
 		connected, err := isConnected(c, project)
-		status := clientStatus{Name: c.name, Label: c.label, Connected: connected}
+		status := clientStatus{Name: c.name, Label: c.label, Connected: connected, SharedWith: shared[c.name]}
 		if err != nil {
 			status.Error = err.Error()
 		}

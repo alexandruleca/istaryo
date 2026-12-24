@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/loaders";
-import { getCommandCatalog, streamCommand, type ClientTarget } from "@/lib/api";
+import { getCommandCatalog, getJobDetail, streamCommand, type ClientTarget } from "@/lib/api";
 import { useCached } from "@/lib/use-cached";
 
 type Action = "connect" | "disconnect";
@@ -32,6 +32,13 @@ const VERB: Record<Action, { doing: string; failed: string }> = {
 
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;]*m/g;
+
+/** "WSL Ubuntu-26.04 (bob)" names a profile for a user other than the
+ * distribution's default; the WSL profiles screen manages default-user
+ * profiles only, so such a place is enrolled again from the CLI. */
+function customWslPlace(place: string) {
+  return / \([^()]+\)$/.test(place);
+}
 
 /** The line of a run's output that says why it ended as it did: the CLI's
  * failure ("[x] …"), else its last warning ("[!] …"), else its last line. */
@@ -55,37 +62,44 @@ export function ConnectedAgents() {
   // The Commands page's catalog, cached the same way: it shows at once from
   // the last answer and is fetched again when a job ends (ADR 0152).
   const catalog = useCached("commands", getCommandCatalog, { global: true });
-  const { refresh, mutate } = catalog;
+  const { refresh } = catalog;
   const clients = catalog.data?.clients ?? null;
   const error = catalog.error ? catalog.error.message : "";
   const checking = catalog.loading || catalog.refreshing;
   const [runs, setRuns] = useState<Record<string, RowRun>>({});
   const [disconnecting, setDisconnecting] = useState<ClientTarget | null>(null);
   const streams = useRef(new Map<string, AbortController>());
+  const alive = useRef(true);
 
   useEffect(() => {
     const open = streams.current;
-    // Leaving the page stops following the runs, not the runs themselves.
-    return () => open.forEach((stream) => stream.abort());
+    return () => {
+      alive.current = false;
+      // Leaving the page stops following the runs, not the runs themselves.
+      open.forEach((stream) => stream.abort());
+    };
   }, []);
 
   /** The clients as they are now, for the row that just ran; null when
-   * they could not be read, which the next check reports. */
-  async function reload() {
-    try {
-      const fresh = await getCommandCatalog();
-      mutate(fresh);
-      return fresh.clients;
-    } catch {
-      void refresh();
-      return null;
-    }
+   * they could not be read, which the next check reports. Every read goes
+   * through the cache's one ordered refresh, so an older answer arriving
+   * late cannot undo a newer row's state. */
+  async function reload(): Promise<ClientTarget[] | null> {
+    const fresh = await refresh();
+    return fresh?.clients ?? null;
   }
 
   function run(client: ClientTarget, action: Action) {
     setRuns((all) => ({ ...all, [client.name]: { action, state: "running" } }));
     let output = "";
+    let jobId: string | null = null;
+    let settled = false;
+    let finished = false;
+    let poll: ReturnType<typeof setTimeout> | undefined;
     const settle = (next: RowRun | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(poll);
       streams.current.delete(client.name);
       setRuns((all) => {
         const rest = { ...all };
@@ -94,22 +108,55 @@ export function ConnectedAgents() {
         return rest;
       });
     };
+    /** The run's outcome, read from the fresh catalog: what it asked for
+     * and got leaves the row alone; anything else says why. */
+    const finish = async () => {
+      const found = await reload();
+      const now = found?.find((c) => c.name === client.name);
+      const wanted = action === "connect";
+      settle(now && now.connected !== wanted ? { action, state: "unchanged", reason: runReason(output) } : null);
+    };
+    /** The stream ended without saying how the run ended — a subscriber
+     * that joined late can miss the job's done event (T-adz72). Ask the
+     * queue how the job it followed ended and show that here, without
+     * running it again; while the job is still on, look again. */
+    const reconcile = async () => {
+      if (!jobId) return;
+      const job = await getJobDetail(jobId).catch(() => null);
+      if (settled || !alive.current) return;
+      if (!job) {
+        settle(null);
+        return;
+      }
+      if (job.status === "done" && (job.exit_code ?? 0) === 0) {
+        await finish();
+        return;
+      }
+      if (job.status === "queued" || job.status === "running" || job.status === "yielded") {
+        poll = setTimeout(() => void reconcile(), 2000);
+        return;
+      }
+      settle({ action, state: "failed", reason: runReason(output) || job.error?.trim() || `It ended as ${job.status}.` });
+      void reload();
+    };
     const stream = streamCommand(action, { target: client.name }, (ev) => {
-      if (ev.type === "output") {
+      if (ev.type === "queued") {
+        jobId = String(ev.job_id ?? "") || jobId;
+      } else if (ev.type === "output") {
         output += String(ev.text ?? "");
       } else if (ev.type === "done") {
+        finished = true;
         if (ev.exit_code !== 0) {
           settle({ action, state: "failed", reason: runReason(output) || `It ended with exit code ${String(ev.exit_code)}.` });
           void reload();
           return;
         }
-        void reload().then((found) => {
-          const now = found?.find((c) => c.name === client.name);
-          const wanted = action === "connect";
-          settle(now && now.connected !== wanted ? { action, state: "unchanged", reason: runReason(output) } : null);
-        });
+        void finish();
       } else if (ev.type === "error") {
+        finished = true;
         settle({ action, state: "failed", reason: String(ev.error ?? "") });
+      } else if (ev.type === "end" && !finished && !settled) {
+        void reconcile();
       }
     }, false);
     streams.current.set(client.name, stream);
@@ -135,11 +182,24 @@ export function ConnectedAgents() {
   }
 
   const connected = clients.filter((c) => c.connected).length;
+  const summary = connected === 0
+    ? clients.some((c) => c.wsl_places?.length)
+      ? "None of them uses Istaryo on this computer, though some are connected in WSL."
+      : "None of them uses Istaryo yet."
+    : `${connected} of ${clients.length} use Istaryo on this computer.`;
+  const places = disconnecting?.wsl_places ?? [];
+  const customPlaces = places.filter(customWslPlace);
+  const standardPlaces = places.filter((place) => !customPlaces.includes(place));
+  const shared = disconnecting
+    ? (disconnecting.shared_with ?? [])
+        .map((name) => clients.find((c) => c.name === name))
+        .filter((c): c is ClientTarget => !!c?.connected)
+    : [];
   return (
     <div className="space-y-4" aria-busy={checking}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          {connected === 0 ? "None of them uses Istaryo yet." : `${connected} of ${clients.length} use Istaryo on this computer.`}
+          {summary}
           {" "}Connecting adds Istaryo&apos;s tools, hooks and instructions to the agent&apos;s settings; it installs nothing.
         </p>
         <Button variant="outline" size="sm" onClick={() => void refresh()} disabled={checking}>
@@ -216,8 +276,17 @@ export function ConnectedAgents() {
               <AlertDialogDescription>
                 {disconnecting.label} stops using Istaryo: its MCP server, hooks and instructions are removed from its
                 settings. Memories, the runtime and this dashboard stay, and Connect brings it back.
-                {disconnecting.wsl_places?.length
-                  ? ` It is removed in ${disconnecting.wsl_places.join(", ")} too; enroll it there again under WSL profiles.`
+                {shared.length === 1
+                  ? ` Disconnecting also removes the settings ${shared[0].label} is connected through, so it stops using Istaryo too.`
+                  : shared.length > 1
+                    ? ` Disconnecting also removes the settings ${shared.map((c) => c.label).join(", ")} are connected through, so they stop using Istaryo too.`
+                    : ""}
+                {places.length > 0 ? ` It is removed in ${places.join(", ")} too.` : ""}
+                {standardPlaces.length > 0
+                  ? ` Enroll ${standardPlaces.length === 1 ? "it" : "them"} again under WSL profiles.`
+                  : ""}
+                {customPlaces.length > 0
+                  ? ` The WSL profiles screen manages only a distribution&apos;s default user: ${customPlaces.length === 1 ? "it" : "they"} ${customPlaces.length === 1 ? "is" : "are"} re-enrolled from the CLI, with istaryo wsl setup and the same distribution, user and home options ${customPlaces.length === 1 ? "it" : "they"} was enrolled with.`
                   : ""}
               </AlertDialogDescription>
             </AlertDialogHeader>

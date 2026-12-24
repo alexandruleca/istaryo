@@ -1061,8 +1061,11 @@ export type CatalogCommand = {
 
 /** An AI client the CLI connects to (`imprint clients --json`). `connected`
  * is this device's own profile; `wsl_places` names each WSL profile this
- * installation registered it in, such as "WSL Ubuntu-26.04 (bob)". */
-export type ClientTarget = { name: string; label: string; connected: boolean; error?: string; wsl_places?: string[] };
+ * installation registered it in, such as "WSL Ubuntu-26.04 (bob)";
+ * `shared_with` names the clients that register through the same files, so
+ * disconnecting one also disconnects them (ChatGPT Desktop shares Codex's
+ * profile). */
+export type ClientTarget = { name: string; label: string; connected: boolean; error?: string; wsl_places?: string[]; shared_with?: string[] };
 
 export type CommandCatalog = { commands: CatalogCommand[]; clients: ClientTarget[] };
 
@@ -1165,18 +1168,27 @@ export async function getJobDetail(jobId: string): Promise<QueueJob> {
  *
  * Returns an AbortController whose abort() closes the stream **without**
  * cancelling the job itself. To cancel, call cancelJob(jobId) instead.
+ *
+ * Events come as the job emits them, with a final `end` when the stream
+ * closes and the request was not aborted: a `done` usually arrives first,
+ * but a subscriber that joined late can miss it (T-adz72), so a caller that
+ * needs the outcome asks getJobDetail after an `end` without one.
  */
 export function tailJobStream(
   jobId: string,
   onEvent: (ev: Record<string, unknown>) => void,
 ): AbortController {
   const ctrl = new AbortController();
+  const ended = () => { if (!ctrl.signal.aborted) onEvent({ type: "end" }); };
   fetch(`${API_BASE}/api/jobs/${encodeURIComponent(jobId)}/stream`, {
     signal: ctrl.signal,
   })
     .then(async (res) => {
       const reader = res.body?.getReader();
-      if (!reader) return;
+      if (!reader) {
+        ended();
+        return;
+      }
       const decoder = new TextDecoder();
       let buffer = "";
       while (true) {
@@ -1193,9 +1205,13 @@ export function tailJobStream(
           }
         }
       }
+      ended();
     })
     .catch(() => {
-      // stream closed or aborted — caller already has onEvent('done')
+      // An aborted stream belongs to a caller that has gone; one that
+      // dropped on its own says so here, since its last event may not have
+      // been the job's done.
+      ended();
     });
   return ctrl;
 }
@@ -1204,8 +1220,9 @@ export function tailJobStream(
  *  AbortController whose abort() **cancels the job** (SIGTERM→SIGKILL the
  *  whole process group, so any in-flight LLM tagger call dies with it).
  *  Set cancelOnAbort=false to detach on navigation; cancel() still cancels.
- *  When the submission joined an identical waiting job, a `merged` event
- *  comes first; cancelling then cancels that shared job.
+ *  Once the submission is accepted it emits a `queued` event naming the
+ *  job; when the submission joined an identical waiting job, a `merged`
+ *  event comes too and cancelling then cancels that shared job.
  */
 export function streamCommand(
   command: string,
@@ -1225,6 +1242,7 @@ export function streamCommand(
         if (cancelled) cancelJob(job_id).catch(() => {});
         return;
       }
+      onEvent({ type: "queued", job_id, position, merged: Boolean(merged) });
       if (merged) onEvent({ type: "merged", job_id, position });
       tail = tailJobStream(job_id, onEvent);
     })

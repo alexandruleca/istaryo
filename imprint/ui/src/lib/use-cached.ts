@@ -73,8 +73,10 @@ export type Cached<T> = {
   refreshing: boolean;
   /** When the shown answer arrived (ms since epoch), from memory or storage. */
   updatedAt: number | null;
-  /** Fetch now, asking the server for an up-to-date answer. */
-  refresh: () => Promise<void>;
+  /** Fetch now, asking the server for an up-to-date answer. Resolves with
+   * the answer this fetch published, or undefined when it failed or a newer
+   * request replaced it, so a caller that just asked reads in order. */
+  refresh: () => Promise<T | undefined>;
   /** Replace the shown answer, e.g. after a write whose result is known. */
   mutate: (data: T) => void;
 };
@@ -87,7 +89,7 @@ type Entry = {
   error: Error | undefined;
   updatedAt: number | null;
   fetching: boolean;
-  promise: Promise<void> | null;
+  promise: Promise<unknown> | null;
   fetcher: ((ctx: FetchContext) => Promise<unknown>) | null;
   options: CachedOptions<unknown>;
   listeners: Set<() => void>;
@@ -218,7 +220,7 @@ function schedule(entry: Entry, ms: number) {
   entry.timer = setTimeout(() => { if (entry.listeners.size) void revalidate(entry); }, ms);
 }
 
-function revalidate(entry: Entry, ctx: FetchContext = { fresh: false }): Promise<void> {
+function revalidate(entry: Entry, ctx: FetchContext = { fresh: false }): Promise<unknown> {
   if (entry.promise && !ctx.fresh) return entry.promise;
   const fetcher = entry.fetcher;
   if (!fetcher) return Promise.resolve();
@@ -227,7 +229,7 @@ function revalidate(entry: Entry, ctx: FetchContext = { fresh: false }): Promise
   publish(entry);
   const request = fetcher(ctx)
     .then((data) => {
-      if (entry.promise !== request) return; // A newer request replaced this one.
+      if (entry.promise !== request) return undefined; // A newer request replaced this one.
       const options = entry.options;
       const owner = options.workspaceOf?.(data);
       const scope = options.global || isLocal(entry.key) ? null : entry.key.slice(0, entry.key.indexOf("\u0000"));
@@ -235,7 +237,7 @@ function revalidate(entry: Entry, ctx: FetchContext = { fresh: false }): Promise
         // The workspace changed under this tab: the answer is another
         // workspace's. Learn the new one; its own key fetches afresh.
         void resolveWorkspace();
-        return;
+        return undefined;
       }
       entry.data = data;
       entry.error = undefined;
@@ -243,6 +245,7 @@ function revalidate(entry: Entry, ctx: FetchContext = { fresh: false }): Promise
       entry.fetched = true;
       if (options.persist !== false) writeStored(entry.key, data, entry.updatedAt);
       if (options.isStale?.(data)) schedule(entry, options.staleRetryMs ?? 2000);
+      return data;
     })
     .catch((cause: unknown) => {
       if (entry.promise !== request) return;
@@ -399,9 +402,9 @@ export function useCached<T>(
     if (entry) void revalidate(entry);
   }, [jobMark, scoped]);
 
-  const refresh = useCallback(async () => {
-    if (!scoped) { await resolveWorkspace(); return; }
-    await revalidate(entryFor(scoped, latestOptions.current as CachedOptions<unknown>), { fresh: true });
+  const refresh = useCallback(async (): Promise<T | undefined> => {
+    if (!scoped) { await resolveWorkspace(); return undefined; }
+    return await revalidate(entryFor(scoped, latestOptions.current as CachedOptions<unknown>), { fresh: true }) as T | undefined;
   }, [scoped]);
   const mutate = useCallback((data: T) => {
     if (!scoped) return;

@@ -108,6 +108,41 @@ func TestClientsSharingARegistryListItOnce(t *testing.T) {
 	}
 }
 
+// ChatGPT Desktop registers through the Codex profile it shares, so the two
+// name each other in shared registrations only while ChatGPT Desktop is
+// installed and off WSL; the dashboard's Connected agents warns about that
+// before a disconnect.
+func TestClientsNameTheClientsSharingTheirRegistrations(t *testing.T) {
+	_, marker := chatGPTDesktopCase(t, false)
+	shared := sharedRegistrations()
+	if slices.Contains(shared["codex"], "chatgpt-desktop") || slices.Contains(shared["chatgpt-desktop"], "codex") {
+		t.Fatalf("an uninstalled ChatGPT Desktop shares Codex's registrations: %v", shared)
+	}
+	if err := os.MkdirAll(marker, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	shared = sharedRegistrations()
+	if !slices.Contains(shared["codex"], "chatgpt-desktop") || !slices.Contains(shared["chatgpt-desktop"], "codex") {
+		t.Fatalf("an installed ChatGPT Desktop does not share Codex's registrations both ways: %v", shared)
+	}
+	// The pair is the only sharing the clients table has: every other
+	// client registers through files of its own.
+	for name, others := range shared {
+		if name != "codex" && name != "chatgpt-desktop" {
+			t.Errorf("%s shares registrations with no documented partner: %v", name, others)
+		}
+	}
+	// From WSL, ChatGPT Desktop registers nothing even installed, so it
+	// shares nothing.
+	_, wslMarker := chatGPTDesktopCase(t, true)
+	if err := os.MkdirAll(wslMarker, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if shared := sharedRegistrations(); slices.Contains(shared["codex"], "chatgpt-desktop") || slices.Contains(shared["chatgpt-desktop"], "codex") {
+		t.Fatalf("ChatGPT Desktop from WSL shares Codex's registrations: %v", shared)
+	}
+}
+
 // Connect registers one client with the given runtime and disconnect
 // removes only that client's registrations, in a disposable profile.
 func TestConnectAndDisconnectOneClientLeaveTheOthersAlone(t *testing.T) {

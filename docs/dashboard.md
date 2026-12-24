@@ -474,7 +474,9 @@ Settings that currently have no effect say so.
   **Connect** and **Disconnect** (asked first) queue `istaryo connect <name>` or `istaryo disconnect <name>`, the Commands page's own commands, so connecting installs and starts nothing ([ADR 0053](adr/0053-connect-clients-without-touching-the-runtime.md)).
   The row shows that it is working, then the agent's new state.
   A failed run keeps its reason on that row and leaves the other rows as they are; a run that ends without the state it asked for, such as connecting an agent that is not installed, says so with the run's last line.
-  Disconnecting also removes the agent from its WSL profiles, which **WSL profiles** enrolls again.
+  A row whose job stream ends without saying how the run ended asks the queue how the job ended and shows that, without running it again.
+  Disconnecting names any agent that shares the agent's settings and would stop using Istaryo too, such as Codex beside ChatGPT Desktop.
+  It also removes the agent from its WSL profiles: **WSL profiles** enrolls a distribution's default-user profile again, while a profile for another user or home is re-enrolled from the CLI with `istaryo wsl setup` and the same options.
   The simple dashboard links to it from **Settings → App**.
   **Workspaces** creates, switches, edits the roots of, wipes and deletes workspaces, and copies or moves memories between them; wiping and deleting are confirmed by typing, and the default and active workspaces cannot be deleted.
   **Model connections** holds the servers and company APIs that Chat, Echo and session recaps can use ([how to add one](configuration.md#model-connections)).

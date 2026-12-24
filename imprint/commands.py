@@ -147,7 +147,9 @@ def describe(command: str, body: dict | None) -> dict:
 
 
 def clients() -> list[dict]:
-    """The CLI's clients, each ``{name, label, connected}``."""
+    """The CLI's clients, each as ``istaryo clients --json`` reports it:
+    ``{name, label, connected}``, plus its error, WSL places and shared
+    registrations when it has them."""
     from .queue import find_imprint_binary
     result = subprocess.run([find_imprint_binary(), 'clients', '--json'], capture_output=True,
                             text=True, encoding='utf-8', errors='replace', timeout=15)

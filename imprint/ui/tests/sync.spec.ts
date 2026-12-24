@@ -415,7 +415,7 @@ test('migrate dialog copies by default, after a preview of what it takes', async
   await page.route('**/api/jobs/j1/stream', route => route.fulfill(stream([
     { type: 'output', text: 'Done: 2 copied of 2 scanned (source unchanged) + 0 new KG facts\n' }, { type: 'done' },
   ])));
-  await page.goto('/settings/');
+  await page.goto('/settings/#workspaces');
   await page.getByRole('button', { name: 'Copy or move memories…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Copy or move to another workspace' });
   await expect(dialog.getByRole('radio', { name: /^Copy/ })).toBeChecked();
