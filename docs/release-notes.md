@@ -26,6 +26,22 @@ Everything that was in the docs is under **Reference**, at the same addresses.
 - Every picture comes from one demo workspace that a script sets up and takes away again, so each release can show the app you download ([website screenshots](website-screenshots.md)).
 - The search figures are those of the model Istaryo ships today: 79% of what a question needs in the first five results, in about 0.3 seconds on the processor alone. The page still showed the earlier model's.
 
+### Shorter Public links
+
+After you update, new Public links through the official viewer and relay use `https://quentistaryo.com/<id>#<key>`.
+The [address](public-link-viewer.md#addresses-and-previews) leaves out the preview text.
+Every link you already shared keeps working.
+The relay can read the title and description you choose to publish for chat previews.
+The page stays encrypted.
+
+Relay operators can follow the [rollout steps](public-link-viewer.md#enable-short-links) to keep existing links working.
+
+### Public links leave less behind
+
+- **What a shared page saves** in a visitor's browser lasts for that visit only, where the browser supports temporary frames. A page that remembered something between visits starts afresh each time.
+- Opening a link also clears the cookies an earlier visit left on that link's own address. Cookies of other sites stay.
+- The viewer hides cookies from a shared page's scripts. A browser without temporary frames cannot guarantee that separation ([origin isolation](public-link-viewer.md#origin-isolation)).
+
 ### Fixes
 
 - **Live output of a job** ends when the job does, also when you open it late, when the job was cancelled while it waited or when it could not start. Output past 20,000 lines keeps coming ([a job's stream](queue.md#a-jobs-stream)).

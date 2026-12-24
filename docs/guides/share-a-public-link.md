@@ -19,8 +19,9 @@ So you need at least one [paired device](pair-a-device.md) first, and your compu
 3. Press **New link to v…**, with the number of the Version you are looking at.
 4. Under **Expires after**, choose from 1 hour to 7 days.
 5. **Publish a link preview** shows a title and a short description in chats.
-   Anyone who sees the link can read both, so edit them, or clear the box.
+   The relay and chat apps can read these details, so edit them or clear the box for a generic card.
 6. Press **Create the link**, then **Copy**, and send it.
+   Include everything after the # sign so the other person’s browser can open the page.
 
 Anyone who has the link can open it, so send it only to people who may see the page.
 

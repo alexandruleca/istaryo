@@ -95,9 +95,11 @@ def _probe_bundle(key: bytes, expires_at: int) -> bytes:
         'style.css': b'body { font-family: sans-serif; } pre { white-space: pre-wrap; }\n',
         'data/info.json': json.dumps({'message': 'fetched through the service worker'}).encode(),
         'docs/.imprint-view.html': b'<!doctype html><meta charset="utf-8"><p>dotted path served</p>\n',
+        'unicode.html': ('<!doctype html><script>document.cookie="unicode=1; Path=/";window.ran=true</script>'
+                         '<p>café</p>').encode('utf-16'),
     }
     types = {'index.html': 'text/html', 'app.js': 'text/javascript', 'style.css': 'text/css',
-             'data/info.json': 'application/json', 'docs/.imprint-view.html': 'text/html'}
+             'data/info.json': 'application/json', 'docs/.imprint-view.html': 'text/html', 'unicode.html': 'text/html'}
     header = {'format': B.FORMAT, 'title': 'Probe', 'kind': 'page', 'number': 1, 'entry': 'index.html',
               'expires_at': expires_at,
               'files': [{'path': path, 'type': types[path], 'size': len(data), 'sha256': hashlib.sha256(data).hexdigest()}

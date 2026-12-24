@@ -310,7 +310,10 @@ A **Public link** shows one Version to people without Istaryo, for a time you ch
 New links open directly on the [independent viewer](public-link-viewer.md).
 **Publish a link preview** starts checked.
 Edit the public title and short description before creating a link or clear the checkbox for a generic Istaryo card.
-The two public fields travel in the query and can remain in logs and chat history after revocation.
+On the official service, updated devices create [short links](public-link-viewer.md#addresses-and-previews) like `https://quentistaryo.com/<id>#<key>`.
+The relay holds the optional preview text in memory while your device serves the link.
+Earlier links and custom viewers can carry it in the URL.
+Chat apps and logs may keep it after revocation.
 Never include secrets there.
 Anyone receiving the full URL, including a chat service, can retain the Artifact.
 The embedded format is `https://<id>.<share host>/#<key>` without a custom preview.

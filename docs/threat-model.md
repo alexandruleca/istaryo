@@ -63,7 +63,10 @@ Each memory's `origin` names the Istaryo write path that stored it; callers cann
   Embedded links trust the relay to deliver that code.
   Endpoint, DNS, TLS, browser, release and gateway administrators remain trusted.
   Relay denial of service, a holder saving or forging content, domain cookies and DNS rebinding are outside the protection of origin validation.
+  [Temporary frames and page cookie cleanup](adr/0612-public-link-pages-use-temporary-frames-and-clear-old-cookies.md) limit cookie sharing, with weaker guarantees on browsers that lack credentialless frames.
   Preview titles and descriptions are public unless switched off.
+  For [path links](public-link-viewer.md#addresses-and-previews), the relay receives that text and its expiry, and anyone with the id can read the card without the key.
+  The entire apex must remain under independent viewer control because its entry script reads the fragment.
 - **Sync uses established cryptography only.**
   SPAKE2 turns the share code's PIN into a key, HKDF-SHA256 derives a key per direction, and AES-256-GCM seals every frame ([sync](sync.md#end-to-end-encryption)).
   The relay sees sizes and timing, never content.
