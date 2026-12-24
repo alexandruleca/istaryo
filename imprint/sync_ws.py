@@ -1213,7 +1213,10 @@ async def serve_session(
     cancel = asyncio.Event()
     _sessions[sid] = cancel
 
-    unfinished = False
+    # A paired attempt counts as a sync only once a phase it asks for is done:
+    # a connection that closes earlier, even before the other device joined,
+    # is a failure.
+    unfinished = pairing is not None
     board_delivered = False
     room_id = pairing['room'] if pairing else generate_room_id()
     pin = pairing['secret'] if pairing else generate_pin()
@@ -1265,10 +1268,6 @@ async def serve_session(
                     await channel.send({"status": 403, "body": "rejected by provider"})
                     yield {"type": "error", "message": "Rejected by provider"}
                     return
-
-            # A paired sync that sends only differences ends when it is
-            # reconciled; the other device leaving earlier is a failure.
-            unfinished = bool(pairing and pairing.get("_delta"))
 
             # Accept; the body tells the consumer which phases it may request
             # and who it is talking to, so it can decide what to send.
@@ -1323,7 +1322,7 @@ async def serve_session(
 
                 elif path == "/sync/delta":
                     pull, push = req.get("pull"), req.get("push")
-                    if (not unfinished or type(pull) is not bool or type(push) is not bool
+                    if (not (pairing and pairing.get("_delta")) or type(pull) is not bool or type(push) is not bool
                             or pull and not policy.send or push and not policy.receive):
                         await channel.send({"status": 403, "body": "this pairing does not allow that"})
                         yield {"type": "error", "message": "The other device asked for a sync this pairing does not allow"}
@@ -1352,6 +1351,7 @@ async def serve_session(
                     yield {"type": "status", "status": "sending"}
                     async for event in _send_export(channel, workspace, "send", cancel, peer_identity):
                         yield event
+                    unfinished = False
                     yield {"type": "status", "status": "send_complete"}
 
                 elif path == "/sync/push":
@@ -1384,6 +1384,7 @@ async def serve_session(
 
                         # Ack the consumer with what was stored.
                         await channel.send({"status": 200, "body": result["stats"]})
+                        unfinished = False
                         yield {"type": "push_complete", "stats": result["stats"]}
                     finally:
                         try:
@@ -1403,8 +1404,8 @@ async def serve_session(
     except websockets.exceptions.ConnectionClosed as e:
         if over := _over_limit(e):
             yield {"type": "error", "message": over}
-        elif pairing and pairing.get("_delta") and unfinished:
-            yield {"type": "error", "message": UNFINISHED}
+        elif unfinished:
+            yield {"type": "error", "message": UNFINISHED if pairing.get("_delta") else _relay_closed(e)}
         else:
             yield {"type": "done"}
     except (FrameError, PeerNotice):
