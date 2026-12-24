@@ -218,12 +218,14 @@ def _fresh_base(folder: dict, base: str, target: str | None = None,
     It starts from the base's remote tip, fetched now, whenever the base
     tracks a remote. That holds even when the project's folder has the base
     checked out, because that checkout's own commit lags the remote until
-    someone pulls there, and Deploy pushes from worktrees of its own. The
-    folder's commit is used when its checked-out base tracks no remote or
-    the fetch fails. The folder's checkout is only read, never moved.
+    someone pulls there, and Deploy pushes from worktrees of its own. When
+    the fetch fails, it starts from the tip Istaryo last fetched, and
+    ``git.NeverFetched`` is raised when there is none. The folder's commit is
+    used only when its checked-out base tracks no remote. The folder's
+    checkout is only read, never moved.
 
-    ``source`` is ``remote`` (fetched now), ``cached`` (the remote-tracking
-    ref as last fetched), ``folder`` (the folder's commit), ``local`` (a
+    ``source`` is ``remote`` (fetched now), ``cached`` (the tip Istaryo
+    itself last fetched), ``folder`` (the folder's commit), ``local`` (a
     local branch that tracks no remote) or ``detached`` (the folder's
     detached HEAD). A ``target`` the Blocker check already fetched (with its
     ``refresh_error``) stays the start, since the Blockers were checked
@@ -235,25 +237,15 @@ def _fresh_base(folder: dict, base: str, target: str | None = None,
             return target, None, 'remote', f"{base}'s remote tip, refreshed for this run"
     if not folder.get('branch') and base == folder['commit']:
         return target or base, refresh_error, 'detached', "the folder's detached HEAD"
-    checked_out = base == folder.get('branch')
     remote = git.upstream_remote(path, base)
     if not remote:
-        if target is None and checked_out:
+        if target is None and base == folder.get('branch'):
             return folder['commit'], None, 'folder', f"the folder's commit, as {base} tracks no remote"
         if target is None:
             target, _ = git.base_tip(path, base, refresh=False)
         return target, None, 'local', f'the local {base}, as it tracks no remote'
     if target is None:
-        try:
-            target, refresh_error = git.base_tip(path, base, refresh=True)
-        except git.GitError as failure:
-            if not checked_out:
-                raise
-            # The folder's own commit is the start, so the fetch's error is the reason.
-            refresh_error = getattr(failure, 'fetch_error', None) or str(failure)
-        if refresh_error is not None and checked_out:
-            return (folder['commit'], refresh_error, 'folder',
-                    f"the folder's commit, as fetching {base} from {remote} failed")
+        target, refresh_error = git.base_tip(path, base, refresh=True)
     if refresh_error is None:
         return target, None, 'remote', f"{base}'s remote tip, fetched from {remote}"
     return target, refresh_error, 'cached', f"{base}'s remote tip as last fetched, as fetching it from {remote} failed"
