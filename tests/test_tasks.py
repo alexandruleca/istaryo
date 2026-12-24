@@ -28,6 +28,8 @@ class TasksTestCase(unittest.TestCase):
                         patch.dict(os.environ, {'IMPRINT_WORKSPACE': ''})):
             patcher.start()
             self.addCleanup(patcher.stop)
+        # The simulated lease clock can run past the Dispatched runner's deadline.
+        os.environ.pop('IMPRINT_DISPATCH_DEADLINE', None)
         config.register_workspace('work')
 
 
