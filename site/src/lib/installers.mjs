@@ -33,6 +33,14 @@ export function buildForArch(builds, os, arch) {
   return find(arch) ?? (os === 'windows' ? find('amd64') : null);
 }
 
+/** What the download button says and opens for one computer, from each system's
+ * label and its build's address per processor. Null where no build runs: the
+ * button then opens the download page, and the line below names every system. */
+export function offerFor(builds, os, arch) {
+  const { label, ...urls } = builds[os] ?? {};
+  return urls[arch] ? { href: urls[arch], label: `Download for ${label}` } : null;
+}
+
 /** The visitor's desktop system, or null on a phone, a tablet and anything
  * else the desktop app does not run on. */
 export function detectOs(navigator) {

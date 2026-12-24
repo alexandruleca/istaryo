@@ -20,7 +20,7 @@ const jobs = [
       'Add a folder, a PDF, a web page or a recording, or save a page from your browser',
     ],
     link: { href: '/memory/', label: 'How memory works' },
-    shot: { src: search, page: 'Search', alt: 'Search in the dashboard: the question “Why does the upload retry twice?” answered, with its sources' },
+    shot: { src: search, page: 'Search', alt: 'Search in the dashboard: the question “Why does the upload retry twice?” finds the decision and the call it came from' },
   },
   {
     id: 'hand-off',
@@ -28,7 +28,7 @@ const jobs = [
     title: 'Hand off the work. Step in only where you’re needed.',
     points: [
       'One Board of Tasks that every connected agent reads and updates',
-      'Switch on the Dispatcher, and it starts agents on Ready work, has it reviewed and lands it',
+      'Switch on the Dispatcher’s roles, and it starts agents on Ready work, has it reviewed, and merges it or opens a pull request',
       'Questions, approvals and reviews wait for you in Needs you',
     ],
     link: { href: '/agents/', label: 'How agents work together' },
@@ -105,12 +105,17 @@ const jobs = [
         tab.tabIndex = on ? 0 : -1;
         panelOf(tab).hidden = !on;
       });
+      // The address names the open job, so a link to a job works again after another tab.
+      const open = (tab) => {
+        select(tab);
+        history.replaceState(null, '', `#${tab.getAttribute('aria-controls')}`);
+      };
       const named = () => tabs.find((tab) => `#${tab.getAttribute('aria-controls')}` === location.hash);
 
       for (const tab of tabs) {
         panelOf(tab).setAttribute('role', 'tabpanel');
         panelOf(tab).setAttribute('aria-labelledby', tab.id);
-        tab.addEventListener('click', () => select(tab));
+        tab.addEventListener('click', () => open(tab));
       }
       bar.addEventListener('keydown', (event) => {
         const at = tabs.indexOf(event.target);
@@ -118,7 +123,7 @@ const jobs = [
         if (at < 0 || next === undefined || event.ctrlKey || event.metaKey || event.altKey) return;
         event.preventDefault();
         const tab = tabs[next % tabs.length];
-        select(tab);
+        open(tab);
         tab.focus();
       });
       // A link such as /#hand-off opens that job.

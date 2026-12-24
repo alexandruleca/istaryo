@@ -5,7 +5,7 @@ import Shot from './Shot.astro';
 import connected from '../assets/shots/connected-agents.png';
 
 const steps = [
-  { title: 'Download Istaryo', body: 'For macOS on Apple silicon, Windows and Linux. It is free, and there is no account to make.' },
+  { title: 'Download Istaryo', body: 'An installer for macOS on Apple silicon and for Windows; on Linux, an archive you set up from a terminal. It is free, and there is no account to make.' },
   { title: 'Let setup connect your agents', body: 'It finds Claude Code, Codex, Cursor and the others on this computer. Change any of them later under Connected agents.' },
   { title: 'Ask, or hand off a Task', body: 'Your agents now share one memory and one Board.' },
 ];
@@ -15,7 +15,7 @@ const steps = [
   <div class="wrap grid grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:gap-14">
     <div>
       <h2 class="h2 !mt-0">Three steps to start.</h2>
-      <p class="lede">Setup chooses what suits your computer and downloads the models it needs. You can change it all later.</p>
+      <p class="lede">Setup chooses what suits your computer, and each model downloads when it is first needed. You can change it all later.</p>
       <ol class="mt-8 space-y-6">
         {steps.map((step, at) => (
           <li class="flex gap-4">

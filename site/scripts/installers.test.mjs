@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {buildForArch, buildsFor, detectArch, detectOs, primaryBuild} from '../src/lib/installers.mjs';
+import {buildForArch, buildsFor, detectArch, detectOs, offerFor, primaryBuild} from '../src/lib/installers.mjs';
 
 const asset = (name, os, arch, kind) => ({name, os, arch, kind, url: `https://example.com/${name}`});
 const release = {assets: [
@@ -46,4 +46,13 @@ test('the processor comes from the browser, then a Mac\'s graphics driver, then 
   assert.equal(await detectArch('macos', {}, driver('Apple GPU')), 'arm64');
   assert.equal(await detectArch('macos', {}, null), 'arm64');
   assert.equal(await detectArch('linux', {}, null), 'amd64');
+});
+
+test('the download button offers a build only where one runs', () => {
+  const builds = {macos: {label: 'macOS', arm64: 'mac.pkg'}, linux: {label: 'Linux', amd64: 'linux.tar.gz', arm64: undefined}, windows: {label: 'Windows'}};
+  assert.deepEqual(offerFor(builds, 'macos', 'arm64'), {href: 'mac.pkg', label: 'Download for macOS'});
+  assert.equal(offerFor(builds, 'macos', 'amd64'), null);
+  assert.equal(offerFor(builds, 'linux', 'arm64'), null);
+  assert.equal(offerFor(builds, 'windows', 'amd64'), null);
+  assert.equal(offerFor(builds, 'beos', 'amd64'), null);
 });
