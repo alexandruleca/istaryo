@@ -219,18 +219,25 @@ test('an older catalog answer released last cannot undo a newer row', async ({ p
 
 test('a run whose stream drops before it says done shows how the job ended', async ({ page }) => {
   await mockApi(page);
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => { release = resolve; });
   // The stream sends its output and then closes without a done event, as
   // it does for a subscriber that joined late (T-adz72).
-  await page.route('**/api/jobs/*/stream', route => route.fulfill({
-    headers: { 'content-type': 'text/event-stream' },
-    body: sse([{ type: 'output', text: '[*] Connecting Cline\n[x] Could not write ~/.cline/mcp.json: permission denied\n' }]),
-  }));
+  await page.route('**/api/jobs/*/stream', async (route) => {
+    await gate;
+    await route.fulfill({
+      headers: { 'content-type': 'text/event-stream' },
+      body: sse([{ type: 'output', text: '[*] Connecting Cline\n[x] Could not write ~/.cline/mcp.json: permission denied\n' }]),
+    });
+  });
   await page.route('**/api/jobs/connect-cline', route => route.fulfill({
     json: { id: 'connect-cline', command: 'connect', body: { target: 'cline' }, status: 'failed', exit_code: 1, error: 'exit status 1', created_at: 0 },
   }));
   await page.goto('/settings/#connected-agents');
   await row(page, 'Cline').getByRole('button', { name: 'Connect Cline' }).click();
   await expect(row(page, 'Cline')).toContainText('Connecting…');
+  await expect(row(page, 'Cline')).toHaveAttribute('aria-busy', 'true');
+  release();
   // The row asks the queue how its job ended instead of staying busy.
   await expect(row(page, 'Cline').getByRole('alert')).toHaveText('Could not connect: Could not write ~/.cline/mcp.json: permission denied');
   await expect(row(page, 'Cline').getByRole('button', { name: 'Connect Cline' })).toBeEnabled();

@@ -286,7 +286,7 @@ export function ConnectedAgents() {
                   ? ` Enroll ${standardPlaces.length === 1 ? "it" : "them"} again under WSL profiles.`
                   : ""}
                 {customPlaces.length > 0
-                  ? ` The WSL profiles screen manages only a distribution&apos;s default user: ${customPlaces.length === 1 ? "it" : "they"} ${customPlaces.length === 1 ? "is" : "are"} re-enrolled from the CLI, with istaryo wsl setup and the same distribution, user and home options ${customPlaces.length === 1 ? "it" : "they"} was enrolled with.`
+                  ? ` The WSL profiles screen manages only a distribution's default user: ${customPlaces.length === 1 ? "it" : "they"} ${customPlaces.length === 1 ? "is" : "are"} re-enrolled from the CLI, with istaryo wsl setup and the same distribution, user and home options ${customPlaces.length === 1 ? "it" : "they"} was enrolled with.`
                   : ""}
               </AlertDialogDescription>
             </AlertDialogHeader>
