@@ -259,23 +259,45 @@ func namesProject(value any, project string) bool {
 	return false
 }
 
-// claudeNamesFormerProject reports whether Claude Code's registration runs
-// this runtime from its path before the rename, which setup then replaces
-// (ADR 0434).
-func claudeNamesFormerProject(project string) bool {
-	former := formerProject(project)
-	if former == "" {
-		return false
+// renewClaudeCodeEntries brings the entries setup wrote for Claude Code up to
+// this runtime, in the file: `claude mcp` can only take one out and add another,
+// and a failed add would leave none (ADR 0450). What the person added to an entry
+// stays, and so does an entry they wrote in another way.
+func renewClaudeCodeEntries(bp backendPaths) {
+	spec := map[string]any{
+		"command": bp.VenvPython,
+		"args":    mcpServerArgs(),
+		"env":     map[string]any{"PYTHONPATH": bp.ProjectDir, "IMPRINT_DATA_DIR": bp.DataDir},
 	}
 	for _, r := range claudeCodeRegistrations() {
-		if entry, err := registeredEntry(r); err == nil && entry != nil && namesProject(entry, former) && !namesProject(entry, project) {
-			return true
+		value, err := registeredEntry(r)
+		if err != nil {
+			output.Warn("Could not check the entry in " + err.Error())
+			continue
+		}
+		if value == nil {
+			continue
+		}
+		entry, _ := value.(map[string]any)
+		args, _ := entry["args"].([]any)
+		if !slices.Equal(args, mcpServerArgs()) && !slices.Equal(args, mcpServerArgs()[1:]) {
+			output.Skip("Leaving the MCP server in " + r.registry + " as you wrote it")
+			if !strings.Contains(fmt.Sprint(entry), "IMPRINT_DATA_DIR") {
+				output.Warn("It names no data folder, so it may not start. Put IMPRINT_DATA_DIR=" + bp.DataDir + " into its env.")
+			}
+			continue
+		}
+		renewed, err := jsonutil.EnsureMCPServerNested(r.registry, r.keys, "imprint", spec)
+		if err != nil {
+			output.Warn("Could not update " + r.registry + ": " + err.Error())
+		} else if renewed {
+			output.Success("Renewed the MCP server in " + r.registry)
 		}
 	}
-	return false
 }
 
-// protectEntries puts -P into the entries an earlier release wrote, whose server
+// protectEntries puts -P into the entries an earlier release wrote for VS Code,
+// which setup no longer writes (ADR 0057) and so does not renew. Their server
 // loads modules from the folder the client starts it in (ADR 0450). Everything
 // else in such an entry stays, and so does an entry the person wrote in another way.
 func protectEntries(registrations []clientCleanup, project string) {

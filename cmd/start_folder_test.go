@@ -161,7 +161,7 @@ func stringList(value any) []string {
 }
 
 // An update runs setup, which puts -P into the entry an earlier release wrote
-// for Claude Code or VS Code and leaves the rest of it as the person has it.
+// for VS Code and leaves the rest of it as the person has it.
 func TestSetupProtectsTheEntriesOfEarlierReleases(t *testing.T) {
 	home := t.TempDir()
 	for name, value := range map[string]string{"HOME": home, "USERPROFILE": home, "APPDATA": filepath.Join(home, "AppData", "Roaming"), "CLAUDE_CONFIG_DIR": ""} {
@@ -182,17 +182,16 @@ func TestSetupProtectsTheEntriesOfEarlierReleases(t *testing.T) {
 		"another installation's":        {checkout, entry("/elsewhere", "/elsewhere/.venv/bin/python", "-m", "imprint"), []any{"-m", "imprint"}},
 		"one the person wrote in a way": {checkout, entry(checkout, "/usr/bin/nice", platform.VenvPython(checkout), "-m", "imprint"), []any{platform.VenvPython(checkout), "-m", "imprint"}},
 	} {
-		for _, r := range append(claudeCodeRegistrations(), copilotRegistrations()[1]) {
-			if err := jsonutil.WriteJSON(r.registry, map[string]any{"mine": "kept", r.keys[0]: map[string]any{"imprint": test.entry}}); err != nil {
-				t.Fatal(err)
-			}
-			protectEntries([]clientCleanup{r}, test.project)
-			want := maps.Clone(test.entry)
-			want["args"] = test.want
-			got, err := jsonutil.ReadJSON(r.registry)
-			if err != nil || !reflect.DeepEqual(got, map[string]any{"mine": "kept", r.keys[0]: map[string]any{"imprint": want}}) {
-				t.Errorf("%s entry in %s became %v, %v", name, r.registry, got, err)
-			}
+		r := copilotRegistrations()[1]
+		if err := jsonutil.WriteJSON(r.registry, map[string]any{"mine": "kept", r.keys[0]: map[string]any{"imprint": test.entry}}); err != nil {
+			t.Fatal(err)
+		}
+		protectEntries([]clientCleanup{r}, test.project)
+		want := maps.Clone(test.entry)
+		want["args"] = test.want
+		got, err := jsonutil.ReadJSON(r.registry)
+		if err != nil || !reflect.DeepEqual(got, map[string]any{"mine": "kept", r.keys[0]: map[string]any{"imprint": want}}) {
+			t.Errorf("%s entry in %s became %v, %v", name, r.registry, got, err)
 		}
 	}
 	// Setup says so when it cannot read a file that names Istaryo, and goes on.
