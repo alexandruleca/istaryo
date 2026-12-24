@@ -80,7 +80,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await visit(page, '/');
       await expect(needsYou(page)).toContainText('Needs you (2)');
       await expect(page.getByText('3 working')).toBeVisible();
-      await expect(page.getByText('Call with Northwind')).toBeVisible();
+      await expect(page.getByText('Planning the Northwind demo')).toBeVisible();
       // Past the page's title, so what was added today is in the picture too.
       await needsYou(page).evaluate(card => {
         card.style.scrollMarginTop = '12px';
@@ -145,7 +145,7 @@ test('[add-to-memory] the ways to add something, on Home', async ({ page }) => {
   await expect(needsYou(page)).toContainText('Needs you (2)');
   const ways = page.getByRole('group', { name: 'Add to memory' });
   await expect(ways).toBeVisible();
-  await expect(page.getByText('Call with Northwind')).toBeVisible();
+  await expect(page.getByText('Planning the Northwind demo')).toBeVisible();
   await ways.evaluate(element => element.scrollIntoView({ block: 'center' }));
   await shot(page, 'add-to-memory');
 });

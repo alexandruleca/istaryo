@@ -144,7 +144,7 @@ def _recordings() -> list[str]:
     """Two finished recordings, as the recorder and the transcription leave them."""
     from imprint import recordings
     made = []
-    for title, project, hours, minutes, memories in (('Call with Northwind', 'harbor', 0.4, 18, 6), ('Welcome tour, first ideas', 'lighthouse', 26, 9, 3)):
+    for title, project, hours, minutes, memories in (('Call with Northwind', 'harbor', 61 * 24, 18, 6), ('Welcome tour, first ideas', 'lighthouse', 26, 9, 3)):
         started = time.time() - hours * HOUR - minutes * MINUTE
         meta = {'id': f'{len(made) + 1:032x}', 'title': title, 'project': project, 'others': True, 'status': 'ready', 'started_at': started,
                 'stopped_at': started + minutes * MINUTE, 'duration': minutes * MINUTE, 'error': '', 'memories': memories,
@@ -221,7 +221,7 @@ def _summary() -> dict:
     for back, count in zip(range(len(months) - 1, -1, -1), months):
         year, number = divmod(month.year * 12 + month.month - 1 - back, 12)
         timeline.append({'month': f'{year}-{number + 1:02}', 'count': count})
-    recent = [('Call with Northwind', 'harbor', 'conversation', 14, 6), ('Why the map loads slowly on a phone', 'atlas', 'conversation', 52, 4),
+    recent = [('Planning the Northwind demo', 'harbor', 'conversation', 14, 6), ('Why the map loads slowly on a phone', 'atlas', 'conversation', 52, 4),
               ('Northwind brief.pdf', 'harbor', 'document', 130, 12), ('Welcome tour, first draft', 'lighthouse', 'document', 210, 5)]
     return {'workspace': 'default', 'total': sum(months), 'project_count': 3, 'source_count': 64, 'topic_count': 18, 'lang_count': 3,
             'domain_count': 6, 'tag_pending': 0, 'added_7d': 58,

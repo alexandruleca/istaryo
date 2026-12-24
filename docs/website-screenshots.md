@@ -42,7 +42,7 @@ Keep the names: the website and the guides use them.
 
 [`scripts/site-shots.py`](../scripts/site-shots.py) makes a temporary home and data folder, serves the built dashboard from it on a free port and removes the folder at the end, also when it is stopped.
 Its server gets neither your environment nor your home and starts none of the app's background work.
-Before it loads the app it also takes on a guard that nothing in the process can lift: it starts no program, connects to no service and changes no file outside its folder, whichever part of the app tries.
+Before it loads the app it also takes on a guard, a safety net for the app's own code: whichever part of the app tries, starting a program, connecting to a service, signalling a process or changing a file outside the folder is refused.
 
 [`scripts/site_shots_demo.py`](../scripts/site_shots_demo.py) holds the demo.
 The Board, the chat, the reminders and the recordings go through the app's own stores.

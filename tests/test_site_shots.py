@@ -58,12 +58,15 @@ class GuardTests(unittest.TestCase):
             kept = Path(outside) / 'kept'
             kept.write_text('mine', encoding='utf-8')
             tries = textwrap.dedent(f'''
-                import importlib.util, os, pathlib, shutil, socket, sqlite3, subprocess, sys
+                import importlib.util, multiprocessing.util, os, pathlib, shutil, signal, socket, sqlite3, subprocess, sys
                 spec = importlib.util.spec_from_file_location('shots', {str(SCRIPTS / 'site-shots.py')!r})
                 shots = importlib.util.module_from_spec(spec); spec.loader.exec_module(shots)
                 folder, kept = pathlib.Path({folder!r}), pathlib.Path({str(kept)!r})
                 (folder / 'link').symlink_to(kept.parent)
+                (folder / 'mine' / 'deep').mkdir(parents=True)
+                os.chdir(folder)  # as the server runs: a relative name must not count as inside for that
                 shots.guard(folder)
+                shutil.rmtree(folder / 'mine'); os.kill(os.getpid(), 0)
                 (folder / 'a').write_text('x'); (folder / 'a').rename(folder / 'b'); sqlite3.connect(folder / 'db').close(); kept.read_text()
                 for name, attempt in {{
                     'program': lambda: subprocess.run([sys.executable, '-c', '']), 'shell': lambda: os.system('true'),
@@ -72,6 +75,8 @@ class GuardTests(unittest.TestCase):
                     'through a link': lambda: (folder / 'link' / 'new').write_text('x'), 'remove': kept.unlink, 'move away': lambda: kept.rename(folder / 'c'),
                     'move out': lambda: (folder / 'b').rename(kept), 'folder': lambda: (kept.parent / 'd').mkdir(), 'tree': lambda: shutil.rmtree(kept.parent),
                     'database': lambda: sqlite3.connect(kept.parent / 'db'),
+                    'database address': lambda: sqlite3.connect('file:' + str(kept.parent / 'db'), uri=True),
+                    'worker': lambda: multiprocessing.util.spawnv_passfds(b'/bin/true', [b'true'], []), 'signal': lambda: os.kill(os.getppid(), signal.SIGTERM),
                 }}.items():
                     try:
                         attempt()
@@ -82,6 +87,15 @@ class GuardTests(unittest.TestCase):
             done = subprocess.run([sys.executable, '-c', tries], capture_output=True, text=True, timeout=60)
             self.assertEqual((done.returncode, done.stderr), (0, ''))
             self.assertEqual({path.name: path.read_text(encoding='utf-8') for path in Path(outside).iterdir()}, {'kept': 'mine'})
+
+    def test_the_server_is_guarded_before_it_loads_the_app(self):
+        shots = load('site-shots')
+        with tempfile.TemporaryDirectory(prefix='istaryo-shots-') as folder, \
+                patch.dict(os.environ, {'IMPRINT_DATA_DIR': str(Path(folder) / 'data')}), \
+                patch.object(shots, 'guard', side_effect=InterruptedError) as guard, patch.dict(sys.modules, {'uvicorn': None, 'site_shots_demo': None}):
+            with self.assertRaises(InterruptedError):  # not the import of the app, which would fail here
+                shots.serve(1)
+            guard.assert_called_once_with(Path(folder))
 
     def test_the_demos_server_answers_for_the_demo_alone_and_leaves_nothing_beside_it(self):
         shots = load('site-shots')

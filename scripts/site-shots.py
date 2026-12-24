@@ -25,6 +25,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 UI = ROOT / 'imprint' / 'ui'
@@ -33,10 +34,12 @@ SHOTS = ROOT / 'site' / 'src' / 'assets' / 'shots'
 # above all IMPRINT_*, PATH and the clients' folders, could lead it to real data.
 KEPT = ('LANG', 'LC_ALL', 'TMPDIR')
 # Python's audit events (docs.python.org/3/library/audit_events.html) for what
-# the server must not do: start a program, and change these arguments' files.
+# the server must not do: start a program, and change a file, each with where
+# its path stands and where the folder a relative path starts from, if any.
 PROGRAMS = {'subprocess.Popen', 'os.system', 'os.exec', 'os.posix_spawn', 'os.fork', 'os.forkpty', 'pty.spawn'}
-CHANGES = {'os.mkdir': (0,), 'os.rename': (0, 1), 'os.remove': (0,), 'os.rmdir': (0,), 'os.link': (1,), 'os.symlink': (1,),
-           'os.truncate': (0,), 'os.chmod': (0,), 'os.chown': (0,), 'os.utime': (0,), 'sqlite3.connect': (0,)}
+CHANGES = {'os.mkdir': ((0, 2),), 'os.rename': ((0, 2), (1, 3)), 'os.remove': ((0, 1),), 'os.rmdir': ((0, 1),), 'os.link': ((1, 3),),
+           'os.symlink': ((1, 2),), 'os.truncate': ((0, None),), 'os.chmod': ((0, 2),), 'os.chown': ((0, 3),), 'os.utime': ((0, 3),),
+           'shutil.rmtree': ((0, 1),), 'sqlite3.connect': ((0, None),)}
 WRITING = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 
 
@@ -48,16 +51,33 @@ def _demo_environment(home: Path, secret: str, nowhere: int) -> dict[str, str]:
             'IMPRINT_QDRANT_NO_SPAWN': '1', 'IMPRINT_QDRANT_HOST': '127.0.0.1', 'IMPRINT_QDRANT_PORT': str(nowhere)}
 
 
+def _open_folder(descriptor: int) -> str:
+    """The path of a folder this process holds open."""
+    if sys.platform == 'darwin':
+        import fcntl
+        return os.fsdecode(fcntl.fcntl(descriptor, fcntl.F_GETPATH, bytes(1024)).rstrip(b'\0'))
+    return os.readlink(f'/proc/self/fd/{descriptor}')
+
+
 def guard(folder: Path) -> None:
     """From here on this process starts no program, connects to nothing and
     changes nothing outside ``folder``, whichever library tries. The app
-    treats a refusal as a missing program, service or file."""
+    treats a refusal as a missing program, service or file. A safety net for
+    the app's own code, not a sandbox for code that means to get out."""
     root = os.path.realpath(folder)
 
-    def outside(path) -> bool:
+    def outside(path, start=None) -> bool:
         if isinstance(path, int) or os.fsdecode(path) in (os.devnull, ':memory:'):
             return False  # an open file was checked when it was opened
-        path = os.path.realpath(os.fsdecode(path))
+        path = os.fsdecode(path)
+        if path.startswith('file:'):  # an SQLite address
+            path = unquote(urlsplit(path).path)
+        if isinstance(start, int) and start >= 0 and not os.path.isabs(path):
+            try:
+                path = os.path.join(_open_folder(start), path)
+            except OSError:
+                return True  # no telling where it leads
+        path = os.path.realpath(path)
         return path != root and not path.startswith(root + os.sep)
 
     def refuse(event: str, args: tuple) -> None:
@@ -65,12 +85,18 @@ def guard(folder: Path) -> None:
             raise PermissionError(f'The demo starts no program ({event} {str(args[0])[:80] if args else ""})')
         if event in ('socket.connect', 'socket.getaddrinfo', 'socket.sendto'):
             raise ConnectionRefusedError(f'The demo reaches no other service ({event})')
-        changed = [args[at] for at in CHANGES.get(event, ())]
+        if event in ('os.kill', 'os.killpg') and args[1]:  # signal 0 only asks whether it runs
+            raise PermissionError(f'The demo signals no process ({event})')
+        changed = [(args[path], args[start] if start is not None and start < len(args) else None) for path, start in CHANGES.get(event, ())]
         if event == 'open' and isinstance(args[2], int) and args[2] & WRITING:
-            changed = [args[0]]
-        if any(outside(path) for path in changed):
+            changed = [(args[0], None)]
+        if any(outside(path, start) for path, start in changed):
             raise PermissionError(f'The demo changes nothing outside its folder ({event} {changed})')
 
+    def no_program(*_args):
+        raise PermissionError('The demo starts no program')
+    import _posixsubprocess
+    _posixsubprocess.fork_exec = no_program  # multiprocessing calls it without an audit event
     sys.addaudithook(refuse)
 
 
