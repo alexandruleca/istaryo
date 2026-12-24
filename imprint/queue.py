@@ -33,8 +33,8 @@ import sys
 import threading
 import time
 import uuid
-from collections import deque
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator, Iterable
 
@@ -161,29 +161,33 @@ def _row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     return d
 
 
-# ── Ring buffers (live output) ─────────────────────────────────
+# ── Open streams (live output) ─────────────────────────────────
 
-_BUFFERS: dict[str, deque[str]] = {}
-_BUFFER_EVENTS: dict[str, asyncio.Event] = {}
-_BUFFER_DONE: set[str] = set()
-_BUFFER_LOCK = threading.Lock()
-
-
-def _append_output(job_id: str, text: str, loop: asyncio.AbstractEventLoop) -> None:
-    with _BUFFER_LOCK:
-        buf = _BUFFERS.setdefault(job_id, deque(maxlen=20000))
-        buf.append(text)
-        ev = _BUFFER_EVENTS.get(job_id)
-    if ev is not None:
-        loop.call_soon_threadsafe(ev.set)
+@dataclass(eq=False)
+class _Stream:
+    """One open stream of a job's output, waiting in its own event loop."""
+    loop: asyncio.AbstractEventLoop
+    wake: asyncio.Event = field(default_factory=asyncio.Event)
+    ended: bool = False
 
 
-def _mark_done(job_id: str, loop: asyncio.AbstractEventLoop) -> None:
-    with _BUFFER_LOCK:
-        _BUFFER_DONE.add(job_id)
-        ev = _BUFFER_EVENTS.get(job_id)
-    if ev is not None:
-        loop.call_soon_threadsafe(ev.set)
+_STREAMS: dict[str, set[_Stream]] = {}
+_STREAMS_LOCK = threading.Lock()
+
+
+def _wake_streams(job_id: str, *, ended: bool = False) -> None:
+    """Tell a job's open streams that its log grew, or that the job ended.
+
+    Any thread may call it. Whatever records a job's end calls it after that,
+    with ``ended``: a stream then reads the rest of the log and closes.
+    """
+    with _STREAMS_LOCK:
+        streams = list(_STREAMS.get(job_id, ()))
+    for stream in streams:
+        if ended:
+            stream.ended = True
+        with contextlib.suppress(RuntimeError):  # its loop has closed
+            stream.loop.call_soon_threadsafe(stream.wake.set)
 
 
 # ── Public API ─────────────────────────────────────────────────
@@ -587,12 +591,14 @@ def cancel(job_id: str) -> dict:
                 "UPDATE jobs SET status='cancelled', ended_at=? WHERE id=?",
                 (time.time(), job_id),
             )
-            return {"ok": True, "was_running": False}
-        if status != "running":
+        elif status != "running":
             return {"ok": False, "error": f"job is {status}"}
         pgid = row["pgid"]
         pid = row["pid"]
         existing_err = row["error"] or ""
+    if status == "queued":
+        _wake_streams(job_id, ended=True)
+        return {"ok": True, "was_running": False}
 
     # Short-circuit: the recorded process is already dead (e.g. dispatcher
     # got wedged, SIGKILL already happened). Mark the row cancelled so the
@@ -604,6 +610,7 @@ def cancel(job_id: str) -> dict:
                 "error=COALESCE(error,'') || ? WHERE id=?",
                 (time.time(), "cancelled (pid already gone); ", job_id),
             )
+        _wake_streams(job_id, ended=True)
         return {"ok": True, "was_running": False, "pid_was_dead": True}
 
     # Running — signal the process group (Unix) or pid (Windows).
@@ -752,6 +759,7 @@ def _reap_dead_running() -> None:
                     "error=COALESCE(error,'') || ? WHERE id=? AND status='running'",
                     (now, "reaped: pid gone; ", row["id"]),
                 )
+            _wake_streams(row["id"], ended=True)
 
 
 async def dispatcher_loop(after_job=None) -> None:
@@ -802,6 +810,7 @@ async def _run_logged(job: dict, after_job) -> None:
         await _run_job(job, after_job)
     except Exception as e:
         _finalize(job["id"], status="failed", exit_code=None, error=f"dispatcher: {e}")
+    _wake_streams(job["id"], ended=True)
 
 
 def _next_queued() -> dict | None:
@@ -1081,106 +1090,103 @@ async def _run_job(job: dict, after_job=None) -> None:
     # The Go subprocess we spawn will itself acquire the queue flock — we
     # don't grab it here, because that would deadlock the child. We rely on
     # the DB's status='running' row to serialize the dispatcher loop.
-    try:
-        with _db_lock, _connect() as conn:
-            row = conn.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
-            if row is None or row["status"] != "queued":
-                return
-            conn.execute(
-                "UPDATE jobs SET status='running', started_at=? WHERE id=?",
-                (time.time(), job_id),
-            )
-
-        argv = (_build_argv(command, body, job_id=job_id) if command in ('browser-capture', BACKGROUND, embedding_migration.COMMAND)
-                else _build_argv(command, body))
-        log_path = _logs_dir() / f"{job_id}.log"
-
-        env = os.environ.copy()
-        # The dispatcher-owned subprocess must never enqueue itself back into
-        # the API if the lock is briefly busy (e.g. during a cancel race);
-        # force it into wait-and-acquire mode so it just runs.
-        env["IMPRINT_QUEUE_FOREGROUND"] = "1"
-        # A job in Istaryo's Python finds Istaryo here, never in the folder it starts in (ADR 0450).
-        env["PYTHONPATH"] = str(Path(__file__).resolve().parent.parent)
-        if body.get("_workspace"):
-            env["IMPRINT_WORKSPACE"] = body["_workspace"]
-        # The job's output is UTF-8 end to end: the Go CLI writes UTF-8, and
-        # its Python children run in UTF-8 mode. Decoding with the platform's
-        # locale (cp1252 on Windows) failed on the first "═" of a header.
-        env["PYTHONUTF8"] = "1"
-        # The log shows lines as they are printed. Writing to a pipe, Python
-        # holds its stdout back in blocks, so a scan's first lines appeared
-        # only after minutes of work.
-        env["PYTHONUNBUFFERED"] = "1"
-        if command == BACKGROUND:
-            env["IMPRINT_BACKGROUND_START"] = str(time.monotonic())
-
-        # A job has no terminal: a prompt reads end-of-file instead of
-        # waiting for an answer nobody can give.
-        proc = subprocess.Popen(
-            argv,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-            start_new_session=True,
-            env=env,
+    with _db_lock, _connect() as conn:
+        row = conn.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row is None or row["status"] != "queued":
+            return
+        conn.execute(
+            "UPDATE jobs SET status='running', started_at=? WHERE id=?",
+            (time.time(), job_id),
         )
-        pgid = _get_pgid(proc.pid)
 
-        with _db_lock, _connect() as conn:
-            conn.execute(
-                "UPDATE jobs SET pid=?, pgid=? WHERE id=?",
-                (proc.pid, pgid, job_id),
-            )
+    argv = (_build_argv(command, body, job_id=job_id) if command in ('browser-capture', BACKGROUND, embedding_migration.COMMAND)
+            else _build_argv(command, body))
+    log_path = _logs_dir() / f"{job_id}.log"
 
-        def _pump():
-            with open(log_path, "w", encoding="utf-8") as logf:
-                assert proc.stdout is not None
-                for line in proc.stdout:
-                    clean = _strip_ansi(line)
-                    logf.write(clean)
-                    logf.flush()
-                    _append_output(job_id, clean, loop)
+    env = os.environ.copy()
+    # The dispatcher-owned subprocess must never enqueue itself back into
+    # the API if the lock is briefly busy (e.g. during a cancel race);
+    # force it into wait-and-acquire mode so it just runs.
+    env["IMPRINT_QUEUE_FOREGROUND"] = "1"
+    # A job in Istaryo's Python finds Istaryo here, never in the folder it starts in (ADR 0450).
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parent.parent)
+    if body.get("_workspace"):
+        env["IMPRINT_WORKSPACE"] = body["_workspace"]
+    # The job's output is UTF-8 end to end: the Go CLI writes UTF-8, and
+    # its Python children run in UTF-8 mode. Decoding with the platform's
+    # locale (cp1252 on Windows) failed on the first "═" of a header.
+    env["PYTHONUTF8"] = "1"
+    # The log shows lines as they are printed. Writing to a pipe, Python
+    # holds its stdout back in blocks, so a scan's first lines appeared
+    # only after minutes of work.
+    env["PYTHONUNBUFFERED"] = "1"
+    if command == BACKGROUND:
+        env["IMPRINT_BACKGROUND_START"] = str(time.monotonic())
 
-        await loop.run_in_executor(None, _pump)
-        exit_code = await loop.run_in_executor(None, proc.wait)
+    # A job has no terminal: a prompt reads end-of-file instead of
+    # waiting for an answer nobody can give.
+    proc = subprocess.Popen(
+        argv,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        encoding="utf-8",
+        errors="replace",
+        bufsize=1,
+        start_new_session=True,
+        env=env,
+    )
+    pgid = _get_pgid(proc.pid)
 
-        # Determine final status: if the DB row was flagged cancelled during
-        # run, honour that; otherwise map by exit code.
-        with _db_lock, _connect() as conn:
-            err_row = conn.execute("SELECT error FROM jobs WHERE id=?", (job_id,)).fetchone()
-            was_cancel_flag = bool(err_row and err_row["error"] and "cancelled" in err_row["error"])
+    with _db_lock, _connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET pid=?, pgid=? WHERE id=?",
+            (proc.pid, pgid, job_id),
+        )
 
-        if command == BACKGROUND:
-            status = _background_status(exit_code, was_cancel_flag)
-        elif was_cancel_flag or exit_code in (-signal.SIGTERM, -_SIGKILL, 130, 143, 137):
-            status = "cancelled"
-        elif exit_code == 0:
-            status = "done"
-        else:
-            status = "failed"
+    def _pump():
+        with open(log_path, "w", encoding="utf-8") as logf:
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                clean = _strip_ansi(line)
+                logf.write(clean)
+                logf.flush()
+                _wake_streams(job_id)
 
-        _finalize(job_id, status=status, exit_code=exit_code, error=None)
-        if command == "browser-capture":
-            try:
-                await loop.run_in_executor(None, collect_browser_files)
-            except sqlite3.Error as error:
-                # The next capture or API start collects; the job's outcome stands.
-                print(f"[queue] could not remove captured files: {error}", file=sys.stderr)
+    await loop.run_in_executor(None, _pump)
+    exit_code = await loop.run_in_executor(None, proc.wait)
 
-        # The server running this dispatcher refreshes what the job changed.
-        # It hands in the callback: `python -m imprint.api` serves from
-        # __main__, so importing imprint.api here would reach a second copy.
-        if after_job is not None:
-            try:
-                after_job(command, status)
-            except Exception:
-                pass
-    finally:
-        _mark_done(job_id, loop)
+    # Determine final status: if the DB row was flagged cancelled during
+    # run, honour that; otherwise map by exit code.
+    with _db_lock, _connect() as conn:
+        err_row = conn.execute("SELECT error FROM jobs WHERE id=?", (job_id,)).fetchone()
+        was_cancel_flag = bool(err_row and err_row["error"] and "cancelled" in err_row["error"])
+
+    if command == BACKGROUND:
+        status = _background_status(exit_code, was_cancel_flag)
+    elif was_cancel_flag or exit_code in (-signal.SIGTERM, -_SIGKILL, 130, 143, 137):
+        status = "cancelled"
+    elif exit_code == 0:
+        status = "done"
+    else:
+        status = "failed"
+
+    _finalize(job_id, status=status, exit_code=exit_code, error=None)
+    if command == "browser-capture":
+        try:
+            await loop.run_in_executor(None, collect_browser_files)
+        except sqlite3.Error as error:
+            # The next capture or API start collects; the job's outcome stands.
+            print(f"[queue] could not remove captured files: {error}", file=sys.stderr)
+
+    # The server running this dispatcher refreshes what the job changed.
+    # It hands in the callback: `python -m imprint.api` serves from
+    # __main__, so importing imprint.api here would reach a second copy.
+    if after_job is not None:
+        try:
+            after_job(command, status)
+        except Exception:
+            pass
 
 
 def _finalize(job_id: str, *, status: str, exit_code: int | None, error: str | None) -> None:
@@ -1201,44 +1207,49 @@ def _finalize(job_id: str, *, status: str, exit_code: int | None, error: str | N
 
 # ── Output streaming ───────────────────────────────────────────
 
+_ENDED = ("done", "failed", "cancelled", "yielded")
+_LOG_READ_BYTES = 1 << 16
+
+
 async def tail_output(job_id: str) -> AsyncIterator[str]:
-    """Yield all buffered output for ``job_id`` followed by live lines.
+    """Yield a job's output from its first line until the job ends.
 
-    Replays the on-disk log first (so late subscribers see history), then
-    attaches to the live buffer until the job finalizes.
+    The log on disk is the only copy: this reads what it holds, then waits
+    for more. A job that has already ended is read once.
     """
-    log_path = _logs_dir() / f"{job_id}.log"
-    # Replay stored log first.
-    if log_path.exists():
-        try:
-            with open(log_path, "r", encoding="utf-8", errors="replace") as f:
-                for line in f:
-                    yield line
-        except OSError:
-            pass
-
-    with _BUFFER_LOCK:
-        ev = _BUFFER_EVENTS.get(job_id)
-        if ev is None:
-            ev = asyncio.Event()
-            _BUFFER_EVENTS[job_id] = ev
-        cursor = len(_BUFFERS.get(job_id, []))
-
-    while True:
-        await ev.wait()
-        with _BUFFER_LOCK:
-            buf = _BUFFERS.get(job_id, deque())
-            lines = list(buf)[cursor:]
-            cursor = len(buf)
-            done = job_id in _BUFFER_DONE
-            ev.clear()
-        for line in lines:
-            yield line
-        if done:
-            # One final flush of anything written after the done flag set.
-            job = get_job(job_id)
-            if job and job.get("status") in ("done", "failed", "cancelled", "yielded"):
+    stream = _Stream(asyncio.get_running_loop())
+    with _STREAMS_LOCK:
+        _STREAMS.setdefault(job_id, set()).add(stream)
+    log = None
+    try:
+        # The stream is listed first: an end recorded after this read wakes it.
+        job = get_job(job_id)
+        ended = job is None or job["status"] in _ENDED
+        begun = b""  # a line still being written
+        while True:
+            # Cleared before the log is read, so a line written meanwhile
+            # wakes the wait below. The log is whole once the job has ended.
+            stream.wake.clear()
+            ended = ended or stream.ended
+            if log is None:
+                with contextlib.suppress(OSError):  # a waiting job has none yet
+                    log = open(_logs_dir() / f"{job_id}.log", "rb")
+            while log is not None and (data := log.read(_LOG_READ_BYTES)):
+                *lines, begun = (begun + data).split(b"\n")
+                for line in lines:
+                    yield line.decode("utf-8", errors="replace").removesuffix("\r") + "\n"
+            if ended:
+                if begun:
+                    yield begun.decode("utf-8", errors="replace")
                 return
+            await stream.wake.wait()
+    finally:
+        if log is not None:
+            log.close()
+        with _STREAMS_LOCK:
+            _STREAMS[job_id].discard(stream)
+            if not _STREAMS[job_id]:
+                del _STREAMS[job_id]
 
 
 # ── Argv builders ──────────────────────────────────────────────
