@@ -2,8 +2,8 @@
 
 import { Fragment, useState } from "react";
 import {
-  Bot, BookOpen, ChevronRight, CircleAlert, Database, FilePen, FileText, Globe, History, Layers, Library, ListTodo, MessageSquareText,
-  Search, Sparkles, SquareTerminal, Wrench,
+  Bell, BellOff, Bot, BookOpen, CalendarClock, ChevronRight, CircleAlert, Clock, Database, FilePen, FileText, Globe, History, Layers,
+  Library, ListTodo, MessageSquare, MessageSquareText, Search, Sparkles, SquareTerminal, Terminal, Wrench,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -20,8 +20,18 @@ const quoted = (value: unknown) => (typeof value === "string" && value ? ` “${
 const named = (value: unknown) => (typeof value === "string" && value ? ` ${value}` : "");
 const quotedFor = (value: unknown) => (typeof value === "string" && value ? ` for${quoted(value)}` : "");
 
-/** Istaryo's own memory tools, as Chat's replies call them. */
-const MEMORY_TOOLS: Record<string, { icon: LucideIcon; describe: Describe }> = {
+type NamedTool = {
+  icon: LucideIcon;
+  describe: Describe;
+  /** For a tool that changes something: what its row says when the result does not match `if`, so nothing changed. */
+  unless?: { if: RegExp; then: string };
+};
+
+/** A result that is not a note in brackets: Chat words a refused call "[tool error] …" and a repeated one "[repeated call] …". */
+const TOOK_EFFECT = /^(?!\[)/;
+
+/** Istaryo's own tools, as Chat's replies call them. */
+const MEMORY_TOOLS: Record<string, NamedTool> = {
   search: { icon: Search, describe: (a) => [`Searching memory${quotedFor(a.query)}`, `Searched memory${quotedFor(a.query)}`] },
   get_memory: { icon: BookOpen, describe: (a) => [`Reading memory${named(a.memory_id ?? a.id)}`, `Read memory${named(a.memory_id ?? a.id)}`] },
   neighbors: { icon: Search, describe: () => ["Finding related memories", "Found related memories"] },
@@ -46,6 +56,19 @@ const MEMORY_TOOLS: Record<string, { icon: LucideIcon; describe: Describe }> = {
       : typeof a.query === "string" && a.query
         ? [`Searching earlier in this conversation for${quoted(a.query)}`, `Searched earlier in this conversation for${quoted(a.query)}`]
         : ["Looking over this conversation", "Looked over this conversation"] },
+  // Reminders and the rest of the schedule (ADR 0158), with the Reminders page's icons.
+  set_reminder: { icon: Bell, describe: () => ["Setting a reminder", "Set a reminder"],
+    unless: { if: TOOK_EFFECT, then: "Set no new reminder" } },
+  set_timer: { icon: Clock, describe: () => ["Starting a timer", "Started a timer"],
+    unless: { if: TOOK_EFFECT, then: "Started no new timer" } },
+  schedule_job: { icon: Terminal, describe: () => ["Scheduling a job", "Scheduled a job"],
+    unless: { if: TOOK_EFFECT, then: "Scheduled no new job" } },
+  schedule_prompt: { icon: MessageSquare, describe: () => ["Scheduling a question", "Scheduled a question"],
+    unless: { if: TOOK_EFFECT, then: "Scheduled no new question" } },
+  list_reminders: { icon: CalendarClock, describe: () => ["Checking what is scheduled", "Checked what is scheduled"] },
+  // It cancels a reminder, a timer, a job or a question, and says so of the one it cancelled.
+  cancel_reminder: { icon: BellOff, describe: () => ["Cancelling something scheduled", "Cancelled something scheduled"],
+    unless: { if: /^Cancelled /, then: "Cancelled nothing" } },
 };
 
 /** Each kind of an agent client's tools (agentToolKind) to its icon. */
@@ -128,13 +151,15 @@ export function ToolRow({ icon: Icon, label, detail, added, removed, state, tagg
   );
 }
 
-/** One of Istaryo's memory tools in a Chat reply: a spinner while it runs,
- * then a row that opens to the result the model received. A call another
+/** One of Istaryo's tools in a Chat reply: a spinner while it runs, then a
+ * row that opens to the result the model received. A call another
  * device ran (`remote`) says what it looked at and how it ended, and does not
  * open: that device keeps the result. */
 export function ToolStepRow({ step }: { step: ToolStep }) {
-  const tool = MEMORY_TOOLS[step.name] ?? { icon: Wrench, describe: () => [`Running ${step.name}`, `Ran ${step.name}`] };
-  const [running, done] = tool.describe(step.args);
+  const tool: NamedTool = MEMORY_TOOLS[step.name] ?? { icon: Wrench, describe: () => [`Running ${step.name}`, `Ran ${step.name}`] };
+  const [running, did] = tool.describe(step.args);
+  const undone = step.remote ? step.remote.state === "error" : step.result !== undefined && !tool.unless?.if.test(step.result);
+  const done = tool.unless && undone ? tool.unless.then : did;
   const { simple } = useUiMode();
 
   if (step.remote) {
