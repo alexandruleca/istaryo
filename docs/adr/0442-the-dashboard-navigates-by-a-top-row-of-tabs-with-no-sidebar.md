@@ -17,7 +17,7 @@ description: A top row holds Home, the tabs Imprint, Forge and Artifacts, an Ech
 The dashboard listed every page in a sidebar 224 px wide, 19 of them in the advanced dashboard, grouped since v0.77.0 under the five umbrellas of [ADR 0430](0430-the-product-is-named-istaryo-and-its-internal-names-stay-imprint.md).
 The Agents page had six tabs of its own under its title, so its parts were a third level of navigation.
 
-On 2026-12-15 Alex asked for "a separation on the top row, like tabs", that switches between Imprint, Forge and Artifacts instead of having every page in the sidebar (Task T-0kfzm).
+On 2026-12-15 the owner asked for "a separation on the top row, like tabs", that switches between Imprint, Forge and Artifacts instead of having every page in the sidebar (Task T-0kfzm).
 Three variants were built on the real dashboard with mocked data (branch `proto/top-tabs`) and compared as screenshots on twelve screens, in light and dark, on a phone and in the simple dashboard.
 
 Where the Board's columns start from the top of a 1440×900 window, in those prototypes:
@@ -31,7 +31,7 @@ Where the Board's columns start from the top of a 1440×900 window, in those pro
 
 ## Decision
 
-Alex chose on 2026-12-15 from the three variants: C's layout, with B's names and Echo button.
+The owner chose on 2026-12-15 from the three variants: C's layout, with B's names and Echo button.
 
 **The top row** is the same on every page.
 The logo is Home.
@@ -78,7 +78,7 @@ The measurements are those in *Context*.
   It still takes a column's width from every page but Artifacts, and keeps the rail of icons on a phone.
   Its names, its Echo button and its gear menu are in the decision.
 - **C as it was drawn, with a tab for each umbrella.**
-  Its four tabs are Imprint, Echo, Forge and Mesh, where Alex had asked for Imprint, Forge and Artifacts.
+  Its four tabs are Imprint, Echo, Forge and Mesh, where the owner had asked for Imprint, Forge and Artifacts.
   Echo became the button, and Devices and sync joined Settings behind the gear, as in B.
 
 ## Consequences

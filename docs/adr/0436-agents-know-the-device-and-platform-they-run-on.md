@@ -9,7 +9,7 @@ description: The MCP handshake carries one line naming the device, its OS and ve
 
 ## Context
 
-Alex asked on 2026-12-15 that agents know by default which OS they run on, and whether it is ARM, x64 or Apple Silicon, so Tasks can later be marked for a platform (Feature T-2n2qg).
+The owner asked on 2026-12-15 that agents know by default which OS they run on, and whether it is ARM, x64 or Apple Silicon, so Tasks can later be marked for a platform (Feature T-2n2qg).
 
 An agent learned the device only by calling `device_context`.
 That tool returned `{id, name, os}`, with `os` from `platform.system()`, and nothing about the architecture, the OS version or the accelerator.
@@ -41,7 +41,7 @@ Only a native Windows session counts as `windows`.
 `task_platform()` gives that session OS with the architecture, for matching a Task's platform in a later part of the Feature.
 
 Agents get the facts in three places:
-- **The handshake.** It carries one line after Imprint's own text and before the user's guidelines, at most 200 characters, for example `This device: Dalaran, macOS 15.2, arm64 (Apple Silicon); embeddings on MLX GPU (Apple Silicon).`
+- **The handshake.** It carries one line after Imprint's own text and before the user's guidelines, at most 200 characters, for example `This device: Studio-Mac, macOS 15.2, arm64 (Apple Silicon); embeddings on MLX GPU (Apple Silicon).`
   - A WSL session's line adds `; this session runs in WSL (Ubuntu), Linux`.
   - A device whose facts cannot be read leaves the line out.
 - **`device_context`.** It returns the facts as a `platform` object beside `device`.
@@ -76,7 +76,7 @@ Agents get the facts in three places:
 
 ## Validation
 
-Run on Northrend (WSL2 Ubuntu on Windows 11, x64) on 2026-12-15:
+Run on the Windows PC (WSL2 Ubuntu on Windows 11, x64) on 2026-12-15:
 - `tests/test_platform_profile.py` mocks the platform calls for:
   - native Windows 11, Windows 10 and Windows Server 2025;
   - a WSL client of a Windows server, and a server inside WSL, with and without its variables;

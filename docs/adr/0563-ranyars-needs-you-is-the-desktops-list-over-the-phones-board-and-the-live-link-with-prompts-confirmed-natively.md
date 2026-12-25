@@ -11,7 +11,7 @@ description: Ranyar's Needs you page and Home render the desktop's Needs-you lis
 
 ## Context
 
-Feature T-2mgej puts the desktop's page bodies into Ranyar; Artifact A-dbdje's recommended mix, chosen by Alex on 2026-12-21, gives Needs you the desktop's list (reason chips, filters, dense rows, Questions answered in place) on its page and on Home, "with the phone's native confirm for prompts".
+Feature T-2mgej puts the desktop's page bodies into Ranyar; Artifact A-dbdje's recommended mix, chosen by the owner on 2026-12-21, gives Needs you the desktop's list (reason chips, filters, dense rows, Questions answered in place) on its page and on Home, "with the phone's native confirm for prompts".
 
 Ranyar had its own Needs you: `NeedsCard` in `app/satellite/home.tsx`, one card per entry, built from `read/needs` (the phone's `needs_you.portable_rows`) and the agents of `read/live` that need an answer, grouped by its own `needsEntries`.
 A card answered an agent's prompts through `PromptAnswer`'s `confirmAnswer`, which hands the answer to Android's confirmation (ADR 0539), but a Question only opened its Task.

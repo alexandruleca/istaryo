@@ -10,10 +10,10 @@ description: A Dispatched start made outside the dashboard server, such as `ista
 
 ## Context
 
-On 2026-12-19 the owner saw that no Tasks were dispatched. A start made by hand, `istaryo tasks dispatch run T-wwn1c`, failed with "timed out confirming Board delivery to bedrock". The dashboard server's own starts, in the same minutes, landed T-se8t9 and dispatched the review of T-wxh90.
+On 2026-12-19 the owner saw that no Tasks were dispatched. A start made by hand, `istaryo tasks dispatch run T-wwn1c`, failed with "timed out confirming Board delivery to the Linux server". The dashboard server's own starts, in the same minutes, landed T-se8t9 and dispatched the review of T-wxh90.
 
 ADR 0451 sends a claim over the live link, but only the dashboard server holds the live links of a data directory. A terminal command holds none, so its claim always went by sync, as ADR 0451's consequences said. That sync is too slow:
-- On Northrend the pair with bedrock asked for an exchange 5.4 minutes before one began, because a long exchange of memories and Organize records was already running.
+- On the Windows PC the pair with the Linux server asked for an exchange 5.4 minutes before one began, because a long exchange of memories and Organize records was already running.
 - The claim waits at most 2 minutes.
 
 So every start made by hand failed while the server's starts succeeded.
@@ -58,4 +58,4 @@ The route takes no person-acting secret. A terminal command cannot read the secr
   - a pause recorded after the server's report, or a receive-only pairing, holds the claim and asks no server;
   - the server carries only for a pair of the workspace whose link takes claims, and only an existing Task;
   - the route needs no secret, refuses missing or malformed fields and an unknown workspace, and refuses a connection that is not from loopback.
-- Unverified: Windows (Northrend) with bedrock, until a release carries it.
+- Unverified: the Windows PC with the Linux server, until a release carries it.

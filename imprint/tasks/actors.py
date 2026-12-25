@@ -64,7 +64,7 @@ def client_id(name: str | None) -> str | None:
 
 
 def device_name() -> str:
-    """This device as assignees address it (``@bedrock``): its host name in lower case."""
+    """This device as assignees address it (``@studio-pc``): its host name in lower case."""
     try:
         from ..device import current
         return current()['name'].lower()

@@ -17,7 +17,7 @@ description: On Linux and in WSL, Istaryo can confine a client's whole process w
 
 ## Context
 
-Alex asked for Grok and OpenCode as full clients, started by the Dispatcher like the others (2026-12-16).
+The owner asked for Grok and OpenCode as full clients, started by the Dispatcher like the others (2026-12-16).
 ADR 0222 starts only clients with a sandbox or a check of each action, and set a sandbox of Istaryo's own aside as "a project of its own".
 
 What both clients do on their own was tried in Ubuntu 26.04 on WSL, with Grok 2.0.15 and OpenCode 2.5.1:

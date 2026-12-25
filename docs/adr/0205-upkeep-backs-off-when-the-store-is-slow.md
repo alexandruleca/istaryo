@@ -10,8 +10,8 @@ description: Upkeep writes at most 200 points per request, rests up to 30 second
 
 ## Context
 
-- **The report.** On 2026-11-22 the owner reported that the background job kept failing on `bedrock`, their Linux device. Its queue log showed `Upkeep in default: memories from paired devices dated to when they were first stored`, then `failed: timed out`, then exit 1.
-- **What bedrock's logs showed.**
+- **The report.** On 2026-11-22 the owner reported that the background job kept failing on their Linux server. Its queue log showed `Upkeep in default: memories from paired devices dated to when they were first stored`, then `failed: timed out`, then exit 1.
+- **What the Linux server's logs showed.**
   - Its collection holds 378,716 points, with payload on disk and payload indexes on `timestamp` and on full-text `content`.
   - The step had dated 257,561 memories so far, with a cursor saved part-way.
   - Of six recent runs, two failed this way, two used their 10-minute share, and two were stopped by other jobs.
@@ -40,10 +40,10 @@ description: Upkeep writes at most 200 points per request, rests up to 30 second
 ## Invalidation conditions
 
 - If Qdrant gains a bulk update that sets a different value per point in one operation, use it and revisit the request size.
-- If bedrock-sized stores still time out with 200-point requests, make the request size follow how long the previous request took.
+- If stores of that size still time out with 200-point requests, make the request size follow how long the previous request took.
 
 ## Validation
 
 - `tests/test_upkeep.py` added three tests to the existing ones, against an in-memory Qdrant. They cover requests of at most `_WRITE` points, stepping aside between writes and passing over what was dated, and a store raising qdrant-client's wrapped `httpx.ReadTimeout`. That last test checks two runs ending without failing, the third failing, and a run that gets through clearing the count; another error still fails at once. All 24 tests in the file passed on Windows (Python 3.13, the install's venv, from a native copy).
-- The timing evidence comes from bedrock's `qdrant.log` and queue logs for 18:33–18:41 UTC on 2026-11-22.
-- Not run: the change on bedrock itself. It applies after `imprint update` there.
+- The timing evidence comes from the Linux server's `qdrant.log` and queue logs for 18:33–18:41 UTC on 2026-11-22.
+- Not run: the change on the Linux server itself. It applies after `imprint update` there.

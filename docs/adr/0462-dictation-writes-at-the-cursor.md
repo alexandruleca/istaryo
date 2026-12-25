@@ -51,7 +51,7 @@ The page reports a backlog of eight phrases and stops capture to bound memory.
 
 ## Invalidation conditions
 
-If recognition routinely exceeds two seconds after a pause on Northrend, revisit inference speed and the model choice.
+If recognition routinely exceeds two seconds after a pause on the Windows PC, revisit inference speed and the model choice.
 If the recognizer exposes reliable streaming word boundaries, replace the overlap and text matching with those boundaries.
 
 ## Validation

@@ -249,12 +249,12 @@ test('a recording in progress stops natively and reminders are marked done local
 
 test('reminders name the device that runs a synced job or question', async ({ page }) => {
   await phone(page, true, '', phoneSchedule(
-    [{ kind: 'prompt', title: 'What did I do?', owned: false, owner_name: 'northrend', outcome: { chat: 'c1' } }],
-    [{ kind: 'job', title: 'Learn', payload: { command: 'learn' }, owned: false, owner_name: 'northrend' }],
+    [{ kind: 'prompt', title: 'What did I do?', owned: false, owner_name: 'northgate', outcome: { chat: 'c1' } }],
+    [{ kind: 'job', title: 'Learn', payload: { command: 'learn' }, owned: false, owner_name: 'northgate' }],
   ));
   await more(page, 'Reminders');
   const question = page.getByRole('listitem', { name: 'What did I do?' });
-  await expect(question).toContainText('Answered in chat on northrend.');
+  await expect(question).toContainText('Answered in chat on northgate.');
   await expect(question.getByRole('button', { name: 'Open chat' })).toHaveCount(0);
-  await expect(page.getByRole('listitem', { name: 'Learn' })).toContainText('runs on northrend');
+  await expect(page.getByRole('listitem', { name: 'Learn' })).toContainText('runs on northgate');
 });

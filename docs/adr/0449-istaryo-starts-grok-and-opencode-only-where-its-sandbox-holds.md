@@ -11,7 +11,7 @@ description: Both clients connect, learn and show on Live on every system they r
 
 ## Context
 
-Alex decided on 2026-12-16 that Grok and OpenCode are supported like the other clients, the Dispatcher included.
+The owner decided on 2026-12-16 that Grok and OpenCode are supported like the other clients, the Dispatcher included.
 Cursor CLI, the nearest model, runs Dispatched on Linux, in WSL and on macOS, and never on native Windows, because its sandbox runs nowhere else.
 
 What each of the two brings was tried with Grok 2.0.15 and OpenCode 2.5.1 in WSL:
@@ -53,7 +53,7 @@ A project on a Windows drive is served by the client inside WSL, when one is ins
 ## Consequences
 
 - A device with only native Windows has both clients for the person's own sessions, and none for Dispatched work.
-- The Board's Task T-67tzd holds the security Question for starting either client by itself on native Windows (Alex answered: look for a sandbox there first).
+- The Board's Task T-67tzd holds the security Question for starting either client by itself on native Windows (the owner answered: look for a sandbox there first).
 - The Board's Task T-g6hp6 holds macOS and needs a Mac.
 - The runners, their flags and their settings are records of their own, with the Tasks that build them (T-yvshr, T-gfa06, T-533de).
 

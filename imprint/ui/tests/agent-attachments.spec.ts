@@ -33,7 +33,7 @@ function agent(over: Record<string, unknown>) {
 }
 
 function device(over: Record<string, unknown> = {}) {
-  return { fingerprint: 'bbbbbbbb', name: 'bedrock', online: true, since: now - 3600, seen_at: now - 1, report_at: now - 2,
+  return { fingerprint: 'bbbbbbbb', name: 'buildbox', online: true, since: now - 3600, seen_at: now - 1, report_at: now - 2,
     answer_workspaces: ['default'], attachments: true, agents: [], counts: { needs_answer: 0, waiting: 0, working: 1, idle: 0 },
     truncated: 0, error: null, ...over };
 }

@@ -10,7 +10,7 @@ description: Cap MLX's freed-buffer cache at a configurable 256 MiB when an embe
 
 ## Context
 
-Task T-0qzwd found that MLX's default buffer-cache limit on Outland's 16 GB Apple M3 was 16.3 GB.
+Task T-0qzwd found that MLX's default buffer-cache limit on the Mac's 16 GB Apple M3 was 16.3 GB.
 Each embedding process owns a cache, so active upkeep and several agent servers can retain freed buffers at the same time.
 The Task's 2026-12-19 investigation reported a 4.7 GB upkeep process and 10.7 GB of swap in use; an explicit 256 MB cache retained the same 1,003 tokens/s in that experiment.
 The idle release in ADR 0466 helps between calls but does not bound cached buffers while upkeep keeps embedding.
@@ -44,7 +44,7 @@ If MLX changes its allocator so this limit no longer bounds retained freed buffe
 ## Validation
 
 The mocked `mlx.core` tests cover the default, configuration and environment overrides, disabling caching, loader ordering, local text loading and the absence of per-embedding resets.
-On 2026-12-23, three paired fresh-process runs on Outland's Apple M3, 16 GiB RAM and macOS 26.7.3 compared the unmodified base with this cap, using the locked MLX 0.32.5 and MLX LM 0.32.2.
+On 2026-12-23, three paired fresh-process runs on the Mac's Apple M3, 16 GiB RAM and macOS 26.7.3 compared the unmodified base with this cap, using the locked MLX 0.32.5 and MLX LM 0.32.2.
 Each process embedded 24 synthetic texts of 128 to 2048 tokens, 22,016 tokens total, after a short warmup; the second pair reversed the order.
 Upkeep exercised its real provisional-vector step with background rests, the default GPU batch of eight and a disposable in-memory Qdrant collection, preserving the person's live data.
 Throughput below divides all three runs' tokens by their total synchronous embedding time, excluding storage and rests.

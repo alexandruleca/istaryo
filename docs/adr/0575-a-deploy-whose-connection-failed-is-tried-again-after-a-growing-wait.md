@@ -11,7 +11,7 @@ description: A deploy that failed because the connection did is tried again afte
 ## Context
 
 A failed deploy was tried again only once something moved, or once a remote that could not be asked right after the failure answered.
-On 2026-12-23 five deploys on Northrend failed on their connection: three with `Could not read from remote repository`, two with an error of WSL.
+On 2026-12-23 five deploys on the Windows PC failed on their connection: three with `Could not read from remote repository`, two with an error of WSL.
 The remote answered seconds later each time, so all five Tasks were held until `dev` or their branch moved (T-js7aj).
 The records kept git's last line only, not what ssh or WSL had said, so the cause of the failures is unknown.
 

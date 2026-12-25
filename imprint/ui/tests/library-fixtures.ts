@@ -9,11 +9,11 @@ import type { Page } from '@playwright/test';
 
 const NAMES = [
   'storefront', 'chat-archive', 'data-pipeline', 'forms-engine', 'api', 'imprint', 'memory-layer', 'account',
-  'floorplan-api', 'monorepo', 'naming-lab', 'payments-gateway', 'floorplan', 'engine-3d', 'content-discovery',
-  'devtool', 'client-residential', 'Code', 'client-web', 'airport-challenge', 'service-template', 'furniture-3d', 'web',
-  'floorplan-v2', 'pa-api', 'editor-2d', 'office-client', 'facility-admin', 'payments-dev', 'wickling', 'facility-api',
-  'editor-2d-api', 'banking', 'flights', 'swag-shop', 'reporting-service', 'blender-agent', 'analytics-gateway', 'backend',
-  'product-analytics', 'personal', 'general', 'frontend', 'production', 'discovery-api', 'shopware', 'nexus-client',
+  'map-api', 'monorepo', 'baking-lab', 'billing-gateway', 'map-editor', 'render-3d', 'news-feed',
+  'devtool', 'client-north', 'Code', 'client-web', 'travel-challenge', 'service-template', 'garden-3d', 'web',
+  'map-editor-v2', 'photo-api', 'sketch-2d', 'desk-client', 'clinic-admin', 'billing-dev', 'birdsong', 'clinic-api',
+  'sketch-2d-api', 'savings', 'trains', 'gift-shop', 'reporting-service', 'clay-agent', 'metrics-gateway', 'backend',
+  'usage-analytics', 'personal', 'general', 'frontend', 'production', 'search-api', 'e-commerce', 'orbit-client',
   'notes', 'model-analyzer', 'release-dashboard', 'scratch',
 ];
 const MEMORIES = [
@@ -22,7 +22,7 @@ const MEMORIES = [
 ];
 const COLORS = ['#4ecdc4', '#ff6b6b', '#ffd166', '#06d6a0', '#118ab2', '#8338ec', '#ef476f', '#3a86ff', '#fb5607', '#8ac926'];
 const DIRS = ['src', 'src/components', 'src/lib', 'src/app/settings', 'docs', 'tests', 'app/Resources/views/admin',
-              'src/Plugin/VouchersBundle/Resources/xlsx', 'scripts', 'config', 'packages/core/src', 'internal/queue'];
+              'src/Plugin/GiftsBundle/Resources/xlsx', 'scripts', 'config', 'packages/core/src', 'internal/queue'];
 const FILES = ['index.ts', 'page.tsx', 'README.md', 'handler.py', 'service.go', 'schema.sql', 'layout.css', 'routes.php',
                'worker.py', 'client.ts', 'utils.ts', 'notes.md', 'config.yaml', 'Dockerfile'];
 const DOCS = ['source.xlsx', 'target.xlsx', 'handbook.pdf', 'contract.docx', 'diagram.png', 'roadmap.pdf'];

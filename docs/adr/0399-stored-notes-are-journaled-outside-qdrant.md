@@ -14,7 +14,7 @@ Notes stored with `store` (and anything else written straight to Qdrant without 
 The corrupted-index experiment (`evals/reliability` exp5) damaged the storage seven ways: four of them lost every stored note, while `imprint restore` brought every ingested file back from source snapshots outside Qdrant.
 A paired device's copy was the notes' only other copy.
 `imprint doctor` can name some of the damage only when it has a record of what should be there.
-Alex chose a per-workspace journal over scheduled Qdrant collection snapshots (T-fsmp5).
+The owner chose a per-workspace journal over scheduled Qdrant collection snapshots (T-fsmp5).
 
 ## Decision
 
@@ -64,10 +64,10 @@ A note is a point whose payload has no top-level `source_format`; file chunks ke
 
 ## Rejected alternatives
 
-- **Scheduled Qdrant collection snapshots (last N).** Restore would use Qdrant's snapshot recovery. Notes stored since the last snapshot would be lost, and disk would grow about the collection's size (861 MiB at 100k). Rejected: Alex chose no note lost, and the journal is far smaller than a full collection copy.
+- **Scheduled Qdrant collection snapshots (last N).** Restore would use Qdrant's snapshot recovery. Notes stored since the last snapshot would be lost, and disk would grow about the collection's size (861 MiB at 100k). Rejected: the owner chose no note lost, and the journal is far smaller than a full collection copy.
 - **Both a journal and collection snapshots.** Extra disk and two restore paths for the same guarantee. Rejected until a measured need appears.
-- **Neither: paired devices' copies are the backup, and the docs say so.** A device with no paired peer has no other copy, and in the corrupted-index experiment four of seven kinds of damage lost every note while ingested files came back from their snapshots. Rejected: Alex chose no note lost on the device itself.
-- **Syncing the journal as its own dataset** (not among the options Alex was offered; weighed while designing). Sync already moves notes; a second copy would need its own delete/scrub rules. Rejected: journal locally after each write, including sync imports.
+- **Neither: paired devices' copies are the backup, and the docs say so.** A device with no paired peer has no other copy, and in the corrupted-index experiment four of seven kinds of damage lost every note while ingested files came back from their snapshots. Rejected: the owner chose no note lost on the device itself.
+- **Syncing the journal as its own dataset** (not among the options the owner was offered; weighed while designing). Sync already moves notes; a second copy would need its own delete/scrub rules. Rejected: journal locally after each write, including sync imports.
 
 ## Consequences
 

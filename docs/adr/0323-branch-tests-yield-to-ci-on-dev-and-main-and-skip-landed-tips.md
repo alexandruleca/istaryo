@@ -38,7 +38,7 @@ The logic lives in `scripts/ci_branch_tests.py`, with `scripts/test-ci-branch-te
 ## Rejected alternatives
 
 - **Reserve a trusted runner with a label only `ci.yml` uses.**
-  That needs a Swarm stack split and a bedrock redeploy, and leaves a runner idle whenever CI for `dev` or `main` is quiet.
+  That needs a Swarm stack split and a redeploy of the Linux server, and leaves a runner idle whenever CI for `dev` or `main` is quiet.
   Cancelling active Branch tests removes the observed waste without changing runner registration.
 - **Cancel only landed tips and queued Branch tests; leave non-landed in-progress alone.**
   That keeps useful suite work for tips that have not landed, but when every trusted runner is busy on those suites CI still waits up to the Branch tests timeout, which violates the minutes bound that motivated this record.

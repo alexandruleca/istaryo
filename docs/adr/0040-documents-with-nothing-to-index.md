@@ -13,7 +13,7 @@ description: A document without extractable text is skipped with a reason instea
 
 ## Context
 
-The owner ingested `C:\Users\alexa\Desktop`. The job exited 1 with *Indexing Incomplete* because of one scanned PDF: `Cerere-Rotatie-Stagiu_compressed.pdf: No indexable text extracted; prior chunks retained`. `imprint/cli_index.py` raised whenever a document's extraction produced no chunks. Raising protected the chunks of an earlier version from being replaced by nothing, but it treated a scanned or image-only document as an error. OCR is opt-in (`ingest.ocr_enabled`, which needs tesseract and poppler), so without OCR such a file can never yield text. Every later refresh read the file again, failed again and exited nonzero.
+The owner ingested `C:\Users\user\Desktop`. The job exited 1 with *Indexing Incomplete* because of one scanned PDF: `scanned-form.pdf: No indexable text extracted; prior chunks retained`. `imprint/cli_index.py` raised whenever a document's extraction produced no chunks. Raising protected the chunks of an earlier version from being replaced by nothing, but it treated a scanned or image-only document as an error. OCR is opt-in (`ingest.ocr_enabled`, which needs tesseract and poppler), so without OCR such a file can never yield text. Every later refresh read the file again, failed again and exited nonzero.
 
 Refresh decides that a file is unchanged from its chunk payloads (`source_hash` on stored points, `vectorstore.get_source_states`). A file that produced no chunks has no payload, so the existing per-source state cannot remember that it was already examined.
 

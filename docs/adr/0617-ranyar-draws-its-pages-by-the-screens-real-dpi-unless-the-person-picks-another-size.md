@@ -10,14 +10,14 @@ description: The phone scales Ranyar's page by the screen's real pixels per inch
 
 ## Context
 
-Alex found Ranyar's components too large on small screens of high resolution, as if zoomed in (T-txysw).
+The owner found Ranyar's components too large on small screens of high resolution, as if zoomed in (T-txysw).
 
 The WebView draws one CSS pixel as one of Android's dp.
 A dp is 1/160 inch only when Android's density equals the screen's real pixels per inch, and makers often ship a higher density.
-Alex's Legion Tab Y700 has 344 real pixels per inch and ships with a density of 400, so Ranyar came out 16% larger than designed.
+The owner's Legion Tab Y700 has 344 real pixels per inch and ships with a density of 400, so Ranyar came out 16% larger than designed.
 It also came out narrower: with that tablet's Display size on small, the page was 753 px wide, under the 768 px that brings the tablet's layout, so an 8.8 inch tablet showed the phone's.
 
-Alex saw both sizes side by side and chose the real pixels as the default.
+The owner saw both sizes side by side and chose the real pixels as the default.
 
 ## Decision
 
@@ -34,7 +34,7 @@ Alex saw both sizes side by side and chose the real pixels as the default.
 
 ## Rejected alternatives
 
-- **The density in use instead of the shipped one:** it would undo a person's own Display size, and leave Alex's tablet as it was.
+- **The density in use instead of the shipped one:** it would undo a person's own Display size, and leave the owner's tablet as it was.
 - **CSS `zoom` on the page:** media queries keep the old width, so a small tablet would still get the phone's layout.
 - **`WebView.setInitialScale`:** the page's viewport tag decides the width of its layout, whatever the app sets.
 - **Smaller controls in the page's own styles:** it would shrink them on screens that already draw them at their real size.

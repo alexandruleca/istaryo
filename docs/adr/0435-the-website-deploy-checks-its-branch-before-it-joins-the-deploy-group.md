@@ -40,7 +40,7 @@ The `github-pages` environment still admits `main` and `dev` only; the triggers,
 
 - A refused run still shows as failed, with the reason as an error annotation, and its `publish` job is skipped.
 - The website's workflow is two files; `pages-publish.yml` is never started on its own, and a push touching either file redeploys `main`'s site.
-- `check` takes a turn on bedrock's trusted Linux runner before the build, as every job does ([ADR 0341](0341-bedrock-runs-one-ci-runner-per-lane.md)); it runs one shell command.
+- `check` takes a turn on the Linux server's trusted Linux runner before the build, as every job does ([ADR 0341](0341-bedrock-runs-one-ci-runner-per-lane.md)); it runs one shell command.
 
 ## Invalidation conditions
 

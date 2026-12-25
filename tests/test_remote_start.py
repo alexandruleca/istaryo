@@ -287,23 +287,23 @@ class StartTests(unittest.TestCase):
         return sorted(p.name for p in self.root.iterdir()) if self.root.exists() else []
 
     def test_an_idea_starts_in_its_new_folder_with_remote_control_on(self):
-        session = remote_start.start(self.request(mode='plan'), workspaces=['default'], source='Alex phone')
+        session = remote_start.start(self.request(mode='plan'), workspaces=['default'], source='Sam phone')
         self.assertEqual(session, {'id': 'h-1', 'project': self.made()[0]})
         started = self.started[0]
         self.assertEqual(Path(started['directory']).parent, self.root)
         self.assertEqual((started['remote_control'], started['started_by'], started['workspace'], started['mode'],
                           started['client'], started['text']),
-                         (True, 'Alex phone', 'default', 'plan', 'cursor', 'Sketch it'))
+                         (True, 'Sam phone', 'default', 'plan', 'cursor', 'Sketch it'))
         self.assertEqual(git_root(Path(started['directory'])), Path(started['directory']))
 
     def test_a_project_starts_where_this_device_knows_its_folder(self):
         with patch('imprint.hosted.clients.place', return_value={'path': '/x'}) as place:
-            remote_start.start(self.request(idea='', project='shop'), workspaces=['default'], source='Alex phone')
+            remote_start.start(self.request(idea='', project='shop'), workspaces=['default'], source='Sam phone')
         place.assert_called_once_with('shop', 'default')
         self.assertEqual((self.started[0]['project'], self.started[0]['directory']), ('shop', None))
         with patch('imprint.hosted.clients.place', side_effect=LookupError('No folder is known for shop')), \
                 self.assertRaisesRegex(LookupError, 'No folder'):
-            remote_start.start(self.request(idea='', project='shop'), workspaces=['default'], source='Alex phone')
+            remote_start.start(self.request(idea='', project='shop'), workspaces=['default'], source='Sam phone')
         self.assertEqual(len(self.started), 1)
         self.assertEqual(self.made(), [])
 
@@ -325,11 +325,11 @@ class StartTests(unittest.TestCase):
         ]
         for kwargs, why in cases:
             with self.subTest(why=why or 'mode'), self.assertRaisesRegex(Exception, why):
-                remote_start.start(source='Alex phone', **kwargs)
+                remote_start.start(source='Sam phone', **kwargs)
         with patch.object(sessions, 'running', return_value=[object()] * 4), \
                 patch.object(sessions, 'limit', return_value=4), \
                 self.assertRaisesRegex(remote_start.Refused, 'agents.hosted_max'):
-            remote_start.start(self.request(), workspaces=['default'], source='Alex phone')
+            remote_start.start(self.request(), workspaces=['default'], source='Sam phone')
         self.assertEqual(self.started, [])
         self.assertEqual(self.made(), [])
         self.assertEqual(asked, ['default'])
@@ -340,17 +340,17 @@ class StartTests(unittest.TestCase):
                 patch.object(remote_start.sys, 'platform', 'win32'), \
                 patch.object(config_schema, 'resolve', return_value=(str(self.root), 'config')), \
                 self.assertRaisesRegex(remote_start.Refused, 'run inside WSL'):
-            remote_start.start(self.request(), workspaces=['default'], source='Alex phone')
+            remote_start.start(self.request(), workspaces=['default'], source='Sam phone')
         self.assertEqual(self.started, [])
         self.assertEqual(self.made(), [])
 
     def test_a_start_that_fails_takes_its_idea_folder_away(self):
         self.start.side_effect = sessions.Full('4 hosted sessions run already')
         with self.assertRaisesRegex(remote_start.Refused, 'already'):
-            remote_start.start(self.request(), workspaces=['default'], source='Alex phone')
+            remote_start.start(self.request(), workspaces=['default'], source='Sam phone')
         self.start.side_effect = OSError('cursor-agent vanished')
         with self.assertRaisesRegex(remote_start.Refused, 'could not start'):
-            remote_start.start(self.request(), workspaces=['default'], source='Alex phone')
+            remote_start.start(self.request(), workspaces=['default'], source='Sam phone')
         self.assertEqual(self.made(), [])
 
 

@@ -13,7 +13,7 @@ description: The Istaryo server that Cursor 3's agent host or Cursor's editor st
 
 ## Context
 
-On 2026-12-21 the owner reported that agents run in Cursor and in what they call Grok Build did not show on the Agents page of their Mac (Outland, macOS 26.7.3, Istaryo v1.0.1).
+On 2026-12-21 the owner reported that agents run in Cursor and in what they call Grok Build did not show on the Agents page of their Mac (macOS 26.7.3, Istaryo v1.0.1).
 
 What that Mac showed:
 - Cursor 3.35.11 starts an agent host, a process named `grok-agents` run with Cursor's own Node in `~/.grok/agent-host-daemon/daemon-cwd`, two seconds after the app; `daemon.json` names Cursor's version and commit.
@@ -26,7 +26,7 @@ What that Mac showed:
 
 Live pairs a Cursor session with the hook's record of a conversation in **its own folder** ([ADR 0262](0262-live-reads-cursor-transcripts-by-when-their-steps-were-written.md)).
 A host's folder is no conversation's, so nothing paired: Live showed two idle "Cursor" cards without a project, for `daemon-cwd` and the home folder, and nothing for the conversation that was working.
-A check run against a copy of that Mac's records reported the working conversation `e1f35ba9…` in `transaction-gateway`, whose transcript had been written 212 seconds before, as having no card.
+A check run against a copy of that Mac's records reported the working conversation `e1f35ba9…` in `checkout-service`, whose transcript had been written 212 seconds before, as having no card.
 
 The notice hook that tells a server which conversation calls it ([ADR 0475](0475-the-hook-after-a-tool-call-tells-what-waits-and-replies-stay-clean.md)) was not installed on that Mac, and the host's server had never been told one.
 Even where it is installed, it names only the conversation that called last, and only when one calls Istaryo.
@@ -87,7 +87,7 @@ Live finds the conversations of a Cursor **host** by the hook's records, not by 
 
 - Three tests in `tests/test_agents_live.py` failed before the change and pass after it: an agent host showing two conversations under way and leaving out one that ended before it started; the editor's server in the home folder showing no card until it serves a conversation; a Cursor CLI session keeping its own conversation beside a host.
   The Live, OpenCode and Grok, message, remote-control, permission-prompt and hosted-session suites pass (246 tests) on macOS arm64.
-- Against a copy of Outland's records with the real transcripts, `agents_live.live()` showed the working conversation as Cursor, Waiting for you, in `transaction-gateway-dev`, and no longer the two empty cards; the check passed on two runs.
+- Against a copy of that Mac's records with the real transcripts, `agents_live.live()` showed the working conversation as Cursor, Waiting for you, in `checkout-service-dev`, and no longer the two empty cards; the check passed on two runs.
 - Not run: the desktop app's Agents page on this change, the editor's own agents in Cursor 3 (none ran), Windows and WSL.
 - 2026-12-21, the workspace of each card (6): two tests in `tests/test_agents_live.py` run a host started in `default`.
   One serves two conversations in a folder assigned to `private`: neither the host's card nor the other card is in what `live_link.shared` gives a device paired for `default`, and its `trail` refuses both, while a device paired for `private` sees and reads both.

@@ -73,7 +73,7 @@ func TestDesktopProfileDirIsElectronsProfile(t *testing.T) {
 // older Store and standalone layouts follow it, and Claude-Data's README is
 // not an install.
 func TestClaudeDesktopCandidatesPutClaudeDataFirst(t *testing.T) {
-	profile := filepath.Join(t.TempDir(), "alexa")
+	profile := filepath.Join(t.TempDir(), "user")
 	install := filepath.Join(profile, "AppData", "Local", "Claude-Data", "claude_pzs8sxrjxfjjc")
 	store := filepath.Join(profile, "AppData", "Local", "Packages", "Claude_pzs8sxrjxfjjc", "LocalCache", "Roaming", "Claude")
 	for _, dir := range []string{install, store} {

@@ -11,7 +11,7 @@ description: A Chat session keeps the original files and extracted document text
 
 ## Context
 
-Alex wanted to send a picture or file with a question on the tablet.
+The owner wanted to send a picture or file with a question on the tablet.
 Both the desktop API and the laptop answering Ask required a text message.
 The person may return to a chat from another window, retry a failed reply or ask about the same file several turns later.
 A file chosen for one question can contain private information that should stay out of searches across the workspace.

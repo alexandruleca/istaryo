@@ -1095,13 +1095,13 @@ class ActionApiTests(unittest.TestCase):
             raise live_link.Refused(f'unknown op {op!r}' if body.get('text') != 'known' else 'That agent is not shared')
 
         with patch.dict(os.environ, {'IMPRINT_DATA_DIR': temp.name}), patch.object(live_link, 'request', new=refuse), \
-                patch.object(live_link, 'peers', return_value=[{'fingerprint': B, 'name': 'bedrock'}]), \
+                patch.object(live_link, 'peers', return_value=[{'fingerprint': B, 'name': 'buildbox'}]), \
                 contextlib.closing(TestClient(app, base_url='http://127.0.0.1:8420', client=('127.0.0.1', 1234))) as api:
             api.headers[dashboard_auth.HEADER] = app.state.dashboard_secret
             for op in ('prompt', 'cancel'):
                 answer = api.post(f'/api/agents/remote/{B}/h1/actions/{op}', json={'text': 'Go on'})
                 self.assertEqual(answer.status_code, 409, answer.text)
-                self.assertEqual(answer.json()['error'], f'bedrock runs an earlier Istaryo, which takes no {op} from here: update it')
+                self.assertEqual(answer.json()['error'], f'buildbox runs an earlier Istaryo, which takes no {op} from here: update it')
             answer = api.post(f'/api/agents/remote/{B}/h1/actions/prompt', json={'text': 'known'})
             self.assertEqual((answer.status_code, answer.json()['error']), (409, 'That agent is not shared'))
             self.assertEqual(api.post(f'/api/agents/remote/{B}/h1/actions/nope', json={}).status_code, 404)

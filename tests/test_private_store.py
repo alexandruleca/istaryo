@@ -51,7 +51,7 @@ class PrivateStoreTests(unittest.TestCase):
         # rowid. Once the index's last entry, at the end of the file, points at
         # row 26 (0x1A), the Windows C runtime dropped that byte when the file
         # was opened read-write in text mode.
-        record = sync_pairs.offer('default', {'fingerprint': 'ab12', 'hostname': 'Outland.local'},
+        record = sync_pairs.offer('default', {'fingerprint': 'ab12', 'hostname': 'Outpost.local'},
                                   SyncPolicy.parse('both'), 'default', 'wss://relay.example')
         sync_pairs.save(record)
         for n in range(200):
@@ -64,7 +64,7 @@ class PrivateStoreTests(unittest.TestCase):
             damaged.execute('SELECT body FROM pairs ORDER BY id').fetchall()
 
         peers = sync_pairs.pairs(public=True)
-        self.assertEqual([peer['peer']['hostname'] for peer in peers], ['Outland.local'])
+        self.assertEqual([peer['peer']['hostname'] for peer in peers], ['Outpost.local'])
         self.assertEqual(self.path.stat().st_size % 4096, 0)
         with sqlite3.connect(self.path) as repaired:
             self.assertEqual(repaired.execute('PRAGMA integrity_check').fetchone()[0], 'ok')

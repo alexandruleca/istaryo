@@ -12,7 +12,7 @@ description: A pass still tries a mending, a landing session, a Review and Work 
 
 ADR 0311 puts a due mending before every other start. ADR 0352 holds a workspace for two minutes after a claim that did not reach a paired device.
 
-On 2026-12-16 the two together stopped all other work on Northrend. The mending of one Task waited two minutes for a slow device, failed, and held the workspace; when the hold ended, the same mending went first again. From 09:13, when the person switched Work on, until at least 10:08 no Ready Task was tried.
+On 2026-12-16 the two together stopped all other work on the Windows PC. The mending of one Task waited two minutes for a slow device, failed, and held the workspace; when the hold ended, the same mending went first again. From 09:13, when the person switched Work on, until at least 10:08 no Ready Task was tried.
 
 ## Decision
 

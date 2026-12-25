@@ -12,7 +12,7 @@ description: A green base CI answer older than 30 seconds is asked for again and
 
 A green answer counts for 30 seconds. An expired one was asked for again in the background, and the pass gave up on that base.
 The next pass found the new answer expired too, unless it came within 30 seconds, so nothing landed.
-On 2026-12-22 from 21:56 to 2026-12-23 05:59, Northrend merged none of about 28 reviewed Tasks onto a `dev` whose CI was green throughout (T-d25m7).
+On 2026-12-22 from 21:56 to 2026-12-23 05:59, the Windows PC merged none of about 28 reviewed Tasks onto a `dev` whose CI was green throughout (T-d25m7).
 Nothing recorded why: such a pass leaves no run, and each expiry restarted `dispatch.ci_wait_minutes`.
 
 ## Decision

@@ -65,4 +65,4 @@ fastmcp 4.1.3 passes the client's name and version to middleware in two ways:
   - The middleware through a real MCP client, naming the client and recording a success and a failure.
   - Both endpoints.
 - `imprint/ui/tests/agents.spec.ts`: the page's clients, sessions, call history, empty state and sidebar link.
-- Executed on bedrock, 2026-10-29: `python -m imprint` started over stdio by a fastmcp client recorded the client's name and version, the folder, the workspace and one `device_context` call, and the session was marked ended when the client disconnected.
+- Executed on the Linux server, 2026-10-29: `python -m imprint` started over stdio by a fastmcp client recorded the client's name and version, the folder, the workspace and one `device_context` call, and the session was marked ended when the client disconnected.

@@ -18,7 +18,7 @@ description: Land owns reviewed work through landing and Review judges hand-back
 
 ## Context
 
-Deploy merged work passed by Dispatched reviewers. The Shepherd merged approved pull requests and judged whether tasks stopped by the review-round limit needed the person. On 2026-11-30, ten reviewed tasks in gdpr-web-compliance waited off main for more than a day. Alex chose a single owner for landing in T-d7jag.
+Deploy merged work passed by Dispatched reviewers. The Shepherd merged approved pull requests and judged whether tasks stopped by the review-round limit needed the person. On 2026-11-30, ten reviewed tasks in example-app waited off main for more than a day. The owner chose a single owner for landing in T-d7jag.
 
 ## Decision
 

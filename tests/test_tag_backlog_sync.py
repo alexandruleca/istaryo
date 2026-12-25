@@ -10,7 +10,7 @@ from test_projects import ProjectStoreTests
 
 
 def pair(workspace='default', **over):
-    return {'id': 'pair-1', 'peer': {'fingerprint': 'f' * 64, 'name': 'bedrock'}, 'workspace': workspace,
+    return {'id': 'pair-1', 'peer': {'fingerprint': 'f' * 64, 'name': 'buildbox'}, 'workspace': workspace,
             'remote_workspace': 'default', 'state': 'active', 'enabled': True, **over}
 
 

@@ -11,7 +11,7 @@ description: On macOS Cursor CLI is available to the Dispatcher when its own san
 
 ## Context
 
-On 2026-11-30 the owner reported that on his Mac Cursor CLI "fails because it says it wasn't sandbox tested... it should just work if it's set up." `Cursor.problem` in [`runners.py`](../../imprint/dispatch/runners.py) returned "its sandbox has been tried on Linux only, so the Dispatcher does not start it on macOS yet" on any system but Linux, before any check ran. ADR 0247 recorded that as a limit and named the condition for lifting it: "If its sandbox is tried on macOS or Windows, allow Cursor CLI there."
+On 2026-11-30 the owner reported that on their Mac Cursor CLI "fails because it says it wasn't sandbox tested... it should just work if it's set up." `Cursor.problem` in [`runners.py`](../../imprint/dispatch/runners.py) returned "its sandbox has been tried on Linux only, so the Dispatcher does not start it on macOS yet" on any system but Linux, before any check ran. ADR 0247 recorded that as a limit and named the condition for lifting it: "If its sandbox is tried on macOS or Windows, allow Cursor CLI there."
 
 What Cursor CLI 2026.11.22-e9042b2 itself does, from its bundle on the owner's Linux device:
 

@@ -24,7 +24,7 @@ description: Person-acting dashboard writes require a per-launch secret that onl
 - mark a Task Ready for pickup;
 - through the live link, stop a Dispatched run or message a hosted session on a paired device (`POST /api/agents/remote/.../actions/{stop,message}`).
 
-On this device (Northrend, WSL Ubuntu-26.04, dashboard on the Windows host at port 8420), measured 2026-12-01:
+On this device (the Windows PC, WSL Ubuntu-26.04, dashboard on the Windows host at port 8420), measured 2026-12-01:
 
 | Caller | Reach the dashboard API? | Evidence |
 | --- | --- | --- |

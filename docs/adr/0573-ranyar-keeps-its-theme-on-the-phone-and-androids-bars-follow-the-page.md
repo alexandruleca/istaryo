@@ -10,7 +10,7 @@ description: Ranyar's Light, Dark or System choice is the phone's ui.satellite_t
 
 ## Context
 
-Alex asked for a Light, Dark and System choice in Ranyar (T-qmb5w).
+The owner asked for a Light, Dark and System choice in Ranyar (T-qmb5w).
 Ranyar showed only light, for two reasons:
 - The dashboard's theme script in `app/layout.tsx` and `lib/theme.ts` reads the choice from `localStorage`. Ranyar's WebView has no DOM storage (ADR 0537), so the script failed quietly and never set the `dark` class.
 - The app's window theme was `Theme.Material.Light`. With targetSdk 33 and up, the WebView takes `prefers-color-scheme` from that theme's `isLightTheme`, so the page heard light whatever Android used.
@@ -32,7 +32,7 @@ With targetSdk 36, Android 15 draws the app behind its status and navigation bar
 ## Rejected alternatives
 
 - **Turn DOM storage on so the layout's script works:** each unlock serves the page on a new port, which is a new origin, so the choice would end with the session (ADR 0537). It would also give Artifact frames storage on the phone.
-- **Only the night pair, without a choice:** this would mend System alone. Alex asked for Light and Dark as well.
+- **Only the night pair, without a choice:** this would mend System alone. The owner asked for Light and Dark as well.
 - **Set the app's night mode with `UiModeManager.setApplicationNightMode`:** that recreates the activity, which locks Ranyar and reloads the page. It is also missing on Android 11, which the app supports.
 - **Let the page always send `theme`:** the satellite specs and an ordinary browser would get a prompt dialog on every load.
 

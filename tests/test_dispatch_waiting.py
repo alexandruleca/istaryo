@@ -256,7 +256,7 @@ class LeftToThePersonTests(WaitingCase):
 
     def test_a_task_left_to_another_device_is_left(self):
         self.ask()
-        with patch.object(mending, 'left_elsewhere', return_value='left to bedrock'):
+        with patch.object(mending, 'left_elsewhere', return_value='left to buildbox'):
             self.assertEqual(self.due(), [])
 
 
@@ -580,7 +580,7 @@ class MendingTests(LoopCase):
 
     def test_a_claim_that_waits_for_a_paired_device_holds_this_mending_too(self):
         _pair(seen=30)
-        store.hold_claims('default', time.time() + 10, 'waiting for bedrock')
+        store.hold_claims('default', time.time() + 10, 'waiting for buildbox')
         self.assertIsNone(self.dispatcher.mend())
         self.assertEqual(store.recent(1), [])
 

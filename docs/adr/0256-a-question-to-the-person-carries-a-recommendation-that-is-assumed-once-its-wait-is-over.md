@@ -12,7 +12,7 @@ description: An agent that needs the person's decision blocks its Task with a Qu
 
 ## Context
 
-A Dispatched session that needs the person blocks its Task with a free-text reason, and nothing moves until the person answers. On Northrend on 2026-11-29:
+A Dispatched session that needs the person blocks its Task with a free-text reason, and nothing moves until the person answers. On the Windows PC on 2026-11-29:
 
 - T-mefdy's session stopped with "It needs two decisions from you, so I've blocked it".
 - T-gep6e and T-akmbd stopped for the person too.
@@ -66,5 +66,5 @@ Implemented for T-y91sm and run on macOS (arm64):
 - `tests/test_tasks_tool.py`: `task_edit` asks a Question and says when it is assumed or that it waits; `tasks(action="get")` lists the options with the recommendation; the CLI asks and answers one.
 - `tests/test_needs_you.py`: a Question is a row with its options and deadline (none for categories that wait); tapping an option or writing an answer through the API ends it; an assumed Question stays a row until the person answers it.
 - `imprint/ui/tests/needs-you.spec.ts`: an entry answers its Question by option or own words, shows a security Question waiting and an assumed one, and says when an answer sends work back. The dashboard's TypeScript checks and ESLint pass.
-- **Seen on real devices, 2026-12-01** (T-r86rp, T-g4kmb): Northrend's Dispatcher (Windows runtime, projects in WSL) took the recommendation of two `decision` Questions nobody answered within 12 hours: T-k3rex at 11:21 UTC ("Merge path owns ADR landing") and T-r92wy at 11:33 UTC. Each recorded an `answered` event with `assumed: true` and a comment saying so.
+- **Seen on real devices, 2026-12-01** (T-r86rp, T-g4kmb): the Windows PC's Dispatcher (Windows runtime, projects in WSL) took the recommendation of two `decision` Questions nobody answered within 12 hours: T-k3rex at 11:21 UTC ("Merge path owns ADR landing") and T-r92wy at 11:33 UTC. Each recorded an `answered` event with `assumed: true` and a comment saying so.
 - **Not run:** a later different answer from the person reopening work after an Assumption.

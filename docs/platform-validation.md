@@ -442,7 +442,7 @@ See [ADR 0052](adr/0052-learn-cursor-conversations-from-their-folder-names.md). 
 | Check | Result | Notes |
 | --- | --- | --- |
 | Folder resolution, natively in WSL | Passed | Of 21 project folders, the 4 named after existing directories resolved to them, the first in 52 ms and the rest in under 2 ms. The other 17 named no directory: numeric empty-window folders, `tmp-*` folders, a `.code-workspace` folder and a cleanup folder. |
-| Conversations, natively in WSL | Passed | 4 conversations; subagent files skipped. Each was owned, keyed `conversation/<id prefix>` and named `arnia-gmv-reporting-service`, `airportlabs-challenge` or `arnia-shopware`, with 40, 21, 4 and 1 exchanges of the user's query and the assistant's text. |
+| Conversations, natively in WSL | Passed | 4 conversations; subagent files skipped. Each was owned, keyed `conversation/<id prefix>` and named `acme-reporting-service`, `coding-challenge` or `acme-storefront`, with 40, 21, 4 and 1 exchanges of the user's query and the assistant's text. |
 | The same through the installed Windows interpreter | Passed | With the Ubuntu path context, the store resolved to `\\wsl.localhost\Ubuntu\home\<user>\.cursor`. Every folder resolved as natively, in 1 to 17 ms. Identity, parsing and ownership of the 4 conversations took 0.34 s. |
 | Native Windows folder names | Passed | `C-Users-<user>-AppData-Local-Programs-Imprint` and its lower-case `…-imprint-bin` resolved to the installation folders; the Windows profile's `C-Users-…-Temp-<uuid>` folders and its copy of the WSL project folder named no directory. |
 | Profile probe (cross-compiled CLI, `wsl list`) | Passed | The real Ubuntu profile reported `cursor_home` beside its Claude Code and Codex profiles. |
@@ -456,7 +456,7 @@ See [ADR 0235](adr/0235-cursor-cli-inside-wsl-gets-imprints-mcp-entry-and-rule.m
 
 | Check | Result | Notes |
 | --- | --- | --- |
-| Profile probe through `wsl.exe` | Passed | The login shell found `/home/alexa/.local/bin/cursor-agent`; the whole probe took 0.16 s. A home without Cursor CLI gave an empty line. |
+| Profile probe through `wsl.exe` | Passed | The login shell found `/home/user/.local/bin/cursor-agent`; the whole probe took 0.16 s. A home without Cursor CLI gave an empty line. |
 | `wsl setup --distribution Ubuntu-26.04 --target cursor` | Passed | Wrote `~/.cursor/imprint-wsl` (mode 700), `~/.cursor/mcp.json` with the `imprint` entry, and `~/.cursor/rules/imprint.mdc` (the short block; `rules/imprint/imprint.mdc` since 2026-12-16); journaled `cursor_cli`. The launcher's `probe` ran the Windows interpreter. |
 | `agent mcp list`, `agent mcp list-tools imprint` | Passed | `imprint: ready`, 23 tools. |
 | `agent -p --approve-mcps --trust` calling `search` | Passed | Returned a stored memory's id once `Mcp(imprint:search)` was allowed in the workspace's `.cursor/cli.json`. Without that, print mode rejected the call ("User rejected MCP: imprint-search"). |

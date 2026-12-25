@@ -9,7 +9,7 @@ description: The managed Qdrant daemon logs its own events at info but not each 
 
 ## Context
 
-- **The size.** On 2026-11-22 `data/qdrant.log` on the owner's Linux device `bedrock` was 1.26 GB after three days of uptime. Almost every line was `INFO actix_web::middleware::logger`, one per HTTP request. Background tagging, upkeep and paired-device sync send thousands of requests an hour. The owner asked for the log to be cleaned up regularly, so its history stops taking space.
+- **The size.** On 2026-11-22 `data/qdrant.log` on the owner's Linux server was 1.26 GB after three days of uptime. Almost every line was `INFO actix_web::middleware::logger`, one per HTTP request. Background tagging, upkeep and paired-device sync send thousands of requests an hour. The owner asked for the log to be cleaned up regularly, so its history stops taking space.
 - **The setting that did nothing.** `qdrant_runner._spawn` set `RUST_LOG=warn,qdrant=info`. A test of the pinned Qdrant 1.17.1 on 2026-11-22 showed it is ignored: two HTTP requests still logged two actix lines. Qdrant reads its filter from `QDRANT__LOG_LEVEL`, and the same test gave these results:
 
   | Setting | Lines | Request lines | Qdrant's own info lines |
@@ -52,4 +52,4 @@ description: The managed Qdrant daemon logs its own events at info but not each 
 
 - Linux x64 (WSL2): the pinned Qdrant 1.17.1 binary, downloaded through the runner, was run with each setting in the table and sent two HTTP requests.
 - `tests/test_qdrant_security.py` checks the level in the spawn environment. It also checks a trim that keeps the last lines from a whole line, a log under the limit left alone, a running daemon appending at the new end, a Windows daemon's log waiting for the next start, and trimming on start and on connect but not for an unmanaged server. It passed on Linux (Python 3.14) and on Windows (Python 3.13), where the append test skips itself.
-- Not run: the change against bedrock's live daemon. It applies after `imprint update` and a Qdrant restart there.
+- Not run: the change against the Linux server's live daemon. It applies after `imprint update` and a Qdrant restart there.

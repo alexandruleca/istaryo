@@ -16,7 +16,7 @@ description: Eek Whisper is a choice for Echo and for recordings in both dashboa
 
 ADR 0454 added Eek Whisper as a trial.
 For Echo, the person had to run `python -m imprint.dictation install` before choosing it, and the simple dashboard did not list it.
-On 2026-12-16 Alex asked for it as a selectable option in Settings, without a benchmark or recordings of their voice first.
+On 2026-12-16 the owner asked for it as a selectable option in Settings, without a benchmark or recordings of their voice first.
 Hugging Face still refuses the model's files without an account that accepted its terms: each of three files checked that day answered 401.
 
 ## Decision

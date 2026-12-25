@@ -22,7 +22,7 @@ CHILD = textwrap.dedent(r'''
     import asyncio, json, sys
     from imprint import queue
     box = chr(0x2550) * 3  # the box-drawing characters of the CLI header
-    printed = box + " Imprint Ingest " + box + "\nC:\\Users\\alexa\\Desktop\\" + chr(0xDC) + "bersicht.pdf\n"
+    printed = box + " Imprint Ingest " + box + "\nC:\\Users\\user\\Desktop\\" + chr(0xDC) + "bersicht.pdf\n"
     queue._build_argv = lambda command, body: [
         sys.executable, "-c", "import sys; sys.stdout.buffer.write(%s.encode('utf-8'))" % ascii(printed)]
     job_id = queue.enqueue("ingest", {"dir": "desktop"}, first_root=True)

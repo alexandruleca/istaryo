@@ -278,16 +278,16 @@ class AnnouncementTests(LoopCase):
         self.assertEqual((mine['on'], mine['roles']), (False, []))
 
     def test_a_device_on_an_earlier_release_has_the_old_switchs_roles(self):
-        tasks.announce_dispatching('old-device', 'bedrock', True, workspace='default')
+        tasks.announce_dispatching('old-device', 'buildbox', True, workspace='default')
         tasks.announce_dispatching('off-device', 'anvil', False, workspace='default')
         found = {d['name']: d for d in tasks.dispatching('default')}
-        self.assertEqual(found['bedrock']['roles'], ['work', 'review'])
+        self.assertEqual(found['buildbox']['roles'], ['work', 'review'])
         self.assertEqual(found['anvil']['roles'], [])
 
     def test_roles_from_another_device_are_kept_to_plain_names(self):
-        tasks.announce_dispatching('other', 'bedrock', True, workspace='default',
+        tasks.announce_dispatching('other', 'buildbox', True, workspace='default',
                                    roles=['review', 'deploy', 'Bad Role', '<script>'])
-        [found] = [d for d in tasks.dispatching('default') if d['name'] == 'bedrock']
+        [found] = [d for d in tasks.dispatching('default') if d['name'] == 'buildbox']
         self.assertEqual(found['roles'], ['deploy', 'review'])
 
 
@@ -367,7 +367,7 @@ class ApiTests(DispatchApiCase):
         self.assertEqual(shown['roles'], ['review'])
 
     def test_a_switch_answers_with_the_switch_alone_and_off_the_event_loop(self):
-        # The whole status took 4-12 s on Northrend; built on the event loop it held the
+        # The whole status took 4-12 s on Northgate; built on the event loop it held the
         # dashboard's ping, which then said the local service was unavailable (ADR 0337).
         switching = []
         real_set_roles = status.set_roles

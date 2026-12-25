@@ -365,7 +365,7 @@ test.describe('on a phone', () => {
   test.use({ viewport: PHONE, hasTouch: true });
 
   // Automode (ADRs 0554, 0565): Android confirms each action, and the device keeps the end within a day. It heads the
-  // page in one compact row per device (Alex, 2026-12-22).
+  // page in one compact row per device (the owner, 2026-12-22).
   test('Automode heads the page, turns on for a day on a device that lets it, extends from a menu and turns off', async ({ page }) => {
     const until = now + 24 * 3600;
     const payloads = native(page, payload => payload.body.on ? { on: true, since: now, until } : { on: false, since: null, until: null });

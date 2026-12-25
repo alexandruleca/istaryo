@@ -337,13 +337,13 @@ class RepointHandoffTests(RepairCase):
         recorded = _commit(self.repo, 'b.txt', 'local only', f'{self.task} never pushed')
         agent = tasks.agent('conversation:repoint', name='quench', client='codex')
         tasks.claim(self.task, actor=agent)
-        tasks.checkpoint(self.task, 'review merge on Outland', branch=branch, commit=recorded, actor=agent)
+        tasks.checkpoint(self.task, 'review merge on Outpost', branch=branch, commit=recorded, actor=agent)
         tasks.release(self.task, actor=agent)
         return branch, pushed, recorded
 
     def test_unpushed_recorded_commit_is_repointed_to_remote_tip(self):
         branch, pushed, _ = self.unpushed_checkpoint()
-        result = self.ask('repoint_handoff', task=self.task, evidence='commit only on Outland')
+        result = self.ask('repoint_handoff', task=self.task, evidence='commit only on Outpost')
         self.assertTrue(result['performed'], result)
         handoff = tasks.handoff(self.task)
         self.assertEqual(handoff.get('commit'), pushed)

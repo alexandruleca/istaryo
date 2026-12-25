@@ -5,7 +5,7 @@ description: Route trusted Intel macOS jobs to the owner's Intel laptop, as ADR 
 
 - Status: Superseded
 - Date: 2026-10-28
-- Scope: Repository Intel macOS workflows and the Narnia laptop
+- Scope: Repository Intel macOS workflows and the Intel laptop
 - Superseded by: [ADR 0111](0111-intel-macs-are-not-supported.md)
 - Amends:
   - [ADR 0083](0083-apple-silicon-laptop-runner.md) — Intel jobs no longer stay hosted, and the hosted Intel install check is gone
@@ -26,7 +26,7 @@ release builds on a personal laptop would overwrite a real application.
 
 ## Decision
 
-Register one repository runner, `Narnia-intel`, outside the checkout with the custom
+Register one repository runner outside the checkout with the custom
 label `imprint-intel`, and run it as a login LaunchAgent. Route trusted push and
 manual Intel macOS jobs to `[self-hosted, macOS, X64, imprint-intel]`; PR jobs keep
 hosted `macos-15-intel`. The Intel package job validates the expanded payload on

@@ -61,7 +61,7 @@ T-2s6s3, 2026-12-01, on Linux (WSL Ubuntu-26.04, Python 3.12):
 - `test_dispatch_shepherd` and `test_needs_you` pass: a Done Task that is no Blocker still shows its reason on the first read.
 - On 41682c85, 240 tests pass: `test_dispatch_deploy` (43), `test_dispatch_landed` (8), `test_landing` (30), `test_needs_you` (34), `test_dispatch_remote` (34), `test_dispatch_unlanded` (6), `test_dispatch_pull_requests` (22), `test_dispatch_guards` (30), `test_dispatch_shepherd` (22) and `test_dispatch_base` (11).
 
-Natively on Northrend (Windows 11, the installed runtime's Python 3.13 venv, projects in WSL Ubuntu-26.04), as ADR 0302's Validation did: a read-only SQLite backup of the live data taken at 15:42, a copy of it for each code version, the live transcripts and project repositories; `GET /api/tasks/needs-you` through FastAPI's test client; git subprocesses counted on the read's thread, not the background refresh's:
+Natively on the Windows PC (Windows 11, the installed runtime's Python 3.13 venv, projects in WSL Ubuntu-26.04), as ADR 0302's Validation did: a read-only SQLite backup of the live data taken at 15:42, a copy of it for each code version, the live transcripts and project repositories; `GET /api/tasks/needs-you` through FastAPI's test client; git subprocesses counted on the read's thread, not the background refresh's:
 
 | Read | dev 3fbb3230 | this record (8dcf2ac0) |
 |---|---|---|
@@ -71,7 +71,7 @@ Natively on Northrend (Windows 11, the installed runtime's Python 3.13 venv, pro
 | After a restart (stored answers) | not measured | 9.8 s, 27 git calls; background 44 s |
 
 - The warm reads listed the same 85 rows on dev and here, identical row ids. After the restart there were 84: the missing row was an agent waiting for an answer, which comes from live sessions, not landing.
-After the tip rule, again natively on Northrend, from a fresh read-only backup taken at 16:40, with the same script and one code version at a time:
+After the tip rule, again natively on the Windows PC, from a fresh read-only backup taken at 16:40, with the same script and one code version at a time:
 
 | Read | dev 3fbb3230 | 41682c85 |
 |---|---|---|
@@ -81,4 +81,4 @@ After the tip rule, again natively on Northrend, from a fresh read-only backup t
 
 - The warm reads listed 84 rows on both. The row ids matched except one `answer:` row, an agent waiting for an answer: its id carries the time of the live session's last turn, which moved between the two runs.
 
-- Not verified: the desktop app over HTTP, and a repository whose base tracks a differently named upstream on Northrend's data (whether any of its projects does was not checked); the tests above cover that case on Linux.
+- Not verified: the desktop app over HTTP, and a repository whose base tracks a differently named upstream on the Windows PC's data (whether any of its projects does was not checked); the tests above cover that case on Linux.

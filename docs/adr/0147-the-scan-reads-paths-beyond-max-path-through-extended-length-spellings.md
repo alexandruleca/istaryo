@@ -10,10 +10,10 @@ description: On Windows, ingest and refresh list and read a path of 240 characte
 
 ## Context
 
-On 2026-11-07 `imprint ingest` of `/home/alexa/code` in a WSL distribution, run by the Windows runtime, stopped during the scan:
+On 2026-11-07 `imprint ingest` of `/home/user/code` in a WSL distribution, run by the Windows runtime, stopped during the scan:
 
 ```
-Cannot scan: [WinError 3] The system cannot find the path specified: '\\wsl.localhost\Ubuntu-26.04\home\alexa\code\deepstash\mobile-apps\apps\deepstash\components\progress-list\components\progress-list-suggest-achievement-item\components\progress-list-suggest-achievement-item-button\components\progress-list-suggest-achievement-item-button-with-icon'
+Cannot scan: [WinError 3] The system cannot find the path specified: '\\wsl.localhost\Ubuntu-26.04\home\user\code\exampleco\mobile-apps\apps\exampleapp\components\progress-list\components\progress-list-suggest-achievement-item\components\progress-list-suggest-achievement-item-button\components\progress-list-suggest-achievement-item-button-with-icon'
 ```
 
 That directory is 280 characters long through `\\wsl.localhost\Ubuntu-26.04`, and 250 as the Linux path. Win32 file calls stop at MAX_PATH (260) unless the machine turns on `LongPathsEnabled`, which Windows leaves off. Python's own manifest already declares long-path awareness, so the registry setting is the only thing missing. Reading a WSL tree through `\\wsl.localhost` adds about 30 characters to every path, so trees that Linux lists without trouble go over the limit. A directory the scan cannot list stops `ingest` and `refresh` (`scan_dir` raises, `cli_index` exits 1).

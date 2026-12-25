@@ -48,7 +48,7 @@ async function mockNeedsYou(page: Page, list: Row[] = rows(), { fail = false, de
 
 const none = "No device's Mend decides for you: what waits stays with you";
 for (const { devices, line } of [
-  { devices: [{ name: 'Northrend', here: false }], line: 'Mend decides for you on Northrend' },
+  { devices: [{ name: 'Northgate', here: false }], line: 'Mend decides for you on Northgate' },
   { devices: [], line: none },
 ]) {
   test(`Home and Needs you show who decides while entries wait — ${line}`, async ({ page }) => {
@@ -68,17 +68,17 @@ for (const { devices, line } of [
 
 test('Mend looks first names this device and its peer above the waiting entries', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
-  const devices = [{ name: 'Outpost', here: true }, { name: 'Northrend', here: false }];
+  const devices = [{ name: 'Outpost', here: true }, { name: 'Northgate', here: false }];
   const waiting = { ...row({ id: 'c1', kind: 'comment', task: 'T-waits' }), mend: { state: 'looking', why: null } };
   await mockNeedsYou(page, [waiting], { devices });
   await page.goto('/agents/?show=looking#needs-you');
   await expect(page.getByRole('list', { name: 'What Mend looks at first' })).toBeVisible();
-  await expect(page.getByText('Mend decides for you on this device, Northrend', { exact: true })).toBeVisible();
+  await expect(page.getByText('Mend decides for you on this device, Northgate', { exact: true })).toBeVisible();
 });
 
 test('a linked device names its rows and only its granted prompt can be answered here', async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
-  const device = { fingerprint: 'bbbbbbbb', name: 'Outland' };
+  const device = { fingerprint: 'bbbbbbbb', name: 'Outpost' };
   const prompt = { id: 'perm', kind: 'permission', tool: 'Bash', preview: 'npm test', questions: [], suggestions: [],
     created_at: now - 60, expires_at: null };
   const allowed = { ...row({ kind: 'answer', id: 'remote:bbbbbbbb:answer:s1:1', reason: 'Anvil asks: Run tests?' }),
@@ -97,11 +97,11 @@ test('a linked device names its rows and only its granted prompt can be answered
   await page.goto('/agents/#needs-you');
   const list = page.getByRole('list', { name: 'What needs you' });
   const entry = (id: string) => list.locator(`[data-entry="${id}"]`);
-  await expect(entry(symptom.id)).toContainText('on Outland');
+  await expect(entry(symptom.id)).toContainText('on Outpost');
   await expect(entry(refused.id)).toContainText('Build docs?');
-  await expect(entry(refused.id)).toContainText('Answer on Outland');
+  await expect(entry(refused.id)).toContainText('Answer on Outpost');
   await expect(entry(refused.id).getByTestId('prompt-answer')).toHaveCount(0);
-  await expect(entry(folder.id)).toContainText('Approve on Outland');
+  await expect(entry(folder.id)).toContainText('Approve on Outpost');
   await expect(entry(folder.id).getByRole('button')).toHaveCount(0);
   await entry(allowed.id).getByRole('button', { name: 'Allow', exact: true }).click();
   await expect(entry(allowed.id).getByTestId('prompt-answered')).toBeVisible();

@@ -19,7 +19,7 @@ Running all of them at once is heavy, and none may reach the dashboard or anothe
 T-59vka asks that 40 screens open to a usable view in under 3 seconds and that panning stays smooth.
 
 Three layouts were built as screenshots on a real board (Artifact A-bey5g, branch `proto/canvas-layouts`).
-Alex picked the second one on 2026-12-16: the list of pages and screens beside the board.
+The owner picked the second one on 2026-12-16: the list of pages and screens beside the board.
 
 ## Decision
 
@@ -49,7 +49,7 @@ It holds the first page's screens in sandboxed frames, and its policy allows no 
 
 ## Rejected alternatives
 
-- **The board alone, without a list (layout A).** It shows the least around the design. Alex chose the list, which names every page and screen and leads to each in one click.
+- **The board alone, without a list (layout A).** It shows the least around the design. The owner chose the list, which names every page and screen and leads to each in one click.
 - **One screen at a time with a small map (layout C).** It hides how the screens relate, which is what a canvas is for.
 - **A viewer page of Istaryo's on the Artifact origin that draws the board, as for a Demo.** The list, the Version switch, full screen and later the editing of positions belong to the dashboard, so each would need messages to and from that page. It would isolate nothing more: the screens need frames of their own either way.
 - **Run every screen all the time.** With this rule switched off, the test that a distant screen stops fails. Every script and timer of a large design would keep running unseen.
@@ -74,7 +74,7 @@ It holds the first page's screens in sandboxed frames, and its policy allows no 
 
 - `imprint/ui/tests/artifact-canvas.spec.ts` covers mouse, trackpad, touch and keyboard, pages, opening a screen and going back, isolation, stopping, a new Version, an unreadable board and full screen, at 1440 x 900 and 390 pixels wide, in light and dark, in Chromium with a mocked API. The isolation and stopping tests fail when `allow-same-origin` is added or distant screens keep running.
 - `tests/test_artifacts_canvas.py` checks the still's headers and content, and `tests/test_artifacts_thumbnails.py` renders one in a real browser.
-- 40 screens of 1280 x 800, each with 30 cards, a timer and an animation, were measured on Northrend from the real Artifact origin, with a mocked API, in headless Chrome 159 on Windows with an AMD Radeon 8060S, three runs. The computer was also running other sessions' builds and tests, at a load of 6 to 14.
+- 40 screens of 1280 x 800, each with 30 cards, a timer and an animation, were measured on the Windows PC from the real Artifact origin, with a mocked API, in headless Chrome 159 on Windows with an AMD Radeon 8060S, three runs. The computer was also running other sessions' builds and tests, at a load of 6 to 14.
   - The board was drawn in 1.6 to 2.2 seconds. All 40 screens and 12 list previews had loaded after 3.9 to 6.1 seconds. An earlier build of the same day, at a similar load, took 0.7 to 0.9 and 2.3 to 3.0 seconds.
   - Panning kept a median frame interval of 16.7 ms and a 95th percentile of 16.8 to 16.9 ms, both with all 40 running and at 100%, where 8 ran. The longest interval was 17 ms at 100%; with all 40 running it was 33 ms in two runs and 1.4 seconds once.
   - Chromium in WSL, drawing in software, had a 95th percentile of 33 to 50 ms with all 40 running and 16.8 ms at 100%, on the earlier build.

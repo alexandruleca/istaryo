@@ -185,10 +185,10 @@ class ShapeTests(TasksTestCase):
     def test_tags_and_assignees_are_added_and_removed_as_sets(self):
         made = make(tags=['UI'], assignees=['codex'])
         tasks.tag(made['id'], add=['Board', 'ui'], remove=['missing'], workspace='default')
-        tasks.assign(made['id'], add=['user', 'claude-code@bedrock', '@bedrock'], remove=['codex'], workspace='default')
+        tasks.assign(made['id'], add=['user', 'claude-code@buildbox', '@buildbox'], remove=['codex'], workspace='default')
         got = tasks.get(made['id'], workspace='default')
         self.assertEqual(got['tags'], ['ui', 'board'])
-        self.assertEqual(got['assignees'], ['user', 'claude-code@bedrock', '@bedrock'])
+        self.assertEqual(got['assignees'], ['user', 'claude-code@buildbox', '@buildbox'])
         for bad in ('two words', 'a@b@c', '@', ''):
             with self.subTest(assignee=bad), self.assertRaisesRegex(ValueError, 'assignee'):
                 tasks.assign(made['id'], add=[bad], workspace='default')
@@ -777,7 +777,7 @@ class NextTests(TasksTestCase):
     def pick(self, **given):
         given.setdefault('project', 'shop')
         given.setdefault('client', 'codex')
-        given.setdefault('device', 'bedrock')
+        given.setdefault('device', 'buildbox')
         found = tasks.next_task(workspace='default', **given)
         return found['id'] if found else None
 
@@ -797,7 +797,7 @@ class NextTests(TasksTestCase):
         self.assertIsNone(self.pick(project='nowhere'))
 
     def test_assignees_match_the_agents_client_device_or_both(self):
-        for assignee in ('codex', '@bedrock', 'codex@bedrock'):
+        for assignee in ('codex', '@buildbox', 'codex@buildbox'):
             with self.subTest(assignee=assignee):
                 task = self.ready(f'For {assignee}', project=assignee, assignees=[assignee])
                 self.assertEqual(self.pick(project=assignee), task)
@@ -925,7 +925,7 @@ class NextTests(TasksTestCase):
 
 
 class CommentTests(TasksTestCase):
-    def inbox(self, session, name=None, client=None, device='bedrock', mark=True):
+    def inbox(self, session, name=None, client=None, device='buildbox', mark=True):
         return [c['text'] for c in tasks.inbox(session, name=name, client=client, device=device, mark=mark,
                                                workspace='default')]
 
@@ -943,11 +943,11 @@ class CommentTests(TasksTestCase):
     def test_comments_reach_the_sessions_they_are_addressed_to_once(self):
         task = make()['id']
         tasks.comment(task, 'For the Codex agents', to=['codex'], workspace='default')
-        tasks.comment(task, 'For anyone on bedrock', to=['@bedrock'], workspace='default')
+        tasks.comment(task, 'For anyone on buildbox', to=['@buildbox'], workspace='default')
         tasks.comment(task, 'For Codex on studio', to=['codex@studio'], workspace='default')
         tasks.comment(task, 'Hey @Quill, look', workspace='default')
         self.assertEqual(self.inbox('s2', name='quill', client='codex'),
-                         ['For the Codex agents', 'For anyone on bedrock', 'Hey @Quill, look'])
+                         ['For the Codex agents', 'For anyone on buildbox', 'Hey @Quill, look'])
         self.assertEqual(self.inbox('s2', name='quill', client='codex'), [])
         self.assertEqual(self.inbox('s3', client='codex', device='studio'), ['For the Codex agents', 'For Codex on studio'])
 
@@ -1033,7 +1033,7 @@ class ReviewFindingTests(TasksTestCase):
         task = self.ready(project='shop')
         tasks.claim(task, actor=AGENT, pid=dead_pid(), workspace='default')
         tasks.move(task, 'backlog', workspace='default')
-        self.assertIsNone(tasks.next_task(project='shop', client='codex', device='bedrock', workspace='default'))
+        self.assertIsNone(tasks.next_task(project='shop', client='codex', device='buildbox', workspace='default'))
 
     def test_a_resumed_sessions_name_stays_taken_once_its_server_renews(self):
         tasks.choose_name('conversation:c1', 'grimforge', pid=dead_pid(), workspace='default')
@@ -1127,8 +1127,8 @@ class ProjectNameTests(TasksTestCase):
     """A Task's project is a name, never a folder (ADR 0226)."""
 
     def test_a_folder_given_as_the_project_becomes_the_name_of_the_project_it_holds(self):
-        made = make('Send mail', project='/home/alex/code/gdpr-web-compliance')
-        self.assertEqual(made['project'], 'gdpr-web-compliance')
+        made = make('Send mail', project='/home/alex/code/example-app')
+        self.assertEqual(made['project'], 'example-app')
         for folder in ('C:\\Users\\alex\\code\\imprint', '\\\\wsl.localhost\\Ubuntu\\home\\alex\\code\\imprint',
                        '/Users/alex/code/node/imprint'):
             with self.subTest(folder=folder):
@@ -1142,8 +1142,8 @@ class ProjectNameTests(TasksTestCase):
         self.assertEqual(len(tasks.listing(workspace='default')), 1)
 
     def test_filtering_by_a_folder_finds_the_project_s_tasks(self):
-        made = make(project='gdpr-web-compliance')
-        found = tasks.listing(project='/home/alex/code/gdpr-web-compliance', workspace='default')
+        made = make(project='example-app')
+        found = tasks.listing(project='/home/alex/code/example-app', workspace='default')
         self.assertEqual([t['id'] for t in found], [made['id']])
 
 

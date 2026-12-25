@@ -1,10 +1,10 @@
-# The trusted Linux x64 runners: the Swarm stack `imprint-runner` on bedrock
+# The trusted Linux x64 runners: the Swarm stack `imprint-runner` on the Linux server
 # (docs/ci-runners.md). Each replica takes one job and restarts as a new
 # runner. They hold the registration token and the Docker socket, which is
 # root on the host, so only pushes, releases and manual runs reach them: pull
 # requests run in the throwaway containers of jit-runners.sh (ADR 0112).
 #
-# One replica: bedrock runs one runner per lane, so CI cannot overload the
+# One replica: the Linux server runs one runner per lane, so CI cannot overload the
 # host again (ADR 0341). Ask the owner before raising it.
 #
 # Host networking makes 127.0.0.1 the host's, as on a hosted runner: jobs that

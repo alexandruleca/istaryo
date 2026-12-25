@@ -134,15 +134,15 @@ class OrganizeTests(Fixture):
     def test_plain_word_projects_need_more_than_their_name_and_folders_are_catch_alls(self):
         vs.store_batch([
             {'content': 'The client renders invoices.', 'project': 'client', 'source': 'src/client.ts'},
-            {'content': 'Mostly code reviews today; the client asked for invoices.', 'project': 'cloud-ai-convos', 'source': 'chat/1'},
+            {'content': 'Mostly code reviews today; the client asked for invoices.', 'project': 'chat-convos', 'source': 'chat/1'},
             {'content': 'Old notes on checkout-service retries.', 'project': 'Code', 'source': 'Code/notes.md'},
         ])
-        self.assertTrue(organize._identifier('engine-3d') and organize._identifier('nextApp'))
+        self.assertTrue(organize._identifier('render-3d') and organize._identifier('nextApp'))
         self.assertFalse(organize._identifier('client') or organize._identifier('Code'))
         self.assertNotIn('Code', organize._candidates(organize._workspace()))
         organize.run(use_model=False)
         proposals = self.pending()
-        self.assertNotIn(('cloud-ai-convos', 'chat/1'), proposals)  # Only the plain word "client".
+        self.assertNotIn(('chat-convos', 'chat/1'), proposals)  # Only the plain word "client".
         self.assertEqual(proposals[('Code', 'Code/notes.md')]['target'], 'checkout-service')
 
     def test_no_project_as_a_whole_is_not_moved(self):
@@ -248,9 +248,9 @@ class ConfidenceTests(Fixture):
                          'not moved by Organize')
 
     def test_two_named_projects_or_auto_move_off_wait_for_review(self):
-        vs.store_batch([{'content': 'Port the engine-3d renderer into checkout-service, engine-3d first.',
-                         'project': 'engine-3d', 'source': 'src/engine.c'},
-                        {'content': 'engine-3d and checkout-service, engine-3d and checkout-service.',
+        vs.store_batch([{'content': 'Port the render-3d renderer into checkout-service, render-3d first.',
+                         'project': 'render-3d', 'source': 'src/engine.c'},
+                        {'content': 'render-3d and checkout-service, render-3d and checkout-service.',
                          'project': 'Desktop', 'source': 'Desktop/both.txt'}])
         with patch.dict(os.environ, {'IMPRINT_ORGANIZE_AUTO_MOVE': '0'}):
             self.assertEqual(organize.run(use_model=False)['moved'], 0)

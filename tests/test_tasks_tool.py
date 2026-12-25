@@ -725,7 +725,7 @@ class QuestionToolTests(unittest.TestCase):
     def test_a_decision_promises_no_deadline_where_no_device_has_work_on(self):
         # Only a Dispatcher with the Work role assumes a recommendation (ADR 0256); a
         # paired device that announces Work counts, one that only reviews does not.
-        tasks.announce_dispatching('device-b', 'Bedrock', True, workspace='default', roles=['review'])
+        tasks.announce_dispatching('device-b', 'Buildbox', True, workspace='default', roles=['review'])
         asked = []
         for title in ('Pick a format', 'Pick a name'):
             made = tasks.create(title, project='imprint', status='ready', acceptance=['Picked'], workspace='default')['id']
@@ -734,7 +734,7 @@ class QuestionToolTests(unittest.TestCase):
                                'recommendation': 'JSON', 'category': 'decision'}))
             self.assertFalse(failed, said)
             asked.append(said)
-            tasks.announce_dispatching('device-b', 'Bedrock', True, workspace='default', roles=['work'])
+            tasks.announce_dispatching('device-b', 'Buildbox', True, workspace='default', roles=['work'])
         self.assertIn("It waits for the person's answer: no device's Dispatcher has Work on", asked[0])
         self.assertNotIn('If nobody answers within', asked[0])
         self.assertIn('If nobody answers within 12 hours, Istaryo assumes your recommendation', asked[1])

@@ -270,8 +270,8 @@ test('in a narrow window the rail is a select and nothing scrolls sideways', asy
   const sideways = () => page.evaluate(() => [document.documentElement, document.getElementById('main-content')!].some(el => el.scrollWidth > el.clientWidth));
   // The desktop window's smallest size still has the rail.
   await page.setViewportSize({ width: 800, height: 600 });
-  await mockOrganize(page, Array.from({ length: 30 }, (_, i) => proposal(`conversation/${i}abcdef`, 'transaction-gateway', 'unassigned', 'name',
-    'a long quote that mentions transaction-gateway and keeps going well past the width of the row', { title: `Why does the gateway time out after deploy number ${i}?` })));
+  await mockOrganize(page, Array.from({ length: 30 }, (_, i) => proposal(`conversation/${i}abcdef`, 'payments-gateway', 'unassigned', 'name',
+    'a long quote that mentions payments-gateway and keeps going well past the width of the row', { title: `Why does the gateway time out after deploy number ${i}?` })));
   await page.goto('/organize/');
   await expect(rail(page)).toBeVisible();
   expect(await sideways()).toBe(false);

@@ -150,7 +150,7 @@ class DecidedReviewThenMovedTests(LoopCase):
         return ended
 
     def test_returned_then_claimed_by_another_session_is_returned(self):
-        # Matches Northrend: the reviewer's process has ended (claim Stale) so another
+        # Matches Northgate: the reviewer's process has ended (claim Stale) so another
         # session can take it before finish records the run.
         other = tasks.agent('conversation:other', client='codex', name='other')
         dispatched.run(self.task)

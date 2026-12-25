@@ -13,7 +13,7 @@ The person asked on 2026-12-19 for an Android app that pairs through sync like a
 The feasibility analysis is Artifact A-xsvhq. The person chose the satellite design on the same day.
 
 A phone cannot hold the person's workspace as a laptop does.
-The live installation on Northrend held 268,292 memories on 2026-12-19: 3.3 GB in Qdrant and 463 MB of source snapshots.
+The live installation on the Windows PC held 268,292 memories on 2026-12-19: 3.3 GB in Qdrant and 463 MB of source snapshots.
 A paired sync sends about 15 MB of JSON per 500 memories with their 1,024-dimension vectors (`sync_ws.py:63`), so the first sync would move about 8 GB.
 Qdrant cannot run there as Istaryo starts it: `qdrant_runner` downloads a binary and runs it, and Android 10 and later refuse to run files from an app's data folder.
 The datasets the phone needs are small: the Board's database is 31 MB, Notes 13 MB, Artifacts 55 MB, core memories 1.2 MB and skills 0.8 MB.

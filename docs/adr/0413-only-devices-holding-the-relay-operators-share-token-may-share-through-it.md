@@ -18,7 +18,7 @@ On the public relay, `sync.alexandruleca.com`, that means every Imprint user who
 The operator answers for that domain. A phishing or malware page on one link can get the whole domain flagged by Safe Browsing or suspended by its registrar or its CDN, which breaks every link on it.
 Until the domain is on the Public Suffix List, one link's page can also set cookies that every other link's pages receive.
 The relay cannot read a page, by design, and cannot end a link: only the sharer can.
-On 2026-12-12 Alex, who operates the public relay, decided that only people he gives a token to may share through it.
+On 2026-12-12 the owner, who operates the public relay, decided that only people they give a token to may share through it.
 
 ## Decision
 
@@ -48,7 +48,7 @@ On 2026-12-12 Alex, who operates the public relay, decided that only people he g
 
 ## Rejected alternatives
 
-- **Every device that syncs through the relay may share** (ADR 0412 as built). It exposes the operator's domain to every user of a public relay; this record exists because Alex rejected that on 2026-12-12.
+- **Every device that syncs through the relay may share** (ADR 0412 as built). It exposes the operator's domain to every user of a public relay; this record exists because the owner rejected that on 2026-12-12.
 - **An allow-list of devices or pairs.** The relay knows no device identities: pairs meet in rooms keyed by secrets the relay never sees (ADR 0018). Giving devices an identity the relay checks is a larger change than a bearer token, and a token already identifies a person by its label.
 - **One token for everyone the operator trusts.** Withdrawing one person would mean giving everyone else a new token.
 - **A bare token, sent to whichever relay serves Public links** (this record as first built, in 8e70e9d3). A security review reproduced an open relay receiving the `Authorization` header, and the check of a token probed any relay that asked; a second relay a workspace syncs through could collect the token and share under its label, in cleartext over `ws://`. Binding it to the issuing host costs the person nothing: they paste what the operator sent.

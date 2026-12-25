@@ -118,7 +118,7 @@ No test checks the page's two minutes.
   Without the permission, without a passkey, with a signature over another request, with a used nonce or outside its workspaces, nothing runs and no folder is made.
 - `tests/test_remote_forwarding.py`, `test_a_controller_starts_a_session_on_the_second_device_only_while_it_lets_the_first_start_there`: two devices, each a process of its own.
   With only the grant to answer, a start on the second device is refused there and nothing is made.
-  With **Let device-a start sessions here**, a new idea and a project start there with remote control on, named "Alex phone (remote control) via device-a".
+  With **Let device-a start sessions here**, a new idea and a project start there with remote control on, named "Sam phone (remote control) via device-a".
   Withdrawing it refuses the next start.
 
 **The page and the dashboard:**

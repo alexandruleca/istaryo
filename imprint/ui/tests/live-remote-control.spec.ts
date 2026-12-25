@@ -23,7 +23,7 @@ async function mockLive(page: Page) {
     { ...agent, id: 'unknown', name: 'Finch', directory: null, remote_control: { ...control, id: 'unknown' } },
   ];
   // A paired device can use the same card id as this device and allow answers.
-  const devices = [{ fingerprint: 'bbbbbbbb', name: 'bedrock', online: true, report_at: now, truncated: 0,
+  const devices = [{ fingerprint: 'bbbbbbbb', name: 'buildbox', online: true, report_at: now, truncated: 0,
     answer_workspaces: ['default'], agents: [{ ...agent, name: 'Anvil' }] }];
   await page.route('**/api/agents/live', route => route.fulfill({ json: {
     now, device: 'device-a', agents, devices, others: [], today: [], counts: { working: agents.length, waiting: 0, idle: 0, others: 1 },

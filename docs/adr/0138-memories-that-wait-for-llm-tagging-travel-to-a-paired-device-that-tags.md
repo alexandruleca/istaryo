@@ -10,17 +10,17 @@ description: A memory's "waiting for LLM tagging" marker syncs like its tags, so
 
 ## Context
 
-The user has two devices in two-way sync: a desktop (bedrock) with a GPU and LLM tagging on, and a laptop (Outland) with it off. They reported that Outland showed memories waiting for LLM tagging, and expected bedrock to tag them, since its tags reach Outland.
+The user has two devices in two-way sync: a desktop with a GPU and LLM tagging on, and a laptop with it off. They reported that the laptop showed memories waiting for LLM tagging, and expected the desktop to tag them, since its tags reach the laptop.
 
-Read on Outland on 2026-11-05 (`tag_pending` counts in its Qdrant collection):
+Read on the laptop on 2026-11-05 (`tag_pending` counts in its Qdrant collection):
 
 - 42,739 of its 79,008 memories waited for LLM tagging, and none of them had LLM tags.
-- A sample of 2,000 of them were all recorded on Outland, almost all from indexed files, stored between 2026-10-28 and 2026-10-31, while LLM tagging was on there. It was off by the time they waited.
-- Every LLM-tagged memory recorded on Outland was tagged between 2026-10-27 and 2026-10-31. None was tagged after that, so bedrock had tagged none of Outland's memories.
+- A sample of 2,000 of them were all recorded on the laptop, almost all from indexed files, stored between 2026-10-28 and 2026-10-31, while LLM tagging was on there. It was off by the time they waited.
+- Every LLM-tagged memory recorded on the laptop was tagged between 2026-10-27 and 2026-10-31. None was tagged after that, so the desktop had tagged none of the laptop's memories.
 
-The cause is in the code. Sync carries a memory's classification and its stamp, `llm_tagged` and `tagged_at` (ADR 0051), but not the `tag_pending` marker (ADR 0067). Bedrock stored Outland's memories as not waiting, so its background job never saw them. Delta sync (ADR 0116) versions a memory by `tagged_at`, so memories both devices already held were never sent again either. On Outland, with LLM tagging off, nothing would ever tag them.
+The cause is in the code. Sync carries a memory's classification and its stamp, `llm_tagged` and `tagged_at` (ADR 0051), but not the `tag_pending` marker (ADR 0067). The desktop stored the laptop's memories as not waiting, so its background job never saw them. Delta sync (ADR 0116) versions a memory by `tagged_at`, so memories both devices already held were never sent again either. On the laptop, with LLM tagging off, nothing would ever tag them.
 
-A device with LLM tagging off also never marked its new memories (ADR 0067). Even with the marker syncing, bedrock would not tag Outland's future memories.
+A device with LLM tagging off also never marked its new memories (ADR 0067). Even with the marker syncing, the desktop would not tag the laptop's future memories.
 
 ## Decision
 
@@ -36,14 +36,14 @@ A device with LLM tagging off also never marked its new memories (ADR 0067). Eve
 
 - **Turning LLM tagging on for the laptop.** It loads a tagging model on the weaker machine and duplicates the desktop's work, as the user said.
 - **Marking every unclassified memory as waiting on every device.** ADR 0067 keeps the classification of memories stored with LLM tagging off unless `imprint retag` runs. A single device with LLM tagging off would then show its whole index as waiting.
-- **Sending the marker only with each memory record.** Delta sync sends a memory only when it is missing or its `tagged_at` is newer, so the 42,739 memories bedrock already held would never carry it.
+- **Sending the marker only with each memory record.** Delta sync sends a memory only when it is missing or its `tagged_at` is newer, so the 42,739 memories the desktop already held would never carry it.
 - **Running `imprint retag` on the desktop.** It would re-tag the desktop's whole index, 79,008 memories here, including memories already tagged. It is a one-off, and new laptop memories would wait again.
 - **A per-memory "tag here or there" choice.** One setting, on by default, and the peer's own `tagger.llm` already say which device tags.
 
 ## Consequences
 
-- On the user's devices, once both run this version and sync, bedrock receives Outland's 42,739 waiting memories as its backlog, tags them in its background job, and the tags reach Outland. Outland never runs a tagging model.
-- New memories stored on Outland wait for bedrock's tags as long as bedrock tags. Until they arrive, they carry their keyword and zero-shot tags, as on a device that tags itself.
+- On the user's devices, once both run this version and sync, the desktop receives the laptop's 42,739 waiting memories as its backlog, tags them in its background job, and the tags reach the laptop. The laptop never runs a tagging model.
+- New memories stored on the laptop wait for the desktop's tags as long as the desktop tags. Until they arrive, they carry their keyword and zero-shot tags, as on a device that tags itself.
 - Two paired devices that both tag may tag the same waiting memory. The later classification wins everywhere (ADR 0051), and the duplicated work is limited to memories that waited on both devices at once.
 - A device paired with one that stops tagging keeps marking memories until the next sync tells it so. They wait until some device tags.
 - An older peer neither offers the dataset nor says whether it tags. It receives no backlog, and is not counted as a device that tags.
@@ -65,4 +65,4 @@ A device with LLM tagging off also never marked its new memories (ADR 0067). Eve
   - the handshake says whether this device tags and records whether the peer does, and an older peer counts as not tagging.
 - `tests/test_sync_delta.py`: the manifest lists the backlog, without memories classified since they were marked.
 - `imprint/ui/tests/queue-background.spec.ts`: the background card with tagging left to a paired device.
-- Not verified: the two real devices syncing over the relay and the desktop draining Outland's 42,739 memories.
+- Not verified: the two real devices syncing over the relay and the desktop draining the laptop's 42,739 memories.

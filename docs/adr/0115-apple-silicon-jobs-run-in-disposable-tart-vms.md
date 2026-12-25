@@ -5,7 +5,7 @@ description: macOS jobs run one per freshly cloned Tart macOS VM on the owner's 
 
 - Status: Accepted
 - Date: 2026-10-29
-- Scope: macOS workflow jobs and the Outland laptop
+- Scope: macOS workflow jobs and the Apple silicon laptop
 - Amends:
   - [ADR 0083](0083-apple-silicon-laptop-runner.md) — macOS jobs run in a disposable VM instead of under the owner's account, and the package is installed again
   - [ADR 0112](0112-ci-runs-on-the-owners-machines.md) — the macOS runner no longer persists between jobs
@@ -40,8 +40,8 @@ before the image replaces the previous one: a VM stopped seconds after the runne
 install lost it, and jobs then ran the base image's own runner without the flag.
 
 The VM runner keeps the labels `[self-hosted, macOS, ARM64, imprint-apple-silicon]`,
-so every macOS workflow moves to it unchanged, and the bare-metal
-`Outland-apple-silicon` runner is retired. The macOS `package-macos` job installs
+so every macOS workflow moves to it unchanged, and the laptop's bare-metal
+runner is retired. The macOS `package-macos` job installs
 the `.pkg` with `sudo installer`, bootstraps it and runs the installed runtime smoke
 after the payload validation; the install step refuses to run on a self-hosted
 runner without `IMPRINT_DISPOSABLE_RUNNER=1`. Pull requests still skip macOS jobs.
@@ -98,7 +98,7 @@ runner without `IMPRINT_DISPOSABLE_RUNNER=1`. Pull requests still skip macOS job
 
 ## Validation
 
-- Executed on Outland (Apple M3, 16 GB, macOS 26.6.2), 2026-10-29:
+- Executed on the laptop (Apple M3, 16 GB, macOS 26.6.2), 2026-10-29:
   - Tart 2.41.1 from its GitHub release: checksum matched, `spctl` accepts it as
     notarized Developer ID (Cirrus Labs, 9M2P8L4D89).
   - `prepare-image.sh` baked `imprint-runner-golden` from the pinned

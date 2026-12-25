@@ -235,11 +235,11 @@ class Pair(unittest.TestCase):
         job = self.on("a", schedule.create, "job", payload={"command": "learn"}, in_="5m", now=NOW)
         prompt = self.on("a", schedule.create, "prompt", payload={"question": "What did I do?"}, in_="5m", now=NOW)
         self.exchange()
-        names = {"device-a": "northrend"}
+        names = {"device-a": "northgate"}
         with patch.object(schedule, "device_names", return_value=names):
             listed = {entry["id"]: entry for entry in self.on("b", schedule.list_entries)["entries"]}
-            self.assertEqual((listed[job["id"]]["owned"], listed[job["id"]]["owner_name"]), (False, "northrend"))
-            self.assertEqual((listed[prompt["id"]]["owned"], listed[prompt["id"]]["owner_name"]), (False, "northrend"))
+            self.assertEqual((listed[job["id"]]["owned"], listed[job["id"]]["owner_name"]), (False, "northgate"))
+            self.assertEqual((listed[prompt["id"]]["owned"], listed[prompt["id"]]["owner_name"]), (False, "northgate"))
             here = self.on("a", schedule.get, job["id"])
             self.assertEqual((here["owned"], here["owner_name"]), (True, ""))
         with patch("imprint.queue.submit", Mock(return_value={"job_id": "j", "merged": False})):
@@ -247,8 +247,8 @@ class Pair(unittest.TestCase):
         self.exchange()
         with patch.object(schedule, "device_names", return_value=names):
             alerts = {alert["entry_id"]: alert for alert in self.on("b", schedule.alerts)}
-        self.assertEqual(alerts[job["id"]]["owner_name"], "northrend")
-        self.assertEqual(alerts[prompt["id"]]["owner_name"], "northrend")
+        self.assertEqual(alerts[job["id"]]["owner_name"], "northgate")
+        self.assertEqual(alerts[prompt["id"]]["owner_name"], "northgate")
         self.assertFalse(alerts[job["id"]]["owned"])
         # A pairing that gave no hostname: the device is named by its id.
         with patch.object(schedule, "device_names", return_value={}):

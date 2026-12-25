@@ -10,7 +10,7 @@ description: A device setting up a project clones into a temporary folder and mo
 
 ## Context
 
-On 2026-11-30 the owner reported that his Mac (Outland.local, Dispatcher roles work, review, refine and deploy) "failed setting up projects with error repository already exists or something like that". [`setup.py`](../../imprint/dispatch/setup.py) reported only the last line of git's output. Every ssh failure ends the same way:
+On 2026-11-30 the owner reported that their Mac (Dispatcher roles work, review, refine and deploy) "failed setting up projects with error repository already exists or something like that". [`setup.py`](../../imprint/dispatch/setup.py) reported only the last line of git's output. Every ssh failure ends the same way:
 
 ```
 git@github.com: Permission denied (publickey).

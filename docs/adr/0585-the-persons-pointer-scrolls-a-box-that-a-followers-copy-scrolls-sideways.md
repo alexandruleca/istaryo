@@ -10,12 +10,12 @@ description: While a following visitor's copy is kept at the person's place, the
 
 ## Context
 
-On 2026-12-23 Alex reported that a phone following his desktop Presentation was "off".
+On 2026-12-23 the owner reported that a phone following their desktop Presentation was "off".
 Besides the place landing on other content ([ADR 0584](0584-a-spot-in-a-boxs-gap-names-the-content-beside-it.md)), the person's pointer was often not on the phone at all: a table wider than a phone sits in a box of its own that scrolls sideways (`overflow-x: auto`), as the pages agents publish lay their tables out.
 At 1280 pixels the person points at a cell of the fourth column, and in the visitor's 390-pixel copy that cell lies past the box's visible part.
 The viewer draws the person's pointer at the cell, which is at or past the phone's right edge, over other content of the table.
 
-Measured with the person at 1280 by 800 and the visitor at 390 by 844 on pages Alex shared: of the person's pointer positions sampled over their view, 10% on A-vqzz5, 19% on A-h26zc and 3% on A-j6r25 fell past the phone's edge, every one in such a box (`cmd/share/testdata/measure-follow.mjs`).
+Measured with the person at 1280 by 800 and the visitor at 390 by 844 on pages the owner shared: of the person's pointer positions sampled over their view, 10% on A-vqzz5, 19% on A-h26zc and 3% on A-j6r25 fell past the phone's edge, every one in such a box (`cmd/share/testdata/measure-follow.mjs`).
 ADR 0426 replays no input in the copy: only the place and the pointer reach it, as spots of content, and the pin tool keeps the place at the top of the view until the visitor's own wheel, touch, key or click.
 
 ## Decision

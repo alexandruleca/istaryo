@@ -99,7 +99,7 @@ Without the local helper model, or with **Without the local helper**, the job pr
   - preference memories become core memory proposals with and without the model.
 - `imprint/ui/tests/organize.spec.ts`: proposals grouped by target with their evidence, moving one, keeping a group, the decided list, the last run's summary, and queueing a run without the model.
 - Read-only dry runs on the maintainer's workspace on macOS, which stored nothing:
-  - The workspace holds 5,732 memories without a project, 1,514 in `Code` and 6,057 in `cloud-ai-convos`, across 361 catch-all sources.
+  - The workspace holds 5,732 memories without a project, 1,514 in `Code` and 6,057 in `chat-convos`, across 361 catch-all sources.
   - Matching every name proposed `Code` for 122 sources and plain words like `client` for dozens more. The identifier rule and the folder catch-alls replaced these with distinctive targets: 140 of the first 300 sources (129 by name, 11 by path).
   - The model first quoted the "Imprint conversation" header of conversation snapshots, which placed four sources in `imprint`. Reading conversations' messages only removed those.
   - Profiles took 4–12 s each.

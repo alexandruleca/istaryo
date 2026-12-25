@@ -13,7 +13,7 @@ description: A Dispatched review whose session moved the Task to Ready or Done d
 
 ## Context
 
-On Northrend on 2026-12-01, a Codex review of T-9chy8 (run `4a91f4b0874f`) moved the Task to Ready with findings at 12:40. At 12:41, before the run's end was recorded, the interactive session grimforge-z5222 claimed it again. [`dispatched.finish`](../../imprint/dispatch/dispatched.py) treated only "the Task is Done or Ready now" as a decided review:
+On the Windows PC on 2026-12-01, a Codex review of T-9chy8 (run `4a91f4b0874f`) moved the Task to Ready with findings at 12:40. At 12:41, before the run's end was recorded, the interactive session grimforge-z5222 claimed it again. [`dispatched.finish`](../../imprint/dispatch/dispatched.py) treated only "the Task is Done or Ready now" as a decided review:
 
 - it recorded the run as `failed`, "ended (exit code 0) without deciding the review", which counted toward `dispatch.failure_limit` and the per-Task hand-off ([ADR 0255](0255-four-review-rounds-before-the-person-and-failures-that-are-not-the-tasks-do-not-count.md));
 - it never wrote the "sent this Task back to Ready" note, so the review-round count across paired devices ([ADR 0234](0234-the-dispatcher-counts-review-rounds-and-failures-across-paired-devices.md)) missed the round;

@@ -367,20 +367,20 @@ class LinkedWorktreeTests(FolderCase):
 class WslLinkedWorktreeTests(unittest.TestCase):
     """On a Windows runtime, a WSL worktree's main checkout is found by the distribution's git."""
 
-    WORKTREE = '\\\\wsl.localhost\\Ubuntu-26.04\\home\\alexa\\.imprint\\worktrees\\gdpr-web-compliance\\T-mefdy'
-    MAIN = '\\\\wsl.localhost\\Ubuntu-26.04\\home\\alexa\\code\\gdpr-web-compliance'
+    WORKTREE = '\\\\wsl.localhost\\Ubuntu-26.04\\home\\user\\.imprint\\worktrees\\example-app\\T-mefdy'
+    MAIN = '\\\\wsl.localhost\\Ubuntu-26.04\\home\\user\\code\\example-app'
 
     def test_a_wsl_dispatcher_worktree_gives_the_main_checkout_as_its_unc_path(self):
         answers = {
             'rev-parse': '\n'.join([
-                '/home/alexa/.imprint/worktrees/gdpr-web-compliance/T-mefdy', '',
-                '/home/alexa/code/gdpr-web-compliance/.git/worktrees/T-mefdy',
-                '/home/alexa/code/gdpr-web-compliance/.git',
-                'a' * 40, 'task/mefdy-decide-should-the-banner-run-under']),
+                '/home/user/.imprint/worktrees/example-app/T-mefdy', '',
+                '/home/user/code/example-app/.git/worktrees/T-mefdy',
+                '/home/user/code/example-app/.git',
+                'a' * 40, 'task/mefdy-decide-where-the-banner-runs']),
             'worktree': '\n'.join([
-                'worktree /home/alexa/code/gdpr-web-compliance', 'HEAD ' + 'b' * 40, 'branch refs/heads/main', '',
-                'worktree /home/alexa/.imprint/worktrees/gdpr-web-compliance/T-mefdy', 'HEAD ' + 'a' * 40,
-                'branch refs/heads/task/mefdy-decide-should-the-banner-run-under', '']),
+                'worktree /home/user/code/example-app', 'HEAD ' + 'b' * 40, 'branch refs/heads/main', '',
+                'worktree /home/user/.imprint/worktrees/example-app/T-mefdy', 'HEAD ' + 'a' * 40,
+                'branch refs/heads/task/mefdy-decide-where-the-banner-runs', '']),
         }
         calls = []
 
@@ -393,28 +393,28 @@ class WslLinkedWorktreeTests(unittest.TestCase):
              patch.object(folders, '_from_sessions', return_value=self.WORKTREE), \
              patch.object(folders.os.path, 'isdir', side_effect=lambda p: p in (self.WORKTREE, self.MAIN)), \
              patch.object(git, 'run', side_effect=run):
-            found = folders.resolve('gdpr-web-compliance')
+            found = folders.resolve('example-app')
 
-        self.assertEqual(found, {'project': 'gdpr-web-compliance', 'ok': True, 'path': self.MAIN, 'source': 'session',
-                                 'distro': 'Ubuntu-26.04', 'repository': '/home/alexa/code/gdpr-web-compliance',
+        self.assertEqual(found, {'project': 'example-app', 'ok': True, 'path': self.MAIN, 'source': 'session',
+                                 'distro': 'Ubuntu-26.04', 'repository': '/home/user/code/example-app',
                                  'subfolder': '', 'branch': 'main', 'commit': 'b' * 40,
-                                 'git_dir': '/home/alexa/code/gdpr-web-compliance/.git'})
+                                 'git_dir': '/home/user/code/example-app/.git'})
         # git.run runs both inside the distribution: see GitWhereTheFolderLivesTests.
         self.assertEqual(calls, [(self.WORKTREE, 'rev-parse'), (self.WORKTREE, 'worktree')])
 
     def test_a_wsl_main_checkout_this_runtime_cannot_open_keeps_the_worktree(self):
         answers = {
             'rev-parse': '\n'.join([
-                '/home/alexa/.imprint/worktrees/gdpr-web-compliance/T-mefdy', '',
-                '/home/alexa/code/gdpr-web-compliance/.git/worktrees/T-mefdy',
-                '/home/alexa/code/gdpr-web-compliance/.git', 'a' * 40, 'task/mefdy-x']),
-            'worktree': 'worktree /home/alexa/code/gdpr-web-compliance\nHEAD ' + 'b' * 40 + '\nbranch refs/heads/main\n',
+                '/home/user/.imprint/worktrees/example-app/T-mefdy', '',
+                '/home/user/code/example-app/.git/worktrees/T-mefdy',
+                '/home/user/code/example-app/.git', 'a' * 40, 'task/mefdy-x']),
+            'worktree': 'worktree /home/user/code/example-app\nHEAD ' + 'b' * 40 + '\nbranch refs/heads/main\n',
         }
         with patch.object(sys, 'platform', 'win32'), \
              patch.object(workspace_policy, 'project_root', return_value=self.WORKTREE), \
              patch.object(folders.os.path, 'isdir', side_effect=lambda p: p == self.WORKTREE), \
              patch.object(git, 'run', side_effect=lambda path, *args, **_: answers[args[0]]):
-            found = folders.resolve('gdpr-web-compliance')
+            found = folders.resolve('example-app')
 
         self.assertEqual((found['ok'], found['path'], found['source'], found['branch'], found['commit']),
                          (True, self.WORKTREE, 'mapping', 'task/mefdy-x', 'a' * 40))

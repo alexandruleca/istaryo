@@ -13,9 +13,9 @@ description: Needs you, the Board's comment chip, the toasts and the Task drawer
 
 ## Context
 
-On 2026-11-30 the owner reported that comments for him could not be cleared in any way, that Done Tasks still showed under comments for him and on Needs you, and that sync seemed to keep restoring them. The live Windows Board (copied read-only to a scratch folder) showed why:
+On 2026-11-30 the owner reported that comments for them could not be cleared in any way, that Done Tasks still showed under comments for them and on Needs you, and that sync seemed to keep restoring them. The live Windows Board (copied read-only to a scratch folder) showed why:
 
-- `user_inbox` returned only the 20 newest unread comments, the agents' inbox limit (`INBOX` in [`comments.py`](../../imprint/tasks/comments.py)). The person had 62 unread, so each batch of 20 he read or dismissed was replaced by 20 older ones. The toasts' memory of what they had told keeps only comments still in that window, so a comment pushed out and brought back was toasted again.
+- `user_inbox` returned only the 20 newest unread comments, the agents' inbox limit (`INBOX` in [`comments.py`](../../imprint/tasks/comments.py)). The person had 62 unread, so each batch of 20 they read or dismissed was replaced by 20 older ones. The toasts' memory of what they had told keeps only comments still in that window, so a comment pushed out and brought back was toasted again.
 - 33 of the 62 were on Done Tasks. Review passes, "cannot deploy" notes and failed-review summaries are addressed to the person and stay unread after the Task ends.
 - A non-comment row's dismissal was keyed by its Task's `updated_at` ([`needs_you.py`](../../imprint/needs_you.py)). Any event moves that time: an agent's comment, a claim, a checkpoint, or an event arriving by sync. So "Assigned to you." came back after every such change, though ADR 0241 says a dismissed row returns when its *reason* changes.
 - The sync importer took only 32-hex comment ids as read marks ([`merge.py`](../../imprint/tasks/merge.py)), so `read:dismissed:` marks were refused on the paired device, though ADR 0241 says they reach it. The live store held 77 read marks and no dismissal at all.
