@@ -32,6 +32,8 @@ rejects any other write call, and directs writes to the dashboard. Voice may wri
   (`set_reminder`, `set_timer`, `schedule_job`, `schedule_prompt`, `list_reminders`,
   `cancel_reminder`) write only this device's `data/schedule.sqlite3`
   ([ADR 0158](adr/0158-reminders-timers-and-scheduled-jobs-fire-from-the-api-process.md)).
+  A scheduled job runs later like any other job, so one asked for by voice, such as re-indexing a folder or learning conversations, can change memory when it runs.
+  Cancel it on the [Reminders](dashboard.md#reminders) page or by voice before then.
 - **A new Note.** "Echo, take a note" (`take_note`) adds a [Note](notes.md) with what you said, and Echo says its title back.
   It saves one Note per reply, and the Note says that Echo took it ([notes](notes.md#asking-echo)).
   Voice cannot change or delete a Note, its own included

@@ -28,7 +28,7 @@ const steps = [
 
 // What guards a shared Artifact (docs/artifacts.md, docs/threat-model.md).
 const trust = [
-  { icon: 'laptop', title: 'The page stays with you', body: 'Your own device answers for its link, so a link works while one of your devices with that Version is online. The relay holds only the text of a link preview, while the link is served.' },
+  { icon: 'laptop', title: 'The page stays with you', body: 'A Public link works only while a computer with the shared Version is online and running Istaryo. A home server counts. A paired phone can store the Version but can’t serve it to visitors. The relay holds only the text of a link preview while the link is served.' },
   { icon: 'lock', title: 'Encrypted under the link’s key', body: 'The relay passes the page on without being able to read it. By default, the page that opens a link comes from a separate viewer; a link made for embedding trusts the relay to supply it.' },
   { icon: 'key', title: 'Only you share', body: 'Agents publish Artifacts, but never make a link. A visitor’s Comment reaches them as unverified text.' },
   { icon: 'link', title: 'You decide on the preview', body: 'Chat apps show a title and description for a link. That text is public and stays where it was posted, so clear “Publish a link preview” when even the title is private.' },

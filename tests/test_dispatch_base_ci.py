@@ -1,13 +1,14 @@
 """Land gates Git pushes on the exact remote head's workflow verdict."""
 
 import json
+import os
 import threading
 import time
 from unittest.mock import patch
 from urllib.parse import parse_qsl, urlsplit
 
 from imprint import needs_you, tasks
-from imprint.dispatch import base_ci, deploy, dispatched, guards, loop, prs, status, store
+from imprint.dispatch import base_ci, deploy, dispatched, git, guards, loop, prs, status, store
 
 from test_dispatch_deploy import DeployCase
 from test_dispatch_loop import _until
@@ -275,6 +276,56 @@ class BaseCITests(DeployCase):
             self.assertFalse(probe_expired.is_set(), 'Land did not finish while the dev CI probe was pending')
         finally:
             release.set()
+
+    def on_feature(self, workflow):
+        """Two reviewed Tasks of one Feature, whose branch starts from a base with this ci.yml."""
+        self.enterContext(patch.dict(os.environ, {'IMPRINT_DISPATCH_FEATURE_BRANCHES': 'true'}))
+        self.initial = self.move_base(base_ci.WORKFLOW, workflow)
+        _git(self.repo, 'pull', '-q', '--ff-only')
+        feature = tasks.create('Shop launch', project='shop', kind='feature')['id']
+        first = self.task
+        tasks.link(first, feature=feature)
+        self.person_done()
+        self.task = tasks.create('Sibling', project='shop', status='ready', feature=feature, acceptance=['ok'])['id']
+        with patch.dict(os.environ, {'FAKE_WRITE': '{"another":"sibling"}'}):
+            self.person_done()
+        return f'feature/{feature[2:]}-shop-launch', first, self.task
+
+    def test_tasks_land_one_after_the_other_on_a_feature_branch_where_ci_never_runs(self):
+        branch, first, second = self.on_feature('name: CI\non:\n  push:\n    branches: [main, dev]\n'
+                                         '  pull_request:\n    branches: [main, dev]\n')
+        store.save_base_ci({'repo': REPO, 'repository': REPO, 'base': branch, 'head': self.initial, 'verdict': 'pending',
+                            'since': self.clock.time(), 'notice': '', 'merges': [], 'workspace': 'default'})
+        self.assertIn(branch, base_ci.status_notes('default')[0])  # an earlier version waited here
+        landed = [self.tick(), self.tick()]  # the clock stands still
+        self.assertEqual([(run['task'], run['base'], run['outcome']) for run in landed],
+                         [(first, branch, 'deployed'), (second, branch, 'deployed')])
+        self.assertEqual(self.ci_calls(), [])
+        self.assertEqual(base_ci.status_notes('default'), [])
+        self.assertIsNone(store.base_ci(REPO, branch))
+        self.assertEqual(self.remote('dev'), self.initial)
+
+    def test_a_feature_branch_where_ci_runs_or_cannot_be_read_waits_for_it_and_says_so(self):
+        for triggers in ('push', '{push: {branches: ["feature/**"]}}', '{push: {branches: ["rel+"]}}'):
+            with self.subTest(triggers=triggers), patch.object(git, 'result', return_value=(0, f'on: {triggers}', '')):
+                self.assertFalse(base_ci._never_runs('.', 'a' * 40, 'feature/abc12-shop-launch'))
+        branch, _, _ = self.on_feature('name: CI\non: push  # everywhere\n')
+        self.assertIsNone(self.tick())
+        self.assertEqual(self.remote(branch), self.initial)
+        self.assertEqual(base_ci.status_notes('default'),
+                         [f'Land waits for CI on {REPO}@{branch} at {self.initial}.'])
+        self.answers[self.initial] = {'conclusion': 'success'}
+        self.advance()
+        run = self.tick() or self.tick()
+        self.assertEqual((run['base'], run['outcome']), (branch, 'deployed'))
+
+    def test_a_base_outside_a_feature_still_waits_when_its_ci_never_runs_on_a_push(self):
+        self.initial = self.move_base(base_ci.WORKFLOW, 'name: CI\non: pull_request\n')
+        _git(self.repo, 'pull', '-q', '--ff-only')
+        self.person_done()
+        self.assertIsNone(self.tick())
+        self.assertEqual(self.remote('dev'), self.initial)
+        self.assertEqual(base_ci.status_notes('default'), [f'Land waits for CI on {REPO}@dev at {self.initial}.'])
 
     def test_failure_from_a_head_replaced_during_the_probe_is_ignored(self):
         self.person_done()

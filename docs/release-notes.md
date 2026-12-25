@@ -3,6 +3,41 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.6.0
+
+### Ranyar fits your screen and your devices
+
+- **Pages follow the screen's real pixels per inch.** Many phones and tablets draw apps larger than their screen calls for, and Ranyar came out zoomed in there. It now draws smaller on those, so a small tablet can get the tablet's layout. **Devices → Appearance → Size** offers **Automatic**, **Compact** and **Large**, which is the size you had ([Ranyar's pages](android.md#page-by-page)).
+- **Pick the default device.** With two or more laptops paired, **Devices → Default device** says which one Ranyar uses for Chat, Search, what you share, new sessions and new recordings. **Automatic** uses the laptop seen last, as before.
+- **Your face opens Ranyar too**, sends a share and confirms what you do on an agent, where Android lets apps use the device's face reader. **Devices → Unlocking → Use your face** turns that off. Some phones and tablets keep their face reader to themselves: there the switch says so, and Ranyar asks for your PIN, pattern or password ([unlock](android.md#unlock)).
+- **A new lock screen** shows Istaryo's mark, the state and one button that names what opens Ranyar on your device. It follows Android's Dark theme and stands still when animations are off.
+- Ranyar no longer closes by itself when you leave it or change its theme right after unlocking.
+
+### Connected agents tells you what went wrong
+
+- **A row says why a connection failed**, from the whole log of the run. It could show the last line of progress instead, or a next step that had nothing to do with it.
+- **A WSL profile whose setup did not finish** no longer counts as connected, and **Add to memory** leaves its conversations alone until it is.
+- A message about a request that was refused goes away once the list shows the state you asked for.
+- **Disconnect** waits for an up-to-date list, so its confirmation names everything that goes with it.
+
+### Chat says what it did with your reminders
+
+A reply that sets, lists or cancels reminders, timers, jobs or scheduled questions now says so in plain words, and says when nothing was set or cancelled.
+
+### Dispatcher and Board
+
+- **Tasks of one Feature land one after the other.** On a Feature branch where your CI does not start, Land waited up to an hour for each Task. It no longer waits there. The whole Feature still passes CI before it reaches your project's base branch, and every other branch keeps its check ([base CI](dispatcher/landing.md#base-ci-before-landing)).
+- **A lost connection** while a Task lands shows as waiting for Land, which tries again by itself. It no longer asks you to merge the Task.
+- **Work that shipped through a chain of squash merges** can be recorded as landed: `task_edit(action="reconcile_landing")` checks each pull request on GitHub and in Git, and merges nothing ([reconcile a landing](dispatcher/reconciliation.md)).
+
+### Guides and website
+
+The guides, the download page and the feature pages were read against the app and corrected: what a Public link needs to work, what Ranyar does without a laptop, what is hidden before it is stored, and which download runs on Linux on Arm.
+
+### For relay operators
+
+- A relay on Windows keeps trying for two seconds when Windows aborts a client's read. It gave up after five tries, which a busy machine could use up at once.
+
 ## v1.5.0
 
 ### Connect your agents without a terminal

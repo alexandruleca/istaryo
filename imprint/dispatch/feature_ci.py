@@ -2,52 +2,14 @@
 
 from __future__ import annotations
 
-import re
-
-from . import base_ci, feature_pr, git, prs
-
-
-def _matches(patterns: list, branch: str) -> bool:
-    """Ordered GitHub branch patterns. Do not guess at unsupported filters."""
-    if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
-        raise ValueError('Expected a list of branches in the CI workflow')
-    included = False
-    for pattern in patterns:
-        glob = pattern.removeprefix('!')
-        if any(c in glob for c in '[]+?\\'):
-            raise ValueError('Unsupported branch pattern in the CI workflow')
-        regex = '.*'.join(re.escape(part).replace(r'\*', '[^/]*') for part in glob.split('**'))
-        if re.fullmatch(regex, branch):
-            included = not pattern.startswith('!')
-    return included
+from . import base_ci, ci_triggers, feature_pr, git, prs
 
 
 def event_for(workflow: str, branch: str, base: str) -> str:
     """A pull request filters its target, a push filters its source."""
-    import yaml
-    try:
-        triggers = yaml.load(workflow, Loader=yaml.BaseLoader)['on']
-    except (yaml.YAMLError, KeyError, TypeError) as error:
-        raise ValueError('Could not read the triggers of the full CI workflow') from error
-    if isinstance(triggers, str):
-        triggers = [triggers]
-    if isinstance(triggers, list):
-        triggers = dict.fromkeys(triggers)
-    if not isinstance(triggers, dict):
-        raise ValueError('Expected CI workflow events')
     for event, ref in [('push', branch), ('pull_request', base)]:
-        if event not in triggers:
-            continue
-        filters = triggers[event] or {}
-        if not isinstance(filters, dict):
-            raise ValueError('Could not read the branch filters of the full CI workflow')
-        if 'branches' in filters and not _matches(filters['branches'], ref):
-            continue
-        if 'branches-ignore' in filters and _matches(filters['branches-ignore'], ref):
-            continue
-        if ('tags' in filters or 'tags-ignore' in filters) and not any(k.startswith('branches') for k in filters):
-            continue
-        return event
+        if ci_triggers.starts(workflow, event, ref):
+            return event
     raise ValueError('The full CI workflow runs on neither this branch nor a pull request into its base')
 
 
