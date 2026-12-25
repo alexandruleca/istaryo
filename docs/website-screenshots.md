@@ -39,6 +39,7 @@ Each is 1600 by 1000 CSS pixels at twice the resolution, 3200 by 2000 in the fil
 
 - `ranyar-phone` is 412 by 915 CSS pixels at twice the resolution, because a phone app in a desktop's shape would show a layout no phone has.
 - `connected-agents` is a close-up: 1280 by 800 CSS pixels at two and a half times, which gives the same 3200 by 2000, so the list can be read at the size the website shows it.
+  The whole page would show the other settings and name environment variables, which the [rules](#rules-for-the-pictures) leave out.
 
 Keep the names: the website and the guides use them.
 
