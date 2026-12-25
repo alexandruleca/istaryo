@@ -70,7 +70,7 @@ Skills and personas sync as registry entries and are never installed into client
 
 ## Ask: search, Chat and Echo
 
-**Ask** brings Chat and Echo, and in its composer's **+** menu search and **Shared**, from the home device: the paired laptop that answers for the phone, the one named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](../docs/adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+**Ask** brings Chat and Echo, and in its composer's **+** menu search and **Shared**, from the home device: the paired laptop that answers for the phone, the **Default device** picked on **Devices** when it is online, otherwise the linked laptop seen last ([ADR 0512](../docs/adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 Each request goes to that one laptop and is never repeated on another.
 
 - **Search** shows the laptop's ranked results for the paired workspace, and **Recall facts** its facts.
@@ -124,7 +124,7 @@ The laptop needs **Sync recordings** on in **Devices and sync**; the phone turns
    A notification shows that the microphone is in use, with a **Stop** button.
    The recording continues with the screen off, the phone locked or the app closed ([ADR 0523](../docs/adr/0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md)).
 3. Stop it on the page or in the notification.
-   The phone sends the audio to the paired laptop that syncs recordings and was seen last, as soon as a network is there, and resumes after a dropped connection.
+   The phone sends the audio to a paired laptop that syncs recordings, the default device or else the one seen last, as soon as a network is there, and resumes after a dropped connection.
 4. The laptop transcribes and diarizes it by itself.
    The transcript, by speaker, appears on the phone after the next exchange: at once while the app is open, otherwise with the periodic sync.
 

@@ -49,6 +49,14 @@ def devices():
     return found
 
 
+def laptops():
+    """The names, by fingerprint, of the paired devices that can answer for this one (ADR 0614):
+    those syncing with it now, except another phone or tablet."""
+    return {p['peer']['fingerprint']: p['peer'].get('hostname') or 'Paired device'
+            for p in sync_pairs.pairs(public=True)
+            if p['enabled'] and p['state'] == 'active' and not p.get('peer_satellite') and p['peer'].get('fingerprint')}
+
+
 def recording_row(meta, known, files=None):
     """A recording with the device that transcribes it, and whether that
     device takes recordings, so the phone can say when it never will; with
@@ -351,9 +359,13 @@ def read(view, body, pairing, files=None):
                  for p in sync_pairs.pairs(public=True) if p['enabled'] and p['state'] == 'active']
         import istaryo_satellite
         from imprint.config_schema import resolve
+        known, chosen = laptops(), resolve('sync.home_device')[0]
         return {'pairs': pairs, 'pairing': pairing.state, 'push': istaryo_satellite.push_host(),
                 'channel': istaryo_satellite.update_channel(), 'sidebar': resolve('ui.satellite_sidebar')[0],
-                'theme': resolve('ui.satellite_theme')[0]}
+                'theme': resolve('ui.satellite_theme')[0],
+                'laptops': [{'fingerprint': fingerprint, 'name': name} for fingerprint, name in known.items()],
+                # A default that is paused or no longer paired answers nothing, so it shows as none.
+                'home_device': chosen if chosen in known else ''}
     if view == 'peers':
         # Every pairing in the shape the desktop's Paired devices card reads (ADR 0560).
         return sync_pairs.pairs(public=True)
@@ -472,6 +484,14 @@ def change(action, body, pairing):
             raise ValueError('Choose a light, dark or system theme')
         from imprint import config_schema
         config_schema.set_value('ui.satellite_theme', body['theme'])
+        return
+    elif action == 'home-device':
+        # The laptop asked first, kept on this device; empty asks the one seen last (ADR 0614).
+        fingerprint = body.get('fingerprint')
+        if fingerprint != '' and (not isinstance(fingerprint, str) or fingerprint not in laptops()):
+            raise ValueError('Choose a laptop that syncs with this device')
+        from imprint import config_schema
+        config_schema.set_value('sync.home_device', fingerprint)
         return
     elif action == 'transcriber':
         recordings.request_transcription(body['id'], body.get('fingerprint'))

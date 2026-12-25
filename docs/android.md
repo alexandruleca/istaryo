@@ -129,6 +129,8 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Its actions menu has **Sync now**, **Pause automatic sync**, **Stop syncing this workspace**, **Forget on both devices** and **Remove from this device**, each acting on the phone's own pairing as the laptop's would; use the last for a laptop that was reset or sold.
   The phone runs no agents, so the switches that let a device answer or start its agents are left out.
   On a phone the page keeps its short list of laptops and when each last synced.
+  With two or more laptops, **Default device** picks the one Ranyar uses: for [Ask, Search and what you share](#ask-a-laptop-search-chat-and-echo), the memory on Home, new sessions and new recordings ([ADR 0614](adr/0614-the-person-picks-ranyars-default-device-and-recordings-and-new-sessions-follow-it.md)).
+  **Automatic** uses the laptop seen last.
   **Appearance** chooses **Light**, **Dark** or **System**, which follows Android's Dark theme setting; the phone keeps the choice ([`ui.satellite_theme`](configuration.md#all-settings)), and Android's status and navigation bars take the page's colours ([ADR 0573](adr/0573-ranyar-keeps-its-theme-on-the-phone-and-androids-bars-follow-the-page.md)).
   [Notifications](#push-notifications) and [Updates](#updates) follow.
 - **Board.**
@@ -205,7 +207,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   **Listen** plays the phone's own audio and **Download** saves it in Downloads, named after the meeting; the phone's server serves it only to its page, at an address made for each recording at each unlock ([ADR 0562](adr/0562-the-phone-serves-a-recordings-audio-to-its-page-under-a-per-recording-key-and-saves-a-download-in-downloads.md)).
   A recording that waits says which laptop transcribes it and warns when that laptop does not take recordings.
   **Transcribe again** also requests a [new transcript](audio-ingestion.md#transcribing-on-a-paired-device) after a successful or failed attempt while the phone still has the audio.
-  It asks the same laptop if possible, otherwise the most recently seen laptop that syncs recordings.
+  It asks the same laptop if possible, otherwise the default device when it syncs recordings, or the most recently seen laptop that does.
   Use **Transcribe on** to choose another laptop.
   **Delete audio**, for a transcribed recording, asks first and keeps the transcript; as on a laptop, the laptops that sync recordings delete their copy at the next exchange.
   A whole recording, with its memories, is deleted on the laptop.
@@ -274,7 +276,7 @@ To write to the new session, answer it or stop it from the phone, the device's *
 
 ## Ask a laptop: search, Chat and Echo
 
-Each request goes to one **home device**: the laptop named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+Each request goes to one **home device**: the [default device](#page-by-page) you picked on **Devices** (`sync.home_device`) when it is online, otherwise the linked laptop seen last ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 A request is never sent to two laptops, and the laptop answers only from the workspace paired with the phone.
 
 - **Search** sends its query to the home device ([the Search page](#page-by-page)).

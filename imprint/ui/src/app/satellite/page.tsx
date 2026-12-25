@@ -16,7 +16,7 @@ import { Tokens } from "./tokens";
 import { Recordings, Reminders } from "./meetings";
 import { change, LastExchange, PhoneSource, Save, useLocal } from "./local";
 import { PageCard, SatellitePage, ShellNotices } from "./frame";
-import { Devices, useOpened } from "./device";
+import { Devices, useOpened, type Laptop } from "./device";
 import { usePhoneTheme } from "./theme";
 import type { ThemeChoice } from "@/lib/theme";
 import { StartSheet, type StartTarget } from "./start";
@@ -29,7 +29,7 @@ type Pairing = { stage?: string; session?: string; name?: string; fingerprint?: 
 // `sidebar` and `theme`: the phone's ui.satellite_sidebar and ui.satellite_theme settings, which the page's own origin
 // could not keep (a new port each unlock).
 type Status = { pairs: Pair[]; pairing: Pairing; push?: string | null; channel?: string; sidebar?: "expanded" | "collapsed";
-  theme?: ThemeChoice };
+  theme?: ThemeChoice; laptops?: Laptop[]; home_device?: string };
 
 function PairProgress({ pairing, refresh }: { pairing: Pairing; refresh: () => void }) {
   if (pairing.error) return <p role="alert" className="text-sm text-destructive">{pairing.error}</p>;
@@ -248,7 +248,8 @@ function App({ data, notice, reload, theme, chooseTheme }: ReturnType<typeof use
               ask={() => go("Ask", "composer")} pair={() => go("Devices")} start={startSession}
               openArtifact={openArtifactHere} artifacts={() => go("Artifacts")} seeNeeds={seeNeeds} />
           </SatellitePage>}
-          {page === "Devices" && <Devices status={data} refresh={reload} theme={theme} chooseTheme={pickTheme} />}
+          {page === "Devices" && <Devices status={data} refresh={reload} homeChanged={() => { reload(); chats.reload(); }}
+            theme={theme} chooseTheme={pickTheme} />}
           {page === "Board" && <NeedsSource activity={activity}>
             <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined}
               onOpenEntry={needsOpener(linkTask, openSession)} seeAll={seeNeeds} />
@@ -297,7 +298,7 @@ function App({ data, notice, reload, theme, chooseTheme }: ReturnType<typeof use
     </div>
     {menu && wide !== true && <Drawer close={closeMenu} opener={menuButton}>{sidebar("flex w-[300px] shadow-2xl", closeMenu)}</Drawer>}
     {/* A started session opens in the session view, which looks for it until a Live report names it. */}
-    <StartSheet target={starting} setTarget={setStarting} peers={activity.peers}
+    <StartSheet target={starting} setTarget={setStarting} peers={activity.peers} preferred={data?.home_device}
       started={(peer, agent) => openSession({ fingerprint: peer.fingerprint, agent })} />
     {/* Toasts show just under the header (h-14, 56 px), over what is only read: the bottom holds the message and
         comment boxes and a phone's bottom bar, where a toast sat over Send, and the header holds Back and Menu
