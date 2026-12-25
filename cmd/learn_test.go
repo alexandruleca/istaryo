@@ -86,6 +86,54 @@ func TestLearnStoresCoverLocalProfilesAndRegisteredWSLProfiles(t *testing.T) {
 	}
 }
 
+// A registration whose setup did not finish is kept only so a later remove
+// can clean it up: Connected agents and the WSL profiles list report the
+// profile disconnected, so learn must not read its conversations either,
+// and must not start a distribution whose only registrations are
+// unfinished (T-50s78).
+func TestLearnStoresSkipRegistrationsWhoseSetupDidNotFinish(t *testing.T) {
+	project := t.TempDir()
+	profile := wslProfile{Distribution: "Ubuntu", Home: "/home/test",
+		ClaudeHome: "/home/test/.config/claude", CodexHome: "/home/test/codex"}
+	other := wslProfile{Distribution: "Debian", Home: "/home/other", ClaudeHome: "/home/other/.claude"}
+	records := []wslRegistration{
+		{Profile: profile, Target: "claude-code"},
+		{Profile: profile, Target: "codex", Unfinished: true},                    // a failed first enrollment
+		{Profile: other, User: "other", Target: "claude-code", Unfinished: true}, // its only registration
+	}
+	encoded, _ := json.Marshal(records)
+	if err := os.WriteFile(wslRegistrationFile(project), encoded, 0600); err != nil {
+		t.Fatal(err)
+	}
+	old := runWSL
+	t.Cleanup(func() { runWSL = old })
+	var calls [][]string
+	runWSL = func(args ...string) (string, error) {
+		calls = append(calls, args)
+		if args[len(args)-1] != wslDriveMounts || args[len(args)-2] != "-c" {
+			t.Fatalf("learn must only read the mount table: %v", args)
+		}
+		return "C:\\134\t/mnt/c\n", nil
+	}
+
+	groups, problems := learnStores(project)
+	// The unfinished codex record adds no store to the Ubuntu group, and the
+	// Debian group whose only registration is unfinished is not learned at
+	// all, so only Ubuntu's mount table is read. An unfinished registration
+	// is not a problem to report: the record is cleanup metadata, and the
+	// problems list would fail a whole --repair-worktrees run.
+	if len(groups) != 2 || groups[1].distribution != "Ubuntu" || groups[1].user != "" ||
+		!reflect.DeepEqual(groups[1].stores, [][2]string{{"claude-code", "/home/test/.config/claude"}}) {
+		t.Fatalf("groups = %+v", groups)
+	}
+	if len(problems) != 0 {
+		t.Fatalf("an unfinished registration was reported: %q", problems)
+	}
+	if len(calls) != 1 || calls[0][1] != "Ubuntu" {
+		t.Fatalf("WSL calls = %q", calls)
+	}
+}
+
 func TestLearnStoresWithoutRegistrationsAreLocalOnly(t *testing.T) {
 	old := runWSL
 	t.Cleanup(func() { runWSL = old })
