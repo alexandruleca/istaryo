@@ -256,7 +256,7 @@ def progress(body):
 # What the Devices page does to one of the phone's pairings (ADR 0560): the
 # desktop's Paired devices actions, and Sync now. The phone runs no agents, so
 # it gives a laptop no grant to answer or start them.
-PEER_ACTIONS = ('sync', 'enabled', 'end', 'end_here', 'forget', 'remove')
+PEER_ACTIONS = ('sync', 'enabled', 'name', 'end', 'end_here', 'forget', 'remove')
 
 
 def peer(body):
@@ -275,6 +275,8 @@ def peer(body):
         sync_pairs.request_exchange([record['id']])
     elif action == 'enabled':
         sync_pairs.set_enabled(record['id'], body.get('enabled'))
+    elif action == 'name':
+        sync_pairs.rename(record['id'], body.get('name'))
     elif action == 'forget':
         sync_pairs.forget(record['id'], confirmed=confirmed)
     elif action == 'remove':

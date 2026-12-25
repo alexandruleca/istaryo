@@ -389,7 +389,7 @@ class LinkTests(LinkHarness):
         # The link still advertises both switches when the device takes one back.
         for switch in (sync_pairs.set_lets_peer_answer, sync_pairs.set_lets_peer_automode):
             switch('p1', False)
-            with self.assertRaisesRegex(LinkError, "doesn't let host-b turn on automode"):
+            with self.assertRaisesRegex(LinkError, "doesn't let device-b turn on automode"):
                 await phone.request('automode', extend)
             switch('p1', True)
 
@@ -425,6 +425,45 @@ class LinkTests(LinkHarness):
             await phone.request('forward', {'controller': {'id': 'c-1', 'name': 'Browser'}, 'op': 'start',
                                             'workspaces': ['default'], 'body': {'request': {'workspace': 'default'}}})
             self.assertEqual(start.call_args.kwargs['source'], 'Browser (remote control) via Kitchen tablet')
+
+    async def test_a_new_name_reaches_an_open_link_and_a_name_given_here_shows_without_restarting_it(self):
+        data = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, IMPRINT_DATA_DIR=data))
+        self.enterContext(patch.object(live_link.sync_ws, 'get_device_identity', return_value=identity(A)))
+        self.enterContext(patch.object(live_link, '_links', {}))
+        for id_, workspace in (('p1', 'default'), ('p2', 'private')):
+            sync_pairs.save({**pair(id_, B, workspace=workspace), 'relay': self.endpoint, 'room': 'paired_r',
+                             'secret': SECRET, 'lets_peer_answer': id_ == 'p1'})
+        self.tasks.append(asyncio.create_task(live_link.manage(tick=0.05, report=lambda: REPORT_A)))
+        tablet = self.link(B, A, REPORT_B)
+        tablet.identity = {**identity(B), 'hostname': 'Example Tab 5 (8.8", 2025)'}
+
+        def peer():
+            return next(iter(live_link.peers()), {'online': False, 'name': None})
+        self.assertTrue(await until(lambda: tablet.online and peer()['online']), tablet.error)
+        # Its greeting replaced the name it had when it was paired, in both pairings.
+        self.assertEqual([p['peer'] for p in sync_pairs.pairs()],
+                         [{'fingerprint': B, 'hostname': 'Example Tab 5 (8.8", 2025)'}] * 2)
+        link = live_link._links[B]
+        self.assertEqual((peer()['name'], link.plan.hostname), ('Example Tab 5 (8.8", 2025)',) * 2)
+        since = peer()['since']
+
+        # What a paired sync hears while the link is open.
+        sync_pairs.heard_name(B, 'Kitchen tablet')
+        self.assertTrue(await until(lambda: peer()['name'] == 'Kitchen tablet'), peer())
+        sync_pairs.rename('p2', '  Sam\'s \n tablet ')
+        self.assertTrue(await until(lambda: peer()['name'] == "Sam's tablet"), peer())
+        self.assertEqual((live_link._links[B], peer()['online'], peer()['since']), (link, True, since))
+        # A record of what it did here, and a refusal it reads, say its own name, never the one given here.
+        with patch.object(live_link, 'act', return_value={}) as act:
+            await tablet.request('answer', {'agent': 'a1'})
+            self.assertEqual(act.call_args.args[-1], 'Kitchen tablet')
+        sync_pairs.set_lets_peer_answer('p1', False)
+        with self.assertRaisesRegex(LinkError, "doesn't let Kitchen tablet answer"):
+            await tablet.request('answer', {'agent': 'a1'})
+        sync_pairs.rename('p1', '')
+        self.assertTrue(await until(lambda: peer()['name'] == 'Kitchen tablet'), peer())
+        self.assertEqual((live_link._links[B], peer()['since']), (link, since))
 
     async def test_a_watching_device_gets_reports_and_a_request_gets_an_answer(self):
         a, b = await self.linked()
@@ -1239,7 +1278,7 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
         task = {'id': 'T-b1', 'title': 'Shown', 'status': 'in_progress', 'role': 'working', 'stalling': False, 'next': None,
                 'checkpoint_at': None}
         theirs = report(B, [{**agent('b1', 'default'), 'task': task, 'started_at': 1.0}, agent('b2', 'private', 'waiting')])
-        for item in (patch.dict(os.environ, {'IMPRINT_DATA_DIR': temp.name, 'IMPRINT_DEVICE_NAME': 'Kitchen tablet'}),
+        for item in (patch.dict(os.environ, {'IMPRINT_DATA_DIR': temp.name}),
                      patch.object(sync_pairs, 'pairs', return_value=[{**pair('p1', B), 'relay': endpoint}]),
                      patch.object(live_link.sync_ws, 'get_device_identity', return_value=identity(A)),
                      patch.object(live_link, 'PUSH_EVERY', 0.2), patch.object(live_link, 'BACKOFF', (0.1,)),
@@ -1266,9 +1305,9 @@ class ManagerTests(unittest.IsolatedAsyncioTestCase):
             return answer.json()
 
         first = await poll()
-        # Named as the other device names itself in its live hello.
+        # Named as its pairing here names it.
         self.assertEqual([(d['fingerprint'], d['name'], d['online']) for d in first['devices']],
-                         [(B, 'Kitchen tablet', True)])
+                         [(B, 'host-b', True)])
         seen = first
         deadline = time.monotonic() + slack(10)
         while not seen['devices'][0]['agents'] and time.monotonic() < deadline:
@@ -1682,7 +1721,8 @@ class TwoDeviceTests(unittest.TestCase):
             data = root / me
             data.mkdir()
             (data / 'device_id.txt').write_text(me + '\n')
-            self.env[me] = {**os.environ, 'IMPRINT_DATA_DIR': str(data), 'IMPRINT_WORKSPACE': 'default'}
+            self.env[me] = {**os.environ, 'IMPRINT_DATA_DIR': str(data), 'IMPRINT_WORKSPACE': 'default',
+                            'IMPRINT_DEVICE_NAME': 'device-' + me[0]}
             with self._as(me):
                 for id_, workspace in ((P1, 'default'), (P2, 'private')):
                     sync_pairs.save({'id': id_, 'room': 'paired_' + id_[::-1], 'secret': SECRET, 'workspace': workspace,

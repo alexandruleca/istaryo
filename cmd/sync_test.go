@@ -10,6 +10,7 @@ func TestSyncArgsKeepsSubcommandsAndJoinsCodes(t *testing.T) {
 		"no arguments":    {nil, []string{"--help"}},
 		"forget":          {[]string{"forget", "abc"}, []string{"forget", "abc"}},
 		"end":             {[]string{"end", "abc", "--here"}, []string{"end", "abc", "--here"}},
+		"rename":          {[]string{"rename", "abc", "Study laptop"}, []string{"rename", "abc", "Study laptop"}},
 		"remove":          {[]string{"remove", "abc"}, []string{"remove", "abc"}},
 		"share code":      {[]string{"7f3a9c21-Ab3xY9Kq", "--two-way"}, []string{"join", "7f3a9c21-Ab3xY9Kq", "--two-way"}},
 		"join subcommand": {[]string{"join", "7f3a9c21-Ab3xY9Kq", "--two-way"}, []string{"join", "7f3a9c21-Ab3xY9Kq", "--two-way"}},
