@@ -87,14 +87,15 @@ function judged(runs: Record<string, RowRun>, clients: ClientTarget[]): Record<s
 }
 
 /** The last line of a run's output with one of these marks, without it;
- * "" is any line. The CLI marks a failure "[x]" and a warning "[!]". */
+ * "" is any line. The CLI marks a failure "[x]", a warning "[!]" and a skip "[-]". */
 function lastLine(output: string, ...marks: string[]): string {
   const lines = output.replace(ANSI, "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean).reverse();
   const line = marks.map((mark) => lines.find((l) => l.startsWith(mark))).find(Boolean) ?? "";
   return line.replace(/^\[[x!+*-]\]\s*/, "");
 }
-/** The line that says most about how a run ended. */
-const runReason = (output: string) => lastLine(output, "[x]", "[!]", "");
+/** The line that says most about how a run ended. A skip explains why setup
+ * left a client's entry alone, which the numbered steps after it do not. */
+const runReason = (output: string) => lastLine(output, "[x]", "[!]", "[-]", "");
 
 /** Settings → Connected agents: the AI apps on this computer that Istaryo can
  * connect to, as `istaryo clients --json` reports them through

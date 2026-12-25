@@ -473,7 +473,7 @@ Settings that currently have no effect say so.
 - **This device:** **Connected agents** (`#connected-agents`) lists every AI agent `istaryo clients --json` reports, through `GET /api/commands`, with whether it uses Istaryo on this computer, the WSL profiles it is registered in and any error reading its state.
   **Connect** and **Disconnect** (asked first) queue `istaryo connect <name>` or `istaryo disconnect <name>`, the Commands page's own commands, so connecting installs and starts nothing ([ADR 0053](adr/0053-connect-clients-without-touching-the-runtime.md)).
   The row shows that it is working, then the agent's new state.
-  A failed run keeps its reason on that row and leaves the other rows as they are; a run that ends without the state it asked for, such as connecting an agent that is not installed, says so with the run's last line.
+  A failed run keeps its reason on that row and leaves the other rows as they are; a run that ends without the state it asked for, such as connecting an agent that is not installed or leaving a user-managed server as the person wrote it, says so with the run's failure, warning or skip, or with its last line when it printed none of those.
   A run that was cancelled in the Queue, or could not start, says so.
   A row whose job stream ends without saying how the run ended asks the queue how the job ended, reads its whole log for the reason and shows that, without running it again; when the queue does not answer either, the row says that the outcome is unknown, with the run's last message.
   The message of a run that failed or changed nothing goes once a later list shows the state the run asked for.
