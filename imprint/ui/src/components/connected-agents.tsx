@@ -28,8 +28,8 @@ type RowRun = {
   action: Action; state: "running" | "failed" | "unknown" | "unchanged"; reason?: string;
   /** It failed although the client is as asked, or nobody saw it end, so the list does not contradict its message. */
   partly?: boolean;
-  /** The client's state could not be read after it ended: the next list that
-   * has it says how the run ended. False once a list has. */
+  /** True if the client's state could not be read after the run.
+   * False after the first readable list or if the queue refused the request. */
   unread?: boolean;
 };
 
@@ -87,14 +87,15 @@ function judged(runs: Record<string, RowRun>, clients: ClientTarget[]): Record<s
 }
 
 /** The last line of a run's output with one of these marks, without it;
- * "" is any line. The CLI marks a failure "[x]" and a warning "[!]". */
+ * "" is any line. The CLI marks a failure "[x]", a warning "[!]" and a skip "[-]". */
 function lastLine(output: string, ...marks: string[]): string {
   const lines = output.replace(ANSI, "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean).reverse();
   const line = marks.map((mark) => lines.find((l) => l.startsWith(mark))).find(Boolean) ?? "";
   return line.replace(/^\[[x!+*-]\]\s*/, "");
 }
-/** The line that says most about how a run ended. */
-const runReason = (output: string) => lastLine(output, "[x]", "[!]", "");
+/** The line that says most about how a run ended. A skip explains why setup
+ * left a client's entry alone, which the numbered steps after it do not. */
+const runReason = (output: string) => lastLine(output, "[x]", "[!]", "[-]", "");
 
 /** Settings → Connected agents: the AI apps on this computer that Istaryo can
  * connect to, as `istaryo clients --json` reports them through
@@ -235,9 +236,13 @@ export function ConnectedAgents() {
         else void reconcile();
       } else if (ev.type === "error") {
         finished = true;
-        // Once the queue has the job, this says only that its output could not be read.
-        if (jobId) void reconcile();
-        else settle({ action, state: "failed", reason: String(ev.error ?? "") });
+        if (jobId) {
+          // Once the queue has the job, this says only that its output could not be read.
+          void reconcile();
+        } else {
+          // A refused submission did no work. Even the first check can clear its error.
+          settle({ action, state: "failed", reason: String(ev.error ?? ""), unread: false });
+        }
       } else if (ev.type === "end" && !finished && !settled) {
         void reconcile();
       }
@@ -331,14 +336,14 @@ export function ConnectedAgents() {
                   </Button>
                 ) : client.connected ? (
                   <Button variant="outline" size="sm" className="text-destructive" aria-label={`Disconnect ${client.label}`}
-                    onClick={() => setAsking(client.name)}>
+                    disabled={!!error} onClick={() => setAsking(client.name)}>
                     Disconnect
                   </Button>
                 ) : (
                   <>
                     {client.wsl_places?.length ? (
                       <Button variant="outline" size="sm" className="text-destructive" aria-label={`Disconnect in WSL: ${client.label}`}
-                        onClick={() => setAsking(client.name)}>
+                        disabled={!!error} onClick={() => setAsking(client.name)}>
                         Disconnect in WSL
                       </Button>
                     ) : null}
@@ -401,8 +406,9 @@ export function ConnectedAgents() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              {/* Only what the latest list says may be confirmed. */}
-              <Button variant="destructive" disabled={checking || achieved(disconnecting, "disconnect")}
+              {/* A failed refresh keeps the last list, which can omit a WSL
+                  profile enrolled since: confirm only a list that was read. */}
+              <Button variant="destructive" disabled={checking || !!error || achieved(disconnecting, "disconnect")}
                 onClick={() => { run(disconnecting, "disconnect"); setAsking(null); }}>
                 {checking && <Spinner />}
                 Disconnect

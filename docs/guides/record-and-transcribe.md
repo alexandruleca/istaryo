@@ -4,7 +4,11 @@ description: Record a call or a meeting, read who said what, and find it later i
 ---
 
 Istaryo records your microphone and, if you choose, what your computer plays, then writes down who said what.
-The sound stays on your device, and the transcript becomes part of your memory.
+By default, the audio stays on your computer.
+The transcript becomes part of your memory and syncs with it even when recording sharing is off.
+
+When two [paired computers](pair-a-device.md) both have recording sharing on, they automatically exchange the audio and transcript of each finished recording.
+This applies to **all workspaces**, even if you paired the computers for just one.
 
 ![Recordings, with New recording at the top and two finished recordings below, each with a Transcript button](../../site/src/assets/shots/recordings.png)
 
@@ -31,7 +35,11 @@ To write down a sound file you already have, add it as **Audio** on [Home](add-t
 
 ## On your phone
 
-Ranyar records a meeting in the room, also with the screen off, and a paired computer transcribes it.
+Ranyar can record a meeting in the room even with the screen off.
+Recording sharing is already on in Ranyar.
+Once you enable sharing on a [paired computer](pair-a-device.md#pair-a-phone-or-tablet), it receives the audio and sends back the transcript.
+Ranyar shows only meetings you recorded on that phone.
+
 On the computer, open **Settings** and, under **Devices**, switch on **Share recordings between my devices**.
 In the advanced dashboard it is **Recordings**, under **Device sync**.
 On the phone, open **More**, then **Recordings**.
