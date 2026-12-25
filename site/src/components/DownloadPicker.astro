@@ -112,6 +112,12 @@ const cards = ([
             </ul>
           </div>
         )}
+
+        {c.id === 'linux' && (
+          <p class="mt-4 text-xs text-[color:var(--color-text-muted)]">
+            <a href="#from-the-terminal" class="underline underline-offset-2 hover:text-ink">Set up the archive from a terminal</a>
+          </p>
+        )}
       </div>
     ))}
   </div>
