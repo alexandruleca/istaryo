@@ -218,7 +218,7 @@ Land reports a timeout once for that head and may then proceed.
 A definite failure holds the base until its current commit passes CI, including on a rerun.
 Needs you shows one entry per failure episode with the SHA, run link and Land updates since the last known green result.
 These checks do not consume session slots or hold unrelated bases.
-On a Feature's shared branch where a push does not start `ci.yml`, Land does not wait, because no verdict would come: the Feature's Tasks land one after the other, and the whole Feature passes [full CI](#combined-review-and-ci) before it lands on its project base ([ADR 0618](../adr/0618-land-does-not-wait-for-ci-on-a-feature-branch-where-ci-never-runs.md)).
+On a Feature's shared branch where a push does not start `ci.yml`, Land does not wait, because no verdict would come: the Feature's Tasks land one after the other, and the whole Feature passes [full CI](#combined-review-and-ci) before it lands on its project base ([ADR 0619](../adr/0619-land-does-not-wait-for-ci-on-a-feature-branch-where-ci-never-runs.md)).
 Non-GitHub remotes, missing `gh` and repositories without that workflow keep their usual landing behavior, with an explanation in Dispatcher status.
 A temporary GitHub error or missing run does not change repository support or clear a hold.
 [ADR 0308](../adr/0308-land-waits-for-the-remote-bases-ci.md) records the policy.

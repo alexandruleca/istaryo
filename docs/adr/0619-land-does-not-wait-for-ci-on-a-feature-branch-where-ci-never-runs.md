@@ -1,5 +1,5 @@
 ---
-title: ADR 0618 — Land does not wait for CI on a Feature branch where CI never runs
+title: ADR 0619 — Land does not wait for CI on a Feature branch where CI never runs
 description: When ci.yml does not start on a push to a Feature's shared branch, Land pushes the Feature's Tasks there without waiting, because the whole Feature passes full CI before it lands on its project base.
 ---
 

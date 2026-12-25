@@ -34,7 +34,7 @@ def _unsupported(path: str, head: str) -> str:
 
 def _never_runs(path: str, head: str, base: str) -> bool:
     """Whether ``base`` is a Feature branch on which a push starts no ``ci.yml``, so no verdict ever comes for a
-    commit there. The whole Feature still passes full CI before it lands on its project base (ADR 0618)."""
+    commit there. The whole Feature still passes full CI before it lands on its project base (ADR 0619)."""
     if not guards.is_feature_branch(base):
         return False
     code, workflow, _ = git.result(path, 'show', f'{head}:{WORKFLOW}')
