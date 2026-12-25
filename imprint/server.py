@@ -382,7 +382,7 @@ class _CursorHost(Middleware):
                         or tool == 'tasks' and args.get('action') == 'inbox'
                         # Commenting also chooses a Board name when the author has none.
                         or tool == 'task_edit' and args.get('action') in ('name', 'claim', 'comment',
-                                                                         'checkpoint', 'release'))
+                                                                         'checkpoint', 'release', 'reconcile_landing'))
         if needs_caller and not caller:
             if ticket.needs_record:
                 raise ToolError('Could not identify the calling session. If this is a subagent, retry once Cursor '
@@ -1332,10 +1332,10 @@ def tasks(
                            client=_calling_client(ctx))
 
 
-@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False})
+@mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True})
 def task_edit(
     action: Literal["create", "edit", "append", "move", "tag", "assign", "link", "block", "unblock", "cancel",
-                    "claim", "checkpoint", "release", "name", "comment"],
+                    "claim", "checkpoint", "release", "name", "comment", "reconcile_landing"],
     task: str = "",
     title: str | None = None,
     description: str | None = None,
@@ -1363,6 +1363,8 @@ def task_edit(
     options: list[str] | None = None,
     recommendation: str = "",
     category: str = "",
+    target: str = "",
+    pull_requests: list[str] | None = None,
     workspace: str = "",
     ctx: Context | None = None,
 ) -> str:
@@ -1378,7 +1380,7 @@ def task_edit(
                 options, a Question to the person), "unblock" or "cancel"; "claim" (take it to work on), "checkpoint" (record
                 progress while you hold it) or "release" (let it go unfinished); "name" (choose
                 the name you go by on the Board, before your first claim or comment); "comment"
-                (text, optionally to someone)
+                (text, optionally to someone); "reconcile_landing" (verify an existing PR chain for a Done Task)
         task: The Task to change, e.g. "T-7f3kq"
         title: The title
         description: What and why, in Markdown (edit replaces it; append adds to it)
@@ -1401,7 +1403,7 @@ def task_edit(
         text: For append, the text; for block, the reason; for checkpoint, what is done
         token: For claim, the token an earlier claim of yours returned, to take it back after a restart
         branch: For checkpoint, the task branch the work is on
-        commit: For checkpoint, its last commit
+        commit: For checkpoint, its last commit; for reconcile_landing, the full reviewed Handoff revision
         files: For checkpoint, the files touched
         next_step: For checkpoint, what comes next
         name: For name, 2 to 24 letters, digits and hyphens that others will know you by
@@ -1411,6 +1413,8 @@ def task_edit(
         recommendation: For a Question, the option you recommend (its text or number, from 1)
         category: For a Question: "decision" (assumed as recommended after the wait),
                   "security", "data-loss", "spending" or "access" (these always wait for the person)
+        target: For reconcile_landing, the project base holding the final landing commit
+        pull_requests: For reconcile_landing, GitHub PR URLs in source-to-target order (at most ten)
         workspace: Target workspace (default: the session's)
     """
     from . import tasks_tool
@@ -1429,7 +1433,7 @@ def task_edit(
                              acceptance=acceptance, feature=feature, add=add, remove=remove, text=text,
                              token=token, branch=branch, commit=commit, files=files, next_step=next_step, to=to,
                              kind=kind or None, options=options, recommendation=recommendation, category=category,
-                             platform=platform)
+                             platform=platform, target=target, pull_requests=pull_requests)
 
 
 # ── Artifacts (ADRs 0406, 0410) ──────────────────────────────────────────

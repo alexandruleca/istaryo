@@ -1004,11 +1004,18 @@ def _note_filed(task: str, workspace: str) -> None:
 def change(action: str, task: str, *, actor: dict, workspace: str = '', title=None, description=None,
            project=None, status='', priority=None, position=None, acceptance=None, feature=None,
            add=None, remove=None, text='', token='', branch='', commit='', files=None, next_step='', to=None,
-           kind=None, options=None, recommendation='', category='', platform=None) -> str:
+           kind=None, options=None, recommendation='', category='', platform=None,
+           target='', pull_requests=None) -> str:
     """Every task_edit action but create, on one existing Task."""
     if not task:
         raise ValueError('Name the task: task="T-…"')
     where = {'actor': actor, 'workspace': workspace or None}
+    if action == 'reconcile_landing':
+        if _mending():
+            raise PermissionError('A mending requests checked repairs; reconciliation belongs to Work or the person')
+        state = tasks.reconcile_landing(task, commit=commit, target=target,
+                                       pull_requests=pull_requests, **where)
+        return f"Verified existing landing {state['landing_commit']['commit']} on {target}.\n" + detail(state)
     if action == 'claim':
         actor, told = _named(actor, workspace)
         claimed = tasks.claim(task, actor=actor, token=token or None, workspace=workspace or None)

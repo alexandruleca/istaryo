@@ -87,6 +87,16 @@ def _tag(event: dict) -> dict | None:
     return tag if isinstance(tag, dict) else None
 
 
+def _reconciled_since(history: list[dict], start: int) -> bool:
+    """A verified reconciliation settles Land for the same Handoff revision."""
+    located = next((e['data'] for e in reversed(history) if e['kind'] == 'checkpoint'
+                    and not e['data'].get('landing') and (e['data'].get('branch') or e['data'].get('commit'))), {})
+    reviewed = located.get('commit')
+    return bool(reviewed) and any(e['kind'] == 'landing_reconciled' and e['actor'] == 'system'
+                                  and (e['data'].get('reconciled_landing') or {}).get('reviewed') == reviewed
+                                  for e in history[start:])
+
+
 def waiting(history: list[dict]) -> bool:
     """Whether a Done Task waits for Land: after its last move to Done, either
     a Dispatched review passed it or the person moved it to Done, and no
@@ -99,7 +109,7 @@ def waiting(history: list[dict]) -> bool:
     passed = any(t and t.get('role') == 'review' and t.get('outcome') == 'passed' for t in since)
     person = history[last]['actor'] == 'user'
     deployed = any(t and t.get('role') in store.LAND_ROLES and t.get('outcome') == 'deployed' for t in since)
-    return (passed or person) and not deployed
+    return (passed or person) and not deployed and not _reconciled_since(history, last)
 
 
 def candidates(workspace: str, *, pull_requests: bool = False, probe: bool = False) -> list[dict]:
@@ -499,8 +509,10 @@ def _merged_by_hand(state: dict, workspace: str) -> bool:
 
 def _deployed_since_moved(history: list[dict]) -> bool:
     moved = [i for i, e in enumerate(history) if e['kind'] == 'moved']
-    return any((t := _tag(e)) and t.get('role') in store.LAND_ROLES and t.get('outcome') == 'deployed'
-               for e in history[moved[-1] if moved else 0:])
+    start = moved[-1] if moved else 0
+    return _reconciled_since(history, start) or any(
+        (t := _tag(e)) and t.get('role') in store.LAND_ROLES and t.get('outcome') == 'deployed'
+        for e in history[start:])
 
 
 def _branch_of(history: list[dict]) -> str | None:
