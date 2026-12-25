@@ -45,6 +45,7 @@ Relay operators can follow the [rollout steps](public-link-viewer.md#enable-shor
 ### Fixes
 
 - **Live output of a job** ends when the job does, also when you open it late, when the job was cancelled while it waited or when it could not start. Output past 20,000 lines keeps coming ([a job's stream](queue.md#a-jobs-stream)).
+- **A relay on Windows** reads again when Windows aborts a client's read, which could drop the client just after it connected.
 
 ## v1.4.1
 

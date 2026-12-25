@@ -85,7 +85,7 @@ async function open(page: Page, viewport: { width: number; height: number }, ext
       { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: [], report: { agents: [docs] } },
     ],
     history: [{ id: 'old', fingerprint: 'ws', device: 'Workstation', client: 'codex', name: 'Bo', project: 'harbor',
-      title: 'Fix the flaky upload test', hosted: false, task: null, started_at: now - 9000, seen_at: now - 5400 }],
+      title: 'Fix the flaky upload test', hosted: false, task: null, started_at: now - 9000, seen_at: now }],
     needs: [], board: phoneBoard(), notes: { notes: [], total: 0 },
     task: phoneTask({ id: 'T-rate', project: 'harbor', status: 'in_progress', priority: 'P1', title: 'Rate limits for uploads',
       description: 'Limit uploads per client.', acceptance: [], comments: [],
@@ -187,6 +187,8 @@ test.describe('on a landscape tablet', () => {
   test.use({ viewport: TABLET, hasTouch: true });
 
   test('Agents lists what runs on every device with its state and device, and History', async ({ page }) => {
+    // History shows just the time for today. Keep the fixture and the page on the same day even at midnight.
+    await page.clock.setFixedTime(now * 1000);
     await open(page, TABLET);
     await page.getByRole('complementary').getByRole('button', { name: /^Agents/ }).click();
     await expect(session(page, 'Agents')).toBeVisible();

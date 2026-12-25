@@ -738,8 +738,7 @@ func newShareInstance(t *testing.T) *shareInstance {
 	in := newTestInstance(t, testPeerSecret, handler)
 	in.relayCluster.local = relayProcess{share: share}
 	share.cluster = in.relayCluster
-	srv := httptest.NewServer(handler)
-	t.Cleanup(srv.Close)
+	srv := relayTestServer(t, handler)
 	return &shareInstance{testInstance: in, st: &shareTest{t: t, share: share, srv: srv}}
 }
 
