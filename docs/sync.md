@@ -291,7 +291,7 @@ many and a progress bar. Any process's worker keeps this on the pairing record,
 so the dashboard shows it whether the dashboard or `istaryo sync watch` runs the
 sync. The Devices and sync page has a tab each for paired devices, live sync and snapshots;
 the address keeps the open one (`/sync/#live`). Each device's actions
-menu (**⋯**) holds **Pause automatic sync**, which stops workspace transfers
+menu (**⋯**) holds **Rename…** ([its name](#names-of-paired-devices)), **Pause automatic sync**, which stops workspace transfers
 from either side, **Resume automatic sync**, which needs no new code, **Stop
 syncing this workspace…**, **Forget on both devices…** and **Remove from this
 device…**. CLI equivalents:
@@ -300,6 +300,7 @@ device…**. CLI equivalents:
 istaryo sync peers
 istaryo sync disable <pair-id>
 istaryo sync enable <pair-id>
+istaryo sync rename <pair-id> <name>  # on this device only; without a name, back to its own
 istaryo sync end <pair-id>     # this workspace only; asks for confirmation
 istaryo sync end <pair-id> --here  # the same, without waiting for the other device
 istaryo sync forget <pair-id>  # the device, with all its workspaces; asks for confirmation
@@ -426,6 +427,17 @@ small one); a larger request is kept, not applied, and the paired device line
 says so. The dashboard's paired devices list what the last sync deleted. The
 digest check scans local exported records, and imports can cause one extra
 deduplicating pass. See [ADR 0020](adr/0020-explicit-pairing-and-automatic-workspace-sync.md).
+
+#### Names of paired devices
+
+A paired device shows under the name it has in its own settings.
+When you change that name, its paired devices show the new one after their next exchange or live connection, with no need to pair again.
+On a computer it is the host name, or `IMPRINT_DEVICE_NAME` when that is set.
+
+**Rename…** gives a paired device a name of your own, up to 64 characters.
+Only the device where you give it shows it, in every workspace the two share, and nothing syncs it.
+It stays when the other device changes its own name or you pair it again; leave the field empty to return to the device's own.
+Records of what that device did here, refusals it reads and reasons written on a Task keep using its own name, since other devices can read them ([ADR 0623](adr/0623-a-paired-device-shows-its-current-name-or-the-one-the-person-gives-it-here.md)).
 
 ### Encrypted Board notifications
 

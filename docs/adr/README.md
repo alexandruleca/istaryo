@@ -186,6 +186,7 @@ The records in force, by area. An amended record is listed with the records that
 - [ADR 0590](0590-ranyar-can-ask-a-paired-laptop-to-transcribe-a-recording-again.md) **Ranyar can ask a paired laptop to transcribe a recording again.** The named laptop queues each request once and returns the transcript or error by recording sync. Amends ADR 0514.
 - [ADR 0614](0614-the-person-picks-ranyars-default-device-and-recordings-and-new-sessions-follow-it.md) **The person picks Ranyar's default device, and recordings and new sessions follow it.** The Devices page writes `sync.home_device`; live requests still fall back to the laptop seen last. Amends ADR 0514.
 - [ADR 0522](0522-a-satellite-is-sent-only-the-recordings-it-holds.md) **A satellite is sent only the recordings it holds.** With recordings sync on at both ends, a laptop sends a satellite newer versions of the recordings it lists, such as the transcript of a meeting the phone recorded, and never its own meetings or their audio.
+- [ADR 0623](0623-a-paired-device-shows-its-current-name-or-the-one-the-person-gives-it-here.md) **A paired device shows its current name, or the one the person gives it here.** Each live hello and paired exchange brings the name the other device has now; **Rename…** gives it one that only this device shows, while records, refusals and reasons on a Task keep its own.
 
 ### Security and privacy
 
@@ -1326,6 +1327,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0620](0620-land-retries-an-inconclusive-remote-head-check.md) | 2026-12-25 | Accepted | Land retries an inconclusive remote HEAD check |
 | [0621](0621-intermediate-squash-chain-continuity-is-proved-by-ancestry.md) | 2026-12-25 | Accepted | Intermediate squash chain continuity is proved by ancestry |
 | [0622](0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md) | 2026-12-25 | Accepted | Ranyar asks for its own PIN, and one entry covers half an hour |
+| [0623](0623-a-paired-device-shows-its-current-name-or-the-one-the-person-gives-it-here.md) | 2026-12-25 | Accepted | A paired device shows its current name, or the one the person gives it here |
 
 ## How to write and maintain ADRs
 

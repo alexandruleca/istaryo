@@ -17,6 +17,7 @@ from websockets.asyncio.server import serve
 from websockets.protocol import State
 
 from imprint import cli_sync, config, satellite, sync_delta, sync_pairs, sync_ws
+from imprint.artifacts import shapes
 from imprint.sync_pair_lock import owner
 from test_sync_live import Relay, EXPORT, STATS
 from emulation import slack, until
@@ -710,6 +711,7 @@ class PairedSyncTests(unittest.TestCase):
             sync_pairs.rename(first['id'], 'Kitchen tablet')
             self.assertEqual({p['peer']['hostname'] for p in sync_pairs.pairs(public=True)}, {'Kitchen tablet'})
             self.assertEqual(sync_pairs.names(), {'b' * 8: 'Kitchen tablet'})
+            self.assertEqual(shapes.device_names()['b' * 8], 'Kitchen tablet')
             self.assertEqual({k: v for k, v in sync_pairs.get(first['id']).items() if k != 'peer'}, grants)
             self.identities['b']['hostname'] = 'renamed-b'
             await self.repeat(pair_id=first['id'])
