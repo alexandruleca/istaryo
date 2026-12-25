@@ -123,7 +123,8 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
 - **A lost phone.** A satellite keeps the Board, Notes, Artifacts, core memories, skills and personas in app-private storage.
   It holds no synchronized memories, facts or source snapshots.
   The UI requires a biometric of Android's Class 2 or 3, or the screen lock, and closes when the Activity stops.
-  A Class 2 face reader is easier to fool than a Class 3 one, so it opens the UI and confirms a share, and never an action on an agent ([ADR 0615](adr/0615-a-class-2-face-or-fingerprint-unlocks-ranyar-and-agent-actions-keep-the-strong-one.md)).
+  A Class 2 face reader is easier to fool than a Class 3 one.
+  It counts for the UI, a share and an action on an agent until the person turns **Use your face** off, which leaves a Class 3 biometric or the screen lock ([ADR 0616](adr/0616-a-face-counts-for-everything-ranyar-asks-until-the-person-turns-it-off.md)).
   The pair secret is wrapped by Android Keystore with a key that background sync can use without another unlock.
   Someone who controls the app process could therefore read the local data and use a pairing.
 - **An untrusted page or app.** The phone binds its dashboard to a random loopback port while unlocked.
@@ -133,7 +134,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Check the other device before approving, since every laptop paired to this phone shares its local workspace.
   Removing its pairing from a laptop ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)) cuts it off from sync and the live link, but the data already on the phone stays there.
 - **Answering agents from the phone.** An answer can approve a permission prompt on the laptop.
-  It still needs the laptop's per-device grant ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)), and the phone requires a fresh strong biometric or screen-lock confirmation for each answer, message or stop request.
+  It still needs the laptop's per-device grant ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)), and the phone requires a fresh biometric or screen-lock confirmation for each answer, message or stop request; after a face, that takes a tap as well.
 - **Automode.** The laptop allows its agents' permission requests by itself, even while the phone is locked ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
   Turning it on and each extension need a fresh confirmation on the phone and can leave at most 24 hours to run ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
   The laptop takes it only from a phone it lets both answer its agents and turn on automode, two switches off by default and set only there, reads them again at every request, and ends automode when either goes off.

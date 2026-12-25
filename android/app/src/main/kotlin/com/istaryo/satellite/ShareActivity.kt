@@ -33,7 +33,7 @@ class ShareActivity : Activity() {
         BiometricPrompt.Builder(this)
             .setTitle("Send to Istaryo?")
             .setDescription(Shared.preview(text))
-            .setAllowedAuthenticators(proof.authenticators)
+            .setAllowedAuthenticators(proof.authenticators(this))
             .setConfirmationRequired(proof.confirm)
             .build().authenticate(attempt, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {

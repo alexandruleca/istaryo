@@ -196,7 +196,7 @@ class MainActivity : ComponentActivity() {
         signal = attempt
         BiometricPrompt.Builder(this)
             .setTitle(title)
-            .setAllowedAuthenticators(proof.authenticators)
+            .setAllowedAuthenticators(proof.authenticators(this))
             .setConfirmationRequired(proof.confirm)
             .build().authenticate(attempt, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -313,6 +313,9 @@ class MainActivity : ComponentActivity() {
                         confirmAction(value, result)
                     } else if (message == "update") {
                         update(value, result)
+                    } else if (message == "face") {
+                        result.confirm(Faces.status(this@MainActivity))
+                        useFaces(value)
                     } else if (message == "record" && value != null) {
                         record(value, result)
                     } else if (message == "theme") {
@@ -394,6 +397,18 @@ class MainActivity : ComponentActivity() {
             "install" -> Updates.offer(this)
         }
         result.confirm(Updates.status(this))
+    }
+
+    /** The page's switch (ADR 0616). Without faces less counts, so turning them off asks nothing. */
+    private fun useFaces(choice: String?) {
+        fun set(on: Boolean) {
+            Faces.set(this, on)
+            deliver("dispatchEvent(new Event('ranyar-face'))")
+        }
+        when (choice) {
+            "on" -> authenticate(Proof.FACE, "Use your face in Ranyar?", { set(true) })
+            "off" -> set(false)
+        }
     }
 
     /** The page asked to record; the meeting's consent was confirmed there (ADR 0523). */

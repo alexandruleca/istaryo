@@ -34,8 +34,12 @@ The app updates only to an APK signed with the same certificate as the installed
 
 Ranyar opens only after your fingerprint, your face or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
 A recognized face opens it without a tap.
+**Use your face**, under **Devices → Unlocking**, is on until you turn it off, and covers opening Ranyar, sending a share and confirming what you do on an agent ([ADR 0616](adr/0616-a-face-counts-for-everything-ranyar-asks-until-the-person-turns-it-off.md)).
+With it off, Ranyar asks for your fingerprint or screen lock; turning it on again asks for one of those first.
+On a device with both readers, a face that Android rates as strong as a fingerprint still counts, since Android's prompt cannot leave out one kind of reader; Android's own face settings can.
 Android lets apps use a face reader only from its Class 2 up ([ADR 0615](adr/0615-a-class-2-face-or-fingerprint-unlocks-ranyar-and-agent-actions-keep-the-strong-one.md)).
-Some phones and tablets have a simpler one that unlocks the device alone, and there Ranyar asks for the PIN, pattern or password.
+Some phones and tablets have a simpler one, or one of the maker's own, that opens the device alone.
+There the switch says that Android offers apps no face recognition, and Ranyar asks for the PIN, pattern or password.
 When the app leaves the screen it closes the dashboard, and the next opening asks again.
 If Android stops Ranyar while you pick a file or take a picture, unlock again to return to the same draft ([ADR 0571](adr/0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
 Leaving Ranyar locks it at once; behind the lock, the page gets up to a second to save the last words of a Note ([ADR 0593](adr/0593-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md)).
@@ -135,7 +139,8 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   With two or more laptops, **Default device** picks the one Ranyar uses: for [Ask, Search and what you share](#ask-a-laptop-search-chat-and-echo), the memory on Home, new sessions and new recordings ([ADR 0614](adr/0614-the-person-picks-ranyars-default-device-and-recordings-and-new-sessions-follow-it.md)).
   **Automatic** uses the laptop seen last.
   **Appearance** chooses **Light**, **Dark** or **System**, which follows Android's Dark theme setting; the phone keeps the choice ([`ui.satellite_theme`](configuration.md#all-settings)), and Android's status and navigation bars take the page's colours ([ADR 0573](adr/0573-ranyar-keeps-its-theme-on-the-phone-and-androids-bars-follow-the-page.md)).
-  [Notifications](#push-notifications) and [Updates](#updates) follow.
+  **Unlocking** has the switch for [your face](#unlock).
+  [Notifications](#push-notifications) and [Updates](#updates) are here too.
 - **Board.**
   You can create Tasks, comment, move and approve them, offline too; each change syncs at the next exchange.
   From 768 px the Board has the desktop's columns, cards, search, filters, grouping and **Progress** for the Tasks on the phone ([ADR 0561](adr/0561-ranyars-tablet-board-is-the-desktops-boardview-and-taskdrawer-without-what-only-a-laptop-does.md)).
@@ -169,7 +174,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   A message close to 16 MB may take a few minutes on a slow connection; a cancelled confirmation, a refusal or an offline laptop leaves the text and the files in the box for another try.
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
-  Each action needs a live connection and a fresh confirmation: a strong biometric (Android's Class 3, which most fingerprint sensors are) or the screen lock.
+  Each action needs a live connection and a fresh confirmation: your fingerprint, your face with a tap on **Confirm**, or your screen lock ([Unlock](#unlock)).
   **Automode**, at the top, has one row per online device: choose **1 h**, **8 h** or **24 h**.
   That device then allows its agents' permission requests by itself, even while the phone is locked ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
   **On until** shows when it ends, with **Turn off** beside it.
