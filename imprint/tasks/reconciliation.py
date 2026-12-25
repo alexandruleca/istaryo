@@ -73,13 +73,18 @@ def reconcile_landing(task: str, *, commit: str, target: str, pull_requests: lis
         url = pr.get('url')
         if not isinstance(url, str) or url.rstrip('/').lower() != match[0].rstrip('/').lower():
             raise ValueError('GitHub returned evidence from another repository or pull request')
-        if pr.get('headRefName') != branch:
-            raise ValueError('Pull request source branch does not continue the verified chain')
+        head_branch = pr.get('headRefName')
+        if not isinstance(head_branch, str) or not head_branch:
+            raise ValueError('GitHub evidence lacks the source branch')
+        if not evidence and head_branch != branch:
+            raise ValueError('The first pull request source branch must match the Task Handoff')
         head = present(pr.get('headRefOid'))
         merged = pr.get('mergeCommit')
         merge = present(merged.get('oid') if isinstance(merged, dict) else None)
         if not git.is_ancestor(path, source, head):
             raise ValueError('Source revision is absent from the pull request head')
+        # Intermediate branch names may change; only the preceding merge's
+        # ancestry in this immutable head establishes continuity.
         parent = git.tip_of(path, f'{merge}^1')
         code, start, _ = git.result(path, 'merge-base', head, parent or merge)
         if code or not git.holds_changes(path, merge, head, since=start):
@@ -87,7 +92,7 @@ def reconcile_landing(task: str, *, commit: str, target: str, pull_requests: lis
         branch = pr.get('baseRefName')
         if not isinstance(branch, str) or not branch:
             raise ValueError('GitHub evidence lacks the target branch')
-        evidence.append({'url': pr['url'], 'head': head, 'branch': pr['headRefName'],
+        evidence.append({'url': pr['url'], 'head': head, 'branch': head_branch,
                          'target': branch, 'commit': merge})
         source = merge
     if branch != target or not git.is_ancestor(path, source, tip):

@@ -31,19 +31,13 @@ class ReconciliationTests(TasksTestCase):
         _git(self.repo, 'merge', '--squash', '-q', self.branch)
         _git(self.repo, 'commit', '-qm', 'Intermediate squash (#41)')
         self.squash = _git(self.repo, 'rev-parse', 'HEAD')
-        self.release_head = _commit(self.repo, 'release.txt', 'release\n', 'prepare release')
-        _git(self.repo, 'checkout', '-q', 'dev')
-        _git(self.repo, 'merge', '--squash', '-q', self.intermediate)
-        _git(self.repo, 'commit', '-qm', 'Release 2.0 (#58)')
-        self.release = _git(self.repo, 'rev-parse', 'HEAD')
+        self.make_release_chain()
         self.tip = _commit(self.repo, 'README.md', 'later incompatible improvements\n', 'later improvements')
         _git(self.data, 'init', '-q', '--bare', 'remote.git')
         _git(self.repo, 'remote', 'add', 'origin', str(self.data / 'remote.git'))
-        _git(self.repo, 'push', '-q', '-u', 'origin', 'dev', self.branch, self.intermediate)
+        _git(self.repo, 'push', '-q', '-u', 'origin', '--all')
         self.folder = {'ok': True, 'path': self.path, 'project': 'shop', 'branch': 'dev', 'commit': self.tip}
-        self.urls = ['https://github.com/example/shop/pull/41', 'https://github.com/example/shop/pull/58']
-        self.evidence = [self.pr(41, self.branch, self.head, self.intermediate, self.squash),
-                         self.pr(58, self.intermediate, self.release_head, 'dev', self.release)]
+        self.urls = [pr['url'] for pr in self.evidence]
         self.actor = tasks.agent('worker', name='worker', client='codex')
         self.real_evidence = prs.landing_evidence
         self.task = tasks.create('Historical shared contribution', project='shop', status='ready',
@@ -73,6 +67,15 @@ class ReconciliationTests(TasksTestCase):
         self.addCleanup(landing.reset)
         self.addCleanup(guards._landing_cache.clear)
 
+    def make_release_chain(self):
+        self.release_head = _commit(self.repo, 'release.txt', 'release\n', 'prepare release')
+        _git(self.repo, 'checkout', '-q', 'dev')
+        _git(self.repo, 'merge', '--squash', '-q', self.intermediate)
+        _git(self.repo, 'commit', '-qm', 'Release 2.0 (#58)')
+        self.release = _git(self.repo, 'rev-parse', 'HEAD')
+        self.evidence = [self.pr(41, self.branch, self.head, self.intermediate, self.squash),
+                         self.pr(58, self.intermediate, self.release_head, 'dev', self.release)]
+
     def pr(self, number, branch, head, target, merge):
         return {'url': f'https://github.com/example/shop/pull/{number}', 'state': 'MERGED',
                 'isCrossRepository': False, 'headRefName': branch, 'headRefOid': head,
@@ -90,6 +93,7 @@ class ReconciliationTests(TasksTestCase):
 
     def test_nested_squashes_reconcile_without_replay_and_all_consumers_agree(self):
         before, handoff = tasks.get(self.task), tasks.handoff(self.task)
+        local_branches = _git(self.repo, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads')
         self.assertFalse(git.is_ancestor(self.path, self.work, self.tip))
         self.assertFalse(git.is_ancestor(self.path, self.squash, self.tip))
         # The existing comparisons cannot establish this historical shared landing.
@@ -110,6 +114,8 @@ class ReconciliationTests(TasksTestCase):
             self.assertEqual(result[key], before[key], key)
         self.assertEqual(_git(self.repo, 'rev-parse', 'HEAD'), self.tip)
         self.assertEqual(_git(self.repo, 'rev-parse', self.branch), self.head)
+        self.assertEqual(_git(self.repo, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads'),
+                         local_branches)
         self.assertEqual(guards.landing(self.path, result, self.work, self.tip), ('ancestor', self.release))
         self.assertFalse(deploy.waiting(tasks.history(self.task)))
         self.assertTrue(deploy._deployed_since_moved(tasks.history(self.task)))
@@ -122,7 +128,10 @@ class ReconciliationTests(TasksTestCase):
         events = [event for event in tasks.history(self.task) if event['kind'] == 'landing_reconciled']
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0]['data']['requested_by']['session'], 'worker')
-        self.assertEqual(events[0]['data']['reconciled_landing']['pull_requests'][1]['head'], self.release_head)
+        self.assertEqual(events[0]['data']['reconciled_landing']['pull_requests'],
+                         [{'url': pr['url'], 'head': pr['headRefOid'], 'branch': pr['headRefName'],
+                           'target': pr['baseRefName'], 'commit': pr['mergeCommit']['oid']}
+                          for pr in self.evidence])
         count = len(tasks.history(self.task))
         self.reconcile()
         self.assertEqual(len(tasks.history(self.task)), count)
@@ -131,16 +140,18 @@ class ReconciliationTests(TasksTestCase):
     def test_invalid_evidence_never_records_a_landing(self):
         invalid = [
             ('wrong repository', lambda: self.urls.__setitem__(0, self.urls[0].replace('example/shop', 'other/shop'))),
-            ('wrong target', lambda: self.evidence[1].update(baseRefName='main')),
+            ('wrong target', lambda: self.evidence[-1].update(baseRefName='main')),
             ('unmerged', lambda: self.evidence[0].update(state='OPEN')),
             ('different source revision', lambda: self.evidence[0].update(headRefOid=self.base)),
-            ('absent landing', lambda: self.evidence[1].update(mergeCommit={'oid': 'f' * 40})),
+            ('absent landing', lambda: self.evidence[-1].update(mergeCommit={'oid': 'f' * 40})),
             ('source branch mismatch', lambda: self.evidence[0].update(headRefName='other')),
-            ('broken release chain', lambda: self.evidence[1].update(headRefOid=self.base)),
+            ('missing source branch', lambda: self.evidence[-1].update(headRefName=None)),
+            ('missing target branch', lambda: self.evidence[-1].update(baseRefName='')),
+            ('broken release chain', lambda: self.evidence[-1].update(headRefOid=self.base)),
             ('fork', lambda: self.evidence[0].update(isCrossRepository=True)),
             ('wrong returned repository', lambda: self.evidence[0].update(url='https://github.com/other/shop/pull/41')),
             ('conflicting unlanded work', lambda: self.evidence[0].update(mergeCommit={'oid': self.base})),
-            ('landing absent from target', lambda: self.evidence[1].update(mergeCommit={'oid': self.release_head})),
+            ('landing absent from target', lambda: self.evidence[-1].update(mergeCommit={'oid': self.release_head})),
         ]
         original = copy.deepcopy(self.evidence)
         for title, change in invalid:
@@ -157,6 +168,27 @@ class ReconciliationTests(TasksTestCase):
                      {'pull_requests': []}, {'pull_requests': self.urls * 2}):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 self.reconcile(**args)
+
+    def test_altered_contents_at_each_squash_are_rejected(self):
+        for pr in self.evidence:
+            with self.subTest(pr=pr['url']):
+                original = pr['mergeCommit']['oid']
+                _git(self.repo, 'checkout', '-q', '--detach', original)
+                altered = _commit(self.repo, 'README.md', 'altered squash contents\n', 'alter squash')
+                pr['mergeCommit']['oid'] = altered
+                with self.assertRaisesRegex(ValueError, 'does not contain the pull request changes'):
+                    self.reconcile()
+                self.assertNotIn('landing_commit', tasks.get(self.task))
+                pr['mergeCommit']['oid'] = original
+
+    def test_final_ancestry_uses_the_freshly_fetched_target(self):
+        # The local remote-tracking ref still advertises the old landed tip.
+        _git(self.data / 'remote.git', 'update-ref', 'refs/heads/dev', self.base)
+        self.assertEqual(_git(self.repo, 'rev-parse', 'origin/dev'), self.tip)
+        with self.assertRaisesRegex(ValueError, 'must be on the fetched target'):
+            self.reconcile()
+        self.assertEqual(_git(self.repo, 'rev-parse', 'origin/dev'), self.base)
+        self.assertNotIn('landing_commit', tasks.get(self.task))
 
     def test_later_target_changes_keep_the_verified_record_idempotent(self):
         record = self.reconcile()['landing_commit']
@@ -222,3 +254,45 @@ class ReconciliationTests(TasksTestCase):
         self.assertIs(kwargs['optional'], False)
         with patch.object(prs, '_gh', return_value='not JSON'), self.assertRaises(prs.GitHubError):
             self.real_evidence('git@github.com:example/shop.git', 41)
+
+
+class ChangedBranchReconciliationTests(ReconciliationTests):
+    """Run the same invariants over four squashes and two intermediate name changes."""
+
+    def make_release_chain(self):
+        _git(self.repo, 'checkout', '-qb', 'feature/results', self.base)
+        _git(self.repo, 'merge', '--squash', '-q', self.intermediate)
+        _git(self.repo, 'commit', '-qm', 'Results squash (#42)')
+        results = _git(self.repo, 'rev-parse', 'HEAD')
+        _git(self.repo, 'checkout', '-qb', 'feature/results-v2')
+        results_head = _commit(self.repo, 'results.txt', 'results\n', 'prepare results')
+        _git(self.repo, 'checkout', '-qb', 'release/2.0', self.base)
+        _git(self.repo, 'merge', '--squash', '-q', 'feature/results-v2')
+        _git(self.repo, 'commit', '-qm', 'Release preparation squash (#43)')
+        preparation = _git(self.repo, 'rev-parse', 'HEAD')
+        _git(self.repo, 'checkout', '-qb', 'release/2.1')
+        self.release_head = _commit(self.repo, 'release.txt', 'release\n', 'prepare release')
+        _git(self.repo, 'checkout', '-q', 'dev')
+        _git(self.repo, 'merge', '--squash', '-q', 'release/2.1')
+        _git(self.repo, 'commit', '-qm', 'Release 2.1 (#58)')
+        self.release = _git(self.repo, 'rev-parse', 'HEAD')
+        self.evidence = [self.pr(41, self.branch, self.head, self.intermediate, self.squash),
+                         self.pr(42, self.intermediate, self.squash, 'feature/results', results),
+                         self.pr(43, 'feature/results-v2', results_head, 'release/2.0', preparation),
+                         self.pr(58, 'release/2.1', self.release_head, 'dev', self.release)]
+
+    def test_unrelated_intermediate_head_is_rejected(self):
+        # Identical content and the reviewed revision cannot replace ancestry
+        # from the preceding squash at this hop.
+        head = self.evidence[2]['headRefOid']
+        unrelated = _git(self.repo, 'commit-tree', f'{head}^{{tree}}', '-p', self.head,
+                         '-m', 'Same contents without the preceding squash')
+        self.evidence[2]['headRefOid'] = unrelated
+        with self.assertRaisesRegex(ValueError, 'Source revision is absent'):
+            self.reconcile()
+        self.assertNotIn('landing_commit', tasks.get(self.task))
+
+    def test_missing_intermediate_pull_request_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'Source revision is absent'):
+            self.reconcile(pull_requests=[self.urls[0], *self.urls[2:]])
+        self.assertNotIn('landing_commit', tasks.get(self.task))

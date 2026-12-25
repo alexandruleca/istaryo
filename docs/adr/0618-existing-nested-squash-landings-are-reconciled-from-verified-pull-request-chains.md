@@ -3,8 +3,9 @@ title: ADR 0618 — Existing nested squash landings are reconciled from verified
 description: A supported Board action verifies GitHub and Git evidence before recording an existing landing, preserving the Task's historical Handoff, status and claim.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-25
+- Amended by: [ADR 0620](0620-intermediate-squash-chain-continuity-is-proved-by-ancestry.md) — intermediate branch-name continuity
 - Related: [ADR 0286](0286-squash-merged-cherry-picked-and-pr-merged-work-counts-as-landed.md), [ADR 0306](0306-landing-judges-a-tasks-own-changes-and-only-a-fresh-copy-says-what-waits.md), [ADR 0326](0326-every-gh-call-goes-through-one-gate-inside-the-accounts-github-budget.md)
 
 ## Context
