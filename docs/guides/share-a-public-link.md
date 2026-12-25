@@ -1,6 +1,6 @@
 ---
 title: Share a Public link
-description: Show an Artifact to someone who does not have Istaryo, with a link that ends when you say.
+description: Show an Artifact to someone who does not have Istaryo, with a link that expires within 7 days.
 ---
 
 An Artifact is a page, report, diagram or mockup that one of your agents made for you to look at.
@@ -8,8 +8,8 @@ A Public link opens one Version of it in any browser, without an account, until 
 
 ![An Artifact shared with a live Public link, which says when it expires](../../site/src/assets/shots/share.png)
 
-Your computer answers for the link itself, through the relay your devices sync with.
-So you need at least one [paired device](pair-a-device.md) first, and your computer has to be on for the link to open.
+Your own devices answer for the link, through the relay they sync with.
+So you need at least one [paired device](pair-a-device.md) first, and one of your devices that has this Version must be on for the link to open.
 
 ## Steps
 
@@ -26,6 +26,8 @@ So you need at least one [paired device](pair-a-device.md) first, and your compu
 Anyone who has the link can open it, so send it only to people who may see the page.
 
 To end it early, press **Share**, then **Public links**, then **Revoke** beside the link.
+This computer stops answering at once.
+Another of your devices that has this Version can keep the link open until the change reaches it through sync, or until the link expires.
 People keep any copies they saved.
 
 ## If it does not work
@@ -35,7 +37,7 @@ People keep any copies they saved.
   If no device is paired yet, [pair one](pair-a-device.md).
   If your relay asks for a share token, get one from the person who runs it: in the advanced dashboard, open **Settings**, then **Public links**, and paste it there.
 - **The link does not open.**
-  Your computer is off or offline, or the link has expired.
+  None of your devices with that Version is online, or the link has ended.
   **Public links** says which links are live.
 - **They see an old Version.**
   A link always shows the Version it was made for.
