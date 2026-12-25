@@ -28,6 +28,9 @@ OPTIONS = [('Wait and carry on', 'Keeps what was sent and continues when the con
 SEARCH = 'Why does the upload retry twice?'
 # The paired devices' fingerprints, in the form real ones have: the pictures leave them out and are refused if one shows.
 SAM, PHONE = '5e19c7a2', 'b04d83f6'
+# The call with Northwind ended and the upload decision was made this many days before the capture;
+# the recording, the search hits and Ada's conversation date it from here, so their month moves with it.
+DECISION_DAYS_AGO = 61
 
 
 @contextmanager
@@ -146,7 +149,7 @@ def _recordings() -> list[str]:
     """Two finished recordings, as the recorder and the transcription leave them."""
     from imprint import recordings
     made = []
-    for title, project, hours, minutes, memories in (('Call with Northwind', 'harbor', 61 * 24, 18, 6), ('Welcome tour, first ideas', 'lighthouse', 26, 9, 3)):
+    for title, project, hours, minutes, memories in (('Call with Northwind', 'harbor', DECISION_DAYS_AGO * 24, 18, 6), ('Welcome tour, first ideas', 'lighthouse', 26, 9, 3)):
         started = time.time() - hours * HOUR - minutes * MINUTE
         meta = {'id': f'{len(made) + 1:032x}', 'title': title, 'project': project, 'others': True, 'status': 'ready', 'started_at': started,
                 'stopped_at': started + minutes * MINUTE, 'duration': minutes * MINUTE, 'error': '', 'memories': memories,
@@ -192,6 +195,8 @@ def _agents(ids: dict) -> list[dict]:
 def _trail() -> dict:
     """Ada's conversation up to her question."""
     now = time.time()
+    # Ada names the month the decision is dated in, the way the recording and the search date it.
+    decided = datetime.fromtimestamp(now - DECISION_DAYS_AGO * DAY)
 
     def entry(kind, key, minutes, **fields):
         return {'kind': kind, 'id': key, 'at': now - minutes * MINUTE, **fields}
@@ -202,7 +207,7 @@ def _trail() -> dict:
 
     entries = [
         entry('prompt', 'p1', 118, text='Take the Task about resuming uploads. Northwind sends large files over a poor connection.'),
-        entry('reply', 'a1', 117, text='I looked in memory first. In October you and Sam decided that an upload **tries twice and then asks the '
+        entry('reply', 'a1', 117, text=f'I looked in memory first. In {decided:%B} you and Sam decided that an upload **tries twice and then asks the '
                                        'person**, because Northwind pays for its data. I will keep that and add the resume on top.'),
         *tool('c1', 90, 'Editing the upload', 'keeps the parts already sent', 'Saved'),
         *tool('c2', 61, 'Testing', 'a connection that drops in the middle', '14 passed'),
@@ -248,10 +253,10 @@ def _hits() -> dict:
             'An upload that fails tries again twice, then stops and asks the person.\n\n'
             'Why twice: Northwind pays for the data it sends, and in the trial a third try almost never helped. '
             'Two tries got 97 of 100 failed uploads through; five tries got 98.\n\n'
-            'Decided by Alice and Sam on the call with Northwind. Ada changed the upload the same day.', 'decision', 61),
+            'Decided by Alice and Sam on the call with Northwind. Ada changed the upload the same day.', 'decision', DECISION_DAYS_AGO),
         hit('call', 'Northwind pays for every megabyte', 'Recording: call with Northwind',
             'Their drivers send photos and films from the road. Every megabyte costs them, so they would rather be asked than have a large '
-            'file sent again and again.\n\nSam: two tries, then a clear message. Alice agreed.', 'conversation', 61),
+            'file sent again and again.\n\nSam: two tries, then a clear message. Alice agreed.', 'conversation', DECISION_DAYS_AGO),
     ]
     return {'nodes': nodes, 'total': len(nodes)}
 

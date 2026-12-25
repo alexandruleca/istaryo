@@ -14,6 +14,7 @@ import textwrap
 import unittest
 import urllib.error
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -168,6 +169,17 @@ class DemoWorkspaceTests(unittest.TestCase):
     def test_what_is_staged_names_no_path_command_or_part_of_istaryo(self):
         words = repr([self.demo.CALL, self.demo._trail(), self.demo._hits(), self.demo._summary()['recent'], self.demo.QUESTION, self.demo.OPTIONS])
         self.assertIsNone(re.search(r'/home/|[A-Z]:\\|~/|qdrant|imprint|istaryo|\bnpm\b|\bgit\b', words, re.I))
+
+    def test_ada_names_the_month_the_upload_decision_is_dated_in(self):
+        # The review's retake: dated 61 days before a 25 January 2027 capture, the decision falls on
+        # 25 November 2026, and Ada must name November rather than the October she used to hardcode.
+        with patch('time.time', return_value=datetime(2027, 1, 25, 12, 0).timestamp()):
+            trail, hits = self.demo._trail(), self.demo._hits()
+        said = next(entry['text'] for entry in trail['entries'] if entry['id'] == 'a1')
+        decision = next(hit for hit in hits['nodes'] if hit['id'] == 'decision')
+        decided = datetime.fromtimestamp(decision['source_mtime'])
+        self.assertEqual(decided.month, 11)
+        self.assertIn(f'In {decided:%B}', said)
 
 
 if __name__ == '__main__':
