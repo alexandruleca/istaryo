@@ -19,6 +19,22 @@ class GuideTests(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r"slug: 'guides/([^']+)'", guides)), [page.stem for page in GUIDES])
         self.assertTrue(10 <= len(GUIDES) <= 12, "Guides are a short list; more belongs in the reference")
 
+    def test_the_sidebar_lists_every_page(self):
+        """docs/README.md promises that what is not a guide is under Reference (T-dh5nv)."""
+        config = (ROOT / "site/astro.config.mjs").read_text(encoding="utf-8")
+        listed = set(re.findall(r"slug: '([^']+)'", config[config.index("sidebar: ["):]))
+        docs, missing = ROOT / "docs", []
+        for page in sorted(docs.rglob("*.md")):
+            name = page.relative_to(docs).as_posix()
+            # Records and measurements are found through the pages that link them, and assets are not pages.
+            if name.startswith(("adr/", "evidence/", "assets/")):
+                continue
+            head = re.match(r"---\n(.*?)\n---", page.read_text(encoding="utf-8"), re.S)
+            slug = head and re.search(r"(?m)^slug: *['\"]?([^'\"\n]+)", head[1])
+            if (slug[1].strip() if slug else name.removesuffix(".md").lower()) not in listed:
+                missing.append(name)
+        self.assertEqual(missing, [])
+
     def test_a_guide_shows_its_screen_and_needs_no_terminal(self):
         for page in GUIDES:
             with self.subTest(page=page.name):
