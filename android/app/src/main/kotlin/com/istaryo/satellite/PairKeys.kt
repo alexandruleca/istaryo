@@ -6,6 +6,7 @@ import java.security.KeyStore
 import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
+import javax.crypto.Mac
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
@@ -48,5 +49,16 @@ internal fun keystoreKey(alias: String): SecretKey {
             .setKeySize(256)
             .build())
         generator.generateKey()
+    }
+}
+
+/** Signs [bytes] with a non-exportable HMAC-SHA256 key in the Android Keystore, made on first use. */
+internal fun keystoreMac(alias: String, bytes: ByteArray): ByteArray {
+    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    val key = store.getKey(alias, null) as SecretKey? ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore")
+        .apply { init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN).build()) }.generateKey()
+    return Mac.getInstance("HmacSHA256").run {
+        init(key)
+        doFinal(bytes)
     }
 }

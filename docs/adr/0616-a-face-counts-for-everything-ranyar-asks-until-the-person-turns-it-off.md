@@ -3,9 +3,10 @@ title: ADR 0616 — A face counts for everything Ranyar asks until the person tu
 description: Ranyar takes a Class 2 face or fingerprint for agent actions as well, and one switch on the phone leaves faces out of the unlock, shares and agent actions.
 ---
 
-- Status: Accepted
+- Status: Superseded
 - Date: 2026-12-25
 - Scope: the Android app, Istaryo Ranyar
+- Superseded by: [ADR 0622](0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)
 - Amends: [ADR 0615](0615-a-class-2-face-or-fingerprint-unlocks-ranyar-and-agent-actions-keep-the-strong-one.md) — what an agent action takes
 - Related: [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md) (the unlock), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (the laptop's own switch), [threat model](../threat-model.md#a-satellite-device)
 
