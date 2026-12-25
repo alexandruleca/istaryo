@@ -37,7 +37,7 @@ Agents stop when they need a decision or your permission.
 
 Every row but the first is about an agent you opened in its own window.
 
-When an agent simply ends its turn with a question, Live shows the question without buttons: write back with **Message**.
+When an agent simply ends its turn with a question, Live shows the question without buttons: answer it in the agent's own window, where the agent waits for your next prompt.
 
 To answer from your phone, see [Answer your agents from your phone](answer-from-your-phone.md).
 
