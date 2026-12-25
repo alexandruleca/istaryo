@@ -188,7 +188,7 @@ const share: Page = {
       {
         id: 'link-while-off',
         q: 'Does a link work while my computer is off?',
-        a: 'Only while one of your devices that holds the Version is online with Istaryo running; a home server counts. When none is, the visitor reads that you are offline, and the page opens as soon as a device is back.',
+        a: 'Only if another computer, such as a home server, has the shared Version and is online with Istaryo running. A paired phone can store the Version but can’t serve it to visitors. If no computer can serve the page, visitors see that you’re offline. Their browser retries automatically and opens the page after a computer with the Version reconnects.',
       },
     ] },
     { title: 'Devices and workspaces', questions: [
@@ -270,7 +270,8 @@ const echo: Page = {
     {
       id: 'can-echo-change-things',
       q: 'Can Echo change my memory?',
-      a: 'Not by voice. There it can only read, set and cancel your reminders and timers, and take a new note when you ask. In Chat, you can also ask it to remember something.',
+      a: 'By voice, only through a job you ask it to schedule, such as re-indexing a folder or learning from your conversations: the job can change your memory when it runs. Until then, you can cancel it on the Reminders page. Otherwise, voice reads your memory, sets and cancels reminders and timers, schedules a question for later, and takes a new note when you ask. In Chat, you can also ask it to remember something.',
+      links: [{ href: '/dashboard/#reminders', text: 'What Echo can schedule' }],
     },
     {
       id: 'reminders-while-off',
@@ -309,7 +310,7 @@ const ranyar: Page = {
     {
       id: 'without-a-computer',
       q: 'Does it work without my computer?',
-      a: 'What it keeps does: your Board, Notes, Artifacts, core memories, skills, personas and reminders open offline, and what you change goes when the devices reconnect. Your memory, transcripts and Echo need a paired computer that is on. Without one, Search finds exact matches in the Notes, Tasks and Artifacts on the phone, and Chat can use a model connection of your own, without your memory.',
+      a: 'What it keeps does: your Board, Notes, Artifacts, core memories, skills, personas and reminders open offline, and what you change goes when the devices reconnect. A transcript already on the phone opens offline too. Your memory and Echo need a paired computer that is on, and so does writing a new transcript. Without that computer, Search finds exact matches in the Notes, Tasks and Artifacts on the phone, and Chat can use a model connection of your own, without your memory.',
     },
     {
       id: 'who-reads-notifications',

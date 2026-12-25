@@ -28,6 +28,10 @@ It takes a few minutes, and Istaryo asks for no account.
    That connects agents on Windows itself or on your Mac.
    For one inside WSL, choose **WSL profiles** in the list of sections, press **Check distributions**, then **Enroll** beside the agent.
 7. Close and reopen any agent that was running, so that it picks Istaryo up.
+8. If you use Codex in a terminal, open it there and choose **Trust all and continue** when it says **Hooks need review**.
+   Istaryo's hooks bring Codex's permission requests to **Needs you**, and Codex runs none of them until you trust them.
+   To see what you trust first, choose **Review hooks**.
+   Codex asks again when an update changes them.
 
 To see it work, ask an agent "What do you remember about this project?".
 It has more to say once you have [added a folder or a document](add-to-memory.md) or worked with it for a while.
@@ -48,9 +52,15 @@ It has more to say once you have [added a folder or a document](add-to-memory.md
 - **A row says Could not connect.**
   The reason follows, such as a settings file that cannot be written.
   The other agents are not affected.
+- **Codex says Connected, but its permission requests never reach Needs you.**
+  **Connected** means that Istaryo is in Codex's settings, not that you trusted its hooks.
+  Close Codex, open it again in its terminal and trust them, as in step 8: it asks at each start until you do.
 - **You use Linux.**
   The Linux download is an archive that is set up from a terminal; [Installation](../installation.md#quick-install) has the steps.
-  After that, the app works as these guides describe, though recording what a Linux computer plays is not confirmed yet.
+  On Linux with an Intel or AMD processor, the app then works as these guides describe.
+  On Linux with an Arm processor, Echo's voice is not available: the Voice page says **Echo isn't available on this computer**, and it does not offer **Download & set up Echo**.
+  You can still [ask Echo in writing](talk-to-echo.md); the voice and Hey Echo steps of that guide do not apply.
+  Recording what a Linux computer plays is not confirmed yet.
 
 ## More
 
