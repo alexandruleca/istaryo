@@ -50,9 +50,10 @@ It has more to say once you have [added a folder or a document](add-to-memory.md
   The other agents are not affected.
 - **You use Linux.**
   The Linux download is an archive that is set up from a terminal; [Installation](../installation.md#quick-install) has the steps.
-  On Linux with an Intel or AMD processor, the app then works as these guides describe, though recording what a Linux computer plays is not confirmed yet.
+  On Linux with an Intel or AMD processor, the app then works as these guides describe.
   On Linux with an Arm processor, Echo's voice is not available: the Voice page says **Echo isn't available on this computer**, and it does not offer **Download & set up Echo**.
   You can still [ask Echo in writing](talk-to-echo.md); the voice and Hey Echo steps of that guide do not apply.
+  Recording what a Linux computer plays is not confirmed yet.
 
 ## More
 
