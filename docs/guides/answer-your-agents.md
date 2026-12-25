@@ -18,7 +18,9 @@ Agents stop when they need a decision or your permission.
    Home shows the first of them too.
 4. For a permission request, read what the agent wants to do, then choose **Allow** or **Deny**.
    With **Deny** you can add why, or what to do instead.
+   A session you started from Istaryo shows its agent's own buttons instead, such as **Allow once** and **Reject**, and either one is sent as soon as you press it.
 5. For a question, choose one of the answers or type your own, then press **Answer**.
+   A session you started from Istaryo takes only the answers it offers, or **Skip** to go on without one.
    For a question on a Task, one click on an option answers it, and the recommended one is marked.
    Where an entry has no buttons, answer in the agent's own window: a message does not answer it.
 6. Dismiss what you do not want to act on with the **×** at the end of its entry.
@@ -27,13 +29,15 @@ Agents stop when they need a decision or your permission.
 
 | Agent | Permission requests | Questions |
 |---|---|---|
-| Claude Code | **Allow** or **Deny** | Yes |
-| A session you started from Istaryo | **Allow** or **Deny** | Yes; OpenCode asks in its reply |
+| Any agent in a session you started from Istaryo | Its own buttons, such as **Allow once** and **Reject** | One of its options, or **Skip**; OpenCode asks in its reply |
+| Claude Code | **Allow** or **Deny** | One of its options, or your own words |
 | Codex | **Allow** or **Deny**, for 15 seconds | In its own window |
 | Cursor's command-line agent | **Deny** only, for 10 seconds | In its own window |
 | Grok and OpenCode | In their own window | In their own window |
 
-When an agent simply ends its turn with a question, Live shows the question without buttons: write back with **Message**.
+Every row but the first is about an agent you opened in its own window.
+
+When an agent simply ends its turn with a question, Live shows the question without buttons: answer it in the agent's own window, where the agent waits for your next prompt.
 
 To answer from your phone, see [Answer your agents from your phone](answer-from-your-phone.md).
 
@@ -47,8 +51,10 @@ To answer from your phone, see [Answer your agents from your phone](answer-from-
 - **The request is gone.**
   Codex and Cursor take it back after a few seconds and ask in their own window instead.
   With Claude Code, somebody has answered there already; the first answer counts.
+- **Codex's requests never show here.**
+  Codex has to trust Istaryo's hooks first: see step 8 of [Install Istaryo and connect your agents](connect-your-agents.md#steps).
 - **An agent on another computer cannot be answered.**
-  That computer has to allow it: open **Devices** there, find this computer under **Paired devices** and switch on **Let … answer my agents**.
+  That computer has to allow it: open **Devices** there (**Devices and sync** in the advanced dashboard), find this computer under **Paired devices** and switch on **Let … answer my agents**.
 
 ## More
 

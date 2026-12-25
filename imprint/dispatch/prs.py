@@ -44,6 +44,22 @@ def available() -> bool:
     return github.binary() is not None
 
 
+def landing_evidence(remote_url: str, number: int) -> dict:
+    """Fresh server evidence for one explicitly named PR; never a cached branch lookup."""
+    repo = github_repo(remote_url)
+    if not repo or not available():
+        raise GitHubError('GitHub evidence is unavailable for this repository')
+    try:
+        found = json.loads(_gh('pr', 'view', str(number), '--repo', repo, '--json',
+                              'url,state,isCrossRepository,headRefName,headRefOid,baseRefName,mergeCommit',
+                              optional=False))
+    except ValueError as error:
+        raise GitHubError('GitHub evidence was not JSON') from error
+    if not isinstance(found, dict):
+        raise GitHubError('GitHub evidence was not a pull request')
+    return found
+
+
 def _gh(*args: str, body: str | None = None, timeout: float = git.NETWORK_TIMEOUT, optional: bool) -> str:
     """``gh``'s standard output through the GitHub gate; GitHubError with its
     reason when it cannot run, fails or is held. ``body`` goes to its standard

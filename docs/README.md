@@ -12,6 +12,7 @@ Repository-relative documentation links remain readable on GitHub; the site maps
 
 Short how-tos for people who use the app and never open a terminal.
 They name each button as the dashboard and Istaryo Ranyar show it, so a change to a button's name changes its guide too.
+Where the simple and the advanced dashboard call a control by different names, they give both.
 Each shows one screen from `site/src/assets/shots/`, which the website's screenshot script writes.
 
 - [Install Istaryo and connect your agents](guides/connect-your-agents.md)

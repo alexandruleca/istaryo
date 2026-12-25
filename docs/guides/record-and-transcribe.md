@@ -4,7 +4,11 @@ description: Record a call or a meeting, read who said what, and find it later i
 ---
 
 Istaryo records your microphone and, if you choose, what your computer plays, then writes down who said what.
-The sound stays on your device, and the transcript becomes part of your memory.
+By default, the audio stays on your computer.
+The transcript becomes part of your memory and syncs with it even when recording sharing is off.
+
+When two [paired computers](pair-a-device.md) both have recording sharing on, they automatically exchange the audio and transcript of each finished recording.
+This applies to **all workspaces**, even if you paired the computers for just one.
 
 ![Recordings, with New recording at the top and two finished recordings below, each with a Transcript button](../../site/src/assets/shots/recordings.png)
 
@@ -19,7 +23,7 @@ In many places it is illegal to record people without their consent.
 4. Tick that everyone on the call knows, and press **Start recording**.
    Allow the microphone, and on a Mac the computer's sound, when you are asked.
 5. The top of the window shows the time on every page.
-   Press **Stop and transcribe** when the meeting ends.
+   When the meeting ends, press **Stop** there, which is only a square in a narrow window, or **Stop and transcribe** on the Recordings page.
 6. When the recording says **Transcribed**, press **Transcript**.
 7. Give the speakers their names and press **Save names**.
    Two speakers with the same name become one.
@@ -31,8 +35,13 @@ To write down a sound file you already have, add it as **Audio** on [Home](add-t
 
 ## On your phone
 
-Ranyar records a meeting in the room, also with the screen off, and a paired computer transcribes it.
+Ranyar can record a meeting in the room even with the screen off.
+Recording sharing is already on in Ranyar.
+Once you enable sharing on a [paired computer](pair-a-device.md#pair-a-phone-or-tablet), it receives the audio and sends back the transcript.
+Ranyar shows only meetings you recorded on that phone.
+
 On the computer, open **Settings** and, under **Devices**, switch on **Share recordings between my devices**.
+In the advanced dashboard it is **Recordings**, under **Device sync**.
 On the phone, open **More**, then **Recordings**.
 
 ## If it does not work
@@ -46,6 +55,7 @@ On the phone, open **More**, then **Recordings**.
 - **The words are wrong.**
   In **Settings**, under **Recordings**, set **Language spoken** to the language of the meeting.
   **Transcription quality** starts at **Most accurate**; set it back if you chose a faster one.
+  In the advanced dashboard they are **Language** and **Speech recognition model**, under **Audio ingestion**, and the model starts at **Large v3**.
   Then press **Transcribe again** on the recording.
 
 ## More

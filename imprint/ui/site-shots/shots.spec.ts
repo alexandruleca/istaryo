@@ -18,7 +18,8 @@ const DEMO = JSON.parse(readFileSync(process.env.SITE_SHOTS_DEMO!, 'utf8')) as {
 const OUT = process.env.SITE_SHOTS_OUT!;
 const SECRET = process.env.SITE_SHOTS_SECRET!;
 const DESKTOP = { width: 1600, height: 1000 };
-// A phone is phone-shaped: the size Ranyar's own tests use.
+// S7 deliberately uses a phone viewport at 2× scale. At the standard 1600×1000,
+// Ranyar would replace the phone's bottom bar with the tablet sidebar shown in S8.
 const PHONE = { width: 412, height: 915 };
 /** What no picture may show: Task and other ids, hashes, devices' fingerprints, scores, paths, environment variables. */
 const INTERNALS = [/\b[TACF]-[0-9a-z]{5}\b/, /\b[0-9a-f]{12,}\b/, /\b(?=[a-f]*\d)(?=\d*[a-f])[0-9a-f]{8}\b/, /\b0\.\d{2,}\b/, /(^|\s)(~|\/home|\/Users|[A-Z]:\\)[\\/]/, /\b[A-Z]{3,}_[A-Z_]{2,}\b/, /127\.0\.0\.1|localhost/];
@@ -138,6 +139,7 @@ test.describe(() => {
 test('[echo] a spoken question answered, and the reminder set from it', async ({ page }) => {
   await visit(page, `/chat/?session=${DEMO.chat}`);
   await expect(page.getByText('Remind me an hour before.')).toBeVisible();
+  await expect(page.getByText('Set a reminder', { exact: true })).toBeInViewport({ ratio: 1 });
   await shot(page, 'echo');
 });
 

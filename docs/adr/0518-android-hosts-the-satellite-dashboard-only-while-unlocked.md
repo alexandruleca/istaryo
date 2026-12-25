@@ -9,6 +9,7 @@ description: An authenticated Android Activity owns the local WebView and its cr
 - Amended by:
   - [ADR 0571](0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md) — what survives a stop while the picker owns a pending file input
   - [ADR 0593](0593-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md) — when a stopped Activity destroys the WebView and closes its server
+  - [ADR 0615](0615-a-class-2-face-or-fingerprint-unlocks-ranyar-and-agent-actions-keep-the-strong-one.md) — which biometric opens the dashboard
 - Related: [ADR 0511](0511-a-satellite-device-pairs-without-memories-and-the-dispatcher-does-not-wait-for-it.md) (satellite exchange), [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (agent grant), [Android spike](../evidence/2026-12-19-android-spike.md)
 
 ## Context

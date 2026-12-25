@@ -1061,8 +1061,10 @@ export type CatalogCommand = {
 
 /** A WSL profile a client is registered in, such as "WSL Ubuntu-26.04 (bob)".
  * A `custom` one is for another user or home than the distribution's default,
- * which only `istaryo wsl setup` can enroll. */
-export type WslPlace = { name: string; custom?: boolean };
+ * which only `istaryo wsl setup` can enroll. In an `unfinished` one setup
+ * failed: the client is not connected there, and disconnecting it removes
+ * what setup left. */
+export type WslPlace = { name: string; custom?: boolean; unfinished?: boolean };
 
 /** An AI client the CLI connects to (`imprint clients --json`). `connected`
  * is this device's own profile; `wsl_places` are the WSL profiles this

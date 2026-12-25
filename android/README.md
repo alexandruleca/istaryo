@@ -47,7 +47,7 @@ Use a fresh install for testing if you previously ran the development spike, whi
 1. On the laptop, open **Devices and sync** and choose the workspace to serve.
    Choose **Two-way**, enable automatic sync and start serving.
    Keep the code private.
-2. Unlock Ranyar with a strong biometric or your screen lock.
+2. Unlock Ranyar with your fingerprint, face or screen lock.
    In **Devices**, tap **Scan QR code** and allow camera access, or enter the share code manually.
    The scanner returns to the lock screen.
 3. Check each device before approving the other one.
@@ -59,7 +59,7 @@ Use a fresh install for testing if you previously ran the development spike, whi
    A new Task, comment or Note saved without a connection stays on the phone and syncs when both devices reconnect.
 5. For agent actions, allow the phone to answer agents on the laptop in **Devices and sync**.
    Open **Live** for agents or **Needs you** for pending prompts and Board requests.
-   Each answer, message and request to stop a Dispatched run needs a fresh biometric or screen-lock confirmation.
+   Each answer, message and request to stop a Dispatched run needs a fresh confirmation by a biometric or the screen lock.
    These actions need a live connection.
    **Attach** in a session's message box sends up to six pictures, text files and documents with a message, under 16 MB together; the confirmation says how many go ([what it takes](../docs/android.md#page-by-page)).
    They wait in the app's memory until then and leave the phone once sent, cancelled or locked ([ADR 0602](../docs/adr/0602-ranyar-stages-a-messages-files-on-the-phone-and-its-confirmation-names-them-by-id-and-count.md)).
@@ -70,7 +70,7 @@ Skills and personas sync as registry entries and are never installed into client
 
 ## Ask: search, Chat and Echo
 
-**Ask** brings Chat and Echo, and in its composer's **+** menu search and **Shared**, from the home device: the paired laptop that answers for the phone, the one named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](../docs/adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+**Ask** brings Chat and Echo, and in its composer's **+** menu search and **Shared**, from the home device: the paired laptop that answers for the phone, the **Default device** picked on **Devices** when it is online, otherwise the linked laptop seen last ([ADR 0512](../docs/adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 Each request goes to that one laptop and is never repeated on another.
 
 - **Search** shows the laptop's ranked results for the paired workspace, and **Recall facts** its facts.
@@ -124,7 +124,7 @@ The laptop needs **Sync recordings** on in **Devices and sync**; the phone turns
    A notification shows that the microphone is in use, with a **Stop** button.
    The recording continues with the screen off, the phone locked or the app closed ([ADR 0523](../docs/adr/0523-the-android-app-records-a-meeting-in-a-microphone-foreground-service.md)).
 3. Stop it on the page or in the notification.
-   The phone sends the audio to the paired laptop that syncs recordings and was seen last, as soon as a network is there, and resumes after a dropped connection.
+   The phone sends the audio to a paired laptop that syncs recordings, the default device or else the one seen last, as soon as a network is there, and resumes after a dropped connection.
 4. The laptop transcribes and diarizes it by itself.
    The transcript, by speaker, appears on the phone after the next exchange: at once while the app is open, otherwise with the periodic sync.
 

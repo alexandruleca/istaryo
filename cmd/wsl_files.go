@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/hunter/imprint/internal/output"
@@ -194,14 +195,26 @@ func registerWSLClient(project string, record wslRegistration, bp backendPaths, 
 		return fmt.Errorf("%w; nothing was changed for %s", err, record.Target)
 	}
 	files.tellLinks()
-	// Journal before mutation so even partial setup is removable.
+	records, err := readWSLRegistrations(project)
+	if err != nil {
+		return err
+	}
+	// Journal before mutation so even partial setup is removable. A profile
+	// registered before keeps its entries when setting it up again fails.
+	record.Unfinished = !slices.ContainsFunc(records, func(r wslRegistration) bool {
+		return sameWSLRegistration(r, record) && !r.Unfinished
+	})
 	if err := saveWSLRegistration(project, record, false); err != nil {
 		return err
 	}
 	if err := errors.Join(applyWSLProfile(record.Profile, bp, record.Target, files.path, makeExecutable), files.restoreModes()); err != nil {
 		return err
 	}
-	return settleWSLGrokRules(project, record.Profile, local)
+	if err := settleWSLGrokRules(project, record.Profile, local); err != nil || !record.Unfinished {
+		return err
+	}
+	record.Unfinished = false
+	return saveWSLRegistration(project, record, false)
 }
 
 // unregisterWSLClient takes record's client out of its profile. With

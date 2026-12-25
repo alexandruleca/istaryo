@@ -222,6 +222,22 @@ test.describe('on a landscape tablet', () => {
     expect(payloads).toEqual([]);
   });
 
+  test('the sheet opens on the default device while it allows starts, and on a card\'s own device either way (T-kf07j)', async ({ page }) => {
+    const pairs = { pairs: [{ name: 'Workstation', workspace: 'team', last: now - 60, error: '', active: false }], pairing: {}, push: null };
+    const live = (starts: string[]) => [workstation([running]),
+      { name: 'MacBook', fingerprint: 'mb', online: true, answer_workspaces: [], start_workspaces: starts, report: { agents: [] } }];
+    const sidebar = page.getByRole('complementary').getByRole('button', { name: 'New session on a device' });
+    await open(page, TABLET, { status: { ...pairs, home_device: 'mb' }, live: live(['team']) });
+    await sidebar.click();
+    await expect(sheet(page).getByLabel('Device')).toHaveText('MacBook');
+    await sheet(page).getByRole('button', { name: 'Close' }).click();
+    await card(page, 'Workstation').getByRole('button', { name: 'New session' }).click();
+    await expect(sheet(page).getByLabel('Device')).toHaveText('Workstation');
+    await open(page, TABLET, { status: { ...pairs, home_device: 'mb' }, live: live([]) });
+    await sidebar.click();
+    await expect(sheet(page).getByLabel('Device')).toHaveText('Workstation');
+  });
+
   test('a session header starts another session on its own device', async ({ page }) => {
     await open(page, TABLET);
     await page.getByRole('complementary').getByRole('region', { name: 'Running', exact: true }).getByText('Docs pass').click();

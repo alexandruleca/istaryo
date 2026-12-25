@@ -72,19 +72,19 @@ const memory: Page = {
     {
       id: 'websites-and-documents',
       q: 'Can it index websites that need JavaScript, or unusual documents?',
-      a: 'Yes, with two optional readers. For pages that need JavaScript, turn on `ingest.use_obscura`, and Istaryo opens each page in a headless browser first. For archives, Apple iWork, ODF and email files, turn on `ingest.use_kreuzberg`. It comes under the Elastic License 2.0, which turning it on accepts: your own and internal use is fine, reselling it as a service is not.',
+      a: 'Yes, with two optional readers, both in the advanced dashboard’s Settings under Ingestion. For pages that need JavaScript, turn on Use obscura, and Istaryo opens each page in a headless browser first. For archives, Apple iWork, ODF and email files, turn on Use kreuzberg. It comes under the Elastic License 2.0, which turning it on accepts: your own and internal use is fine, reselling it as a service is not.',
       links: [{ href: '/configuration/#all-settings', text: 'Both settings' }],
     },
     {
       id: 'bring-back-files',
       q: 'Can it bring back files I lost?',
-      a: 'Often, yes. Istaryo keeps a redacted copy of each file it indexes, and keeps it for a year after the file disappears. In a terminal, `istaryo restore <folder>` shows what it can write back and `--apply` writes it. Code, text, JSON and CSV come back as they were, apart from hidden secrets; PDFs and other documents come back as their text. Only the latest indexed version of a file is kept.',
-      links: [{ href: '/source-memory/', text: 'What is kept' }],
+      a: 'Often, yes. Istaryo keeps a redacted copy of each file it indexes, and keeps it for a year after the file disappears. The docs show how to write a folder or a project back. Code, text, JSON and CSV come back as they were, apart from hidden secrets; PDFs and other documents come back as their text. Only the latest indexed version of a file is kept.',
+      links: [{ href: '/source-memory/#restore-files', text: 'What is kept, and how to restore it' }],
     },
     {
       id: 'older-memories',
       q: 'Do memories from an older version get the improvements too?',
-      a: 'Yes, by themselves. While nothing else runs, Istaryo brings what it stored earlier up to date, a piece at a time, and steps aside for anything you start. You can turn this off with the setting `upkeep.background`.',
+      a: 'Yes, by themselves. While nothing else runs, Istaryo brings what it stored earlier up to date, a piece at a time, and steps aside for anything you start. You can turn this off in Settings: Keep old memories up to date, or Background under Upkeep in the advanced dashboard.',
     },
   ] }],
 };
@@ -108,7 +108,7 @@ const agents: Page = {
     {
       id: 'message-an-agent',
       q: 'Can I talk to an agent while it works?',
-      a: 'Yes. Open its conversation under Live to read its prompts, replies and tool calls, and send it a message. Most agents hear you at their next step, so an idle one may wait until you type there; a Claude Code session whose inbox Istaryo can reach hears you within seconds. You see how far each message got. When Claude Code or a session you started from Istaryo asks for permission or an answer, you can give it there, in Needs you or in its own window, whichever comes first. Other agents ask some or all of it in their own window: Codex takes a permission from here for 15 seconds, and Cursor’s command-line agent only a refusal.',
+      a: 'Yes. Open its conversation under Live to read its prompts, replies and tool calls, and send it a message. Most agents hear you at their next step, so an idle one may wait until you type there; a Claude Code session whose inbox Istaryo can reach hears you within seconds. You see how far each message got. When Claude Code or a session you started from Istaryo asks for permission or an answer, you can give it there or in Needs you; Claude Code also takes it in its own window, and the first answer counts. Other agents ask some or all of it in their own window: Codex takes a permission from here for 15 seconds, and Cursor’s command-line agent only a refusal.',
       links: [{ href: '/agents/live/', text: 'More about Live' }],
     },
     {
@@ -132,7 +132,7 @@ const agents: Page = {
     {
       id: 'answer-from-my-phone',
       q: 'Can I answer my agents from my phone?',
-      a: 'Yes, in two ways. On Android, Istaryo Ranyar opens the sessions on your paired devices as chats. On any phone, a browser works with nothing to install: switch on remote control for a session, choose Add a controller on the Devices page, scan the QR code and check that both screens show the same code. You choose what the phone may do. Each Allow asks for its passkey, and you can revoke it at any time. What passes between them is encrypted end to end.',
+      a: 'Yes, in two ways. On Android, Istaryo Ranyar opens the sessions on your paired devices as chats. On any phone, a browser works with nothing to install: switch on remote control for a session, choose Add a controller under Devices (Devices and sync in the advanced dashboard), scan the QR code and check that both screens show the same code. You choose what the phone may do. Each Allow asks for its passkey, and you can revoke it at any time. What passes between them is encrypted end to end.',
       links: [{ href: '/ranyar/', text: 'Ranyar for Android' }, { href: '/dashboard/#devices-and-sync', text: 'Remote control in a browser' }],
     },
   ] }],
@@ -188,7 +188,7 @@ const share: Page = {
       {
         id: 'link-while-off',
         q: 'Does a link work while my computer is off?',
-        a: 'Only while one of your devices that holds the Version is online with Istaryo running; a home server counts. When none is, the visitor reads that you are offline, and the page opens as soon as a device is back.',
+        a: 'Only if another computer, such as a home server, has the shared Version and is online with Istaryo running. A paired phone can store the Version but can’t serve it to visitors. If no computer can serve the page, visitors see that you’re offline. Their browser retries automatically and opens the page after a computer with the Version reconnects.',
       },
     ] },
     { title: 'Devices and workspaces', questions: [
@@ -201,12 +201,12 @@ const share: Page = {
       {
         id: 'what-is-transferred',
         q: 'What exactly is transferred?',
-        a: 'A one-time sync sends one workspace’s memories, facts and saved sources. Paired devices can also share that workspace’s Board and Artifacts, and the Notes you wrote in it, word for word, unless you turn off `sync.notes`. Core memories, which hold your preferences, go too, with your skills, personas and reminders, whichever workspace you pair. Meeting audio travels only when both devices turn it on.',
+        a: 'A one-time sync sends one workspace’s memories, facts and saved sources. Paired devices can also share that workspace’s Board and Artifacts, and the Notes you wrote in it, word for word, unless you turn off Share notes between my devices (in the advanced dashboard: Notes, under Device sync). Core memories, which hold your preferences, go too, with your skills, personas and reminders, whichever workspace you pair. Meeting audio travels only when both devices turn it on.',
       },
       {
         id: 'only-part',
         q: 'Can I share only part of my memory?',
-        a: 'Yes. In the advanced dashboard, open a project under Projects, choose Copy to workspace…, and look through the new workspace. Then share that workspace once, Send only, with automatic sync off. Your teammate gets a copy and sends nothing back.',
+        a: 'Yes. In the advanced dashboard, open a project under Projects, choose Copy to workspace…, and look through the new workspace. Then serve that workspace under Devices and sync, Send only, with automatic sync off. Your teammate gets a copy and sends nothing back.',
         links: [{ href: '/workspaces/', text: 'More about workspaces' }],
       },
       {
@@ -270,7 +270,8 @@ const echo: Page = {
     {
       id: 'can-echo-change-things',
       q: 'Can Echo change my memory?',
-      a: 'Not by voice. There it can only read, set and cancel your reminders and timers, and take a new note when you ask. In Chat, you can also ask it to remember something.',
+      a: 'By voice, only through a job you ask it to schedule, such as re-indexing a folder or learning from your conversations: the job can change your memory when it runs. Until then, you can cancel it on the Reminders page. Otherwise, voice reads your memory, sets and cancels reminders and timers, schedules a question for later, and takes a new note when you ask. In Chat, you can also ask it to remember something.',
+      links: [{ href: '/dashboard/#reminders', text: 'What Echo can schedule' }],
     },
     {
       id: 'reminders-while-off',
@@ -281,7 +282,7 @@ const echo: Page = {
     {
       id: 'recordings-uploaded',
       q: 'Are my recordings uploaded anywhere?',
-      a: 'Not to us or to any service. A recording made on your computer stays there and is transcribed there. One made in Ranyar goes, encrypted, to your paired computer, which transcribes it once Share recordings is on there. Turn that on for two computers, and recordings travel between them encrypted too. Before you record, Istaryo asks you to confirm that everyone on the call knows.',
+      a: 'Not to us or to any service. By default, a recording made on your computer stays there and is transcribed there. You can configure that computer to leave transcription to a paired computer instead, which needs recording sharing on at both. One made in Ranyar goes, encrypted, to your paired computer, which transcribes it once you turn on Share recordings between my devices there, in Settings under Devices (in the advanced dashboard: Recordings, under Device sync). Turn that on for two computers, and they exchange the recordings’ audio and transcripts, encrypted, across workspaces. Before you record, Istaryo asks you to confirm that everyone on the call knows.',
       links: [{ href: '/dashboard/#recordings', text: 'More about Recordings' }],
     },
   ] }],
@@ -303,13 +304,13 @@ const ranyar: Page = {
     {
       id: 'iphone-app',
       q: 'Is there an iPhone app?',
-      a: 'Not yet; one for iPhone and iPad is planned. Until then, an iPhone or iPad can answer your agents in its browser with remote control. Switch it on for a session, add the phone as a controller with the QR code on the Devices page, and approve each Allow with its passkey. Add that page to the home screen to get notifications.',
+      a: 'Not yet; one for iPhone and iPad is planned. Until then, an iPhone or iPad can answer your agents in its browser with remote control. Switch it on for a session, add the phone as a controller with the QR code under Devices (Devices and sync in the advanced dashboard), and approve each Allow with its passkey. Add that page to the home screen to get notifications.',
       links: [{ href: '/dashboard/#devices-and-sync', text: 'Remote control' }],
     },
     {
       id: 'without-a-computer',
       q: 'Does it work without my computer?',
-      a: 'What it keeps does: your Board, Notes, Artifacts, core memories, skills, personas and reminders open offline, and what you change goes when the devices reconnect. Your memory, transcripts and Echo need a paired computer that is on. Without one, Search finds exact matches in the Notes, Tasks and Artifacts on the phone, and Chat can use a model connection of your own, without your memory.',
+      a: 'What it keeps does: your Board, Notes, Artifacts, core memories, skills, personas and reminders open offline, and what you change goes when the devices reconnect. A transcript already on the phone opens offline too. Your memory and Echo need a paired computer that is on, and so does writing a new transcript. Without that computer, Search finds exact matches in the Notes, Tasks and Artifacts on the phone, and Chat can use a model connection of your own, without your memory.',
     },
     {
       id: 'who-reads-notifications',

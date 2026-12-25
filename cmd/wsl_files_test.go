@@ -313,3 +313,63 @@ func TestWSLFilesAskTheDistribution(t *testing.T) {
 		t.Errorf("a refused client was recorded: %+v %v", records, err)
 	}
 }
+
+// A profile whose first setup fails is recorded for its cleanup, and counts
+// as connected or enrolled nowhere until a setup finishes (T-m90x1).
+func TestAWSLProfileWhoseSetupFailedIsNotConnected(t *testing.T) {
+	root := t.TempDir()
+	project := filepath.Join(root, "runtime")
+	local := func(value string) string { return filepath.Join(root, "linux", filepath.FromSlash(value)) }
+	old := runWSL
+	t.Cleanup(func() { runWSL = old })
+	runWSL = answerWSL(local, nil)
+	bp := backendPaths{ProjectDir: project, VenvPython: "python", DataDir: filepath.Join(project, "data")}
+	record := wslRegistration{Profile: wslProfile{Distribution: "Ubuntu", Home: "/home/me", CodexHome: "/home/me/.codex"}, Target: "codex"}
+	probe := errors.New("the launcher did not answer")
+	for _, step := range []struct {
+		name       string
+		probe      error
+		unfinished bool
+	}{
+		{"a failed first setup", probe, true},
+		{"another failed one", probe, true},
+		{"one that finished", nil, false},
+		{"a failed repair, which leaves the entries it had", probe, false},
+	} {
+		if err := registerWSLClient(project, record, bp, local, func(string) error { return step.probe }); !errors.Is(err, step.probe) {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		records, err := readWSLRegistrations(project)
+		if err != nil || len(records) != 1 {
+			t.Fatalf("%s: records %+v %v", step.name, records, err)
+		}
+		if got, want := wslPlaces("codex", records), []wslPlace{{Name: "WSL Ubuntu", Unfinished: step.unfinished}}; !slices.Equal(got, want) {
+			t.Errorf("%s: places %+v, want %+v", step.name, got, want)
+		}
+		if folders := wslClientFolders(clientNamed(t, "codex"), records); (len(folders) == 0) != step.unfinished {
+			t.Errorf("%s: folders %+v", step.name, folders)
+		}
+		if enrolled, err := enrolledWSL(project); err != nil || enrolled["Ubuntu|codex"] == step.unfinished {
+			t.Errorf("%s: enrolled %v %v", step.name, enrolled, err)
+		}
+	}
+
+	// What a failed setup left is still removed with the client.
+	failed := wslRegistration{Profile: wslProfile{Distribution: "Ubuntu", Home: "/home/bob", CodexHome: "/home/bob/.codex"}, User: "bob", Target: "codex"}
+	if err := registerWSLClient(project, failed, bp, local, func(string) error { return probe }); !errors.Is(err, probe) {
+		t.Fatal(err)
+	}
+	launcher := local("/home/bob/.codex/" + wslLauncherName)
+	if _, err := os.Stat(launcher); err != nil {
+		t.Fatalf("the failed setup left no launcher: %v", err)
+	}
+	if err := unregisterWSLClient(project, failed, local, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(launcher); !os.IsNotExist(err) {
+		t.Errorf("the launcher stayed: %v", err)
+	}
+	if records, err := readWSLRegistrations(project); err != nil || len(records) != 1 || records[0].User != "" {
+		t.Errorf("records after removal: %+v %v", records, err)
+	}
+}

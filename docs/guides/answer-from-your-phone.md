@@ -22,6 +22,7 @@ You need a phone with Android 11 or newer and a screen lock.
    **Home** lists what needs you, and **See all** opens the whole list.
 5. For a permission request, tap **Allow** or **Deny**.
    For a question, choose an answer or type your own and tap **Answer**.
+   A session you started from Istaryo shows its agent's own buttons, such as **Allow once** and **Reject**, and takes only the answers it offers.
 6. Confirm with your fingerprint or screen lock.
    The agent goes on within a moment.
 
@@ -35,11 +36,12 @@ What you can answer depends on the agent, as [on your computer](answer-your-agen
 
 There is no iOS app yet, but an iPhone can answer from its browser, with nothing to install.
 
-1. On the computer, open the gear, then **Devices**, and under **Controllers** press **Add a controller**.
+1. On the computer, open the gear, then **Devices** (**Devices and sync** in the advanced dashboard), and under **Controllers** press **Add a controller**.
 2. Point the iPhone's camera at the code and open the page it offers.
-3. Compare the code on both screens, tick **My phone shows the same code** and press **Pair controller**.
+3. Compare the code on both screens and tick **My phone shows the same code**.
+   Type a name for the iPhone under **Name** and press **Pair controller**.
 4. On the iPhone, set up the passkey the page asks for.
-   It confirms each **Allow** with Face ID, Touch ID or the passcode.
+   It confirms each permission you give with Face ID, Touch ID or the passcode.
 5. On the computer, open **Forge**, then **Live**, and switch on **Remote control** on the card of each agent you want to reach.
    It stays on until that session ends.
 

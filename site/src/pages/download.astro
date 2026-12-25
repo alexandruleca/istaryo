@@ -14,7 +14,7 @@ import releases from '../data/releases.json';
 
 const title = 'Download Istaryo — macOS, Windows, Linux and Android';
 const description =
-  'Installers for macOS (Apple silicon) and Windows and archives for Linux, each with the desktop app, the browser extension for Chrome and Firefox, and Ranyar for Android. Free, with no account.';
+  'Installers for macOS (Apple silicon) and Windows and archives for Linux, each with the desktop app. Separate downloads: the browser extension for Chrome and Firefox, and Ranyar for Android. Free, with no account.';
 
 const all = releases.releases ?? [];
 const stableOnly = all.filter((r) => !r.prerelease);
@@ -31,34 +31,125 @@ function fmtDate(iso?: string) {
 <Landing title={title} description={description} pathname="/download/" followsTheme>
   <Nav />
   <main>
-    <section id="installers" class="wrap pt-14 pb-20 sm:pt-20 sm:pb-28">
+    <section class="wrap pt-14 sm:pt-20">
       <h1 class="text-4xl sm:text-5xl font-extrabold tracking-[-0.03em]">Download Istaryo</h1>
       <p class="lede max-w-2xl">
         Free, open source and without an account. On a Mac or Windows, open the installer, and setup connects the agents
         it finds. On Linux, unpack the archive and run its setup from a terminal. Models download when they are first needed.
       </p>
-      <DownloadPicker className="mt-10" />
-
-      <AndroidApp className="mt-10" level={2} />
-      <p id="ios" class="mt-3 px-1 text-sm text-[color:var(--color-text-muted)]">
-        <strong class="font-semibold text-[color:var(--color-text)]">iPhone and iPad:</strong> an app is planned.
-        Until then, answer your agents from the phone’s browser with
-        <a href="/dashboard/#devices-and-sync" class="underline underline-offset-2 hover:text-ink">remote control</a>, with nothing to install.
-      </p>
+      <div
+        hidden
+        data-download-tabs
+        role="tablist"
+        aria-label="Download"
+        class="mt-8 inline-grid grid-cols-2 gap-1 rounded-xl border border-[color:var(--color-border)] bg-[color:var(--color-bg-elevated)] p-1 [&[hidden]]:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          id="tab-installers"
+          aria-controls="installers"
+          class="rounded-lg px-4 py-2 text-[15px] font-semibold text-[color:var(--color-text-muted)] transition hover:text-ink aria-selected:bg-[color:var(--color-surface)] aria-selected:text-ink aria-selected:shadow-[0_1px_2px_rgba(0,0,0,0.1)] [html[data-theme=dark]_&]:aria-selected:bg-fill-strong cursor-pointer"
+        >Download</button>
+        <button
+          type="button"
+          role="tab"
+          id="tab-from-the-terminal"
+          aria-controls="from-the-terminal"
+          class="rounded-lg px-4 py-2 text-[15px] font-semibold text-[color:var(--color-text-muted)] transition hover:text-ink aria-selected:bg-[color:var(--color-surface)] aria-selected:text-ink aria-selected:shadow-[0_1px_2px_rgba(0,0,0,0.1)] [html[data-theme=dark]_&]:aria-selected:bg-fill-strong cursor-pointer"
+        >From the terminal</button>
+      </div>
     </section>
 
-    <BrowserExtension />
+    <div id="installers" class="scroll-mt-32">
+      <section class="wrap pt-10 pb-20 sm:pb-28">
+        <DownloadPicker />
 
-    <section id="from-the-terminal" class="section border-t border-[color:var(--color-border)]">
+        <AndroidApp className="mt-10" level={2} />
+        <p id="ios" class="mt-3 px-1 text-sm text-[color:var(--color-text-muted)]">
+          <strong class="font-semibold text-[color:var(--color-text)]">iPhone and iPad:</strong> an app is planned.
+          Until then, answer your agents from the phone’s browser with
+          <a href="/dashboard/#devices-and-sync" class="underline underline-offset-2 hover:text-ink">remote control</a>, with nothing to install.
+        </p>
+      </section>
+
+      <BrowserExtension />
+    </div>
+
+    <section id="from-the-terminal" class="section mt-8 border-t border-[color:var(--color-border)] scroll-mt-32">
       <div class="wrap">
         <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">From the terminal</h2>
         <p class="lede max-w-2xl">
           One line installs the same app, and Docker runs it on a server. No administrator rights are needed for the one-liners.
         </p>
         <div class="mt-8"><InstallTabs /></div>
+        <p class="mt-8 max-w-2xl text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">
+          If you downloaded an archive, unpack it, then run
+          <code class="cmd">./bin/istaryo setup</code>
+          in its folder on Linux and macOS, or
+          <code class="cmd">bin\istaryo.exe setup</code>
+          on Windows.
+        </p>
         <p class="mt-5 text-[15px]"><a href="/installation/" class="font-semibold text-ink underline underline-offset-4 decoration-[color:var(--color-border-strong)] hover:decoration-current">Installation in the docs</a></p>
       </div>
     </section>
+
+    {/* Runs as the page is read, so the panels never show stacked first. */}
+    <script is:inline>
+      (() => {
+        const bar = document.querySelector('[data-download-tabs]');
+        const tabs = [...bar.querySelectorAll('[role="tab"]')];
+        const panelOf = (tab) => document.getElementById(tab.getAttribute('aria-controls'));
+        const select = (chosen) => tabs.forEach((tab) => {
+          const on = tab === chosen;
+          tab.setAttribute('aria-selected', String(on));
+          tab.tabIndex = on ? 0 : -1;
+          panelOf(tab).hidden = !on;
+        });
+        // The address names the open tab, so /download/#from-the-terminal opens the CLI again after Download.
+        const open = (tab) => {
+          select(tab);
+          history.replaceState(null, '', `#${tab.getAttribute('aria-controls')}`);
+        };
+        const named = () => tabs.find((tab) => `#${tab.getAttribute('aria-controls')}` === location.hash);
+
+        for (const tab of tabs) {
+          panelOf(tab).setAttribute('role', 'tabpanel');
+          panelOf(tab).setAttribute('aria-labelledby', tab.id);
+          tab.addEventListener('click', () => open(tab));
+        }
+        bar.addEventListener('keydown', (event) => {
+          const at = tabs.indexOf(event.target);
+          const next = { ArrowRight: at + 1, ArrowLeft: at - 1 + tabs.length, Home: 0, End: tabs.length - 1 }[event.key];
+          if (at < 0 || next === undefined || event.ctrlKey || event.metaKey || event.altKey) return;
+          event.preventDefault();
+          const tab = tabs[next % tabs.length];
+          open(tab);
+          tab.focus();
+        });
+        // A link such as /download/#from-the-terminal opens that tab.
+        // A hash inside a panel, such as #browser-extension, opens the tab that holds it.
+        addEventListener('hashchange', () => {
+          const tab = named() ?? tabs.find((candidate) => {
+            if (location.hash.length < 2) return false;
+            try {
+              const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+              return target && panelOf(candidate).contains(target);
+            } catch {
+              return false;
+            }
+          });
+          if (!tab) return;
+          select(tab);
+          const target = named()
+            ? panelOf(tab)
+            : document.getElementById(decodeURIComponent(location.hash.slice(1)));
+          target?.scrollIntoView();
+        });
+        bar.hidden = false;
+        select(named() ?? tabs[0]);
+      })();
+    </script>
 
     <section id="next" class="section border-t border-[color:var(--color-border)]">
       <div class="wrap">

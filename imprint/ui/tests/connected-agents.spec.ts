@@ -4,7 +4,7 @@ import { commands } from './command-catalog';
 // Settings → Connected agents lists the clients GET /api/commands reports
 // (`istaryo clients --json`) and runs `istaryo connect|disconnect <name>`
 // through the queue, one row at a time. The page names no client itself.
-type Client = { name: string; label: string; connected: boolean; error?: string; wsl_places?: { name: string; custom?: boolean }[]; shared_with?: string[] };
+type Client = { name: string; label: string; connected: boolean; error?: string; wsl_places?: { name: string; custom?: boolean; unfinished?: boolean }[]; shared_with?: string[] };
 
 const initial = (): Client[] => [
   { name: 'claude-code', label: 'Claude Code', connected: true, wsl_places: [{ name: 'WSL Ubuntu-26.04' }] },
@@ -172,6 +172,28 @@ test('a connect that leaves the agent unconnected says why', async ({ page }) =>
   await expect(row(page, 'Cline').getByRole('button', { name: 'Connect Cline' })).toBeEnabled();
 });
 
+// Setup keeps a Codex server the person wrote, including one at an address,
+// and says so with a skip; the numbered steps after it are not the reason
+// the agent stays unconnected (T-6zc8n).
+test('a connect that leaves a user-managed Codex server says why, not the setup instruction', async ({ page }) => {
+  const skip = "Leaving the MCP server in ~/.codex/config.toml as you wrote it. For setup to manage it, remove the entry and run setup again (already done)";
+  await mockApi(page, {
+    'connect-codex': {
+      output: [
+        '[*] Checking Codex MCP registration...',
+        `\u001b[0;32m[-]\u001b[0m ${skip}`,
+        '[*] Next steps:',
+        "[*]   3. Use 'istaryo ingest <dir>' to index your project directories",
+        '',
+      ].join('\n'),
+    },
+  });
+  await page.goto('/settings/#connected-agents');
+  await row(page, 'Codex').getByRole('button', { name: 'Connect Codex' }).click();
+  await expect(row(page, 'Codex').getByRole('status')).toHaveText(`Still not connected: ${skip}`);
+  await expect(row(page, 'Codex').getByRole('button', { name: 'Connect Codex' })).toBeEnabled();
+});
+
 test('a list that cannot load says why and offers to try again', async ({ page }) => {
   const state = await mockApi(page);
   let fail = true;
@@ -297,6 +319,48 @@ for (const [how, done] of [
   });
 }
 
+/** The stream drops after `seen`; the next one reads the ended job's log from its first line. */
+async function dropOnce(page: Page, id: string, seen: string, log: string) {
+  let streams = 0;
+  await page.route(`**/api/jobs/${id}/stream`, route => {
+    const first = ++streams === 1;
+    return route.fulfill({
+      headers: { 'content-type': 'text/event-stream' },
+      body: sse(first ? [{ type: 'output', text: seen }] : [{ type: 'output', text: log }, { type: 'done', exit_code: 1, status: 'failed' }]),
+    });
+  });
+}
+
+for (const [log, reason] of [
+  ['[*] Checking Codex AGENTS.md...\n[x] Could not write ~/.codex/AGENTS.md: permission denied\n', 'Could not write ~/.codex/AGENTS.md: permission denied'],
+  ['[*] Checking Codex AGENTS.md...\n', 'It ended with exit code 1. Its last message: Checking Codex AGENTS.md...'],
+] as const) {
+  // The queue records no error for a command that simply failed (T-gd27b).
+  test(`a run whose stream drops before its failure is not shown as failing with a line of progress: ${reason}`, async ({ page }) => {
+    await mockApi(page);
+    await dropOnce(page, 'connect-codex', '[*] Checking Codex AGENTS.md...\n', log);
+    await mockJob(page, 'connect-codex', () => ({ json: { id: 'connect-codex', command: 'connect', created_at: 0, status: 'failed', exit_code: 1, error: null } }));
+    await page.goto('/settings/#connected-agents');
+    await row(page, 'Codex').getByRole('button', { name: 'Connect Codex' }).click();
+    await expect(row(page, 'Codex').getByRole('alert')).toHaveText(`Could not connect: ${reason}`);
+  });
+}
+
+test('a WSL profile whose setup failed is not shown as connected, and what it left can be removed', async ({ page }) => {
+  const runs: Record<string, Run> = { 'disconnect-codex': { output: '[+] Disconnected Istaryo from Codex.\n' } };
+  const state = await mockApi(page, runs);
+  state.clients = [{ name: 'codex', label: 'Codex', connected: false, wsl_places: [{ name: 'WSL Ubuntu-26.04', unfinished: true }] }];
+  runs['disconnect-codex'].then = () => { state.clients = [{ name: 'codex', label: 'Codex', connected: false }]; };
+  await page.goto('/settings/#connected-agents');
+  await expect(section(page)).toContainText('None of them uses Istaryo yet.');
+  await expect(row(page, 'Codex')).toContainText('Setup did not finish in WSL Ubuntu-26.04');
+  await expect(row(page, 'Codex')).not.toContainText('Connected in');
+  await expect(row(page, 'Codex')).not.toContainText('Not connected here');
+  await row(page, 'Codex').getByRole('button', { name: 'Disconnect in WSL: Codex' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
+  await expect(row(page, 'Codex')).not.toContainText('Setup did not finish');
+});
+
 test('a stream that fails after the job was accepted leaves the outcome to the job', async ({ page }) => {
   const runs: Record<string, Run> = { 'connect-cursor': { output: '[+] Cursor configured\n', error: 'database is locked' } };
   const state = await mockApi(page, runs);
@@ -309,14 +373,102 @@ test('a stream that fails after the job was accepted leaves the outcome to the j
   expect(reads.count).toBe(1);
 });
 
-test('a run the queue refuses says why at once', async ({ page }) => {
-  await mockApi(page);
+test('a refused connect says why at once and clears on the first check that shows the agent connected', async ({ page }) => {
+  const state = await mockApi(page);
   await page.route('**/api/commands/connect', route => route.fulfill({ status: 409, json: { error: 'An update is being installed' } }));
   await page.goto('/settings/#connected-agents');
-  await row(page, 'Cursor').getByRole('button', { name: 'Connect Cursor' }).click();
-  await expect(row(page, 'Cursor').getByRole('alert')).toContainText('Could not connect: ');
-  await expect(row(page, 'Cursor').getByRole('alert')).toContainText('An update is being installed');
-  await expect(row(page, 'Cursor').getByRole('button', { name: 'Connect Cursor' })).toBeEnabled();
+  const cursor = row(page, 'Cursor');
+  await cursor.getByRole('button', { name: 'Connect Cursor' }).click();
+  await expect(cursor.getByRole('alert')).toContainText('Could not connect: ');
+  await expect(cursor.getByRole('alert')).toContainText('An update is being installed');
+  await expect(cursor.getByRole('button', { name: 'Connect Cursor' })).toBeEnabled();
+
+  set(state, 'cursor', true);
+  await checkAgain(page, state);
+  await expect(cursor.getByRole('button', { name: 'Disconnect Cursor' })).toBeVisible();
+  await expect(cursor.getByRole('alert')).toHaveCount(0);
+});
+
+test('a refused disconnect keeps its reason until the agent is disconnected here and in WSL', async ({ page }) => {
+  const state = await mockApi(page);
+  await page.route('**/api/commands/disconnect', route => route.fulfill({ status: 409, json: { error: 'An update is being installed' } }));
+  await page.goto('/settings/#connected-agents');
+  const claude = row(page, 'Claude Code');
+  await claude.getByRole('button', { name: 'Disconnect Claude Code' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
+  await expect(claude.getByRole('alert')).toContainText('Could not disconnect: ');
+
+  set(state, 'claude-code', false);
+  await checkAgain(page, state);
+  await expect(claude).toContainText('Connected in WSL Ubuntu-26.04');
+  await expect(claude.getByRole('alert')).toContainText('An update is being installed');
+
+  state.clients = state.clients.map(c => c.name === 'claude-code' ? { ...c, wsl_places: [] } : c);
+  await checkAgain(page, state);
+  await expect(claude).not.toContainText('Connected in WSL');
+  await expect(claude.getByRole('alert')).toHaveCount(0);
+});
+
+test('a failed check keeps Disconnect from confirming a stale WSL list', async ({ page }) => {
+  const state = await mockApi(page);
+  state.clients = [
+    { name: 'cursor', label: 'Cursor', connected: true },
+    { name: 'cline', label: 'Cline', connected: false, wsl_places: [{ name: 'WSL Ubuntu-26.04 (bob)', custom: true }] },
+  ];
+  await page.goto('/settings/#connected-agents');
+  await expect(row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' })).toBeEnabled();
+  await expect(row(page, 'Cline').getByRole('button', { name: 'Disconnect in WSL: Cline' })).toBeEnabled();
+
+  // The last list named no custom profile for Cursor. A failed refresh must
+  // not let Disconnect run against that list after one was enrolled.
+  state.unreadable = true;
+  await section(page).getByRole('button', { name: 'Check again' }).click();
+  await expect(section(page)).toContainText('Connected agents could not be checked again');
+  await expect(row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' })).toBeDisabled();
+  await expect(row(page, 'Cline').getByRole('button', { name: 'Disconnect in WSL: Cline' })).toBeDisabled();
+  expect(state.posts).toEqual([]);
+
+  state.clients = [
+    { name: 'cursor', label: 'Cursor', connected: true, wsl_places: [{ name: 'WSL Ubuntu-26.04 (custom home)', custom: true }] },
+    { name: 'cline', label: 'Cline', connected: false, wsl_places: [{ name: 'WSL Ubuntu-26.04 (bob)', custom: true }] },
+  ];
+  state.unreadable = false;
+  await checkAgain(page, state);
+  await expect(row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' })).toBeEnabled();
+  await row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Disconnect Cursor?' });
+  await expect(dialog).toContainText('It is removed in WSL Ubuntu-26.04 (custom home) too.');
+  await expect(dialog).toContainText('run istaryo wsl setup');
+  await expect(dialog.getByRole('button', { name: 'Disconnect' })).toBeEnabled();
+});
+
+test('an open disconnect cannot confirm after the list could not be checked again', async ({ page }) => {
+  const state = await mockApi(page);
+  state.clients = [{ name: 'cursor', label: 'Cursor', connected: true }];
+  await page.goto('/settings/#connected-agents');
+  await row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Disconnect Cursor?' });
+  const confirm = dialog.getByRole('button', { name: 'Disconnect' });
+  await expect(confirm).toBeEnabled();
+
+  // The dialog covers Check again; a focus revalidation is the read that fails.
+  state.unreadable = true;
+  const loads = state.loads;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => state.loads).toBeGreaterThan(loads);
+  await expect(section(page)).toContainText('Connected agents could not be checked again');
+  await expect(confirm).toBeDisabled();
+  expect(state.posts).toEqual([]);
+
+  state.clients = [{ name: 'cursor', label: 'Cursor', connected: true, wsl_places: [{ name: 'WSL Ubuntu-26.04 (custom home)', custom: true }] }];
+  state.unreadable = false;
+  const again = state.loads;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => state.loads).toBeGreaterThan(again);
+  await expect(section(page)).not.toContainText('Connected agents could not be checked again');
+  await expect(dialog).toContainText('It is removed in WSL Ubuntu-26.04 (custom home) too.');
+  await expect(dialog).toContainText('run istaryo wsl setup');
+  await expect(confirm).toBeEnabled();
 });
 
 test('the confirmation follows the list, and waits while it is read', async ({ page }) => {
@@ -546,7 +698,9 @@ test('a run cancelled while it ran is not shown as its last output line', async 
 });
 
 test('a row that cannot read its job says the outcome is unknown, and reads the list again', async ({ page }) => {
-  const state = await mockApi(page, { 'connect-cline': { output: '[x] Could not write ~/.cline/mcp.json\n', done: null } });
+  const runs: Record<string, Run> = { 'connect-cline': { output: '[x] Could not write ~/.cline/mcp.json\n', done: null }, 'disconnect-cline': {} };
+  const state = await mockApi(page, runs);
+  runs['disconnect-cline'].then = () => set(state, 'cline', false);
   const reads = await mockJob(page, 'connect-cline', () => ({ status: 502, json: { error: 'Bad gateway' } }));
   await page.clock.install();
   await page.goto('/settings/#connected-agents');
@@ -563,10 +717,20 @@ test('a row that cannot read its job says the outcome is unknown, and reads the 
   expect(reads.count).toBe(5);
   expect(state.posts).toHaveLength(1);
 
-  // The connect had gone through after all: the list shows it.
+  // The job was still going and has now written the server entry. It can fail
+  // after that, so the message stays, also in the lists that follow (T-1pcay).
   set(state, 'cline', true);
-  await section(page).getByRole('button', { name: 'Check again' }).click();
-  await expect(row(page, 'Cline').getByRole('button', { name: 'Disconnect Cline' })).toBeVisible();
+  for (let check = 0; check < 2; check++) {
+    await checkAgain(page, state);
+    await expect(row(page, 'Cline').getByRole('button', { name: 'Disconnect Cline' })).toBeVisible();
+    await expect(row(page, 'Cline').getByRole('alert')).toContainText('Connecting may not have finished');
+  }
+
+  // Another run on the row has the last word.
+  await row(page, 'Cline').getByRole('button', { name: 'Disconnect Cline' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
+  await expect(row(page, 'Cline').getByRole('button', { name: 'Connect Cline' })).toBeVisible();
+  await expect(row(page, 'Cline').getByRole('alert')).toHaveCount(0);
 });
 
 // The agent's server entry is written first, so a connected agent does not

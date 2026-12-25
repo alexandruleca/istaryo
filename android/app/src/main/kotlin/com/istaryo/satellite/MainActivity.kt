@@ -4,7 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Build
@@ -12,7 +11,6 @@ import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -26,7 +24,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -51,7 +48,7 @@ class MainActivity : ComponentActivity() {
     private var generation = 0
     private var scanned: String? = null
     private lateinit var frame: FrameLayout
-    private lateinit var unlock: Button
+    private lateinit var lock: LockScreen
     private val scanner = registerForActivityResult(ScanContract()) { scan ->
         scanned = scan.contents
         if (scan.originalIntent?.getBooleanExtra("MISSING_CAMERA_PERMISSION", false) == true)
@@ -67,6 +64,8 @@ class MainActivity : ComponentActivity() {
     private val echo = Echo(this, microphone)
     private val picker = AttachmentPicker(this)
     private var pickerLocked = false
+    // The theme the page said it shows, for Android's bars; null until it does.
+    private var pageDark: Boolean? = null
     // An alert due before the person allowed notifications stayed new (AlarmPlan.postEach): post it now.
     private val notifications = registerForActivityResult(RequestPermission()) { granted -> if (granted) refreshAlarms() }
 
@@ -82,12 +81,12 @@ class MainActivity : ComponentActivity() {
             view.setPadding(area.left, area.top, area.right, area.bottom)
             WindowInsets.CONSUMED
         }
-        unlock = Button(this).apply {
-            setText(R.string.unlock)
-            setOnClickListener { authenticate("Unlock Ranyar", ::open) }
-        }
-        frame.addView(unlock, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        setContentView(frame)
+        lock = LockScreen(this, ::askToUnlock)
+        // The lock lies over the page's frame, so nothing under it shows while it is up.
+        setContentView(FrameLayout(this).apply {
+            addView(frame)
+            addView(lock)
+        })
         showBars(null)
     }
 
@@ -119,8 +118,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (pickerLocked) authenticate("Unlock Ranyar", ::returnToPicker, ::closeDashboard)
-        else authenticate("Unlock Ranyar", ::open)
+        askToUnlock()
+    }
+
+    private fun askToUnlock() {
+        if (pickerLocked) authenticate(Proof.UNLOCK, "Unlock Ranyar", ::returnToPicker, ::closeDashboard)
+        else authenticate(Proof.UNLOCK, "Unlock Ranyar", ::open)
     }
 
     override fun onStop() {
@@ -141,16 +144,18 @@ class MainActivity : ComponentActivity() {
             dashboard?.put("locked", true)
             web?.visibility = View.INVISIBLE
             web?.onPause()
+            showLock(LockScreen.State.LOCKED)
         } else closeDashboard()
         super.onStop()
     }
 
     private fun returnToPicker() {
-        startForegroundService(Intent(this, SyncService::class.java))
+        startSync()
         dashboard?.put("locked", false)
         pickerLocked = false
         web?.onResume()
         web?.visibility = View.VISIBLE
+        hideLock()
         picker.choices.resumeResult()
         replies.resume().forEach(::deliver)
         target?.let { web?.evaluateJavascript("location.hash = ${JSONObject.quote("open=$it")}", null) }
@@ -181,9 +186,18 @@ class MainActivity : ComponentActivity() {
             leaving[view] = close
             if (canSave) view.evaluateJavascript(PageClose.SAVE, close::asked) else close.now()
         }
-        unlock.visibility = View.VISIBLE
-        unlock.isEnabled = true
+        pageDark = null
+        showLock(LockScreen.State.LOCKED)
+    }
+
+    private fun showLock(state: LockScreen.State) {
+        lock.show(state)
         showBars(null)
+    }
+
+    private fun hideLock() {
+        lock.hide()
+        showBars(pageDark)
     }
 
     override fun onDestroy() {
@@ -191,13 +205,14 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun authenticate(title: String, allowed: () -> Unit, denied: () -> Unit = {}) {
+    private fun authenticate(proof: Proof, title: String, allowed: () -> Unit, denied: () -> Unit = {}) {
         val accept = gate.request(allowed) ?: return denied()
         val attempt = CancellationSignal()
         signal = attempt
         BiometricPrompt.Builder(this)
             .setTitle(title)
-            .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
+            .setAllowedAuthenticators(proof.authenticators(this))
+            .setConfirmationRequired(proof.confirm)
             .build().authenticate(attempt, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     if (signal !== attempt) return
@@ -214,16 +229,20 @@ class MainActivity : ComponentActivity() {
             })
     }
 
+    /** Sync while Ranyar shows. Not startForegroundService: Android ends the app when a service started that
+     * way is stopped before it is up, as leaving right after the unlock does. The app is on screen here, so it may start it plainly. */
+    private fun startSync() = startService(Intent(this, SyncService::class.java))
+
     private fun open() {
-        unlock.isEnabled = false
-        startForegroundService(Intent(this, SyncService::class.java))
+        showLock(LockScreen.State.OPENING)
+        startSync()
         val current = generation
         val code = scanned
         scanned = null
         Satellite.executor.execute {
             try {
                 val server = Satellite.python(this).callAttr("open_dashboard", DashboardAssets(assets),
-                    CloudKeys(applicationContext))
+                    CloudKeys(applicationContext), PageSize.real(resources.displayMetrics))
                 val url = server.callAttr("url").toString()
                 runOnUiThread {
                     if (current != generation) {
@@ -245,8 +264,7 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {
                 runOnUiThread {
                     if (current == generation) {
-                        unlock.isEnabled = true
-                        notice("Could not start Ranyar. Unlock to retry.")
+                        showLock(LockScreen.State.FAILED)
                     }
                 }
             }
@@ -259,11 +277,12 @@ class MainActivity : ComponentActivity() {
         val origin = page.removeSuffix("satellite/")
         val inputs = FileInputs("application/x-ranyar-" + UUID.randomUUID())
         fun ownPage(view: WebView) = !pickerLocked && web === view && view.url?.substringBefore('#') == page
-        unlock.visibility = View.GONE
+        hideLock()
         web = WebView(this).apply {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.javaScriptEnabled = true
+            settings.useWideViewPort = true  // The page's viewport tag sets its scale (ADR 0617).
             settings.setSupportMultipleWindows(false)
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
@@ -313,10 +332,14 @@ class MainActivity : ComponentActivity() {
                         confirmAction(value, result)
                     } else if (message == "update") {
                         update(value, result)
+                    } else if (message == "face") {
+                        result.confirm(Faces.status(this@MainActivity))
+                        useFaces(value)
                     } else if (message == "record" && value != null) {
                         record(value, result)
                     } else if (message == "theme") {
-                        showBars(SystemBars.dark(value))
+                        pageDark = SystemBars.dark(value)
+                        showBars(pageDark)
                         result.confirm("")
                     } else if (message == "stop-recording") {
                         startService(Intent(this@MainActivity, RecorderService::class.java).setAction(RecorderService.STOP))
@@ -351,7 +374,7 @@ class MainActivity : ComponentActivity() {
         val title = AgentActions.title(op, body) ?: return result.cancel()
         val token = replies.ask()
         result.confirm(token)
-        authenticate(title, {
+        authenticate(Proof.AGENT, title, {
             replies.confirmed(token)
             val act = Runnable {
                 val response = try {
@@ -394,6 +417,18 @@ class MainActivity : ComponentActivity() {
             "install" -> Updates.offer(this)
         }
         result.confirm(Updates.status(this))
+    }
+
+    /** The page's switch (ADR 0616). Without faces less counts, so turning them off asks nothing. */
+    private fun useFaces(choice: String?) {
+        fun set(on: Boolean) {
+            Faces.set(this, on)
+            deliver("dispatchEvent(new Event('ranyar-face'))")
+        }
+        when (choice) {
+            "on" -> authenticate(Proof.FACE, "Use your face in Ranyar?", { set(true) })
+            "off" -> set(false)
+        }
     }
 
     /** The page asked to record; the meeting's consent was confirmed there (ADR 0523). */

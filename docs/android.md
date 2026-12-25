@@ -15,7 +15,7 @@ An iOS version for iPhone and iPad is planned; until then, an iPhone can answer 
 ## Install
 
 You need an **arm64** (arm64-v8a) Android device with **Android 11 or newer** and a screen lock.
-Android 11 is the first version that lets the app's lock accept a strong biometric and the screen lock together ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
+Android 11 is the first version that lets the app accept a strong biometric and the screen lock together ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
 Releases carry no build for other processors.
 
 1. On the phone, download [`istaryo-ranyar-arm64.apk`](https://github.com/alexandruleca/istaryo/releases/latest/download/istaryo-ranyar-arm64.apk) from the latest release.
@@ -32,7 +32,18 @@ The app updates only to an APK signed with the same certificate as the installed
 
 ## Unlock
 
-Ranyar opens only after a strong biometric or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
+Ranyar opens only after your fingerprint, your face or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
+A recognized face opens it without a tap.
+**Use your face**, under **Devices → Unlocking**, is on until you turn it off, and covers opening Ranyar, sending a share and confirming what you do on an agent ([ADR 0616](adr/0616-a-face-counts-for-everything-ranyar-asks-until-the-person-turns-it-off.md)).
+With it off, Ranyar asks for your fingerprint or screen lock; turning it on again asks for one of those first.
+On a device with both readers, a face that Android rates as strong as a fingerprint still counts, since Android's prompt cannot leave out one kind of reader; Android's own face settings can.
+Android lets apps use a face reader only from its Class 2 up ([ADR 0615](adr/0615-a-class-2-face-or-fingerprint-unlocks-ranyar-and-agent-actions-keep-the-strong-one.md)).
+Some phones and tablets have a simpler one, or one of the maker's own, that opens the device alone.
+There the switch says that Android offers apps no face recognition, and Ranyar asks for the PIN, pattern or password.
+While it is locked, Ranyar shows Istaryo's mark with its arches running outward, **Locked**, and an **Unlock** button with what opens it on your device.
+The arches light up outward while it opens, and stand still when Android's animations are off.
+If Ranyar could not start, the screen says so and the button becomes **Try again**.
+It follows Android's Dark theme and shows nothing of yours.
 When the app leaves the screen it closes the dashboard, and the next opening asks again.
 If Android stops Ranyar while you pick a file or take a picture, unlock again to return to the same draft ([ADR 0571](adr/0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
 Leaving Ranyar locks it at once; behind the lock, the page gets up to a second to save the last words of a Note ([ADR 0593](adr/0593-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md)).
@@ -129,8 +140,14 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Its actions menu has **Sync now**, **Pause automatic sync**, **Stop syncing this workspace**, **Forget on both devices** and **Remove from this device**, each acting on the phone's own pairing as the laptop's would; use the last for a laptop that was reset or sold.
   The phone runs no agents, so the switches that let a device answer or start its agents are left out.
   On a phone the page keeps its short list of laptops and when each last synced.
+  With two or more laptops, **Default device** picks the one Ranyar uses: for [Ask, Search and what you share](#ask-a-laptop-search-chat-and-echo), the memory on Home, new sessions and new recordings ([ADR 0614](adr/0614-the-person-picks-ranyars-default-device-and-recordings-and-new-sessions-follow-it.md)).
+  **Automatic** uses the laptop seen last.
   **Appearance** chooses **Light**, **Dark** or **System**, which follows Android's Dark theme setting; the phone keeps the choice ([`ui.satellite_theme`](configuration.md#all-settings)), and Android's status and navigation bars take the page's colours ([ADR 0573](adr/0573-ranyar-keeps-its-theme-on-the-phone-and-androids-bars-follow-the-page.md)).
-  [Notifications](#push-notifications) and [Updates](#updates) follow.
+  Its **Size** is **Automatic**, which goes by the screen's real pixels per inch, **Compact**, a tenth smaller, or **Large**, Android's own size ([`ui.satellite_size`](configuration.md#all-settings), [ADR 0617](adr/0617-ranyar-draws-its-pages-by-the-screens-real-dpi-unless-the-person-picks-another-size.md)).
+  Many phones and tablets draw apps larger than their screen's real dpi, and Automatic draws Ranyar smaller there, down to 80% of Android's size, so a small tablet can get the tablet's layout.
+  Android's Display size and Font size settings apply on top of each.
+  **Unlocking** has the switch for [your face](#unlock).
+  [Notifications](#push-notifications) and [Updates](#updates) are here too.
 - **Board.**
   You can create Tasks, comment, move and approve them, offline too; each change syncs at the next exchange.
   From 768 px the Board has the desktop's columns, cards, search, filters, grouping and **Progress** for the Tasks on the phone ([ADR 0561](adr/0561-ranyars-tablet-board-is-the-desktops-boardview-and-taskdrawer-without-what-only-a-laptop-does.md)).
@@ -155,7 +172,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
 - **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state, client, project and device, whose line wraps rather than cut the device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   From 768 px the list takes the desktop Agents page's width.
   Tap one to open it as a chat, in the desktop's conversation view: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
-  **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
+  **Allow** and **Deny**, or the client's own buttons in a hosted session, answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
   **Attach**, the paperclip in the box, opens Android's file picker or the camera, as in **Ask**: up to six pictures, text files and documents go with the message, or alone, as chips above it.
   A session Istaryo hosts takes them on a laptop whose release takes files with a message ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)); a session started in a terminal gets them as files it can open ([ADR 0601](adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)).
   A picture is made at most 1568 px on its long side and 2 MB, a text file can be up to 256 KB and a document up to 10 MB, all under 16 MB together; documents need a reader on that laptop, and pictures a client that takes them.
@@ -164,7 +181,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   A message close to 16 MB may take a few minutes on a slow connection; a cancelled confirmation, a refusal or an offline laptop leaves the text and the files in the box for another try.
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
-  Each action needs a fresh biometric or screen-lock confirmation and a live connection.
+  Each action needs a live connection and a fresh confirmation: your fingerprint, your face with a tap on **Confirm**, or your screen lock ([Unlock](#unlock)).
   **Automode**, at the top, has one row per online device: choose **1 h**, **8 h** or **24 h**.
   That device then allows its agents' permission requests by itself, even while the phone is locked ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
   **On until** shows when it ends, with **Turn off** beside it.
@@ -205,7 +222,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   **Listen** plays the phone's own audio and **Download** saves it in Downloads, named after the meeting; the phone's server serves it only to its page, at an address made for each recording at each unlock ([ADR 0562](adr/0562-the-phone-serves-a-recordings-audio-to-its-page-under-a-per-recording-key-and-saves-a-download-in-downloads.md)).
   A recording that waits says which laptop transcribes it and warns when that laptop does not take recordings.
   **Transcribe again** also requests a [new transcript](audio-ingestion.md#transcribing-on-a-paired-device) after a successful or failed attempt while the phone still has the audio.
-  It asks the same laptop if possible, otherwise the most recently seen laptop that syncs recordings.
+  It asks the same laptop if possible, otherwise the default device when it syncs recordings, or the most recently seen laptop that does.
   Use **Transcribe on** to choose another laptop.
   **Delete audio**, for a transcribed recording, asks first and keeps the transcript; as on a laptop, the laptops that sync recordings delete their copy at the next exchange.
   A whole recording, with its memories, is deleted on the laptop.
@@ -274,7 +291,7 @@ To write to the new session, answer it or stop it from the phone, the device's *
 
 ## Ask a laptop: search, Chat and Echo
 
-Each request goes to one **home device**: the laptop named in `sync.home_device` when it is online, otherwise the linked laptop seen last ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
+Each request goes to one **home device**: the [default device](#page-by-page) you picked on **Devices** (`sync.home_device`) when it is online, otherwise the linked laptop seen last ([ADR 0512](adr/0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)).
 A request is never sent to two laptops, and the laptop answers only from the workspace paired with the phone.
 
 - **Search** sends its query to the home device ([the Search page](#page-by-page)).
@@ -327,7 +344,7 @@ The share waits up to 20 seconds for a laptop and says where it went; without on
 ## Record a meeting
 
 The phone records a meeting in the room, and a paired laptop transcribes it and tells the voices apart ([ADR 0514](adr/0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
-The laptop needs `sync.recordings` on (**Share recordings between my devices** in Settings, or `istaryo config set sync.recordings true`); the phone turns it on for itself.
+The laptop needs `sync.recordings` on (**Share recordings between my devices** in the simple dashboard's Settings, **Recordings** under **Device sync** in the advanced one's, or `istaryo config set sync.recordings true`); the phone turns it on for itself.
 
 1. In **Recordings** (under **More** on a phone), give the meeting a title in **New recording** and confirm that everyone in the room knows it is being recorded.
 2. Tap **Start recording** and allow the microphone the first time.

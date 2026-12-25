@@ -22,6 +22,7 @@ If another project's repository holds the work, move the Task to that project.
 If the hash was wrong, correct the checkpoint with the output of `git rev-parse HEAD` on the Task branch.
 
 The flow is **Work → Review → Land** ([ADR 0291](../adr/0291-work-review-land-are-the-dispatchers-flow.md)).
+For work that already shipped through nested squash merges, [reconcile its verified existing landing](reconciliation.md) without replaying a historical shared branch or changing its Handoff.
 With **Land** on, a device merges clean work a Dispatched review passed or that you moved to Done ([ADR 0295](../adr/0295-the-persons-done-means-land-it.md)) into its base and pushes it with Istaryo's own Git commands: a fast-forward when that branch has not moved, else a merge commit with the repository's git identity, never forced, never touching your checkout, and never to the remote's default branch (usually `main`) unless `dispatch.deploy_branches` lists it.
 Land makes that merge in a repository of Istaryo's own, `~/.imprint/merge/<project>.git`, which reads only objects whose content matches their id, never your repository's shared object store ([ADR 0395](../adr/0395-deploy-and-land-merge-in-a-repository-of-imprints-own.md)).
 When your repository signs its commits (`commit.gpgSign`), the merge is signed with its key by your own signing program.
@@ -49,7 +50,13 @@ Merging it on GitHub lands the Task, with a "Deployed" note naming the pull requ
 Closing it unmerged brings the Task back to you, and your next change to the Task opens a new one.
 Without `gh`, or on another host, you get one comment with a link instead ([ADR 0290](../adr/0290-where-deploy-may-not-push-imprint-opens-one-pull-request-per-reviewed-task.md)).
 A deploy whose connection failed is tried again after five minutes, then after twice as long each time, up to an hour, and its record keeps what ssh or WSL said ([ADR 0575](../adr/0575-a-deploy-whose-connection-failed-is-tried-again-after-a-growing-wait.md)).
-A deploy that fails for another reason (a refused push, the base gone from the remote) tells you once, with git's reason, as **Ready to merge** on Needs you; that device tries it again only when the Task's branch or its base moves, here or on the remote, or when you act on the Task (a comment, a move, Ready for pickup), never because time passed, and a failed deploy never counts toward switching the Dispatcher off, which counts only sessions.
+When Land on this device can retry the push, **Waiting to land** shows **waiting for Land** and explains the automatic retry without asking you to merge.
+Mend leaves the Task out of its batch of work waiting for you ([ADR 0576](../adr/0576-one-mending-diagnoses-lands-queue-for-a-project.md)).
+If the connection keeps failing, the [`not_landed` symptom](sessions.md#symptoms) still appears after `dispatch.mend.not_landed_hours` (two hours by default) from when the Task reached Done.
+
+For a refused push, denied permission, a missing repository or a signing failure, **Waiting to land** shows **waiting for your merge** with Git's reason.
+The device tells you once per reason and tries again only when the Task's branch or its base moves, here or on the remote, or when you act on the Task (a comment, a move, Ready for pickup).
+A failed deploy never counts toward switching the Dispatcher off, which counts only sessions.
 A Task made from another Task's branch is never deployed into that branch ([ADR 0274](../adr/0274-a-failed-deploy-waits-and-tells-the-person-once-and-never-switches-the-dispatcher-off.md)).
 
 Land also takes approved GitHub pull requests with no failing checks, matching the approved head and the Task's base.
@@ -207,10 +214,12 @@ Git rejects the update if the base changed in the meantime, and Land tries again
 A green answer counts for 30 seconds.
 When it is older, Land asks again and waits up to 20 seconds for the answer before it lands anything, so it does not matter how far apart its passes are ([ADR 0574](../adr/0574-land-asks-again-in-the-same-pass-when-a-green-answer-has-expired.md)).
 An unknown verdict waits for `dispatch.ci_wait_minutes` (60 by default), including after a restart.
+`istaryo tasks dispatch status` names each base Land waits for.
 Land reports a timeout once for that head and may then proceed.
 A definite failure holds the base until its current commit passes CI, including on a rerun.
 Needs you shows one entry per failure episode with the SHA, run link and Land updates since the last known green result.
 These checks do not consume session slots or hold unrelated bases.
+On a Feature's shared branch where a push does not start `ci.yml`, Land does not wait, because no verdict would come: the Feature's Tasks land one after the other, and the whole Feature passes [full CI](#combined-review-and-ci) before it lands on its project base ([ADR 0619](../adr/0619-land-does-not-wait-for-ci-on-a-feature-branch-where-ci-never-runs.md)).
 Non-GitHub remotes, missing `gh` and repositories without that workflow keep their usual landing behavior, with an explanation in Dispatcher status.
 A temporary GitHub error or missing run does not change repository support or clear a hold.
 [ADR 0308](../adr/0308-land-waits-for-the-remote-bases-ci.md) records the policy.

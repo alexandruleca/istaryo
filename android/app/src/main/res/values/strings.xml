@@ -3,6 +3,16 @@
     <!-- The launcher label; the app names itself in full, Istaryo Ranyar, in its own text (ADR 0536). -->
     <string name="app_name">Ranyar</string>
     <string name="unlock">Unlock Ranyar</string>
+    <!-- The lock screen: its state, its button, and what the person proves themselves with. -->
+    <string name="locked">Locked</string>
+    <string name="opening">Opening…</string>
+    <string name="could_not_start">Ranyar could not start.</string>
+    <string name="unlock_button">Unlock</string>
+    <string name="try_again">Try again</string>
+    <string name="hint_fingerprint">Fingerprint or screen lock</string>
+    <string name="hint_face">Your face or screen lock</string>
+    <string name="hint_either">Fingerprint, face or screen lock</string>
+    <string name="hint_none">PIN, pattern or password</string>
     <string name="share_label">Save to Istaryo</string>
     <string name="share_confirm">Confirm with your fingerprint, face or screen lock to send this to Istaryo.</string>
     <string name="share_sending">Sending to your laptop…</string>

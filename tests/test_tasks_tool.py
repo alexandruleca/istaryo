@@ -69,6 +69,23 @@ class TasksToolTests(unittest.TestCase):
             self.assertIn(text, got)
         self.assertIn(task_id, listed)
 
+    def test_reconcile_landing_is_available_in_the_mcp_schema(self):
+        state = tasks.create('Historical work', project='imprint', workspace='default')
+        state['landing_commit'] = {'reviewed': 'a' * 40, 'commit': 'b' * 40}
+        urls = ['https://github.com/example/shop/pull/1']
+        with patch.object(tasks, 'reconcile_landing', return_value=state) as reconcile:
+            tools, [(failed, reply)] = self.call(('task_edit', {
+                'action': 'reconcile_landing', 'task': state['id'], 'commit': 'a' * 40,
+                'target': 'main', 'pull_requests': urls, 'workspace': 'default'}))
+        self.assertFalse(failed, reply)
+        self.assertIn('b' * 40, reply)
+        self.assertIn('pull_requests', tools['task_edit'].inputSchema['properties'])
+        self.assertTrue(tools['task_edit'].annotations.open_world_hint)
+        self.assertEqual(reconcile.call_args.args, (state['id'],))
+        for key, expected in {'commit': 'a' * 40, 'target': 'main', 'pull_requests': urls,
+                              'workspace': 'default'}.items():
+            self.assertEqual(reconcile.call_args.kwargs[key], expected)
+
     def test_the_task_belongs_to_the_session_project_unless_one_is_named(self):
         self.call(('task_edit', {'action': 'create', 'title': 'Here'}),
                   ('task_edit', {'action': 'create', 'title': 'There', 'project': 'website'}))

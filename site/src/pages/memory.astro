@@ -20,7 +20,7 @@ const description =
 // What memory is made from (docs/indexing-retrieval.md, docs/audio-ingestion.md, docs/browser-extension.md, docs/mcp.md).
 const sources = [
   { icon: 'terminal', title: 'Your agents’ work', body: 'Agents save decisions, patterns and fixes as they go, and Istaryo learns the finished conversations of Claude Code, Codex, Cursor and others.' },
-  { icon: 'folder', title: 'Folders and projects', body: 'Choose a folder, and its files become searchable. Only what changed is read again.' },
+  { icon: 'folder', title: 'Folders and projects', body: 'Choose a folder, and its files become searchable. Refreshing reads them all again to compare, and updates memory only where it is out of date.' },
   { icon: 'file', title: 'Documents and web pages', body: 'PDFs, office documents and pages by their address. Refreshing skips a saved page when its site says it has not changed.' },
   { icon: 'globe', title: 'What you find in the browser', body: 'Save a page, a passage, a file or the text in a screenshot with the extension for Chrome and Firefox.' },
   { icon: 'mic', title: 'Calls and audio', body: 'Record a call or add an audio file. It is transcribed on your computer, with times.' },
@@ -54,7 +54,7 @@ const sources = [
           points={[
             'Home shows how much it remembers, and what was added last',
             'Add a folder, a document, a web page or a recording from the same page',
-            'Passwords and keys it detects are hidden before anything is stored',
+            'Passwords and keys it detects are hidden in every memory; your Notes and Chat messages keep the words you typed',
           ]}
           flip
         >

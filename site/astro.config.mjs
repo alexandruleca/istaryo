@@ -171,6 +171,7 @@ export default defineConfig({
                     { label: 'Clients and sandboxes', slug: 'dispatcher/clients' },
                     { label: 'Branches, base merges and worktrees', slug: 'dispatcher/worktrees' },
                     { label: 'Pushing, Land and Blockers landing', slug: 'dispatcher/landing' },
+                    { label: 'Existing squash landings', slug: 'dispatcher/reconciliation' },
                     { label: 'Claims, stopping, failures and limits', slug: 'dispatcher/sessions' },
                     { label: 'Refine', slug: 'dispatcher/refine' },
                   ],

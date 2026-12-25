@@ -35,10 +35,15 @@ Look at each picture before you commit it.
 | `reminders` | Reminders, with the one from `echo`, for the guides | light |
 | `recordings` | A new recording, and two finished ones, for the guides | light |
 
-Each is 1600 by 1000 CSS pixels at twice the resolution, 3200 by 2000 in the file, with two exceptions made on purpose:
+## Picture sizes
 
-- `ranyar-phone` is 412 by 915 CSS pixels at twice the resolution, because a phone app in a desktop's shape would show a layout no phone has.
+The standard capture is 1600×1000 CSS pixels at 2× scale, which produces a 3200×2000 PNG.
+Two pictures are deliberate exceptions.
+
+- `ranyar-phone` (S7) uses 412×915 CSS pixels at 2× scale, which produces an 824×1830 PNG.
+  At 1600 pixels wide, Ranyar would replace the phone's bottom bar with the [tablet sidebar](adr/0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md) shown in `ranyar-tablet` (S8).
 - `connected-agents` is a close-up: 1280 by 800 CSS pixels at two and a half times, which gives the same 3200 by 2000, so the list can be read at the size the website shows it.
+  The whole page would show the other settings and name environment variables, which the [rules](#rules-for-the-pictures) leave out.
 
 Keep the names: the website and the guides use them.
 
@@ -50,6 +55,7 @@ Before it loads the app it also takes on a guard, a safety net for the app's own
 
 [`scripts/site_shots_demo.py`](../scripts/site_shots_demo.py) holds the demo.
 The Board, the chat, the reminders and the recordings go through the app's own stores.
+For `echo`, the demo calls `set_reminder` and saves the result in Chat as Echo does, so the “Set a reminder” line and the Northwind entry in `reminders` come from the same call.
 What a capture has no model, agent or second computer for is put in place of the function that would answer: the search results, the three agents, the paired devices, the connected agents, the projects and Home's counts.
 Ranyar's pages read the same server, so the phone shows the very question the desktop does.
 [`imprint/ui/site-shots`](../imprint/ui/site-shots/shots.spec.ts) opens each screen and takes the picture; only the live presentation and Android's side of Ranyar are staged there.
