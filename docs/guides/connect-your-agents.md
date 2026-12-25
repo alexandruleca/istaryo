@@ -25,6 +25,8 @@ It takes a few minutes, and Istaryo asks for no account.
 6. Read the list.
    Setup has already connected the agents it found, and they say **Connected**.
    For one you installed later, press **Connect**.
+   That connects agents on Windows itself or on your Mac.
+   For one inside WSL, choose **WSL profiles** in the list of sections, press **Check distributions**, then **Enroll** beside the agent.
 7. Close and reopen any agent that was running, so that it picks Istaryo up.
 
 To see it work, ask an agent "What do you remember about this project?".

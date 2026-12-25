@@ -28,7 +28,8 @@ type RowRun = {
   action: Action; state: "running" | "failed" | "unknown" | "unchanged"; reason?: string;
   /** It failed, or nobody saw it end, although the client is as asked, so the list does not contradict its message. */
   partly?: boolean;
-  /** The list could not be read after it ended: the next one says whether it did only part. */
+  /** The client's state could not be read after it ended: the next list that
+   * has it says how the run ended. False once a list has. */
   unread?: boolean;
 };
 
@@ -53,13 +54,28 @@ function achieved(client: ClientTarget, action: Action): boolean {
   return action === "connect" ? client.connected : !client.connected && !client.wsl_places?.length;
 }
 
-/** The runs once a new list is in: one that ended while the list could not
- * be read learns now whether the client is as asked all the same. */
+/** A run that ended, given the client as the fresh list has it. Without the
+ * client's state nothing says how it ended yet: a client whose settings could
+ * not be read is listed as not connected. Only a run that failed, or that
+ * nobody saw end, can have done part of what it was asked. */
+function judge(run: RowRun, client: ClientTarget | undefined): RowRun {
+  if (!client || client.error) return { ...run, unread: true };
+  return { ...run, unread: false, partly: run.state !== "unchanged" && achieved(client, run.action) };
+}
+
+/** Whether the list has overtaken a judged run's message, whoever changed the client. */
+function overtaken(run: RowRun, client: ClientTarget | undefined): boolean {
+  return run.unread === false && !run.partly && !!client && !client.error && achieved(client, run.action);
+}
+
+/** The runs once a new list is in: it judges those still unread, and those it has overtaken go. */
 function judged(runs: Record<string, RowRun>, clients: ClientTarget[]): Record<string, RowRun> {
   const next = { ...runs };
   for (const client of clients) {
-    const run = runs[client.name];
-    if (run?.unread) next[client.name] = { ...run, unread: false, partly: achieved(client, run.action) };
+    if (!runs[client.name]) continue;
+    const run = runs[client.name].unread ? judge(runs[client.name], client) : runs[client.name];
+    if (overtaken(run, client)) delete next[client.name];
+    else next[client.name] = run;
   }
   return next;
 }
@@ -140,17 +156,15 @@ export function ConnectedAgents() {
     /** The run's outcome, read from the fresh catalog: what it asked for
      * and got leaves the row alone; anything else says why. */
     const finish = async () => {
-      const found = await reload();
-      const now = found?.find((c) => c.name === client.name);
-      settle(now && !achieved(now, action) ? { action, state: "unchanged", reason: runReason(output) } : null);
+      const now = (await reload())?.find((c) => c.name === client.name);
+      const ended = judge({ action, state: "unchanged", reason: runReason(output) }, now);
+      settle(overtaken(ended, now) ? null : ended);
     };
     /** Say at once that the run did not end well, then learn from the fresh
      * list whether it did part of its work. */
     const tell = async (ended: RowRun) => {
       settle(ended);
-      const found = await reload();
-      const now = found?.find((c) => c.name === client.name);
-      const told: RowRun = { ...ended, unread: !found, partly: !!now && achieved(now, action) };
+      const told = judge(ended, (await reload())?.find((c) => c.name === client.name));
       setRuns((all) => (all[client.name] === ended ? { ...all, [client.name]: told } : all));
     };
     const fail = (reason: string) => tell({ action, state: "failed", reason });
@@ -259,8 +273,8 @@ export function ConnectedAgents() {
       <ul aria-label="Agents" className="divide-y divide-border rounded-lg border border-border">
         {clients.map((client) => {
           const told = runs[client.name];
-          // A message the list has since overtaken goes, whoever changed the client.
-          const row = told && told.state !== "running" && !told.partly && !told.unread && achieved(client, told.action) ? undefined : told;
+          // Without the client's state, a run that finished well has nothing to say yet.
+          const row = told?.unread && told.state === "unchanged" ? undefined : told;
           const running = row?.state === "running";
           return (
             <li key={client.name} aria-label={client.label} aria-busy={running}
@@ -334,7 +348,9 @@ export function ConnectedAgents() {
               <AlertDialogTitle>Disconnect {disconnecting.label}?</AlertDialogTitle>
               <AlertDialogDescription>
                 {achieved(disconnecting, "disconnect")
-                  ? `${disconnecting.label} is not connected any more.`
+                  ? disconnecting.error
+                    ? `${disconnecting.label}'s state could not be read, so nothing can be disconnected now.`
+                    : `${disconnecting.label} is not connected any more.`
                   : disconnecting.connected
                     ? `${disconnecting.label} stops using Istaryo: its MCP server, hooks and instructions are removed from its settings. Memories, the runtime and this dashboard stay, and Connect brings it back.`
                     : `${disconnecting.label} stops using Istaryo in WSL. Memories, the runtime and this dashboard stay.`}

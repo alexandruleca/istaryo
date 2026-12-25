@@ -53,8 +53,9 @@ export function detectOs(navigator) {
   return null;
 }
 
-/** Best effort: Chromium names the processor, Safari and Firefox on a Mac show
- * it in the graphics driver's name. Otherwise the system's usual one. */
+/** Best effort: Chromium names the processor, Firefox on Linux names it in the
+ * user agent, and Safari and Firefox on a Mac show it in the graphics driver's
+ * name. Otherwise the system's usual one. */
 export async function detectArch(os, navigator, document) {
   try {
     const hints = await navigator.userAgentData?.getHighEntropyValues?.(['architecture', 'bitness']);
@@ -62,6 +63,7 @@ export async function detectArch(os, navigator, document) {
     if (hints?.architecture === 'x86' && hints?.bitness === '64') return 'amd64';
   } catch { /* the browser keeps it to itself */ }
 
+  if (os === 'linux' && /\b(aarch64|arm64|armv8)/i.test(navigator.userAgent ?? '')) return 'arm64';
   if (os === 'macos') {
     try {
       const gl = document.createElement('canvas').getContext('webgl');

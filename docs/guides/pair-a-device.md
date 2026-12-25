@@ -8,8 +8,10 @@ What they exchange is encrypted from end to end, so nobody in between can read i
 
 ![Devices, with sam-workstation and alice-phone paired, both active and just synced](../../site/src/assets/shots/devices.png)
 
-Pair only devices whose memories you want to combine.
-To keep some apart, put them in a workspace of their own first.
+Pair only devices you would trust with what Istaryo knows about you.
+You choose one workspace to share, but some things belong to no workspace and go along with any pairing: your core memories, which hold your preferences, your skills and personas, and your reminders.
+A workspace of its own keeps other memories, Notes and Tasks apart, but not those.
+To give someone else a part of your memory, [send a copy once](../sync.md) and leave automatic sync off.
 
 The names below are those of the simple dashboard, with the advanced ones in brackets.
 
@@ -44,7 +46,7 @@ From then on they appear under **Paired devices** and need nothing from you.
 5. Back on the phone, check the computer's name and confirm.
    The phone sends nothing before you do.
 
-A phone keeps your Board, Notes, Artifacts and reminders, and asks the computer when you search or chat.
+A phone keeps your Board, Notes, Artifacts and reminders, and asks the computer to search your memory or to chat.
 
 ## If it does not work
 

@@ -122,6 +122,7 @@ export default defineConfig({
               items: [
                 { label: 'Installation', slug: 'installation' },
                 { label: 'Dashboard', slug: 'dashboard' },
+                { label: 'Release notes', slug: 'release-notes' },
               ],
             },
             {
@@ -182,6 +183,7 @@ export default defineConfig({
                 { label: 'Artifacts and Public links', slug: 'artifacts' },
                 { label: 'Sync', slug: 'sync' },
                 { label: 'Public link channels', slug: 'public-link-channels' },
+                { label: 'Public link viewer', slug: 'public-link-viewer' },
                 { label: 'Devices', slug: 'devices' },
               ],
             },
@@ -203,6 +205,7 @@ export default defineConfig({
                 { label: 'Integrations', slug: 'integrations' },
                 { label: 'Configuration', slug: 'configuration' },
                 { label: 'Docker', slug: 'docker' },
+                { label: 'TLS between relay instances', slug: 'relay-peer-tls' },
                 { label: 'Building from source', slug: 'building' },
                 { label: 'Website screenshots', slug: 'website-screenshots' },
                 { label: 'Threat model', slug: 'threat-model' },
