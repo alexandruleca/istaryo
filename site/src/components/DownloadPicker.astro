@@ -1,6 +1,6 @@
 ---
 import releases from '../data/releases.json';
-import { buildsFor, primaryBuild } from '../lib/installers.mjs';
+import { buildForArch, buildsFor, primaryBuild } from '../lib/installers.mjs';
 
 interface Props {
   className?: string;
@@ -36,7 +36,9 @@ const cards = ([
   },
 ] as const).map((card) => {
   const assets = buildsFor(latest, card.id);
-  return { ...card, assets, primary: primaryBuild(assets, card.id) };
+  // Null for a processor no build runs on: its visitor gets a note instead.
+  const perArch = { amd64: buildForArch(assets, card.id, 'amd64'), arm64: buildForArch(assets, card.id, 'arm64') };
+  return { ...card, assets, primary: primaryBuild(assets, card.id), perArch };
 });
 ---
 
@@ -79,12 +81,7 @@ const cards = ([
           <>
             <a
               data-download-primary={c.id}
-              data-primary-amd64={c.assets.find((a) => a.arch === 'amd64' && a.kind === c.primary.kind)?.url ?? c.primary.url}
-              data-primary-arm64={c.assets.find((a) => a.arch === 'arm64' && a.kind === c.primary.kind)?.url ?? c.primary.url}
-              data-primary-name-amd64={c.assets.find((a) => a.arch === 'amd64' && a.kind === c.primary.kind)?.name ?? c.primary.name}
-              data-primary-name-arm64={c.assets.find((a) => a.arch === 'arm64' && a.kind === c.primary.kind)?.name ?? c.primary.name}
-              data-primary-size-amd64={c.assets.find((a) => a.arch === 'amd64' && a.kind === c.primary.kind)?.sizeLabel ?? c.primary.sizeLabel}
-              data-primary-size-arm64={c.assets.find((a) => a.arch === 'arm64' && a.kind === c.primary.kind)?.sizeLabel ?? c.primary.sizeLabel}
+              data-builds={JSON.stringify(c.perArch)}
               href={c.primary.url}
               class="mt-4 btn btn-primary !px-4 !py-2.5 !text-sm"
             >
@@ -97,6 +94,14 @@ const cards = ([
             {c.id === 'macos' && (
               <div data-download-intel-note class="hidden mt-2 text-xs text-[color:var(--color-text-muted)]">
                 This looks like an Intel Mac. Intel Macs are no longer supported.
+              </div>
+            )}
+            {c.id === 'linux' && !c.perArch.arm64 && (
+              <div data-download-arm-note class="hidden mt-4 text-sm text-[color:var(--color-text-muted)]">
+                This computer has an Arm processor. Its build, <code class="font-mono">imprint-linux-arm64.tar.gz</code>, is
+                usually added to <a href={latest.htmlUrl} class="underline hover:text-ink">{tag}</a> the night after the release.
+                If it is not there yet, take it from
+                an <a href={`https://github.com/${releases.repo}/releases`} class="underline hover:text-ink">earlier release</a>.
               </div>
             )}
           </>
@@ -135,18 +140,24 @@ const cards = ([
 
   const detectedOs = detectOs(navigator);
 
-  function swapPrimary(os: string, arch: string) {
+  /** Offers the build for this processor, or says why there is none yet. */
+  function offerBuild(os: string, arch: string) {
     const btn = document.querySelector<HTMLAnchorElement>(`[data-download-primary="${os}"]`);
     const meta = document.querySelector<HTMLElement>(`[data-download-filename="${os}"]`);
-    if (!btn) return;
-    const url  = btn.getAttribute(`data-primary-${arch}`);
-    const name = btn.getAttribute(`data-primary-name-${arch}`);
-    const size = btn.getAttribute(`data-primary-size-${arch}`);
-    if (url) btn.href = url;
-    if (meta && name && size) {
-      meta.textContent = `${name} · ${size}`;
-      meta.title = name;
+    if (!btn || !meta) return;
+    const build = JSON.parse(btn.dataset.builds!)[arch];
+    if (build) {
+      btn.href = build.url;
+      meta.textContent = `${build.name} · ${build.sizeLabel}`;
+      meta.title = build.name;
+      return;
     }
+    const note = document.querySelector<HTMLElement>('[data-download-arm-note]');
+    if (os !== 'linux' || !note) return;
+    // A release has no Linux Arm build until the night after it (ADR 0334).
+    btn.remove();
+    meta.remove();
+    note.classList.remove('hidden');
   }
 
   (async () => {
@@ -167,6 +178,6 @@ const cards = ([
       document.querySelector<HTMLElement>('[data-download-intel-note]')?.classList.remove('hidden');
       return;
     }
-    swapPrimary(detectedOs, arch);
+    offerBuild(detectedOs, arch);
   })();
 </script>
