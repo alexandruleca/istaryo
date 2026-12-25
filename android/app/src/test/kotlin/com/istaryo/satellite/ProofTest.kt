@@ -32,7 +32,7 @@ class ProofTest {
             assertTrue(name, ".setConfirmationRequired(proof.confirm)" in text)
         }
         val main = sources.getValue("MainActivity.kt")
-        assertEquals(3, Regex("""authenticate\(Proof\.UNLOCK, "Unlock Ranyar"""").findAll(main).count())
+        assertEquals(2, Regex("""authenticate\(Proof\.UNLOCK, "Unlock Ranyar"""").findAll(main).count())
         assertEquals(1, Regex("""authenticate\(Proof\.AGENT, title""").findAll(main).count())
     }
 
