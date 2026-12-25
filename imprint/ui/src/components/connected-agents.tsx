@@ -26,9 +26,9 @@ type Action = "connect" | "disconnect";
  * connects nothing). */
 type RowRun = {
   action: Action; state: "running" | "failed" | "unknown" | "unchanged"; reason?: string;
-  /** It failed although the client is as asked, so the list does not contradict its message. */
+  /** It failed, or nobody saw it end, although the client is as asked, so the list does not contradict its message. */
   partly?: boolean;
-  /** The list could not be read after it failed: the next one says whether it failed partly. */
+  /** The list could not be read after it ended: the next one says whether it did only part. */
   unread?: boolean;
 };
 
@@ -53,7 +53,7 @@ function achieved(client: ClientTarget, action: Action): boolean {
   return action === "connect" ? client.connected : !client.connected && !client.wsl_places?.length;
 }
 
-/** The runs once a new list is in: one that failed while the list could not
+/** The runs once a new list is in: one that ended while the list could not
  * be read learns now whether the client is as asked all the same. */
 function judged(runs: Record<string, RowRun>, clients: ClientTarget[]): Record<string, RowRun> {
   const next = { ...runs };
@@ -144,14 +144,16 @@ export function ConnectedAgents() {
       const now = found?.find((c) => c.name === client.name);
       settle(now && !achieved(now, action) ? { action, state: "unchanged", reason: runReason(output) } : null);
     };
-    const fail = async (reason: string) => {
-      const failed: RowRun = { action, state: "failed", reason };
-      settle(failed);
+    /** Say at once that the run did not end well, then learn from the fresh
+     * list whether it did part of its work. */
+    const tell = async (ended: RowRun) => {
+      settle(ended);
       const found = await reload();
       const now = found?.find((c) => c.name === client.name);
-      const told: RowRun = { ...failed, unread: !found, partly: !!now && achieved(now, action) };
-      setRuns((all) => (all[client.name] === failed ? { ...all, [client.name]: told } : all));
+      const told: RowRun = { ...ended, unread: !found, partly: !!now && achieved(now, action) };
+      setRuns((all) => (all[client.name] === ended ? { ...all, [client.name]: told } : all));
     };
+    const fail = (reason: string) => tell({ action, state: "failed", reason });
     /** The stream did not say how or why the run ended: it dropped, or the
      * job was cancelled, could not start or printed nothing. Ask the queue
      * and show what it recorded, without running the job again; while the
@@ -164,8 +166,9 @@ export function ConnectedAgents() {
           poll = setTimeout(() => void reconcile(failedReads + 1), JOB_READ_MS);
           return;
         }
-        settle({ action, state: "unknown", reason: runReason(output) });
-        void reload();
+        // A connected client does not show that the run finished: its server
+        // entry is written before its hooks and instructions.
+        void tell({ action, state: "unknown", reason: runReason(output) });
       } else if (job.status === "queued" || job.status === "running" || job.status === "yielded") {
         poll = setTimeout(() => void reconcile(), JOB_READ_MS);
       } else if (job.status === "cancelled") {

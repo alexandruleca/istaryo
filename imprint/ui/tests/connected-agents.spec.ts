@@ -488,6 +488,29 @@ test('a row that cannot read its job says the outcome is unknown, and reads the 
   await expect(row(page, 'Cline').getByRole('button', { name: 'Disconnect Cline' })).toBeVisible();
 });
 
+// The agent's server entry is written first, so a connected agent does not
+// show that the run finished (T-y8h4h).
+test('a run nobody saw end keeps its message although the agent is connected', async ({ page }) => {
+  const runs: Record<string, Run> = { 'connect-cline': { output: '[x] Could not write its instructions\n', done: null } };
+  const state = await mockApi(page, runs);
+  runs['connect-cline'].then = () => set(state, 'cline', true);
+  const reads = await mockJob(page, 'connect-cline', () => ({ status: 502, json: { error: 'Bad gateway' } }));
+  await page.clock.install();
+  await page.goto('/settings/#connected-agents');
+  await row(page, 'Cline').getByRole('button', { name: 'Connect Cline' }).click();
+  for (let read = 1; read < 5; read++) {
+    await expect.poll(() => reads.count).toBe(read);
+    await page.clock.runFor(2000);
+  }
+  const message = 'Connecting may not have finished: the dashboard lost track of the run. Its last message: Could not write its instructions';
+  await expect(row(page, 'Cline').getByRole('button', { name: 'Disconnect Cline' })).toBeVisible();
+  await expect(row(page, 'Cline').getByRole('alert')).toHaveText(message);
+  const loads = state.loads;
+  await section(page).getByRole('button', { name: 'Check again' }).click();
+  await expect.poll(() => state.loads).toBeGreaterThan(loads);
+  await expect(row(page, 'Cline').getByRole('alert')).toHaveText(message);
+});
+
 test('a row whose job can be read again after a restart shows how it ended', async ({ page }) => {
   await mockApi(page, { 'connect-cline': { done: null } });
   const reads = await mockJob(page, 'connect-cline', () => reads.count < 3
