@@ -5,15 +5,16 @@ description: Changes to expect when upgrading Istaryo.
 
 ## v1.7.0
 
-### Ranyar asks for its own PIN, every half hour at most
+### Ranyar asks for its own PIN
 
 - **Ranyar has a PIN of its own**, of 4 to 12 digits, with a keypad on its lock screen. It takes the place of the fingerprint, the face and the device's PIN, pattern or password, and **Use your face** is gone.
-- **One entry covers half an hour**: opening Ranyar again, sending what you share, and what you do on an agent. The next of these after that asks again, and an action says on the lock screen what it is about to send. Before, each of them asked every time.
+- **It asks each time you come to it**: when you open it, come back from another app, or unlock the device with Ranyar on it. Something you share from another app asks too, after you tap **Send**.
+- **While Ranyar stays on screen**, what you do on an agent asks at most once every half hour, and says on the lock screen what it is about to send. Before, each action asked.
 - **After this update** Ranyar asks once for your device's screen lock, and then you choose the PIN. **Forgot PIN?** does the same later, and **Devices → Unlocking → Change PIN** changes it.
-- A share still waits for your tap on **Send**, since any app can start one.
 - After four wrong PINs in a row the next one has to wait, from 30 seconds up to half an hour.
+- **Scan QR code** brings you straight back into Ranyar, without unlocking again.
 
-Someone who picks up your unlocked phone within that half hour can open Ranyar and answer your agents. The laptop's own switches still decide what the phone may do there ([unlock](android.md#unlock)).
+[Unlock](android.md#unlock) has the details.
 
 ### Dispatcher and Board
 

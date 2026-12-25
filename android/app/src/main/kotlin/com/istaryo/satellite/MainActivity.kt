@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
         askToUnlock()
     }
 
-    /** Within the half hour of the last PIN Ranyar opens by itself (ADR 0622). */
+    /** Coming to Ranyar takes the PIN each time (ADR 0623); it still counts after Ranyar's own camera. */
     private fun askToUnlock() {
         val opens = if (pickerLocked) ::returnToPicker else ::open
         if (door.open) return opens()
@@ -241,7 +241,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** An action on a laptop's agent, which can run commands there: at once within the half hour of the last PIN. */
+    /** An action on a laptop's agent, which can run commands there: at once while the last PIN counts. */
     private fun confirm(title: String, allowed: () -> Unit, denied: () -> Unit) =
         if (door.open) allowed() else askOverPage(title, false, allowed, denied)
 
@@ -279,7 +279,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Android hands over the scan after [onStart], so within the half hour Ranyar is already opening by then:
+    /** Android hands over the scan after [onStart], and while the PIN counts Ranyar is already opening by then:
      * whichever of the code and the dashboard comes last starts the pairing. */
     private fun pairScanned() {
         val server = dashboard?.takeUnless { pickerLocked } ?: return

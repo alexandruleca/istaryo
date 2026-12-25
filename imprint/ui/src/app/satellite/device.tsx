@@ -167,8 +167,8 @@ function Unlocking() {
   return <PageCard role="article">
     <h2 className="font-semibold">Unlocking</h2>
     <p>
-      Ranyar asks for its PIN at most once every {state.minutes} minutes. One entry opens it, sends what you share and
-      confirms what you do on an agent.
+      Ranyar asks for its PIN each time you open it or come back to it, and for each share. While it stays open, what
+      you do on an agent asks at most once every {state.minutes} minutes.
     </p>
     <div><Button className="min-h-11" variant="outline" onClick={() => { pin("change"); }}>Change PIN</Button></div>
     <p className={hint}>If you forget it, tap <b>Forgot PIN?</b> on the lock screen. Android&apos;s own screen lock then lets you choose a new one.</p>

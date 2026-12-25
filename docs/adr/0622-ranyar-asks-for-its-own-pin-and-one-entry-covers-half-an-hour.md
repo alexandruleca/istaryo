@@ -3,7 +3,7 @@ title: ADR 0622 — Ranyar asks for its own PIN, and one entry covers half an ho
 description: Opening Ranyar, sending a share and acting on a laptop's agent take the app's own PIN of four digits or more on its lock screen, at most once every 30 minutes, in place of a biometric or screen-lock prompt each time.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-25
 - Scope: the Android app, Istaryo Ranyar
 - Supersedes:
@@ -14,6 +14,7 @@ description: Opening Ranyar, sending a share and acting on a laptop's agent take
   - [ADR 0526](0526-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md) — what confirms a share
   - [ADR 0542](0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md) — what confirms a start
   - [ADR 0554](0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md) — what confirms automode
+- Amended by: [ADR 0623](0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md) — what ends the half hour, and what one entry covers
 - Related: [ADR 0252](0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md) (the laptop's own switch), [ADR 0571](0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md) and [ADR 0593](0593-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md) (what leaving the app does), [threat model](../threat-model.md#a-satellite-device)
 
 ## Context

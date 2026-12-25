@@ -7,9 +7,10 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 
-/** Ranyar's own PIN, and the half hour one entry covers (ADR 0622): opening Ranyar, a share and the
- * actions on a laptop's agents. Times count from the device's start, sleep included, and carry which
- * start that was, so neither a changed clock nor a restart lengthens them.
+/** Ranyar's own PIN, and what one entry covers (ADRs 0622, 0623): the actions on a laptop's agents, for half
+ * an hour and only until the person leaves Ranyar. That is never kept, so it ends with the process too.
+ * Times count from the device's start, sleep included, so a changed clock does not move them; the wait after
+ * wrong PINs is kept with which start that was.
  * [mac] signs with a key that never leaves the Android Keystore, so a copy of what is [kept] cannot be
  * searched for the PIN elsewhere. */
 internal class AppPin(private val kept: Kept, private val mac: (ByteArray) -> ByteArray,
@@ -21,55 +22,55 @@ internal class AppPin(private val kept: Kept, private val mac: (ByteArray) -> By
     }
 
     val isSet get() = kept.get(CHECK) != null
+    /** Until when the last PIN counts; null once it does not. */
+    private var until: Long? = null
 
     /** Whether the last PIN still counts. */
-    fun open() = isSet && left(OPEN, OPEN_MS) > 0
+    fun open() = until?.let { now() < it } ?: false
+
+    /** The person left Ranyar: the next opening, share or action asks again. */
+    fun leave() { until = null }
 
     /** How long until a PIN is looked at again, in ms: 0 when it may be entered now. */
     fun waiting(): Long {
         val wait = wait(failures())
         if (wait == 0L) return 0
-        val (from, until) = at(WAIT) ?: (null to 0L)
-        val left = until - now()
+        val (from, end) = waitUntil() ?: (null to 0L)
+        val left = end - now()
         // After a restart the whole wait starts again: how much of it had passed is not known. More left than
         // the whole wait also tells of one, on a device without a count of starts.
         return (if (from == start() && left <= wait) left else wait - now()).coerceAtLeast(0)
     }
 
-    /** Whether [pin] is the person's. The right one opens Ranyar for half an hour; a wrong one counts, on disk, before this returns. */
+    /** Whether [pin] is the person's. The right one counts for half an hour or until [leave]; a wrong one counts, on disk, before this returns. */
     @Synchronized fun enter(pin: String): Boolean {
         val salt = kept.get(SALT) ?: return false
         if (waiting() > 0) return false
         val right = MessageDigest.isEqual(sign(salt, pin), Base64.getDecoder().decode(kept.get(CHECK)))
-        if (right) kept.put(mapOf(FAILURES to null, WAIT to null, OPEN to after(OPEN_MS)))
-        else (failures() + 1).let { kept.put(mapOf(FAILURES to "$it", WAIT to after(wait(it)))) }
+        if (right) {
+            kept.put(mapOf(FAILURES to null, WAIT to null))
+            until = now() + OPEN_MS
+        } else (failures() + 1).let { kept.put(mapOf(FAILURES to "$it", WAIT to "${start()}:${now() + wait(it)}")) }
         return right
     }
 
-    /** Keeps a new PIN, which opens Ranyar as entering it does. */
+    /** Keeps a new PIN, which counts as entering it does. */
     @Synchronized fun set(pin: String) {
         require(fits(pin))
         val salt = Base64.getEncoder().encodeToString(ByteArray(16).also(SecureRandom()::nextBytes))
         kept.put(mapOf(SALT to salt, CHECK to Base64.getEncoder().encodeToString(sign(salt, pin)),
-            FAILURES to null, WAIT to null, OPEN to after(OPEN_MS)))
+            FAILURES to null, WAIT to null))
+        until = now() + OPEN_MS
     }
 
     private fun sign(salt: String, pin: String) = mac("$salt:$pin".toByteArray())
 
     private fun failures() = kept.get(FAILURES)?.toIntOrNull() ?: 0
 
-    private fun after(ms: Long) = "${start()}:${now() + ms}"
-
-    /** Which start of the device a kept time belongs to, and the time. */
-    private fun at(key: String): Pair<Int, Long>? {
-        val parts = kept.get(key)?.split(":") ?: return null
+    /** Which start of the device the kept wait belongs to, and its end. */
+    private fun waitUntil(): Pair<Int, Long>? {
+        val parts = kept.get(WAIT)?.split(":") ?: return null
         return (parts[0].toIntOrNull() ?: return null) to (parts.getOrNull(1)?.toLongOrNull() ?: return null)
-    }
-
-    private fun left(key: String, most: Long): Long {
-        val (from, until) = at(key) ?: return 0
-        // Without a count of starts, a kept time may be from before a restart: it covers nothing.
-        return if (from < 0 || from != start()) 0 else (until - now()).coerceIn(0, most)
     }
 
     companion object {
@@ -81,7 +82,6 @@ internal class AppPin(private val kept: Kept, private val mac: (ByteArray) -> By
         private const val CHECK = "pin.check"
         private const val FAILURES = "pin.failures"
         private const val WAIT = "pin.wait"
-        private const val OPEN = "pin.open"
 
         fun fits(pin: String) = pin.length in SHORTEST..LONGEST && pin.all { it in '0'..'9' }
 

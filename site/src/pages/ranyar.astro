@@ -30,7 +30,7 @@ const split = [
 ] as const;
 
 const trust = [
-  { icon: 'lock', title: 'Locked with its own PIN', body: 'Choose a PIN of four digits or more. Ranyar asks for it at most once every half hour.' },
+  { icon: 'lock', title: 'Locked with its own PIN', body: 'Choose a PIN of four digits or more. Ranyar asks for it each time you open it or come back to it.' },
   { icon: 'bell', title: 'Notifications only it can read', body: 'Your computer encrypts each one for your phone. The lock screen says just “Something needs you”.' },
   { icon: 'mic', title: 'Meetings in the room', body: 'Record with the screen off. Once you turn on sharing of recordings in a paired computer’s Settings, it writes the transcript and tells the voices apart.' },
 ] as const;
@@ -74,7 +74,7 @@ const install = [
           points={[
             'Needs you gathers the questions and permissions of the agents on every paired device; the few an agent takes only in its own window say so',
             'Open a session as a chat: read it, send a message with files, or stop it',
-            'Answers need your PIN, once every half hour, and work only where you allowed this phone',
+            'Ranyar opens only with your PIN, and answers work only where you allowed this phone',
           ]}
           link={{ href: '/agents/', label: 'How agents work together' }}
         >

@@ -34,10 +34,10 @@ The app updates only to an APK signed with the same certificate as the installed
 
 Ranyar opens with a PIN of its own, of 4 to 12 digits, which you enter on its lock screen ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
 The first time, Android asks for your device's screen lock, and then you choose the PIN and enter it twice.
-One entry covers half an hour: opening Ranyar again, sending a share and what you do on an agent.
-After that, the next of these asks for the PIN again, and an action says on the lock screen what it is about to send, with **Cancel** beside it.
-A page that is open when the half hour ends stays open until you leave it.
-Restarting the device ends the half hour.
+It asks each time you come to it: when you open it, come back from another app or the home screen, or unlock the device with Ranyar on it ([ADR 0623](adr/0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md)).
+While Ranyar stays on screen, what you do on an agent asks at most once every half hour.
+An action that asks says on the lock screen what it is about to send, with **Cancel** beside it, and the page stays open behind it.
+The scanner for a share code is part of Ranyar, so coming back from it does not ask.
 After four wrong PINs in a row the next one has to wait, 30 seconds at first and up to half an hour; closing the app or restarting the device does not shorten the wait.
 **Forgot PIN?** asks for your device's screen lock and lets you choose a new one.
 **Change PIN**, under **Devices → Unlocking**, asks for the old one first.
@@ -47,7 +47,7 @@ In a low, wide window the keypad stands beside the mark; an attached keyboard wo
 The arches light up outward while it opens, and stand still when Android's animations are off.
 If Ranyar could not start, the screen says so and the button becomes **Try again**.
 It follows Android's Dark theme and shows nothing of yours.
-When the app leaves the screen it closes the dashboard, and the next opening starts it again, with the PIN once the half hour is over.
+When the app leaves the screen it closes the dashboard, and the next opening starts it again after the PIN.
 If Android stops Ranyar while you pick a file or take a picture, you return to the same draft ([ADR 0571](adr/0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
 Leaving Ranyar closes it at once; behind the lock screen, the page gets up to a second to save the last words of a Note ([ADR 0593](adr/0593-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md)).
 Turning the device or attaching a keyboard keeps it open, on the same page.
@@ -69,7 +69,7 @@ With an older one, the phone stops before anything is sent and says which device
 2. Unlock Ranyar on the phone.
    With no laptop paired, it opens on **Devices**.
    Tap **Scan QR code** and allow the camera, or choose **Enter a code instead**.
-   The scanner returns to the lock screen, so unlock again.
+   Ranyar opens again by itself after the scan.
 3. Check each device before approving the other one.
    The phone shows the laptop's name and fingerprint and asks before it shares its own data, and the laptop asks you to accept the phone.
    The laptop shows the phone's device name in the approval prompt and on **Devices and sync**.
@@ -167,7 +167,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   You can also read each device's Dispatcher Symptoms, Mend digests and requests for folder approval ([ADR 0566](adr/0566-needs-you-lists-what-waits-on-every-paired-device.md)).
   Approve or decline a folder on the device that asked.
   Answer a Question in place by tapping one of its options, the recommended one marked, or by writing your own, offline too; the answer syncs at the next exchange.
-  An agent's request is answered in place, with [your PIN](#unlock) if half an hour has passed since you last entered it, as in its session; a device that does not let this phone answer its agents shows the agent and says so.
+  An agent's request is answered in place, with [your PIN](#unlock) if you entered it more than half an hour ago, as in its session; a device that does not let this phone answer its agents shows the agent and says so.
   When several agents wait on one Task, you can answer each agent's first prompt in any order here, on Home or in the tablet Board's strip.
   An agent's next prompt appears once you answer its first.
   An entry's title opens the waiting agent's session at its request, otherwise its Task: on a tablet in the Board's drawer, on a phone as a page whose **Back** returns to the list.
@@ -184,12 +184,12 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   A message close to 16 MB may take a few minutes on a slow connection; a cancelled confirmation, a refusal or an offline laptop leaves the text and the files in the box for another try.
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
-  Each action needs a live connection, and your PIN if half an hour has passed since you last entered it ([Unlock](#unlock)).
+  Each action needs a live connection, and your PIN if you entered it more than half an hour ago ([Unlock](#unlock)).
   **Automode**, at the top, has one row per online device: choose **1 h**, **8 h** or **24 h**.
   That device then allows its agents' permission requests by itself, even while the phone is locked ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
   **On until** shows when it ends, with **Turn off** beside it.
   **Extend** opens **+1 h**, **+8 h** and **+24 h**, which add time, up to 24 hours from now ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
-  Each takes your PIN if half an hour has passed since you last entered it.
+  Each takes your PIN if you entered it more than half an hour ago.
   If automode ends before the device gets your extension, it starts again for the hours you chose.
   An older laptop that knows only **1 h** and **8 h** refuses **24 h** and counts an extension from now, which can shorten the time left.
   Automode needs the laptop's **Let … turn on automode** switch for this phone beside **Let … answer my agents**.
@@ -340,7 +340,7 @@ Enter it again on a new phone, or when the app no longer shows it after a screen
 
 Share a link or some text from another app, choose **Save to Istaryo** and tap **Send** ([ADR 0526](adr/0526-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md)).
 Any app can start a share, so each one needs that tap, and the window shows the start of what you share.
-It asks for [your PIN](#unlock) if half an hour has passed since you last entered it.
+Then it asks for [your PIN](#unlock).
 A single link goes to the home device, which fetches it from public addresses only, redacts it and stores it in memory; other text is stored as text.
 The share waits up to 20 seconds for a laptop and says where it went; without one, it waits on the phone and goes at a later sync.
 **Shared**, in Ask's **+** menu, lists your shares and takes a web page or some text to send the same way ([page by page](#page-by-page)).

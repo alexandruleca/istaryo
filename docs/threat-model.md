@@ -123,7 +123,8 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
 - **A lost phone.** A satellite keeps the Board, Notes, Artifacts, core memories, skills and personas in app-private storage.
   It holds no synchronized memories, facts or source snapshots.
   The UI requires the app's own PIN and closes when the Activity stops.
-  One entry covers 30 minutes, so someone who takes the phone unlocked within them can open Ranyar and act on agents that let it ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
+  It asks for it each time it comes to the screen, so someone who takes the phone unlocked meets the PIN unless Ranyar is on screen at that moment ([ADR 0623](adr/0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md)).
+  Then they can read what it shows, and act on agents that let it until 30 minutes after the last entry ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
   Wrong PINs wait, up to 30 minutes each, and the PIN is kept only as an HMAC under a Keystore key.
   Someone who knows the device's screen lock can choose a new PIN.
   The pair secret is wrapped by Android Keystore with a key that background sync can use without another unlock.

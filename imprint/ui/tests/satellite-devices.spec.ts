@@ -228,7 +228,7 @@ test.describe('the PIN', () => {
     });
     await page.goto('/satellite/#dashboard=unlock');
     await devices(page);
-    await expect(page.getByText('at most once every 30 minutes')).toBeVisible();
+    await expect(page.getByText('each time you open it or come back to it')).toContainText('at most once every 30 minutes');
     expect(asked).toEqual([]);
     await page.getByRole('button', { name: 'Change PIN' }).click();
     await expect.poll(() => asked).toEqual(['change']);

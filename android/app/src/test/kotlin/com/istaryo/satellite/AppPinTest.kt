@@ -14,7 +14,7 @@ class AppPinTest {
     private var starts = 7
     private val minute = 60_000L
 
-    /** A fresh one each time, as after Android ended the app: only the disk is shared. */
+    /** A fresh one, as after Android ended the app: only the disk is shared. */
     private fun pin() = AppPin(object : AppPin.Kept {
         override fun get(key: String) = disk[key]
         override fun put(values: Map<String, String?>) =
@@ -34,48 +34,72 @@ class AppPinTest {
         assertFalse(pin().isSet)
     }
 
-    @Test fun oneEntryCoversHalfAnHourAlsoAfterAndroidEndedTheApp() {
-        assertFalse(pin().open())
-        pin().set("2468")
-        assertTrue(pin().open())
+    @Test fun oneEntryCountsForHalfAnHour() {
+        val pin = pin()
+        assertFalse(pin.open())
+        pin.set("2468")
+        assertTrue(pin.open())
         clock += 30 * minute - 1
-        assertTrue(pin().open())
+        assertTrue(pin.open())
         clock += 1
-        assertFalse(pin().open())
-        assertTrue(pin().enter("2468"))
+        assertFalse(pin.open())
+        assertTrue(pin.enter("2468"))
         clock += 29 * minute
-        assertTrue(pin().open())
+        assertTrue(pin.open())
         clock += minute
-        assertFalse(pin().open())
+        assertFalse(pin.open())
     }
 
     @Test fun beingAskedWhetherItIsOpenDoesNotLengthenTheHalfHour() {
-        pin().set("2468")
-        repeat(30) { clock += minute; pin().open() }
-        assertFalse(pin().open())
+        val pin = pin()
+        pin.set("2468")
+        repeat(30) { clock += minute; pin.open() }
+        assertFalse(pin.open())
     }
 
-    @Test fun aRestartOfTheDeviceAsksAgain() {
-        pin().set("2468")
-        starts++
-        clock = 1_000
-        assertFalse(pin().open())
-        assertTrue(pin().enter("2468"))
-        assertTrue(pin().open())
+    @Test fun leavingRanyarEndsItAtOnce() {
+        val pin = pin()
+        pin.set("2468")
+        pin.leave()
+        assertFalse(pin.open())
+        assertTrue(pin.enter("2468"))
+        assertTrue(pin.open())
+        pin.leave()
+        assertFalse(pin.enter("1111"))
+        assertFalse(pin.open())
     }
 
-    @Test fun withoutACountOfStartsNothingStaysOpen() {
-        starts = -1
+    @Test fun theEndOfTheAppEndsItToo() {
         pin().set("2468")
         assertFalse(pin().open())
-        assertTrue(pin().enter("2468"))
+        assertFalse(disk.keys.any { "open" in it })
+    }
+
+    @Test fun ranyarIsLeftOnceNothingOfItShows() {
+        var left = 0
+        val screen = OnScreen { left++ }
+        screen.started()
+        screen.stopped(false)  // Home, another app, or the screen went off.
+        assertEquals(1, left)
+        screen.started()
+        screen.started()  // Its own camera starts before the page behind it stops.
+        screen.stopped(false)
+        screen.started()
+        screen.stopped(false)
+        assertEquals(1, left)
+        screen.stopped(true)  // Android makes the activity anew, as when the theme changes.
+        screen.started()
+        assertEquals(1, left)
+        screen.stopped(false)
+        assertEquals(2, left)
     }
 
     @Test fun onlyTheRightPinOpens() {
-        pin().set("2468")
-        clock += 31 * minute
-        for (other in listOf("2469", "24680", "246", "", "8642")) assertFalse(other, pin().enter(other))
-        assertFalse(pin().open())
+        val pin = pin()
+        pin.set("2468")
+        pin.leave()
+        for (other in listOf("2469", "24680", "246", "", "8642")) assertFalse(other, pin.enter(other))
+        assertFalse(pin.open())
     }
 
     @Test fun wrongPinsWaitLongerEachTimeAlsoAfterTheAppWasClosed() {
@@ -137,7 +161,8 @@ class AppPinTest {
     }
 
     @Test fun theFirstPinIsChosenTwiceAfterTheScreenLock() {
-        val flow = PinFlow(pin())
+        val pin = pin()
+        val flow = PinFlow(pin)
         assertEquals(Step.PROVE, flow.step)
         flow.submit("2468")
         assertEquals(Step.PROVE, flow.step)
@@ -155,25 +180,27 @@ class AppPinTest {
         flow.submit("1357")
         flow.submit("1357")
         assertEquals(Step.DONE to null, flow.step to flow.note)
-        assertTrue(pin().open())
+        assertTrue(pin.open())
     }
 
     @Test fun thePinOpensAndAWrongOneSaysSo() {
-        pin().set("2468")
-        clock += 30 * minute
-        val flow = PinFlow(pin())
+        val pin = pin()
+        pin.set("2468")
+        pin.leave()
+        val flow = PinFlow(pin)
         assertEquals(Step.ENTER, flow.step)
         flow.submit("1111")
         assertEquals(Step.ENTER to Note.WRONG, flow.step to flow.note)
         flow.submit("2468")
         assertEquals(Step.DONE, flow.step)
-        assertTrue(pin().open())
+        assertTrue(pin.open())
     }
 
-    @Test fun changingItTakesTheOldOneAlsoWithinTheHalfHour() {
-        pin().set("2468")
-        assertTrue(pin().open())
-        val flow = PinFlow(pin(), change = true)
+    @Test fun changingItTakesTheOldOneAlsoWhileItCounts() {
+        val pin = pin()
+        pin.set("2468")
+        assertTrue(pin.open())
+        val flow = PinFlow(pin, change = true)
         flow.submit("1111")
         assertEquals(Step.ENTER, flow.step)
         flow.submit("2468")

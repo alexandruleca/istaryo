@@ -18,7 +18,7 @@ import org.json.JSONObject
 
 /** The Share target for a URL or text (ACTION_SEND text/plain). Any app may
  * start it, so the person reads each share and taps Send before it is kept, also
- * within the half hour of the last PIN (ADR 0622). It then goes to the home
+ * where the last PIN still counts, beside an open Ranyar (ADR 0623). It then goes to the home
  * device's ingest, or waits on the phone until one is online (ADR 0512). */
 class ShareActivity : Activity() {
     private lateinit var door: PinDoor

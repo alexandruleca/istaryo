@@ -91,7 +91,7 @@ class LockScreenTest {
         assertFalse(sources.values.any { "BIOMETRIC_WEAK" in it || "BIOMETRIC_STRONG" in it })
     }
 
-    /** Android delivers a scan after onStart, when Ranyar already opens by itself within the half hour. */
+    /** Android delivers a scan after onStart, when Ranyar already opens by itself while the PIN counts. */
     @Test fun aScannedCodePairsWhicheverOfItAndTheDashboardComesLast() {
         val main = sources.getValue("MainActivity.kt")
         assertTrue("pairScanned()" in main.substringAfter("registerForActivityResult(ScanContract())").substringBefore("\n    }\n"))
@@ -100,13 +100,19 @@ class LockScreenTest {
         assertTrue(open.indexOf("dashboard = server") in 0 until open.indexOf("pairScanned()"))
     }
 
+    /** One PIN for all of Ranyar, and leaving Ranyar ends what its last entry covers (ADR 0623). */
+    @Test fun leavingRanyarEndsWhatThePinCovers() {
+        assertTrue("OnScreen { pin.leave() }.watch(this)" in sources.getValue("IstaryoApp.kt"))
+        assertEquals(setOf("IstaryoApp.kt"), sources.filterValues { "AppPin.of(" in it }.keys)
+    }
+
     @Test fun everyUnlockActionAndShareGoesThroughThePin() {
         val main = sources.getValue("MainActivity.kt")
         assertTrue("if (door.open) return opens()" in main)
         assertTrue("if (door.open) allowed() else askOverPage(title, false, allowed, denied)" in main)
         val act = main.substringAfter("private fun confirmAction(").substringBefore("/** Runs a reply's script")
         assertTrue(act.indexOf("confirm(title, {") in 0 until act.indexOf("confirmed_action"))
-        assertTrue("askOverPage(null, true," in main)  // Changing it asks for it, also within the half hour.
+        assertTrue("askOverPage(null, true," in main)  // Changing it asks for it, also while the last entry counts.
         val share = sources.getValue("ShareActivity.kt")
         assertTrue("button(R.string.share_send) { if (door.open) send(text) else enterPin(text) }" in share)
         assertTrue("{ passed -> if (passed) send(text) else finish() }" in share)

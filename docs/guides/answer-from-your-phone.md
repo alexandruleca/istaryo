@@ -19,11 +19,12 @@ You need a phone with Android 11 or newer and a screen lock.
    Under **Paired devices**, switch on **Let … answer my agents** beside the phone's name.
    It is off until you do, so a paired phone can read but not decide.
 4. Open Ranyar on the phone and enter its PIN, which you choose the first time.
+   It asks each time you come back to it.
    **Home** lists what needs you, and **See all** opens the whole list.
 5. For a permission request, tap **Allow** or **Deny**.
    For a question, choose an answer or type your own and tap **Answer**.
    A session you started from Istaryo shows its agent's own buttons, such as **Allow once** and **Reject**, and takes only the answers it offers.
-6. Enter your PIN if Ranyar asks for it; one entry counts for half an hour.
+6. Enter your PIN again if Ranyar asks for it, which it does when you have had it open for more than half an hour.
    The agent goes on within a moment.
 
 Steps 5 and 6 need your computer to be on and reachable.

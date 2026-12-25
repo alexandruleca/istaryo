@@ -12,7 +12,7 @@ import android.widget.Toast
 internal class PinDoor(private val activity: Activity, private val again: () -> Unit = {}) : LockScreen.Taps {
     private class Asking(val flow: PinFlow, val reason: String?, val cancel: Boolean, val done: (Boolean) -> Unit)
 
-    private val pin = AppPin.of(activity)
+    private val pin = (activity.application as IstaryoApp).pin
     val lock = LockScreen(activity, this)
     private var asking: Asking? = null
     private var signal: CancellationSignal? = null

@@ -49,7 +49,7 @@ Use a fresh install for testing if you previously ran the development spike, whi
    Keep the code private.
 2. Open Ranyar, pass the device's screen lock once and choose a PIN of four digits or more ([unlock](../docs/android.md#unlock)).
    In **Devices**, tap **Scan QR code** and allow camera access, or enter the share code manually.
-   The scanner returns to the lock screen.
+   Ranyar opens again by itself after the scan.
 3. Check each device before approving the other one.
    The phone asks before sharing its local data.
    All laptops paired here share the phone's single local workspace, including changes made before pairing.
