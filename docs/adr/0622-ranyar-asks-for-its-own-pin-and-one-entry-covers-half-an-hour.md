@@ -20,9 +20,9 @@ description: Opening Ranyar, sending a share and acting on a laptop's agent take
 
 Every opening of Ranyar, every share and every action on an agent opened Android's prompt for a biometric or the screen lock.
 Someone who answers several agents in a row, or goes back and forth between two apps, proved themselves each time.
-On the Legion Tab Y700, whose face unlock Android does not offer to apps (ADR 0616), that meant the device's PIN every time.
+On a tablet whose face unlock Android does not offer to apps (ADR 0616), that meant the device's PIN every time.
 
-Alex asked on 2026-12-25 to "replace the pin logon or device biometrics with an app pin that uses the new lock screen a pin of minimum 4 numbers and only ask for it every half an hour instead of on each request" (T-g71dy).
+The owner asked on 2026-12-25 for an app PIN of at least four digits on the new lock screen in place of those prompts, asked for every half hour instead of on each request (T-g71dy).
 
 ## Decision
 

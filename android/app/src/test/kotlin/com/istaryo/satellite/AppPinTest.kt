@@ -114,6 +114,19 @@ class AppPinTest {
         assertTrue(pin().enter("2468"))
     }
 
+    @Test fun wrongPinsWaitWithoutACountOfStartsToo() {
+        starts = -1
+        clock = 600 * minute
+        pin().set("2468")
+        wrong(5)
+        assertEquals(30_000, pin().waiting())
+        assertFalse(pin().enter("2468"))
+        clock = 1_000  // Restarted: the whole wait again, and no longer.
+        assertEquals(29_000, pin().waiting())
+        clock = 30_000
+        assertTrue(pin().enter("2468"))
+    }
+
     @Test fun whatIsKeptDoesNotShowThePinAndDiffersEachTime() {
         pin().set("2468")
         val first = disk.toMap()

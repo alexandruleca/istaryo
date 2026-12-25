@@ -22,6 +22,8 @@ import org.json.JSONObject
  * device's ingest, or waits on the phone until one is online (ADR 0512). */
 class ShareActivity : Activity() {
     private lateinit var door: PinDoor
+    // The share its PIN is asked for.
+    private var asked: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -64,10 +66,17 @@ class ShareActivity : Activity() {
 
     /** The lock screen over the whole window; the right PIN sends what the person just tapped Send for. */
     private fun enterPin(text: String) {
+        asked = text
         window.setBackgroundDrawable(ColorDrawable(SystemBars.background(SystemBars.night(resources.configuration.uiMode))))
         window.setLayout(MATCH_PARENT, MATCH_PARENT)
         setContentView(door.lock)
         door.ask(getString(R.string.share_confirm), cancel = true) { passed -> if (passed) send(text) else finish() }
+    }
+
+    /** Leaving ends this activity, but it outlives the screen going off, which stops the question: ask again. */
+    override fun onStart() {
+        super.onStart()
+        asked?.let(::enterPin)
     }
 
     override fun onStop() {
@@ -77,6 +86,7 @@ class ShareActivity : Activity() {
 
     /** Off the shared executor: sync may need up to 20 s to reach the laptop. */
     private fun send(text: String) {
+        asked = null
         page(label(15f, getString(R.string.share_sending)))
         val app = applicationContext
         Thread({

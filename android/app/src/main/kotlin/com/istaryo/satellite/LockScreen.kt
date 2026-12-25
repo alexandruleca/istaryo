@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -104,6 +105,9 @@ internal class LockScreen(context: Context, private val taps: Taps) : ViewGroup(
         }
         show(State.LOCKED)
     }
+
+    /** Also a touch the filter drops stops here: Android would offer it to the page behind. */
+    override fun dispatchTouchEvent(event: MotionEvent) = super.dispatchTouchEvent(event) || visibility == VISIBLE
 
     private fun px(size: Int) = Math.round(size * dp)
 

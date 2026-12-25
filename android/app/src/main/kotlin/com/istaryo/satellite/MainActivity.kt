@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private var page: String? = null
     private val replies = AgentReplies()
     private var generation = 0
+    // A share code from the camera that waits for the dashboard, which pairs with it.
     private var scanned: String? = null
     private lateinit var frame: FrameLayout
     private lateinit var door: PinDoor
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
         scanned = scan.contents
         if (scan.originalIntent?.getBooleanExtra("MISSING_CAMERA_PERMISSION", false) == true)
             notice("Allow camera access to scan or enter the code by hand.")
+        pairScanned()
     }
     // From a notification: the page to open after unlock (ADR 0513), and an update to offer.
     private var target: String? = null
@@ -251,8 +253,6 @@ class MainActivity : ComponentActivity() {
         showLock(LockScreen.State.OPENING)
         startSync()
         val current = generation
-        val code = scanned
-        scanned = null
         Satellite.executor.execute {
             try {
                 val server = Satellite.python(this).callAttr("open_dashboard", DashboardAssets(assets),
@@ -266,13 +266,7 @@ class MainActivity : ComponentActivity() {
                         showDashboard(url + (target?.let { "&open=$it" } ?: ""))
                         target = null
                         unlocked()
-                        if (code != null) Satellite.executor.execute {
-                            try {
-                                server["pairing"]!!.callAttr("start", code)
-                            } catch (_: Exception) {
-                                runOnUiThread { notice("Scan a fresh share code from Devices and sync.") }
-                            }
-                        }
+                        pairScanned()
                     }
                 }
             } catch (_: Exception) {
@@ -281,6 +275,21 @@ class MainActivity : ComponentActivity() {
                         showLock(LockScreen.State.FAILED)
                     }
                 }
+            }
+        }
+    }
+
+    /** Android hands over the scan after [onStart], so within the half hour Ranyar is already opening by then:
+     * whichever of the code and the dashboard comes last starts the pairing. */
+    private fun pairScanned() {
+        val server = dashboard?.takeUnless { pickerLocked } ?: return
+        val code = scanned ?: return
+        scanned = null
+        Satellite.executor.execute {
+            try {
+                server["pairing"]!!.callAttr("start", code)
+            } catch (_: Exception) {
+                runOnUiThread { notice("Scan a fresh share code from Devices and sync.") }
             }
         }
     }

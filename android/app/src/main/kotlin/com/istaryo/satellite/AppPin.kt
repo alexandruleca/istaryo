@@ -28,8 +28,12 @@ internal class AppPin(private val kept: Kept, private val mac: (ByteArray) -> By
     /** How long until a PIN is looked at again, in ms: 0 when it may be entered now. */
     fun waiting(): Long {
         val wait = wait(failures())
-        // After a restart the whole wait starts again: how much of it had passed is not known.
-        return if (wait == 0L) 0 else if (at(WAIT)?.first == start()) left(WAIT, wait) else (wait - now()).coerceAtLeast(0)
+        if (wait == 0L) return 0
+        val (from, until) = at(WAIT) ?: (null to 0L)
+        val left = until - now()
+        // After a restart the whole wait starts again: how much of it had passed is not known. More left than
+        // the whole wait also tells of one, on a device without a count of starts.
+        return (if (from == start() && left <= wait) left else wait - now()).coerceAtLeast(0)
     }
 
     /** Whether [pin] is the person's. The right one opens Ranyar for half an hour; a wrong one counts, on disk, before this returns. */

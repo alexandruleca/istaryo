@@ -91,6 +91,15 @@ class LockScreenTest {
         assertFalse(sources.values.any { "BIOMETRIC_WEAK" in it || "BIOMETRIC_STRONG" in it })
     }
 
+    /** Android delivers a scan after onStart, when Ranyar already opens by itself within the half hour. */
+    @Test fun aScannedCodePairsWhicheverOfItAndTheDashboardComesLast() {
+        val main = sources.getValue("MainActivity.kt")
+        assertTrue("pairScanned()" in main.substringAfter("registerForActivityResult(ScanContract())").substringBefore("\n    }\n"))
+        val open = main.substringAfter("private fun open() {").substringBefore("\n    }\n")
+        assertFalse("scanned =" in open || "= scanned" in open)
+        assertTrue(open.indexOf("dashboard = server") in 0 until open.indexOf("pairScanned()"))
+    }
+
     @Test fun everyUnlockActionAndShareGoesThroughThePin() {
         val main = sources.getValue("MainActivity.kt")
         assertTrue("if (door.open) return opens()" in main)
