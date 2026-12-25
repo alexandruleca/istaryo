@@ -2,10 +2,12 @@
 from contextlib import redirect_stdout
 from io import StringIO
 import os
-from unittest.mock import patch
+import time
+from unittest.mock import Mock, patch
 
-from imprint import cli_tasks, landing, task_flow, tasks, tasks_tool
+from imprint import cli_tasks, config_schema, landing, task_flow, tasks, tasks_tool
 from imprint.dispatch import deploy, dispatched, git, guards, pr_landing, store
+from imprint.tasks.actors import SYSTEM
 from test_dispatch_deploy import DeployCase, _git
 
 
@@ -263,3 +265,121 @@ class FeatureLandingTests(DeployCase):
         self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
         self.assertEqual(self.remote(self.branch), handoff['commit'])
         self.assertEqual(self.remote('dev'), base)
+
+    def _head_answer(self, code, out, err=''):
+        """Answer ``ls-remote --symref <remote> HEAD`` with a controlled result."""
+        real = git.result
+
+        def answered(path, *args, **given):
+            if args[:2] == ('ls-remote', '--symref') and args[-1:] == ('HEAD',):
+                return code, out, err
+            return real(path, *args, **given)
+
+        return patch.object(git, 'result', side_effect=answered)
+
+    def _unknown_notes(self):
+        return [e['data']['text'] for e in tasks.history(self.task)
+                if deploy.DEFAULT_UNKNOWN in e['data'].get('text', '')]
+
+    def _default_notes(self):
+        return [e['data']['text'] for e in tasks.history(self.task)
+                if deploy.DEFAULT_REFUSED in e['data'].get('text', '')]
+
+    def _pr_only_notes(self):
+        return [e['data']['text'] for e in tasks.history(self.task)
+                if deploy.PR_ONLY_REFUSED in e['data'].get('text', '')]
+
+    def test_a_failed_head_check_does_not_label_the_feature_branch_as_the_default(self):
+        work = self.passed()
+        before = self.remote(self.branch)
+        with self._head_answer(128, '', 'fatal: Could not read from remote repository.'):
+            self.assertIsNone(self.dispatcher.land())
+            self.assertIsNone(self.dispatcher.land())
+        self.assertEqual(self.remote(self.branch), before)
+        self.assertEqual(self._default_notes(), [])
+        self.assertEqual(len(self._unknown_notes()), 1)
+        self.assertNotEqual(self.remote(self.branch), work['commit'])
+        answer = landing.of(tasks.get(self.task))
+        self.assertEqual(answer['reason'], landing.WAITING_DEPLOY)
+        self.assertIn(deploy.DEFAULT_UNKNOWN, answer['action'])
+        self.assertEqual(self.ids(), [])  # a Board read never asks the remote
+        self.assertEqual(self.ids(probe=True), [])  # not asked again before PROBE_EVERY
+
+    def test_a_missing_head_symref_does_not_label_the_feature_branch_as_the_default(self):
+        self.passed()
+        before = self.remote(self.branch)
+        tip = self.remote('dev')
+        with self._head_answer(0, f'{tip}\tHEAD\n'):
+            self.assertIsNone(self.dispatcher.land())
+        self.assertEqual(self.remote(self.branch), before)
+        self.assertEqual(self._default_notes(), [])
+        self.assertEqual(len(self._unknown_notes()), 1)
+        answer = landing.of(tasks.get(self.task))
+        self.assertEqual(answer['reason'], landing.WAITING_DEPLOY)
+        self.assertIn(deploy.DEFAULT_UNKNOWN, answer['action'])
+        self.assertEqual(self.ids(), [])  # a Board read never asks the remote
+        self.assertEqual(self.ids(probe=True), [])  # not asked again before PROBE_EVERY
+
+    def test_an_unchanged_feature_tip_lands_once_head_names_another_default(self):
+        work = self.passed()
+        with self._head_answer(128, '', 'fatal: Could not read from remote repository.'):
+            self.assertIsNone(self.dispatcher.land())
+        later = time.time() + deploy.PROBE_EVERY + 1
+        with patch.object(deploy, 'time', Mock(time=lambda: later)):
+            self.assertEqual(self.ids(probe=True), [self.task])
+            self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
+        self.assertEqual(self.remote(self.branch), work['commit'])
+
+    def test_a_prior_default_refusal_lands_once_head_names_another_default(self):
+        work = self.passed()
+        tasks.comment(self.task,
+                      f'The Dispatcher on this device {deploy.DEFAULT_REFUSED} '
+                      f'(origin/{self.branch}). List it in dispatch.deploy_branches to let Land push there, '
+                      'or merge it yourself.',
+                      to=['user'], actor=SYSTEM)
+        self.assertEqual(self.ids(), [])
+        self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
+        self.assertEqual(self.remote(self.branch), work['commit'])
+
+    def test_a_cached_default_does_not_grant_a_push_when_the_fresh_check_fails(self):
+        self.passed()
+        before = self.remote(self.branch)
+        git._defaults[(str(self.repo), 'origin')] = 'main'
+        self.addCleanup(git._defaults.clear)
+        with self._head_answer(128, '', 'fatal: Could not read from remote repository.'):
+            self.assertIsNone(self.dispatcher.land())
+        self.assertEqual(self.remote(self.branch), before)
+        self.assertEqual(self._default_notes(), [])
+
+    def test_listing_the_feature_branch_still_lands_when_head_cannot_be_read(self):
+        work = self.passed()
+        config_schema.set_value('dispatch.deploy_branches', self.branch)
+        with self._head_answer(128, '', 'fatal: Could not read from remote repository.'):
+            self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
+        self.assertEqual(self.remote(self.branch), work['commit'])
+
+    def test_listing_after_an_unknown_head_lets_land_retry_at_once(self):
+        work = self.passed()
+        with self._head_answer(128, '', 'fatal: Could not read from remote repository.'):
+            self.assertIsNone(self.dispatcher.land())
+            self.assertEqual(len(self._unknown_notes()), 1)
+            config_schema.set_value('dispatch.deploy_branches', self.branch)
+            answer = landing.of(tasks.get(self.task), refresh_cache=True)
+            self.assertEqual(answer['reason'], landing.WAITING_DEPLOY)
+            self.assertNotIn(deploy.DEFAULT_UNKNOWN, answer.get('action') or '')
+            self.assertEqual(self.ids(), [self.task])  # listing clears the hold without waiting for PROBE_EVERY
+            self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
+        self.assertEqual(self.remote(self.branch), work['commit'])
+
+    def test_pr_only_still_refuses_a_feature_push_when_head_cannot_be_read(self):
+        self.passed()
+        before = self.remote(self.branch)
+        with self._head_answer(128, '', 'fatal: Could not read from remote repository.'):
+            self.assertIsNone(deploy.deploy(tasks.get(self.task), 'default', pr_only=True))
+        self.assertEqual(self.remote(self.branch), before)
+        self.assertEqual(self._default_notes(), [])
+        self.assertEqual(self._unknown_notes(), [])
+        self.assertEqual(len(self._pr_only_notes()), 1)
+        answer = landing.of(tasks.get(self.task), refresh_cache=True)
+        self.assertIn(deploy.PR_ONLY_REFUSED, answer['action'])
+        self.assertNotIn('try again once a fresh check', answer['action'])

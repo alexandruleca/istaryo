@@ -744,6 +744,41 @@ class RefusalTests(DeployCase):
         self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
         self.assertEqual(self.remote('refs/heads/main'), handoff['commit'])
 
+    def test_a_confirmed_default_stays_refused_after_a_retry(self):
+        _git(self.repo, 'checkout', '-q', '-b', 'main', '--track', 'origin/main')
+        self.task = tasks.create('Work from main', project='shop', status='ready', acceptance=['ok'])['id']
+        self.passed()
+        before = self.remote('refs/heads/main')
+        self.assertIsNone(self.dispatcher.land())
+        later = time.time() + deploy.PROBE_EVERY + 1
+        with patch.object(deploy, 'time', Mock(time=lambda: later)):
+            self.assertEqual(self.ids(probe=True), [])
+            self.assertIsNone(self.dispatcher.land())
+        self.assertEqual(self.remote('refs/heads/main'), before)
+        self.assertEqual(len([e for e in tasks.history(self.task) if deploy.DEFAULT_REFUSED in e['data'].get('text', '')]), 1)
+
+    def test_an_inconclusive_head_check_then_a_confirmed_default_stays_refused(self):
+        _git(self.repo, 'checkout', '-q', '-b', 'main', '--track', 'origin/main')
+        self.task = tasks.create('Work from main', project='shop', status='ready', acceptance=['ok'])['id']
+        self.passed()
+        before = self.remote('refs/heads/main')
+        real = git.result
+
+        def failed_head(path, *args, **given):
+            if args[:2] == ('ls-remote', '--symref') and args[-1:] == ('HEAD',):
+                return 128, '', 'fatal: Could not read from remote repository.'
+            return real(path, *args, **given)
+
+        with patch.object(git, 'result', side_effect=failed_head):
+            self.assertIsNone(self.dispatcher.land())
+        self.assertEqual(self.remote('refs/heads/main'), before)
+        self.assertEqual([e for e in tasks.history(self.task) if deploy.DEFAULT_REFUSED in e['data'].get('text', '')], [])
+        later = time.time() + deploy.PROBE_EVERY + 1
+        with patch.object(deploy, 'time', Mock(time=lambda: later)):
+            self.assertIsNone(self.dispatcher.land())
+        self.assertEqual(self.remote('refs/heads/main'), before)
+        self.assertEqual(len([e for e in tasks.history(self.task) if deploy.DEFAULT_REFUSED in e['data'].get('text', '')]), 1)
+
     def test_a_base_without_a_remote_is_left_with_one_comment(self):
         self.passed()
         _git(self.repo, 'branch', '--unset-upstream', 'dev')

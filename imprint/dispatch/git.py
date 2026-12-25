@@ -1022,7 +1022,10 @@ def default_branch(path: str, remote: str, *, network: bool = True, listing: dic
     the local ``refs/remotes/<remote>/HEAD`` when it is set (read from
     ``listing`` when given, a ``branches`` listing), else asked of the
     remote; None when neither says. Without ``network`` (a Board read) the
-    remote is not asked: what it said last in this process stands in."""
+    remote is not asked: what it said last in this process stands in.
+    ``refresh`` asks the remote even when the local HEAD is set; a failed
+    or unparseable answer is None, not the last cached name, so a caller
+    never treats a stale default as a fresh confirmation."""
     if listing is not None:
         named = listing['symrefs'].get(f'refs/remotes/{remote}/HEAD', '')
         code, out = (0, named[len('refs/remotes/'):]) if named.startswith('refs/remotes/') else (1, '')

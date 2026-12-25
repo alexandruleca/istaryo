@@ -300,8 +300,8 @@ def _refusal_note(state: dict, workspace: str | None = None) -> dict | None:
     """The latest Deploy / Shepherd refusal note on a Done Task, or Deploy's
     note about the Task's pull request (ADR 0290), if any, with no later
     Deployed note (ADR 0270 / 0274)."""
-    refusals = (deploy.DEFAULT_REFUSED, deploy.PR_ONLY_REFUSED, deploy.NO_REMOTE, deploy.NOT_HERE,
-                deploy.TASK_BASE, deploy.BASE_GONE, deploy.FAILED)
+    refusals = (deploy.DEFAULT_REFUSED, deploy.DEFAULT_UNKNOWN, deploy.PR_ONLY_REFUSED, deploy.NO_REMOTE,
+                deploy.NOT_HERE, deploy.TASK_BASE, deploy.BASE_GONE, deploy.FAILED)
     prefixes = ("Imprint's pull request #", f'The approved pull request {pr_landing.CONFLICTS}',
                 pr_landing.UNNAMED, *(f'The Dispatcher on this device {marker}' for marker in refusals))
     note = None
@@ -807,6 +807,18 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
 
     links = _links_from_text(text) or _merge_links(folder, remote, into, branch)
     if note:
+        # Only the listing drops the unknown-HEAD note, as on the Land path (ADR 0620):
+        # a cached default is no permission, and a Board read never asks the remote.
+        listed_unknown = (deploy.DEFAULT_UNKNOWN in text
+                          and _deploy_may_push(folder, into, workspace, remote)
+                          and into in deploy._listed_branches()  # noqa: SLF001 — same listing Deploy checks
+                          and not guards.is_task_branch(base))
+        if listed_unknown:
+            return _answer(landed=False, reason=WAITING_DEPLOY, since=since, links=links)
+        if deploy.DEFAULT_UNKNOWN in text:
+            action = 'Istaryo ' + text.replace('The Dispatcher on this device ', '', 1)
+            return _answer(landed=False, reason=WAITING_DEPLOY, since=note.get('at') or since,
+                           action=action, links=links)
         action = 'Reviewed and ready to merge, but Istaryo ' + text.replace(
             'The Dispatcher on this device ', '', 1)
         return _answer(landed=False, reason=CONFLICTS if conflict else WAITING_MERGE,

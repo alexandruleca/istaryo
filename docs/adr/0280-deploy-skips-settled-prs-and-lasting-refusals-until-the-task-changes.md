@@ -9,7 +9,9 @@ description: With the Shepherd on, each deploy pass resolves a project's folder 
   - [ADR 0270](0270-a-shepherd-role-merges-reviewed-work-never-into-main-and-flags-the-rest.md) — its merge pass: pull-request lookups are per project per pass, and a settled answer is kept until the Task changes
   - [ADR 0274](0274-a-failed-deploy-waits-and-tells-the-person-once-and-never-switches-the-dispatcher-off.md) — its refusals: a lasting refusal is skipped in candidates the same way a failed deploy is held
   - [ADR 0239](0239-the-dispatcher-deploys-tasks-a-dispatched-review-passed.md) — its "When it cannot": lasting refusals are not re-evaluated every pass
-- Amended by: [ADR 0581](0581-land-keeps-settled-pull-request-answers-across-restarts.md) — a settled answer survives a dashboard restart
+- Amended by:
+  - [ADR 0581](0581-land-keeps-settled-pull-request-answers-across-restarts.md) — a settled answer survives a dashboard restart
+  - [ADR 0620](0620-land-retries-an-inconclusive-remote-head-check.md) — a default-branch refusal is re-checked when a Dispatcher pass can ask the remote again
 - Related: [ADR 0268](0268-new-task-branches-start-from-the-projects-main-branch-never-a-tasks-own.md) (never a Task's branch as base)
 
 ## Context

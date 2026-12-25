@@ -22,7 +22,11 @@ through a squash, cherry-pick or pull-request merge (ADR 0286). A lasting
 refusal (Task branch as base, no upstream remote, or a default branch not
 allowed) is not tried again until the Task changes or
 ``dispatch.deploy_branches`` lists the base for Land (ADR 0280); a
-Dispatcher pass re-checks a Task-branch base for that already-in landing.
+Dispatcher pass re-checks a Task-branch base for that already-in landing,
+and re-asks the remote's HEAD at most every ``PROBE_EVERY`` so a default
+refusal that was never confirmed, or whose base is no longer the default,
+can land without a Task edit. An inconclusive HEAD check never grants
+implicit permission and is not recorded as a default-branch refusal.
 
 Land can also take a GitHub pull request approved for the exact base and
 head being merged. The remote's default branch requires explicit listing
@@ -64,6 +68,7 @@ adr_landing.configure(git.command, git.GitError, network=git.inherited_network,
 NO_REMOTE = 'cannot deploy it: its base branch tracks no remote here'
 PR_ONLY_REFUSED = 'will not land it without an approved pull request'
 DEFAULT_REFUSED = "will not deploy it: its base is the remote's default branch"
+DEFAULT_UNKNOWN = "cannot land it: the remote's default branch could not be confirmed"
 NOT_HERE = 'cannot deploy it: its last commit is not in this copy of the repository'
 TASK_BASE = "will not deploy it: its base is another Task's branch"
 FEATURE_LANDS = 'will not deploy it: its Feature lands as a whole on a Feature branch'
@@ -75,6 +80,7 @@ PROBE_EVERY = 300.0
 RETRY_AT_MOST = 3600.0
 _probed: dict[str, float] = {}  # by failed deploy run: when the remote was last asked
 _base_fetched: dict[tuple[str, str, str], float] = {}  # by (folder, remote, base): when a waiting Task last fetched it
+_default_asked: dict[str, float] = {}  # by Task id: when a HEAD check last ran for an unknown default or a default refusal
 _REJECTED = ('[rejected]', 'non-fast-forward', 'fetch first', 'failed to update ref', 'cannot lock ref', 'stale info')
 # Lasting refusals: skip the Task in candidates until it, or deploy_branches, changes (ADRs 0280, 0290).
 _LASTING = (TASK_BASE, FEATURE_LANDS, NO_REMOTE, DEFAULT_REFUSED, PR_ONLY_REFUSED, *pr_landing.LASTING)
@@ -172,7 +178,8 @@ def lined_up(workspace: str, *, pull_requests: bool = False,
             held_back.append({**state, 'via': via, 'waits_for': blockers, 'waits': waits_text(blockers)})
             continue  # merged on the first pass that finds them in its base (ADR 0282)
         if _held(state, workspace, history, probe=probe) or \
-                _lasting_hold(state, workspace, history, probe=probe, via=via, remotes=remotes):
+                _lasting_hold(state, workspace, history, probe=probe, via=via, remotes=remotes) or \
+                _unknown_default_hold(state, workspace, history, probe=probe):
             continue  # failed or lasting refusal, and nothing relevant changed (ADRs 0274, 0280)
         if shared:
             found.append({**state, 'via': via})
@@ -405,8 +412,10 @@ def _lasting_hold(state: dict, workspace: str, history: list[dict], *, probe: bo
     ``dispatch.deploy_branches`` listing the base again lets Deploy retry;
     the Shepherd alone never clears that hold. A Dispatcher pass (``probe``)
     re-checks a Task-branch base for work already in the project's main base
-    (ADR 0286). A reviewed Task refused for its base while no pull request
-    could be opened gets one try once one can (``_pr_retry``)."""
+    (ADR 0286), and re-asks a default-branch refusal's remote HEAD so a base
+    that is no longer the default can land without a Task edit. A reviewed
+    Task refused for its base while no pull request could be opened gets
+    one try once one can (``_pr_retry``)."""
     for event in reversed(history):
         if event['kind'] != 'comment' or event['actor'] != 'system':
             continue
@@ -425,6 +434,8 @@ def _lasting_hold(state: dict, workspace: str, history: list[dict], *, probe: bo
             base = after[after.find('/') + 1:after.find(')')].strip() if '/' in after and ')' in after else ''
             if base and base in _listed_branches() and 'land' in store.roles(workspace) and not store.pr_only(workspace):
                 return False
+            if probe and _default_refusal_may_retry(state, workspace, base):
+                return False
         if marker == TASK_BASE and probe and _already_in_project_base(state, workspace):
             return False
         if marker == pr_landing.UNNAMED and probe and _merged_by_hand(state, workspace):
@@ -436,6 +447,56 @@ def _lasting_hold(state: dict, workspace: str, history: list[dict], *, probe: bo
             return False
         return True
     return False
+
+
+def _unknown_default_hold(state: dict, workspace: str, history: list[dict], *, probe: bool = False) -> bool:
+    """Whether Land already said the remote's default could not be confirmed
+    and a Dispatcher pass has not yet reached the next HEAD check.
+    A Board read never asks the remote. Listing the base in
+    ``dispatch.deploy_branches`` lets Land retry at once (ADR 0620)."""
+    noted = next((event for event in reversed(history)
+                  if event['kind'] == 'comment' and event['actor'] == 'system'
+                  and DEFAULT_UNKNOWN in event['data'].get('text', '')), None)
+    if noted is None or _changed_since(history, noted['recorded_at']):
+        return False
+    text = noted['data'].get('text', '')
+    after = text.split(DEFAULT_UNKNOWN, 1)[-1]
+    base = after[after.find('/') + 1:after.find(')')].strip() if '/' in after and ')' in after else ''
+    if base and base in _listed_branches() and 'land' in store.roles(workspace) and not store.pr_only(workspace):
+        return False
+    last = max(noted['recorded_at'], _default_asked.get(state['id'], 0.0))
+    return not probe or time.time() - last < PROBE_EVERY
+
+
+def _default_refusal_may_retry(state: dict, workspace: str, base: str) -> bool:
+    """Whether a lasting default-branch refusal may be tried again: a
+    Dispatcher pass asks the remote at most every ``PROBE_EVERY``, and only
+    a fresh answer that names another branch clears the hold. An unknown
+    answer, or a confirmed default, keeps it."""
+    if not base:
+        try:
+            base = guards.recorded_base(state['id'], workspace) or ''
+        except ValueError:
+            return False
+    if not base:
+        return False
+    now = time.time()
+    if now - _default_asked.get(state['id'], 0.0) < PROBE_EVERY:
+        return False
+    _default_asked[state['id']] = now
+    folder = folders.resolve(state['project'], workspace)
+    if not folder.get('ok'):
+        return False
+    path = folder['path']
+    remote = (feature_work.upstream(folder, base, workspace) if guards.is_feature_branch(base)
+              else guards.remote_of(folder, base))
+    if not remote:
+        return False
+    try:
+        default = git.default_branch(path, remote, refresh=True)
+    except git.GitError:
+        return False
+    return default is not None and default != base
 
 
 def _pr_retry(state: dict, workspace: str, history: list[dict], remotes: dict[str, str | None]) -> bool:
@@ -587,6 +648,7 @@ def reset() -> None:
     guards._landing_cache.clear()
     _base_fetched.clear()
     _pr_retried.clear()
+    _default_asked.clear()
     pr_landing.reset()
 
 
@@ -890,9 +952,18 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
         elif not (direct or pr_work):
             if state.get('via') == 'pr':
                 return None  # approval does not authorize a different base or checkpoint
+            if default is None and not pr_only:
+                # Unknown is not the default: wait, and never record DEFAULT_REFUSED.
+                # A PR-only device still cannot push once HEAD names another branch.
+                _default_asked[task] = time.time()
+                _say_once(task, workspace, DEFAULT_UNKNOWN,
+                          f'The Dispatcher on this device {DEFAULT_UNKNOWN} '
+                          f'({remote}/{into}). Land will try again once a fresh check names it. '
+                          f'{_merge_link(folder, remote, into, branch)}')
+                return None
             how = ('This device lands only approved pull requests into non-default branches' if pr_only else
                    'List it in dispatch.deploy_branches to let Land push there, or merge it yourself')
-            marker = PR_ONLY_REFUSED if pr_only and into != default else DEFAULT_REFUSED
+            marker = PR_ONLY_REFUSED if pr_only and (default is None or into != default) else DEFAULT_REFUSED
             _say_once(task, workspace, marker, f'The Dispatcher on this device {marker} '
                       f'({remote}/{into}). {how}. {_merge_link(folder, remote, into, branch)}')
             return None
