@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { PairedDevices } from "@/components/paired-devices";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { useApi, type LocalApi } from "@/lib/data-source";
 import type { PairedDevice } from "@/lib/sync-api";
 import type { ThemeChoice } from "@/lib/theme";
@@ -99,7 +100,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
   </PageCard>;
 }
 
-const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its colours and its updates. What they exchange is encrypted from end to end.";
+const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its colours, how it unlocks and its updates. What they exchange is encrypted from end to end.";
 
 const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -125,6 +126,42 @@ function Appearance({ theme, choose }: { theme: ThemeChoice; choose: (theme: The
       </div>
     </fieldset>
     <p className={hint}>System follows Android&apos;s Dark theme setting. The status and navigation bars follow too.</p>
+  </PageCard>;
+}
+
+type FaceState = { offered: boolean; on: boolean };
+
+/** Only the Android host answers; "on" and "off" ask it for a change, which `ranyar-face` tells once made. */
+function face(choice: string): FaceState | null {
+  try {
+    const reply = window.prompt("face", choice);
+    return reply ? JSON.parse(reply) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether a face counts for opening Ranyar, sharing and agent actions (ADR 0616). Android keeps the choice. */
+function Unlocking() {
+  // Rendered only once the status read answered, so never while the page is exported.
+  const [state, setState] = useState(() => face(""));
+  useEffect(() => {
+    const read = () => setState(face(""));
+    addEventListener("ranyar-face", read);
+    return () => removeEventListener("ranyar-face", read);
+  }, []);
+  if (!state) return null;
+  return <PageCard role="article">
+    <h2 className="font-semibold">Unlocking</h2>
+    <label className="flex min-h-11 items-center justify-between gap-3">
+      <span>Use your face</span>
+      <Switch checked={state.offered && state.on} disabled={!state.offered} onCheckedChange={on => { face(on ? "on" : "off"); }} />
+    </label>
+    <p className={hint}>
+      {!state.offered
+        ? "Android offers apps no face recognition on this device, even if your face opens its lock screen. Ranyar asks for your fingerprint or screen lock."
+        : "It opens Ranyar, sends what you share and confirms what you do on an agent. With it off, Ranyar asks for your fingerprint or screen lock."}
+    </p>
   </PageCard>;
 }
 
@@ -240,6 +277,7 @@ function DevicesPage({ status, refresh, homeChanged, theme, chooseTheme }: Devic
       {laptops.length > 1 && <DefaultDevice laptops={laptops} kept={status.home_device ?? ""} changed={homeChanged} />}
       <Notifications host={status.push} />
       <Appearance theme={theme} choose={chooseTheme} />
+      <Unlocking />
       <Updates channel={status.channel} refresh={refresh} />
     </>}
   </SatellitePage>;

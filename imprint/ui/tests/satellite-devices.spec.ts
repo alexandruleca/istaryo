@@ -214,3 +214,44 @@ test.describe('on a phone', () => {
     expect(phone.laptop).toEqual([]);
   });
 });
+
+/** The Android host's answers to the face switch, and what the page asked it (ADR 0616). */
+async function faceHost(page: Page, state: { offered: boolean; on: boolean }) {
+  const asked: string[] = [];
+  await fakePhone(page, { status: PAIRED, peers: [STUDIO], live: [], needs: [], history: [] });
+  page.on('dialog', async dialog => {
+    if (dialog.message() !== 'face') return dialog.dismiss();
+    if (dialog.defaultValue()) asked.push(dialog.defaultValue());
+    await dialog.accept(JSON.stringify(state));
+  });
+  await page.goto('/satellite/#dashboard=unlock');
+  await devices(page);
+  return { asked, change: (on: boolean) => { state.on = on; return page.evaluate(() => { dispatchEvent(new Event('ranyar-face')); }); } };
+}
+
+test.describe('the face switch', () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true });
+  const face = (page: Page) => page.getByRole('switch', { name: 'Use your face' });
+
+  test('it shows what Android keeps, and moves only once Android has changed it', async ({ page }) => {
+    const host = await faceHost(page, { offered: true, on: true });
+    await expect(face(page)).toBeChecked();
+    await face(page).click();
+    await expect.poll(() => host.asked).toEqual(['off']);
+    await expect(face(page)).toBeChecked();
+    await host.change(false);
+    await expect(face(page)).not.toBeChecked();
+    await face(page).click();  // Android asks for proof first, and here it is cancelled.
+    await expect.poll(() => host.asked).toEqual(['off', 'on']);
+    await expect(face(page)).not.toBeChecked();
+    await host.change(true);
+    await expect(face(page)).toBeChecked();
+  });
+
+  test('without a reader Android offers to apps it is off and says why', async ({ page }) => {
+    await faceHost(page, { offered: false, on: true });
+    await expect(face(page)).toBeDisabled();
+    await expect(face(page)).not.toBeChecked();
+    await expect(page.getByText('Android offers apps no face recognition on this device')).toBeVisible();
+  });
+});
