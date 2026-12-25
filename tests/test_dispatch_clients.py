@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 from emulation import slack
 from imprint import sandbox, tasks
-from imprint.dispatch import clients, dispatched, landing_session, loop, runners, status, store, wsl
+from imprint.dispatch import clients, dispatched, landing_session, loop, runners, status, store, symptoms, wsl
 
 from test_dispatch_run import DispatchCase, REPO, executable
 
@@ -516,6 +516,8 @@ class RoleClientCase(unittest.TestCase):
         os.environ.pop('IMPRINT_DISPATCH_RUN', None)
         clients._cache.clear()
         self.addCleanup(clients._cache.clear)
+        # A status read may still be checking CI when this temporary profile goes away.
+        self.addCleanup(symptoms.reset)
 
 
 class RoleClientTests(RoleClientCase):
