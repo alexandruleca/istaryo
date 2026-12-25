@@ -47,7 +47,7 @@ Use a fresh install for testing if you previously ran the development spike, whi
 1. On the laptop, open **Devices and sync** and choose the workspace to serve.
    Choose **Two-way**, enable automatic sync and start serving.
    Keep the code private.
-2. Unlock Ranyar with your fingerprint, face or screen lock.
+2. Open Ranyar, pass the device's screen lock once and choose a PIN of four digits or more ([unlock](../docs/android.md#unlock)).
    In **Devices**, tap **Scan QR code** and allow camera access, or enter the share code manually.
    The scanner returns to the lock screen.
 3. Check each device before approving the other one.
@@ -59,9 +59,9 @@ Use a fresh install for testing if you previously ran the development spike, whi
    A new Task, comment or Note saved without a connection stays on the phone and syncs when both devices reconnect.
 5. For agent actions, allow the phone to answer agents on the laptop in **Devices and sync**.
    Open **Live** for agents or **Needs you** for pending prompts and Board requests.
-   Each answer, message and request to stop a Dispatched run needs a fresh confirmation by a biometric or the screen lock.
+   Each answer, message and request to stop a Dispatched run needs the PIN entered in the last half hour, or asks for it.
    These actions need a live connection.
-   **Attach** in a session's message box sends up to six pictures, text files and documents with a message, under 16 MB together; the confirmation says how many go ([what it takes](../docs/android.md#page-by-page)).
+   **Attach** in a session's message box sends up to six pictures, text files and documents with a message, under 16 MB together; when Ranyar asks for the PIN, it says how many go ([what it takes](../docs/android.md#page-by-page)).
    They wait in the app's memory until then and leave the phone once sent, cancelled or locked ([ADR 0602](../docs/adr/0602-ranyar-stages-a-messages-files-on-the-phone-and-its-confirmation-names-them-by-id-and-count.md)).
 
 **More** holds Recordings, Reminders, Artifacts, core memories, skills and personas, and Devices.
@@ -101,7 +101,7 @@ It stays on this phone; enter it again on a new phone, or when the app no longer
 
 ## Share to Istaryo
 
-Share a link or some text from another app and choose **Save to Istaryo**, then confirm with a biometric or the screen lock.
+Share a link or some text from another app and choose **Save to Istaryo**, then tap **Send**.
 Any app can start a share, so each one needs that confirmation ([ADR 0526](../docs/adr/0526-android-asks-the-person-to-confirm-each-share-before-it-goes-to-their-memory.md)).
 A single link goes to the home device as a URL, which it fetches from public addresses only, redacts and stores in memory under the `urls` project; other text is stored under `ingested`.
 The share waits up to 20 seconds for a laptop paired both ways and says where it went.

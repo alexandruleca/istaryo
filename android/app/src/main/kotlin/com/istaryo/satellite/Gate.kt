@@ -9,11 +9,10 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** The lock screen's drawing: Istaryo's mark, whose arches repeat outward as a gate and fade.
- * Sizes are pixels; [dp] is one Android dp. */
-internal class Gate(val width: Float, val height: Float, dp: Float) {
+ * Sizes are pixels; [dp] is one Android dp, and [x] is the mark's middle. */
+internal class Gate(val width: Float, val height: Float, dp: Float, val x: Float = width / 2) {
     /** The mark's side. In a low window it also keeps room for the name and the button under it. */
     val mark = min(min(width * 0.36f, height * 0.32f), 150 * dp)
-    val x = width / 2
     val y = height * 0.27f
     private val unit = mark / 64  // The mark's arches are centred on (32, 37.85) of its 64 units.
     val stroke = 8.4f * unit

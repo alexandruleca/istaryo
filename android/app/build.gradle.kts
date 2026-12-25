@@ -147,7 +147,7 @@ android {
 
     defaultConfig {
         applicationId = "com.istaryo.satellite"
-        minSdk = 30  // BiometricPrompt with BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+        minSdk = 30  // BiometricPrompt with DEVICE_CREDENTIAL alone
         targetSdk = 36
         versionCode = releaseVersionCode ?: 1
         versionName = releaseVersionName ?: "0.0.0-local"

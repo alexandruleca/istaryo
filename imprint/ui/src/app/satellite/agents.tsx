@@ -67,8 +67,8 @@ export const STATES: Record<LiveAgent["state"], { label: string; dot: string; or
 };
 
 /** Ask the Android host to confirm `op` and send it to that device over the
- * live link; only the host can, after a fresh biometric or screen-lock
- * confirmation. No HTTP action or reusable approval. The host answers the
+ * live link; only the host can, once the person's PIN was entered in the last
+ * half hour or is entered now (ADR 0622). No HTTP action. The host answers the
  * prompt at once with a token and sends the reply under it later, so the page
  * stays live while the person confirms and the device works (ADR 0594). */
 export async function nativeAction(fingerprint: string, op: string, body: object) {

@@ -4,14 +4,13 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.JsPromptResult
@@ -27,6 +26,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import com.chaquo.python.PyObject
 import com.journeyapps.barcodescanner.ScanContract
@@ -36,7 +36,6 @@ import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
     private val gate = Confirmation()
-    private var signal: CancellationSignal? = null
     private var dashboard: PyObject? = null
     private var web: WebView? = null
     // Pages already locked away that may still save a Note's last words (ADR 0593).
@@ -46,13 +45,19 @@ class MainActivity : ComponentActivity() {
     private var page: String? = null
     private val replies = AgentReplies()
     private var generation = 0
+    // A share code from the camera that waits for the dashboard, which pairs with it.
     private var scanned: String? = null
     private lateinit var frame: FrameLayout
-    private lateinit var lock: LockScreen
+    private lateinit var door: PinDoor
+    // Back leaves a question asked over the open page, as Cancel does.
+    private val back = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = door.cancel()
+    }
     private val scanner = registerForActivityResult(ScanContract()) { scan ->
         scanned = scan.contents
         if (scan.originalIntent?.getBooleanExtra("MISSING_CAMERA_PERMISSION", false) == true)
             notice("Allow camera access to scan or enter the code by hand.")
+        pairScanned()
     }
     // From a notification: the page to open after unlock (ADR 0513), and an update to offer.
     private var target: String? = null
@@ -81,11 +86,12 @@ class MainActivity : ComponentActivity() {
             view.setPadding(area.left, area.top, area.right, area.bottom)
             WindowInsets.CONSUMED
         }
-        lock = LockScreen(this, ::askToUnlock)
+        door = PinDoor(this, ::askToUnlock)
+        onBackPressedDispatcher.addCallback(this, back)
         // The lock lies over the page's frame, so nothing under it shows while it is up.
         setContentView(FrameLayout(this).apply {
             addView(frame)
-            addView(lock)
+            addView(door.lock)
         })
         showBars(null)
     }
@@ -121,9 +127,13 @@ class MainActivity : ComponentActivity() {
         askToUnlock()
     }
 
+    /** Within the half hour of the last PIN Ranyar opens by itself (ADR 0622). */
     private fun askToUnlock() {
-        if (pickerLocked) authenticate(Proof.UNLOCK, "Unlock Ranyar", ::returnToPicker, ::closeDashboard)
-        else authenticate(Proof.UNLOCK, "Unlock Ranyar", ::open)
+        val opens = if (pickerLocked) ::returnToPicker else ::open
+        if (door.open) return opens()
+        showLock(LockScreen.State.LOCKED)
+        val accept = gate.request(opens) ?: return
+        door.ask { accept() }
     }
 
     override fun onStop() {
@@ -131,8 +141,8 @@ class MainActivity : ComponentActivity() {
         gate.cancel()
         recordAsked = null
         microphone.cancel()
-        signal?.cancel()
-        signal = null
+        door.stop()
+        back.isEnabled = false
         echo.stop()
         stopService(Intent(this, SyncService::class.java))
         // A file callback belongs to this WebView. Keep it hidden and deny the
@@ -191,13 +201,22 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun showLock(state: LockScreen.State) {
-        lock.show(state)
+        door.lock.show(state)
+        reachPage(false)
         showBars(null)
     }
 
     private fun hideLock() {
-        lock.hide()
+        door.lock.hide()
+        reachPage(true)
         showBars(pageDark)
+    }
+
+    /** Keys and TalkBack reach the page only while no lock lies over it. */
+    private fun reachPage(reach: Boolean) {
+        frame.importantForAccessibility = if (reach) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        frame.descendantFocusability = if (reach) ViewGroup.FOCUS_BEFORE_DESCENDANTS else ViewGroup.FOCUS_BLOCK_DESCENDANTS
     }
 
     override fun onDestroy() {
@@ -205,29 +224,26 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun authenticate(proof: Proof, title: String, allowed: () -> Unit, denied: () -> Unit = {}) {
+    /** The PIN over the open page, which goes on behind the lock and shows again whatever the answer. */
+    private fun askOverPage(reason: String?, change: Boolean, allowed: () -> Unit, denied: () -> Unit) {
         val accept = gate.request(allowed) ?: return denied()
-        val attempt = CancellationSignal()
-        signal = attempt
-        BiometricPrompt.Builder(this)
-            .setTitle(title)
-            .setAllowedAuthenticators(proof.authenticators(this))
-            .setConfirmationRequired(proof.confirm)
-            .build().authenticate(attempt, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                    if (signal !== attempt) return
-                    signal = null
-                    accept()
-                }
-                override fun onAuthenticationError(code: Int, message: CharSequence) {
-                    if (signal !== attempt) return
-                    signal = null
-                    gate.cancel()
-                    notice(message.toString())
-                    denied()
-                }
-            })
+        window.insetsController?.hide(WindowInsets.Type.ime())
+        showLock(LockScreen.State.LOCKED)
+        back.isEnabled = true
+        door.ask(reason, cancel = true, change) { passed ->
+            back.isEnabled = false
+            hideLock()
+            web?.requestFocus()
+            if (passed) accept() else {
+                gate.cancel()
+                denied()
+            }
+        }
     }
+
+    /** An action on a laptop's agent, which can run commands there: at once within the half hour of the last PIN. */
+    private fun confirm(title: String, allowed: () -> Unit, denied: () -> Unit) =
+        if (door.open) allowed() else askOverPage(title, false, allowed, denied)
 
     /** Sync while Ranyar shows. Not startForegroundService: Android ends the app when a service started that
      * way is stopped before it is up, as leaving right after the unlock does. The app is on screen here, so it may start it plainly. */
@@ -237,8 +253,6 @@ class MainActivity : ComponentActivity() {
         showLock(LockScreen.State.OPENING)
         startSync()
         val current = generation
-        val code = scanned
-        scanned = null
         Satellite.executor.execute {
             try {
                 val server = Satellite.python(this).callAttr("open_dashboard", DashboardAssets(assets),
@@ -252,13 +266,7 @@ class MainActivity : ComponentActivity() {
                         showDashboard(url + (target?.let { "&open=$it" } ?: ""))
                         target = null
                         unlocked()
-                        if (code != null) Satellite.executor.execute {
-                            try {
-                                server["pairing"]!!.callAttr("start", code)
-                            } catch (_: Exception) {
-                                runOnUiThread { notice("Scan a fresh share code from Devices and sync.") }
-                            }
-                        }
+                        pairScanned()
                     }
                 }
             } catch (_: Exception) {
@@ -267,6 +275,21 @@ class MainActivity : ComponentActivity() {
                         showLock(LockScreen.State.FAILED)
                     }
                 }
+            }
+        }
+    }
+
+    /** Android hands over the scan after [onStart], so within the half hour Ranyar is already opening by then:
+     * whichever of the code and the dashboard comes last starts the pairing. */
+    private fun pairScanned() {
+        val server = dashboard?.takeUnless { pickerLocked } ?: return
+        val code = scanned ?: return
+        scanned = null
+        Satellite.executor.execute {
+            try {
+                server["pairing"]!!.callAttr("start", code)
+            } catch (_: Exception) {
+                runOnUiThread { notice("Scan a fresh share code from Devices and sync.") }
             }
         }
     }
@@ -332,9 +355,9 @@ class MainActivity : ComponentActivity() {
                         confirmAction(value, result)
                     } else if (message == "update") {
                         update(value, result)
-                    } else if (message == "face") {
-                        result.confirm(Faces.status(this@MainActivity))
-                        useFaces(value)
+                    } else if (message == "pin") {
+                        result.confirm(JSONObject().put("minutes", AppPin.OPEN_MS / 60_000).toString())
+                        if (value == "change") askOverPage(null, true, { notice(getString(R.string.pin_changed)) }, {})
                     } else if (message == "record" && value != null) {
                         record(value, result)
                     } else if (message == "theme") {
@@ -365,7 +388,7 @@ class MainActivity : ComponentActivity() {
         }, "istaryo-download").start()
     }
 
-    /** The prompt is answered at once with a token, so the page goes on while Android
+    /** The prompt is answered at once with a token, so the page goes on while the person
      * confirms and the action runs; its reply reaches the page under that token (ADR 0594). */
     private fun confirmAction(payload: String, result: JsPromptResult) {
         val op = runCatching { JSONObject(payload).getString("op") }.getOrNull()
@@ -374,7 +397,7 @@ class MainActivity : ComponentActivity() {
         val title = AgentActions.title(op, body) ?: return result.cancel()
         val token = replies.ask()
         result.confirm(token)
-        authenticate(Proof.AGENT, title, {
+        confirm(title, {
             replies.confirmed(token)
             val act = Runnable {
                 val response = try {
@@ -417,18 +440,6 @@ class MainActivity : ComponentActivity() {
             "install" -> Updates.offer(this)
         }
         result.confirm(Updates.status(this))
-    }
-
-    /** The page's switch (ADR 0616). Without faces less counts, so turning them off asks nothing. */
-    private fun useFaces(choice: String?) {
-        fun set(on: Boolean) {
-            Faces.set(this, on)
-            deliver("dispatchEvent(new Event('ranyar-face'))")
-        }
-        when (choice) {
-            "on" -> authenticate(Proof.FACE, "Use your face in Ranyar?", { set(true) })
-            "off" -> set(false)
-        }
     }
 
     /** The page asked to record; the meeting's consent was confirmed there (ADR 0523). */
