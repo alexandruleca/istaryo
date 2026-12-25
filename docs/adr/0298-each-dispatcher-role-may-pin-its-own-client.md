@@ -13,7 +13,7 @@ description: Each session-starting Dispatcher role on a device and workspace may
 
 ## Context
 
-Alex (2026-12-01, during the Mend grill): "add to the selector some default sandboxes to each role if the user wants it, for example the user could set cursor always for review".
+The owner (2026-12-01, during the Mend grill): "add to the selector some default sandboxes to each role if the user wants it, for example the user could set cursor always for review".
 
 Today the only choices are `dispatch.default_client` for unassigned work and Rotation through the allowed clients ([ADR 0261](0261-the-dispatcher-hands-new-work-to-its-clients-in-turn.md)). Reviews already go to the next client that did not do the work ([ADR 0221](0221-dispatched-sessions-review-tasks-in-review-with-another-client.md)). [ADR 0237](0237-a-devices-dispatcher-does-only-the-roles-the-person-switches-on.md) already foresaw a per-role client as a reason to amend.
 

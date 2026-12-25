@@ -14,7 +14,7 @@ description: With the Shepherd role on, a Dispatched session reads each Ready Ta
 
 ## Context
 
-The owner asked that the new role also mark "tasks from ready that have returned after multiple reviews as ready for pickup if no other issues are present on them". Asked what counts as an issue, he answered: "only those that seem to need new input from a user, if the decision is logged and just stopped because of multiple review rounds it should continue". Asked whether an agent may judge that, he answered yes.
+The owner asked that the new role also mark "tasks from ready that have returned after multiple reviews as ready for pickup if no other issues are present on them". Asked what counts as an issue, they answered: "only those that seem to need new input from a user, if the decision is logged and just stopped because of multiple review rounds it should continue". Asked whether an agent may judge that, they answered yes.
 
 After `dispatch.review_rounds` returned reviews, guards assign the Task to the person ([ADR 0255](0255-four-review-rounds-before-the-person-and-failures-that-are-not-the-tasks-do-not-count.md)). On 2026-11-30 the live Board had several such Tasks (T-2jctz, T-942kz, T-xrrmd, T-sw5gk) whose comments showed the findings fixed and nothing asked of the person. They waited only because the count ran out. [ADR 0266](0266-ready-for-pickup-hands-a-task-back-to-agents-and-the-dispatchers-counts-start-again.md) gave the person one step to hand such a Task back, and kept that step to the person.
 

@@ -9,17 +9,17 @@ description: The Board's role, client and Keep switches (`PUT /api/tasks/dispatc
 
 ## Context
 
-On 2026-12-03 at 06:55, after Northrend restarted, each role switch on the Board's strip took seconds, and meanwhile the dashboard said "Local service is unavailable. Start Imprint or wait for it to reconnect."
+On 2026-12-03 at 06:55, after the Windows PC restarted, each role switch on the Board's strip took seconds, and meanwhile the dashboard said "Local service is unavailable. Start Imprint or wait for it to reconnect."
 `imprint_ui.log` shows both switches answered 200, so the person-acting secret ([ADR 0320](0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md)) was not refusing anything.
 The `PUT /api/tasks/dispatch` handler was `async` and answered with the whole Dispatcher status, built on the server's event loop.
-On Northrend's live data that status took 11.6 s on the first call after the restart and 4.0 s warm (a cProfile run: Board history for about 200 Done Tasks' symptoms, landing, `gh` budget calls, git subprocesses); `GET /api/tasks/dispatch` took 2.3–3.4 s.
+On the Windows PC's live data that status took 11.6 s on the first call after the restart and 4.0 s warm (a cProfile run: Board history for about 200 Done Tasks' symptoms, landing, `gh` budget calls, git subprocesses); `GET /api/tasks/dispatch` took 2.3–3.4 s.
 While the event loop built it, no other request was answered, and the page's heartbeat, which pings `/api/ping` every 5 s with a 4-second timeout, reported the service down.
 The strip then fetched the whole status again before it let the person switch anything else.
 
 ## Decision
 
 The switch reads its JSON body on the event loop and does the rest in a worker thread (`run_in_threadpool`).
-It answers with `status.switch_state`: `workspace`, `on`, `roles`, `refine`, `role_clients`, `keep`, `keeping` and `stopgaps`, read from the stores alone (83 ms cold, 8 ms warm on Northrend's data).
+It answers with `status.switch_state`: `workspace`, `on`, `roles`, `refine`, `role_clients`, `keep`, `keeping` and `stopgaps`, read from the stores alone (83 ms cold, 8 ms warm on the Windows PC's data).
 The whole status builds its own copy of those fields from the same function.
 The strip merges the answer into the status it shows, re-enables its switches and fetches the whole status in the background.
 
@@ -46,4 +46,4 @@ The strip merges the answer into the status it shows, re-enables its switches an
 
 `tests/test_dispatch_roles.py`: a switch runs `set_roles` with no running event loop in its thread, never calls `status.status`, answers exactly `switch_state`, and the whole status shows the same fields. It fails on the previous handler ("the whole status").
 `imprint/ui/tests/board.spec.ts`: with the whole status taking 8 s, a role switch shows pressed and the strip is enabled again within 2 s, keeping the rest of the status shown; it fails on the previous strip.
-Not yet measured on Northrend's packaged app.
+Not yet measured on the Windows PC's packaged app.

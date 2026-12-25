@@ -12,7 +12,7 @@ description: The product is renamed Istaryo, its features grouped under five umb
 
 The project describes itself as an MCP memory server (`CLAUDE.md`), and the name Imprint covers everything it has grown to: memory, the Echo assistant, the Board and the Dispatcher, sync and Artifacts, and the runtime under them.
 The website gives the Board and the Dispatcher a name of their own, the "Hive Mind" (`site/src/components/HiveMind.astro`, `docs/tasks.md`).
-On 2026-12-14 Alex decided to rename the product Istaryo and to group its features under five named umbrellas.
+On 2026-12-14 the owner decided to rename the product Istaryo and to group its features under five named umbrellas.
 
 The name is also in code and data that installs, paired devices and clients depend on:
 
@@ -70,7 +70,7 @@ Historical records keep their text: ADRs, benchmark data, past CHANGELOG entries
 - **Rename the internal names too.** Counted on `origin/dev` at e7380a86 on 2026-12-14, with the commands under *Validation*: 1,393 files and 30,768 lines mention the name, 17,658 of those lines in benchmark data; 1,078 Python lines import the package by its absolute name; 263 distinct `IMPRINT_*` environment variables; `.imprint/` paths in 70 files.
   The MCP server key is in every connected client's config, and changing it would rename every tool and break the `CLAUDE.md` files, hooks and permission allowlists that name `mcp__imprint__*`.
   The app and bundle ids carry continuity: the desktop app's settings folder and its `wake.json`, updates of the same app, and the identity stores know it by.
-- **Separate products per component.** Alex rejected it: the components are feature umbrellas, not products.
+- **Separate products per component.** The owner rejected it: the components are feature umbrellas, not products.
 
 ## Consequences
 

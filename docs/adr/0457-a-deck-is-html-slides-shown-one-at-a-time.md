@@ -18,7 +18,7 @@ description: Kind deck is an HTML entry whose top-level sections are slides with
 
 [ADR 0406](0406-artifacts-are-versioned-records-each-workspace-keeps.md) reserved Kind `deck` for slides.
 Agents publish slides as a page of full-height sections today, which nobody can present from: there is no single slide to show, name or comment on.
-Alex settled on 2026-12-16 that decks come before design canvases, and that speaker notes never leave through a Public link, a Presentation or a Demo.
+The owner settled on 2026-12-16 that decks come before design canvases, and that speaker notes never leave through a Public link, a Presentation or a Demo.
 
 A paired device may run an older release.
 v0.78.0 answers a Public link by packing every file that the Version's `published` event lists, whatever its Kind.

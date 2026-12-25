@@ -132,7 +132,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   **Stop** appears only on a Dispatched session and asks first.
 - Agents idle for over 30 minutes (a client left open) are dimmed, and in an active project they fold under one line.
 - **Linked devices' agents.** While the page is open, each paired device linked to this one pushes the agents of the workspaces both devices share every 3 seconds, over the pair's encrypted live link ([sync](../sync.md#live-link-between-paired-devices)); each request of the page asks for the next 15 seconds, so the pushes stop within seconds of closing it.
-  Each online device that has reported gets a section under its name ("On bedrock"), with the same cards and List rows, grouped by project; a report older than 30 seconds shows nothing.
+  Each online device that has reported gets a section under its name ("On studio-pc"), with the same cards and List rows, grouped by project; a report older than 30 seconds shows nothing.
   Nothing is stored.
   - **Conversation** opens an agent's trail from its own device.
     **Message**, **Stop** and prompt answers in cards, List rows and the conversation are available when that device has granted this device access for the agent's workspace.

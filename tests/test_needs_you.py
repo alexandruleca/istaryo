@@ -50,9 +50,9 @@ class MendDevicesTests(NeedsYouCase):
         tasks.announce_dispatching('elsewhere', 'Elsewhere', True, workspace='other', roles=['mend'], decides=True)
         self.assertEqual(self.api.get('/api/tasks/needs-you').json()['mend'], {'devices': []})
 
-        tasks.announce_dispatching('north', 'Northrend', True, roles=['mend'], decides=True)
+        tasks.announce_dispatching('north', 'Northgate', True, roles=['mend'], decides=True)
         shown = self.api.get('/api/tasks/needs-you').json()
-        north = {'name': 'Northrend', 'here': False}
+        north = {'name': 'Northgate', 'here': False}
         self.assertEqual(shown['mend'], {'devices': [north]})
         self.assertEqual(shown['rows'][0]['mend']['state'], 'looking')
         status.set_roles('default', {'mend'})
@@ -134,11 +134,11 @@ class ReasonTests(NeedsYouCase):
         status.set_roles('default', {'review'})
         self.assertEqual(self.rows('review'), [])
         status.set_roles('default', set())
-        tasks.announce_dispatching('other', 'bedrock', True, workspace='default', roles=['review', 'deploy'])
+        tasks.announce_dispatching('other', 'buildbox', True, workspace='default', roles=['review', 'deploy'])
         self.assertEqual(self.rows('review'), [])
-        tasks.announce_dispatching('other', 'bedrock', True, workspace='default', roles=['work'])
+        tasks.announce_dispatching('other', 'buildbox', True, workspace='default', roles=['work'])
         self.assertEqual(len(self.rows('review')), 1)
-        tasks.announce_dispatching('other', 'bedrock', True, workspace='default')  # an earlier release: on
+        tasks.announce_dispatching('other', 'buildbox', True, workspace='default')  # an earlier release: on
         self.assertEqual(self.rows('review'), [])
 
     def test_a_follow_up_of_a_follow_up_waits_for_the_persons_move(self):
@@ -347,7 +347,7 @@ class ReasonTests(NeedsYouCase):
 class DeviceTests(NeedsYouCase):
     def setUp(self):
         super().setUp()
-        self.device = {'fingerprint': 'bbbbbbbb', 'name': 'Outland'}
+        self.device = {'fingerprint': 'bbbbbbbb', 'name': 'Outpost'}
         self.asking = {'id': 'session', 'workspace': 'team', 'name': 'Anvil', 'client': 'codex',
                        'state': 'needs_answer', 'question': 'Ship it?', 'activity': {'since': 12.5},
                        'prompts': [{'id': 'choice', 'kind': 'question', 'questions': [], 'suggestions': []}]}
@@ -555,13 +555,13 @@ class QuestionTests(NeedsYouCase):
         # Review or Land, or no Dispatcher at all, leaves a plain decision to the person.
         self.ask()
         store.set_roles('default', {'review', 'land'})
-        tasks.announce_dispatching('device-b', 'Bedrock', True, workspace='default', roles=['review'])
+        tasks.announce_dispatching('device-b', 'Buildbox', True, workspace='default', roles=['review'])
         [row] = self.rows('question')
         self.assertIsNone(row['question']['until'])
-        tasks.announce_dispatching('device-b', 'Bedrock', True, workspace='default', roles=['work'])
+        tasks.announce_dispatching('device-b', 'Buildbox', True, workspace='default', roles=['work'])
         [row] = self.rows('question')
         self.assertAlmostEqual(row['question']['until'], row['since'] + 12 * 3600, delta=1)
-        tasks.announce_dispatching('device-b', 'Bedrock', False, workspace='default', roles=[])
+        tasks.announce_dispatching('device-b', 'Buildbox', False, workspace='default', roles=[])
         store.set_roles('default', {'work'})
         [row] = self.rows('question')
         self.assertIsNotNone(row['question']['until'])

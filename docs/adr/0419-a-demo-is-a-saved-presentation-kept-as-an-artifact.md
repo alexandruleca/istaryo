@@ -12,7 +12,7 @@ description: Stopping a Presentation can save it as a Demo, an Artifact of the n
 ## Context
 
 A Presentation ([ADR 0418](0418-presentations-let-a-public-links-visitors-follow-the-person-live.md)) streams the presented page as rrweb events. That stream is a complete recording, so replaying it later needs no extra capture.
-On 2026-12-13 Alex asked to save a Presentation as a demo he can show again (grilling Q6-Q8 and Q17).
+On 2026-12-13 the owner asked to save a Presentation as a demo they can show again (grilling Q6-Q8 and Q17).
 
 ## Decision
 

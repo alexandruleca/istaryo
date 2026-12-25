@@ -18,7 +18,7 @@ On 2026-11-27, while the Board was being designed, the owner asked: "let's also 
 
 **Choosing.** An agent session chooses a name with `task_edit` (action `name`) before it first claims or comments on a Task. The built-in `imprint-tasks` skill and the context Imprint gives at session start ask it to. An agent that claims or comments without having chosen gets a fallback of its client and four characters (`codex-k3fz`), which it can replace.
 
-**Form and uniqueness.** A name is 2 to 24 letters, digits and hyphens, shown as chosen and compared without case. It is unique among the agent sessions of the workspace that are live on this device or hold a claim seen from another device; a taken name is refused with a free one suggested. Where two devices chose the same name before they synced, the Board shows each with its device (`grimforge · bedrock`).
+**Form and uniqueness.** A name is 2 to 24 letters, digits and hyphens, shown as chosen and compared without case. It is unique among the agent sessions of the workspace that are live on this device or hold a claim seen from another device; a taken name is refused with a free one suggested. Where two devices chose the same name before they synced, the Board shows each with its device (`grimforge · studio-pc`).
 
 **Keeping it.** The name belongs to the agent session ([ADR 0210](0210-claims-are-leases-held-by-the-agent-session.md)), so a resumed conversation, or a restarted server that presents its claim token, keeps it. Every event the session writes records its name at that moment, so the history reads the same after a rename.
 

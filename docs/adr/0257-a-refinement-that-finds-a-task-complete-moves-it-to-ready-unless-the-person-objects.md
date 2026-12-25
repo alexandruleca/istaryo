@@ -10,7 +10,7 @@ description: A Refinement that leaves a Backlog Task with complete criteria and 
 
 ## Context
 
-A Refinement gives a Backlog Task its criteria, description, priority and tags, then leaves it in Backlog for the person to move (ADR 0230). Northrend ran 10 Refinements by 2026-11-29. Each refined Task waited in Backlog until the person moved it, even when its criteria were complete. The owner asked for more autonomy (2026-11-29).
+A Refinement gives a Backlog Task its criteria, description, priority and tags, then leaves it in Backlog for the person to move (ADR 0230). The Windows PC ran 10 Refinements by 2026-11-29. Each refined Task waited in Backlog until the person moved it, even when its criteria were complete. The owner asked for more autonomy (2026-11-29).
 
 ## Decision
 

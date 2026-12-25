@@ -18,13 +18,13 @@ test('a terminal session gets what its client can take, by client', () => {
     opencode: {message: true, allow: false, always: false, deny: false, question: false, answer: false, stop: false},
   };
   for (const [client, wanted] of Object.entries(expected)) {
-    const can = controls(agent(client), ALL, 'Northrend');
+    const can = controls(agent(client), ALL, 'Northgate');
     assert.deepEqual(summary(can), wanted, client);
     for (const [key, value] of Object.entries(can)) {
       if (!value.ok) assert.ok(value.reason && value.reason.length > 20, `${client} ${key} says why`);
     }
   }
-  const reason = (client, key) => controls(agent(client), ALL, 'Northrend')[key].reason;
+  const reason = (client, key) => controls(agent(client), ALL, 'Northgate')[key].reason;
   assert.match(reason('claude-code', 'stop'), /no documented way to stop a turn/);
   assert.match(reason('codex', 'always'), /Allow always stays in Codex's terminal/);
   assert.match(reason('codex', 'question'), /Codex asks its questions in its terminal/);
@@ -40,7 +40,7 @@ test('a terminal session gets what its client can take, by client', () => {
 
 test('a hosted session takes every answer, a prompt and a stop of its turn, and a Dispatched run of any client stops', () => {
   for (const client of ['claude-code-hosted', 'codex-hosted', 'cursor-hosted', 'grok-hosted', 'opencode-hosted']) {
-    const can = controls(agent(client, {hosted: true}), ALL, 'Northrend');
+    const can = controls(agent(client, {hosted: true}), ALL, 'Northgate');
     assert.deepEqual(summary(can),
       {message: true, allow: true, always: true, deny: true, question: true, answer: false, stop: true}, client);
     assert.match(can.message.note, /as a prompt: it starts its next turn now, or when the current one ends/);
@@ -59,10 +59,10 @@ test('a hosted session takes every answer, a prompt and a stop of its turn, and 
 });
 
 test("the controller's permissions and its passkey come first", () => {
-  const seeOnly = controls(agent('claude-code', {dispatched: {run: 'r'}}), {permissions: ['see'], passkey: true}, 'Northrend');
+  const seeOnly = controls(agent('claude-code', {dispatched: {run: 'r'}}), {permissions: ['see'], passkey: true}, 'Northgate');
   assert.deepEqual(summary(seeOnly),
     {message: false, allow: false, always: false, deny: false, question: false, answer: false, stop: false});
-  assert.match(seeOnly.message.reason, /may not write: change its permissions on Northrend's Devices page/);
+  assert.match(seeOnly.message.reason, /may not write: change its permissions on Northgate's Devices page/);
   assert.match(seeOnly.allow.reason, /may not approve/);
   assert.match(seeOnly.stop.reason, /may not stop/);
   const keyless = controls(agent('claude-code'), {...ALL, passkey: false});

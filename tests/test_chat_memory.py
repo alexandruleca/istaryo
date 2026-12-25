@@ -76,13 +76,13 @@ class HistoryToolTests(unittest.TestCase):
 
     def test_tool_results_are_searchable_by_what_was_asked(self):
         history = chat_memory.History([
-            {"seq": 1, "role": "user", "content": "what gpu does bedrock have?"},
-            {"seq": 2, "role": "tool", "content": "[1] bedrock has an RTX 5070 Ti with 16 GB", "tool_name": "search",
-             "tool_args": {"query": "bedrock gpu"}},
+            {"seq": 1, "role": "user", "content": "what gpu does buildbox have?"},
+            {"seq": 2, "role": "tool", "content": "[1] buildbox has an RTX 5070 Ti with 16 GB", "tool_name": "search",
+             "tool_args": {"query": "buildbox gpu"}},
             {"seq": 3, "role": "assistant", "content": "An RTX 5070 Ti."}])
-        found = history.run(query="5070 vram bedrock")
-        self.assertIn("#2 tool search “bedrock gpu”", found)
-        self.assertIn("#2 tool search “bedrock gpu”", history.overview())
+        found = history.run(query="5070 vram buildbox")
+        self.assertIn("#2 tool search “buildbox gpu”", found)
+        self.assertIn("#2 tool search “buildbox gpu”", history.overview())
 
     def test_without_words_to_find_it_lists_the_conversation(self):
         history = chat_memory.History(numbered(("user", "hello"), ("assistant", "Hi.")))

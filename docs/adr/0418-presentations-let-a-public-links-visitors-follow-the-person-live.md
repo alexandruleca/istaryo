@@ -15,7 +15,7 @@ description: The person presents any live Public link from their dashboard; Impr
 
 ## Context
 
-On 2026-12-13 Alex asked to present an Artifact in a meeting through its Public link: while he talks on a call, everyone on the link follows what he does in the page, sees his pointer where it is, and can still look around and leave feedback.
+On 2026-12-13 the owner asked to present an Artifact in a meeting through its Public link: while they talk on a call, everyone on the link follows what they do in the page, sees his pointer where it is, and can still look around and leave feedback.
 A screen share shows a picture of the page. A Presentation should show the page itself, crisp at any size, and be saved afterwards ([ADR 0419](0419-a-demo-is-a-saved-presentation-kept-as-an-artifact.md)).
 Facts found that day at dev 852a891a:
 - The page frame on `<id>-p` runs from a service worker's cache, and no Imprint code runs in it once its entry opens (`cmd/share/sw.js:90-96`).

@@ -10,7 +10,7 @@ description: Asked for nodes, the live-link search op answers the relevant resul
 
 ## Context
 
-Alex asked on 2026-12-21 for Ranyar's pages on a tablet to "feel like the desktop" (Feature T-2mgej) and chose the recommended mix of Artifact A-dbdje, whose Search page shows the desktop's result cards and preview pane.
+The owner asked on 2026-12-21 for Ranyar's pages on a tablet to "feel like the desktop" (Feature T-2mgej) and chose the recommended mix of Artifact A-dbdje, whose Search page shows the desktop's result cards and preview pane.
 
 - The desktop's Search page lists up to 30 memory nodes from `GET /api/search` ([`cli_viz.search_nodes`](../../imprint/cli_viz.py)), each with its label, source, project, type, match and the start of its content, and opens one with `GET /api/memory/{id}`.
 - The phone's search asked the home device's `search` op, which answers the MCP search's compact text ([ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md)), already redacted and already carrying each result's source, project and excerpt; a page cannot draw cards from it.

@@ -12,7 +12,7 @@ description: Ranyar's unlock and shares accept any biometric Android offers to a
 
 ## Context
 
-Alex asked for face recognition beside the fingerprint, with a tablet in mind that has a face reader and no fingerprint sensor (T-b8tnb).
+The owner asked for face recognition beside the fingerprint, with a tablet in mind that has a face reader and no fingerprint sensor (T-b8tnb).
 Every prompt of Ranyar asked for `BIOMETRIC_STRONG` or the screen lock.
 Android sorts biometric readers into [three classes](https://source.android.com/docs/security/features/biometric): Class 3 is strong, Class 2 is weak and Class 1 is for convenience.
 A camera that recognizes a face is often Class 2 or Class 1, so such a device offered only the PIN, pattern or password.
@@ -33,7 +33,7 @@ An agent action can approve a command on a laptop.
 
 ## Rejected alternatives
 
-- **Accept a Class 2 face for agent actions as well:** Alex's request was about opening the app. A Class 2 reader is easier to fool, and these actions run commands on another computer. Alex can still choose it.
+- **Accept a Class 2 face for agent actions as well:** The owner's request was about opening the app. A Class 2 reader is easier to fool, and these actions run commands on another computer. The owner can still choose it.
 - **Offer Class 1 readers:** Android gives apps no access to them.
 
 ## Consequences

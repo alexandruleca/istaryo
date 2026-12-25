@@ -18,7 +18,7 @@ description: Before a Dispatched OpenCode session starts, and in the check of wh
 On 2026-12-19 a Dispatched OpenCode 2.5.1 session on a Mac (run `2cd9b2929cd6`) was offered none of Istaryo's tools.
 It looked for them for 26 minutes, until they came in, and nothing had said that they were missing.
 
-On 2026-12-22 OpenCode 2.5.1 ran in WSL on Northrend with a stand-in MCP server and a stand-in model on a local port, which recorded the tools each request offered.
+On 2026-12-22 OpenCode 2.5.1 ran in WSL on the Windows PC with a stand-in MCP server and a stand-in model on a local port, which recorded the tools each request offered.
 It showed:
 
 - **OpenCode waits about two seconds.** A server that had listed its tools within 1.7 seconds of its start was in the first turn. One that took 1.8 seconds or more was not, whether `initialize` or `tools/list` was late. OpenCode says nothing about it, and T-z9prf found that a longer `timeout` on the server's entry changes nothing.
@@ -54,7 +54,7 @@ So every pipe is there before the session starts, and the broker opens a pipe or
 ## Consequences
 
 - No Dispatched OpenCode session starts where Istaryo's server is too slow for it, and the reason is on the Board.
-- A start takes some seconds longer, and so does each check: about ten seconds on Northrend, most of it Istaryo's server from Windows starting and ending.
+- A start takes some seconds longer, and so does each check: about ten seconds on the Windows PC, most of it Istaryo's server from Windows starting and ending.
 - The check and the session start separate servers. One that is fast in the check and slow a moment later still gives a session without tools.
 - A computer so busy that a running server needs more than two seconds is without OpenCode until the next check.
 - On a Mac one more server waits beside the one in use, and a session has at most 200 connections; the next is refused at once.
@@ -71,5 +71,5 @@ So every pipe is there before the session starts, and the broker opens a pipe or
 - `tests/test_dispatch_opencode.py`: what the check asks and where, which answers count, and that a server late at `server/discover`, `initialize` or `tools/list` lists nothing in time. In a whole run through Istaryo's real sandbox with a server that answers `initialize` after four seconds, no session starts, the Task is Ready and unclaimed, and its comment names the tools; before this change the session started.
 - `tests/test_seatbelt_grok.py`, on Linux and in macOS CI: the broker gives three connections three servers, the second started before the first had ended; a server that does not answer is let go and tried again; none outlives the run; pipes and names that were replaced are not opened or written.
 - `tests/test_seatbelt.py`, in bubblewrap on Linux and in Seatbelt in macOS CI: two connections get two servers, twice in the same temp folder, and the client can change neither the pipes nor `now`.
-- On Northrend in WSL on 2026-12-22, with OpenCode 2.5.1 inside Istaryo's sandbox on settings made by `opencode.settings()` and a stand-in model: with Istaryo's server from Windows the check passed and the first turn offered 28 of its tools; with a server that answered `initialize` after four seconds the check refused, and an OpenCode started all the same was offered none.
+- On the Windows PC in WSL on 2026-12-22, with OpenCode 2.5.1 inside Istaryo's sandbox on settings made by `opencode.settings()` and a stand-in model: with Istaryo's server from Windows the check passed and the first turn offered 28 of its tools; with a server that answered `initialize` after four seconds the check refused, and an OpenCode started all the same was offered none.
 - Not verified: a real OpenCode or Grok session on a Mac, which is Task T-1skh7.

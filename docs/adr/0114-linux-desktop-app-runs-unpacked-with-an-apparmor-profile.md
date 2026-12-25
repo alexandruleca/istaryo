@@ -9,7 +9,7 @@ description: Setup unpacks the Linux AppImage and, where AppArmor restricts user
 
 ## Context
 
-On Ubuntu 24.04.5 (bedrock), `imprint ui open` printed "Opened", but no window appeared. Two separate faults stopped the packaged AppImage `bin/imprint-ui`:
+On Ubuntu 24.04.5 (the Linux server), `imprint ui open` printed "Opened", but no window appeared. Two separate faults stopped the packaged AppImage `bin/imprint-ui`:
 
 - It exited with `dlopen(): error loading libfuse.so.2`. Ubuntu 24.04 ships FUSE 3 only.
 - Unpacked, it aborted: `The SUID sandbox helper binary was found, but is not configured correctly`. `kernel.apparmor_restrict_unprivileged_userns` is 1, and `unshare -Ur` was denied, so Chromium's namespace sandbox has no user namespaces. Ubuntu grants them to apps through AppArmor profiles. VS Code, Slack and Discord ship such profiles in `/etc/apparmor.d`.
@@ -46,7 +46,7 @@ The owner chose among three options after the faults above were found:
 
 ## Validation
 
-- Executed on bedrock, 2026-10-29:
+- Executed on the Linux server, 2026-10-29:
   - `prepareDesktopApp` unpacked the released AppImage into a temporary install and staged a profile naming the unpacked binary.
   - Without the profile, `startDesktopApp` reported the sandbox abort from the log and returned failure.
   - `go vet` for Linux, Windows and macOS.

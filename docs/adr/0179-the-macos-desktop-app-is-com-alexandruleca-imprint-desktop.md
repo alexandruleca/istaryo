@@ -1,6 +1,6 @@
 ---
 title: ADR 0179 — The macOS desktop app is com.alexandruleca.imprint.desktop
-description: The Electron desktop app's bundle identifier moves from tech.brightspaces.imprint to com.alexandruleca.imprint.desktop, the project's own namespace, distinct from the installer's enclosing Imprint.app, com.alexandruleca.imprint.
+description: The Electron desktop app's bundle identifier moves from another namespace to com.alexandruleca.imprint.desktop, the project's own namespace, distinct from the installer's enclosing Imprint.app, com.alexandruleca.imprint.
 ---
 
 - Status: Accepted
@@ -9,7 +9,7 @@ description: The Electron desktop app's bundle identifier moves from tech.bright
 
 ## Context
 
-electron-builder's `appId` was `tech.brightspaces.imprint`, set with early packaging work on 2026-04-30 with no record of why. It is the Electron app's `CFBundleIdentifier` on macOS, its helpers' prefix, and the identity macOS privacy consent (TCC) keys grants to. Everything else in the macOS packaging uses the project's own namespace: the installer's enclosing `Imprint.app` (`com.alexandruleca.imprint`), its package and distribution (`com.alexandruleca`), and the CLI launcher (`com.alexandruleca.imprint.launcher`). The user asked for the desktop app to follow.
+electron-builder's `appId` was `tech.<company>.imprint`, set with early packaging work on 2026-04-30 with no record of why. It is the Electron app's `CFBundleIdentifier` on macOS, its helpers' prefix, and the identity macOS privacy consent (TCC) keys grants to. Everything else in the macOS packaging uses the project's own namespace: the installer's enclosing `Imprint.app` (`com.alexandruleca.imprint`), its package and distribution (`com.alexandruleca`), and the CLI launcher (`com.alexandruleca.imprint.launcher`). The user asked for the desktop app to follow.
 
 The `.pkg` installs the Electron app inside the enclosing `Imprint.app`, so the two bundles cannot share an identifier.
 
@@ -20,7 +20,7 @@ The Electron app's `appId` is `com.alexandruleca.imprint.desktop`. electron-buil
 ## Rejected alternatives
 
 - **`com.alexandruleca.imprint` for the desktop app too.** The `.pkg` nests the desktop app inside an app with that identifier, and two nested bundles with one identifier leave macOS unsure which app a launch or a privacy grant belongs to.
-- **Keeping `tech.brightspaces.imprint`.** It names no part of this project, and its only advantage, keeping existing grants, matters little: macOS ties grants to an ad-hoc signed app's exact build (ADR 0055), so updates already lose them in practice.
+- **Keeping `tech.<company>.imprint`.** It names no part of this project, and its only advantage, keeping existing grants, matters little: macOS ties grants to an ad-hoc signed app's exact build (ADR 0055), so updates already lose them in practice.
 
 ## Consequences
 

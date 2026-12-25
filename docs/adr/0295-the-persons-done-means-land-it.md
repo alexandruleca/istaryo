@@ -16,7 +16,7 @@ description: Land treats a Task the person moved to Done like one a Dispatched r
 
 Land ([ADR 0239](0239-the-dispatcher-deploys-tasks-a-dispatched-review-passed.md), [ADR 0291](0291-work-review-land-are-the-dispatchers-flow.md)) took only Done Tasks whose latest Dispatched review passed after the last move to Done (`waiting()`). A Task the person moved to Done themselves had no such pass, so its branch never entered Land's candidates and sat Done off its base.
 
-On 2026-12-01 Alex moved T-ps0dz (test-only work whose reviews could not run a macOS criterion) to Done. It stayed off `dev` until someone merged it by hand. Asked whether Done should land the work, Alex chose (2026-12-01) **"my done should mean land it"**.
+On 2026-12-01 the owner moved T-ps0dz (test-only work whose reviews could not run a macOS criterion) to Done. It stayed off `dev` until someone merged it by hand. Asked whether Done should land the work, the owner chose (2026-12-01) **"my done should mean land it"**.
 
 ## Decision
 

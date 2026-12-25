@@ -176,7 +176,7 @@ def _addressed(to: list[str], holder: dict | None, session: str, name: str | Non
             if client and device and address == f'{client}@{device}':
                 return True
             continue
-        bare = address.lstrip('@')  # "@grimforge", "@codex" and "@bedrock" read as the bare word.
+        bare = address.lstrip('@')  # "@grimforge", "@codex" and "@studio-pc" read as the bare word.
         if bare in {a for a in (name, client, device) if a} and bare not in ('user', 'holder'):
             return True
     return False

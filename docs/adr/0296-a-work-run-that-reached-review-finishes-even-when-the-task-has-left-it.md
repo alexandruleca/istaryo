@@ -14,7 +14,7 @@ description: A Dispatched work run whose session moved the Task to Review during
 
 ## Context
 
-On Northrend on 2026-12-01, a Cursor session Dispatched for T-9a4r5 moved the Task to Review at 07:55:57. Nine seconds later the person moved it to Done. When the run ended at 07:58, [`dispatched.finish`](../../imprint/dispatch/dispatched.py) treated only "the Task is in Review" as success:
+On the Windows PC on 2026-12-01, a Cursor session Dispatched for T-9a4r5 moved the Task to Review at 07:55:57. Nine seconds later the person moved it to Done. When the run ended at 07:58, [`dispatched.finish`](../../imprint/dispatch/dispatched.py) treated only "the Task is in Review" as success:
 
 - it recorded the run as `failed`, "ended (exit code 0) without moving the Task to Review", which counts toward `dispatch.failure_limit` and the per-Task hand-off ([ADR 0255](0255-four-review-rounds-before-the-person-and-failures-that-are-not-the-tasks-do-not-count.md));
 - it never pushed `task/9a4r5-…`, so the commit lived only in that device's worktree and no other device could land or review it.

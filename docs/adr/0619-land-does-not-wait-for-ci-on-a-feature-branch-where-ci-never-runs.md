@@ -13,7 +13,7 @@ description: When ci.yml does not start on a push to a Feature's shared branch, 
 Land pushes to a GitHub base only once `ci.yml` has passed for a push of the base's exact commit, or `dispatch.ci_wait_minutes` (60) have gone by.
 In this repository `ci.yml` starts on pushes to `dev` and `main` and on pull requests into them, so a push to a Feature's shared branch never starts it.
 Land therefore waited the full hour there for an answer that could not come, and each landing made a new commit and started the hour again.
-On 2026-12-25 twelve reviewed Tasks of one Feature were waiting on Northrend, and only one an hour could land (T-1cczh).
+On 2026-12-25 twelve reviewed Tasks of one Feature were waiting on the Windows PC, and only one an hour could land (T-1cczh).
 
 ## Decision
 

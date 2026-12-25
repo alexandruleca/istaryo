@@ -14,13 +14,13 @@ description: Work outside the base's history is landed when the Task's own chang
 
 ## Context
 
-On 2026-12-01 about 21:15, Northrend (v0.68.0-dev.2) showed 34 Done Tasks waiting to land. Its Work pause (ADR 0289) stopped every new Task, and the Land role would have started landing sessions for six imprint Tasks and opened pull requests for thirteen gdpr Tasks. A read-only check against git, with the installed `landing._landing_of`, found 12 that really had work off their base (gdpr T-kr2kr, T-9qbbx, T-s1nja, T-gb4g1, T-rvc0q, T-241rx, T-t2hjr, T-9hq71, T-v0a7t, T-tp168, T-h721m; imprint T-2jctz). The other 22 were in, or had nothing to land:
+On 2026-12-01 about 21:15, the Windows PC (v0.68.0-dev.2) showed 34 Done Tasks waiting to land. Its Work pause (ADR 0289) stopped every new Task, and the Land role would have started landing sessions for six imprint Tasks and opened pull requests for thirteen example-app Tasks. A read-only check against git, with the installed `landing._landing_of`, found 12 that really had work off their base (example-app T-kr2kr, T-9qbbx, T-s1nja, T-gb4g1, T-rvc0q, T-241rx, T-t2hjr, T-9hq71, T-v0a7t, T-tp168, T-h721m; imprint T-2jctz). The other 22 were in, or had nothing to land:
 
-- **Squash, rebase and pull-request landings missed.** ADR 0286 counts work outside the base's history only when a commit naming the Task is there and `git merge-tree -Xours` from the full merge base leaves the base's tree unchanged. A stacked Task's full merge base brings its parent's commits too (gdpr T-w0wzt, T-xstep, T-v5key and others, landed through PRs #83 and #84). T-byzex's migration was renumbered from `0025_authenticator_move.sql` to `0026_` when PR #81 squashed it, so the merge added the old file back. T-dpff5, T-xhhza, T-cs37k and T-31n67 were rebased onto dev with their subjects kept and no commit naming them; later changes to the same lines made the content check fail.
+- **Squash, rebase and pull-request landings missed.** ADR 0286 counts work outside the base's history only when a commit naming the Task is there and `git merge-tree -Xours` from the full merge base leaves the base's tree unchanged. A stacked Task's full merge base brings its parent's commits too (example-app T-w0wzt, T-xstep, T-v5key and others, landed through PRs #83 and #84). T-byzex's migration was renumbered from `0025_….sql` to `0026_` when PR #81 squashed it, so the merge added the old file back. T-dpff5, T-xhhza, T-cs37k and T-31n67 were rebased onto dev with their subjects kept and no commit naming them; later changes to the same lines made the content check fail.
 - **No commit.** T-z5d8h, T-942kz and T-r86rp have no checkpoint commit and showed "no folder or remote". T-hz9p0, T-z7zw1 and T-yn3e9 name the branch `dev` and no commit, so the base's own tip stood in for their work and they flipped to "waiting for Land" whenever origin/dev moved during a read.
-- **Answers from devices that cannot know.** bedrock cloned imprint into `~/.imprint/projects/` (ADR 0253) and never fetched it again. It wrote about 60 `not_pushed` answers into the synced `landing:` settings, because the Task branches were never in its clone, and Outland.local did the same for T-8xpc6 and T-h7eez. A device without the folder showed them. Each refresh also rewrote any answer whose row another device wrote last, so two devices took turns rewriting it.
+- **Answers from devices that cannot know.** The Linux server cloned imprint into `~/.imprint/projects/` (ADR 0253) and never fetched it again. It wrote about 60 `not_pushed` answers into the synced `landing:` settings, because the Task branches were never in its clone, and the Mac did the same for T-8xpc6 and T-h7eez. A device without the folder showed them. Each refresh also rewrote any answer whose row another device wrote last, so two devices took turns rewriting it.
 
-The gdpr PR #84 batch also showed the opposite case: T-h721m's change landed as `8448161` and was reverted in `487e89a`, so its work is not in `main` although a commit names it.
+The example-app PR #84 batch also showed the opposite case: T-h721m's change landed as `8448161` and was reverted in `487e89a`, so its work is not in `main` although a commit names it.
 
 ## Decision
 
@@ -48,7 +48,7 @@ Another device's landed answer about the same work stands. A device without the 
 - **`git cherry` / patch-id equivalence.** It catches a clean rebase, but T-dpff5, T-xhhza and T-cs37k were rebased with conflicts resolved (`git cherry` marks them `+`), and it says nothing about a squash. A merge tree of only the own changes covers squash, rebase and stacking with one mechanism, and the subject rule covers rebases whose patches changed.
 - **Evidence at a naming commit without stopping at reverts.** It finds code moved after landing, but it called T-h721m landed after its revert.
 - **Accepting any added file whose content exists elsewhere, without evidence.** An empty `__init__.py`, or a file copied from another, would count as landed. Renames are accepted only with a naming commit, and never for an empty file.
-- **Never fetching, and answering unknown when the copy is old.** gdpr's `main` moves only when Alex merges, so a day without a fetch would hide its 11 real waiting Tasks. A fetch of the base alone, hourly and only in the background, changes no branch the person works on.
+- **Never fetching, and answering unknown when the copy is old.** example-app's `main` moves only when the owner merges, so a day without a fetch would hide its 11 real waiting Tasks. A fetch of the base alone, hourly and only in the background, changes no branch the person works on.
 - **Letting "unknown here" withdraw a device's own earlier answer.** A transient git timeout while resolving a folder (seen during this record's live check) would rewrite every one of the device's answers twice, and other devices would lose what is known meanwhile.
 - **Trusting every synced answer, as before.** A device that never fetched or never had the Task branch wrote "not pushed" for work long in `dev`.
 
@@ -85,9 +85,9 @@ T-28cja, 2026-12-01, on Linux (WSL Ubuntu-26.04, Python 3.12, git 2.53):
 - `tests/test_landing.py` covers the rest:
   - `LandingByOwnWork`: nothing to land with no commit and without a folder; a commit on the base never taking the base's tip as its work; missing work as unknown; a copy over a day old as unknown, and a fresh one as not pushed; the background fetching a stale base and not again within the hour.
   - `SyncedAnswers`: the trust and write rules.
-- Live, read-only, on Northrend's Board and its WSL checkouts, with this record's code under the installed runtime's Windows Python, computing every Done Task of both projects (no settings written):
+- Live, read-only, on the Windows PC's Board and its WSL checkouts, with this record's code under the installed runtime's Windows Python, computing every Done Task of both projects (no settings written):
   - The 22 above, and the six with no commit, read landed.
-  - gdpr's 11 real ones read waiting: not pushed, or stacked on T-26akv. T-h721m reads not pushed after its revert.
+  - example-app's 11 real ones read waiting: not pushed, or stacked on T-26akv. T-h721m reads not pushed after its revert.
   - T-2jctz reads landed: it was merged into dev (1c86a9cb) during the check.
   - The only other imprint Tasks waiting were T-99bj7 and T-k3rex, Done with review commits not yet merged while Land is off.
-  - Totals: imprint 151 landed and 2 waiting, gdpr 43 landed and 11 waiting. 310 s for 208 Tasks with nothing cached; an unlanded Task took 3.5-8 s.
+  - Totals: imprint 151 landed and 2 waiting, example-app 43 landed and 11 waiting. 310 s for 208 Tasks with nothing cached; an unlanded Task took 3.5-8 s.

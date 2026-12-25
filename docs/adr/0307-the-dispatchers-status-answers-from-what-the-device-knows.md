@@ -9,7 +9,7 @@ description: The Board's strip and `imprint tasks dispatch status` ask git nothi
 
 ## Context
 
-On 2026-12-01 about 21:20, Northrend's `GET /api/tasks/dispatch?workspace=default` did not answer within 40 s, and `imprint tasks dispatch status` hung for over a minute. Northrend runs the Windows runtime with its projects in WSL Ubuntu-26.04 and has about 200 Done Tasks. At 21:38, two warm calls took 7.3 s and 6.3 s.
+On 2026-12-01 about 21:20, the Windows PC's `GET /api/tasks/dispatch?workspace=default` did not answer within 40 s, and `imprint tasks dispatch status` hung for over a minute. The Windows PC runs the Windows runtime with its projects in WSL Ubuntu-26.04 and has about 200 Done Tasks. At 21:38, two warm calls took 7.3 s and 6.3 s.
 
 A profile on the live data, with the dev code under the installed runtime's Windows Python, timed each piece on the request thread. The landing settings writes were patched out. A warm call took 7.1-7.6 s:
 
@@ -40,11 +40,11 @@ Landing's own read was cheap when warm (0.07 s). Cold, it spent up to its one-se
 
 ## Consequences
 
-- On Northrend's live data with this code, a warm status took 1.1-1.65 s, from 7.1-7.6 s. Most of what is left is the Board reads and symptoms' per-Task history.
+- On the Windows PC's live data with this code, a warm status took 1.1-1.65 s, from 7.1-7.6 s. Most of what is left is the Board reads and symptoms' per-Task history.
 - After a restart, or for Tasks new to Done, the strip can show no pause, or a smaller one, until the background refresh has answered. The Dispatcher's pass still gates Work by ADR 0289 from its own read.
 - The strip's "next" list and its skipped, occupied Tasks can lag a checkout or a new worktree by up to 30 s. The strip's refresh, and `imprint tasks dispatch status`, which always refreshes, resolve them afresh; both still take landing from what the device keeps, its stored answers in a new CLI process.
 - A session folder whose project changes, for a new manifest or a rename, is named the old way for up to ten minutes.
-- The first status in a fresh process still detects the clients in every WSL distribution, which took 13-42 s on Northrend.
+- The first status in a fresh process still detects the clients in every WSL distribution, which took 13-42 s on the Windows PC.
 
 ## Invalidation conditions
 
@@ -59,6 +59,6 @@ T-r2w21, 2026-12-01:
 - `tests/test_dispatch_unlanded.py` `test_the_status_asks_git_nothing_about_done_tasks`: with three Done Tasks and no answers, the status computes none on the request and starts the background refresh. It fails without `landing.cached_only`.
 - `tests/test_dispatch_folders.py` `ReuseTests`: a resolution asks git once within `reuse` and every time outside it, an answer older than allowed is asked again, and a session folder's project is named once while young.
 - `tests/test_dispatch_roles.py` `test_a_store_this_process_prepared_is_opened_without_checking_it_again`. `test_legacy_landing_modes_are_migrated_per_workspace_and_survive_downgrade` still passes.
-- On Northrend, read-only against the live data with the installed runtime's Python. Each piece of `status.status('default', projects=False)` was timed on the request thread over four calls in one process:
+- On the Windows PC, read-only against the live data with the installed runtime's Python. Each piece of `status.status('default', projects=False)` was timed on the request thread over four calls in one process:
   - Before: 22.7 s first, then 7.1, 7.4 and 7.6 s.
   - After: 26-46 s first, almost all of it client detection, then 1.65, 1.14 and 1.38 s, while a background landing refresh ran.

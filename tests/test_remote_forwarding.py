@@ -35,7 +35,7 @@ REPO = Path(__file__).resolve().parents[1]
 FIRST, SECOND = 'aaaaaaaa', 'bbbbbbbb'
 P1, P2 = '1f' * 16, '3a' * 16   # the default and the private workspace's pairs
 SECRET = '5e' * 32
-NAME = 'Alex phone'
+NAME = 'Sam phone'
 SOURCE = f'{NAME} (remote control) via device-a'   # the second device names the first by its pair
 
 
@@ -253,7 +253,7 @@ class LinkedTests(unittest.TestCase):
         records = [{'id': 'p1', 'workspace': 'default'}, {'id': 'p2', 'workspace': 'private'},
                    {'id': 'p3', 'workspace': 'default'}, {'id': 'p4', 'workspace': 'default'}]
         links = {
-            'b': link('b', 'bedrock', (('p1', 'default'),), {'sends': {'p1'}, 'receives': {'p1'}, 'answers': {'p1'}}),
+            'b': link('b', 'buildbox', (('p1', 'default'),), {'sends': {'p1'}, 'receives': {'p1'}, 'answers': {'p1'}}),
             'c': link('c', 'Mac', (('p3', 'default'),)),   # offline
             'd': link('d', 'den', (('p2', 'private'),), {'sends': {'p2'}, 'receives': {'p2'}, 'answers': {'p2'}}),
             'e': link('e', 'easel', (('p4', 'default'),), {'sends': {'p4'}, 'receives': {'p4'}, 'answers': set()}),
@@ -261,7 +261,7 @@ class LinkedTests(unittest.TestCase):
         with patch.object(sync_pairs, 'pairs', return_value=records), patch.dict(live_link._links, links, clear=True):
             found = remote_forward.linked(['default'])
         self.assertEqual([(d['name'], d['online'], d['granted']) for d in found],
-                         [('bedrock', True, True), ('easel', True, False), ('Mac', False, False)])
+                         [('buildbox', True, True), ('easel', True, False), ('Mac', False, False)])
 
 
 @unittest.skipUnless(share_relay.GO or share_relay.GIVEN, share_relay.NO_RELAY)

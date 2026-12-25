@@ -98,7 +98,7 @@ No MCP tool can ([ADR 0527](0527-remote-control-is-a-switch-on-each-agent-sessio
   To reach a session on another of the person's devices, its device forwards the request over the live link ([ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md)).
 - The forwarding device checks the controller as above.
   The other device acts only when it has granted the forwarding device ADR 0252's switch and the session's own switch is on.
-- The action names both, for example "Alex's Pixel (remote control) via Northrend".
+- The action names both, for example "Sam's Pixel (remote control) via Studio-PC".
 - What paired devices see and do for themselves stays as ADR 0252 has it.
 
 ## Rejected alternatives
@@ -147,11 +147,11 @@ Branch tests ran the Python suite on the self-hosted Linux runner; the classes t
   - only the join whose code was confirmed registers the passkey, once and within 10 minutes (`test_only_the_join_whose_code_was_confirmed_registers_the_passkey`, `test_a_passkey_is_registered_once_right_after_pairing`);
   - a controller sees and acts only on switched-on sessions in its workspaces and within its permissions, is never served `claim`, and is cut off at once when revoked (`test_a_controller_sees_and_acts_on_switched_on_sessions_in_its_workspaces_only`);
   - Allow reaches the real permission hook only with an assertion over that prompt and that decision with the user verified, and a signature count used before is refused (`test_allow_needs_the_passkey_and_reaches_the_real_hook_naming_the_controller`, `test_an_assertion_holds_only_for_its_prompt_decision_page_and_passkey`);
-  - the answer, the message, the Task comment and the stop name the controller as "Alex phone (remote control)";
+  - the answer, the message, the Task comment and the stop name the controller as "Sam phone (remote control)";
   - a revoked or expired controller pairs again with the same key, a usable one is refused, and Forget takes only revoked or expired ones (`test_a_revoked_or_expired_controller_pairs_again_with_the_same_key`, `test_forget_removes_only_unusable_controllers_including_push_and_passkey`);
   - `/api/remote`, reading a pairing's code included, answers only the person's dashboard (`test_only_the_persons_dashboard_pairs_or_reads_the_code`, `test_list_shows_both_deadlines_and_only_to_the_persons_dashboard`);
   - a start needs `start`, the device's nonce and the passkey (`test_a_controller_with_start_and_its_passkey_starts_a_session_in_a_project_or_a_new_idea`).
-- `tests/test_remote_forwarding.py`, two devices over the relay built from the checkout: the first device checks the passkey of a forwarded Allow, the second acts only while it grants the first, and the action names "Alex phone (remote control) via device-a" (`test_a_controller_reaches_the_second_device_only_while_it_grants_the_first`).
+- `tests/test_remote_forwarding.py`, two devices over the relay built from the checkout: the first device checks the passkey of a forwarded Allow, the second acts only while it grants the first, and the action names "Sam phone (remote control) via device-a" (`test_a_controller_reaches_the_second_device_only_while_it_grants_the_first`).
 - `tests/test_remote_start.py`: the passkey signs every field of a start, its nonce and both devices, and a nonce starts one session of its controller, in time (`test_the_passkey_signs_every_field_the_nonce_and_both_devices`, `test_a_nonce_starts_one_session_of_its_controller_in_time`).
 - `tests/test_cli_rc.py`: `istaryo rc pair` shows the QR, takes the code and cancels after three wrong ones, and `controllers` and `revoke` list and end controllers (`test_pair_shows_the_qr_and_takes_the_code_the_browser_shows`, `test_a_code_wrong_three_times_cancels_the_pairing`, `test_controllers_lists_them_and_revoke_ends_one`).
 - `tests/test_qr.py`: the pairing QR matches two independent encoders.

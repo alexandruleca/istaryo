@@ -64,6 +64,6 @@ T-28cja, 2026-12-02, on Linux (WSL Ubuntu-26.04):
 - `tests/test_dispatch_landed.py` covers clean cherry-picks, conflict-resolved rebases followed by later edits, divergent commits with the same subject, reverts, and mainline commits crowding out Task evidence.
 - `tests/test_landing.py`: fetching `origin/other` leaves a day-old `origin/dev` unknown for what waits.
 - Existing OwnChangesCase and LandingByOwnWork cases still pass.
-- Northrend's live Board through Windows Python with this worktree and `origin/dev` at `58352594`: all 26 Tasks listed as already landed or with nothing to land read as landed, including T-dpff5, T-xhhza, T-cs37k and T-31n67.
-- All 11 GDPR Tasks listed as waiting still read as waiting.
+- The Windows PC's live Board through Windows Python with this worktree and `origin/dev` at `58352594`: all 26 Tasks listed as already landed or with nothing to land read as landed, including T-dpff5, T-xhhza, T-cs37k and T-31n67.
+- All 11 example-app Tasks listed as waiting still read as waiting.
   T-2jctz now reads as landed because `1c86a9cb` is in the base.

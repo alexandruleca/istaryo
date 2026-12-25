@@ -18,9 +18,9 @@ description: Done keeps meaning review passed; each Done Task shows whether its 
 
 ## Context
 
-On 2026-11-30, finished work sat off its base unseen in several ways: ten reviewed gdpr-web-compliance Tasks waited for a hand merge for over a day with one comment each; T-byg45 was squash-merged and never recognised; T-gcx0k waited on it forever. Done meant "review passed" and said nothing about whether the commits had reached the project's base. Needs you's Ready to merge rows covered only Deploy refusals with a comment, not every not-landed Done Task, and the Board's cards showed no landing state.
+On 2026-11-30, finished work sat off its base unseen in several ways: ten reviewed example-app Tasks waited for a hand merge for over a day with one comment each; T-byg45 was squash-merged and never recognised; T-gcx0k waited on it forever. Done meant "review passed" and said nothing about whether the commits had reached the project's base. Needs you's Ready to merge rows covered only Deploy refusals with a comment, not every not-landed Done Task, and the Board's cards showed no landing state.
 
-Alex decided (2026-11-30, about 23:20): **"Needs you + badge"**. Done keeps its meaning. Landing is shown beside it. Rejected: making Done mean landed (it would change Done across Blocker rules and many ADRs), and a daily digest only.
+The owner decided (2026-11-30, about 23:20): **"Needs you + badge"**. Done keeps its meaning. Landing is shown beside it. Rejected: making Done mean landed (it would change Done across Blocker rules and many ADRs), and a daily digest only.
 
 ## Decision
 

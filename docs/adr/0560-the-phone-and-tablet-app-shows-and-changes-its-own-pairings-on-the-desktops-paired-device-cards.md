@@ -11,7 +11,7 @@ description: From 768 px Ranyar's Devices page renders the desktop's Paired devi
 
 ## Context
 
-Alex asked on 2026-12-21 for every Ranyar page to feel like the desktop on a tablet (Feature T-2mgej), and the chosen mix of Artifact A-dbdje puts the desktop's Devices and sync device cards on Ranyar's Devices page.
+The owner asked on 2026-12-21 for every Ranyar page to feel like the desktop on a tablet (Feature T-2mgej), and the chosen mix of Artifact A-dbdje puts the desktop's Devices and sync device cards on Ranyar's Devices page.
 The coordinator decided that the pairing block (Scan QR code, Enter a code) shows first only while the phone has no pairing, and that phones keep their compact pages.
 
 Before this change the Devices page listed only what `read/status` gives: each enabled, active pair's laptop, workspace, last sync and error.

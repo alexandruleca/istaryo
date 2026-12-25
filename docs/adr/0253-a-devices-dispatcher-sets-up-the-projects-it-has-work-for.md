@@ -15,13 +15,13 @@ description: A device whose Dispatcher has a role on clones a project it has wor
 
 The owner (2026-11-29): "i notice that the agents are that autonomous tasks get blocked a lot and other devices dont start reviews of tasks etc", then "other devices should pick up tasks from other devices as well and setup their projects if they dont have them".
 
-The evidence, from Northrend's `data/dispatch.sqlite3`, its run logs and the workspace's Board on 2026-11-29:
+The evidence, from the Windows PC's `data/dispatch.sqlite3`, its run logs and the workspace's Board on 2026-11-29:
 
-- All 61 Dispatched runs ran on Northrend.
-- Of the Board's last 1,200 events, all but six came from Northrend.
-- bedrock (Review and Refine on) and Outland.local (every role on) claimed nothing.
+- All 61 Dispatched runs ran on the Windows PC.
+- Of the Board's last 1,200 events, all but six came from the Windows PC.
+- The Linux server (Review and Refine on) and the Mac (every role on) claimed nothing.
 
-The Dispatcher works a Task only in a project it finds a folder for on the device: the project's mapping, else the folder of a recent agent session there (`imprint/dispatch/folders.py`). A project without one is skipped with the reason (`Dispatcher._start`). The projects with work live on Northrend alone, so the other two devices never had anything they could start.
+The Dispatcher works a Task only in a project it finds a folder for on the device: the project's mapping, else the folder of a recent agent session there (`imprint/dispatch/folders.py`). A project without one is skipped with the reason (`Dispatcher._start`). The projects with work live on the Windows PC alone, so the other two devices never had anything they could start.
 
 ## Decision
 
@@ -80,6 +80,6 @@ Recording and setting up run every five minutes, on a thread of their own, so a 
   - a project without a recorded source, and a clone that fails, show why and back off;
   - `dispatch.setup_projects` false sets nothing up;
   - a Windows device whose projects all live in one running distribution sets up there, and on Windows when one project lives on Windows; the clone inside a distribution runs through `wsl.exe` with the prompts off and the protocols limited.
-- **Seen on real devices, 2026-11-29 to 2026-12-01** (T-r86rp, T-g4kmb): Northrend recorded both projects' sources on the Board as git URLs with their bases (`project:imprint-memory-layer` → `dev`, `project:gdpr-web-compliance` → `main`). Outland.local then ran 89 Dispatched sessions (87 in imprint-memory-layer, 2 in gdpr-web-compliance) and bedrock 66 (25 in imprint-memory-layer, 41 in gdpr-web-compliance), each in its own `~/.imprint/worktrees/<project>`.
-- **Seen end to end by Alex, 2026-12-01:** the other devices' project folders were cloned by Imprint, and Dispatched sessions worked their Tasks there.
+- **Seen on real devices, 2026-11-29 to 2026-12-01** (T-r86rp, T-g4kmb): the Windows PC recorded both projects' sources on the Board as git URLs with their bases (`project:imprint-memory-layer` → `dev`, `project:example-app` → `main`). The Mac then ran 89 Dispatched sessions (87 in imprint-memory-layer, 2 in example-app) and the Linux server 66 (25 in imprint-memory-layer, 41 in example-app), each in its own `~/.imprint/worktrees/<project>`.
+- **Seen end to end by the owner, 2026-12-01:** the other devices' project folders were cloned by Imprint, and Dispatched sessions worked their Tasks there.
 - **Not run:** a clone inside a distribution on a Windows device.

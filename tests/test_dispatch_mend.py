@@ -452,7 +452,7 @@ class RunTests(LoopCase):
         ready = tasks.create('Ready work', project='shop', status='ready', acceptance=['ok'])['id']
         store.set_roles('default', {'mend', 'work'})
         _pair(seen=30)
-        tried, reason = [], 'timed out confirming Board delivery to bedrock'
+        tried, reason = [], 'timed out confirming Board delivery to buildbox'
 
         def never_confirmed(workspace, claimed_at, *, task, **_):
             tried.append(task)
@@ -475,7 +475,7 @@ class RunTests(LoopCase):
 
     def _tried(self, passes, *, slow, landed=None):
         """What each pass tries first while ``slow`` workspaces' claims never reach a paired device."""
-        tried, reason = [], 'timed out confirming Board delivery to bedrock'
+        tried, reason = [], 'timed out confirming Board delivery to buildbox'
 
         def start(task, *, workspace=None, role='work', **_):
             tried.append((workspace, role))

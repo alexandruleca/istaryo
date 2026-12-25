@@ -11,7 +11,7 @@ description: Temporary setting and role changes record a restore condition on th
 
 ## Context
 
-On 2026-12-01, `dispatch.unlanded_limit` was set from 5 to 0 and Land was switched off on Northrend as workarounds for Landing bugs.
+On 2026-12-01, `dispatch.unlanded_limit` was set from 5 to 0 and Land was switched off on the Windows PC as workarounds for Landing bugs.
 Each was to be restored once an installed release carried T-99bj7 and T-28cja.
 That condition lived only in one session's notes.
 [ADR 0229](0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md), [ADR 0312](0312-mend-survives-switch-offs-and-coordinates-attempts.md) and [ADR 0313](0313-a-mending-asks-for-one-of-five-repairs-and-imprint-performs-it-only-when-its-own-check-holds.md) keep role switches and settings the person's: Mend must not change them, only make the restore easy and timely.
@@ -67,7 +67,7 @@ Dispatched sessions that previously could call `imprint config set` or `imprint 
 - A device without the Imprint checkout (no folder for `imprint-memory-layer`) can neither resolve a release tag nor check ancestry, so its Task and commit stopgaps never come due; date stopgaps still do.
   If that becomes common, record the build commit in the release itself (a stamped `main.commit`) and check ancestry against the remote, superseding this record's tip lookup.
 - If a release's tag is missing from the local checkout (not fetched), its stopgaps wait until it is.
-- If Alex chooses that Mend may restore settings after a checked condition without asking, supersede this record together with ADR 0313's settings rule.
+- If the owner chooses that Mend may restore settings after a checked condition without asking, supersede this record together with ADR 0313's settings rule.
 
 ## Validation
 

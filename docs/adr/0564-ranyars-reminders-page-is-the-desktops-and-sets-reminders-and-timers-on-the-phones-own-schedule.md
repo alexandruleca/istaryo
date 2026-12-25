@@ -11,7 +11,7 @@ description: Ranyar renders the desktop Reminders page's Now section, day groups
 
 ## Context
 
-Alex asked on 2026-12-21 for every Ranyar page to feel like the desktop on a tablet (Feature T-2mgej), and the chosen mix of Artifact A-dbdje gives Reminders the desktop's day groups and kind badges with Done and Snooze, and New and edit on the synced schedule.
+The owner asked on 2026-12-21 for every Ranyar page to feel like the desktop on a tablet (Feature T-2mgej), and the chosen mix of Artifact A-dbdje gives Reminders the desktop's day groups and kind badges with Done and Snooze, and New and edit on the synced schedule.
 
 Before this change Ranyar's Reminders listed what `read/reminders` gave: each waiting alert's title, message and due text, and up to 50 upcoming entries' title and due text.
 It offered Done and a ten-minute Snooze, and nothing could be set or changed on the phone.

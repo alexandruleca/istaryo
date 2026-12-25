@@ -74,7 +74,7 @@ Cursor CLI's check stays as ADR 0546 has it.
 
 ## Validation
 
-On the person's Mac (Outland, macOS 26.7.3, arm64), 2026-12-21:
+On the person's Mac (macOS 26.7.3, arm64), 2026-12-21:
 
 - `tests/test_dispatch_clients.py`, failing on the base commit and passing with the change:
   - Codex is unavailable, with the reason, for an entry without `env_vars`, with only the workspace, with only the run, with an empty list, with references in `env`, with a fixed run in `env`, and with remote sources.

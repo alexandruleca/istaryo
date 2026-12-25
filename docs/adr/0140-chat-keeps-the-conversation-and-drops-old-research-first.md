@@ -15,7 +15,7 @@ The user reported that the dashboard's Chat seemed to treat each message in isol
 
 Chat replays a session's stored messages, tool exchanges included (ADR 0059), and fits the prompt to the model's context before each model turn. That fitting (ADR 0093, `SectionAnalysis.prepare`) deleted every message between the system prompt and the latest question as soon as the prompt did not fit: `del messages[1:anchor]`.
 
-The local default is Qwen3.5-4B with an 8,192-token context. Each research turn stores several search results of up to 4,000 characters each. In the user's longest stored session (Outland, 2026-11-05), counted in characters and estimated at three per token:
+The local default is Qwen3.5-4B with an 8,192-token context. Each research turn stores several search results of up to 4,000 characters each. In the user's longest stored session (the Mac, 2026-11-05), counted in characters and estimated at three per token:
 
 - Before the PersonaPlex follow-up, earlier search results were 14,948 characters (about 5,000 tokens), against 6,180 characters (about 2,060 tokens) of conversation text.
 - Before the repeated question about the transaction gateway, they were 30,522 characters (about 10,170 tokens), against 7,780 characters (about 2,590 tokens) of conversation.

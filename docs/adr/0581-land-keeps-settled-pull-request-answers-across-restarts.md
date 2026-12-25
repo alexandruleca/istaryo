@@ -12,7 +12,7 @@ description: Land checks the pull request before a Task’s Blockers and holds w
 
 ## Context
 
-T-z0vry reports a Land pass of over ten minutes for 530 Done Tasks on Northrend, where each Git check of a WSL project starts a process across the Windows boundary.
+T-z0vry reports a Land pass of over ten minutes for 530 Done Tasks on the Windows PC, where each Git check of a WSL project starts a process across the Windows boundary.
 Land could skip a Task once it had settled the pull request, but a missing Blocker commit, a failed deployment or a lasting refusal could stop the pass before that lookup.
 Restarting the dashboard also lost every answer the previous process had settled.
 

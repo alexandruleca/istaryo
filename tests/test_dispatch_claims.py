@@ -25,14 +25,14 @@ from test_dispatch_run import DispatchCase
 
 def _pair(*, seen=0.0, workspace='default'):
     record = {'id': f'pair-{seen:.0f}', 'room': 'r', 'secret': 's', 'workspace': workspace, 'remote_workspace': workspace,
-              'peer': {'fingerprint': 'device-b', 'hostname': 'bedrock', 'user': 'u', 'os': 'linux'},
+              'peer': {'fingerprint': 'device-b', 'hostname': 'buildbox', 'user': 'u', 'os': 'linux'},
               'relay': 'wss://relay', 'direction': 'both', 'enabled': True, 'state': 'active',
               'created_at': time.time() - 3600, 'last_seen': time.time() - seen, 'last_sync': None, 'last_error': ''}
     sync_pairs.save(record)
     return record
 
 
-def _earlier_claim(task: str, *, by='bedrock-agent') -> None:
+def _earlier_claim(task: str, *, by='buildbox-agent') -> None:
     """Another device's claim on ``task``, made after the Task was created and
     before this device's claim, arriving by sync with its live lease."""
     events = tasks.history(task)
@@ -160,7 +160,7 @@ class LongSyncTests(DispatchCase):
             report = status.status('default', projects=False)
         began = time.strftime('%H:%M', time.localtime(self.began))
         moved = time.strftime('%H:%M', time.localtime(self.began + 180))
-        reason = f'waiting for the sync with bedrock that began {began} and last moved {moved}'
+        reason = f'waiting for the sync with buildbox that began {began} and last moved {moved}'
         run = store.recent(1)[0]
         self.assertIn(reason, run['detail'])
         self.assertEqual(run['outcome'], 'stopped')
@@ -174,7 +174,7 @@ class LongSyncTests(DispatchCase):
         with self.syncing(chunks=30) as now:
             # Five seconds have already gone by before the claim falls back to sync.
             reason = claimcheck.exchange('default', now - 5, task=self.task)
-            self.assertIn('waiting for the sync with bedrock', reason)
+            self.assertIn('waiting for the sync with buildbox', reason)
             self.assertEqual(self.elapsed, 5 + sync_pairs.ATTEMPT_LIMIT)
 
 
@@ -216,7 +216,7 @@ class BeforeStartingTests(DispatchCase):
         def sync_worker():
             while not (sync_pairs.get(pair['id']) or {}).get('exchange_requested'):
                 time.sleep(0.05)
-            _earlier_claim(self.task)  # the exchange brings bedrock's earlier claim
+            _earlier_claim(self.task)  # the exchange brings buildbox's earlier claim
             sync_pairs.update(pair['id'], last_board_exchange_began=time.time())
         threading.Thread(target=sync_worker, daemon=True).start()
         with patch.object(claimcheck, 'POLL', 0.05), self.assertRaises(dispatched.ClaimLost):
@@ -225,8 +225,8 @@ class BeforeStartingTests(DispatchCase):
         self.assertFalse(self.record.exists())  # the client never started
         run = store.recent(1)[0]
         self.assertEqual(run['outcome'], 'lost')
-        self.assertIn('bedrock-agent (codex)', run['detail'])
-        self.assertEqual(tasks.get(self.task)['holder']['name'], 'bedrock-agent')
+        self.assertIn('buildbox-agent (codex)', run['detail'])
+        self.assertEqual(tasks.get(self.task)['holder']['name'], 'buildbox-agent')
 
     def test_waiting_ends_after_its_limit_when_the_peer_does_not_answer(self):
         _pair(seen=30)
@@ -253,7 +253,7 @@ class BeforeStartingTests(DispatchCase):
                     verdict, reason = claimcheck.confirm(self.task, 'default', 'dispatch:waiting',
                                                          claimed_at, wait=0.1)
                 self.assertEqual(verdict, claimcheck.UNCONFIRMED)
-                self.assertIn('bedrock', reason)
+                self.assertIn('buildbox', reason)
 
     def test_receive_only_pair_refuses_a_direct_start_before_claiming(self):
         pair = _pair(seen=30)
@@ -264,7 +264,7 @@ class BeforeStartingTests(DispatchCase):
         self.assertEqual(tasks.get(self.task)['status'], 'ready')
         self.assertEqual(store.recent(1), [])
         self.assertNotIn('claimed', [event['kind'] for event in tasks.history(self.task)])
-        self.assertIn('Board delivery to bedrock', claimcheck.hold_reason('default'))
+        self.assertIn('Board delivery to buildbox', claimcheck.hold_reason('default'))
 
     def test_known_pairing_holds_do_not_churn_tasks_on_successive_passes(self):
         pair = _pair(seen=30)
@@ -327,7 +327,7 @@ class BeforeStartingTests(DispatchCase):
         _pair(seen=30)
         other = tasks.create('Another Task', project='shop', status='ready', acceptance=['Done'])['id']
         store.switch('default', True)
-        reason = 'timed out confirming Board delivery to bedrock'
+        reason = 'timed out confirming Board delivery to buildbox'
         dispatcher = loop.Dispatcher(interval=0)
         with patch.object(claimcheck, 'confirm', return_value=(claimcheck.UNCONFIRMED, reason)) as confirm:
             for _ in range(3):
@@ -391,7 +391,7 @@ class BeforeStartingTests(DispatchCase):
 
 
 class LinkedDeviceTests(DispatchCase):
-    """bedrock has a live link with this device, and its syncs fail (ADR 0451)."""
+    """buildbox has a live link with this device, and its syncs fail (ADR 0451)."""
 
     def setUp(self):
         super().setUp()
@@ -402,7 +402,7 @@ class LinkedDeviceTests(DispatchCase):
         self.addCleanup(server.stop)
 
     def linked(self, answer):
-        """bedrock's answer to a claim: its records of the Task, given those sent."""
+        """buildbox's answer to a claim: its records of the Task, given those sent."""
         def call(fingerprint, op, body, timeout, on_wait=None):
             return {'records': answer(body['task'], body['records'])}
         for patcher in (patch.object(claimcheck, '_linked', return_value=True), patch.object(live_link, 'call', call)):
@@ -410,7 +410,7 @@ class LinkedDeviceTests(DispatchCase):
             self.addCleanup(patcher.stop)
 
     def held_there(self, renewed_ago=0.0, heard_ago=16 * 60):
-        """A session on bedrock holds the Task; this device last heard of it ``heard_ago`` seconds ago."""
+        """A session on buildbox holds the Task; this device last heard of it ``heard_ago`` seconds ago."""
         uid, now = travel.uid(self.task), time.time()
         claim = {'type': 'event', 'id': 'e' * 32, 'task': uid, 'kind': 'claimed', 'hlc': f'{int(now * 1000):013d}.0000',
                  'device': 'device-b', 'actor': 'agent', 'session': 'conversation:b1', 'agent': 'runeforge',
@@ -467,9 +467,9 @@ class LinkedDeviceTests(DispatchCase):
         self.held_there()
 
         def silent(*_, **__):
-            raise live_link.LinkError('bedrock did not answer in time')
+            raise live_link.LinkError('buildbox did not answer in time')
         with patch.object(claimcheck, '_linked', return_value=True), patch.object(live_link, 'call', silent), \
-                self.assertRaisesRegex(dispatched.ClaimUnconfirmed, 'bedrock keeps failing'):
+                self.assertRaisesRegex(dispatched.ClaimUnconfirmed, 'buildbox keeps failing'):
             dispatched.run(self.task)
         self.assertEqual(self.claims(), ['conversation:b1'])
         self.assertIn('keeps failing', store.claim_hold('default')['reason'])
@@ -531,7 +531,7 @@ class LinkedDeviceTests(DispatchCase):
 
 class ServerCarryTests(DispatchCase):
     """``istaryo tasks dispatch run`` claims in a terminal, which holds no live
-    link; the dashboard server has one with bedrock, whose syncs fail (ADR 0508)."""
+    link; the dashboard server has one with buildbox, whose syncs fail (ADR 0508)."""
 
     def setUp(self):
         super().setUp()
@@ -793,11 +793,11 @@ class WhileRunningTests(DispatchCase):
                 time.sleep(0.1)
 
         self.assertEqual(ended['outcome'], 'lost')
-        self.assertIn('lost its claim to bedrock-agent (codex)', ended['detail'])
+        self.assertIn('lost its claim to buildbox-agent (codex)', ended['detail'])
         self.assertIsNotNone(proc.poll())
         note = [e for e in tasks.history(self.task) if e['kind'] == 'comment'][-1]
         self.assertIn('stay on task/', note['data']['text'])
-        self.assertEqual(tasks.get(self.task)['holder']['name'], 'bedrock-agent')  # theirs is untouched
+        self.assertEqual(tasks.get(self.task)['holder']['name'], 'buildbox-agent')  # theirs is untouched
 
     def _until_taken_over(self, session):
         took = Path(str(self.record) + '.took')
@@ -891,10 +891,10 @@ class WhileRunningTests(DispatchCase):
             proc.wait(timeout=10)
             ended = dispatched.finish(run['id'], 0)
         self.assertEqual(ended['outcome'], 'lost')
-        self.assertIn('lost its claim to bedrock-agent (codex)', ended['detail'])
+        self.assertIn('lost its claim to buildbox-agent (codex)', ended['detail'])
         self.assertEqual(guards.failures_in_a_row(), 0)
         self.assertNotIn('user', tasks.get(self.task)['assignees'])
-        self.assertEqual(tasks.get(self.task)['holder']['name'], 'bedrock-agent')
+        self.assertEqual(tasks.get(self.task)['holder']['name'], 'buildbox-agent')
         note = [e for e in tasks.history(self.task) if e['kind'] == 'comment'][-1]
         self.assertIsNone((note.get('data') or {}).get('dispatch'))
 

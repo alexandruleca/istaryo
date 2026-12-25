@@ -51,7 +51,7 @@ Devices that never switch Mend on still see symptoms (ADR 0299). Devices that sw
 
 ## Invalidation conditions
 
-If a mending must one day hold a claim (for example to gate a checked repair), amend this record and keep the Handoff's branch and commit across its checkpoints. If `dispatch.mend.daily_limit` and `dispatch.daily_limit` together starve Work on a busy night, revisit whether Mend should share the daily budget. If Alex chooses that mendings run after the flow roles, amend this record.
+If a mending must one day hold a claim (for example to gate a checked repair), amend this record and keep the Handoff's branch and commit across its checkpoints. If `dispatch.mend.daily_limit` and `dispatch.daily_limit` together starve Work on a busy night, revisit whether Mend should share the daily budget. If the owner chooses that mendings run after the flow roles, amend this record.
 
 ## Validation
 

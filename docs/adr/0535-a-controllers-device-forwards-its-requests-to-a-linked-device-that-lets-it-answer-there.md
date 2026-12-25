@@ -9,8 +9,8 @@ description: A browser controller reaches the switched-on sessions of the device
 
 ## Context
 
-A controller pairs with one device, for example Northrend ([ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
-The person's other devices, bedrock and the Mac, run agents too, and the controller should reach their switched-on sessions without pairing with each of them.
+A controller pairs with one device, for example the Windows PC ([ADR 0528](0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
+The person's other devices, the Linux server and the Mac, run agents too, and the controller should reach their switched-on sessions without pairing with each of them.
 ADR 0528 settled the principle: the controller's device forwards the request over the live link, the other device acts only under ADR 0252's grant to the forwarding device and for sessions switched on there, and the action names both.
 It left open what travels, who checks what, and how the controller learns which devices there are.
 
@@ -83,7 +83,7 @@ Task T-r5gts gave forwarded requests their own two slots per join, and shows a l
 - `test_a_controller_reaches_the_second_device_only_while_it_grants_the_first`: before the grant, and with a grant for a workspace outside the controller's scope, every forwarded request is refused and nothing happens.
   With the grant, the controller sees only the switched-on session in its scope.
   Its Allow takes the passkey on the first device and reaches the real hook on the second.
-  The message, the Task comment, the prompt record and the stop reason name "Alex phone (remote control) via device-a".
+  The message, the Task comment, the prompt record and the stop reason name "Sam phone (remote control) via device-a".
   Withdrawing the grant refuses the very next request, and revoking the controller ends its join.
 - `test_prompt_and_cancel_reach_a_hosted_session_on_the_second_device`: a hosted Cursor session there, with a stand-in for Cursor's ACP connection, takes a forwarded `prompt` as its next turn and a forwarded `cancel` as Stop, both named via the first device; a session started in a terminal refuses both.
 - `test_an_offline_device_stays_listed`: once the second device stops, it stays listed as offline with when it was last heard, and a request for it is refused as offline.

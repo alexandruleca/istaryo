@@ -21,7 +21,7 @@ On 2026-11-30, with every Dispatcher role on and projects in WSL, `deploy.candid
 Two costs dominated:
 
 1. **Every Done Task was checked for a pull request on every pass.** For each Task not already deployed since its last move, `_pull_request` resolved the project's folder through `wsl.exe`, read the upstream remote and its URL — three process starts per Task — before `prs.pull_request`'s five-minute cache. The `gh` answer was cached; the git calls in front of it were not.
-2. **Tasks Deploy can never take were re-evaluated on every pass.** Ten gdpr-web-compliance Tasks were Done with a passed Dispatched review whose recorded base was another Task's branch ([ADR 0268](0268-new-task-branches-start-from-the-projects-main-branch-never-a-tasks-own.md)). `_say_once` kept the comment from repeating, but `deploy.deploy` still resolved the folder and computed the base for each of them every pass.
+2. **Tasks Deploy can never take were re-evaluated on every pass.** Ten example-app Tasks were Done with a passed Dispatched review whose recorded base was another Task's branch ([ADR 0268](0268-new-task-branches-start-from-the-projects-main-branch-never-a-tasks-own.md)). `_say_once` kept the comment from repeating, but `deploy.deploy` still resolved the folder and computed the base for each of them every pass.
 
 ## Decision
 

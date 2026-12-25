@@ -13,7 +13,7 @@ description: Each device's Dispatcher rotates new work and reviews through the c
 
 ## Context
 
-A Task assigned to no client goes to `dispatch.default_client`, else to the first allowed client in the runners' order (`clients.default`). On Northrend that is always Claude Code: all 28 work runs in the default workspace up to 2026-11-29 went to it, and its 16 reviews went to Codex. Codex's only work runs were 3 in a smoke-test workspace, on Tasks assigned to it. The owner (2026-11-29): "tasks should be dispatched round robin to available clients not just default to 1 of them like it works now".
+A Task assigned to no client goes to `dispatch.default_client`, else to the first allowed client in the runners' order (`clients.default`). On the Windows PC that is always Claude Code: all 28 work runs in the default workspace up to 2026-11-29 went to it, and its 16 reviews went to Codex. Codex's only work runs were 3 in a smoke-test workspace, on Tasks assigned to it. The owner (2026-11-29): "tasks should be dispatched round robin to available clients not just default to 1 of them like it works now".
 
 ## Decision
 
@@ -54,4 +54,4 @@ A Task assigned to no client goes to `dispatch.default_client`, else to the firs
   - a started run moving the Rotation on, so the next candidate goes to the next client, and the strip's status naming it.
 - `test_dispatch_*` passes on Linux.
 - The dashboard's TypeScript checks and ESLint pass for the strip's "In turn" choice.
-- **Seen on real devices, 2026-11-28 to 2026-12-01** (T-r86rp, T-g4kmb): Northrend's Dispatched starts went to Claude Code 147, Codex 142 and Cursor CLI 76 (Outland.local's 89 and bedrock's 66 used all three too). Its Work starts on 2026-12-01 took the clients in turn (Claude Code, Cursor CLI, Codex, …), and its Rotation record names the last client it started. Cursor CLI took reviews, e.g. T-z9c79's on 2026-11-30 at 23:10.
+- **Seen on real devices, 2026-11-28 to 2026-12-01** (T-r86rp, T-g4kmb): the Windows PC's Dispatched starts went to Claude Code 147, Codex 142 and Cursor CLI 76 (the Mac's 89 and the Linux server's 66 used all three too). Its Work starts on 2026-12-01 took the clients in turn (Claude Code, Cursor CLI, Codex, …), and its Rotation record names the last client it started. Cursor CLI took reviews, e.g. T-z9c79's on 2026-11-30 at 23:10.

@@ -50,12 +50,12 @@ A Task belongs to one workspace and one project, and has:
 | Feature | A Task that groups the Tasks building one piece of work; Features do not nest |
 | Blocking Tasks | Tasks that must be Done first; cycles are refused |
 | Tags | Free-form words for grouping and filtering |
-| Assignees | `user`, a client (`codex`), a device (`@bedrock`) or a client on a device (`codex@bedrock`) |
+| Assignees | `user`, a client (`codex`), a device (`@studio-pc`) or a client on a device (`codex@studio-pc`) |
 | Platform | The one platform its work can be done or checked on, such as `linux` or `macos-arm64`; none by default, meaning any ([below](#platform)) |
 | Blocked | A mark with a reason; the Task keeps its status. A Question is one that asks you to choose ([below](#questions)) |
 
 The project is a name.
-A folder given for it, as an agent passing its working directory does, becomes the name of the project that folder holds, named as the session's own project is (`/home/alex/code/imprint` is `imprint`); a folder that holds no project is refused.
+A folder given for it, as an agent passing its working directory does, becomes the name of the project that folder holds, named as the session's own project is (`/home/user/code/imprint` is `imprint`); a folder that holds no project is refused.
 Tasks stored with a folder before this get their project's name from upkeep, as an edit by Istaryo ([ADR 0226](adr/0226-a-tasks-project-is-a-name-and-a-folder-given-for-it-is-named.md)).
 
 Every change is an event in the Task's history (`istaryo tasks history T-…`).

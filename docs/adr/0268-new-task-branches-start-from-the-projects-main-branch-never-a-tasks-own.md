@@ -17,7 +17,7 @@ description: A Task's first dispatch makes its branch from the project's main br
 
 On 2026-11-30 the owner asked that "tasks should start from a main branch and the agents should check which branch is best to start their work off of."
 
-The Board's synced setting `project:gdpr-web-compliance` recorded `{"base": "task/26akv-billing-self-service"}`, a Task's branch. ADR 0223 makes a Task's branch from "the branch checked out in the project's folder at that moment" ([`guards.task_base`](../../imprint/dispatch/guards.py)), and ADR 0253 records that same branch as where work starts ([`setup.record`](../../imprint/dispatch/setup.py)). A person reviewing a Task in their own checkout, or a device whose clone stayed on a Task branch, therefore:
+The Board's synced setting `project:example-app` recorded `{"base": "task/26akv-…"}`, a Task's branch. ADR 0223 makes a Task's branch from "the branch checked out in the project's folder at that moment" ([`guards.task_base`](../../imprint/dispatch/guards.py)), and ADR 0253 records that same branch as where work starts ([`setup.record`](../../imprint/dispatch/setup.py)). A person reviewing a Task in their own checkout, or a device whose clone stayed on a Task branch, therefore:
 
 - started every new Task of the project from that Task's unmerged work;
 - recorded it for paired devices, which cloned it and started from it too;
@@ -46,7 +46,7 @@ A Task already started keeps the base its first checkpoint records (ADR 0254). D
 
 ## Rejected alternatives
 
-- **A base branch per project that the person sets.** ADR 0223's condition suggested it. The rules above give the right branch for both of the owner's projects (`dev` for imprint-memory-layer, `main` for gdpr-web-compliance) without asking, and a setting needs a place on the Board and in sync. It stays the next step if the rules pick wrong.
+- **A base branch per project that the person sets.** ADR 0223's condition suggested it. The rules above give the right branch for both of the owner's projects (`dev` for imprint-memory-layer, `main` for example-app) without asking, and a setting needs a place on the Board and in sync. It stays the next step if the rules pick wrong.
 - **A `dispatch.base_branches` setting for the list of mainlines.** The five names cover the conventions in use. A setting can be added when a repository names its integration branch otherwise.
 - **Let a session start from, or merge in, a Blocker's or related Task's unmerged branch.** ADR 0254 decided that a Blocker counts only once its work is in the base, and the skill allows no merge but the base's. Allowing it would build Tasks on work no review has passed. Blocking with the branch named leaves that choice to the person.
 - **Rewrite the recorded base of Tasks already started from a Task branch.** Their branches hold that branch's commits, so moving their base would bring unreviewed work into the mainline at deploy. They finish as they started.
@@ -54,9 +54,9 @@ A Task already started keeps the base its first checkpoint records (ADR 0254). D
 ## Consequences
 
 - New Tasks of a project whose checkout sits on a Task's branch start from its mainline, and the strip's clones and paired devices follow.
-- The bad gdpr record is ignored by updated devices. The next hourly record from a device with the project replaces it with `main`.
+- The bad example-app record is ignored by updated devices. The next hourly record from a device with the project replaces it with `main`.
 - A person who checks out a feature branch of their own and expects Dispatched Tasks to build on it no longer gets that while a mainline exists. They can block or describe the dependency instead.
-- Tasks first dispatched from `task/26akv-billing-self-service` before this change keep it as their base, and Deploy still merges them there.
+- Tasks first dispatched from `task/26akv-…` before this change keep it as their base, and Deploy still merges them there.
 - Choosing a base can ask the remote for its default branch, a network call, when the checked-out branch is not a mainline.
 
 ## Invalidation conditions

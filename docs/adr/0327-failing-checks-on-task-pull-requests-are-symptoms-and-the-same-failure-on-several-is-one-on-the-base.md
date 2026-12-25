@@ -14,7 +14,7 @@ description: An open Task pull request whose checks failed on its head is a pr_c
 
 Mend's `ci_failed` symptom read only each project's base branch ([ADR 0299](0299-mend-symptoms-are-detected-and-shown-whether-or-not-mend-is-on.md), `symptoms._ci_failed`).
 A failing check on a Task's pull request, the Task branch's own or one Land keeps ([ADR 0290](0290-where-deploy-may-not-push-imprint-opens-one-pull-request-per-reviewed-task.md)), only made `prs.approved()` false, and the pull request waited with no diagnosis.
-On the night of 2026-12-01 a Firefox sign-in flake failed gdpr pull requests #92, #94 (three times) and #99; only the failures across pull requests showed it was main's own, and an interactive session found it by hand and filed T-xf5j2 (Feature T-zg454).
+On the night of 2026-12-01 a Firefox sign-in flake failed example-app pull requests #92, #94 (three times) and #99; only the failures across pull requests showed it was main's own, and an interactive session found it by hand and filed T-xf5j2 (Feature T-zg454).
 Land and the Shepherd already read each pull request with `statusCheckRollup`, and since [ADR 0326](0326-every-gh-call-goes-through-one-gate-inside-the-accounts-github-budget.md) one list per repository and TTL answers every open Task branch.
 
 ## Decision

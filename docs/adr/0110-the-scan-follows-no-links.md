@@ -10,7 +10,7 @@ description: The directory scan lists no symbolic link or Windows junction, so e
 
 ## Context
 
-A dashboard ingest of `\\wsl.localhost\Ubuntu\home\alexandruleca\code` (44 projects) on the installed Windows runtime showed "Found 44 projects" and then nothing for over ten minutes. The Python indexer was alive: it had used 111 s of CPU and made about 6,500 metadata operations per second, with no file reads and no model loaded. It was still in the scan, which writes `data/progress.json` only when it ends.
+A dashboard ingest of `\\wsl.localhost\Ubuntu\home\user\code` (44 projects) on the installed Windows runtime showed "Found 44 projects" and then nothing for over ten minutes. The Python indexer was alive: it had used 111 s of CPU and made about 6,500 metadata operations per second, with no file reads and no model loaded. It was still in the scan, which writes `data/progress.json` only when it ends.
 
 `scan_dir` called `allowed_source(file, root)` for every candidate file, which resolves both the file and the root. Resolving a path over `\\wsl.localhost` cost about 23 ms from the runtime's Python 3.12.8, and the walk also resolved every subdirectory to compare it with the excluded sub-project roots. Listing a directory over the same share cost about 0.15 ms per entry. (The log stayed silent for a separate reason: Python block-buffered the job's stdout into the dashboard's pipe. That was fixed as a routine queue fix, under [ADR 0064](0064-single-slot-command-queue-and-shared-lock.md).)
 
@@ -44,6 +44,6 @@ The resolution existed for ADR 0005's rule that symlinks resolving outside the r
 ## Validation
 
 - Linux (WSL2, Python 3.12.8 test venv): `tests/test_indexing_retrieval.py` covers a scan that lists no symlinked file or directory, inside or outside the root, and no secret-named file; a scan with an excluded sub-project that resolves no path (`os.path.realpath` and `Path.resolve` patched to fail); and the existing git-listing tests. `test_indexing_retrieval`, `test_audio_ingestion`, `test_queue_priority`, `test_locale_encoding` and `test_projects` pass.
-- Linux: the old and new scans of all 44 projects under `/home/alexandruleca/code` return the same 40,906 files.
+- Linux: the old and new scans of all 44 projects under `/home/user/code` return the same 40,906 files.
 - Windows (the installed runtime's Python 3.12.8 venv, this checkout on `PYTHONPATH`): the timings above, and identical file lists from the old and new scans for the two projects measured both ways.
 - Not executed: the junction test (`test_scan_follows_no_junctions`) runs only on Windows and was not run here; a full `imprint ingest` with the new code; macOS.

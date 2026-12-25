@@ -57,4 +57,4 @@ The owner asked for Tasks "synced across devices" so that agents in different cl
 - Linux (WSL Ubuntu, Python 3.12 venv): the full suite, 1,522 tests, passed on 2026-11-27 with the Board and built-in skills together.
 - Windows 11 (the installed runtime's Python 3.13, from a native copy of the repository): `tests.test_tasks`, `test_tasks_tool`, `test_cli_tasks`, `test_hooks`, `test_agent_activity`, `test_config_help`, `test_builtin_skills`, `test_registry`, `test_registry_files`, `test_skills_tool`, `test_chat_tool_coverage`, `test_adr_records` and `test_docs_tables`, 187 tests, passed.
 - `tests/test_tasks_sync.py`: two devices that each worked on the Board end with the same one; a deletion empties the other device's events, late ones too; lease renewals, the autonomy setting and the user's read marks travel while agents' read state and names stay; arriving text is redacted and malformed records skipped; the dataset goes only to a peer that offers it.
-- Not run: macOS; a real sync between two devices (bedrock was unreachable on 2026-11-27).
+- Not run: macOS; a real sync between two devices (the Linux server was unreachable on 2026-11-27).

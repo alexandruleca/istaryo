@@ -44,7 +44,7 @@ jobs:
     needs: dashboard
     # The Python suite runs in parallel workers (ADR 0333); this catches hangs, not slow runs.
     # Linux arm64 is tested nightly for each release instead (ADR 0334).
-    # Windows gets longer: its VM shares bedrock with the Linux jobs and the nightly
+    # Windows gets longer: its VM shares the Linux server with the Linux jobs and the nightly
     # arm64 emulation. The suite usually takes 33 to 41 minutes there, and ran past 45.
     timeout-minutes: ${{ matrix.os == 'windows-latest' && 120 || 60 }}
     strategy:

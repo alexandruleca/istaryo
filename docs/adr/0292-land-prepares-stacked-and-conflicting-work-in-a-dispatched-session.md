@@ -17,7 +17,7 @@ description: Land integrates reviewed work on a fresh branch when the Task is st
 
 ## Context
 
-T-q2w1z records two base conflicts that needed short Work runs on 2026-11-30 and nine stacked GDPR Tasks that had to be isolated by hand for PR #84. Land owns the reviewed work through integration. A full Work run can reopen the scope of a Task whose behavior already passed review.
+T-q2w1z records two base conflicts that needed short Work runs on 2026-11-30 and nine stacked example-app Tasks that had to be isolated by hand for PR #84. Land owns the reviewed work through integration. A full Work run can reopen the scope of a Task whose behavior already passed review.
 
 ## Decision
 

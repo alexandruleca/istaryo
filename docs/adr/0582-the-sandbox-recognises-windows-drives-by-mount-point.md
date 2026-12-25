@@ -10,7 +10,7 @@ description: The Linux sandbox hides tagged drives under the WSL automount root 
 
 ## Context
 
-On Northrend, WSL reports both the Windows drive at `/mnt/c` and `drivers /usr/lib/wsl/drivers` as `9p`.
+On the Windows PC, WSL reports both the Windows drive at `/mnt/c` and `drivers /usr/lib/wsl/drivers` as `9p`.
 The drive source starts with `C:`.
 A source can be a tag instead, so looking only for a drive letter could leave a drive readable and still pass the check before a session starts (T-njtp0).
 We have yet to see the mount table of a WSL distribution using virtiofs.

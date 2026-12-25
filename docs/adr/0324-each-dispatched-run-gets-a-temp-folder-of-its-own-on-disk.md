@@ -10,7 +10,7 @@ description: A Dispatched run's TMPDIR, TMP and TEMP point at ~/.imprint/tmp/<ru
 
 ## Context
 
-On Northrend, a Windows device whose projects live in WSL2, `/tmp` inside the distribution is a 16 GB tmpfs, held in memory.
+On the Windows PC, a Windows device whose projects live in WSL2, `/tmp` inside the distribution is a 16 GB tmpfs, held in memory.
 On 2026-12-02 at 10:10 it was 99% full, with 250 MB free.
 Playwright then failed with `ENOSPC: no space left on device`: 94 failures in T-2crq2's review run, and flaky retries in an interactive landing run.
 
@@ -24,7 +24,7 @@ What filled it were build copies and caches Dispatched sessions had made and lef
 Each review that builds the dashboard (`npm ci` and `next build`) added about 900 MB, and nothing removed it.
 Sessions chose these paths themselves, or their clients did: the names follow no pattern Imprint could recognise, and the largest entries (Claude Code's scratch folders, Cursor CLI's sandbox cache) are not the session's own commands.
 
-How each client picks its temp folder, read from the versions installed on Northrend on 2026-12-02:
+How each client picks its temp folder, read from the versions installed on the Windows PC on 2026-12-02:
 
 - Claude Code 2.1.332 puts its per-user scratch folder at `CLAUDE_CODE_TMPDIR`, else Node's `os.tmpdir()`, which follows `TMPDIR`.
 - Cursor CLI 2026.12.02 puts `cursor-sandbox-cache` and its other sandbox folders under `os.tmpdir()` too, and passes `TMPDIR`, `TMP` and `TEMP` on to its shell.
@@ -57,7 +57,7 @@ A folder no run in this device's store names is left alone.
 - **Sweeping `/tmp` by name or age.** The leftovers had arbitrary names (`pnh71-base.*`, `volenti-review.*`), and `/tmp` also holds the person's files and those of sessions still running; nothing there says whose a file is.
 - **A folder per run under `/tmp`.** Removing it at the run's end stops the leak, and Cursor CLI's sandbox writes `/tmp` without `--add-dir`, but on WSL it is still memory: one dashboard review needs about 900 MB of a 16 GB tmpfs that every session and the person share.
 - **A folder beside the run's log in Imprint's data folder.** For a project in WSL on a Windows runtime, that folder is on Windows and reached through the `\\wsl.localhost` share, far slower for `npm ci` than the distribution's own disk; the worktree already lives in the distribution's home for the same reason.
-- **Removing every folder named like a run id that is not under way.** Northrend has two Imprint data folders (the Windows install and the one `~/.local/bin/imprint` uses inside WSL), and the test suite runs with data folders of its own: each would take the other's live runs for leftovers and delete their folders.
+- **Removing every folder named like a run id that is not under way.** The Windows PC has two Imprint data folders (the Windows install and the one `~/.local/bin/imprint` uses inside WSL), and the test suite runs with data folders of its own: each would take the other's live runs for leftovers and delete their folders.
   Only runs this device's store recorded are swept.
 - **For Cursor CLI, a `.cursor/sandbox.json` granting the folder.** The person's own `~/.cursor/sandbox.json` is never written ([ADR 0247](0247-the-dispatcher-starts-cursor-cli-with-its-own-settings-in-its-sandbox.md)); one in the worktree is an untracked file a session may commit, and would overwrite a project's own.
   `readBoundary: "workspace"` in the run's own settings would have its sandbox move the shell's `TMPDIR` into a folder it can write, but it also confines what the shell may read to the workspace.
@@ -81,7 +81,7 @@ A folder no run in this device's store names is left alone.
 
 ## Validation
 
-On Northrend (Windows 11, Ubuntu-26.04 in WSL2), each client was started inside WSL with the command line and environment the Dispatcher's runner builds and asked to run `mkdir -p "$TMPDIR/probe" && echo written > "$TMPDIR/probe/f"`:
+On the Windows PC (Windows 11, Ubuntu-26.04 in WSL2), each client was started inside WSL with the command line and environment the Dispatcher's runner builds and asked to run `mkdir -p "$TMPDIR/probe" && echo written > "$TMPDIR/probe/f"`:
 
 - Claude Code 2.1.332 (`-p --permission-mode auto --add-dir <folder>`) wrote the file;
 - Codex 0.171.0-alpha.13.2 (`exec --approve-for-me` with the folder in `writable_roots`) wrote it, and its log shows the command's `TMPDIR` as the folder;

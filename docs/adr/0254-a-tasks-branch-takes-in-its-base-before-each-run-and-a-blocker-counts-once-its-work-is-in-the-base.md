@@ -18,7 +18,7 @@ description: Before every work or review run, Imprint merges the Task's freshly 
 
 ## Context
 
-A Task's first run makes its branch from the branch checked out in the project's folder. Later runs continue that branch (`imprint/dispatch/worktrees.py`), and nothing brings the base's newer commits into it. Sessions may not merge (ADR 0223). Northrend's runs on 2026-11-29 show what that costs:
+A Task's first run makes its branch from the branch checked out in the project's folder. Later runs continue that branch (`imprint/dispatch/worktrees.py`), and nothing brings the base's newer commits into it. Sessions may not merge (ADR 0223). The Windows PC's runs on 2026-11-29 show what that costs:
 
 - **T-akmbd.** It needed the code of its Blocker T-h7bjp. T-h7bjp was Done on the Board, but its branch was not merged into the base. The session tried to merge that branch into its own, the client's safety check refused, and it stopped without writing code, in two runs.
 - **T-e5zyz and T-942kz.** Their reviews failed on ADR numbering, because each branch was made from a dev that lacked ADRs other branches had since landed (0247–0249), and neither session could merge dev in. T-e5zyz could only be merged by hand.
@@ -75,5 +75,5 @@ The Dispatcher tests use disposable repositories and local remotes to cover base
 - **Published Task tip before the Handoff (T-ef2d4, folded from T-cyhks):** the prior tip is the latest Task-branch checkpoint, unless an earlier checkpoint's commit already holds it, and the fetched remote-tracking tip only when it holds that one. When a device already has the Task branch and the prior tip is not in HEAD, `worktrees.prepare` takes that tip in before integrating the Handoff—fast-forward when possible, else a merge commit—only on a clean worktree with no merge in progress. A Dispatched review or takeover starts at that tip, never at an older Dispatcher "continuing at" commit that outranked a worker's later checkpoint as the Handoff's last event, and never merges back a checkpointed commit the worker amended or reset away. Covered by `test_third_interactive_review_back_on_a_stale_local_task_branch` (A→B→A interactive reviews), `test_review_elsewhere_starts_at_worker_commit_after_dispatcher_continuing_at` and `test_review_never_merges_back_a_commit_amended_away` in `tests/test_dispatch_remote.py`. The refresh of the remote Task branch keeps its own once-a-minute mark, so it never stops the next run from fetching a Handoff commit pushed in the same minute (`test_a_review_soon_after_another_fetches_a_commit_pushed_between`; `test_dispatch_pull_requests` first showed it).
 
 - **Seen on real devices, 2026-11-29 to 2026-12-01** (T-r86rp, T-g4kmb): dev holds 83 `Merge base dev` commits, the message the Dispatcher writes when it takes a Task branch's base in before a run (`worktrees.prepare`).
-- **Seen by Alex, 2026-12-01:** a Task that waited on its Blocker started once the Blocker's work reached the base.
+- **Seen by the owner, 2026-12-01:** a Task that waited on its Blocker started once the Blocker's work reached the base.
 

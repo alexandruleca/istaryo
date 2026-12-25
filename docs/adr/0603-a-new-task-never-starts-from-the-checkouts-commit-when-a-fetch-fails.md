@@ -13,7 +13,7 @@ description: When the fetch of a base that tracks a remote fails, a new Task sta
 ADR 0380 made a failed fetch fall back to the tip Istaryo itself last fetched, but kept one exception: a base the project's folder had checked out started from that folder's commit.
 Most projects have their base checked out, so the exception was the usual case for a new Task, and it won even when Istaryo had a newer fetched tip.
 
-On 2026-12-22 the Dispatcher on Outland could not fetch `origin`.
+On 2026-12-22 the Dispatcher on the Mac could not fetch `origin`.
 Two new Tasks (T-z9prf, T-6780k) started from the checkout's `dev`, a commit of November 30, which lacked the code they were to change.
 Both runs failed without a source change, a third failure followed, and every role but Mend was switched off (T-mw5pn).
 

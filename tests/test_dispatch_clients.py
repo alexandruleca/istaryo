@@ -723,7 +723,7 @@ PERSON_CURSOR = {'version': 1, 'approvalMode': 'unrestricted', 'model': {'modelI
 OLD_CURSOR_ENV = {'IMPRINT_DATA_DIR': '/data', 'IMPRINT_WORKSPACE': '${env:IMPRINT_WORKSPACE}',
                   'IMPRINT_DISPATCH_RUN': '${env:IMPRINT_DISPATCH_RUN}'}
 CURSOR_ENTRY_ENV = {**OLD_CURSOR_ENV, 'IMPRINT_DISPATCH_DEADLINE': '${env:IMPRINT_DISPATCH_DEADLINE}'}
-# What Cursor CLI 2026.12.15's helper says in Northrend's WSL for every command, after its preflight passed (T-42fwf).
+# What Cursor CLI 2026.12.15's helper says in Northgate's WSL for every command, after its preflight passed (T-42fwf).
 CURSOR_BUSY = ("Error: Failed to restrict the command's calls: Failed to apply seccomp: "
                'Failed to start the .git broker: Resource busy (os error 16)')
 
@@ -1106,7 +1106,7 @@ class CursorProbeTests(ClientsCase):
 
     def test_a_passed_preflight_whose_command_does_not_run_makes_cursor_cli_unavailable(self):
         # T-42fwf: 2026.12.15's preflight passes in WSL, then every command fails (EBUSY);
-        # T-17asb: on bedrock every write fails (Bad address).
+        # T-17asb: on buildbox every write fails (Bad address).
         with patch.object(runners, '_linux', return_value=True):
             busy = self.probe(0, 'busy')
             no_dev_null = self.probe(0, 'no-dev-null')

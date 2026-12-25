@@ -10,7 +10,7 @@ description: When landed Tasks wait for a release and the base's CI passed on a 
 
 ## Context
 
-On 2026-12-02 two stopgap settings on Northrend (T-0jyg9) waited on a dev prerelease that would carry T-99bj7 and T-28cja.
+On 2026-12-02 two stopgap settings on the Windows PC (T-0jyg9) waited on a dev prerelease that would carry T-99bj7 and T-28cja.
 Building it needed someone to notice three things: dev's CI was green on a commit carrying the Tasks, the Mac runner was back, and no release carried them; then someone ran `gh workflow run release.yml --ref dev` ([ADR 0293](0293-dev-prereleases-are-published-on-demand.md): dev prereleases are built on demand).
 No Dispatcher role builds releases, and a release is outward-facing: it publishes builds that every installation on the dev channel takes.
 [ADR 0229](0229-dispatched-sessions-cannot-switch-the-dispatcher-on-or-start-more-sessions.md) and [ADR 0313](0313-a-mending-asks-for-one-of-five-repairs-and-imprint-performs-it-only-when-its-own-check-holds.md) keep such choices the person's; Mend may only make them easy and timely (Feature T-zg454).

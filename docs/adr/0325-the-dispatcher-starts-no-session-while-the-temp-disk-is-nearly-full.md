@@ -9,7 +9,7 @@ description: While the disk holding the runs' temp folders, or /tmp, here or in 
 
 ## Context
 
-On 2026-12-02 at 10:10, `/tmp` in Northrend's WSL distribution, a 16 GB tmpfs, was 99% full with 250 MB free.
+On 2026-12-02 at 10:10, `/tmp` in the Windows PC's WSL distribution, a 16 GB tmpfs, was 99% full with 250 MB free.
 The Dispatcher kept starting sessions: T-2crq2's review run then had 94 Playwright failures with `ENOSPC: no space left on device`, and an interactive landing run retried flaky tests.
 A review that fails on a full disk judges the disk, not the work, and its failures count toward switching the Dispatcher off.
 [ADR 0324](0324-each-dispatched-run-gets-a-temp-folder-of-its-own-on-disk.md) moves what runs make into folders on disk that go when the run ends, but a disk can still fill: the person's own work, sessions writing to `/tmp` by name, or a disk that was nearly full already.
@@ -51,5 +51,5 @@ An answer stands for a minute, so the strip's polling does not start a `wsl.exe`
 ## Validation
 
 `tests/test_dispatch_run_temp.py` checks that with 256 MB free of 16 GB on `/tmp` the Dispatcher's pass starts and records no run, `guards.held()` and the Dispatcher's status give the reason, and `dispatch run` refuses with it; that the answer stands for a minute and starts resume once space is free; that 0 never holds; that a full `/tmp` reported by `df` inside a WSL distribution holds with its name; and that a distribution `wsl.exe` cannot reach holds nothing.
-On Northrend's WSL distribution, `df` reported `/tmp` as a 16 GB tmpfs, and this system's own measure (`shutil.disk_usage`) was exercised by the tests on Linux.
+On the Windows PC's WSL distribution, `df` reported `/tmp` as a 16 GB tmpfs, and this system's own measure (`shutil.disk_usage`) was exercised by the tests on Linux.
 The check run from a Windows runtime against a real distribution was not run in this change.

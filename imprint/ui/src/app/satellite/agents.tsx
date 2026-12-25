@@ -171,7 +171,7 @@ function AutomodeList({ peers, now }: { peers: Peer[]; now: Date }) {
       setBusy(false);
     }
   }
-  // One compact row per device, at the top of the page (Alex, 2026-12-22): its name and state, then its actions.
+  // One compact row per device, at the top of the page (the owner, 2026-12-22): its name and state, then its actions.
   return <section aria-labelledby="agents-automode" className="grid min-w-0 gap-2">
     <h2 id="agents-automode" className="text-sm font-medium text-muted-foreground">Automode</h2>
     <ul className="grid min-w-0 overflow-hidden rounded-2xl border bg-card">

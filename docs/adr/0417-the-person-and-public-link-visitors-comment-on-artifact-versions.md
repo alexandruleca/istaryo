@@ -16,7 +16,7 @@ description: A Comment is pinned to a spot in a Version, or to the whole Artifac
 
 An Artifact is made for the person to look at, but there is no way to answer it: the person tells the agent in words what to change, and a visitor of a Public link cannot say anything at all.
 Feature T-58av6 planned Comments by the person that reach the agent that published the Version.
-On 2026-12-13 Alex asked that a Public link's visitors also leave feedback on the page, noted down for changes, during a Presentation and outside one (grilling Q11-Q15 and Q27-Q31).
+On 2026-12-13 the owner asked that a Public link's visitors also leave feedback on the page, noted down for changes, during a Presentation and outside one (grilling Q11-Q15 and Q27-Q31).
 
 ## Decision
 

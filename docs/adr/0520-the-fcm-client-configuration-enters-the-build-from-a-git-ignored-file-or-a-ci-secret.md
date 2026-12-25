@@ -32,7 +32,7 @@ It is not a signing secret: the signing step and its container never see it ([AD
 ## Rejected alternatives
 
 - **The Google services plugin.** It needs the file inside the app's source folder, where `git add -A` could commit it, and it generates resources the build does not otherwise need.
-- **Committing the configuration.** Google describes the API key as an identifier rather than a secret, but the task forbids it, and a fork would then send to Alex's Firebase project.
+- **Committing the configuration.** Google describes the API key as an identifier rather than a secret, but the task forbids it, and a fork would then send to the owner's Firebase project.
 - **Fetching the configuration at runtime.** That needs a server to ask before push can work, and the gateway is meant to keep nothing.
 
 ## Consequences

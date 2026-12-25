@@ -11,7 +11,7 @@ description: Ranyar's Devices page writes the home device setting sync.home_devi
 
 ## Context
 
-Alex asked for a default device in Ranyar instead of one the app picks by itself, with today's choice kept while none is set (T-kf07j).
+The owner asked for a default device in Ranyar instead of one the app picks by itself, with today's choice kept while none is set (T-kf07j).
 
 [ADR 0512](0512-a-linked-device-searches-chats-and-ingests-for-a-satellite.md) already lets a satellite prefer one laptop, by its fingerprint in `sync.home_device`.
 Ranyar had no way to set it, so with two laptops paired each request went to whichever was heard from last, and Ask's list of chats changed with it.
@@ -32,7 +32,7 @@ Recordings and **New session** did not read the setting: a stopped recording nam
 
 ## Rejected alternatives
 
-- **Ask only the default device, and report it offline otherwise:** a sleeping laptop would take Search and Ask with it while another could answer. Alex called today's choice fine.
+- **Ask only the default device, and report it offline otherwise:** a sleeping laptop would take Search and Ask with it while another could answer. The owner called today's choice fine.
 - **A separate setting for recordings:** two defaults to keep in step for one question, which laptop does the phone's work.
 - **Clear the setting when its pairing ends:** pairing the same laptop again would lose the choice, and the phone already ignores a fingerprint it is not paired with.
 

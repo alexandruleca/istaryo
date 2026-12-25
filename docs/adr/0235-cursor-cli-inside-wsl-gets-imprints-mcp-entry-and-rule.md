@@ -79,7 +79,7 @@ The Windows Cursor setup is unchanged.
   - Removing each new rule (the idle layout, the short-rule match on removal, the foreign entry without a launcher) makes one of these tests fail.
   - The WSL, connect and disconnect tests also passed in a cross-compiled Windows test binary on the owner's device.
 - **Owner's device** (Windows with WSL Ubuntu-26.04, Cursor CLI 2026.11.22, installed runtime v0.64.0-dev.1). A Windows build of this change was placed beside the installed `imprint.exe`, so it used the installed runtime and data, and was removed afterwards.
-  - The probe through `wsl.exe` reported `/home/alexa/.local/bin/cursor-agent`; with a home that has no Cursor CLI it printed an empty line.
+  - The probe through `wsl.exe` reported `/home/user/.local/bin/cursor-agent`; with a home that has no Cursor CLI it printed an empty line.
   - `wsl setup --distribution Ubuntu-26.04 --target cursor` wrote the launcher (mode 700), `mcp.json` and the rule, and journaled `cursor_cli`. The launcher's `probe` ran the Windows interpreter.
   - `agent mcp list` listed `imprint: ready`, and `agent mcp list-tools imprint` listed its 23 tools.
   - `agent -p --approve-mcps --trust` called `search` and returned a stored memory's id. A first try without allowing the tool was rejected ("User rejected MCP: imprint-search").

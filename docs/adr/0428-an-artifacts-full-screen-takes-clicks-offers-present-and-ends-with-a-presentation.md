@@ -10,7 +10,7 @@ description: While an Artifact fills the screen the desktop window's drag areas 
 
 ## Context
 
-Alex found on 2026-12-14, in the desktop app, three faults in an Artifact's full screen ([ADR 0427](0427-an-artifacts-full-screen-is-the-dashboards-to-ask-and-falls-back-to-the-window.md)), Task T-en6b1:
+The owner found on 2026-12-14, in the desktop app, three faults in an Artifact's full screen ([ADR 0427](0427-an-artifacts-full-screen-is-the-dashboards-to-ask-and-falls-back-to-the-window.md)), Task T-en6b1:
 
 - **Exit full screen** could not be clicked.
   The frameless window's drag handles (`.app-drag`: the top bar's empty space and the sidebar header, `imprint/ui/src/app/globals.css`) stay laid out under the Artifact in either mode: in the browser's own full screen the page beneath the full screen element keeps its layout, and the window-filling overlay is drawn over them.

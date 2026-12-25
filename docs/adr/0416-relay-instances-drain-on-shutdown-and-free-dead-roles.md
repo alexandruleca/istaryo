@@ -13,7 +13,7 @@ The relay has no graceful shutdown: it runs `ListenAndServe` until the process e
 Devices then wait their normal retry: a paired device tries about once a minute (`imprint/sync_pairs.py:466-501`), and a live link backs off from 1 to 60 seconds.
 A role in a room is refused to a newcomer while it is held (`cmd/relay.go:622-635`), and the relay does not ping sync peers, only `/_share` connections.
 A half-open socket left by a network change therefore keeps its role until TCP gives up on it, and the device that owns it cannot rejoin its own room until then.
-On 2026-12-13 Alex decided that redeploying or removing an instance should only make its clients reconnect, at once, and that dead sockets must not lock devices out (T-k7g9x grilling, Q23 and Q24).
+On 2026-12-13 the owner decided that redeploying or removing an instance should only make its clients reconnect, at once, and that dead sockets must not lock devices out (T-k7g9x grilling, Q23 and Q24).
 
 ## Decision
 

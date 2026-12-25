@@ -265,7 +265,7 @@ for (const size of ['tablet', 'phone'] as const) {
 }
 
 for (const { devices, line } of [
-  { devices: [{ name: 'Northrend', here: false }], line: 'Mend decides for you on Northrend' },
+  { devices: [{ name: 'Northgate', here: false }], line: 'Mend decides for you on Northgate' },
   { devices: [], line: "No device's Mend decides for you: what waits stays with you" },
 ]) {
   test(`the phone shows the last synced Mend choices offline — ${line}`, async ({ page }) => {

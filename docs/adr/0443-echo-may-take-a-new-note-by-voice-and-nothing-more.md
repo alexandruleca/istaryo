@@ -17,12 +17,12 @@ description: The chat tool take_note adds a Note with what the person said, in C
 
 ## Context
 
-"Echo, take a note" is how Alex wants to write something down without opening a page.
+"Echo, take a note" is how the owner wants to write something down without opening a page.
 Voice could not do it: ADR 0158 lets read-only voice write the device's schedule alone, and rejected voice writes to memory because a misheard sentence should not change what every device and agent shares.
 
 A Note does become shared.
 Its searchable copy is a memory, agents find it, and paired devices receive it.
-Asked about exactly that, Alex accepted this one exception.
+Asked about exactly that, the owner accepted this one exception.
 
 ## Decision
 

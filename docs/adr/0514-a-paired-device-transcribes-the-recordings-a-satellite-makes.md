@@ -13,7 +13,7 @@ description: A device can be set not to transcribe its own recordings; it names 
 ## Context
 
 A phone's microphone records a meeting in the room well, so the person wants to record on the phone and get the transcript.
-Transcription and speaker diarization run on models a phone does not hold; the downloaded models on Northrend take 30 GB, and Echo's audio worker refuses arm64 (`voice_runtime.py:29-34`).
+Transcription and speaker diarization run on models a phone does not hold; the downloaded models on the Windows PC take 30 GB, and Echo's audio worker refuses arm64 (`voice_runtime.py:29-34`).
 
 Today, stopping a recording always queues transcription on the same device (`api_stop_recording`, `api.py:859-872`).
 With `sync.recordings` on at both ends, a finished recording travels to the other device: `stopped`, `ready` or `failed`, audio in resumable 1 MiB pieces, then details and transcript ([ADR 0177](0177-recordings-travel-between-devices-that-both-turned-it-on.md), `recording_sync.py`).

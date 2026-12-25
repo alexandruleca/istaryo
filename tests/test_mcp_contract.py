@@ -164,26 +164,26 @@ class MCPContractTests(unittest.TestCase):
                 return await client.call_tool(name, arguments)
         with patch.object(server.vs, 'store', return_value='id') as persist, \
              patch('imprint.tagger.build_payload_tags', return_value={}):
-            result = asyncio.run(call('store', {'title': 'PAG Datadog cohort monitors PR #64', 'type': 'finding',
-                                                'project': 'SwagProductAnalyticsGateway', 'importance': 70,
-                                                'content': 'Separate draft PR #64 adds Datadog monitors.'}))
+            result = asyncio.run(call('store', {'title': 'Checkout cohort monitors PR #64', 'type': 'finding',
+                                                'project': 'CheckoutService', 'importance': 70,
+                                                'content': 'Separate draft PR #64 adds the monitors.'}))
         text = str(result.content)
         self.assertIn('Stored [id]', text)
         self.assertIn('Ignored arguments store does not take: importance.', text)
-        self.assertTrue(persist.call_args.kwargs['content'].startswith('PAG Datadog cohort monitors PR #64'))
+        self.assertTrue(persist.call_args.kwargs['content'].startswith('Checkout cohort monitors PR #64'))
         # Text an agent puts beside the memory stays in it; tags may come as a list.
         with patch.object(server.vs, 'store', return_value='id') as persist, \
              patch('imprint.tagger.build_payload_tags', return_value={}):
-            result = asyncio.run(call('store', {'title': 'st stubs', 'type': 'decision', 'project': 'service-devtool',
-                                                'content': 'SBP is a shopware-adapter Double.', 'evidence': 'shopware.go',
-                                                'reason': 'Adaptation guidance for the PAG rebase', 'importance': 70,
+            result = asyncio.run(call('store', {'title': 'st stubs', 'type': 'decision', 'project': 'shop-devtool',
+                                                'content': 'Shop is a storefront-adapter Double.', 'evidence': 'storefront.go',
+                                                'reason': 'Adaptation guidance for the checkout rebase', 'importance': 70,
                                                 'tags': ['st', 'nps', 'local-dev']}))
         text = str(result.content)
         self.assertIn('Kept in the note as text, since store does not take them: reason.', text)
         self.assertIn('Ignored arguments store does not take: importance.', text)
         self.assertEqual(persist.call_args.kwargs['content'],
-                         'st stubs\n\nSBP is a shopware-adapter Double.\n\nReason: Adaptation guidance for the PAG rebase'
-                         '\n\nEvidence: shopware.go')
+                         'st stubs\n\nShop is a storefront-adapter Double.\n\nReason: Adaptation guidance for the checkout rebase'
+                         '\n\nEvidence: storefront.go')
         self.assertEqual(sorted(persist.call_args.kwargs['tags']['domain']), ['local-dev', 'nps', 'st'])
         # A validation alias still counts as an argument the tool takes.
         self.assertEqual(server._accepted_arguments(asyncio.run(server.mcp.get_tool('get_memory'))),

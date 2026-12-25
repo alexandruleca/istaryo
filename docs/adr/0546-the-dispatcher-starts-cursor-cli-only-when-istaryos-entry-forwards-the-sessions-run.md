@@ -61,7 +61,7 @@ Otherwise the client list shows Cursor CLI as unavailable. The reason says that 
 
 ## Validation
 
-On the person's Mac (Outland, macOS 26.7.3, arm64) with Cursor CLI 2026.12.02-8b70b6c, 2026-12-21:
+On the person's Mac (macOS 26.7.3, arm64) with Cursor CLI 2026.12.02-8b70b6c, 2026-12-21:
 
 - **Forwarding on macOS**, which ADR 0264 left unchecked. A stub MCP server that writes its environment to a file sat in a scratch home's `~/.cursor/mcp.json`, and `cursor-agent mcp list-tools` started it.
   - With `${env:…}` references and both variables set, the stub got `IMPRINT_WORKSPACE=probe-ws` and `IMPRINT_DISPATCH_RUN=probe-run`.

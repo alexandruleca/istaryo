@@ -143,7 +143,7 @@ asset set and covered by `SHA256SUMS`. Branch CI exercises packaging in temporar
 test directories; it does not publish extension releases. The local packager also
 writes a `.zip.sha256` sidecar. See [ADR 0030](adr/0030-chrome-extension-release-zip.md).
 
-Use the **Build release artifacts** manual workflow on main or dev for a build-only validation run. It does not publish. A branch-policy job rejects any other source ref before packaging starts. Native checks run on the owner's runners ([CI runners](ci-runners.md)): Linux x64 and emulated ARM64 and the Windows VMs on bedrock, and Apple silicon jobs on the laptop; local verification results and outstanding platform checks are in [platform validation](platform-validation.md).
+Use the **Build release artifacts** manual workflow on main or dev for a build-only validation run. It does not publish. A branch-policy job rejects any other source ref before packaging starts. Native checks run on the owner's runners ([CI runners](ci-runners.md)): Linux x64 and emulated ARM64 and the Windows VMs on the Linux server, and Apple silicon jobs on the laptop; local verification results and outstanding platform checks are in [platform validation](platform-validation.md).
 
 On a push to `dev` or `main`, CI compares the push's starting and ending commits.
 A change under `installers/` or to `.github/workflows/build-release.yml` adds two native installer checks.
@@ -377,7 +377,7 @@ macOS jobs ([ADR 0111](adr/0111-intel-macs-are-not-supported.md)).
 
 | Runner | Labels | Supervisor |
 |--------|--------|-----------|
-| `Outland-vm-<timestamp>`, one per job | `[self-hosted, macOS, ARM64, imprint-apple-silicon]` | `~/.local/share/github-runners/imprint-vm` |
+| `<laptop>-vm-<timestamp>`, one per job | `[self-hosted, macOS, ARM64, imprint-apple-silicon]` | `~/.local/share/github-runners/imprint-vm` |
 
 The LaunchAgent `tech.imprint.vm-runner` runs
 [`.github/runners/macos/supervise.sh`](../.github/runners/macos/supervise.sh). Every

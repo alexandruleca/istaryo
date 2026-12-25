@@ -224,8 +224,8 @@ def main() -> None:
         return 201
 
     web_push.send = send
-    # The device names itself by its hostname, and the fixture's linked devices include a bedrock:
-    # on a runner named bedrock the page would show two, and a wait for the linked one would pass at once.
+    # The device names itself by its hostname, and the fixture's linked devices include a buildbox:
+    # on a runner named buildbox the page would show two, and a wait for the linked one would pass at once.
     socket.gethostname = lambda: 'fixture-device'
     live_link.PUSH_EVERY = 0.5  # the page sees a new prompt within a moment
     remote_host.remote_url = lambda relay: f'ws://127.0.0.1:{relay_port}/_remote'
@@ -283,16 +283,16 @@ def main() -> None:
     forwarded: list[dict] = []
 
     def link_devices() -> dict:
-        """Devices linked with this one (ADR 0535): bedrock online and letting
+        """Devices linked with this one (ADR 0535): buildbox online and letting
         this device answer, den online but not letting it, the Mac offline,
         and hearth letting this device start sessions there but not answer.
         Stand-ins for what this device lists and forwards over its live links,
         which tests/test_remote_forwarding.py runs for real."""
         from imprint import remote_forward
         linked = [
-            {'fingerprint': 'f-bedrock', 'name': 'bedrock', 'online': True, 'granted': True, 'starts': True,
+            {'fingerprint': 'f-buildbox', 'name': 'buildbox', 'online': True, 'granted': True, 'starts': True,
              'seen_at': time.time(),
-             'agents': [card('bedrock-1', 'claude-code', 'infra', 'working', name='forge')]},
+             'agents': [card('buildbox-1', 'claude-code', 'infra', 'working', name='forge')]},
             {'fingerprint': 'f-den', 'name': 'den', 'online': True, 'granted': False, 'seen_at': time.time(),
              'agents': []},
             {'fingerprint': 'f-mac', 'name': 'Mac', 'online': False, 'granted': False, 'seen_at': time.time() - 7200,
@@ -318,14 +318,14 @@ def main() -> None:
                 starts.append({**request, 'source': f"{controller['name']} via fixture-device", 'device': device})
                 return {'session': {'id': f'started-{len(starts)}', 'project': remote_start.slug(request['idea']),
                                     'state': 'starting'}}
-            if device != 'f-bedrock':
+            if device != 'f-buildbox':
                 raise live_link.LinkError(f'{device} is offline')
             if op == 'trail':
-                return {'client': 'claude-code', 'entries': [{'id': '0:0', 'kind': 'reply', 'text': 'A reply on bedrock.',
+                return {'client': 'claude-code', 'entries': [{'id': '0:0', 'kind': 'reply', 'text': 'A reply on buildbox.',
                                                               'at': time.time() - 30}],
                         'start': 0, 'next': 1, 'size': 1, 'more_before': False, 'messages': [], 'transcript': True}
             if op == 'message':
-                return {'message': {'id': 'm-bedrock', 'text': body['text'], 'state': 'delivered', 'via': 'inbox',
+                return {'message': {'id': 'm-buildbox', 'text': body['text'], 'state': 'delivered', 'via': 'inbox',
                                     'sent_at': time.time()}}
             raise live_link.LinkError(f'{op} is not in this fixture')
 

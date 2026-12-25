@@ -11,7 +11,7 @@ description: A stopped Activity with a pending picker hides the page and blocks 
 
 ## Context
 
-Alex wanted to attach a picture or file on the tablet.
+The owner wanted to attach a picture or file on the tablet.
 Android can stop the Activity while a document picker or camera is in front.
 Destroying the WebView then loses both the draft and the callback that can supply files to it.
 The [WebChromeClient callback](https://developer.android.com/reference/android/webkit/WebChromeClient#onShowFileChooser(android.webkit.WebView,%20android.webkit.ValueCallback,%20android.webkit.WebChromeClient.FileChooserParams)) identifies a WebView but gives no calling frame URL.

@@ -13,7 +13,7 @@ description: When Grok's sign-in ends before a session's time limit would, the D
 
 ## Context
 
-T-b8hdz, found on T-51qaf on 2026-12-19 on Outland with Grok 1.0.116.
+T-b8hdz, found on T-51qaf on 2026-12-19 on the Mac with Grok 1.0.116.
 `dispatch.session_minutes` was 360 there, and a fresh Grok sign-in lasted about six hours.
 [ADR 0463](0463-dispatched-grok-has-a-home-of-its-own-and-borrows-the-sign-in.md) starts a session only when the sign-in lasts ten minutes beyond the session's time limit, and at the hourly check an hour and a half beyond it.
 Grok needed seven and a half hours there and was never offered.

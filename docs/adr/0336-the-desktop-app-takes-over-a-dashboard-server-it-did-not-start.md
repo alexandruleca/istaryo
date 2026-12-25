@@ -12,7 +12,7 @@ description: When the desktop app starts and a dashboard server already answers,
 
 Since [ADR 0320](0320-only-the-persons-dashboard-may-act-for-the-person-on-the-api.md), only a window that holds the secret its server was started with can act for the person: switch the Dispatcher's roles, answer prompts, start hosted sessions.
 The desktop app reused a server that was already running ([ADR 0025](0025-desktop-owned-background-service.md)) and so held no secret for it; only `imprint ui open` took the port over.
-On 2026-12-02, after installing v0.68.0-dev.3 on Northrend, the server an earlier window had started outlived that window, the app opened from the Start menu reused it, and every Dispatcher switch was refused (`PUT /api/tasks/dispatch` 403 in `imprint_ui.log`) while the page said to reopen it from the desktop app, which it already was.
+On 2026-12-02, after installing v0.68.0-dev.3 on the Windows PC, the server an earlier window had started outlived that window, the app opened from the Start menu reused it, and every Dispatcher switch was refused (`PUT /api/tasks/dispatch` 403 in `imprint_ui.log`) while the page said to reopen it from the desktop app, which it already was.
 
 ## Decision
 

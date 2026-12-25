@@ -13,7 +13,7 @@ description: A landed answer stays for the same work without asking git; a read 
 
 ## Context
 
-T-9chy8 set Needs you a target of two seconds on Northrend, where projects live in WSL and every git call goes through `wsl.exe`, about a quarter of a second each. ADR 0288's landing cache kept its answers for 180 seconds, then a read recomputed every Done Task. On a snapshot of Northrend's data on 2026-12-01 that came to 187 Done Tasks, 157 of them landed, and about 13 git calls each:
+T-9chy8 set Needs you a target of two seconds on the Windows PC, where projects live in WSL and every git call goes through `wsl.exe`, about a quarter of a second each. ADR 0288's landing cache kept its answers for 180 seconds, then a read recomputed every Done Task. On a snapshot of the Windows PC's data on 2026-12-01 that came to 187 Done Tasks, 157 of them landed, and about 13 git calls each:
 
 - one Needs-you read on dev's code took 630 seconds and made 2,509 git calls;
 - the cache was stamped when the computation started, so after 630 seconds it was already older than 180 and the next read started again.
@@ -46,7 +46,7 @@ Board reads (`attach`) and every Dispatcher pass with Work on (`paused`) call th
 
 ## Consequences
 
-- Needs you, Board reads and Dispatcher passes pay at most one second for landing; on Northrend they no longer wait minutes.
+- Needs you, Board reads and Dispatcher passes pay at most one second for landing; on the Windows PC they no longer wait minutes.
 - After a restart, or after Deploy is switched, some not-landed answers can show their last stored answer, or unknown here, until the background refresh finishes.
 - After a project's base changes, a landed answer and the Blocker rows that take it can show the old base's answer until the next background refresh, at most a few minutes.
 - A base whose history is rewritten so that landed work leaves it keeps showing that work as landed until the Task's checkpoint or recorded landing changes.
@@ -60,7 +60,7 @@ Board reads (`attach`) and every Dispatcher pass with Work on (`paused`) call th
 
 ## Validation
 
-T-9chy8, 2026-12-01, natively on Northrend (Windows 11, the installed runtime's Python 3.13 venv, projects in WSL Ubuntu-26.04) against a read-only SQLite backup of the live data, with the live transcripts and project repositories. `GET /api/tasks/needs-you` went through FastAPI's test client, and every git subprocess on the read's thread was counted:
+T-9chy8, 2026-12-01, natively on the Windows PC (Windows 11, the installed runtime's Python 3.13 venv, projects in WSL Ubuntu-26.04) against a read-only SQLite backup of the live data, with the live transcripts and project repositories. `GET /api/tasks/needs-you` went through FastAPI's test client, and every git subprocess on the read's thread was counted:
 
 | Read | dev before this record | this record |
 |---|---|---|

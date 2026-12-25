@@ -12,7 +12,7 @@ description: Paired devices exchange Notes in their exact words, and each Note c
 Notes stayed on the device they were written on.
 Their searchable copies reached paired devices as memories, so an agent there found what a Note says while the person could not open it.
 
-Alex decided that Notes sync by default, that the newest words win, and that the other device's words go to the Note's versions, so that nothing written is lost.
+The owner decided that Notes sync by default, that the newest words win, and that the other device's words go to the Note's versions, so that nothing written is lost.
 
 Comparing two copies by their last change alone cannot do that.
 A device that receives a newer text cannot tell whether its writer had seen the older one.
@@ -35,7 +35,7 @@ A Note travels in its exact words, with its versions and its place in the Trash,
 ## Rejected alternatives
 
 - **Newest change wins, the replaced text always becomes a version.** The rule for skills. With two devices used in turn it fills the ten versions with texts the writer had already read and changed.
-- **Newest change wins, no version.** It loses what was written on the other device while the two were apart, which Alex ruled out.
+- **Newest change wins, no version.** It loses what was written on the other device while the two were apart, which the owner ruled out.
 - **Events that merge by union, as the Board and Artifacts do.** A Note is saved every few seconds while it is written, and an event log would keep every save, and every secret in it, on every device after the person deleted it.
 - **Merging the two texts.** Sentences from two drafts mixed into one are harder to put right than two whole texts, and the person did not write the result.
 - **Sending only the redacted text.** The Note on the second device would show placeholders where the first shows a code, and an edit there would destroy it on both.

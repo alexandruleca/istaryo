@@ -21,7 +21,7 @@ Keep a Feature with outstanding publication work in view.
 A Done Feature with a recorded, unlanded shared branch stays available past the usual archive date.
 Its Board status continues to follow its Tasks.
 
-Use layout A from the three screenshots in A-9ztrf, selected by Alex on T-ecqse.
+Use layout A from the three screenshots in A-9ztrf, selected by the owner on T-ecqse.
 Show the landing queue above progress cards and stack the cards on a phone.
 Report progress, the current wait and controls separately for each project.
 Count the merges in the current publication using the reviewer's evidence and omit Tasks already published in a previous round.
@@ -35,8 +35,8 @@ Use the same exact-name confirmation and remote checks as the CLI for deleting a
 
 ## Rejected alternatives
 
-- The ordered rows in B and the list with a detail panel in C were the other layouts shown to Alex.
-  Alex chose the grid with the queue above it.
+- The ordered rows in B and the list with a detail panel in C were the other layouts shown to the owner.
+  The owner chose the grid with the queue above it.
 - Treating the first item in line as a publication in progress would give a false signal while the base checks are pending or another device wins.
 - Changing the computed Board status would change what clients and existing workflows read when all the Tasks are Done.
 

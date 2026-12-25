@@ -8,7 +8,7 @@ from unittest.mock import patch
 from imprint import long_paths
 from imprint.long_paths import os_path, plain
 
-UNC = '\\\\wsl.localhost\\Ubuntu-26.04\\home\\alexa\\code\\deepstash\\mobile-apps\\apps\\deepstash\\components\\' \
+UNC = '\\\\wsl.localhost\\Ubuntu-26.04\\home\\user\\code\\exampleco\\mobile-apps\\apps\\exampleapp\\components\\' \
       'progress-list\\components\\progress-list-suggest-achievement-item\\components\\' \
       'progress-list-suggest-achievement-item-button\\components\\progress-list-suggest-achievement-item-button-with-icon'
 

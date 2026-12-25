@@ -15,9 +15,9 @@ description: The Dispatcher sends a claim's Task to a paired device over their l
 
 ## Context
 
-On 2026-12-16 the owner asked why the Dispatcher took no Ready Task. Every start on Northrend ended with "timed out confirming Board delivery to bedrock"; from 2026-12-13 to 12-15 the same peer had cost 68 starts.
+On 2026-12-16 the owner asked why the Dispatcher took no Ready Task. Every start on the Windows PC ended with "timed out confirming Board delivery to the Linux server"; from 2026-12-13 to 12-15 the same peer had cost 68 starts.
 
-A claim travelled with the next whole sync, which lists every memory, source and kept deletion on both devices before it sends anything. Measured on Northrend's data (259,882 memories, 76,860 sources, 195,121 kept deletions, 20,910 Board records):
+A claim travelled with the next whole sync, which lists every memory, source and kept deletion on both devices before it sends anything. Measured on the Windows PC's data (259,882 memories, 76,860 sources, 195,121 kept deletions, 20,910 Board records):
 
 - The whole comparison took 14 to 16 s in a process of its own. The Board's part took 0.02 s.
 - Beside one busy Python thread, as in the dashboard server, the Board's part took 54 to 112 s, and the sources and the deletions were still being read after 90 s each. Python's `sqlite3` gives up the interpreter's lock for every row and waits about 5 ms to get it back.
@@ -62,5 +62,5 @@ A hold after an unconfirmed claim is kept in `dispatch.sqlite3`, so every proces
 ## Validation
 
 - Linux (WSL Ubuntu 26.04, Python 3.12): two device processes over a local relay. With a sync that never ends, a claim was confirmed within seconds and refused a later claim on the other device; an earlier claim there won before anything started; records of another Task, settings, malformed requests and a pair paused on the other device were refused. A session renewing its claim there was not taken over after 16 minutes without a sync, and a Blocker made there stopped the start.
-- The same claims timed on two copies of Northrend's Board (20,941 records), from asking to confirmed: 0.07 to 0.17 s on Linux and 0.10 to 0.14 s on native Windows 11 (Python 3.13). With a thread that never sleeps in both devices' processes: 8.4 to 9.3 s on Linux and 47 s on Windows, of which the link's part took 12.6 s and the rest went to this device's own reads of its Board. With the Board's reads from T-gb26b as well: 1.2 to 1.8 s on Linux and 5.8 to 11.3 s on Windows.
-- Unverified: Northrend and bedrock on this release, and macOS.
+- The same claims timed on two copies of the Windows PC's Board (20,941 records), from asking to confirmed: 0.07 to 0.17 s on Linux and 0.10 to 0.14 s on native Windows 11 (Python 3.13). With a thread that never sleeps in both devices' processes: 8.4 to 9.3 s on Linux and 47 s on Windows, of which the link's part took 12.6 s and the rest went to this device's own reads of its Board. With the Board's reads from T-gb26b as well: 1.2 to 1.8 s on Linux and 5.8 to 11.3 s on Windows.
+- Unverified: the Windows PC and the Linux server on this release, and macOS.
