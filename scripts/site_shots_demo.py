@@ -26,6 +26,8 @@ OPTIONS = [('Wait and carry on', 'Keeps what was sent and continues when the con
            ('Start again', 'Simpler, but a large file is sent twice.')]
 
 SEARCH = 'Why does the upload retry twice?'
+# The paired devices' fingerprints, in the form real ones have: the pictures leave them out and are refused if one shows.
+SAM, PHONE = '5e19c7a2', 'b04d83f6'
 
 
 @contextmanager
@@ -82,7 +84,7 @@ def _board() -> dict:
     add('export', 'Export a route as a PDF', 'atlas', days=1.5, status='backlog', priority='P3', tags=['maps'])
     add('dark', 'Dark mode for the help pages', 'lighthouse', days=1, status='backlog', priority='P3', tags=['docs'])
     # Sam's computer reviews finished work, so Alice is asked only what is hers to say.
-    steps.append((53 * HOUR, lambda: tasks.announce_dispatching('sam', 'sam-workstation', True, roles=['work', 'review', 'land'])))
+    steps.append((53 * HOUR, lambda: tasks.announce_dispatching(SAM, 'sam-workstation', True, roles=['work', 'review', 'land'])))
     steps.append((52 * HOUR, lambda: [tasks.choose_name(who['session'], who['name'], client=who['client']) for who in (ada, cy)]))
     work('tour', cy, hours=50, finished=47, done=True, note='Three steps, each skippable.', following='Review')
     work('size', ada, hours=30, finished=28, done=True, note='The limit shows beside the button.', following='Review')
@@ -257,15 +259,15 @@ def _hits() -> dict:
 def _peers() -> list[dict]:
     now = time.time()
 
-    def pair(name, key, system, user, ago, **over):
-        return {'id': f'pair-{key}', 'peer': {'hostname': name, 'fingerprint': key, 'user': user, 'os': system}, 'workspace': 'default',
+    def pair(name, fingerprint, system, user, ago, **over):
+        return {'id': f'pair-{user}', 'peer': {'hostname': name, 'fingerprint': fingerprint, 'user': user, 'os': system}, 'workspace': 'default',
                 'remote_workspace': 'default', 'relay': 'wss://sync.quentistaryo.com', 'direction': 'both', 'enabled': True, 'state': 'active',
                 'created_at': now - 40 * DAY, 'last_sync': now - ago, 'last_checked': now - ago, 'last_seen': now - 5, 'last_error': '',
                 'last_result': None, 'activity': None, 'lets_peer_answer': True, 'lets_peer_start': False, 'lets_peer_automode': False,
                 'lets_peer_dispatch': False, **over}
 
-    return [pair('sam-workstation', 'sam', 'windows', 'sam', 20, workspace='northwind', remote_workspace='northwind', lets_peer_answer=False),
-            pair('alice-phone', 'alice', 'android', 'alice', 40)]
+    return [pair('sam-workstation', SAM, 'windows', 'sam', 20, workspace='northwind', remote_workspace='northwind', lets_peer_answer=False),
+            pair('alice-phone', PHONE, 'android', 'alice', 40)]
 
 
 CONNECTED = ('claude-code', 'codex', 'cursor')
