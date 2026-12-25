@@ -108,7 +108,7 @@ const agents: Page = {
     {
       id: 'message-an-agent',
       q: 'Can I talk to an agent while it works?',
-      a: 'Yes. Open its conversation under Live to read its prompts, replies and tool calls, and send it a message. Most agents hear you at their next step, so an idle one may wait until you type there; a Claude Code session whose inbox Istaryo can reach hears you within seconds. You see how far each message got. When Claude Code or a session you started from Istaryo asks for permission or an answer, you can give it there, in Needs you or in its own window, whichever comes first. Other agents ask some or all of it in their own window: Codex takes a permission from here for 15 seconds, and Cursor’s command-line agent only a refusal.',
+      a: 'Yes. Open its conversation under Live to read its prompts, replies and tool calls, and send it a message. Most agents hear you at their next step, so an idle one may wait until you type there; a Claude Code session whose inbox Istaryo can reach hears you within seconds. You see how far each message got. When Claude Code or a session you started from Istaryo asks for permission or an answer, you can give it there or in Needs you; Claude Code also takes it in its own window, and the first answer counts. Other agents ask some or all of it in their own window: Codex takes a permission from here for 15 seconds, and Cursor’s command-line agent only a refusal.',
       links: [{ href: '/agents/live/', text: 'More about Live' }],
     },
     {
@@ -132,7 +132,7 @@ const agents: Page = {
     {
       id: 'answer-from-my-phone',
       q: 'Can I answer my agents from my phone?',
-      a: 'Yes, in two ways. On Android, Istaryo Ranyar opens the sessions on your paired devices as chats. On any phone, a browser works with nothing to install: switch on remote control for a session, choose Add a controller on the Devices page, scan the QR code and check that both screens show the same code. You choose what the phone may do. Each Allow asks for its passkey, and you can revoke it at any time. What passes between them is encrypted end to end.',
+      a: 'Yes, in two ways. On Android, Istaryo Ranyar opens the sessions on your paired devices as chats. On any phone, a browser works with nothing to install: switch on remote control for a session, choose Add a controller under Devices (Devices and sync in the advanced dashboard), scan the QR code and check that both screens show the same code. You choose what the phone may do. Each Allow asks for its passkey, and you can revoke it at any time. What passes between them is encrypted end to end.',
       links: [{ href: '/ranyar/', text: 'Ranyar for Android' }, { href: '/dashboard/#devices-and-sync', text: 'Remote control in a browser' }],
     },
   ] }],
@@ -206,7 +206,7 @@ const share: Page = {
       {
         id: 'only-part',
         q: 'Can I share only part of my memory?',
-        a: 'Yes. In the advanced dashboard, open a project under Projects, choose Copy to workspace…, and look through the new workspace. Then share that workspace once, Send only, with automatic sync off. Your teammate gets a copy and sends nothing back.',
+        a: 'Yes. In the advanced dashboard, open a project under Projects, choose Copy to workspace…, and look through the new workspace. Then serve that workspace under Devices and sync, Send only, with automatic sync off. Your teammate gets a copy and sends nothing back.',
         links: [{ href: '/workspaces/', text: 'More about workspaces' }],
       },
       {
@@ -281,7 +281,7 @@ const echo: Page = {
     {
       id: 'recordings-uploaded',
       q: 'Are my recordings uploaded anywhere?',
-      a: 'Not to us or to any service. A recording made on your computer stays there and is transcribed there. One made in Ranyar goes, encrypted, to your paired computer, which transcribes it once Share recordings is on there. Turn that on for two computers, and recordings travel between them encrypted too. Before you record, Istaryo asks you to confirm that everyone on the call knows.',
+      a: 'Not to us or to any service. A recording made on your computer stays there and is transcribed there. One made in Ranyar goes, encrypted, to your paired computer, which transcribes it once you turn on Share recordings between my devices there, in Settings under Devices (in the advanced dashboard: Recordings, under Device sync). Turn that on for two computers, and recordings travel between them encrypted too. Before you record, Istaryo asks you to confirm that everyone on the call knows.',
       links: [{ href: '/dashboard/#recordings', text: 'More about Recordings' }],
     },
   ] }],
@@ -303,7 +303,7 @@ const ranyar: Page = {
     {
       id: 'iphone-app',
       q: 'Is there an iPhone app?',
-      a: 'Not yet; one for iPhone and iPad is planned. Until then, an iPhone or iPad can answer your agents in its browser with remote control. Switch it on for a session, add the phone as a controller with the QR code on the Devices page, and approve each Allow with its passkey. Add that page to the home screen to get notifications.',
+      a: 'Not yet; one for iPhone and iPad is planned. Until then, an iPhone or iPad can answer your agents in its browser with remote control. Switch it on for a session, add the phone as a controller with the QR code under Devices (Devices and sync in the advanced dashboard), and approve each Allow with its passkey. Add that page to the home screen to get notifications.',
       links: [{ href: '/dashboard/#devices-and-sync', text: 'Remote control' }],
     },
     {
