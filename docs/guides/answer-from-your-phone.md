@@ -6,7 +6,7 @@ description: Install Ranyar on an Android phone, pair it with your computer, and
 Ranyar is Istaryo's app for Android phones and tablets.
 It shows the same **Needs you** list as your computer, so an agent can go on while you are away from your desk.
 
-![Ranyar's Home on a phone: under Needs you, a question from the agent Ada with two answers to choose from and a box for your own](../../site/src/assets/shots/ranyar-phone.png)
+![Ranyar's Home on a phone: under Needs you, a question from the agent Ada, with one of its two answers chosen and Answer ready to tap](../../site/src/assets/shots/ranyar-phone.png)
 
 You need a phone with Android 11 or newer and a screen lock.
 
