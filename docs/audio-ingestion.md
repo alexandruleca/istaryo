@@ -97,7 +97,7 @@ each channel and name them ([ADR 0180](adr/0180-a-recordings-transcript-tells-vo
 It is on by default.
 A satellite, as the Android app is, treats an unset value as off, because the transcription models do not run there ([ADR 0514](adr/0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
 Off takes effect only while `sync.recordings` is on here, since nothing else carries a recording to a paired device.
-Stopping a recording names the paired device that syncs recordings and was seen last.
+Stopping a recording names a paired device that syncs recordings: the one in `sync.home_device`, else the one seen last.
 A recording stopped before any paired device was known to take recordings is named by the first handshake that learns one does, or at the next start.
 If the only laptop that takes recordings is paused, the phone names it when sync resumes.
 
@@ -107,7 +107,7 @@ istaryo config set recordings.transcribe_here false
 ```
 
 With it off, stopping a recording queues no transcription on this device.
-The recording stays `stopped` and names the paired device that will transcribe it: the most recently seen active pair that has said it syncs recordings.
+The recording stays `stopped` and names the paired device that will transcribe it: the device in `sync.home_device`, Ranyar's default device, or else the most recently seen active pair, as long as it has said it syncs recordings ([ADR 0614](adr/0614-the-person-picks-ranyars-default-device-and-recordings-and-new-sessions-follow-it.md)).
 The stop and the recording's details say when that device does not take recordings, so the person can tell.
 `PATCH /api/recordings/<id>` with `{"transcribe_on": "<fingerprint>"}` names another paired device while the recording still waits.
 

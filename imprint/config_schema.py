@@ -903,6 +903,12 @@ SETTINGS: list[Setting] = [
             choices=(Choice("system", "System", "Follows Android's Dark theme setting"),
                      Choice("light", "Light", "Always light"),
                      Choice("dark", "Dark", "Always dark"))),
+    # Written by the same card, and read when the app opens its page (ADR 0617).
+    Setting("ui.satellite_size", "IMPRINT_UI_SATELLITE_SIZE", "auto", str,
+            "How large the phone and tablet app draws its pages: by the screen's real pixels per inch, smaller, or Android's own size",
+            choices=(Choice("auto", "Automatic", "By the screen's real pixels per inch"),
+                     Choice("compact", "Compact", "A tenth smaller, for more on the screen"),
+                     Choice("large", "Large", "Android's own size"))),
 
     # ── Updates (ADR 0108) ────────────────────────────────────
     # Read by `imprint update` when no --stable/--dev is passed, so the

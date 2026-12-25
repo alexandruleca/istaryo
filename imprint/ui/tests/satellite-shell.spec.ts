@@ -23,7 +23,7 @@ const titled = (page: Page, name: string) => name === 'Ranyar' && page.viewportS
 const named = (page: Page, name: string) =>
   page.getByRole('heading', { name: new RegExp(`^${titled(page, name)} ?[\\d,]*$`), level: 1 });
 
-async function open(page: Page, extra: Record<string, unknown> = {}) {
+async function open(page: Page, extra: Record<string, unknown> = {}, first = titled(page, 'Ranyar')) {
   const writes: unknown[] = [];
   const notes = new NotesApi([stored({ id: 'n1', title: 'Trip', body: 'Tickets' })]);
   const data: Record<string, unknown> = {
@@ -72,7 +72,7 @@ async function open(page: Page, extra: Record<string, unknown> = {}) {
   await page.goto('about:blank');
   await page.goto('/satellite/#dashboard=unlock');
   const home = data.status && (data.status as { pairs: [] }).pairs.length;
-  await expect(page.getByRole('heading', { name: home ? titled(page, 'Ranyar') : 'Devices', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: home ? first : 'Devices', level: 1 })).toBeVisible();
   return { writes, data };
 }
 
@@ -662,5 +662,77 @@ test.describe('the theme', () => {
     expect((writes as [string, unknown][]).filter(([action]) => action === 'theme')).toEqual([
       ['theme', { theme: 'dark' }], ['theme', { theme: 'system' }], ['theme', { theme: 'light' }],
     ]);
+  });
+});
+
+// Drawn by the screen's real dpi: the phone writes the scale into its page, and Appearance changes it (ADR 0617).
+test.describe('the page size', () => {
+  // Legion Tab Y700 in portrait: 753 px wide at Android's own size, under the 768 px that brings the tablet's layout.
+  test.use({ viewport: { width: 753, height: 1163 }, hasTouch: true, isMobile: true });
+  const REAL = { auto: 0.858, compact: 0.772, large: 1 };
+  const status = (size: string) => ({ pairs: [{ name: 'Workstation', workspace: 'team', last: now - 120, error: '', active: false }],
+    pairing: {}, push: null, size, scales: REAL });
+  // Chromium rounds the page's width to whole pixels, and with it the scale's third digit.
+  const scale = (page: Page) => page.evaluate(() => Math.round(visualViewport!.scale * 100) / 100);
+  const rail = (page: Page) => page.getByRole('button', { name: 'Devices', exact: true });
+
+  /** The page as the phone serves it, with the scale in its viewport tag. */
+  async function serve(page: Page, drawn: number) {
+    await page.route('**/satellite/', async route => {
+      const response = await route.fetch();
+      const html = await response.text();
+      const tag = '<meta name="viewport" content="width=device-width, initial-scale=1"/>';
+      expect(html).toContain(tag);  // what satellite_http.sized looks for
+      await route.fulfill({ response, body: html.replace(tag, tag.replace('=1"', `=${drawn}"`)) });
+    });
+  }
+
+  test('it comes at the phone\'s scale, with the tablet\'s layout, and each size applies at once', async ({ page }) => {
+    // Every width the page was laid out at, from its first paint.
+    await page.addInitScript(() => {
+      const widths = new Set<number>();
+      (window as unknown as { widths: Set<number> }).widths = widths;
+      const look = () => { if (document.body) widths.add(window.innerWidth); requestAnimationFrame(look); };
+      look();
+    });
+    await serve(page, REAL.auto);
+    const { writes } = await open(page, { status: status('auto') }, 'Home');
+    await expect(rail(page)).toBeVisible();
+    expect(await scale(page)).toBe(0.86);
+    const widths = await page.evaluate(() => [...(window as unknown as { widths: Set<number> }).widths]);
+    expect(widths.every(width => Math.abs(width - 753 / REAL.auto) <= 1), String(widths)).toBe(true);
+
+    await rail(page).click();
+    const size = page.getByRole('group', { name: 'Size' });
+    await expect(size.getByRole('radio', { name: 'Automatic' })).toBeChecked();
+    await size.getByText('Compact', { exact: true }).click();
+    await expect.poll(() => scale(page)).toBe(0.77);
+    await expect.poll(() => writes).toContainEqual(['size', { size: 'compact' }]);
+    await size.getByText('Large', { exact: true }).click();
+    await expect.poll(() => scale(page)).toBe(1);
+    await expect(page.getByRole('navigation', { name: 'Satellite' })).toBeVisible();  // under 768 px again
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(753);
+  });
+
+  test('its scale is no pinch: the shell still keeps to what the keyboard leaves', async ({ page }) => {
+    await page.addInitScript(() => {
+      const view = new EventTarget();
+      let shown: number | null = null;
+      let scale = 0.858;
+      const fields: Record<string, () => number> = { height: () => shown ?? window.innerHeight, scale: () => scale, offsetTop: () => 0 };
+      for (const [key, get] of Object.entries(fields)) Object.defineProperty(view, key, { get });
+      Object.defineProperty(window, 'visualViewport', { get: () => view, configurable: true });
+      (window as unknown as { see: (h: number, s: number) => void }).see = (h, s) => { shown = h; scale = s; view.dispatchEvent(new Event('resize')); };
+    });
+    const see = (height: number, scale: number) =>
+      page.evaluate(([h, s]) => (window as unknown as { see: (h: number, s: number) => void }).see(h, s), [height, scale]);
+    await serve(page, REAL.auto);
+    await open(page, { status: status('auto') }, 'Home');
+    await expect(rail(page)).toBeVisible();
+    const shell = page.locator('#satellite-page').locator('..');
+    await see(700, 0.858);
+    await expect(shell).toHaveCSS('height', '700px');
+    await see(700, 1.7);  // pinched in: less shows, with no keyboard
+    await expect(shell).not.toHaveCSS('height', '700px');
   });
 });

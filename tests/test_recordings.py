@@ -521,6 +521,22 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual(refused.status_code, 400)
         self.assertEqual(recordings.get(started['id'])['status'], 'stopped')
 
+    def test_the_preferred_home_device_transcribes_before_the_one_seen_last(self):
+        """Ranyar's default device (ADR 0614), while it takes recordings."""
+        import time
+        from imprint import sync_pairs
+        pair = {'workspace': config.get_active_workspace(), 'remote_workspace': 'default', 'state': 'active', 'enabled': True}
+        seen_last, preferred = 'peerfingerprint01', 'olderfingerprint1'
+        sync_pairs.save({**pair, 'id': 'pair-1', 'peer': {'fingerprint': seen_last}, 'last_seen': time.time(), 'peer_recordings': True})
+        older = {**pair, 'id': 'pair-2', 'peer': {'fingerprint': preferred}, 'last_seen': time.time() - 3600, 'peer_recordings': True}
+        sync_pairs.save(older)
+        with patch.dict(os.environ, {'IMPRINT_SYNC_RECORDINGS': '1'}):
+            self.assertEqual(recordings.default_transcriber()[0], seen_last)
+            with patch.dict(os.environ, {'IMPRINT_SYNC_HOME_DEVICE': preferred}):
+                self.assertEqual(recordings.default_transcriber()[0], preferred)
+                sync_pairs.save({**older, 'peer_recordings': False})
+                self.assertEqual(recordings.default_transcriber()[0], seen_last)
+
     def test_the_named_device_is_reported_when_it_does_not_take_recordings(self):
         import time
         from imprint import sync_pairs

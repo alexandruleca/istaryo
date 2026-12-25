@@ -49,6 +49,14 @@ def devices():
     return found
 
 
+def laptops():
+    """The names, by fingerprint, of the paired devices that can answer for this one (ADR 0614):
+    those syncing with it now, except another phone or tablet."""
+    return {p['peer']['fingerprint']: p['peer'].get('hostname') or 'Paired device'
+            for p in sync_pairs.pairs(public=True)
+            if p['enabled'] and p['state'] == 'active' and not p.get('peer_satellite') and p['peer'].get('fingerprint')}
+
+
 def recording_row(meta, known, files=None):
     """A recording with the device that transcribes it, and whether that
     device takes recordings, so the phone can say when it never will; with
@@ -351,9 +359,13 @@ def read(view, body, pairing, files=None):
                  for p in sync_pairs.pairs(public=True) if p['enabled'] and p['state'] == 'active']
         import istaryo_satellite
         from imprint.config_schema import resolve
+        known, chosen = laptops(), resolve('sync.home_device')[0]
         return {'pairs': pairs, 'pairing': pairing.state, 'push': istaryo_satellite.push_host(),
                 'channel': istaryo_satellite.update_channel(), 'sidebar': resolve('ui.satellite_sidebar')[0],
-                'theme': resolve('ui.satellite_theme')[0]}
+                'theme': resolve('ui.satellite_theme')[0], 'size': resolve('ui.satellite_size')[0],
+                'laptops': [{'fingerprint': fingerprint, 'name': name} for fingerprint, name in known.items()],
+                # A default that is paused or no longer paired answers nothing, so it shows as none.
+                'home_device': chosen if chosen in known else ''}
     if view == 'peers':
         # Every pairing in the shape the desktop's Paired devices card reads (ADR 0560).
         return sync_pairs.pairs(public=True)
@@ -473,6 +485,21 @@ def change(action, body, pairing):
         from imprint import config_schema
         config_schema.set_value('ui.satellite_theme', body['theme'])
         return
+    elif action == 'size':
+        # How large the page is drawn, kept on this device (ADR 0617).
+        if body.get('size') not in ('auto', 'compact', 'large'):
+            raise ValueError('Choose an automatic, compact or large size')
+        from imprint import config_schema
+        config_schema.set_value('ui.satellite_size', body['size'])
+        return
+    elif action == 'home-device':
+        # The laptop asked first, kept on this device; empty asks the one seen last (ADR 0614).
+        fingerprint = body.get('fingerprint')
+        if fingerprint != '' and (not isinstance(fingerprint, str) or fingerprint not in laptops()):
+            raise ValueError('Choose a laptop that syncs with this device')
+        from imprint import config_schema
+        config_schema.set_value('sync.home_device', fingerprint)
+        return
     elif action == 'transcriber':
         recordings.request_transcription(body['id'], body.get('fingerprint'))
     elif action == 'delete-audio':
@@ -591,15 +618,27 @@ def ask(op, body, server):
     return satellite_home.shares()
 
 
+def scales(real):
+    """The page's scale at each ui.satellite_size, from the host's scale for the screen's real dpi (ADR 0617)."""
+    return {'auto': real, 'compact': round(real * .9, 3), 'large': 1}
+
+
+def sized(page, scale):
+    """The exported page with `scale` in its viewport tag, so it never shows at another size first."""
+    return re.sub(rb'(<meta name="viewport" content="width=device-width, initial-scale=)1(?=")',
+                  lambda tag: tag[1] + str(scale).encode(), page, count=1)
+
+
 class Dashboard(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 32
 
-    def __init__(self, assets, pairing, cloud=None):
+    def __init__(self, assets, pairing, cloud=None, real_size=1):
         super().__init__(('127.0.0.1', 0), Handler)
         self.assets = assets
         self.pairing = pairing
         self.cloud = cloud  # the host's Keystore-wrapped cloud key, read only for a turn
+        self.scales = scales(real_size)
         self.locked = False  # a stopped Activity retaining only a pending file input
         self.token = secrets.token_hex(32)
         # What Artifact file addresses are signed with (satellite_files): new each unlock, never sent.
@@ -711,6 +750,9 @@ class Handler(BaseHTTPRequestHandler):
         data = self.server.assets.read(path[1:])
         if data is None:
             return self.reply(404)
+        if path == '/satellite/index.html':
+            from imprint.config_schema import resolve
+            data = sized(bytes(data), self.server.scales[resolve('ui.satellite_size')[0]])
         self.reply(200, bytes(data), mimetypes.guess_type(path)[0] or 'application/octet-stream')
 
     def do_POST(self):
@@ -765,6 +807,8 @@ class Handler(BaseHTTPRequestHandler):
             elif route[1] == 'read':
                 with page_reading():
                     value = read(route[2], body, server.pairing, server.files)
+                if route[2] == 'status':
+                    value['scales'] = server.scales
             else:
                 value = change(route[2], body, server.pairing)
             response = None if route[3] else json.dumps(value).encode()

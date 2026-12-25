@@ -24,8 +24,8 @@ const pair = (name: string, workspace: string, last: number) => ({ name, workspa
 const PAIRED = { pairs: [pair('Studio PC', 'team', now - 300), pair('Travel laptop', 'home', now - 2 * 3600)], pairing: {}, push: null };
 const UNPAIRED = { pairs: [], pairing: {}, push: null };
 
-async function open(page: Page, status: unknown, peers: unknown[]) {
-  const phone = await fakePhone(page, { status, peers, live: [], needs: [], history: [] });
+async function open(page: Page, status: unknown, peers: unknown[], more: Record<string, unknown> = {}) {
+  const phone = await fakePhone(page, { status, peers, live: [], needs: [], history: [], ...more });
   // Only the Android host answers the update and scan prompts.
   page.on('dialog', dialog => dialog.dismiss());
   await page.goto('/satellite/#dashboard=unlock');
@@ -128,8 +128,61 @@ test.describe('on a landscape tablet', () => {
   });
 });
 
+const LAPTOPS = [{ fingerprint: 'st', name: 'Studio PC' }, { fingerprint: 'tr', name: 'Travel laptop' }];
+const defaults = (page: Page) => page.getByRole('group', { name: 'Default device' });
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 412, height: 915 }, hasTouch: true });
+
+  // T-kf07j, ADR 0614: the laptop asked first is the person's choice, kept on the phone.
+  test('the default device is chosen among the paired laptops, and Ask follows it at once', async ({ page }) => {
+    const status = { ...PAIRED, laptops: LAPTOPS, home_device: '' };
+    let kept = true;
+    const phone = await open(page, () => status, [], {
+      'home-device': (body: { fingerprint: string }) => { if (kept) status.home_device = body.fingerprint; },
+      chats: () => ({ device: status.home_device === 'tr' ? 'Travel laptop' : 'Studio PC', home: [
+        { id: 'c1', title: status.home_device === 'tr' ? 'Packing list' : 'Launch plan', updated_at: now - 60, device: 'x' }], phone: [] }),
+      home: () => ({ device: status.home_device === 'tr' ? 'Travel laptop' : 'Studio PC', cloud: null, keeps: true }),
+    });
+    await devices(page);
+    const choices = defaults(page).getByRole('radio');
+    await expect(choices).toHaveCount(3);
+    await expect(defaults(page).getByRole('radio', { name: 'Automatic · the laptop seen last' })).toBeChecked();
+    for (const row of await defaults(page).locator('label').all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await defaults(page).getByText('Travel laptop', { exact: true }).click();
+    await expect(defaults(page).getByRole('radio', { name: 'Travel laptop' })).toBeChecked();
+    await expect.poll(() => phone.writes).toEqual([['home-device', { fingerprint: 'tr' }]]);
+    // Its chats replace the other laptop's, without another unlock.
+    await page.getByRole('navigation', { name: 'Satellite' }).getByRole('button', { name: 'Ask', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Packing list' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Launch plan' })).toHaveCount(0);
+    await expect(page.getByText('Answers come from Travel laptop, which keeps your chats.')).toBeVisible();
+    // The page shows what the phone kept, and Automatic takes the choice back.
+    await devices(page);
+    await expect(defaults(page).getByRole('radio', { name: 'Travel laptop' })).toBeChecked();
+    await defaults(page).getByText('Automatic').click();
+    await expect.poll(() => phone.writes.at(-1)).toEqual(['home-device', { fingerprint: '' }]);
+    await expect(defaults(page).getByRole('radio', { name: /^Automatic/ })).toBeChecked();
+    // A choice the phone could not keep goes back and says so.
+    kept = false;
+    await page.route('**/api/satellite/change/home-device', route => route.fulfill({ status: 400, json: { error: 'Choose a laptop that syncs with this device' } }));
+    await defaults(page).getByText('Studio PC', { exact: true }).click();
+    await expect(page.getByText('This device could not keep the default device')).toBeVisible();
+    await expect(defaults(page).getByRole('radio', { name: /^Automatic/ })).toBeChecked();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(412);
+    expect(phone.laptop).toEqual([]);
+  });
+
+  test('two laptops of one name show their fingerprints, and one laptop leaves nothing to choose', async ({ page }) => {
+    const status = { ...PAIRED, laptops: [{ fingerprint: 'aa11', name: 'Laptop' }, { fingerprint: 'bb22', name: 'Laptop' }], home_device: 'bb22' };
+    await open(page, () => status, []);
+    await devices(page);
+    await expect(defaults(page).getByRole('radio', { name: 'Laptop · aa11' })).not.toBeChecked();
+    await expect(defaults(page).getByRole('radio', { name: 'Laptop · bb22' })).toBeChecked();
+    status.laptops = [status.laptops[0]];
+    await expect(defaults(page)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
+  });
 
   test('paired, the page keeps its short list and pairing waits behind its action', async ({ page }) => {
     const phone = await open(page, PAIRED, [STUDIO, TRAVEL]);
@@ -159,5 +212,46 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: 'Connect' }).click();
     await expect.poll(() => phone.writes).toEqual([['pair', { code: 'code-456' }]]);
     expect(phone.laptop).toEqual([]);
+  });
+});
+
+/** The Android host's answers to the face switch, and what the page asked it (ADR 0616). */
+async function faceHost(page: Page, state: { offered: boolean; on: boolean }) {
+  const asked: string[] = [];
+  await fakePhone(page, { status: PAIRED, peers: [STUDIO], live: [], needs: [], history: [] });
+  page.on('dialog', async dialog => {
+    if (dialog.message() !== 'face') return dialog.dismiss();
+    if (dialog.defaultValue()) asked.push(dialog.defaultValue());
+    await dialog.accept(JSON.stringify(state));
+  });
+  await page.goto('/satellite/#dashboard=unlock');
+  await devices(page);
+  return { asked, change: (on: boolean) => { state.on = on; return page.evaluate(() => { dispatchEvent(new Event('ranyar-face')); }); } };
+}
+
+test.describe('the face switch', () => {
+  test.use({ viewport: { width: 412, height: 915 }, hasTouch: true });
+  const face = (page: Page) => page.getByRole('switch', { name: 'Use your face' });
+
+  test('it shows what Android keeps, and moves only once Android has changed it', async ({ page }) => {
+    const host = await faceHost(page, { offered: true, on: true });
+    await expect(face(page)).toBeChecked();
+    await face(page).click();
+    await expect.poll(() => host.asked).toEqual(['off']);
+    await expect(face(page)).toBeChecked();
+    await host.change(false);
+    await expect(face(page)).not.toBeChecked();
+    await face(page).click();  // Android asks for proof first, and here it is cancelled.
+    await expect.poll(() => host.asked).toEqual(['off', 'on']);
+    await expect(face(page)).not.toBeChecked();
+    await host.change(true);
+    await expect(face(page)).toBeChecked();
+  });
+
+  test('without a reader Android offers to apps it is off and says why', async ({ page }) => {
+    await faceHost(page, { offered: false, on: true });
+    await expect(face(page)).toBeDisabled();
+    await expect(face(page)).not.toBeChecked();
+    await expect(page.getByText('Android offers apps no face recognition on this device')).toBeVisible();
   });
 });
