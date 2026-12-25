@@ -55,6 +55,7 @@ Before it loads the app it also takes on a guard, a safety net for the app's own
 
 [`scripts/site_shots_demo.py`](../scripts/site_shots_demo.py) holds the demo.
 The Board, the chat, the reminders and the recordings go through the app's own stores.
+For `echo`, the demo calls `set_reminder` and saves the result in Chat as Echo does, so the “Set a reminder” line and the Northwind entry in `reminders` come from the same call.
 What a capture has no model, agent or second computer for is put in place of the function that would answer: the search results, the three agents, the paired devices, the connected agents, the projects and Home's counts.
 Ranyar's pages read the same server, so the phone shows the very question the desktop does.
 [`imprint/ui/site-shots`](../imprint/ui/site-shots/shots.spec.ts) opens each screen and takes the picture; only the live presentation and Android's side of Ranyar are staged there.

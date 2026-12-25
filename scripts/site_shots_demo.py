@@ -28,6 +28,9 @@ OPTIONS = [('Wait and carry on', 'Keeps what was sent and continues when the con
 SEARCH = 'Why does the upload retry twice?'
 # The paired devices' fingerprints, in the form real ones have: the pictures leave them out and are refused if one shows.
 SAM, PHONE = '5e19c7a2', 'b04d83f6'
+# The call with Northwind ended and the upload decision was made this many days before the capture;
+# the recording, the search hits and Ada's conversation date it from here, so their month moves with it.
+DECISION_DAYS_AGO = 61
 
 
 @contextmanager
@@ -41,7 +44,9 @@ def _ago(seconds: float):
 def seed() -> dict:
     """Fill the data folder; returns the ids the capture opens."""
     tasks = _board()
-    return {'tasks': tasks, 'chat': _chat(), 'reminder': _reminder(), 'recordings': _recordings()}
+    chat, reminder = _chat()
+    _other_reminders()
+    return {'tasks': tasks, 'chat': chat, 'reminder': reminder, 'recordings': _recordings()}
 
 
 def _board() -> dict:
@@ -106,9 +111,9 @@ def _next_thursday() -> datetime:
     return day + timedelta(days=(3 - day.weekday()) % 7 or 7)
 
 
-def _chat() -> str:
+def _chat() -> tuple[str, str]:
     """A spoken question to Echo, its answer, and the reminder set from it."""
-    from imprint import chat_store
+    from imprint import chat_store, schedule
     demo = _next_thursday()
     with _ago(2 * MINUTE):
         sid = chat_store.create_session(title='The Northwind demo', kind='voice')
@@ -121,16 +126,18 @@ def _chat() -> str:
             '- **The words shown when an upload fails.** Cy wrote them and asks whether the email to Northwind should use them too.\n\n'
             'Showing how long an upload will take comes after the demo, as you agreed with them.')
         chat_store.append_message(sid, 'user', 'Remind me an hour before.')
+        due = demo - timedelta(hours=1)
+        args = {'message': 'Northwind demo at 10:00', 'at': due.isoformat(timespec='minutes')}
+        result = schedule.tool_set_reminder(created_by='voice', **args)
+        chat_store.append_message(sid, 'tool', result, tool_name='set_reminder', tool_args=args)
         chat_store.append_message(sid, 'assistant', f'Done. I will remind you on Thursday, {demo.day} {demo:%B}, at 9:00, on this computer and on your phone.')
-    return sid
+    return sid, schedule.find(args['message'])['id']
 
 
-def _reminder() -> str:
+def _other_reminders() -> None:
     from imprint import schedule
-    due = _next_thursday() - timedelta(hours=1)
     schedule.create('reminder', message='Send Sam the welcome tour', at=f'{datetime.now() + timedelta(days=1):%Y-%m-%d} 14:00', created_by='chat')
     schedule.create('reminder', message='Look at what needs me', at=f'{datetime.now() + timedelta(days=1):%Y-%m-%d} 08:30', recurrence='daily')
-    return schedule.create('reminder', message='Northwind demo at 10:00', at=due.strftime('%Y-%m-%d %H:%M'), created_by='voice')['id']
 
 
 # Who said what on the call the upload decision came from, by second.
@@ -146,7 +153,7 @@ def _recordings() -> list[str]:
     """Two finished recordings, as the recorder and the transcription leave them."""
     from imprint import recordings
     made = []
-    for title, project, hours, minutes, memories in (('Call with Northwind', 'harbor', 61 * 24, 18, 6), ('Welcome tour, first ideas', 'lighthouse', 26, 9, 3)):
+    for title, project, hours, minutes, memories in (('Call with Northwind', 'harbor', DECISION_DAYS_AGO * 24, 18, 6), ('Welcome tour, first ideas', 'lighthouse', 26, 9, 3)):
         started = time.time() - hours * HOUR - minutes * MINUTE
         meta = {'id': f'{len(made) + 1:032x}', 'title': title, 'project': project, 'others': True, 'status': 'ready', 'started_at': started,
                 'stopped_at': started + minutes * MINUTE, 'duration': minutes * MINUTE, 'error': '', 'memories': memories,
@@ -192,6 +199,8 @@ def _agents(ids: dict) -> list[dict]:
 def _trail() -> dict:
     """Ada's conversation up to her question."""
     now = time.time()
+    # Ada names the month the decision is dated in, the way the recording and the search date it.
+    decided = datetime.fromtimestamp(now - DECISION_DAYS_AGO * DAY)
 
     def entry(kind, key, minutes, **fields):
         return {'kind': kind, 'id': key, 'at': now - minutes * MINUTE, **fields}
@@ -202,7 +211,7 @@ def _trail() -> dict:
 
     entries = [
         entry('prompt', 'p1', 118, text='Take the Task about resuming uploads. Northwind sends large files over a poor connection.'),
-        entry('reply', 'a1', 117, text='I looked in memory first. In October you and Sam decided that an upload **tries twice and then asks the '
+        entry('reply', 'a1', 117, text=f'I looked in memory first. In {decided:%B} you and Sam decided that an upload **tries twice and then asks the '
                                        'person**, because Northwind pays for its data. I will keep that and add the resume on top.'),
         *tool('c1', 90, 'Editing the upload', 'keeps the parts already sent', 'Saved'),
         *tool('c2', 61, 'Testing', 'a connection that drops in the middle', '14 passed'),
@@ -248,10 +257,10 @@ def _hits() -> dict:
             'An upload that fails tries again twice, then stops and asks the person.\n\n'
             'Why twice: Northwind pays for the data it sends, and in the trial a third try almost never helped. '
             'Two tries got 97 of 100 failed uploads through; five tries got 98.\n\n'
-            'Decided by Alice and Sam on the call with Northwind. Ada changed the upload the same day.', 'decision', 61),
+            'Decided by Alice and Sam on the call with Northwind. Ada changed the upload the same day.', 'decision', DECISION_DAYS_AGO),
         hit('call', 'Northwind pays for every megabyte', 'Recording: call with Northwind',
             'Their drivers send photos and films from the road. Every megabyte costs them, so they would rather be asked than have a large '
-            'file sent again and again.\n\nSam: two tries, then a clear message. Alice agreed.', 'conversation', 61),
+            'file sent again and again.\n\nSam: two tries, then a clear message. Alice agreed.', 'conversation', DECISION_DAYS_AGO),
     ]
     return {'nodes': nodes, 'total': len(nodes)}
 

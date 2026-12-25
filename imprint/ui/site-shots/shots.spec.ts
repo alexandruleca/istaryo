@@ -139,6 +139,7 @@ test.describe(() => {
 test('[echo] a spoken question answered, and the reminder set from it', async ({ page }) => {
   await visit(page, `/chat/?session=${DEMO.chat}`);
   await expect(page.getByText('Remind me an hour before.')).toBeVisible();
+  await expect(page.getByText('Set a reminder', { exact: true })).toBeInViewport({ ratio: 1 });
   await shot(page, 'echo');
 });
 
