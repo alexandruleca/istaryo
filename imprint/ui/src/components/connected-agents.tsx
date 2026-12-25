@@ -28,8 +28,8 @@ type RowRun = {
   action: Action; state: "running" | "failed" | "unknown" | "unchanged"; reason?: string;
   /** It failed although the client is as asked, or nobody saw it end, so the list does not contradict its message. */
   partly?: boolean;
-  /** The client's state could not be read after it ended: the next list that
-   * has it says how the run ended. False once a list has. */
+  /** True if the client's state could not be read after the run.
+   * False after the first readable list or if the queue refused the request. */
   unread?: boolean;
 };
 
@@ -236,9 +236,13 @@ export function ConnectedAgents() {
         else void reconcile();
       } else if (ev.type === "error") {
         finished = true;
-        // Once the queue has the job, this says only that its output could not be read.
-        if (jobId) void reconcile();
-        else settle({ action, state: "failed", reason: String(ev.error ?? "") });
+        if (jobId) {
+          // Once the queue has the job, this says only that its output could not be read.
+          void reconcile();
+        } else {
+          // A refused submission did no work. Even the first check can clear its error.
+          settle({ action, state: "failed", reason: String(ev.error ?? ""), unread: false });
+        }
       } else if (ev.type === "end" && !finished && !settled) {
         void reconcile();
       }
