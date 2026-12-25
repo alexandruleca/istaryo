@@ -210,6 +210,12 @@ class TasksToolTests(unittest.TestCase):
         self.assertIs(saved['pushed'], True)
 
     def test_a_release_checkout_excludes_published_dev_but_not_unlanded_work(self):
+        from emulation import slack
+        from imprint.tasks import checkpoint_git
+
+        # This checks branch ancestry across several Git processes. On a busy Windows
+        # runner they can exhaust the local deadline, which has its own tests below.
+        self.enterContext(patch.object(checkpoint_git, '_GIT_BUDGET', slack(checkpoint_git._GIT_BUDGET)))
         git = self._checkpoint_repository()
         task, branch = self._git_checkpoint_task()
         git('branch', 'main')
