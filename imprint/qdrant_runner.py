@@ -593,6 +593,8 @@ def _spawn(binary: Path) -> subprocess.Popen:
     # Qdrant settings must not open a cluster listener or enable wildcard CORS.
     env["QDRANT__CLUSTER__ENABLED"] = "false"
     env["QDRANT__SERVICE__ENABLE_CORS"] = "false"
+    # Qdrant reports anonymous usage statistics to its makers unless told not to.
+    env["QDRANT__TELEMETRY_DISABLED"] = "true"
     # Every request but the health probes needs Imprint's key (ADR 0345); an
     # inherited read-only key would let its holder read every memory.
     env["QDRANT__SERVICE__API_KEY"] = api_key()

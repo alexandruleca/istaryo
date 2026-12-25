@@ -202,6 +202,7 @@ sequenceDiagram
 - **Subsequent calls**: cheap HTTP probe to `/readyz` — returns immediately if alive.
 - **Storage**: `data/qdrant_storage/` (collection data) + `data/qdrant_snapshots/`. Both gitignored.
 - **Network**: managed HTTP/gRPC bind only to loopback; nonlocal auto-spawn settings fail before probing/downloading. Cluster mode and browser CORS are explicitly disabled, including when inherited Qdrant environment settings enable them. See [ADR 0024](adr/0024-enforce-local-service-boundaries.md).
+- **Usage statistics**: Qdrant would report anonymous ones to its makers; the managed daemon starts with that off (`QDRANT__TELEMETRY_DISABLED`), whatever the environment says.
 - **Key**: the managed daemon requires the API key in `data/qdrant.key` (readable by the user alone, made on first use) on every request but its health probes, and every Istaryo client sends it through `qdrant_runner.client()`. A daemon an earlier release started requires none until `istaryo server stop`; `istaryo status` says so. See [ADR 0345](adr/0345-imprints-qdrant-requires-a-key-every-imprint-client-sends.md).
 - **Shutdown**: `istaryo server stop` (or `istaryo disable`) sends SIGTERM via the PID file.
 
