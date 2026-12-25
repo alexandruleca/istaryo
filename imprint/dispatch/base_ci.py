@@ -10,7 +10,7 @@ import time
 from urllib.parse import urlencode
 
 from ..config_schema import resolve
-from . import folders, git, github, prs, store
+from . import ci_triggers, folders, git, github, guards, prs, store
 
 WORKFLOW = '.github/workflows/ci.yml'
 _NO_GH = 'GitHub CLI (gh) is missing'
@@ -30,6 +30,18 @@ def _unsupported(path: str, head: str) -> str:
     if not git.run(path, 'ls-tree', head, '--', WORKFLOW):
         return f'{WORKFLOW} is absent'
     return ''
+
+
+def _never_runs(path: str, head: str, base: str) -> bool:
+    """Whether ``base`` is a Feature branch on which a push starts no ``ci.yml``, so no verdict ever comes for a
+    commit there. The whole Feature still passes full CI before it lands on its project base (ADR 0618)."""
+    if not guards.is_feature_branch(base):
+        return False
+    code, workflow, _ = git.result(path, 'show', f'{head}:{WORKFLOW}')
+    try:
+        return code == 0 and not ci_triggers.starts(workflow, 'push', base)
+    except (ImportError, ValueError):
+        return False  # triggers not read here: wait, as for any unknown verdict
 
 
 def _verdict(repo: str, base: str, head: str, *, event: str = 'push', workflow: str = 'ci.yml') -> tuple[str, str]:
@@ -160,6 +172,10 @@ def permits(workspace: str, project: str, path: str, remote: str, url: str, base
     key = repo, base, head
     if deferred is not None and key in deferred:
         return False
+    if github_repo and _never_runs(path, head, base):
+        with _lock:
+            store.forget_base_ci(repo, base)  # what an earlier version, or an earlier ci.yml, waited for here
+        return True
     unsupported = _unsupported(path, head) if github_repo else 'the remote is outside github.com'
     recheck = None
     with _lock:

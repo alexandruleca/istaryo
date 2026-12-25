@@ -8,7 +8,9 @@ description: Land checks the current GitHub base against its push CI before adva
 - Amends:
   - [ADR 0239](0239-the-dispatcher-deploys-tasks-a-dispatched-review-passed.md) — a base-changing push requires the base CI gate
   - [ADR 0274](0274-a-failed-deploy-waits-and-tells-the-person-once-and-never-switches-the-dispatcher-off.md) — CI deferral has its own recovery policy and Needs you entry
-- Amended by: [ADR 0574](0574-land-asks-again-in-the-same-pass-when-a-green-answer-has-expired.md) — how a green answer that has expired is renewed
+- Amended by:
+  - [ADR 0574](0574-land-asks-again-in-the-same-pass-when-a-green-answer-has-expired.md) — how a green answer that has expired is renewed
+  - [ADR 0618](0618-land-does-not-wait-for-ci-on-a-feature-branch-where-ci-never-runs.md) — a Feature branch where CI never runs is not held
 - Related: [ADR 0270](0270-a-shepherd-role-merges-reviewed-work-never-into-main-and-flags-the-rest.md) (approved pull requests), [ADR 0291](0291-work-review-land-are-the-dispatchers-flow.md) (Land), [ADR 0293](0293-dev-prereleases-are-published-on-demand.md) (manual prereleases), [ADR 0294](0294-ci-on-dev-and-main-runs-to-completion.md) (CI concurrency), [ADR 0299](0299-mend-symptoms-are-detected-and-shown-whether-or-not-mend-is-on.md) (Dispatcher symptoms)
 
 ## Context

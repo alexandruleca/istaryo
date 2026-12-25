@@ -213,10 +213,12 @@ Git rejects the update if the base changed in the meantime, and Land tries again
 A green answer counts for 30 seconds.
 When it is older, Land asks again and waits up to 20 seconds for the answer before it lands anything, so it does not matter how far apart its passes are ([ADR 0574](../adr/0574-land-asks-again-in-the-same-pass-when-a-green-answer-has-expired.md)).
 An unknown verdict waits for `dispatch.ci_wait_minutes` (60 by default), including after a restart.
+`istaryo tasks dispatch status` names each base Land waits for.
 Land reports a timeout once for that head and may then proceed.
 A definite failure holds the base until its current commit passes CI, including on a rerun.
 Needs you shows one entry per failure episode with the SHA, run link and Land updates since the last known green result.
 These checks do not consume session slots or hold unrelated bases.
+On a Feature's shared branch where a push does not start `ci.yml`, Land does not wait, because no verdict would come: the Feature's Tasks land one after the other, and the whole Feature passes [full CI](#combined-review-and-ci) before it lands on its project base ([ADR 0618](../adr/0618-land-does-not-wait-for-ci-on-a-feature-branch-where-ci-never-runs.md)).
 Non-GitHub remotes, missing `gh` and repositories without that workflow keep their usual landing behavior, with an explanation in Dispatcher status.
 A temporary GitHub error or missing run does not change repository support or clear a hold.
 [ADR 0308](../adr/0308-land-waits-for-the-remote-bases-ci.md) records the policy.
