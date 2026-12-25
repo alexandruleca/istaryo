@@ -281,7 +281,7 @@ const echo: Page = {
     {
       id: 'recordings-uploaded',
       q: 'Are my recordings uploaded anywhere?',
-      a: 'Not to us or to any service. A recording made on your computer stays there and is transcribed there. One made in Ranyar goes, encrypted, to your paired computer, which transcribes it once you turn on Share recordings between my devices there, in Settings under Devices (in the advanced dashboard: Recordings, under Device sync). Turn that on for two computers, and recordings travel between them encrypted too. Before you record, Istaryo asks you to confirm that everyone on the call knows.',
+      a: 'Not to us or to any service. By default, a recording made on your computer stays there and is transcribed there. You can configure that computer to leave transcription to a paired computer instead, which needs recording sharing on at both. One made in Ranyar goes, encrypted, to your paired computer, which transcribes it once you turn on Share recordings between my devices there, in Settings under Devices (in the advanced dashboard: Recordings, under Device sync). Turn that on for two computers, and they exchange the recordings’ audio and transcripts, encrypted, across workspaces. Before you record, Istaryo asks you to confirm that everyone on the call knows.',
       links: [{ href: '/dashboard/#recordings', text: 'More about Recordings' }],
     },
   ] }],
