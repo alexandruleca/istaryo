@@ -19,8 +19,8 @@ const SECRET = process.env.SITE_SHOTS_SECRET!;
 const DESKTOP = { width: 1600, height: 1000 };
 // A phone is phone-shaped: the size Ranyar's own tests use.
 const PHONE = { width: 412, height: 915 };
-/** What no picture may show: Task and other ids, hashes, scores, paths, environment variables. */
-const INTERNALS = [/\b[TACF]-[0-9a-z]{5}\b/, /\b[0-9a-f]{12,}\b/, /\b0\.\d{2,}\b/, /(^|\s)(~|\/home|\/Users|[A-Z]:\\)[\\/]/, /\b[A-Z]{3,}_[A-Z_]{2,}\b/, /127\.0\.0\.1|localhost/];
+/** What no picture may show: Task and other ids, hashes, devices' fingerprints, scores, paths, environment variables. */
+const INTERNALS = [/\b[TACF]-[0-9a-z]{5}\b/, /\b[0-9a-f]{12,}\b/, /\b(?=[a-f]*\d)(?=\d*[a-f])[0-9a-f]{8}\b/, /\b0\.\d{2,}\b/, /(^|\s)(~|\/home|\/Users|[A-Z]:\\)[\\/]/, /\b[A-Z]{3,}_[A-Z_]{2,}\b/, /127\.0\.0\.1|localhost/];
 
 test.use({ viewport: DESKTOP, deviceScaleFactor: 2, colorScheme: 'light' });
 
@@ -35,7 +35,7 @@ async function visit(page: Page, path: string) {
   await page.goto(`${address}#${hash ? `${hash}&` : ''}dashboard=${SECRET}`);
 }
 
-/** Leave Task ids out of the picture: the app shows them beside a title, and they mean nothing to a reader. */
+/** Leave Task ids and devices' fingerprints out of the picture: the app shows them beside a title or a name, and they mean nothing to a reader. */
 async function withoutIds(page: Page) {
   await page.evaluate(() => {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -43,7 +43,7 @@ async function withoutIds(page: Page) {
     while (walker.nextNode()) nodes.push(walker.currentNode as Text);
     for (const node of nodes) {
       const text = node.data;
-      if (/^\s*T-[0-9a-z]{5}\s*$/.test(text)) node.parentElement!.style.display = 'none';
+      if (/^\s*(T-[0-9a-z]{5}|[0-9a-f]{8})\s*$/.test(text)) node.parentElement!.style.display = 'none';
       else if (/\bT-[0-9a-z]{5}\b/.test(text)) node.data = text.replace(/\bT-[0-9a-z]{5}\b[\s·:,]*/g, '');
     }
   });
