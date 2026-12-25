@@ -101,7 +101,7 @@ Add it in **Settings → Model connections**, in either dashboard.
 4. Press **Test**. It checks the address and key and lists the models to pick from.
 5. Press **Add connection**. Unless you untick it, Chat and Echo answer with it from then on.
 
-**Where the assistant runs** and **What writes the recaps** then offer it beside this computer.
+**Where the assistant runs** and **What writes the recaps** then offer it beside this computer; in the advanced dashboard, set **Provider** to **Model connection** under **Chat** or **Session summaries**, and choose it in **Connection**.
 
 - **Context** is how much of a conversation fits. Test fills it in from the server when it says, up to 131,072 tokens; raise it if you like, at the cost of slower answers in long chats.
 - **Longest reply** counts the thinking of models that think first. If answers stop midway, raise it.

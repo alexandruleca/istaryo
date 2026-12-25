@@ -35,7 +35,7 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   When it is on, the line below the switch says who turned it on (you, the agent or a setting) and how long ago.
   If Istaryo does not know the session's folder, you can see the switch but cannot change it here.
   The switch lasts until the session ends and never appears for a paired device's agents.
-  Turning it on lets the browser controllers you paired on Devices see and drive that session ([remote control](../sync.md#remote-control-channel)); paired devices see and act on your agents whether it is on or not.
+  Turning it on lets the browser controllers you paired on Devices and sync see and drive that session ([remote control](../sync.md#remote-control-channel)); paired devices see and act on your agents whether it is on or not.
   `istaryo rc on|off` sets it from a terminal, the agent sets its own with `remote_control` or `/istaryo-rc`, and `remote.sessions` and `remote.dispatched` turn it on for new sessions ([configuration](../configuration.md#all-settings)).
 - A row in **List** shows the agent, what it is doing (or what it asks you), its Task, its context in use, and **Message**, **Conversation**, its menu and **Stop**, for many agents at a glance.
 - An agent **needs your answer** by any of three rules, read from its transcript ([ADR 0246](../adr/0246-live-tells-which-agents-need-the-persons-answer-by-three-rules.md)): a choice question it asked is pending (Claude Code's AskUserQuestion or a plan to approve, Codex's request_user_input, Grok's AskQuestion, OpenCode's question), shown with its options and "Answer it in its terminal"; its turn ended on a question, shown as "Asked you something" with the question quoted, until you prompt it again;

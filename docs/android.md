@@ -155,7 +155,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
 - **Agents** lists the sessions running on your paired devices, those that need an answer first, with their state, client, project and device, whose line wraps rather than cut the device, and **History**, the sessions the app saw end ([ADR 0539](adr/0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md)).
   From 768 px the list takes the desktop Agents page's width.
   Tap one to open it as a chat, in the desktop's conversation view: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
-  **Allow** and **Deny** answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
+  **Allow** and **Deny**, or the client's own buttons in a hosted session, answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
   **Attach**, the paperclip in the box, opens Android's file picker or the camera, as in **Ask**: up to six pictures, text files and documents go with the message, or alone, as chips above it.
   A session Istaryo hosts takes them on a laptop whose release takes files with a message ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)); a session started in a terminal gets them as files it can open ([ADR 0601](adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)).
   A picture is made at most 1568 px on its long side and 2 MB, a text file can be up to 256 KB and a document up to 10 MB, all under 16 MB together; documents need a reader on that laptop, and pictures a client that takes them.
@@ -327,7 +327,7 @@ The share waits up to 20 seconds for a laptop and says where it went; without on
 ## Record a meeting
 
 The phone records a meeting in the room, and a paired laptop transcribes it and tells the voices apart ([ADR 0514](adr/0514-a-paired-device-transcribes-the-recordings-a-satellite-makes.md)).
-The laptop needs `sync.recordings` on (**Share recordings between my devices** in Settings, or `istaryo config set sync.recordings true`); the phone turns it on for itself.
+The laptop needs `sync.recordings` on (**Share recordings between my devices** in the simple dashboard's Settings, **Recordings** under **Device sync** in the advanced one's, or `istaryo config set sync.recordings true`); the phone turns it on for itself.
 
 1. In **Recordings** (under **More** on a phone), give the meeting a title in **New recording** and confirm that everyone in the room knows it is being recorded.
 2. Tap **Start recording** and allow the microphone the first time.
