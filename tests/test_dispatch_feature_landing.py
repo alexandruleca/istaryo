@@ -314,6 +314,11 @@ class FeatureLandingTests(DeployCase):
         self.assertEqual(self.remote(self.branch), before)
         self.assertEqual(self._default_notes(), [])
         self.assertEqual(len(self._unknown_notes()), 1)
+        answer = landing.of(tasks.get(self.task))
+        self.assertEqual(answer['reason'], landing.WAITING_DEPLOY)
+        self.assertIn(deploy.DEFAULT_UNKNOWN, answer['action'])
+        self.assertEqual(self.ids(), [])  # a Board read never asks the remote
+        self.assertEqual(self.ids(probe=True), [])  # not asked again before PROBE_EVERY
 
     def test_an_unchanged_feature_tip_lands_once_head_names_another_default(self):
         work = self.passed()

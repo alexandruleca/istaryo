@@ -786,8 +786,11 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
                 'The Dispatcher on this device ', '', 1)
             return _answer(landed=False, reason=CONFLICTS if 'conflicts with' in text else WAITING_MERGE,
                            since=note.get('at') or since, action=action, links=links)
+        # Only the listing drops the unknown-HEAD note, as on the Land path (ADR 0618):
+        # a cached default is no permission, and a Board read never asks the remote.
         listed_unknown = (deploy.DEFAULT_UNKNOWN in text
                           and _deploy_may_push(folder, into, workspace, remote)
+                          and into in deploy._listed_branches()  # noqa: SLF001 — same listing Deploy checks
                           and not guards.is_task_branch(base))
         if not listed_unknown:
             if deploy.DEFAULT_UNKNOWN in text:

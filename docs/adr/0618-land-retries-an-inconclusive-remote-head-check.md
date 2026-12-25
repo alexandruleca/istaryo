@@ -60,5 +60,7 @@ On Linux in the first work session: `tests/test_dispatch_feature_landing.py`, `t
 `tests/test_dispatch_remote.py` `BlockerBaseTests`: a failed refresh returns None and leaves the cache for Board reads.
 The follow-up added `test_listing_after_an_unknown_head_lets_land_retry_at_once` and asserted that a PR-only unknown HEAD writes `PR_ONLY_REFUSED`.
 In that follow-up session, local `git push` failed with Invalid cross-device link, so the git-fixture modules could not run; `tests/test_adr_records.py`, `tests/test_docs_frontmatter.py`, `tests/test_docs_layout.py` and the other covering modules that do not push passed (176 tests).
+The next follow-up kept the Board's unknown-HEAD wait until the base is listed in `dispatch.deploy_branches`, as `_unknown_default_hold` does, and the missing-symref test asserts the Board's wait.
+On Linux, where local `git push` works, the covering modules passed: the git-fixture modules (164 tests) and the landing, pull-request, feature, shepherd, Task-flow, ADR, docs, satellite, auth and tasks-tool modules (670 tests).
 Not run on Windows before landing.
 The worktree could not fetch `origin/dev` (SSH config permissions); the branch is from cached `dev` 6aba8eca19af524b0299c1989df306ccd7d710c4.
