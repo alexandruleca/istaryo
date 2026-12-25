@@ -93,6 +93,7 @@ If the dashboard reports **Failed to connect to API**, it retries automatically 
 
 Setup connects Istaryo to every AI agent it finds on this computer, such as Claude Code, Codex and Cursor.
 To see which ones use Istaryo, or to connect one you installed later, open Istaryo and go to **Settings → Connected agents** ([dashboard](dashboard.md#settings)).
+An agent you installed later inside WSL is enrolled under **Settings → WSL profiles** instead ([below](#clients-inside-wsl)).
 Each row shows an agent, whether it is connected here and in which WSL profiles, and connects or disconnects it.
 The simple dashboard links there from **Settings → App**.
 From a terminal, `istaryo clients` lists the same and `istaryo connect <name>` connects one ([below](#disable-and-uninstall)).

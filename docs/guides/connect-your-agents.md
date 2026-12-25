@@ -44,6 +44,7 @@ It has more to say once you have [added a folder or a document](add-to-memory.md
 - **A row says Still not connected.**
   The line under it says why, most often because that agent is not installed for you on this computer.
   Install it, open it once, then press **Connect** again.
+  If you installed it inside WSL, **Connect** does not reach it: use **Enroll** under **WSL profiles**, as in step 6.
 - **A row says Could not connect.**
   The reason follows, such as a settings file that cannot be written.
   The other agents are not affected.
