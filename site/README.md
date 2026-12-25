@@ -17,7 +17,7 @@ The marketing + docs site deployed to https://istaryo.com via GitHub Pages.
 | `/` | `src/pages/index.astro` — the landing: six sections, one component each (`Hero`, `Hosts`, `Jobs`, `Everywhere`, `Yours`, `GetStarted`) |
 | `/memory/`, `/agents/`, `/share/`, `/echo/` | One page per job (`src/pages/<job>.astro`): a `PageHero`, one idea per section, and its `Questions` |
 | `/ranyar/` | `src/pages/ranyar.astro` — Istaryo Ranyar, the Android app, in the same shape |
-| `/download/` | `src/pages/download.astro` — the installers, the browser extension (`BrowserExtension`), the one-liners and Docker, then the releases |
+| `/download/` | `src/pages/download.astro` — the installers and the browser extension (`BrowserExtension`) on the Download tab, the one-liners and Docker on the From the terminal tab, then the releases. `/download/#from-the-terminal` opens that tab. |
 | `/faq/` | `src/pages/faq.astro` — sends `/faq/#<question>` to the page that answers it and lists where each question went; not in the sitemap |
 | `/privacy/` | `src/pages/privacy.astro` — privacy policy for the app, the capture extension (its Chrome Web Store / AMO policy URL), the sync relay and this site; then what runs where (`ArchDiagram`) |
 | `/installation`, `/mcp`, `/architecture`, … | `../docs/*.md` via Starlight content collection |
