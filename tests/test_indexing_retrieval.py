@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -213,6 +214,27 @@ class FingerprintTests(unittest.TestCase):
                 with patch.dict(os.environ, {'LANGUAGE': 'de', 'LANG': 'de_DE.UTF-8'}):
                     self.assertIsNone(cli_index._git_tracked_files(str(nested)))
                 self.assertEqual(cli_index.scan_dir(str(nested)), [('app.py', str(nested / 'app.py'))])
+
+
+class OneCallAtATime:
+    """An in-memory client that threads can share: calls come in any order, but none runs inside another.
+
+    The Qdrant server answers a search while another client writes. qdrant-client's in-memory mode
+    fails then, and a writer searches for a stricter redacted copy before it waits for its turn.
+    """
+
+    def __init__(self, client):
+        self._client, self._lock = client, threading.RLock()
+
+    def __getattr__(self, name):
+        value = getattr(self._client, name)
+        if not callable(value):
+            return value
+
+        def call(*args, **kwargs):
+            with self._lock:
+                return value(*args, **kwargs)
+        return call
 
 
 class StorageTests(unittest.TestCase):
@@ -512,7 +534,6 @@ class StorageTests(unittest.TestCase):
         # Two writers that both store before either prunes each deleted the
         # other's chunks: the source ended empty or a writer failed on its
         # own deleted points (docs/evaluation/reliability.md).
-        import threading
         both_stored = threading.Barrier(2)
         store = vs._store_redacted
 
@@ -533,7 +554,8 @@ class StorageTests(unittest.TestCase):
             except Exception as error:
                 errors.append(error)
 
-        with patch.object(vs, '_store_redacted', side_effect=store_then_wait):
+        with patch.object(vs, '_store_redacted', side_effect=store_then_wait), \
+             patch.object(vs, '_get_client', return_value=OneCallAtATime(self.client)):
             writers = [threading.Thread(target=replace, args=(name,)) for name in versions]
             for writer in writers:
                 writer.start()
