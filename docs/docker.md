@@ -293,7 +293,8 @@ Each table holds at most 4096 entries in memory, and excess requests get 429.
 ### Public links on your relay
 
 A relay can also serve [Public links](artifacts.md#public-links), which show one Artifact Version to people without Istaryo ([ADR 0412](adr/0412-public-links-pass-through-a-relay-that-keeps-nothing.md)).
-It forwards each visitor's encrypted request to the sharing person's device and keeps nothing.
+It forwards encrypted bundles without storing them.
+For [short links](public-link-viewer.md#enable-short-links), it can also hold optional public preview text in memory on a device’s connection.
 
 For [external viewing](public-link-viewer.md) use the ordinary relay container behind your HTTPS proxy.
 Keep the public Host and forward WebSocket upgrades.
@@ -346,7 +347,8 @@ The next wildcard instructions apply only to embedded delivery, enabled alongsid
    `--presentation-visitors N` sets how many may follow one Presentation, 50 by default; see [Sync](sync.md) for its other limits.
 
 **Taking a link down.** Add the reported id to the relay's `--public-links-block` list ([ADR 0414](adr/0414-a-relays-operator-can-take-a-public-link-down.md)).
-For an external link take the 24 characters after `v-` in `v-<id>-<tag>` or `v-<id>-<tag>-p`.
+For a short link take the 24 characters between the domain's slash and `#`.
+For an earlier external link take the 24 characters after `v-` in `v-<id>-<tag>` or `v-<id>-<tag>-p`.
 For an embedded link take the first label, dropping the page suffix `-p` if present.
 
 ```text
@@ -412,7 +414,10 @@ For a domain on Cloudflare, that resolver takes `dnschallenge.provider=cloudflar
 A proxied record works too, since Cloudflare's Universal SSL covers one label under the domain, which is every link's names.
 Proxied, set SSL to Full (strict) with a certificate for `*.examplelinks.net` on the relay's proxy (a Cloudflare Origin CA certificate does), and leave Bot Fight Mode and "I'm Under Attack" off, because their challenge pages replace the viewer's requests.
 Cloudflare answers 524 when a device takes longer than 100 seconds to start its answer, before the relay's own two-minute limit.
-Every share response says `Cache-Control: no-store, no-transform`, so Cloudflare stores nothing and leaves the viewer's pinned scripts unchanged; it sees only encrypted bundles, since each link's key stays in the address's fragment, which browsers never send.
+Keep HTML, preview and data responses uncached and disable script rewriting.
+Only immutable release assets may be cached.
+Cloudflare sees encrypted bundles and any published preview text.
+Browsers omit the link key after `#` from requests.
 
 ## Several relay instances
 

@@ -76,3 +76,77 @@ func TestExternalViewer(t *testing.T) {
 		t.Fatal(string(msg), err)
 	}
 }
+
+func TestPathViewerPreview(t *testing.T) {
+	const domain = "viewer.example.com"
+	const api = "sync." + domain
+	const origin = "https://" + domain
+	proof, id := testProof("path with a card")
+	other, second := testProof("another path")
+	blocked, third := testProof("blocked path")
+	list := t.TempDir() + "/blocks"
+	writeTokens(t, list, third+"\n")
+	st := newShareTestWith(t, domain, func(s *shareRelay) {
+		if err := s.configureViewer("https://"+api, []string{domain}, false); err != nil {
+			t.Fatal(err)
+		}
+		s.pathViewer = true
+		var err error
+		if s.blocks, err = loadShareBlocks(list); err != nil {
+			t.Fatal(err)
+		}
+	})
+	resp := st.request("GET", api, "/health", nil)
+	defer resp.Body.Close()
+	var health map[string]any
+	if err := json.NewDecoder(resp.Body).Decode(&health); err != nil || health["public_links_path_viewer"] != true {
+		t.Fatal(health, err)
+	}
+	card := sharePreview{"Știință <&>", "Public description", time.Now().Unix() + 3600}
+	visit := func(link, action, viewer string, status int) {
+		t.Helper()
+		resp := st.request("GET", api, visitorPrefix+link+"/"+action, http.Header{"Origin": {viewer}})
+		defer resp.Body.Close()
+		if resp.StatusCode != status || resp.Header.Get("Cache-Control") != "no-store, no-transform" {
+			t.Fatalf("%s %d %v", action, resp.StatusCode, resp.Header)
+		}
+		if status == 200 {
+			var got sharePreview
+			if err := json.NewDecoder(resp.Body).Decode(&got); err != nil || got != card {
+				t.Fatal(got, err)
+			}
+		}
+	}
+	label := "https://s-" + id + "-" + strings.Repeat("b", 26) + "." + domain
+	visit(id, "bundle", origin, 403)
+	visit(id, "preview", label, 403)
+	visit(id, "bundle", label, 503)
+	visit(second, "bundle", label, 403)
+	visit(id, "preview", origin, 404)
+	p := st.provider()
+	p.send(map[string]any{"type": "announce", "proofs": []string{proof, blocked},
+		"previews": map[string]sharePreview{id: card, second: card, third: card}})
+	st.waitAnnounced(id, 1)
+	visit(id, "preview", origin, 200)
+	visit(third, "preview", origin, 410)
+	p.announce(other)
+	st.waitAnnounced(second, 1)
+	visit(second, "preview", origin, 404)
+	// A second proof in the frame serves as a barrier for the update.
+	p.send(map[string]any{"type": "withdraw", "proofs": []string{other}})
+	st.waitAnnounced(second, 0)
+	expired := card
+	expired.Expires = time.Now().Unix() - 1
+	p.send(map[string]any{"type": "announce", "proofs": []string{proof, other},
+		"previews": map[string]sharePreview{second: expired}})
+	st.waitAnnounced(second, 1)
+	visit(id, "preview", origin, 404)
+	visit(second, "preview", origin, 404)
+	for _, title := range []string{" ", "hi\nthere", strings.Repeat("a", 101)} {
+		bad := card
+		bad.Title = title
+		if bad.valid() {
+			t.Fatal("accepted invalid title")
+		}
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"html"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -12,7 +13,7 @@ import (
 const visitorPrefix = "/api/public-links/v2/"
 
 var (
-	visitorLabel = regexp.MustCompile(`^v-([a-z2-7]{24})-[a-z2-7]{26}$`)
+	visitorLabel = regexp.MustCompile(`^[vs]-([a-z2-7]{24})-[a-z2-7]{26}$`)
 	publicTLD    = regexp.MustCompile(`^[a-z]{2,63}$`)
 )
 
@@ -66,14 +67,29 @@ func (s *shareRelay) configureViewer(origin string, hosts []string, embedded boo
 	return nil
 }
 
+// Only the matching sync host has a path viewer. Keep serving issued links
+// when the operator stops advertising new ones.
+func (s *shareRelay) pathOrigin(host string) bool {
+	return host == s.host && s.apiHost == "sync."+host && slices.Contains(s.viewerHosts, host)
+}
+
 // An origin is mandatory even for native v2 consumers. This is a browser
 // isolation check, never proof that the visitor holds a link key.
-func (s *shareRelay) authorizedViewer(r *http.Request, id string) string {
+func (s *shareRelay) authorizedViewer(r *http.Request, id, action string) string {
 	if len(r.Header.Values("Origin")) != 1 {
 		return ""
 	}
 	host, ok := strings.CutPrefix(r.Header.Get("Origin"), "https://")
+	if action == "preview" {
+		if ok && s.pathOrigin(host) {
+			return host
+		}
+		return ""
+	}
 	label, suffix, _ := strings.Cut(host, ".")
+	if strings.HasPrefix(label, "s-") && !s.pathOrigin(suffix) {
+		return ""
+	}
 	match := visitorLabel.FindStringSubmatch(label)
 	if !ok || match == nil || match[1] != id {
 		return ""
@@ -102,14 +118,14 @@ func visitorHeaders(w http.ResponseWriter, viewer string) {
 
 func (s *shareRelay) visitorAPI(w http.ResponseWriter, r *http.Request) {
 	id, action, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, visitorPrefix), "/")
-	method := map[string]string{"bundle": "GET", "comment": "POST", "present": "GET"}[action]
+	method := map[string]string{"bundle": "GET", "comment": "POST", "present": "GET", "preview": "GET"}[action]
 	if s.apiHost == "" || strings.TrimSuffix(strings.ToLower(r.Host), ":443") != s.apiHost ||
 		!shareIDPattern.MatchString(id) || method == "" || r.URL.RawPath != "" || r.URL.RawQuery != "" || r.URL.ForceQuery {
 		visitorHeaders(w, "")
 		shareRefuse(w, http.StatusNotFound)
 		return
 	}
-	viewer := s.authorizedViewer(r, id)
+	viewer := s.authorizedViewer(r, id, action)
 	if viewer == "" {
 		visitorHeaders(w, "")
 		shareRefuse(w, http.StatusForbidden)
@@ -169,6 +185,8 @@ func (s *shareRelay) serveVisitor(w http.ResponseWriter, r *http.Request, name s
 	}
 	visitorHeaders(w, name.viewer)
 	switch name.action {
+	case "preview":
+		s.servePreview(w, name.id)
 	case "bundle":
 		s.serveBundle(w, r, name.id, true)
 	case "comment":

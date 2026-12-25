@@ -531,7 +531,7 @@ func TestPresenceDropsRatherThanWaitForASlowDevice(t *testing.T) {
 	share := newShareRelay(shareTestHost)
 	share.presence.queue = queue
 	srv := httptest.NewUnstartedServer(share.handler(relayMux("v1.2.3", relayPage, share, nil)))
-	gate := newWriteGate(srv.Listener)
+	gate := newWriteGate(relayListener(srv.Listener))
 	srv.Listener = gate
 	srv.Start()
 	t.Cleanup(srv.Close)

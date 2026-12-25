@@ -22,7 +22,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from imprint import agent_activity, cli_tasks, registry, tasks, workspace_policy
-from imprint.dispatch import dispatched, runners, store, worktrees
+from imprint.dispatch import dispatched, runners, store, symptoms, worktrees
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -440,6 +440,9 @@ class DispatchCase(unittest.TestCase):
                                  acceptance=['done.txt exists'])['id']
 
     def tearDown(self):
+        # A status read starts Mend's CI check, which can reopen the fixture's
+        # databases while the temporary directory is being removed.
+        symptoms.reset()
         # A Needs-you read may start landing's background Git and database work.
         # Let it finish while the fixture's environment and files still exist.
         landing_settled()

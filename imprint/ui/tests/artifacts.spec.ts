@@ -48,7 +48,10 @@ type Link = {
 };
 const linkId = (n: number) => `link${n}`.padEnd(24, 'q');
 const keyOf = (link: string) => `Key_${link.slice(4, 6)}-sEcReT${'Z'.repeat(30)}`;
-const urlOf = (link: string) => `https://${link}.${SHARE_HOST}/#${keyOf(link)}`;
+// New links arrive as paths. Previously shared links still copy as issued.
+const urlOf = (link: string) => link === linkId(11)
+  ? `https://quentistaryo.com/${link}#${keyOf(link)}`
+  : `https://${link}.${SHARE_HOST}/#${keyOf(link)}`;
 const available = { host: SHARE_HOST, reason: '', default_hours: 24, max_hours: 168 };
 const unavailable = {
   host: null, reason: 'Your relay does not serve Public links: its operator starts it with --public-links <share host>',
@@ -430,6 +433,7 @@ test('a Version is shared for the chosen time behind a warning, and its link cop
   await expect(dialog.getByRole('button', { name: '3 days' })).toHaveAttribute('aria-pressed', 'true');
   await expect(dialog.getByRole('button', { name: '24 hours' })).toHaveAttribute('aria-pressed', 'false');
   await expect(dialog.getByRole('checkbox', { name: 'Publish a link preview' })).toBeChecked();
+  await expect(dialog).toContainText('The title and description are public.');
   await expect(dialog.getByLabel('Public title')).toHaveValue('Pricing page');
   await dialog.getByLabel('Public description').fill('Compare plans');
   expect(state.shares).toEqual([]);
@@ -584,7 +588,7 @@ test('a Public link\'s address and key never go into a GET, the page\'s address 
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect.poll(() => state.details.length).toBeGreaterThan(1);
 
-  const secrets = [linkId(11), linkId(3)].flatMap(link => [urlOf(link), keyOf(link), `${link}.${SHARE_HOST}`]);
+  const secrets = [linkId(11), linkId(3)].flatMap(link => [urlOf(link), keyOf(link), urlOf(link).split('#')[0]]);
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(urlOf(linkId(3)));
   const gets = requests.filter(r => r.method === 'GET');
   expect(gets.length).toBeGreaterThan(3);

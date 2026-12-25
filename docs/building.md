@@ -124,6 +124,8 @@ The API refuses what the development server's pages load without an Origin, such
 
 A stable release of a commit that already had a dev prerelease builds it again as `vX.Y.Z`. Release from `main` once the dev prerelease has been tried.
 
+Before a stable release, take the website's pictures again with `make dashboard-build site-shots`, look at them and commit those that changed ([website screenshots](website-screenshots.md)), so the site shows the app being released.
+
 A release publishes every archive except Linux arm64.
 Each night [`arm64-nightly.yml`](../.github/workflows/arm64-nightly.yml) checks the newest stable release and the newest prerelease for a missing `imprint-linux-arm64.tar.gz` ([ADR 0334](adr/0334-linux-arm64-is-tested-and-attached-to-each-release-nightly.md)).
 For each missing archive, the tag's full Python suite runs on native Linux x64 and its Go checks, Python runtime and packaging tests and archive smoke run under arm64 emulation ([ADR 0505](adr/0505-linux-arm64-nightlies-run-the-full-python-suite-on-native-linux.md)).

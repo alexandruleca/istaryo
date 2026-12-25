@@ -7,6 +7,11 @@ import re
 from urllib.parse import urlencode
 
 OFFICIAL = 'quentistaryo.com'
+PATH_RELAY = 'https://sync.' + OFFICIAL
+# A previous reader must keep a new format as an unknown event, without
+# recreating a URL from its secrets using another format.
+SHARE_EVENTS = {1: 'shared', 2: 'shared_external', 3: 'shared_path'}
+EVENT_FORMATS = {kind: fmt for fmt, kind in SHARE_EVENTS.items()}
 _LABEL = re.compile(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?')
 _PRIVATE = {'localhost', 'local', 'internal', 'home', 'lan', 'corp', 'private', 'invalid', 'onion', 'alt'}
 
@@ -42,28 +47,38 @@ def preview_fields(value: dict | None) -> dict:
     raise ValueError('A public preview takes a title and a description')
 
 
-def external(link: str, key: str, relay: str, viewer: str, preview: dict | None) -> str:
+def path_route(host: str, viewer: str, relay: str) -> bool:
+    return host == viewer == OFFICIAL and relay == PATH_RELAY
+
+
+def external(link: str, key: str, relay: str, viewer: str, preview: dict | None, *, path: bool = False) -> str:
     from .artifacts.bundle import unb64
     raw = unb64(key)
     if len(raw) != 32 or not re.fullmatch('[a-z2-7]{24}', link):
         raise ValueError('Invalid Public link')
     relay = origin(relay)
+    if path:
+        if viewer != OFFICIAL or relay != PATH_RELAY:
+            raise ValueError('Unsupported Public link route')
+        return f'https://{viewer}/{link}#{key}'
     payload = b'\0'.join([b'istaryo-viewer-origin-v2', link.encode(), relay.encode(), raw])
     tag = base64.b32encode(hashlib.sha256(payload).digest()[:16]).decode().lower().rstrip('=')
     query = urlencode({'r': relay, **preview_fields(preview)})
     return f'https://v-{link}-{tag}.{authority(viewer)}/?{query}#v=2&key={key}'
 
 
-def valid_route(data: dict, external_link: bool) -> bool:
+def valid_route(data: dict, kind: str) -> bool:
     try:
         if 'preview' in data and not preview_fields(data['preview']):
             return False
         fmt = data.get('link_format', 1)
-        if type(fmt) is not int:
+        if type(fmt) is not int or fmt != EVENT_FORMATS[kind]:
             return False
-        if not external_link:
-            return fmt == 1 and 'viewer_host' not in data and 'relay_origin' not in data
-        return (fmt == 2 and authority(data.get('viewer_host')) == data['viewer_host']
+        if fmt == 3:
+            return path_route(data.get('host'), data.get('viewer_host'), data.get('relay_origin'))
+        if fmt == 1:
+            return 'viewer_host' not in data and 'relay_origin' not in data
+        return (authority(data.get('viewer_host')) == data['viewer_host']
                 and origin(data.get('relay_origin')) == data['relay_origin'])
     except ValueError:
         return False

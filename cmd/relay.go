@@ -140,7 +140,8 @@ var (
 	}
 	relayShareFlags = map[string]bool{
 		"--public-links-api-origin": true, "--public-links-viewer-host": true, "--public-links-embedded-viewer": true,
-		"--public-links": true, "--public-links-tokens": true, "--public-links-open": true, "--public-links-block": true,
+		"--public-links-path-viewer": true, "--public-links": true,
+		"--public-links-tokens": true, "--public-links-open": true, "--public-links-block": true,
 	}
 )
 
@@ -150,7 +151,7 @@ const RelayUsage = `  istaryo relay [--port N] [--ga4-id G-…] [--privacy-url U
                 [--no-remote]
                 [--public-links HOST (--public-links-tokens FILE | --public-links-open) [--public-links-block FILE]
                  [--public-links-api-origin HTTPS-ORIGIN] [--public-links-viewer-host HOST]
-                 [--public-links-embedded-viewer] [--presentation-visitors N]]
+                 [--public-links-embedded-viewer] [--public-links-path-viewer] [--presentation-visitors N]]
                 [--peers DNS-NAME --peer-tls-cert FILE --peer-tls-key FILE --peer-tls-ca FILE
                  [--peer-port N] [--peer-secret FILE [--peer-secret-optional]]]
                 [--push-credentials FILE [--push-key FILE] [--push-host HOST]]
@@ -165,6 +166,7 @@ const RelayUsage = `  istaryo relay [--port N] [--ga4-id G-…] [--privacy-url U
                              external viewer API on the public HTTPS relay origin. --public-links-viewer-host
                              allows a viewer suffix (repeatable, defaults to quentistaryo.com).
                              --public-links-embedded-viewer serves legacy links (wildcard DNS and TLS).
+                             --public-links-path-viewer announces a ready path viewer on the sharing domain.
                              --public-links-tokens lets only devices with a token from FILE ("<label> <token>"
                              lines, reread when it changes) share, --public-links-open lets every device share;
                              --public-links-block takes down the link ids FILE lists, one per line;
@@ -262,7 +264,7 @@ func Relay(args []string, version string) {
 	publicLinks := ""
 	var apiOrigin string
 	var viewerHosts []string
-	var embedded, apiSet bool
+	var embedded, apiSet, pathViewer bool
 	tokensFile := ""
 	openLinks := false
 	blockFile := ""
@@ -300,6 +302,9 @@ func Relay(args []string, version string) {
 		}
 		if arg == "--public-links-viewer-host" {
 			viewerHosts = append(viewerHosts, args[i+1])
+		}
+		if arg == "--public-links-path-viewer" {
+			pathViewer = true
 		}
 		if arg == "--public-links-embedded-viewer" {
 			embedded = true
@@ -371,7 +376,7 @@ func Relay(args []string, version string) {
 	if err := checkPublicLinksAccess(publicLinks, tokensFile, openLinks); err != nil {
 		output.Fail(err.Error())
 	}
-	if (apiSet || embedded || len(viewerHosts) > 0) && publicLinks == "" {
+	if (apiSet || embedded || pathViewer || len(viewerHosts) > 0) && publicLinks == "" {
 		output.Fail("Viewer flags require --public-links")
 	}
 	if apiSet && apiOrigin == "" {
@@ -405,6 +410,10 @@ func Relay(args []string, version string) {
 		if err := share.configureViewer(apiOrigin, viewerHosts, embedded); err != nil {
 			output.Fail(err.Error())
 		}
+		if pathViewer && !share.pathOrigin(share.host) {
+			output.Fail("--public-links-path-viewer requires the sharing domain as an allowed viewer and its sync host as the API origin")
+		}
+		share.pathViewer = pathViewer
 		share.presentVisitors = presentationVisitors
 	}
 	if tokensFile != "" {
@@ -507,7 +516,7 @@ func Relay(args []string, version string) {
 		IdleTimeout:       time.Minute,
 	}
 	go func() {
-		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
+		if err := server.Serve(relayListener(listener)); err != nil && err != http.ErrServerClosed {
 			output.Fail("Relay error: " + err.Error())
 		}
 	}()
@@ -632,6 +641,7 @@ func relayHealthFor(version string, share *shareRelay, remote *remoteRelay) http
 	var api int
 	var embedded *bool
 	var viewers []string
+	var pathViewer bool
 	if share != nil {
 		publicLinks, access = share.host, share.accessMode()
 		embedded = &share.embedded
@@ -642,6 +652,7 @@ func relayHealthFor(version string, share *shareRelay, remote *remoteRelay) http
 				publicLinks = ""
 			}
 			viewers = share.viewerHosts
+			pathViewer = share.pathViewer
 		}
 	}
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -678,9 +689,10 @@ func relayHealthFor(version string, share *shareRelay, remote *remoteRelay) http
 			Embedded    *bool     `json:"public_links_embedded_viewer,omitempty"`
 			Viewers     []string  `json:"public_links_viewer_hosts,omitempty"`
 			Scope       string    `json:"public_links_scope,omitempty"`
+			PathViewer  bool      `json:"public_links_path_viewer,omitempty"`
 			Push        bool      `json:"push"`
 		}{status, version, count, relayedSessions.Load(), relayStarted, instance, peers, remoteOn, publicLinks, access, api, embedded,
-			viewers, scope, relayPush != nil})
+			viewers, scope, pathViewer, relayPush != nil})
 	}
 }
 

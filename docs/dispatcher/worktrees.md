@@ -28,6 +28,16 @@ The reviewer checkpoints the reviewed commit at the verdict and Istaryo retries 
 Istaryo pushes a merge completed during review for Deploy.
 [ADR 0254](../adr/0254-a-tasks-branch-takes-in-its-base-before-each-run-and-a-blocker-counts-once-its-work-is-in-the-base.md).
 
+## Read-only copies
+
+For a refinement, a mending or a hand-back review, Istaryo fetches the upstream of the branch checked out in your project folder and makes a throwaway detached worktree at the fetched tip.
+If the fetch fails, Istaryo uses the tip it last fetched on this device or skips the run if it has no such tip.
+With no upstream remote or with a detached HEAD, the copy starts at your folder's commit.
+Your local branches and files stay as they are.
+A combined Feature review always reads the exact head selected for review.
+The first checkpoint names the commit and explains the choice.
+For Mend and combined Feature reviews, the first line of the run log gives that information ([ADR 0613](../adr/0613-read-only-sessions-start-from-the-fetched-branch-tip.md)).
+
 ## A start that finds an old branch
 
 A Task worked on several devices can leave this one behind.

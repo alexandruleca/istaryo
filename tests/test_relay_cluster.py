@@ -66,7 +66,7 @@ def home(key: str, members: list[str]) -> str:
 class Cluster:
     """Relay processes on loopback acting as one."""
 
-    def __init__(self, case: unittest.TestCase, count: int = 3):
+    def __init__(self, case: unittest.TestCase, count: int = 3, *, path_viewer=False):
         self.case = case
         self.binary = relay_binary()
         self.folder = Path(case.enterContext(tempfile.TemporaryDirectory()))
@@ -84,7 +84,9 @@ class Cluster:
             ports = list(ports)
             self.ports, self.peer_ports = ports[:count], ports[count:]
             self.members = sorted(f'127.0.0.1:{port}' for port in self.peer_ports)
-            self.share_host = f'share.localhost:{self.ports[0]}'
+            self.share_host = 'example.com' if path_viewer else f'share.localhost:{self.ports[0]}'
+            self.viewer_flags = (['--public-links-viewer-host', self.share_host, '--public-links-path-viewer']
+                                 if path_viewer else [])
             self.processes: list[subprocess.Popen] = [self.start(i) for i in range(count)]
             if self.started():
                 break
@@ -116,7 +118,8 @@ class Cluster:
                  '--peer-tls-cert', str(self.identities[i] / 'peer.crt'),
                  '--peer-tls-key', str(self.identities[i] / 'peer.key'),
                  '--public-links', self.share_host, '--public-links-open',
-                 '--public-links-api-origin', 'https://sync.example.com', '--public-links-embedded-viewer'],
+                 '--public-links-api-origin', 'https://sync.example.com', '--public-links-embedded-viewer',
+                 *self.viewer_flags],
                 stdout=log, stderr=subprocess.STDOUT,
                 env={**os.environ, 'IMPRINT_RELAY_TEST_PEERS': ','.join(self.members)})
         self.case.addCleanup(self.stop, process)
@@ -381,6 +384,54 @@ class ClusterSyncTests(unittest.TestCase):
                         for task in tasks:
                             task.cancel()
                         await asyncio.gather(*tasks, return_exceptions=True)
+        cluster.run(scenario())
+
+
+@unittest.skipUnless(GO or GIVEN, NO_RELAY)
+class ClusterPreviewTests(unittest.TestCase):
+    def test_preview_follows_the_proof_without_requesting_a_bundle(self):
+        cluster = Cluster(self, path_viewer=True)
+        _, proof = bundle.new_secrets()
+        link = bundle.link_id(proof)
+        preview = {'title': 'Plans', 'description': 'Summer'}
+        item = {'link': link, 'proof': bundle.b64(proof), 'link_format': 3, 'preview': preview,
+                'expires_at': int(time.time()) + 3600}
+
+        def request(port):
+            connection = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+            try:
+                connection.request('GET', f'/api/public-links/v2/{link}/preview',
+                                   headers={'Host': 'sync.example.com', 'Origin': 'https://example.com'})
+                response = connection.getresponse()
+                return response.status, response.read()
+            finally:
+                connection.close()
+
+        async def expect(port, wanted):
+            for _ in range(200):
+                status, body = await asyncio.to_thread(request, port)
+                if status == wanted:
+                    if wanted == 200:
+                        self.assertEqual(json.loads(body), {**preview, 'expires_at': item['expires_at']})
+                    return
+                await asyncio.sleep(.05)
+            self.fail(f'preview on {port} returned {status}, expected {wanted}')
+
+        async def scenario():
+            provider = share_provider.Provider(cluster.relay(0), cluster.share_host, {})
+            async with ws_connect(provider.url) as socket:
+                provider._ws = socket
+                await provider.set_links({link: item})
+                for port in cluster.ports:
+                    await expect(port, 200)
+                item.pop('preview')
+                await provider.set_links({link: item})
+                for port in cluster.ports:
+                    await expect(port, 404)
+                # No get should have been queued on the provider socket.
+                with self.assertRaises(asyncio.TimeoutError):
+                    await asyncio.wait_for(socket.recv(), .2)
+
         cluster.run(scenario())
 
 

@@ -189,7 +189,7 @@ export function ShareDialog({ artifact, version, workspace, now, onAnswer, onSho
                   {publishPreview ? (
                     <>
                       <p className="text-xs text-muted-foreground">
-                        These details are public in the URL. Chats and logs may keep them after the link expires.
+                        The title and description are public. Relay operators and chat apps can see them and may keep them after the link expires.
                       </p>
                       <Input aria-label="Public title" placeholder="Public title" value={title} maxLength={100}
                         disabled={creating} onChange={(e) => setTitle(e.target.value)} />

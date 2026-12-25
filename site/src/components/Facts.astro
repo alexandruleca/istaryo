@@ -1,0 +1,24 @@
+---
+// Short facts in a row, each with an icon: for ideas no screen shows.
+import type { ComponentProps } from 'astro/types';
+import Icon from './Icon.astro';
+
+export type Fact = { icon: ComponentProps<typeof Icon>['name']; title: string; body: string };
+interface Props {
+  facts: readonly Fact[];
+  /** How many stand side by side on a wide screen. */
+  columns?: 3 | 4;
+  class?: string;
+}
+const { facts, columns = 3, class: className = '' } = Astro.props;
+---
+
+<ul class={`grid gap-x-8 gap-y-9 sm:grid-cols-2 ${columns === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} ${className}`}>
+  {facts.map((fact) => (
+    <li>
+      <span class="icon-tile"><Icon name={fact.icon} size={19} /></span>
+      <h3 class="mt-4 font-semibold">{fact.title}</h3>
+      <p class="mt-2 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">{fact.body}</p>
+    </li>
+  ))}
+</ul>

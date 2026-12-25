@@ -140,7 +140,7 @@ test('copy or move several topics: preview, progress, result and move back', asy
     { type: 'output', text: 'Done: 75 moved of 75 scanned (removed from source) + 0 new KG facts\n' }, { type: 'done' },
   ]) }));
   await page.route('**/api/config', route => route.fulfill({ json: { settings: [] } }));
-  await page.goto('/settings/');
+  await page.goto('/settings/#workspaces');
   await page.getByRole('button', { name: 'Copy or move memories…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Copy or move to another workspace' });
   await dialog.getByRole('button', { name: 'topics' }).click();

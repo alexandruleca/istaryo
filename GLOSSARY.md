@@ -225,6 +225,10 @@ _Avoid_: board (the Board holds Tasks; a canvas's board is only its layout), whi
 An address anyone can open, for a limited time, that shows one Version of an Artifact outside the person's devices.
 _Avoid_: share link, share code, permalink
 
+**Link preview**:
+The public title and short description the person chooses to show in chats when sharing a Public link.
+Turning it off leaves a generic Istaryo card.
+
 **Viewer**:
 The browser application that opens a Public link and shows its Version to a Visitor.
 The person chooses whether an independent host or the relay supplies it.

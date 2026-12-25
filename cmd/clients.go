@@ -70,6 +70,46 @@ type clientStatus struct {
 	// WSL are the WSL profiles this installation registered the client in,
 	// each with the same folders in that profile's home (ADR 0301).
 	WSL []wslFolders `json:"wsl,omitempty"`
+	// WSLPlaces are the WSL profiles recorded for the client, also for one with
+	// no folders there, such as Cline. The dashboard's Connected agents shows
+	// them.
+	WSLPlaces []wslPlace `json:"wsl_places,omitempty"`
+	// SharedWith names the clients that register through the same files as
+	// this one, so disconnecting either removes the registrations both are
+	// connected through: ChatGPT Desktop registers through the Codex profile
+	// it shares (cmd/cleanup.go). The dashboard's Connected agents warns
+	// about them before a disconnect.
+	SharedWith []string `json:"shared_with,omitempty"`
+}
+
+// sharedRegistrations pairs the clients whose registrations name the same
+// file, computed from the clients table's own registration lists so the
+// pairing follows the table and needs no second list. A client with no
+// registrations (an uninstalled ChatGPT Desktop, for one) shares nothing.
+func sharedRegistrations() map[string][]string {
+	shared := map[string][]string{}
+	lists := make([][]clientCleanup, len(clients))
+	for i, c := range clients {
+		if c.registrations != nil {
+			lists[i] = c.registrations()
+		}
+	}
+	for i := range clients {
+		seen := map[string]bool{}
+		for _, r := range lists[i] {
+			seen[r.registry] = true
+		}
+		for j := i + 1; j < len(clients); j++ {
+			for _, r := range lists[j] {
+				if seen[r.registry] {
+					shared[clients[i].name] = append(shared[clients[i].name], clients[j].name)
+					shared[clients[j].name] = append(shared[clients[j].name], clients[i].name)
+					break
+				}
+			}
+		}
+	}
+	return shared
 }
 
 // wslFolders are a client's skill and persona folders in one registered WSL
@@ -131,16 +171,28 @@ func wslClientFolders(c client, records []wslRegistration) []wslFolders {
 	return found
 }
 
-// wslPlaces names the WSL profiles recorded for a client, for imprint clients.
-func wslPlaces(name string, records []wslRegistration) []string {
-	var places []string
+// wslPlace is one WSL profile a client is registered in, named as the text
+// list prints it: "WSL Ubuntu-26.04", with the user or "custom home" after a
+// Custom one. Settings -> WSL profiles and the installer enroll only a
+// distribution's default profile; a Custom one takes imprint wsl setup with
+// the user and home options it was enrolled with.
+type wslPlace struct {
+	Name   string `json:"name"`
+	Custom bool   `json:"custom,omitempty"`
+}
+
+// wslPlaces lists the WSL profiles recorded for a client, for imprint clients.
+func wslPlaces(name string, records []wslRegistration) []wslPlace {
+	var places []wslPlace
 	for _, r := range records {
 		if r.Target != name {
 			continue
 		}
-		place := "WSL " + r.Profile.Distribution
+		place := wslPlace{Name: "WSL " + r.Profile.Distribution, Custom: r.User != "" || r.CustomProfile}
 		if r.User != "" {
-			place += " (" + r.User + ")"
+			place.Name += " (" + r.User + ")"
+		} else if r.CustomProfile {
+			place.Name += " (custom home)"
 		}
 		if !slices.Contains(places, place) {
 			places = append(places, place)
@@ -165,9 +217,10 @@ func Clients(args []string) {
 		output.Fail("Could not read WSL client registrations: " + err.Error())
 	}
 	list := make([]clientStatus, 0, len(clients))
+	shared := sharedRegistrations()
 	for _, c := range clients {
 		connected, err := isConnected(c, project)
-		status := clientStatus{Name: c.name, Label: c.label, Connected: connected}
+		status := clientStatus{Name: c.name, Label: c.label, Connected: connected, SharedWith: shared[c.name]}
 		if err != nil {
 			status.Error = err.Error()
 		}
@@ -182,6 +235,7 @@ func Clients(args []string) {
 			status.RequireSkills = c.requireSkills()
 		}
 		status.WSL = wslClientFolders(c, records)
+		status.WSLPlaces = wslPlaces(c.name, records)
 		list = append(list, status)
 	}
 	if asJSON {
@@ -198,8 +252,8 @@ func Clients(args []string) {
 			state += " (" + s.Error + ")"
 		}
 		fmt.Printf("  %-16s %-16s %s\n", s.Label, s.Name, state)
-		for _, place := range wslPlaces(s.Name, records) {
-			fmt.Printf("  %-16s %-16s connected in %s\n", "", "", place)
+		for _, place := range s.WSLPlaces {
+			fmt.Printf("  %-16s %-16s connected in %s\n", "", "", place.Name)
 		}
 	}
 	fmt.Println()

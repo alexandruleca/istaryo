@@ -3,9 +3,11 @@ import { defineConfig } from 'astro/config';
 import { loadEnv } from 'vite';
 import starlight from '@astrojs/starlight';
 import mdx from '@astrojs/mdx';
+import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { satteri } from '@astrojs/markdown-satteri';
 import { docLinks } from './scripts/doc-links.mjs';
+import { movedPages } from './src/lib/moved-pages.mjs';
 import { analyticsTags, volentiLoader, volentiSnippet } from './src/lib/volenti.mjs';
 
 const env = loadEnv(process.env.NODE_ENV ?? '', process.cwd(), 'PUBLIC_');
@@ -67,7 +69,11 @@ const fontHead = [
 export default defineConfig({
   site: 'https://istaryo.com',
   // The ADR index is docs/adr/README.md, so GitHub shows it in the folder.
-  redirects: { '/adr': '/adr/readme/', '/ui-ux-review': '/dashboard/' },
+  redirects: {
+    '/adr': '/adr/readme/',
+    '/ui-ux-review': '/dashboard/',
+    // Pages that became sections of the job pages: src/pages/[moved].astro, which keeps a link's anchor and query.
+  },
   // Templates are written with HTML whitespace semantics; Astro 7's default
   // JSX rules would drop the spaces between inline elements and text.
   compressHTML: true,
@@ -89,130 +95,158 @@ export default defineConfig({
       head: [...analyticsHead, ...anchorHead, ...fontHead, ...mermaidHead],
       customCss: ['./src/styles/starlight.css'],
       sidebar: [
+        // For someone who never opens a terminal; everything else is reference.
         {
-          label: 'Start',
+          label: 'Guides',
           items: [
-            { label: 'Installation', slug: 'installation' },
-            { label: 'Dashboard', slug: 'dashboard' },
+            { label: 'Install and connect your agents', slug: 'guides/connect-your-agents' },
+            { label: 'Add a folder or a document', slug: 'guides/add-to-memory' },
+            { label: 'Search your memory', slug: 'guides/search-your-memory' },
+            { label: 'Hand off your first Task', slug: 'guides/hand-off-a-task' },
+            { label: 'Follow your agents and answer them', slug: 'guides/answer-your-agents' },
+            { label: 'Answer from your phone', slug: 'guides/answer-from-your-phone' },
+            { label: 'Pair a second device', slug: 'guides/pair-a-device' },
+            { label: 'Share a Public link', slug: 'guides/share-a-public-link' },
+            { label: 'Present an Artifact', slug: 'guides/present-an-artifact' },
+            { label: 'Talk to Echo', slug: 'guides/talk-to-echo' },
+            { label: 'Set a reminder', slug: 'guides/set-a-reminder' },
+            { label: 'Record and transcribe', slug: 'guides/record-and-transcribe' },
           ],
         },
         {
-          label: 'Istaryo Imprint',
-          items: [
-            { label: 'Notes', slug: 'notes' },
-            { label: 'Browser extension (preview)', slug: 'browser-extension' },
-            { label: 'MCP tools', slug: 'mcp' },
-            { label: 'Indexing and retrieval', slug: 'indexing-retrieval' },
-            { label: 'Chunking', slug: 'chunking' },
-            { label: 'Source memory', slug: 'source-memory' },
-            { label: 'Tagging', slug: 'tagging' },
-            { label: 'Embeddings', slug: 'embeddings' },
-            { label: 'Audio ingestion', slug: 'audio-ingestion' },
-          ],
-        },
-        {
-          label: 'Istaryo Echo',
-          items: [
-            { label: 'Echo voice companion', slug: 'live-voice' },
-          ],
-        },
-        {
-          label: 'Istaryo Forge',
+          label: 'Reference',
+          collapsed: true,
           items: [
             {
-              label: 'Agents',
+              label: 'Start',
               items: [
-                { label: 'Live', slug: 'agents/live' },
-                { label: 'Needs you', slug: 'agents/needs-you' },
-                { label: 'Board', slug: 'agents/board' },
-                { label: 'Features', slug: 'agents/features' },
-                { label: 'History', slug: 'agents/history' },
-                { label: 'Mend', slug: 'agents/mend' },
-                { label: 'Tokens', slug: 'agents/tokens' },
-                { label: 'Hosted sessions', slug: 'agents/hosted-cursor' },
+                { label: 'Installation', slug: 'installation' },
+                { label: 'Dashboard', slug: 'dashboard' },
+                { label: 'Release notes', slug: 'release-notes' },
               ],
             },
-            { label: 'Skills and personas', slug: 'skills' },
-            { label: 'The Board', slug: 'tasks' },
             {
-              label: 'Dispatcher',
+              label: 'Istaryo Imprint',
               items: [
-                { label: 'Roles', slug: 'dispatcher/roles' },
-                { label: 'Projects, folders and clones', slug: 'dispatcher/projects' },
-                { label: 'Clients and sandboxes', slug: 'dispatcher/clients' },
-                { label: 'Branches, base merges and worktrees', slug: 'dispatcher/worktrees' },
-                { label: 'Pushing, Land and Blockers landing', slug: 'dispatcher/landing' },
-                { label: 'Claims, stopping, failures and limits', slug: 'dispatcher/sessions' },
-                { label: 'Refine', slug: 'dispatcher/refine' },
+                { label: 'Notes', slug: 'notes' },
+                { label: 'Browser extension (preview)', slug: 'browser-extension' },
+                { label: 'MCP tools', slug: 'mcp' },
+                { label: 'Indexing and retrieval', slug: 'indexing-retrieval' },
+                { label: 'Chunking', slug: 'chunking' },
+                { label: 'Source memory', slug: 'source-memory' },
+                { label: 'Tagging', slug: 'tagging' },
+                { label: 'Embeddings', slug: 'embeddings' },
+                { label: 'Audio ingestion', slug: 'audio-ingestion' },
               ],
             },
-          ],
-        },
-        {
-          label: 'Istaryo Mesh',
-          items: [
-            { label: 'Artifacts and Public links', slug: 'artifacts' },
-            { label: 'Sync', slug: 'sync' },
-            { label: 'Public link channels', slug: 'public-link-channels' },
-            { label: 'Devices', slug: 'devices' },
-          ],
-        },
-        {
-          label: 'Istaryo Ranyar',
-          items: [
-            { label: 'Android app', slug: 'android' },
-          ],
-        },
-        {
-          label: 'Istaryo Core',
-          items: [
-            { label: 'HTTP API', slug: 'api' },
-            { label: 'Workspaces', slug: 'workspaces' },
-            { label: 'Queue', slug: 'queue' },
-            { label: 'Secret redaction', slug: 'redaction' },
-            { label: 'Local model selection', slug: 'local-model-selection' },
-            { label: 'Local helper models', slug: 'local-models' },
-            { label: 'Integrations', slug: 'integrations' },
-            { label: 'Configuration', slug: 'configuration' },
-            { label: 'Docker', slug: 'docker' },
-            { label: 'Building from source', slug: 'building' },
-            { label: 'Threat model', slug: 'threat-model' },
-            { label: 'Security scanning', slug: 'security-scanning' },
-            { label: 'CI runners', slug: 'ci-runners' },
-          ],
-        },
-        {
-          label: 'Architecture',
-          items: [
-            { label: 'Overview', slug: 'architecture' },
-          ],
-        },
-        {
-          label: 'Engineering',
-          items: [
-            { label: 'Documentation index', slug: 'readme' },
-            { label: 'Benchmarks', slug: 'docs/benchmarks' },
-            { label: 'Context budgets', slug: 'context-budgets' },
-            { label: 'Platform validation', slug: 'platform-validation' },
-            { label: 'Architecture decisions', slug: 'adr/readme' },
-          ],
-        },
-        {
-          label: 'Evaluation',
-          items: [
-            { label: 'Production-readiness scorecard', slug: 'evaluation/scorecard' },
-            { label: 'Memory lifecycle', slug: 'evaluation/memory-lifecycle' },
-            { label: 'Agent pilot', slug: 'evaluation/agent-pilot' },
-            { label: 'Reliability under faults', slug: 'evaluation/reliability' },
-            { label: 'Engineering baseline', slug: 'evaluation/baseline' },
-            { label: 'Evaluation log', slug: 'evaluation/log' },
-          ],
-        },
-        {
-          label: 'Research and experiments',
-          items: [
-            { label: 'Voice and avatar feasibility', slug: 'voice-avatar-feasibility' },
-            { label: 'LFM2.5-Audio experiment', slug: 'lfm-audio-prototype' },
+            {
+              label: 'Istaryo Echo',
+              items: [
+                { label: 'Echo voice companion', slug: 'live-voice' },
+              ],
+            },
+            {
+              label: 'Istaryo Forge',
+              items: [
+                {
+                  label: 'Agents',
+                  items: [
+                    { label: 'Live', slug: 'agents/live' },
+                    { label: 'Needs you', slug: 'agents/needs-you' },
+                    { label: 'Board', slug: 'agents/board' },
+                    { label: 'Features', slug: 'agents/features' },
+                    { label: 'History', slug: 'agents/history' },
+                    { label: 'Mend', slug: 'agents/mend' },
+                    { label: 'Tokens', slug: 'agents/tokens' },
+                    { label: 'Hosted sessions', slug: 'agents/hosted-cursor' },
+                  ],
+                },
+                { label: 'Skills and personas', slug: 'skills' },
+                { label: 'The Board', slug: 'tasks' },
+                {
+                  label: 'Dispatcher',
+                  items: [
+                    { label: 'Roles', slug: 'dispatcher/roles' },
+                    { label: 'Projects, folders and clones', slug: 'dispatcher/projects' },
+                    { label: 'Clients and sandboxes', slug: 'dispatcher/clients' },
+                    { label: 'Branches, base merges and worktrees', slug: 'dispatcher/worktrees' },
+                    { label: 'Pushing, Land and Blockers landing', slug: 'dispatcher/landing' },
+                    { label: 'Claims, stopping, failures and limits', slug: 'dispatcher/sessions' },
+                    { label: 'Refine', slug: 'dispatcher/refine' },
+                  ],
+                },
+              ],
+            },
+            {
+              label: 'Istaryo Mesh',
+              items: [
+                { label: 'Artifacts and Public links', slug: 'artifacts' },
+                { label: 'Sync', slug: 'sync' },
+                { label: 'Public link channels', slug: 'public-link-channels' },
+                { label: 'Public link viewer', slug: 'public-link-viewer' },
+                { label: 'Devices', slug: 'devices' },
+              ],
+            },
+            {
+              label: 'Istaryo Ranyar',
+              items: [
+                { label: 'Android app', slug: 'android' },
+              ],
+            },
+            {
+              label: 'Istaryo Core',
+              items: [
+                { label: 'HTTP API', slug: 'api' },
+                { label: 'Workspaces', slug: 'workspaces' },
+                { label: 'Queue', slug: 'queue' },
+                { label: 'Secret redaction', slug: 'redaction' },
+                { label: 'Local model selection', slug: 'local-model-selection' },
+                { label: 'Local helper models', slug: 'local-models' },
+                { label: 'Integrations', slug: 'integrations' },
+                { label: 'Configuration', slug: 'configuration' },
+                { label: 'Docker', slug: 'docker' },
+                { label: 'TLS between relay instances', slug: 'relay-peer-tls' },
+                { label: 'Building from source', slug: 'building' },
+                { label: 'Website screenshots', slug: 'website-screenshots' },
+                { label: 'Threat model', slug: 'threat-model' },
+                { label: 'Security scanning', slug: 'security-scanning' },
+                { label: 'CI runners', slug: 'ci-runners' },
+              ],
+            },
+            {
+              label: 'Architecture',
+              items: [
+                { label: 'Overview', slug: 'architecture' },
+              ],
+            },
+            {
+              label: 'Engineering',
+              items: [
+                { label: 'Documentation index', slug: 'readme' },
+                { label: 'Benchmarks', slug: 'docs/benchmarks' },
+                { label: 'Context budgets', slug: 'context-budgets' },
+                { label: 'Platform validation', slug: 'platform-validation' },
+                { label: 'Architecture decisions', slug: 'adr/readme' },
+              ],
+            },
+            {
+              label: 'Evaluation',
+              items: [
+                { label: 'Production-readiness scorecard', slug: 'evaluation/scorecard' },
+                { label: 'Memory lifecycle', slug: 'evaluation/memory-lifecycle' },
+                { label: 'Agent pilot', slug: 'evaluation/agent-pilot' },
+                { label: 'Reliability under faults', slug: 'evaluation/reliability' },
+                { label: 'Engineering baseline', slug: 'evaluation/baseline' },
+                { label: 'Evaluation log', slug: 'evaluation/log' },
+              ],
+            },
+            {
+              label: 'Research and experiments',
+              items: [
+                { label: 'Voice and avatar feasibility', slug: 'voice-avatar-feasibility' },
+                { label: 'LFM2.5-Audio experiment', slug: 'lfm-audio-prototype' },
+              ],
+            },
           ],
         },
       ],
@@ -227,5 +261,7 @@ export default defineConfig({
       disable404Route: true,
     }),
     mdx(),
+    // Starlight leaves the sitemap to this one. /faq/ and the moved pages only say where things went.
+    sitemap({ filter: (page) => !['/faq/', ...Object.keys(movedPages).map((name) => `/${name}/`)].includes(new URL(page).pathname) }),
   ],
 });

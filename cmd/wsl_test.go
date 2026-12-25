@@ -1096,6 +1096,7 @@ func TestWSLListingReportsProfilesAndEnrollment(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Ticked in the installer, which stopped before it registered this one (T-8wx1m).
 	if err := os.WriteFile(filepath.Join(project, ".wsl-integrations.txt"), []byte("Ubuntu|cursor\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -1105,7 +1106,7 @@ func TestWSLListingReportsProfilesAndEnrollment(t *testing.T) {
 	want := `{"targets":[{"name":"claude-code","label":"Claude Code"},{"name":"cursor","label":"Cursor"},{"name":"codex","label":"Codex"},{"name":"copilot","label":"GitHub Copilot"},{"name":"cline","label":"Cline"},{"name":"opencode","label":"OpenCode"},{"name":"grok","label":"Grok"}],` +
 		`"distributions":[{"distribution":"Ubuntu","home":"/home/me","clients":[` +
 		`{"name":"claude-code","profile":"/home/me/.claude","enrolled":true},` +
-		`{"name":"cursor","profile":"/home/me/.cursor","enrolled":true},` +
+		`{"name":"cursor","profile":"/home/me/.cursor","enrolled":false},` +
 		`{"name":"codex","profile":"","enrolled":false},` +
 		`{"name":"copilot","profile":"","enrolled":false},` +
 		`{"name":"cline","profile":"/home/me/.cline","enrolled":false},` +

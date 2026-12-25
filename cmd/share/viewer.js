@@ -248,33 +248,47 @@
     }
   }
 
-  // forget frames the page origin's bootstrap out of sight to remove what an
-  // earlier visit left there: the link is gone, so its files must not stay.
-  function forget(origin) {
+  // Only the trusted bootstrap visits the ordinary page origin. It expires
+  // cookies before reporting ready. On 410 also remove old files and workers.
+  function cleanPage(origin, ended) {
+    return new Promise(resolve => {
+      const frame = document.createElement('iframe');
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      frame.setAttribute('referrerpolicy', 'no-referrer');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.tabIndex = -1;
+      frame.hidden = true;
+      const done = () => {
+        clearTimeout(timer);
+        window.removeEventListener('message', listen);
+        frame.remove();
+        resolve();
+      };
+      const listen = (event) => {
+        if (event.origin !== origin || event.source !== frame.contentWindow) return;
+        const message = event.data;
+        if (message?.type === 'ready') {
+          if (!ended) return done();
+          frame.contentWindow.postMessage({type: 'clear'}, origin);
+        } else if (message?.type === 'cleared' || message?.type === 'failed') {
+          done();
+        }
+      };
+      window.addEventListener('message', listen);
+      const timer = setTimeout(done, ended ? 15000 : 3000);
+      frame.src = origin + pagePath;
+      document.body.append(frame);
+    });
+  }
+
+  // Frames for the files, canvas screens and replay must share the same
+  // temporary storage partition, including the service worker and cache.
+  function pageFrame() {
     const frame = document.createElement('iframe');
+    frame.setAttribute('credentialless', '');
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     frame.setAttribute('referrerpolicy', 'no-referrer');
-    frame.setAttribute('aria-hidden', 'true');
-    frame.tabIndex = -1;
-    frame.hidden = true;
-    const done = () => {
-      window.removeEventListener('message', listen);
-      frame.remove();
-    };
-    const listen = (event) => {
-      if (event.origin !== origin || event.source !== frame.contentWindow) return;
-      const message = event.data;
-      if (!message || typeof message !== 'object') return;
-      if (message.type === 'ready') {
-        frame.contentWindow.postMessage({type: 'clear'}, origin);
-      } else if (message.type === 'cleared' || message.type === 'failed') {
-        done();
-      }
-    };
-    window.addEventListener('message', listen);
-    setTimeout(done, 15000);
-    frame.src = origin + pagePath;
-    document.body.append(frame);
+    return frame;
   }
 
   // skewOf is how far the relay's clock, which the response's Date gives, is
@@ -288,9 +302,7 @@
   // moved rather than copied, and later only that they were sent. opened is
   // called once the page first opens, with its frame. It returns the frame.
   function start(origin, entry, files, title, expires, kind, opened) {
-    const frame = document.createElement('iframe');
-    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
-    frame.setAttribute('referrerpolicy', 'no-referrer');
+    const frame = pageFrame();
     frame.title = title || 'Shared page';
     let waiting = files;
     let open = false;
@@ -1378,10 +1390,8 @@
 
     function openReplica() {
       if (replica || canvas) return;
-      replica = document.createElement('iframe');
+      replica = pageFrame();
       replica.className = 'replica';
-      replica.setAttribute('sandbox', 'allow-scripts allow-same-origin');
-      replica.setAttribute('referrerpolicy', 'no-referrer');
       replica.title = 'What the person presenting sees';
       ready = false;
       reloaded = false;
@@ -1967,7 +1977,7 @@
     if (waited) opening();
     // Only 410 says the link is over: a 404 comes from one device that lacks
     // the page, and the visitor's other tabs of the link may be showing it.
-    if (response.status === 410) forget(origin);
+    if (response.status === 410) cleanPage(origin, true);
     if (response.status === 410 && response.headers.get('Imprint-Share-Ended') === 'taken-down') {
       return show('takendown');
     }
@@ -1983,9 +1993,10 @@
       return show('decrypt');
     }
     if (external && bundle.header.expires_at * 1000 <= Date.now()) {
-      forget(origin);
+      cleanPage(origin, true);
       return show('gone');
     }
+    if ('credentialless' in HTMLIFrameElement.prototype) await cleanPage(origin, false);
     showHeader(bundle.header);
     // The Version's paths, for the pages of the visitor's own copy (presence).
     const paths = bundle.files.map((file) => file.path);
@@ -1993,7 +2004,7 @@
     const copy = bundle.header.kind === 'demo' ? null : {
       entry: bundle.header.entry,
       version: typeof bundle.header.version === 'string' ? bundle.header.version : null,
-      // The HTML pages, each with the pin tool (bootstrap.js withPinTool).
+      // The HTML pages, each with the pin tool (bootstrap.js preparePage).
       pages: new Set(bundle.files.filter((file) => file.type === 'text/html').map((file) => file.path)),
       files: new Set(paths),
     };

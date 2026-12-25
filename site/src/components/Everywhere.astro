@@ -1,0 +1,45 @@
+---
+import Icon from './Icon.astro';
+import PhoneShot from './PhoneShot.astro';
+import Shot from './Shot.astro';
+import phone from '../assets/shots/ranyar-phone.png';
+import devices from '../assets/shots/devices.png';
+
+const link = 'inline-flex items-center gap-1.5 font-semibold text-ink underline underline-offset-4 decoration-[color:var(--color-border-strong)] hover:decoration-current';
+---
+
+<section id="everywhere" class="section border-t border-[color:var(--color-border)]">
+  <div class="wrap grid grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-14">
+    <div>
+      <h2 class="h2 !mt-0">On your desk and in your pocket.</h2>
+      <p class="lede">
+        Ranyar, the Android app for phones and tablets, shows your Board wherever you are.
+        While your computer is on, it also asks your memory and, once you allow it there, answers your agents.
+        The devices you pair keep each other in sync, end-to-end encrypted.
+      </p>
+      <p class="mt-6 flex flex-wrap gap-x-6 gap-y-3 text-[15px]">
+        <a href="/ranyar/" class={link}>Ranyar for Android <Icon name="arrowRight" size={16} /></a>
+        <a href="/share/#devices" class={link}>Sync your devices <Icon name="arrowRight" size={16} /></a>
+      </p>
+      <p class="mt-5 text-sm text-[color:var(--color-text-dim)]">
+        On an iPhone or iPad, answer them from the browser with
+        <a href="/dashboard/#devices-and-sync" class="underline underline-offset-4 hover:text-ink">remote control</a>. An iOS app is planned.
+      </p>
+    </div>
+    <div class="grid min-w-0 grid-cols-1 items-end gap-6 sm:grid-cols-[minmax(0,1fr)_minmax(0,2.6fr)] sm:gap-5">
+      <Shot
+        src={devices}
+        alt="Devices in the dashboard: this computer paired with sam-workstation and Alice’s phone, both in sync"
+        machine="alice-laptop"
+        page="Devices"
+        sizes="(min-width: 1024px) 480px, 100vw"
+      />
+      <PhoneShot
+        src={phone}
+        alt="Ranyar on a phone: an agent’s question under Needs you, answered and waiting for Claude Code to go on"
+        sizes="(min-width: 640px) 190px, 55vw"
+        class="mx-auto w-[55%] sm:order-first sm:w-full"
+      />
+    </div>
+  </div>
+</section>

@@ -1,4 +1,4 @@
-// Links to a section (/#sync, /sync/#meeting-recordings) land on it.
+// Links to a section (/#jobs, /sync/#meeting-recordings) land on it.
 //
 // The browser jumps to the section while the page is still in the fallback
 // font; the web font arrives after the load event and every block above the

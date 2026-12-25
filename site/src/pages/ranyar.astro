@@ -1,529 +1,124 @@
 ---
-// Istaryo Ranyar's own page (Task T-009d1): the Android app as a satellite of
-// the person's fleet, the devices running Istaryo. Every claim follows
-// docs/android.md, which /android/ renders as the install and reference page;
-// the landing's #ranyar section, the download page and the FAQ link here.
-// The screenshots are the ones Ranyar.astro shows (Task T-ywpxe).
-import { Image } from 'astro:assets';
+// Istaryo Ranyar, the Android app. Every claim follows docs/android.md, which
+// /android/ renders as the install and reference page.
 import Landing from '../layouts/Landing.astro';
 import Nav from '../components/Nav.astro';
 import Footer from '../components/Footer.astro';
+import PageHero from '../components/PageHero.astro';
+import IdeaRow from '../components/IdeaRow.astro';
+import Facts from '../components/Facts.astro';
+import Shot from '../components/Shot.astro';
+import PhoneShot from '../components/PhoneShot.astro';
 import Icon from '../components/Icon.astro';
 import AndroidApp from '../components/AndroidApp.astro';
+import Questions from '../components/Questions.astro';
 import releases from '../data/releases.json';
-import { androidApkName, androidDownload } from '../lib/android-app.mjs';
-import tabletHome from '../assets/ranyar/tablet-home.png';
-import tabletBoard from '../assets/ranyar/tablet-board.png';
-import tabletNeeds from '../assets/ranyar/tablet-needs.png';
-import phoneHome from '../assets/ranyar/phone-home.png';
-import phoneSession from '../assets/ranyar/phone-session.png';
+import { androidDownload } from '../lib/android-app.mjs';
+import tablet from '../assets/shots/ranyar-tablet.png';
+import phone from '../assets/shots/ranyar-phone.png';
 
 const apk = androidDownload(releases);
-const title = 'Istaryo Ranyar — a satellite for your fleet';
+const title = 'Istaryo Ranyar — your Board and your agents on your phone | Istaryo';
 const description =
-  'Istaryo Ranyar is the Android app that pairs with the computers running Istaryo: your Board, Notes and Artifacts offline, your agents as chats, and search and Chat answered by your laptop. iOS is planned.';
+  'Ranyar is the Android app for Istaryo: your Board, Notes, Artifacts and reminders on your phone and tablet, offline too, your agents as chats, and your memory and Chat answered by your computer. iOS is planned.';
 
-// The example fleet; the tablet screenshots name Workstation and MacBook.
-const fleet = [
-  { icon: 'monitor', name: 'Workstation', role: 'Memory, models, agents' },
-  { icon: 'laptop', name: 'MacBook', role: 'Memory, models, agents' },
-  { icon: 'server', name: 'Home server', role: 'Memory, models' },
-] as const;
-
-// What crosses between the fleet and the phone (docs/android.md, docs/sync.md),
-// each direction in the order it happens.
-type Flow = { icon: 'sync' | 'search' | 'terminal' | 'bell' | 'mic'; title: string; dirs: { to: 'phone' | 'fleet'; text: string }[] };
-const flows: Flow[] = [
-  {
-    icon: 'sync',
-    title: 'Sync',
-    dirs: [
-      { to: 'phone', text: 'Board, Notes, Artifacts, core memories, skills and personas, reminders' },
-      { to: 'fleet', text: 'What you changed on the phone, offline too' },
-    ],
-  },
-  {
-    icon: 'search',
-    title: 'Ask',
-    dirs: [
-      { to: 'fleet', text: 'Search, Chat, Echo’s Talk and what you share' },
-      { to: 'phone', text: 'Answers, results and the memory summary' },
-    ],
-  },
-  {
-    icon: 'terminal',
-    title: 'Agents',
-    dirs: [
-      { to: 'phone', text: 'Live sessions and what waits for you' },
-      { to: 'fleet', text: 'Your answers, messages, stops and new sessions' },
-    ],
-  },
-  {
-    icon: 'bell',
-    title: 'Pushes',
-    dirs: [{ to: 'phone', text: 'Encrypted on the laptop, decrypted on the phone' }],
-  },
-  {
-    icon: 'mic',
-    title: 'Recordings',
-    dirs: [
-      { to: 'fleet', text: 'Meeting audio, to a laptop that transcribes it' },
-      { to: 'phone', text: 'The transcript, by speaker' },
-    ],
-  },
-];
-
-const keeps = ['Board', 'Notes', 'Artifacts', 'Core memories', 'Skills and personas', 'Reminders', 'Its recordings'];
-
-const without = [
-  {
-    icon: 'database',
-    title: 'No memories',
-    body: 'No facts, source snapshots, vectors or Qdrant. It keeps only the last memory summary a laptop sent, for Home to show while no laptop answers.',
-  },
-  {
-    icon: 'cpu',
-    title: 'No models',
-    body: 'No embedding or local model. Search, Chat, transcription and saving to memory happen on a paired laptop.',
-  },
-  {
-    icon: 'terminal',
-    title: 'No agents',
-    body: 'No coding agents and no Dispatcher, so no Task waits for it. New session starts a session on a paired device, never on the phone.',
-  },
-] as const;
-
-const steps = [
-  {
-    n: 1,
-    title: 'Pair it like any device',
-    body: 'On a laptop, open Devices and sync, serve a workspace two-way with automatic sync on, and scan its QR code in Ranyar, or type the share code. Each side shows the other’s name and fingerprint, and you approve both. The pairing goes through the relay, and the phone runs Istaryo’s own sync code, so it speaks the laptop’s protocol.',
-  },
-  {
-    n: 2,
-    title: 'Keep the small things on the phone',
-    body: 'The Board, Notes, Artifacts, core memories, skills and personas and reminders stay on the phone and work offline. A Task, comment or Note you save without a connection goes when both devices reconnect. While the app is closed, Android syncs at most every 15 minutes, when a network is there.',
-  },
-  {
-    n: 3,
-    title: 'Ask a laptop for the rest',
-    body: 'Search, Chat, Echo’s Talk, what you share to Istaryo, and Summarize and Tidy up in Notes go to one home laptop, never to two, and it answers only from the workspace paired with the phone. On a tablet, its memory summary fills Home. With no laptop reachable, Chat can use a model connection of your own, without your memory.',
-  },
-] as const;
-
-const agentPoints = [
-  'Allow or Deny a permission request, send a message, or Stop a hosted session’s turn or a Dispatched run.',
-  'Start a session on a device that lets this one: a project or a new idea, the client and a first prompt.',
-  'Turn on automode for an hour, eight or a day, and that device allows its agents’ permission requests by itself. Questions and plans still wait for you.',
-  'Each action asks for your fingerprint or screen lock, and works only where the laptop’s Let … answer my agents switch allows this phone.',
+// What it keeps and what it asks a computer for (docs/android.md, "What the phone does").
+const split = [
+  { icon: 'smartphone', title: 'On the phone, offline too', body: 'The Board, Notes, Artifacts, core memories, skills, personas and reminders. What you change goes when your devices reconnect.' },
+  { icon: 'laptop', title: 'From your computer', body: 'Your memory, Chat, Echo and transcripts need a paired computer that is on, and it answers only from the workspace you paired. Without one, Search finds exact matches in the phone’s Notes, Tasks and Artifacts.' },
+  { icon: 'terminal', title: 'Your agents, where they run', body: 'The phone runs none. It opens the sessions on your paired devices, and can start one on a device that lets it.' },
 ] as const;
 
 const trust = [
-  {
-    icon: 'bell',
-    title: 'Pushes only the phone can read',
-    body: 'A laptop tells you when an agent has waited for your answer, a Task enters Review, a Question is asked for you or a comment is addressed to you. Each message is encrypted for keys only the phone holds, and the lock screen reads only “Something needs you”. Without Google Play services, a UnifiedPush distributor such as ntfy carries the same message.',
-  },
-  {
-    icon: 'mic',
-    title: 'Meetings recorded on the phone',
-    body: 'Record a meeting in the room with the screen off or the phone locked. The phone sends the audio to a paired laptop, which transcribes it and tells the voices apart, and the transcript comes back at the next exchange. The phone keeps the audio to play or download.',
-  },
-  {
-    icon: 'lock',
-    title: 'Locked until you unlock it',
-    body: 'Ranyar opens only after a strong biometric or your screen lock, and closes its dashboard when it leaves the screen. Its window is secure, so screenshots show it blank. Pair secrets are sealed with a key in the Android Keystore, and Android backups leave the app’s data out.',
-  },
-  {
-    icon: 'shield',
-    title: 'Updates it checks first',
-    body: 'It follows your channel, Stable releases or Dev builds as well, and offers an update only when the APK matches its release’s SHA256SUMS, carries that release’s version and is signed with the installed app’s certificate. You confirm in the app, then in Android’s installer.',
-  },
+  { icon: 'lock', title: 'Locked until you unlock it', body: 'It opens with your fingerprint, face or screen lock, and locks again when you leave it.' },
+  { icon: 'bell', title: 'Notifications only it can read', body: 'Your computer encrypts each one for your phone. The lock screen says just “Something needs you”.' },
+  { icon: 'mic', title: 'Meetings in the room', body: 'Record with the screen off. A paired computer with Share recordings on writes the transcript and tells the voices apart.' },
 ] as const;
 
-const installSteps = [
-  { title: 'Install the APK', body: 'On the phone, download the APK from the latest release and open it. Android asks once to allow installs from the app you opened it with.' },
-  { title: 'Serve a workspace', body: 'On the laptop, open Devices and sync, choose Two-way, tick Enable automatic sync with this device and start serving. It shows the share code and a QR.' },
-  { title: 'Scan and approve', body: 'Unlock Ranyar, scan the QR, check each device’s name and fingerprint and approve on both. Keep both apps open through the first exchange.' },
-] as const;
+const install = [
+  { title: 'Install the app', body: 'On the phone, download it from the latest release and open the file. Android asks once to allow it.' },
+  { title: 'Show a code', body: 'On your computer, open Devices, choose Two-way, turn on automatic sync and show the QR code.' },
+  { title: 'Scan and approve', body: 'Scan it in Ranyar, check the name on each screen and approve on both. Keep both open for the first exchange.' },
+];
 ---
 
 <Landing title={title} description={description} pathname="/ranyar/" followsTheme>
   <Nav />
   <main>
-    <section class="relative overflow-hidden border-b border-[color:var(--color-border)]">
-      <div class="absolute inset-0 starry pointer-events-none" aria-hidden="true"></div>
-      <div class="wrap relative py-16 sm:py-24 grid grid-cols-1 gap-12 lg:grid-cols-[1fr_1.1fr] lg:items-center">
-        <div class="min-w-0">
-          <div class="eyebrow"><Icon name="smartphone" size={14} /> Istaryo Ranyar · Android</div>
-          <h1 class="mt-3 text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] text-balance">
-            A satellite for <span class="grad-text">your fleet.</span>
-          </h1>
-          <p class="lede max-w-xl">
-            Your laptops and desktops running Istaryo are your fleet: they hold your memory, run the models and your
-            coding agents. Ranyar is the satellite you carry. It pairs with them like any other device, holds no
-            memories and runs no models of its own, and asks a paired laptop for whatever needs them.
-          </p>
-          <div class="mt-8 flex flex-wrap gap-3">
-            <a href={apk.url} class="btn btn-primary"><Icon name="download" size={17} /> {apk.tag ? 'Download the APK' : 'Get the APK on GitHub'}</a>
-            <a href="/android/" class="btn btn-ghost">Install and pair <Icon name="arrowRight" size={16} /></a>
-          </div>
-          <p class="mt-6 text-sm text-[color:var(--color-text-dim)] max-w-xl">
-            <span class="font-mono text-[13px]">{androidApkName}</span>{apk.tag && <> · {apk.tag}</>} · arm64 phones and
-            tablets with Android 11 or newer · not on Google Play · <a href="#platforms" class="underline underline-offset-2 hover:text-ink">iOS planned</a>
-          </p>
-        </div>
+    <PageHero
+      name="Mobile"
+      title="Your Board and your agents, in your pocket."
+      lede="Ranyar is Istaryo’s Android app for phones and tablets. It pairs with your computer, shows what your agents are doing and what needs you, and lets you answer from anywhere."
+    >
+      <Fragment slot="actions">
+        <a href={apk.url} class="btn btn-primary"><Icon name="download" size={17} /> {apk.tag ? 'Download for Android' : 'Get it on GitHub'}</a>
+        <a href="#install" class="btn btn-ghost">Install and pair</a>
+      </Fragment>
+      <p slot="note" class="mt-4 text-sm text-[color:var(--color-text-dim)]">
+        Android 11 or newer, arm64{apk.tag && <> · {apk.tag}</>} · <a href="#iphone-app" class="underline underline-offset-4 hover:text-ink">iPhone and iPad</a>
+      </p>
+      <Shot
+        src={tablet}
+        alt="Ranyar on a tablet: the Board with its columns and who works on what, beside a sidebar with the pages and the sessions running on alice-laptop"
+        machine="Ranyar on a tablet"
+        page="Board"
+        sizes="(min-width: 1024px) 660px, 100vw"
+        eager
+      />
+    </PageHero>
 
-        <figure class="min-w-0">
-          <div class="hero-devices">
-            <div class="device-frame hero-tablet">
-              <Image
-                src={tabletHome}
-                alt="Ranyar’s Home on a tablet in landscape: the sidebar with the pages, their counts and the sessions running on Workstation and MacBook, beside the ask box, the device cards, Needs you with an agent’s request to allow, and the laptop’s memory with its monthly chart and newest Artifacts"
-                widths={[640, 1000, 1500]}
-                sizes="(min-width: 1152px) 540px, 88vw"
-                loading="eager"
-                class="block w-full h-auto rounded-[14px] border border-[color:var(--color-border)]"
-              />
-            </div>
-            <div class="device-frame hero-phone">
-              <Image
-                src={phoneSession}
-                alt="Ranyar on a phone: an agent session titled Rate limits for uploads, with the agent’s conversation, an edit to src/upload.ts, and its permission request to run npm test with Allow and Deny above the message box"
-                widths={[240, 412]}
-                sizes="(min-width: 1152px) 170px, 28vw"
-                loading="eager"
-                class="block w-full h-auto rounded-[14px] border border-[color:var(--color-border)]"
-              />
-            </div>
-          </div>
-          <figcaption class="mt-4 text-xs text-[color:var(--color-text-dim)]">Home on a tablet and an agent session on a phone, shown with sample data.</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section id="fleet" class="section">
+    <section id="agents" class="section border-t border-[color:var(--color-border)]">
       <div class="wrap">
-        <div class="max-w-2xl">
-          <div class="eyebrow"><Icon name="sync" size={14} /> The fleet and the satellite</div>
-          <h2 class="h2">Your fleet does the work. Ranyar keeps you in reach.</h2>
-          <p class="lede">
-            The phone pairs with your devices through the relay, which forwards what it cannot read: sync, requests and
-            pushes are sealed end to end. Five kinds of traffic cross between them.
-          </p>
-        </div>
-
-        <figure class="fleet-diagram mt-14" aria-label="Diagram: your fleet of Istaryo devices and Ranyar, the satellite, connected through the relay, with what flows each way">
-          <div class="fd-node fd-fleet card">
-            <div class="fd-kicker">Your fleet</div>
-            <p class="fd-sub">Holds your memory, runs the models and your coding agents.</p>
-            <ul class="fd-devices">
-              {fleet.map((d) => (
-                <li>
-                  <span class="icon-tile"><Icon name={d.icon} size={18} /></span>
-                  <div class="min-w-0"><strong>{d.name}</strong><span>{d.role}</span></div>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div class="fd-link">
-            <div class="fd-relay"><Icon name="cloud" size={15} /> <strong>Relay</strong> <span>forwards what it cannot read</span></div>
-            <ul class="fd-flows">
-              {flows.map((f) => (
-                <li class="fd-flow">
-                  <div class="fd-flow-title"><Icon name={f.icon} size={15} /> {f.title}</div>
-                  {f.dirs.map((d) => (
-                    <div class={`fd-dir fd-to-${d.to}`}><span class="fd-arrow" aria-hidden="true"><Icon name="arrowRight" size={13} /></span><span><span class="sr-only">{d.to === 'phone' ? 'To Ranyar: ' : 'To your fleet: '}</span>{d.text}</span></div>
-                  ))}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <div class="fd-node fd-satellite">
-            <div class="fd-phone">
-              <span class="fd-notch" aria-hidden="true"></span>
-              <div class="fd-kicker">The satellite</div>
-              <div class="mt-1 flex items-center gap-2 text-lg font-semibold text-[color:var(--color-ink)]"><Icon name="smartphone" size={18} /> Ranyar</div>
-              <p class="fd-sub">Keeps on the phone, offline too:</p>
-              <ul class="fd-keeps">{keeps.map((k) => <li>{k}</li>)}</ul>
-              <p class="fd-none">No memories · no models · no agents</p>
-            </div>
-          </div>
-        </figure>
-        <p class="mt-4 text-center text-xs text-[color:var(--color-text-dim)]">
-          Arrows point the way each item travels. The devices are examples: any computer running Istaryo can be part of your fleet.
-        </p>
-
-        <div class="mt-14 grid gap-4 md:grid-cols-3">
-          {without.map((w) => (
-            <article class="card p-5">
-              <div class="flex items-center gap-2 text-accent"><Icon name={w.icon} size={18} /><h3 class="font-semibold text-[color:var(--color-text)]">{w.title}</h3></div>
-              <p class="mt-2 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">{w.body}</p>
-            </article>
-          ))}
-        </div>
+        <IdeaRow
+          title="Answer an agent from anywhere."
+          points={[
+            'Needs you gathers the questions and permissions of the agents on every paired device; the few an agent takes only in its own window say so',
+            'Open a session as a chat: read it, send a message with files, or stop it',
+            'Each answer asks for your fingerprint or screen lock, and works only where you allowed this phone',
+          ]}
+          link={{ href: '/agents/', label: 'How agents work together' }}
+        >
+          <PhoneShot
+            src={phone}
+            alt="Ranyar on a phone: the ask box, and Ada’s question under Needs you, answered and waiting for Claude Code to go on"
+            sizes="(min-width: 640px) 260px, 65vw"
+            class="mx-auto w-[65%] max-w-[260px]"
+          />
+        </IdeaRow>
       </div>
     </section>
 
     <section id="how-it-works" class="section border-t border-[color:var(--color-border)]">
       <div class="wrap">
-        <div class="max-w-2xl">
-          <div class="eyebrow">How it works</div>
-          <h2 class="h2">Pair once. It syncs by itself.</h2>
-          <p class="lede">
-            Ranyar is a paired device like your others, with a smaller share: it takes the datasets it needs and leaves
-            the memories on your laptops.
-          </p>
-        </div>
-        <ol class="mt-12 grid gap-4 lg:grid-cols-3">
-          {steps.map((s) => (
-            <li class="card p-6">
-              <span class="grid size-9 place-items-center rounded-full bg-[color:var(--color-ink)] text-[color:var(--color-bg)] text-sm font-semibold">{s.n}</span>
-              <h3 class="mt-4 text-xl font-semibold tracking-tight">{s.title}</h3>
-              <p class="mt-2 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">{s.body}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </section>
-
-    <section id="agents" class="section border-t border-[color:var(--color-border)]">
-      <div class="wrap grid grid-cols-1 gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
-        <div class="min-w-0">
-          <div class="eyebrow"><Icon name="terminal" size={14} /> Agents across your fleet</div>
-          <h2 class="h2">Every session on your devices, as a chat.</h2>
-          <p class="lede">
-            Ranyar runs no agents, but the sessions on your paired devices open in it as conversations, read on their
-            laptop, ending with the permission request or question waiting for you. Needs you gathers what waits on
-            every device in one list.
-          </p>
-          <ul class="mt-6 space-y-3">
-            {agentPoints.map((p) => (
-              <li class="flex gap-3 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]"><Icon name="check" size={17} class="mt-1 shrink-0 text-accent" />{p}</li>
-            ))}
-          </ul>
-        </div>
-        <figure class="min-w-0">
-          <div class="device-frame">
-            <Image
-              src={tabletNeeds}
-              alt="Ranyar’s Needs you on a tablet in landscape: an agent’s request to run npm test -- uploads with Allow and Deny, a Question about the relay’s backoff curve with its recommended option, a Task to review and a comment"
-              widths={[640, 1000, 1500]}
-              sizes="(min-width: 1152px) 600px, 100vw"
-              class="block w-full h-auto rounded-[14px] border border-[color:var(--color-border)]"
-            />
-          </div>
-          <figcaption class="mt-3 text-xs text-[color:var(--color-text-dim)]">Needs you on a tablet: an agent’s request and a Board Question, answered in place.</figcaption>
-        </figure>
+        <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">It carries the small things and asks for the rest.</h2>
+        <Facts facts={split} class="mt-9" />
       </div>
     </section>
 
     <section id="trust" class="section border-t border-[color:var(--color-border)]">
       <div class="wrap">
-        <div class="max-w-2xl">
-          <div class="eyebrow"><Icon name="lock" size={14} /> Private on the phone</div>
-          <h2 class="h2">Locked, sealed and checked.</h2>
-          <p class="lede">What reaches the phone is encrypted on the way, and what the phone holds opens only for you.</p>
-        </div>
-        <div class="mt-12 grid gap-4 md:grid-cols-2">
-          {trust.map((t) => (
-            <article class="card p-6">
-              <div class="flex items-center gap-2 text-accent"><Icon name={t.icon} size={18} /><h3 class="font-semibold text-[color:var(--color-text)]">{t.title}</h3></div>
-              <p class="mt-2 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">{t.body}</p>
-            </article>
-          ))}
-        </div>
+        <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">Private on the phone.</h2>
+        <Facts facts={trust} class="mt-9" />
       </div>
     </section>
 
-    <section id="screens" class="section border-t border-[color:var(--color-border)]">
+    <section id="install" class="section border-t border-[color:var(--color-border)]">
       <div class="wrap">
-        <div class="max-w-2xl">
-          <div class="eyebrow"><Icon name="layers" size={14} /> Fits the screen</div>
-          <h2 class="h2">The desktop’s pages on a tablet, compact ones on a phone.</h2>
-          <p class="lede">
-            On a tablet in landscape, a sidebar holds New chat, New session on a device, Search, your pages with their
-            counts, the sessions running on your devices and your chats by day, and folds to icons when you want the
-            room. In portrait, a rail keeps Home, Ask, Agents, Needs you, Board and Notes one tap away. On a phone, a
-            bar at the bottom holds Home, Ask, Agents, Notes and More. From 768 px most pages are the desktop
-            dashboard’s own, with its lists, cards, drawers and editors.
-          </p>
-        </div>
-        <figure class="mt-12">
-          <div class="grid gap-4 grid-cols-[minmax(0,1fr)_28%] sm:grid-cols-[minmax(0,1fr)_200px] items-start">
-            <div class="device-frame">
-              <Image
-                src={tabletBoard}
-                alt="Ranyar’s Board on a tablet in landscape: the page header with New Task, search, Filters and Progress, and the Backlog, Ready, In progress and Review columns with Task cards, one of them blocked on a Question"
-                widths={[640, 1000, 1500, 2000]}
-                sizes="(min-width: 1152px) 860px, 70vw"
-                class="block w-full h-auto rounded-[14px] border border-[color:var(--color-border)]"
-              />
-            </div>
-            <div class="device-frame">
-              <Image
-                src={phoneHome}
-                alt="Ranyar on a phone: the compact Home with the ask box and Needs you, an agent’s request to run npm test -- uploads with Allow and Deny, and the bar at the bottom with Home, Ask, Agents, Notes and More"
-                widths={[240, 412]}
-                sizes="(min-width: 640px) 200px, 28vw"
-                class="block w-full h-auto rounded-[14px] border border-[color:var(--color-border)]"
-              />
-            </div>
-          </div>
-          <figcaption class="mt-3 text-xs text-[color:var(--color-text-dim)]">The Board on a tablet, with the desktop’s columns and Task drawer, and the compact Home on a phone.</figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section id="platforms" class="section border-t border-[color:var(--color-border)]">
-      <div class="wrap">
-        <div class="max-w-2xl">
-          <div class="eyebrow"><Icon name="smartphone" size={14} /> Platforms</div>
-          <h2 class="h2">Android today. iOS is planned.</h2>
-        </div>
-        <div class="mt-12 grid gap-4 md:grid-cols-2">
-          <article class="card p-6 sm:p-7 flex flex-col">
-            <div class="flex items-center justify-between gap-3">
-              <h3 class="flex items-center gap-2 text-lg font-semibold"><Icon name="smartphone" size={19} /> Android</h3>
-              <span class="status-badge status-available">Available</span>
-            </div>
-            <p class="mt-3 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">
-              For arm64 phones and tablets with Android 11 or newer and a screen lock. Every GitHub release, stable or
-              dev, carries the signed <code class="cmd">{androidApkName}</code>, with its checksum in
-              <code class="cmd">SHA256SUMS</code>. It is not in the Google Play Store; the releases are public, so
-              tools such as Obtainium can follow them.
-            </p>
-            <div class="mt-auto pt-6 flex flex-wrap gap-3">
-              <a href="#install" class="btn btn-ghost">Install and pair <Icon name="arrowRight" size={16} /></a>
-            </div>
-          </article>
-          <article class="card p-6 sm:p-7 flex flex-col">
-            <div class="flex items-center justify-between gap-3">
-              <h3 class="flex items-center gap-2 text-lg font-semibold"><Icon name="smartphone" size={19} /> iPhone and iPad</h3>
-              <span class="status-badge">Planned</span>
-            </div>
-            <p class="mt-3 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">
-              An iOS version of Ranyar is planned. Until then, an iPhone or iPad can answer your agents from its
-              browser with remote control, with nothing to install: switch remote control on for a session, add the
-              phone as a controller with the QR code on the dashboard’s Devices page, and approve each Allow with its
-              passkey. On iOS, add the controller page to the home screen to get notifications.
-            </p>
-            <div class="mt-auto pt-6 flex flex-wrap gap-3">
-              <a href="/#remote" class="btn btn-ghost">Remote control <Icon name="arrowRight" size={16} /></a>
-              <a href="/dashboard/#devices-and-sync" class="btn btn-ghost">Add a controller</a>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="install" class="section border-t border-[color:var(--color-border)] bg-[color:var(--color-surface)]">
-      <div class="wrap">
-        <div class="max-w-2xl">
-          <div class="eyebrow"><Icon name="download" size={14} /> Install and pair</div>
-          <h2 class="h2">From download to your first sync.</h2>
-          <p class="lede">
-            Your laptop needs an Istaryo release that serves satellites; with an older one, the phone stops before
-            anything is sent and says which device needs an update.
-          </p>
-        </div>
-        <ol class="mt-10 grid gap-4 md:grid-cols-3">
-          {installSteps.map((s, i) => (
-            <li class="flex gap-4">
-              <span class="step-number">{String(i + 1).padStart(2, '0')}</span>
-              <div><h3 class="font-semibold">{s.title}</h3><p class="mt-1.5 text-sm leading-relaxed text-[color:var(--color-text-muted)]">{s.body}</p></div>
+        <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">Three steps to pair it.</h2>
+        <ol class="mt-9 grid gap-x-8 gap-y-9 md:grid-cols-3">
+          {install.map((step, at) => (
+            <li>
+              <span class="grid h-8 w-8 place-items-center rounded-full border border-[color:var(--color-border-strong)] text-sm font-semibold" aria-hidden="true">{at + 1}</span>
+              <h3 class="mt-4 font-semibold">{step.title}</h3>
+              <p class="mt-2 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">{step.body}</p>
             </li>
           ))}
         </ol>
         <AndroidApp className="mt-10" howItWorks={false} />
-        <a href="/android/" class="inline-flex items-center gap-2 mt-6 text-sm font-semibold underline underline-offset-4">Full install, pairing and settings <Icon name="arrowRight" size={15} /></a>
       </div>
     </section>
+
+    <Questions page="ranyar" />
   </main>
   <Footer />
 </Landing>
-
-<style>
-  .device-frame {
-    border: 1px solid var(--color-border-strong);
-    border-radius: 18px;
-    background: var(--color-bg-elevated);
-    padding: 0.3rem;
-    box-shadow: 0 30px 60px -34px rgba(0, 0, 0, 0.28);
-  }
-
-  /* Hero: the tablet, with the phone in front of its lower right corner.
-     Padding in % follows the width, so the overlap is the same at every size. */
-  .hero-devices { position: relative; padding-bottom: 29%; }
-  .hero-tablet { width: 88%; }
-  .hero-phone { position: absolute; right: 0; bottom: 0; width: 28%; border-radius: 16px; box-shadow: 0 30px 60px -24px rgba(0, 0, 0, 0.4); }
-
-  /* The fleet diagram: fleet | links through the relay | satellite from 1024 px,
-     stacked below it. Arrows turn with the layout: right and left beside, down
-     and up stacked. */
-  .fleet-diagram { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.75rem; align-items: center; }
-  @media (min-width: 1024px) {
-    .fleet-diagram { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr) minmax(0, 0.8fr); gap: 2.5rem; }
-  }
-  .fd-node { position: relative; }
-  .fd-node::after {
-    content: '';
-    position: absolute;
-    border-color: var(--color-border-strong);
-    border-style: dashed;
-    border-width: 0;
-  }
-  .fd-fleet::after { left: 50%; top: 100%; height: 2.75rem; border-left-width: 1.5px; }
-  .fd-satellite::after { left: 50%; bottom: 100%; height: 2.75rem; border-left-width: 1.5px; }
-  @media (min-width: 1024px) {
-    .fd-fleet::after { left: 100%; top: 50%; width: 2.5rem; height: 0; border-left-width: 0; border-top-width: 1.5px; }
-    .fd-satellite::after { left: auto; right: 100%; bottom: auto; top: 50%; width: 2.5rem; height: 0; border-left-width: 0; border-top-width: 1.5px; }
-  }
-
-  .fd-fleet { padding: 1.25rem; }
-  .fd-kicker { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--color-text-dim); }
-  .fd-sub { margin-top: 0.35rem; font-size: 0.85rem; line-height: 1.55; color: var(--color-text-muted); }
-  .fd-devices { margin-top: 1rem; display: grid; gap: 0.6rem; }
-  .fd-devices li { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem; border: 1px solid var(--color-border); border-radius: 0.75rem; background: var(--color-bg-elevated); }
-  .fd-devices strong { display: block; font-size: 0.9rem; font-weight: 600; color: var(--color-ink); }
-  .fd-devices span:not(.icon-tile) { display: block; font-size: 0.75rem; color: var(--color-text-dim); }
-
-  .fd-link { position: relative; border: 1.5px dashed var(--color-border-strong); border-radius: 1.25rem; padding: 1.9rem 1rem 1rem; background: var(--color-fill); }
-  .fd-relay {
-    position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%);
-    display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap;
-    padding: 0.35rem 0.8rem; border: 1px solid var(--color-border-strong); border-radius: 999px;
-    background: var(--color-surface); font-size: 0.78rem; color: var(--color-text);
-  }
-  .fd-relay span { color: var(--color-text-dim); }
-  .fd-flows { display: grid; gap: 0.6rem; }
-  .fd-flow { padding: 0.7rem 0.8rem; border: 1px solid var(--color-border); border-radius: 0.8rem; background: var(--color-surface); }
-  .fd-flow-title { display: flex; align-items: center; gap: 0.45rem; font-size: 0.85rem; font-weight: 600; color: var(--color-ink); }
-  .fd-dir { margin-top: 0.4rem; display: flex; align-items: flex-start; gap: 0.55rem; font-size: 0.8rem; line-height: 1.45; color: var(--color-text-muted); }
-  .fd-arrow { flex: none; display: inline-grid; place-items: center; width: 1.35rem; height: 1.35rem; margin-top: -0.05rem; border-radius: 999px; border: 1px solid var(--color-accent-line); background: var(--color-accent-soft); color: var(--color-accent); }
-  .fd-to-phone .fd-arrow :global(svg) { transform: rotate(90deg); }
-  .fd-to-fleet .fd-arrow :global(svg) { transform: rotate(-90deg); }
-  @media (min-width: 1024px) {
-    .fd-to-phone .fd-arrow :global(svg) { transform: none; }
-    .fd-to-fleet .fd-arrow :global(svg) { transform: rotate(180deg); }
-  }
-
-  .fd-satellite { display: flex; justify-content: center; }
-  .fd-phone {
-    position: relative; width: 100%; max-width: 17rem; padding: 1.9rem 1.25rem 1.25rem;
-    border: 1px solid var(--color-border-strong); border-radius: 2rem; background: var(--color-surface);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 24px 48px -26px rgba(0, 0, 0, 0.3);
-  }
-  .fd-notch { position: absolute; top: 0.7rem; left: 50%; width: 3.5rem; height: 0.3rem; transform: translateX(-50%); border-radius: 999px; background: var(--color-border-strong); }
-  .fd-keeps { margin-top: 0.6rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
-  .fd-keeps li { padding: 0.2rem 0.55rem; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-bg-elevated); font-size: 0.72rem; color: var(--color-text); }
-  .fd-none { margin-top: 1rem; padding-top: 0.75rem; border-top: 1px solid var(--color-border); font-size: 0.75rem; font-weight: 600; color: var(--color-text-dim); }
-
-  /* Status badges, siblings of the extension page's preview badge. */
-  .status-badge { flex: none; border: 1px solid var(--color-border-strong); border-radius: 999px; padding: 0.2rem 0.55rem; font-size: 0.65rem; line-height: 1.4; font-weight: 500; letter-spacing: 0.025em; color: var(--color-text-muted); }
-  .status-available { border-color: var(--color-success-line); background: var(--color-success-soft); color: var(--color-success); }
-
-  .step-number { flex: none; font: 0.7rem var(--font-mono); padding-top: 0.25rem; color: var(--color-text-dim); }
-</style>

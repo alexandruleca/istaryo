@@ -1,0 +1,99 @@
+---
+import Landing from '../layouts/Landing.astro';
+import Nav from '../components/Nav.astro';
+import Footer from '../components/Footer.astro';
+import PageHero from '../components/PageHero.astro';
+import IdeaRow from '../components/IdeaRow.astro';
+import Facts from '../components/Facts.astro';
+import Shot from '../components/Shot.astro';
+import Questions from '../components/Questions.astro';
+import echo from '../assets/shots/echo.png';
+import remindersShot from '../assets/shots/reminders.png';
+import recordings from '../assets/shots/recordings.png';
+
+const title = 'Echo — ask by text or by voice | Istaryo';
+const description =
+  'Chat with Echo or say “Hey Echo”: it answers from your own memory, sets reminders that ring on your computer and a paired Android phone, and turns meetings into transcripts you can search. It runs on your computer by default.';
+
+// docs/live-voice.md
+const voice = [
+  { icon: 'mic', title: 'Say “Hey Echo”', body: 'Turn it on in the desktop app and ask in the same sentence, in English, whatever you are doing.' },
+  { icon: 'message', title: 'Or start a conversation', body: 'Talk hands-free or hold to talk. What you said and the answer are kept as a chat, so you can carry on by typing.' },
+  { icon: 'cpu', title: 'Heard on your computer', body: 'Your voice is turned into text there, and Echo’s voice is made there. Nothing you say is saved as audio.' },
+] as const;
+
+// docs/dashboard.md (Reminders)
+const reminders = [
+  { icon: 'clock', title: 'Just ask', body: '“Remind me at 10 to call Dan”, or “set a timer for 10 minutes”. Or add one on the Reminders page.' },
+  { icon: 'smartphone', title: 'It rings where you are', body: 'On your computer and on each paired device. Mark it done on one, and it clears on the others.' },
+  { icon: 'history', title: 'Again and again', body: 'Every day, every weekday or on the days you choose. You can also have it answer a question at a set time.' },
+] as const;
+---
+
+<Landing title={title} description={description} pathname="/echo/" followsTheme>
+  <Nav />
+  <main>
+    <PageHero
+      name="Echo"
+      title="Ask, and it answers from what you know."
+      lede="Echo looks through your memory, your documents and your agents’ work, and answers in plain words. Type to it, or talk."
+      docs={{ href: '/live-voice/', label: 'More about Echo' }}
+    >
+      <Shot
+        src={echo}
+        alt="A conversation with Echo: when the Northwind demo is and what is still open for it, then a reminder set for an hour before"
+        machine="alice-laptop"
+        page="Chat"
+        sizes="(min-width: 1024px) 660px, 100vw"
+        eager
+      />
+    </PageHero>
+
+    <section id="voice" class="section border-t border-[color:var(--color-border)]">
+      <div class="wrap">
+        <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">Talk to it.</h2>
+        <Facts facts={voice} class="mt-9" />
+      </div>
+    </section>
+
+    <section id="reminders" class="section border-t border-[color:var(--color-border)]">
+      <div class="wrap">
+        <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">Let it remember for you.</h2>
+        <Facts facts={reminders} class="mt-9" />
+        <Shot
+          src={remindersShot}
+          alt="Reminders in the dashboard: two for tomorrow, one of them every day, and one for the Northwind demo that was set by voice"
+          machine="alice-laptop"
+          page="Reminders"
+          sizes="(min-width: 1152px) 1088px, 100vw"
+          class="mt-12"
+        />
+      </div>
+    </section>
+
+    <section id="recordings" class="section border-t border-[color:var(--color-border)]">
+      <div class="wrap">
+        <IdeaRow
+          title="Record a meeting. Search it later."
+          points={[
+            'Record a call on your computer, or a meeting in the room with Ranyar on an Android phone, which a paired computer with Share recordings on transcribes',
+            'The transcript says who spoke and when, and you can name the speakers',
+            'It joins your memory, so you and your agents can find what was agreed',
+          ]}
+          link={{ href: '/dashboard/#recordings', label: 'More about Recordings' }}
+        >
+          <Shot
+            src={recordings}
+            alt="Recordings in the dashboard: a new recording at the top, with the box that says everyone on the call knows, and two finished ones with their transcripts"
+            machine="alice-laptop"
+            page="Recordings"
+            sizes="(min-width: 1024px) 660px, 100vw"
+          />
+        </IdeaRow>
+      </div>
+    </section>
+
+    <Questions page="echo" />
+  </main>
+  <Footer />
+</Landing>

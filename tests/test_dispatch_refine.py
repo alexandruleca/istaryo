@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from imprint import tasks
-from imprint.dispatch import dispatched, loop, store
+from imprint.dispatch import dispatched, git, loop, store
 from imprint.tasks import refinement
 from imprint.tasks_tool import detail
 
@@ -72,6 +72,7 @@ class ChoiceTests(RefineCase):
 
 class RunTests(RefineCase):
     def test_a_refined_task_stays_in_backlog_and_its_copy_goes(self):
+        commit = git.run(str(self.repo), 'rev-parse', 'HEAD')
         run = dispatched.run(self.task, role='refine')
 
         self.assertEqual((run['outcome'], run['detail']), ('refined', 'refined the Task, which stays in Backlog'))
@@ -80,7 +81,9 @@ class RunTests(RefineCase):
         self.assertEqual(state['acceptance'], ['It works when run twice'])
         seen = json.loads(self.record.read_text())
         self.assertIn('- Your role: refine', seen['prompt'])
-        self.assertIn('a throwaway copy of dev', seen['prompt'])
+        self.assertIn(f'a throwaway copy of dev at {commit}', seen['prompt'])
+        first = next(e for e in tasks.history(self.task) if e['kind'] == 'checkpoint')
+        self.assertIn(f"at {commit} (start: the folder's commit, as dev tracks no remote)", first['data']['text'])
         self.assertTrue(seen['cwd'].endswith(f'{self.task}.refine'))
         self.assertFalse(Path(seen['cwd']).exists())  # removed when it ended
         self.assertEqual(self.branches(), '')  # no branch made

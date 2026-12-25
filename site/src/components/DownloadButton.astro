@@ -1,0 +1,47 @@
+---
+// Downloads the desktop app for the visitor's computer, the file the download
+// page's picker offers. Without JavaScript, on a phone and where no build runs
+// (an Intel Mac), it opens the download page.
+import releases from '../data/releases.json';
+import { buildForArch, buildsFor, systems } from '../lib/installers.mjs';
+import Icon from './Icon.astro';
+
+interface Props {
+  class?: string;
+}
+const { class: className = '' } = Astro.props;
+
+const builds = Object.fromEntries(systems.map(({ id, label }) => {
+  const all = buildsFor(releases.latestStable, id);
+  return [id, { label, amd64: buildForArch(all, id, 'amd64')?.url, arm64: buildForArch(all, id, 'arm64')?.url }];
+}));
+---
+
+<a href="/download/" class={`btn btn-primary ${className}`} data-download-button data-builds={JSON.stringify(builds)}>
+  <Icon name="download" size={16} />
+  <span data-download-label>Download Istaryo</span>
+</a>
+
+<script>
+  import { detectArch, detectOs, offerFor } from '../lib/installers.mjs';
+
+  const os = detectOs(navigator);
+  if (os) {
+    detectArch(os, navigator, document).then((arch) => {
+      let offered = false;
+      document.querySelectorAll<HTMLAnchorElement>('[data-download-button]').forEach((button) => {
+        const offer = offerFor(JSON.parse(button.dataset.builds!), os, arch);
+        if (!offer) return;
+        offered = true;
+        button.href = offer.href;
+        button.querySelector('[data-download-label]')!.textContent = offer.label;
+      });
+      if (!offered) return;
+      // "For macOS, Windows and Linux" names the other two once one is on the button.
+      document.querySelectorAll<HTMLElement>('[data-download-systems]').forEach((line) => {
+        const others = line.dataset[os];
+        if (others) line.textContent = others;
+      });
+    });
+  }
+</script>

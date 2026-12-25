@@ -6,15 +6,29 @@ import type { ImageMetadata } from 'astro';
 
 interface Props {
   src: ImageMetadata;
+  /** The same screen in the dark theme, shown when the page is dark. */
+  dark?: ImageMetadata;
   alt: string;
   machine: string;
   /** The dashboard page the frame names, beside the machine. */
   page?: string;
   caption?: string;
+  /** How wide the picture is shown, for the browser to choose a file by. */
+  sizes?: string;
+  /** Load it with the page: for a picture at the top. */
+  eager?: boolean;
   class?: string;
 }
 
-const { src, alt, machine, page = 'Sync', caption, class: className = '' } = Astro.props;
+const {
+  src, dark, alt, machine, page = 'Sync', caption, sizes = '(min-width: 1024px) 560px, 100vw', eager = false, class: className = '',
+} = Astro.props;
+const image = {
+  alt,
+  sizes,
+  widths: [480, 832, 1280, 1664, 2304].filter((width) => width <= src.width),
+};
+const frame = 'w-full h-auto rounded-xl border border-[color:var(--color-border)]';
 ---
 
 <figure class={className}>
@@ -23,13 +37,8 @@ const { src, alt, machine, page = 'Sync', caption, class: className = '' } = Ast
       <span class="term-dots" aria-hidden="true"><i></i><i></i><i></i></span>
       <span>{machine} · {page}</span>
     </div>
-    <Image
-      src={src}
-      alt={alt}
-      widths={[480, 832, 1280, 1664]}
-      sizes="(min-width: 1024px) 560px, 100vw"
-      class="block w-full h-auto rounded-xl border border-[color:var(--color-border)]"
-    />
+    <Image src={src} {...image} loading={eager ? 'eager' : 'lazy'} class={`block ${frame} ${dark ? 'only-light' : ''}`} />
+    {dark && <Image src={dark} {...image} loading="lazy" class={`${frame} only-dark`} />}
   </div>
   {caption && <figcaption class="mt-3 text-sm text-[color:var(--color-text-dim)]">{caption}</figcaption>}
 </figure>

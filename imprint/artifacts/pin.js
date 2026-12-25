@@ -129,8 +129,14 @@
   // Off on a Public link's pages other than the entry: presence alone.
   var COMMENTS = !(script && script.getAttribute('data-comments') === 'off');
   if (script && script.parentNode) script.parentNode.removeChild(script);
-  // Only in the dashboard's frame: not in a page opened alone, nor in a frame a Version's page holds.
-  if (window.__imprintPin || window.parent === window || window.parent !== window.top) return;
+  // A path link has one extra ancestor above the per-link viewer.
+  // Never run the tool in a frame inside the Version itself.
+  if (window.__imprintPin) return;
+  var pathViewer = !KEY && /^s-[a-z2-7]{24}-[a-z2-7]{26}-p\./.test(location.hostname)
+    ? location.origin.replace('-p.', '.') : '';
+  if (pathViewer) {
+    if (window.parent === window.top || window.parent.parent !== window.top) return;
+  } else if (window.parent === window || window.parent !== window.top) return;
   window.__imprintPin = true;
 
   var CONTEXT = 32;
@@ -154,7 +160,7 @@
   function send(type, fields) {
     var message = { imprint: 'pin', v: 1, type: type };
     for (var key in fields) message[key] = fields[key];
-    window.parent.postMessage(message, '*');
+    window.parent.postMessage(message, pathViewer || '*');
   }
 
   function ready(seq) {
@@ -944,7 +950,7 @@
   });
 
   window.addEventListener('message', function (event) {
-    if (event.source !== window.parent || event.source === window) return;
+    if (event.source !== window.parent || event.source === window || (pathViewer && event.origin !== pathViewer)) return;
     var data = event.data;
     if (!data || typeof data !== 'object' || data.imprint !== 'pin' || data.v !== 1) return;
     if (data.type === 'hello' && typeof data.seq === 'number' && data.seq > 0 && data.seq % 1 === 0) ready(data.seq);

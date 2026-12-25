@@ -25,7 +25,7 @@ RELAY_PATHS.add('/.imprint/canvas.js');
 RELAY_PATHS.add('/.imprint/pin.js'); // the pin tool the bootstrap adds to the pages (ADRs 0417, 0425)
 
 const LABEL = self.location.hostname.split('.')[0];
-const VIEWER = typeof ExternalViewer !== 'undefined' ? ExternalViewer.pairedViewer(self.location) : self.location.protocol + '//' + LABEL.replace(/-p$/, '') +
+const VIEWER = typeof ExternalViewer !== 'undefined' ? ExternalViewer.pageAncestors(self.location) : self.location.protocol + '//' + LABEL.replace(/-p$/, '') +
   self.location.hostname.slice(LABEL.length) + (self.location.port ? ':' + self.location.port : '');
 
 // imprint/artifacts/origin.py policy() with this origin as the Version's

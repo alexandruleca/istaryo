@@ -1,0 +1,35 @@
+---
+// How a job page opens: its one idea beside one picture, which goes in the slot.
+import DownloadButton from './DownloadButton.astro';
+import DownloadNote from './DownloadNote.astro';
+
+interface Props {
+  /** The page's name in the nav. */
+  name: string;
+  title: string;
+  lede: string;
+  docs?: { href: string; label: string };
+}
+const { name, title, lede, docs } = Astro.props;
+---
+
+<section class="relative overflow-hidden">
+  <div class="absolute inset-0 dot-grid opacity-50 [mask-image:radial-gradient(ellipse_60%_40%_at_50%_0%,black,transparent)]" aria-hidden="true"></div>
+  <div class="relative wrap pt-14 pb-16 sm:pt-20 sm:pb-24">
+    <div class="grid grid-cols-1 items-center gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-14">
+      <div>
+        <p class="eyebrow">{name}</p>
+        <h1 class="mt-4 text-4xl sm:text-5xl font-extrabold tracking-[-0.03em] leading-[1.06] text-balance">{title}</h1>
+        <p class="lede">{lede}</p>
+        <div class="mt-8 flex flex-wrap items-center gap-3">
+          <slot name="actions">
+            <DownloadButton />
+            {docs && <a href={docs.href} class="btn btn-ghost">{docs.label}</a>}
+          </slot>
+        </div>
+        <slot name="note"><DownloadNote class="mt-4" /></slot>
+      </div>
+      <div class="min-w-0"><slot /></div>
+    </div>
+  </div>
+</section>

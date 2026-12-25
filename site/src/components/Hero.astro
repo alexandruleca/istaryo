@@ -1,186 +1,40 @@
 ---
-import releases from '../data/releases.json';
-import Icon from './Icon.astro';
-import { hosts } from '../hosts';
-
-
-const latestTag = releases.latestStable?.tag ?? '';
-
-const oneLiners = [
-  {
-    id: 'unix',
-    label: 'macOS / Linux',
-    cmd: 'curl -fsSL https://raw.githubusercontent.com/alexandruleca/istaryo/main/install.sh | bash',
-  },
-  {
-    id: 'win',
-    label: 'Windows',
-    cmd: 'irm https://raw.githubusercontent.com/alexandruleca/istaryo/main/install.ps1 | iex',
-  },
-];
-
-const proof = [
-  { value: 'Local', label: 'by default' },
-  { value: 'Yours', label: 'you control sharing' },
-  { value: 'Encrypted', label: 'sync and Public links' },
-  { value: String(hosts.length), label: 'agent hosts' },
-];
+import DownloadButton from './DownloadButton.astro';
+import DownloadNote from './DownloadNote.astro';
+import Shot from './Shot.astro';
+import home from '../assets/shots/home.png';
+import homeDark from '../assets/shots/home-dark.png';
 ---
 
 <section class="relative overflow-hidden">
-  <div class="absolute inset-0 dot-grid opacity-50 [mask-image:radial-gradient(ellipse_60%_55%_at_50%_0%,black,transparent)]"></div>
-  <div class="relative wrap pt-16 pb-20 sm:pt-24 sm:pb-28 grid gap-14 lg:grid-cols-[1.05fr_1fr] lg:gap-12 items-center">
-    <div class="stagger min-w-0">
-      <a
-        href={releases.latestStable?.htmlUrl ?? '/download'}
-        class="chip !text-[13px] !py-1 hover:!border-[color:var(--color-accent)] transition"
-      >
-        <span class="w-1.5 h-1.5 rounded-full bg-[color:var(--color-success)]"></span>
-        The independent intelligence platform
-        {latestTag && <span class="font-mono text-[color:var(--color-text)]">{latestTag}</span>}
-      </a>
-
-      <h1 class="mt-7 text-[2.6rem] leading-[1.03] sm:text-6xl lg:text-[3.55rem] xl:text-[3.9rem] font-extrabold tracking-[-0.035em]">
-        Intelligence<br />
-        <span class="grad-text">without boundaries.</span>
+  <div class="absolute inset-0 dot-grid opacity-50 [mask-image:radial-gradient(ellipse_60%_40%_at_50%_0%,black,transparent)]" aria-hidden="true"></div>
+  <div class="relative wrap pt-16 pb-20 sm:pt-24 sm:pb-24">
+    <div class="stagger mx-auto max-w-4xl text-center">
+      <p class="eyebrow">Intelligence without boundaries.</p>
+      <h1 class="mt-5 text-[2.35rem] leading-[1.05] sm:text-6xl sm:leading-[1.03] font-extrabold tracking-[-0.035em] text-balance">
+        One memory and one Board for <span class="grad-text">all your AI agents.</span>
       </h1>
-
-      <p class="mt-6 text-lg text-[color:var(--color-text-muted)] max-w-xl leading-relaxed">
-        Istaryo gives your coding agents one memory across tools.
-        Your memory, models and Artifacts stay on your devices by default.
-        If you choose a remote model, it can receive text from your memory.
-        You decide what to share and with whom.
-        You set when each Public link expires and can revoke it early.
+      <p class="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-[color:var(--color-text-muted)] text-pretty">
+        Istaryo remembers what your agents learn, gives them one Board to work from, lets you show what they made,
+        and answers you itself when you ask Echo, at your computer or from an Android phone paired with it.
+        It runs on your machine, and you choose what it shares.
       </p>
-
-      <div class="mt-8 flex flex-wrap gap-3">
-        <a href="#install" class="btn btn-primary">
-          Install {latestTag}
-          <Icon name="arrowRight" size={16} />
-        </a>
-        <a href="#benefits" class="btn btn-ghost">See how it works</a>
+      <div class="mt-8 flex flex-wrap justify-center gap-3">
+        <DownloadButton />
+        <a href="#jobs" class="btn btn-ghost">See it work</a>
       </div>
-
-      <div class="mt-6 max-w-xl">
-        <div class="flex items-center gap-1 mb-2" role="tablist" aria-label="Install command platform">
-          {oneLiners.map((o, i) => (
-            <button
-              data-hero-oneliner-tab={o.id}
-              class="px-2.5 py-1 text-xs font-medium rounded-md transition text-[color:var(--color-text-dim)] hover:text-ink aria-selected:bg-fill-strong aria-selected:text-ink"
-              role="tab"
-              aria-selected={i === 0 ? 'true' : 'false'}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-        <div class="flex items-center gap-2 rounded-xl border border-[color:var(--color-border-strong)] bg-[color:var(--color-bg-elevated)] p-1.5 pl-3">
-          <span class="font-mono text-sm text-[color:var(--color-accent)] select-none" aria-hidden="true">$</span>
-          <pre class="flex-1 overflow-x-auto text-[13px] font-mono py-2 whitespace-nowrap [scrollbar-width:none]"><code data-hero-oneliner-cmd>{oneLiners[0].cmd}</code></pre>
-          <button
-            data-hero-oneliner-copy
-            data-track="copy_command"
-            data-track-command={oneLiners[0].id}
-            class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 text-xs rounded-lg bg-fill hover:bg-fill-strong text-[color:var(--color-text-muted)] hover:text-ink transition"
-            aria-label="Copy install command"
-          >
-            <Icon name="copy" size={14} />
-            <span data-copy-label>Copy</span>
-          </button>
-        </div>
-      </div>
-
-      <ul class="mt-10 grid grid-cols-2 sm:flex sm:flex-wrap gap-x-10 gap-y-4">
-        {proof.map((p) => (
-          <li class="flex flex-col whitespace-nowrap">
-            <span class="text-xl font-semibold tracking-tight text-[color:var(--color-text)]">{p.value}</span>
-            <span class="text-xs text-[color:var(--color-text-dim)]">{p.label}</span>
-          </li>
-        ))}
-      </ul>
+      <DownloadNote class="mt-4" />
     </div>
 
-    <!-- Illustrative agent session: a decision recalled from memory synced from another machine. -->
-    <div class="relative min-w-0">
-      <div class="absolute -inset-10 bg-[radial-gradient(closest-side,rgba(10,10,10,0.1),transparent)] blur-2xl pointer-events-none" aria-hidden="true"></div>
-      <figure class="relative term" aria-label="Example: an agent answers from Istaryo memory">
-        <div class="term-bar">
-          <span class="term-dots"><i></i><i></i><i></i></span>
-          <span class="font-mono">claude — ~/code/imprint-memory-layer</span>
-        </div>
-        <div class="term-body stagger !text-[12.5px] sm:!text-[13px]">
-          <div>
-            <span class="prompt">›</span>
-            <span class="hl">Why does Istaryo run Qdrant as a server instead of embedded?</span>
-          </div>
-
-          <div class="mt-4 flex items-baseline gap-2">
-            <span class="text-[color:var(--color-ink)]">●</span>
-            <span><span class="hl">imprint</span> · search <span class="text-[color:var(--color-text-dim)]">"qdrant server vs embedded"</span></span>
-          </div>
-          <div class="mt-2 ml-4 rounded-lg border border-[color:var(--color-border-strong)] bg-fill p-3 font-sans text-[13px] leading-relaxed">
-            <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
-              <span class="px-1.5 py-0.5 rounded bg-accent-soft text-accent">decision</span>
-              <span class="px-1.5 py-0.5 rounded bg-fill text-[color:var(--color-text-muted)]">imprint-memory-layer</span>
-              <span class="px-1.5 py-0.5 rounded bg-fill text-[color:var(--color-text-muted)]">docs/architecture.md</span>
-            </div>
-            <p class="mt-2 text-[color:var(--color-text)]">
-              Embedded Qdrant is single-writer: the MCP server, hooks and <code class="font-mono text-[12px]">istaryo ingest</code>
-              can't share its on-disk lock. Auto-spawn a local server on 127.0.0.1:6333 instead.
-            </p>
-            <div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-[color:var(--color-text-dim)]">
-              <span class="inline-flex items-center gap-1.5"><Icon name="clock" size={13} /> stored 3 weeks ago</span>
-              <span class="inline-flex items-center gap-1.5 text-[color:var(--color-text)]"><Icon name="sync" size={13} /> synced from workstation</span>
-            </div>
-          </div>
-
-          <div class="mt-4 flex items-baseline gap-2">
-            <span class="text-[color:var(--color-text)]">●</span>
-            <span class="font-sans text-[13.5px] text-[color:var(--color-text)] leading-relaxed">
-              Embedded mode locks the store to a single process. Istaryo runs a local Qdrant server so your
-              agent, its hooks and background ingests can all read and write at the same time.
-            </span>
-          </div>
-
-          <div class="mt-4 ml-4 inline-flex items-center gap-2 text-[12px] ok">
-            <Icon name="check" size={14} /> answered from memory · no files re-read
-          </div>
-        </div>
-      </figure>
-    </div>
+    <Shot
+      src={home}
+      dark={homeDark}
+      alt="The Istaryo dashboard’s Home: two entries under Needs you, three agents at work and what was learned today"
+      machine="alice-laptop"
+      page="Home"
+      sizes="(min-width: 1152px) 1088px, 100vw"
+      eager
+      class="mt-14 sm:mt-16"
+    />
   </div>
-
-  <script define:vars={{ oneLiners }}>
-    const ua = navigator.userAgent;
-    const cmdEl = document.querySelector('[data-hero-oneliner-cmd]');
-    const tabs = document.querySelectorAll('[data-hero-oneliner-tab]');
-    const copyBtn = document.querySelector('[data-hero-oneliner-copy]');
-    const copyLabel = copyBtn?.querySelector('[data-copy-label]');
-
-    function activate(id) {
-      const entry = oneLiners.find((o) => o.id === id);
-      if (!entry || !cmdEl) return;
-      cmdEl.textContent = entry.cmd;
-      if (copyBtn) copyBtn.dataset.trackCommand = id;
-      tabs.forEach((t) => {
-        t.setAttribute('aria-selected', t.getAttribute('data-hero-oneliner-tab') === id ? 'true' : 'false');
-      });
-    }
-
-    if (/Windows/i.test(ua)) activate('win');
-
-    tabs.forEach((t) => {
-      t.addEventListener('click', () => activate(t.getAttribute('data-hero-oneliner-tab')));
-    });
-
-    if (copyBtn && cmdEl && copyLabel) {
-      copyBtn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(cmdEl.textContent || '');
-          copyLabel.textContent = 'Copied';
-          setTimeout(() => { copyLabel.textContent = 'Copy'; }, 1300);
-        } catch { /* clipboard unavailable */ }
-      });
-    }
-  </script>
 </section>

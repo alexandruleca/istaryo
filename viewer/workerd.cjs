@@ -59,3 +59,40 @@ test('workerd shares verified files across links and fails closed on a cold miss
   assert.equal((await fetch(url.replace('v-a','v-d'))).headers.get('x-viewer-cache'), 'HIT');
   assert.equal(loads, 3);
 });
+
+test('the Worker keeps short-link metadata out of its shared asset cache', async t => {
+  const {current, releases} = await import('../dist/viewer/gateway.mjs');
+  const suffix = 'quentistaryo.com';
+  const bucket = 'https://test.nbg1.your-objectstorage.com';
+  const id = 'a'.repeat(24);
+  const target = 'https://' + suffix + '/' + id;
+  let lookups = 0;
+  const worker = new Miniflare({
+    cf:false, modules:true, scriptPath:'dist/viewer/worker.mjs', compatibilityDate:'2026-01-01',
+    bindings:{VIEWER_HOST:suffix, BUCKET_ORIGIN:bucket, PATH_VIEWER:'on', LEGACY:'on'},
+    async outboundService(request) {
+      assert(!request.headers.has('cookie') && !request.headers.has('authorization'));
+      if (request.url === 'https://sync.' + suffix + '/api/public-links/v2/' + id + '/preview') {
+        assert.equal(request.headers.get('origin'), 'https://' + suffix);
+        if (lookups++) return new Response('', {status:410});
+        return Response.json({title:'Public <plan>', description:'Before revocation', expires_at:Math.floor(Date.now()/1000)+60});
+      }
+      const name = new URL(request.url).pathname.split('/').pop();
+      assert(['entry.html','relay.html'].includes(name));
+      assert.equal(request.url, bucket + '/releases/' + current + '/' + name);
+      return new Response(readFileSync('dist/viewer' + new URL(request.url).pathname),
+        {headers:{'Content-Type':releases[current].files['entry.html'].mime}});
+    },
+  });
+  t.after(() => worker.dispose());
+  const home = await worker.dispatchFetch('https://' + suffix + '/');
+  assert.match(await home.text(), /Istaryo sync relay/);
+  assert.doesNotMatch(home.headers.get('content-security-policy'), /script-src/);
+  const first = await worker.dispatchFetch(target, {headers:{cookie:'secret', authorization:'secret'}});
+  assert.equal(first.status, 200);
+  assert.match(await first.text(), /Public &lt;plan&gt;/);
+  const next = await worker.dispatchFetch(target);
+  assert.equal(next.status, 200);
+  assert.doesNotMatch(await next.text(), /Before revocation/);
+  assert.equal(lookups, 2);
+});

@@ -1130,7 +1130,7 @@ func (c *relayCluster) listen(addr string, relay http.Handler) (*http.Server, er
 	if c.port == 0 {
 		c.port = inner.Addr().(*net.TCPAddr).Port // tests listen on any free port
 	}
-	ln := &relayPeerListener{inner: inner, cluster: c, conns: make(chan net.Conn),
+	ln := &relayPeerListener{inner: relayListener(inner), cluster: c, conns: make(chan net.Conn),
 		from: make(map[netip.Addr]int), waiting: make(map[netip.Addr]int), done: make(chan struct{})}
 	go ln.accept()
 	server := &http.Server{

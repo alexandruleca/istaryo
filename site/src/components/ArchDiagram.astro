@@ -1,29 +1,27 @@
 ---
+// What runs on the computer and what connects only when asked, on /privacy/.
 import Icon from './Icon.astro';
 
 const stores = [
   { icon: 'database', title: 'Qdrant', detail: 'vectors · local daemon on 127.0.0.1:6333' },
   { icon: 'clock', title: 'Istaryo graph', detail: 'temporal facts · SQLite per workspace' },
-  { icon: 'cpu', title: 'Embeddings', detail: 'Qwen3 via llama.cpp · CPU or any GPU' },
+  { icon: 'cpu', title: 'Embeddings', detail: 'Qwen3 · MLX on Apple silicon, llama.cpp elsewhere' },
   { icon: 'layers', title: 'Artifacts', detail: 'versioned pages · sandboxed origin on 127.0.0.1:8421' },
 ] as const;
 
 const optIn = [
-  { icon: 'sync', title: 'Sync relay', detail: 'for one-time sync, paired devices and Public links. It carries encrypted content. Embedded links trust it to supply the viewer.' },
+  { icon: 'sync', title: 'Sync relay', detail: 'for one-time sync, paired devices and Public links. It carries encrypted content and the link previews you publish. Embedded links trust it to supply the viewer.' },
   { icon: 'cloud', title: 'Cloud models', detail: 'off by default; tagging, summaries and chat can each use Anthropic, OpenAI or Gemini, or your own Ollama / vLLM' },
 ] as const;
 ---
 
-<section id="architecture" class="section border-t border-[color:var(--color-border)]">
+<section id="architecture">
   <div class="wrap">
     <div class="max-w-2xl">
-      <div class="eyebrow"><Icon name="shield" size={14} /> Istaryo Core · How it works</div>
-      <h2 class="h2">Private by default. Shared only when you say so.</h2>
+      <h2 class="text-2xl sm:text-[1.75rem] font-bold tracking-tight leading-tight">What runs where.</h2>
       <p class="lede">
-        Your agent talks to Istaryo on your machine through MCP.
-        Storage and embeddings are local.
-        Chat, tagging and summaries run locally by default.
-        A remote provider you choose can receive text from your memory, and your agent can send what it reads to its own provider.
+        Your agents talk to Istaryo on your computer. What it stores stays there, and its models run there by default.
+        The second box connects only when you choose it.
       </p>
     </div>
 
@@ -86,10 +84,8 @@ const optIn = [
       </div>
     </div>
 
-    <p class="mt-6 text-sm text-[color:var(--color-text-dim)] max-w-3xl">
-      Uninstalling is symmetric: <code class="cmd">istaryo disable</code> removes every host entry it wrote
-      and keeps your data, so <code class="cmd">istaryo enable</code> brings it all back.
-      <a href="/architecture" class="underline underline-offset-2 hover:text-ink">Architecture docs</a>.
+    <p class="mt-6 text-sm text-[color:var(--color-text-dim)]">
+      <a href="/architecture/" class="underline underline-offset-2 hover:text-ink">Architecture in the docs</a>
     </p>
   </div>
 </section>

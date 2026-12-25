@@ -1,83 +1,50 @@
 ---
 import Icon from './Icon.astro';
 
-// What Imprint keeps stays on the person's devices; what can leave, and only
-// when they ask. Every line here must stay true of the code: the redaction
-// rules (docs/redaction.md), sync (docs/sync.md), Public links (ADR 0412) and
-// the optional model providers (docs/configuration.md).
-const promises = [
+// Every line must stay true of the code: where data and models live
+// (docs/architecture.md), sync (docs/sync.md), Public links (ADR 0412), their
+// previews, which start switched on (ADR 0611), and the optional model
+// providers (docs/configuration.md). /privacy/ has the details.
+const facts = [
   {
     icon: 'laptop',
-    title: 'On your devices',
-    body: 'Istaryo stores your memory, indexed files, Tasks, Artifacts and recordings locally. Search and speech run on your own CPU or GPU. No Istaryo account is required.',
+    title: 'Stays on your devices',
+    body: 'Memory, Tasks, Artifacts and recordings are stored on your machines, and models run there by default.',
+  },
+  {
+    icon: 'users',
+    title: 'You choose what’s shared',
+    body: 'Per workspace, per device and per link. A Public link lasts up to 7 days, and you can revoke it sooner. Pairing a device also sends it your preferences, skills and personas.',
   },
   {
     icon: 'lock',
-    title: 'Share once or pair',
-    body: 'To share one workspace with a teammate, send it once with automatic sync off. Pair only devices you trust with your personal preferences, skills and personas.',
+    title: 'Encrypted',
+    body: 'Sync is end-to-end encrypted, and a shared page is encrypted with its link’s key. The relay in between can read neither. It does see a link preview’s title and description, which you can turn off.',
   },
   {
-    icon: 'shield',
-    title: 'End-to-end encryption',
-    body: 'For sync and Public links, the relay sees your content only as ciphertext and keeps no copy. It can see connection details such as IP addresses and timing.',
+    icon: 'code',
+    title: 'Open source',
+    body: 'Apache 2.0. Read the code, and run your own relay if you like.',
   },
-  {
-    icon: 'history',
-    title: 'Stop syncing',
-    body: 'Forget stops future sync and leaves existing copies on both devices. Memory deletions travel only over active pairings, in the direction you approved for sending.',
-  },
-] as const;
-
-const leaves = [
-  { what: 'One-time sync', when: 'You choose a workspace, approve the other device and pick one-way or two-way sync.', how: 'The recipient gets a copy of that workspace’s memories, facts and saved sources.' },
-  { what: 'Paired devices', when: 'You enable automatic sync on both devices. It can also send the workspace’s Board, Artifacts and Notes.', how: 'Pairing can send device-wide core memories, skills and personas even when the workspace is empty. Recordings sync only if both devices enable recording sync.' },
-  { what: 'Public links', when: 'You share one Version of an Artifact for up to 7 days. Anyone with the link can open it.', how: 'Revoke it, and this device stops serving it at once; your other devices stop when the revocation reaches them, or when the link expires. People keep any copies they saved.' },
-  { what: 'Remote models', when: 'For each feature, you can choose Anthropic, OpenAI, Google Gemini or your own Ollama or vLLM server.', how: 'Remote Chat can send your messages and memories it retrieves. Remote tagging and summaries send redacted text.' },
 ] as const;
 ---
 
-<section id="yours" class="section border-t border-[color:var(--color-border)]">
+<section id="yours" class="section border-t border-[color:var(--color-border)] bg-[color:var(--color-surface)]">
   <div class="wrap">
-    <div class="max-w-2xl">
-      <div class="eyebrow"><Icon name="shield" size={14} /> Yours</div>
-      <h2 class="h2">You choose what to share.</h2>
-      <p class="lede">
-        Your memory and Artifacts stay on your devices by default.
-        Models run locally unless you choose a remote provider, which can receive text from your memory.
-        Istaryo syncs only with devices you approve.
-        You choose who to send a Public link to and when it expires.
-        You can revoke it early.
-      </p>
-    </div>
-
-    <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {promises.map((p) => (
-        <article class="card p-5">
-          <span class="icon-tile"><Icon name={p.icon} size={19} /></span>
-          <h3 class="mt-4 font-semibold">{p.title}</h3>
-          <p class="mt-2 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">{p.body}</p>
-        </article>
+    <h2 class="h2 !mt-0">Yours by default.</h2>
+    <ul class="mt-9 grid gap-x-8 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">
+      {facts.map((fact) => (
+        <li>
+          <span class="icon-tile"><Icon name={fact.icon} size={19} /></span>
+          <h3 class="mt-4 font-semibold">{fact.title}</h3>
+          <p class="mt-2 text-[15px] leading-relaxed text-[color:var(--color-text-muted)]">{fact.body}</p>
+        </li>
       ))}
-    </div>
-
-    <div class="mt-10 card overflow-hidden">
-      <div class="px-5 py-4 border-b border-[color:var(--color-border)] text-sm font-semibold">What can leave your machine, and when</div>
-      <ul class="divide-y divide-[color:var(--color-border)]">
-        {leaves.map((l) => (
-          <li class="px-5 py-4 grid gap-1 md:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1.1fr)] md:gap-6 text-[15px]">
-            <span class="font-semibold">{l.what}</span>
-            <span class="text-[color:var(--color-text)]">{l.when}</span>
-            <span class="text-[color:var(--color-text-muted)]">{l.how}</span>
-          </li>
-        ))}
-      </ul>
-      <p class="px-5 py-4 border-t border-[color:var(--color-border)] bg-[color:var(--color-surface-2)] text-sm leading-relaxed text-[color:var(--color-text-muted)]">
-        Your coding agent can send what it reads to its own model provider.
-        Istaryo also checks GitHub for updates, downloads models and fetches pages you ask it to index.
-        The Board can fetch from your Git remote in the background even with all Dispatcher roles off.
-        Roles you enable can push branches.
-        When Land opens a GitHub pull request, it includes the Task title and may quote the review.
-      </p>
-    </div>
+    </ul>
+    <p class="mt-10 max-w-3xl text-sm leading-relaxed text-[color:var(--color-text-dim)]">
+      If you choose a remote model, it receives what you send it and the text it needs from your memory.
+      Your coding agents send what they read to their own model providers, as they do without Istaryo.
+      <a href="/privacy/" class="underline underline-offset-4 hover:text-ink">How privacy works</a>
+    </p>
   </div>
 </section>

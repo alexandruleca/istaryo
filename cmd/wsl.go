@@ -211,8 +211,8 @@ type wslClient struct {
 
 // listWSL probes every distribution except Docker/Rancher utility ones, which
 // can start a stopped distribution (ADR 0026). Enrollment is this
-// installation's journal of default-user registrations plus the installer's
-// saved selections; custom users and homes are managed from the CLI.
+// installation's journal of default-user registrations; custom users and
+// homes are managed from the CLI.
 func listWSL(project string) wslListing {
 	listing := wslListing{Targets: []wslTargetInfo{}, Distributions: []wslDistribution{}}
 	for _, c := range clients {
@@ -258,7 +258,10 @@ func listWSL(project string) wslListing {
 }
 
 // enrolledWSL is the set of "distribution|target" default-user profiles this
-// installation registered.
+// installation registered. The installer's saved selections are not among
+// them: it saves what the person ticked before it registers any, and stops at
+// the first that fails. Each one it does register is in the journal, also
+// after an update, which registers them again.
 func enrolledWSL(project string) (map[string]bool, error) {
 	records, err := readWSLRegistrations(project)
 	if err != nil {
@@ -268,15 +271,6 @@ func enrolledWSL(project string) (map[string]bool, error) {
 	for _, r := range records {
 		if r.User == "" && !r.CustomProfile {
 			enrolled[r.Profile.Distribution+"|"+r.Target] = true
-		}
-	}
-	selections, err := os.ReadFile(filepath.Join(project, ".wsl-integrations.txt"))
-	if err != nil && !os.IsNotExist(err) {
-		return nil, err
-	}
-	for _, line := range strings.Split(strings.TrimPrefix(string(selections), "\ufeff"), "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			enrolled[line] = true
 		}
 	}
 	return enrolled, nil

@@ -3,8 +3,8 @@ title: Artifacts
 description: How agents publish slide decks, design canvases, pages, documents, diagrams and code as versioned Artifacts, how you browse them and share a Version through a temporary Public link, and how they stay sandboxed and in step across your devices.
 ---
 
-For the walkthrough (publish, comment, share, present, Demo), the trust story and common questions, see [Artifacts and Presentations](https://istaryo.com/artifacts-and-presentations/).
-Start at [How it goes](https://istaryo.com/artifacts-and-presentations/#how-it-goes), [Under your control](https://istaryo.com/artifacts-and-presentations/#under-your-control) or [Questions](https://istaryo.com/artifacts-and-presentations/#questions).
+For the walkthrough (publish, comment, share, present, Demo), the trust story and common questions, see [Artifacts and Presentations](https://istaryo.com/share/).
+Start at [How it goes](https://istaryo.com/share/#how-it-goes), [Under your control](https://istaryo.com/share/#under-your-control) or [Questions](https://istaryo.com/share/#questions).
 
 An **Artifact** is something an agent made for you to look at rather than to keep in a codebase: a slide deck, a design canvas, a report, a diagram, a picture or a piece of code.
 Agents publish Artifacts through Istaryo's MCP tools, and you open them on the dashboard's **Artifacts** page, on every device you pair.
@@ -310,7 +310,10 @@ A **Public link** shows one Version to people without Istaryo, for a time you ch
 New links open directly on the [independent viewer](public-link-viewer.md).
 **Publish a link preview** starts checked.
 Edit the public title and short description before creating a link or clear the checkbox for a generic Istaryo card.
-The two public fields travel in the query and can remain in logs and chat history after revocation.
+On the official service, updated devices create [short links](public-link-viewer.md#addresses-and-previews) like `https://quentistaryo.com/<id>#<key>`.
+The relay holds the optional preview text in memory while your device serves the link.
+Earlier links and custom viewers can carry it in the URL.
+Chat apps and logs may keep it after revocation.
 Never include secrets there.
 Anyone receiving the full URL, including a chat service, can retain the Artifact.
 The embedded format is `https://<id>.<share host>/#<key>` without a custom preview.
