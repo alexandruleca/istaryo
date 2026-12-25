@@ -153,8 +153,8 @@ test('Devices names the push service and offers updates only through the Android
   const { writes } = await phone(page);
   const asked: string[] = [];
   page.on('dialog', async dialog => {
-    // The face switch on the same page reads its state from the host too (ADR 0616).
-    if (dialog.message() === 'face') return dialog.accept(JSON.stringify({ offered: true, on: true }));
+    // The PIN's card on the same page asks the host too (ADR 0622).
+    if (dialog.message() === 'pin') return dialog.accept(JSON.stringify({ minutes: 30 }));
     expect(dialog.message()).toBe('update');
     asked.push(dialog.defaultValue());
     const ready = asked.includes('check') ? '0.82.0' : null;

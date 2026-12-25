@@ -1,6 +1,5 @@
 package com.istaryo.satellite
 
-import com.istaryo.satellite.LockScreen.Reader
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
@@ -66,15 +65,51 @@ class LockScreenTest {
         assertFalse(Regex("""startForegroundService\(Intent\(\w+(@\w+)?, SyncService""").containsMatchIn(main))
     }
 
-    @Test fun itNamesOnlyWhatOpensRanyarOnThisDevice() {
-        assertEquals(Reader.FINGERPRINT, Reader.of(fingerprint = true, face = false))
-        assertEquals(Reader.FACE, Reader.of(fingerprint = false, face = true))
-        assertEquals(Reader.EITHER, Reader.of(fingerprint = true, face = true))
-        assertEquals(Reader.NONE, Reader.of(fingerprint = false, face = false))
-        val strings = File("src/main/res/values/strings.xml").readText()
-        fun hint(name: String) = Regex("""name="$name">([^<]*)<""").find(strings)!!.groupValues[1].lowercase()
-        assertFalse("fingerprint" in hint("hint_face"))
-        assertFalse("face" in hint("hint_fingerprint"))
-        assertFalse(Regex("fingerprint|face") in hint("hint_none"))
+    @Test fun besideTheKeypadTheGateMovesWithItsMark() {
+        val gate = Gate(2340f, 1080f, 3f, 702f)
+        assertEquals(702f, gate.left + gate.side / 2, 0.01f)
+        assertEquals(lowWindow.mark, gate.mark, 0f)
+        assertEquals(lowWindow.name, gate.name, 0f)
+    }
+
+    @Test fun theKeysFillTheRoomTheyAreGiven() {
+        for (dp in listOf(1f, 2.125f, 3f)) for (key in listOf(36, 64, 200)) {
+            val high = PinPad.height(key, dp)
+            assertEquals(key, PinPad.keyIn(high, dp))
+            assertEquals(key, PinPad.keyIn(high + 3, dp))
+        }
+    }
+
+    private val sources = File("src/main/kotlin").walk().filter { it.extension == "kt" }.associate { it.name to it.readText() }
+
+    /** The PIN is what Ranyar asks; Android's screen lock proves the person only before one is chosen (ADR 0622). */
+    @Test fun androidsPromptTakesOnlyTheScreenLockAndOnlyBeforeAPinIsChosen() {
+        assertEquals(setOf("PinDoor.kt"), sources.filterValues { "BiometricPrompt" in it }.keys)
+        val door = sources.getValue("PinDoor.kt")
+        assertEquals(1, Regex("""BiometricPrompt\.Builder\(""").findAll(door).count())
+        assertTrue(".setAllowedAuthenticators(DEVICE_CREDENTIAL)" in door)
+        assertFalse(sources.values.any { "BIOMETRIC_WEAK" in it || "BIOMETRIC_STRONG" in it })
+    }
+
+    /** Android delivers a scan after onStart, when Ranyar already opens by itself within the half hour. */
+    @Test fun aScannedCodePairsWhicheverOfItAndTheDashboardComesLast() {
+        val main = sources.getValue("MainActivity.kt")
+        assertTrue("pairScanned()" in main.substringAfter("registerForActivityResult(ScanContract())").substringBefore("\n    }\n"))
+        val open = main.substringAfter("private fun open() {").substringBefore("\n    }\n")
+        assertFalse("scanned =" in open || "= scanned" in open)
+        assertTrue(open.indexOf("dashboard = server") in 0 until open.indexOf("pairScanned()"))
+    }
+
+    @Test fun everyUnlockActionAndShareGoesThroughThePin() {
+        val main = sources.getValue("MainActivity.kt")
+        assertTrue("if (door.open) return opens()" in main)
+        assertTrue("if (door.open) allowed() else askOverPage(title, false, allowed, denied)" in main)
+        val act = main.substringAfter("private fun confirmAction(").substringBefore("/** Runs a reply's script")
+        assertTrue(act.indexOf("confirm(title, {") in 0 until act.indexOf("confirmed_action"))
+        assertTrue("askOverPage(null, true," in main)  // Changing it asks for it, also within the half hour.
+        val share = sources.getValue("ShareActivity.kt")
+        assertTrue("button(R.string.share_send) { if (door.open) send(text) else enterPin(text) }" in share)
+        assertTrue("{ passed -> if (passed) send(text) else finish() }" in share)
+        assertEquals(3, Regex("""\bsend\(text""").findAll(share).count())  // Those two and send itself.
     }
 }

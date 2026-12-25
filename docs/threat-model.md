@@ -122,9 +122,10 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
 
 - **A lost phone.** A satellite keeps the Board, Notes, Artifacts, core memories, skills and personas in app-private storage.
   It holds no synchronized memories, facts or source snapshots.
-  The UI requires a biometric of Android's Class 2 or 3, or the screen lock, and closes when the Activity stops.
-  A Class 2 face reader is easier to fool than a Class 3 one.
-  It counts for the UI, a share and an action on an agent until the person turns **Use your face** off, which leaves a Class 3 biometric or the screen lock ([ADR 0616](adr/0616-a-face-counts-for-everything-ranyar-asks-until-the-person-turns-it-off.md)).
+  The UI requires the app's own PIN and closes when the Activity stops.
+  One entry covers 30 minutes, so someone who takes the phone unlocked within them can open Ranyar and act on agents that let it ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
+  Wrong PINs wait, up to 30 minutes each, and the PIN is kept only as an HMAC under a Keystore key.
+  Someone who knows the device's screen lock can choose a new PIN.
   The pair secret is wrapped by Android Keystore with a key that background sync can use without another unlock.
   Someone who controls the app process could therefore read the local data and use a pairing.
 - **An untrusted page or app.** The phone binds its dashboard to a random loopback port while unlocked.
@@ -134,9 +135,9 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
   Check the other device before approving, since every laptop paired to this phone shares its local workspace.
   Removing its pairing from a laptop ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)) cuts it off from sync and the live link, but the data already on the phone stays there.
 - **Answering agents from the phone.** An answer can approve a permission prompt on the laptop.
-  It still needs the laptop's per-device grant ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)), and the phone requires a fresh biometric or screen-lock confirmation for each answer, message or stop request; after a face, that takes a tap as well.
+  It still needs the laptop's per-device grant ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)), and the phone sends an answer, message or stop request only within 30 minutes of the person's PIN, or asks for it ([ADR 0622](adr/0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md)).
 - **Automode.** The laptop allows its agents' permission requests by itself, even while the phone is locked ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
-  Turning it on and each extension need a fresh confirmation on the phone and can leave at most 24 hours to run ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
+  Turning it on and each extension need the phone's PIN, entered within the last 30 minutes, and can leave at most 24 hours to run ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
   The laptop takes it only from a phone it lets both answer its agents and turn on automode, two switches off by default and set only there, reads them again at every request, and ends automode when either goes off.
   It allows each request once, never Allow always, and never a question, a plan, a switch of mode or a Cursor CLI call; each answer names the phone with "(automode)".
   A stolen unlocked phone can therefore approve every permission request in those workspaces until it ends: **Turn off** on the laptop's Live page, or either switch, ends it at once, and no automatic answer is written once that has returned.
@@ -193,7 +194,7 @@ A controller is a browser the person pairs with one device; it acts for the pers
   The device that runs it checks the grant again right before it makes anything, and a refused or failed start leaves no folder.
   A new idea's folder is named only from ASCII letters, digits and hyphens of the idea's text, under `remote.ideas_dir`, and checked to sit right inside it.
   No agent can start one.
-  A paired device's own start, which the Android app sends, needs the same grant and no passkey: the app sends it only after Android's own biometric or screen-lock confirmation of that start, and the device that runs it checks the grant at the request and again before it makes anything ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
+  A paired device's own start, which the Android app sends, needs the same grant and no passkey: the app sends it only within 30 minutes of the person's PIN, and the device that runs it checks the grant at the request and again before it makes anything ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)).
   What is left: a device that grants starts lets that peer, and the controllers it forwards for, put a new agent to work in any project it knows a folder for in that workspace, under the client's own permission checks; the linked device takes the controller's permission and passkey on the forwarding device's word, as for Allow, and takes the peer's own start on the pairing alone, since what confirmed it on the phone is not visible there.
 - **Push.** A notification's content is encrypted with RFC 8291 for the controller's browser ([ADR 0532](adr/0532-remote-sessions-send-encrypted-web-push-when-they-need-the-person-or-finish.md)).
   The device rechecks the session switch, workspace, controller's `see` permission and choice of event before sending.

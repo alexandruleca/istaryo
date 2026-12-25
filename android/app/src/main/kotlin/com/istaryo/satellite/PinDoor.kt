@@ -1,0 +1,116 @@
+package com.istaryo.satellite
+
+import android.app.Activity
+import android.app.KeyguardManager
+import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+import android.hardware.biometrics.BiometricPrompt
+import android.os.CancellationSignal
+import android.widget.Toast
+
+/** Asks for Ranyar's PIN on [lock], the lock screen the activity shows (ADR 0622). Android's own screen
+ * lock proves the person only where a PIN is chosen without the old one. [again] is **Try again**. */
+internal class PinDoor(private val activity: Activity, private val again: () -> Unit = {}) : LockScreen.Taps {
+    private class Asking(val flow: PinFlow, val reason: String?, val cancel: Boolean, val done: (Boolean) -> Unit)
+
+    private val pin = AppPin.of(activity)
+    val lock = LockScreen(activity, this)
+    private var asking: Asking? = null
+    private var signal: CancellationSignal? = null
+    private val tick = Runnable(::show)
+
+    /** Whether the last PIN still counts and nothing is being asked. */
+    val open get() = asking == null && pin.open()
+
+    /** Asks once and tells [done]; [reason] says what for, and [cancel] offers a way out. */
+    fun ask(reason: String? = null, cancel: Boolean = false, change: Boolean = false, done: (Boolean) -> Unit) {
+        stop()
+        asking = Asking(PinFlow(pin, change), reason, cancel, done)
+        show()
+        lock.requestFocus()
+    }
+
+    /** Forgets what was asked: nothing entered or proved later can answer it. */
+    fun stop() {
+        asking = null
+        signal?.cancel()
+        signal = null
+        lock.removeCallbacks(tick)
+        lock.clear()
+    }
+
+    private fun finish(passed: Boolean) {
+        val done = asking?.done ?: return
+        stop()
+        done(passed)
+    }
+
+    private fun show() {
+        val ask = asking ?: return
+        lock.removeCallbacks(tick)
+        fun digits(text: String, bad: Boolean = false, keys: Boolean = true, forgot: Boolean = false) =
+            lock.ask(listOfNotNull(ask.reason, text).joinToString("\n"), bad, keys, forgot, ask.cancel)
+        fun text(id: Int, vararg with: Any) = activity.getString(id, *with)
+        when (ask.flow.step) {
+            PinFlow.Step.PROVE -> lock.show(LockScreen.State.CHOOSE, ask.cancel)
+            PinFlow.Step.ENTER -> {
+                val wait = (pin.waiting() + 999) / 1000
+                if (wait > 0) {
+                    digits(text(R.string.wait_pin, "%d:%02d".format(wait / 60, wait % 60)), bad = true, keys = false, forgot = true)
+                    lock.postDelayed(tick, 1000)
+                } else if (ask.flow.note == PinFlow.Note.WRONG) digits(text(R.string.wrong_pin), bad = true, forgot = true)
+                else digits(text(R.string.enter_pin), forgot = true)
+            }
+            PinFlow.Step.CHOOSE -> if (ask.flow.note == PinFlow.Note.DIFFERENT) digits(text(R.string.pins_differ), bad = true)
+                else digits(text(R.string.choose_pin_rule, AppPin.SHORTEST))
+            PinFlow.Step.REPEAT -> digits(text(R.string.repeat_pin))
+            PinFlow.Step.DONE -> finish(true)
+        }
+    }
+
+    override fun button() = if (asking == null) again() else prove()
+
+    override fun digits(pin: String) {
+        asking?.flow?.submit(pin)
+        show()
+    }
+
+    override fun forgot() = prove()
+
+    override fun cancel() {
+        if (asking?.cancel == true) finish(false)
+    }
+
+    /** The device's screen lock, never a fingerprint or a face, before a PIN is chosen without the old one. */
+    private fun prove() {
+        val ask = asking ?: return
+        fun proved() {
+            ask.flow.proved()
+            show()
+        }
+        if (!activity.getSystemService(KeyguardManager::class.java).isDeviceSecure) {
+            // A first PIN on a device without a screen lock has nothing to be proved with.
+            if (pin.isSet) notice(activity.getString(R.string.no_screen_lock)) else proved()
+            return
+        }
+        signal?.cancel()
+        val attempt = CancellationSignal()
+        signal = attempt
+        BiometricPrompt.Builder(activity)
+            .setTitle(activity.getString(R.string.prove_title))
+            .setAllowedAuthenticators(DEVICE_CREDENTIAL)
+            .build().authenticate(attempt, activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    if (signal !== attempt || asking !== ask) return
+                    signal = null
+                    proved()
+                }
+                override fun onAuthenticationError(code: Int, message: CharSequence) {
+                    if (signal !== attempt) return
+                    signal = null
+                    notice(message.toString())
+                }
+            })
+    }
+
+    private fun notice(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
+}

@@ -2,18 +2,30 @@
 <resources>
     <!-- The launcher label; the app names itself in full, Istaryo Ranyar, in its own text (ADR 0536). -->
     <string name="app_name">Ranyar</string>
-    <string name="unlock">Unlock Ranyar</string>
-    <!-- The lock screen: its state, its button, and what the person proves themselves with. -->
+    <!-- The lock screen: its state, its button, and what it asks on the keypad (ADR 0622). -->
     <string name="locked">Locked</string>
     <string name="opening">Opening…</string>
     <string name="could_not_start">Ranyar could not start.</string>
-    <string name="unlock_button">Unlock</string>
     <string name="try_again">Try again</string>
-    <string name="hint_fingerprint">Fingerprint or screen lock</string>
-    <string name="hint_face">Your face or screen lock</string>
-    <string name="hint_either">Fingerprint, face or screen lock</string>
-    <string name="hint_none">PIN, pattern or password</string>
+    <string name="choose_pin_why">Ranyar opens with a PIN of its own. Android asks for your screen lock once, before you choose it.</string>
+    <string name="choose_pin">Choose a PIN</string>
+    <string name="prove_title">Choose Ranyar\'s PIN</string>
+    <string name="enter_pin">Enter your PIN</string>
+    <string name="wrong_pin">Wrong PIN. Try again.</string>
+    <string name="wait_pin">Too many wrong PINs. Wait %1$s.</string>
+    <string name="choose_pin_rule">Choose a PIN of %1$d digits or more</string>
+    <string name="repeat_pin">Enter the new PIN again</string>
+    <string name="pins_differ">Those PINs differ. Choose one again.</string>
+    <string name="forgot_pin">Forgot PIN?</string>
+    <string name="pin_changed">Ranyar\'s PIN is changed.</string>
+    <string name="no_screen_lock">Set a screen lock in Android\'s settings first. It proves that this is your device.</string>
+    <string name="delete_digit">Delete</string>
+    <plurals name="digits_entered">
+        <item quantity="one">%d digit entered</item>
+        <item quantity="other">%d digits entered</item>
+    </plurals>
     <string name="share_label">Save to Istaryo</string>
-    <string name="share_confirm">Confirm with your fingerprint, face or screen lock to send this to Istaryo.</string>
+    <string name="share_confirm">Send to Istaryo?</string>
+    <string name="share_send">Send</string>
     <string name="share_sending">Sending to your laptop…</string>
 </resources>

@@ -1,6 +1,6 @@
 package com.istaryo.satellite
 
-/** Bind a single biometric callback to one immutable action. A late success
+/** Bind a single entry of the PIN to one immutable action. A late success
  * after cancellation, backgrounding or a second prompt cannot authorize it. */
 internal class Confirmation {
     private var pending: Any? = null
