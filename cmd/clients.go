@@ -70,10 +70,9 @@ type clientStatus struct {
 	// WSL are the WSL profiles this installation registered the client in,
 	// each with the same folders in that profile's home (ADR 0301).
 	WSL []wslFolders `json:"wsl,omitempty"`
-	// WSLPlaces are the WSL profiles a disconnect removes the client from: the
-	// recorded ones, also for a client with no folders there, such as Cline,
-	// and the installer's older selections. The dashboard's Connected agents
-	// shows them.
+	// WSLPlaces are the WSL profiles recorded for the client, also for one with
+	// no folders there, such as Cline. The dashboard's Connected agents shows
+	// them.
 	WSLPlaces []wslPlace `json:"wsl_places,omitempty"`
 	// SharedWith names the clients that register through the same files as
 	// this one, so disconnecting either removes the registrations both are
@@ -217,11 +216,6 @@ func Clients(args []string) {
 	if err != nil {
 		output.Fail("Could not read WSL client registrations: " + err.Error())
 	}
-	saved, err := savedWSLSelections(project)
-	if err != nil {
-		output.Fail("Could not read the installer's WSL selections: " + err.Error())
-	}
-	places := append(slices.Clone(records), saved...)
 	list := make([]clientStatus, 0, len(clients))
 	shared := sharedRegistrations()
 	for _, c := range clients {
@@ -241,7 +235,7 @@ func Clients(args []string) {
 			status.RequireSkills = c.requireSkills()
 		}
 		status.WSL = wslClientFolders(c, records)
-		status.WSLPlaces = wslPlaces(c.name, places)
+		status.WSLPlaces = wslPlaces(c.name, records)
 		list = append(list, status)
 	}
 	if asJSON {

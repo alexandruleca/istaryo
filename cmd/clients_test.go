@@ -387,23 +387,6 @@ func TestClientsListTheirFoldersInRecordedWSLProfiles(t *testing.T) {
 		{Name: "WSL Ubuntu-26.04 (custom home)", Custom: true}}; !slices.Equal(got, want) {
 		t.Errorf("default and custom places = %v, want %v", got, want)
 	}
-	// The installer's selections from before the journal are removed by a
-	// disconnect too, so they are named beside the recorded profiles.
-	project := t.TempDir()
-	writeCleanupFixture(t, filepath.Join(project, ".wsl-integrations.txt"),
-		"\ufeffDebian|cursor\r\nUbuntu-26.04|cursor\r\nDebian|codex\r\nbroken\r\na/b|cursor\r\nDebian|nobody\r\n")
-	saved, err := savedWSLSelections(project)
-	if err != nil {
-		t.Fatal(err)
-	}
-	home := wslRegistration{Profile: profile, Target: "cursor", CustomProfile: true}
-	if got, want := wslPlaces("cursor", append([]wslRegistration{home}, saved...)), []wslPlace{{Name: "WSL Ubuntu-26.04 (custom home)", Custom: true},
-		{Name: "WSL Debian"}, {Name: "WSL Ubuntu-26.04"}}; !slices.Equal(got, want) {
-		t.Errorf("places with the installer's selections = %v, want %v", got, want)
-	}
-	if got, want := wslPlaces("cursor", append(slices.Clone(records), saved...)), []wslPlace{{Name: "WSL Ubuntu-26.04"}, {Name: "WSL Debian"}}; !slices.Equal(got, want) {
-		t.Errorf("a profile both recorded and selected is listed more than once: %v, want %v", got, want)
-	}
 	for _, c := range clients {
 		got := wslClientFolders(c, records)
 		expected, ok := want[c.name]
