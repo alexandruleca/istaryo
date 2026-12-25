@@ -40,6 +40,10 @@ On a device with both readers, a face that Android rates as strong as a fingerpr
 Android lets apps use a face reader only from its Class 2 up ([ADR 0615](adr/0615-a-class-2-face-or-fingerprint-unlocks-ranyar-and-agent-actions-keep-the-strong-one.md)).
 Some phones and tablets have a simpler one, or one of the maker's own, that opens the device alone.
 There the switch says that Android offers apps no face recognition, and Ranyar asks for the PIN, pattern or password.
+While it is locked, Ranyar shows Istaryo's mark with its arches running outward, **Locked**, and an **Unlock** button with what opens it on your device.
+The arches light up outward while it opens, and stand still when Android's animations are off.
+If Ranyar could not start, the screen says so and the button becomes **Try again**.
+It follows Android's Dark theme and shows nothing of yours.
 When the app leaves the screen it closes the dashboard, and the next opening asks again.
 If Android stops Ranyar while you pick a file or take a picture, unlock again to return to the same draft ([ADR 0571](adr/0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
 Leaving Ranyar locks it at once; behind the lock, the page gets up to a second to save the last words of a Note ([ADR 0593](adr/0593-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md)).
