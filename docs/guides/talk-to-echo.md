@@ -17,7 +17,7 @@ It looks through your memory and answers from what it finds, in a chat or as a s
    Your earlier chats are listed beside it.
 
 The first question may wait while Istaryo downloads the model that answers; it then runs on your computer.
-To have another model answer, open **Settings** and, under **Assistant**, change **Where the assistant runs**.
+To have another model answer, open **Settings** and, under **Assistant**, change **Where the assistant runs** (**Provider**, under **Chat**, in the advanced dashboard).
 A model that runs elsewhere receives your question and what Echo finds in your memory for it.
 
 ## Talk out loud

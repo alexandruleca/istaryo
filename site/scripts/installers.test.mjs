@@ -23,6 +23,8 @@ test('a processor without a build gets none, except Windows on Arm', () => {
   assert.equal(forArch('macos', 'amd64'), undefined, 'no build for an Intel Mac (ADR 0111)');
   assert.equal(forArch('windows', 'arm64'), 'win.exe');
   assert.equal(forArch('linux', 'arm64'), 'linux-arm.tar.gz');
+  const fresh = buildsFor(release, 'linux').filter((build) => build.arch !== 'arm64');
+  assert.equal(buildForArch(fresh, 'linux', 'arm64'), null, 'a new release has no Linux Arm build until the night after it (ADR 0334)');
 });
 
 test('only a computer the desktop app runs on is detected', () => {

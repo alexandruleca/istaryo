@@ -47,7 +47,7 @@ To change that, press **More** on the strip, then **Limits**.
 - **The agent asks you something.**
   Its question waits under **Needs you**: see [Follow your agents and answer them](answer-your-agents.md).
 - **There is no Board.**
-  In the simple dashboard, open **Settings**, go to **Forge** and turn on **Board work on this device**.
+  Open **Settings**, go to **Forge** and turn on **Board work on this device**.
 
 ## More
 

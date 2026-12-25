@@ -48,7 +48,7 @@ To answer from your phone, see [Answer your agents from your phone](answer-from-
   Codex and Cursor take it back after a few seconds and ask in their own window instead.
   With Claude Code, somebody has answered there already; the first answer counts.
 - **An agent on another computer cannot be answered.**
-  That computer has to allow it: open **Devices** there, find this computer under **Paired devices** and switch on **Let … answer my agents**.
+  That computer has to allow it: open **Devices** there (**Devices and sync** in the advanced dashboard), find this computer under **Paired devices** and switch on **Let … answer my agents**.
 
 ## More
 

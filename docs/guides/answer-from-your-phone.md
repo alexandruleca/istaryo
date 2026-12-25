@@ -35,7 +35,7 @@ What you can answer depends on the agent, as [on your computer](answer-your-agen
 
 There is no iOS app yet, but an iPhone can answer from its browser, with nothing to install.
 
-1. On the computer, open the gear, then **Devices**, and under **Controllers** press **Add a controller**.
+1. On the computer, open the gear, then **Devices** (**Devices and sync** in the advanced dashboard), and under **Controllers** press **Add a controller**.
 2. Point the iPhone's camera at the code and open the page it offers.
 3. Compare the code on both screens and tick **My phone shows the same code**.
    Type a name for the iPhone under **Name** and press **Pair controller**.
