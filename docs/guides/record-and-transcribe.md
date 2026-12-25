@@ -33,6 +33,7 @@ To write down a sound file you already have, add it as **Audio** on [Home](add-t
 
 Ranyar records a meeting in the room, also with the screen off, and a paired computer transcribes it.
 On the computer, open **Settings** and, under **Devices**, switch on **Share recordings between my devices**.
+In the advanced dashboard it is **Recordings**, under **Device sync**.
 On the phone, open **More**, then **Recordings**.
 
 ## If it does not work
@@ -46,6 +47,7 @@ On the phone, open **More**, then **Recordings**.
 - **The words are wrong.**
   In **Settings**, under **Recordings**, set **Language spoken** to the language of the meeting.
   **Transcription quality** starts at **Most accurate**; set it back if you chose a faster one.
+  In the advanced dashboard they are **Language** and **Speech recognition model**, under **Audio ingestion**, and the model starts at **Large v3**.
   Then press **Transcribe again** on the recording.
 
 ## More
