@@ -939,6 +939,39 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual(self.request('/api/satellite/change/theme', {'theme': 'sepia'})[0], 400)
         self.assertEqual(self.api('read/status')['theme'], 'dark')
 
+    def test_the_default_device_is_a_laptop_that_syncs_with_the_phone(self):
+        """The Devices page's choice is the phone's sync.home_device (ADR 0614)."""
+        from imprint.config_schema import resolve
+        self._as_phone_owner()
+        policy = sync_ws.SyncPolicy.parse('both')
+        studio = sync_pairs.offer('default', {'fingerprint': 'studio', 'hostname': 'Studio PC'}, policy, 'team', 'wss://example.org')
+        travel = sync_pairs.offer('default', {'fingerprint': 'travel', 'hostname': 'Travel laptop'}, policy, 'home', 'wss://example.org')
+        tablet = sync_pairs.offer('default', {'fingerprint': 'tablet', 'hostname': 'Tablet'}, policy, 'default', 'wss://example.org')
+        for pair in (studio, travel, {**tablet, 'peer_satellite': True}):
+            sync_pairs.save(pair)
+        status = self.api('read/status')
+        # Another satellite answers nothing, so it is no choice.
+        self.assertEqual({row['fingerprint']: row['name'] for row in status['laptops']},
+                         {'studio': 'Studio PC', 'travel': 'Travel laptop'})
+        self.assertEqual(status['home_device'], '')
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            self.assertIsNone(self.api('change/home-device', fingerprint='studio'))
+            exchange.assert_not_called()
+        self.assertEqual(resolve('sync.home_device')[0], 'studio')
+        self.assertEqual(self.api('read/status')['home_device'], 'studio')
+        for wrong in ({'fingerprint': 'tablet'}, {'fingerprint': 'stranger'}, {'fingerprint': None}, {'fingerprint': ['studio']}, {}):
+            with self.subTest(wrong):
+                self.assertEqual(self.request('/api/satellite/change/home-device', wrong)[0], 400)
+        self.assertEqual(self.api('read/status')['home_device'], 'studio')
+        # Paused, it answers nothing and shows as no choice; resumed, the choice is back.
+        sync_pairs.save({**sync_pairs.get(studio['id']), 'enabled': False})
+        self.assertEqual(self.api('read/status')['home_device'], '')
+        self.assertEqual([row['fingerprint'] for row in self.api('read/status')['laptops']], ['travel'])
+        sync_pairs.save({**sync_pairs.get(studio['id']), 'enabled': True})
+        self.assertEqual(self.api('read/status')['home_device'], 'studio')
+        self.assertIsNone(self.api('change/home-device', fingerprint=''))
+        self.assertEqual(self.api('read/status')['home_device'], '')
+
     def test_the_devices_page_reads_and_changes_the_phones_own_pairings(self):
         """read/peers and change/peer answer the desktop's Paired devices card (ADR 0560)."""
         policy = sync_ws.SyncPolicy.parse('both')

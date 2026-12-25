@@ -185,9 +185,11 @@ def peer_takes_recordings(fingerprint: str) -> bool:
 
 
 def transcribers(pairs: list[dict], workspace: str | None = None) -> dict[str, str]:
-    """Eligible laptops and their workspaces, most recently seen first.
-    The phone offers the same choices it will accept when the person asks."""
+    """Eligible laptops and their workspaces, the preferred home device first
+    (ADR 0614), then the most recently seen. The phone offers the same choices
+    it will accept when the person asks."""
     from . import recording_sync
+    from .config_schema import resolve
     if not recording_sync.enabled():
         return {}
     want = workspace or config.get_active_workspace()
@@ -205,13 +207,14 @@ def transcribers(pairs: list[dict], workspace: str | None = None) -> dict[str, s
             continue
         choices.append((last, fingerprint, str(pair.get('remote_workspace') or '')))
     result = {}
-    for _, fingerprint, there in sorted(choices, key=lambda item: item[0], reverse=True):
+    preferred = resolve('sync.home_device')[0]
+    for _, fingerprint, there in sorted(choices, key=lambda item: (item[1] == preferred, item[0]), reverse=True):
         result.setdefault(fingerprint, there)
     return result
 
 
 def default_transcriber(workspace: str | None = None) -> tuple[str, str]:
-    """The most recently seen eligible pair's fingerprint and workspace."""
+    """The first eligible pair's fingerprint and workspace, in ``transcribers``' order."""
     from . import sync_pairs
     return next(iter(transcribers(sync_pairs.pairs(public=True), workspace).items()), ('', ''))
 

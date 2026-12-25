@@ -96,13 +96,15 @@ const select = "h-11 w-full min-w-0 rounded-lg border bg-card px-2 text-sm";
 /** A searchable picker the size of the selects above. */
 const picker = "w-full min-w-0 bg-card data-[size=default]:h-11";
 
-function StartForm({ peers, target, close, started }: {
-  peers: Peer[]; target: StartTarget; close: () => void; started: (peer: Peer, agent: string) => void;
+function StartForm({ peers, preferred, target, close, started }: {
+  peers: Peer[]; preferred?: string; target: StartTarget; close: () => void; started: (peer: Peer, agent: string) => void;
 }) {
   const ids = useId();
-  // The device the sheet opened on, else the first that lets this one start sessions.
-  const [fingerprint, setFingerprint] = useState(() => target.fingerprint
-    ?? (peers.find(p => !startRefusal(p.name, p)) ?? peers[0])?.fingerprint ?? "");
+  // The device the sheet opened on, else the default device, or the first other that lets this one start sessions.
+  const [fingerprint, setFingerprint] = useState(() => {
+    const open = peers.filter(p => !startRefusal(p.name, p));
+    return target.fingerprint ?? (open.find(p => p.fingerprint === preferred) ?? open[0] ?? peers[0])?.fingerprint ?? "";
+  });
   const peer = peers.find(p => p.fingerprint === fingerprint);
   const name = peer?.name ?? "That device";
   const refusal = startRefusal(name, peer);
@@ -260,9 +262,9 @@ function StartForm({ peers, target, close, started }: {
   </form>;
 }
 
-/** The start sheet: from the right on a tablet, from the bottom on a phone. */
-export function StartSheet({ target, setTarget, peers, started }: {
-  target: StartTarget | undefined; setTarget: (target: StartTarget | undefined) => void; peers: Peer[];
+/** The start sheet: from the right on a tablet, from the bottom on a phone. `preferred` is the default device's fingerprint, if any. */
+export function StartSheet({ target, setTarget, peers, preferred, started }: {
+  target: StartTarget | undefined; setTarget: (target: StartTarget | undefined) => void; peers: Peer[]; preferred?: string;
   started: (peer: Peer, agent: string) => void;
 }) {
   const tablet = useWidth(768);
@@ -277,7 +279,7 @@ export function StartSheet({ target, setTarget, peers, started }: {
         </div>
         <Button variant="ghost" className="min-h-11 min-w-11" onClick={close}>Close</Button>
       </SheetHeader>
-      {target && <StartForm key={target.at} peers={peers} target={target} close={close} started={started} />}
+      {target && <StartForm key={target.at} peers={peers} preferred={preferred} target={target} close={close} started={started} />}
     </SheetContent>
   </Sheet>;
 }

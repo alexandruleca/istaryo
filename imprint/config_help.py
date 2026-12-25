@@ -666,7 +666,7 @@ HELP: dict[str, dict[str, str]] = {
         "example": "true only in the Android app's own data folder.",
     },
     "sync.home_device": {
-        "help": "The fingerprint of the paired device you prefer for searches, recall, Chat, captures and help with Notes on this satellite. Leave it empty to pick the most recently seen linked device that can answer. The same choice applies when your preferred device is offline or cannot handle that request. Each request goes to one device.",
+        "help": "The fingerprint of the paired device you prefer for searches, recall, Chat, captures and help with Notes on this satellite. In the Android app, Default device on the Devices page writes it. Leave it empty to pick the most recently seen linked device that can answer. The same choice applies when your preferred device is offline or cannot handle that request. Each request goes to one device. New sessions open on it when it allows them, and it transcribes this device's new recordings when it syncs recordings.",
         "example": "a3f2c1d4 to ask your laptop first if that is its fingerprint on the Devices page.",
     },
     "sync.reembed_received": {

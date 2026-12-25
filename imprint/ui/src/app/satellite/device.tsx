@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link2, Moon, ScanQrCode, Smartphone, Sun } from "lucide-react";
+import { Check, Link2, Moon, ScanQrCode, Smartphone, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { PairedDevices } from "@/components/paired-devices";
 import { Button } from "@/components/ui/button";
@@ -128,6 +128,41 @@ function Appearance({ theme, choose }: { theme: ThemeChoice; choose: (theme: The
   </PageCard>;
 }
 
+export type Laptop = { fingerprint: string; name: string };
+
+/** The laptop asked first, kept as the phone's sync.home_device; "" asks the one seen last (ADR 0614). */
+function DefaultDevice({ laptops, kept, changed }: { laptops: Laptop[]; kept: string; changed: () => void }) {
+  // This choice until the phone's status, read every two seconds, carries it.
+  const [picked, setPicked] = useState<string>();
+  const chosen = picked ?? kept;
+  const choose = async (fingerprint: string) => {
+    setPicked(fingerprint);
+    try { await change("home-device", { fingerprint }); changed(); }
+    catch (e) { setPicked(undefined); toast.error("This device could not keep the default device: " + String(e)); }
+  };
+  const alike = (name: string) => laptops.filter(laptop => laptop.name === name).length > 1;
+  const rows = [{ value: "", label: "Automatic", note: "the laptop seen last" },
+    ...laptops.map(({ fingerprint, name }) => ({ value: fingerprint, label: name, note: alike(name) ? fingerprint : "" }))];
+  return <PageCard role="article">
+    <h2 className="font-semibold">Default device</h2>
+    <fieldset className="grid gap-1 rounded-xl bg-muted p-1">
+      <legend className="sr-only">Default device</legend>
+      {rows.map(({ value, label, note }) => <label key={value} className={cn(
+        "flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring",
+        chosen === value ? "bg-card font-medium shadow-sm" : "text-muted-foreground")}>
+        <input type="radio" name="satellite-home-device" value={value} checked={chosen === value} className="sr-only"
+          onChange={() => choose(value)} />
+        <span className="min-w-0 flex-1">{label}{note && <span className="font-normal text-muted-foreground"> · {note}</span>}</span>
+        {chosen === value && <Check aria-hidden className="size-4 shrink-0" />}
+      </label>)}
+    </fieldset>
+    <p className={hint}>
+      It answers Ask and Search, takes what you share, and shows its memory on Home. While it is offline, the laptop seen last does.
+      New sessions open on it, and it transcribes your new recordings.
+    </p>
+  </PageCard>;
+}
+
 /** The phone's pairings in the shape the desktop's /api/sync/peers answers, and its changes to one (ADR 0560). */
 const PAIRINGS: LocalApi = {
   getPairedDevices: () => readView<PairedDevice[]>("peers"),
@@ -172,18 +207,21 @@ function PairList({ pairs }: { pairs: Pair[] }) {
 }
 
 /** What Devices shows of the phone's read/status. */
-type DeviceStatus = { pairs: Pair[]; push?: string | null; channel?: string };
+type DeviceStatus = { pairs: Pair[]; push?: string | null; channel?: string; laptops?: Laptop[]; home_device?: string };
+
+type DevicesProps = {
+  status?: DeviceStatus; refresh: () => void; homeChanged: () => void; theme: ThemeChoice; chooseTheme: (theme: ThemeChoice) => void;
+};
 
 /** Devices: pairing first while nothing is paired, behind Pair another device once something is. From 768 px each
  * pairing shows on the desktop's device card, read from the phone's own pairings; a phone keeps its short list. */
-export function Devices(props: { status?: DeviceStatus; refresh: () => void; theme: ThemeChoice; chooseTheme: (theme: ThemeChoice) => void }) {
+export function Devices(props: DevicesProps) {
   return <PhoneSource api={PAIRINGS}><DevicesPage {...props} /></PhoneSource>;
 }
 
-function DevicesPage({ status, refresh, theme, chooseTheme }: {
-  status?: DeviceStatus; refresh: () => void; theme: ThemeChoice; chooseTheme: (theme: ThemeChoice) => void;
-}) {
+function DevicesPage({ status, refresh, homeChanged, theme, chooseTheme }: DevicesProps) {
   const pairs = status?.pairs ?? [];
+  const laptops = status?.laptops ?? [];
   const tablet = useWidth(768) === true;
   const { getPairedDevices } = useApi();
   // The device cards' own list (the same cache entry): a paused pairing, or one being forgotten, counts as paired.
@@ -198,6 +236,8 @@ function DevicesPage({ status, refresh, theme, chooseTheme }: {
     {status && <>
       {(!paired || adding) && <PairCard done={() => { setAdding(false); refresh(); }} />}
       {paired && (tablet ? <PairedDevices syncNow={syncPairing} platform grants={false} /> : <PairList pairs={pairs} />)}
+      {/* With one laptop there is nothing to choose. */}
+      {laptops.length > 1 && <DefaultDevice laptops={laptops} kept={status.home_device ?? ""} changed={homeChanged} />}
       <Notifications host={status.push} />
       <Appearance theme={theme} choose={chooseTheme} />
       <Updates channel={status.channel} refresh={refresh} />
