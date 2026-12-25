@@ -41,9 +41,10 @@ ol { padding-left: 22px; max-width: 68ch; } li + li { margin-top: 8px; }
 <p style="margin-top:22px">Some phones, many Pixels among them, already draw at their real size, and Automatic changes nothing there. That is why the size would also be a choice on the Devices page, beside Theme: <b>Automatic</b>, <b>Compact</b> or <b>Large</b> (today’s size). Android’s own font size setting keeps working in all three.</p>
 
 <h2>Lock screen</h2>
-<p class="lead">Three different designs. The fingerprint sheet belongs to Android and cannot be restyled, so each design keeps its main picture above it. The sheet here is a stand-in; yours looks as your phone draws it.</p>
+<p class="lead">Three different designs. The sheet that asks for your fingerprint or face belongs to Android and cannot be restyled, so each design keeps its main picture above it. The sheet here is a stand-in; yours looks as your device draws it. The button shows a face on a device that has a face reader and no fingerprint sensor.</p>
 <div class="bar">
-<fieldset aria-label="Moment"><label><input type="radio" name="state" value="sheet"><span>Fingerprint sheet up</span></label><label><input type="radio" name="state" value="idle" checked><span>Sheet dismissed</span></label><label><input type="radio" name="state" value="opening"><span>Opening</span></label><label><input type="radio" name="state" value="failed"><span>Could not start</span></label></fieldset>
+<fieldset aria-label="Moment"><label><input type="radio" name="state" value="sheet"><span>Android’s sheet up</span></label><label><input type="radio" name="state" value="idle" checked><span>Sheet dismissed</span></label><label><input type="radio" name="state" value="opening"><span>Opening</span></label><label><input type="radio" name="state" value="failed"><span>Could not start</span></label></fieldset>
+<fieldset aria-label="Unlocks with"><label><input type="radio" name="how" value="finger" checked><span>Fingerprint</span></label><label><input type="radio" name="how" value="face"><span>Face</span></label></fieldset>
 <fieldset aria-label="Device"><label><input type="radio" name="device" value="phone" checked><span>Phone</span></label><label><input type="radio" name="device" value="tablet"><span>Tablet</span></label></fieldset></div>
 <div id="locks"><div class="row">
 <figure><div class="phone shot" data-lock="a"></div><figcaption><b>A · The gate</b><span>The app’s mark, its arches running on past the edges. Light travels outwards while it opens. Black and white like the rest of Ranyar.</span></figcaption></figure>
@@ -65,7 +66,7 @@ function draw() {
   root.toggleAttribute('data-dark', dark);
   $$('[data-size]').forEach(img => { img.src = `img/${shot}-${img.dataset.size}-${theme}.png`; img.alt = `${names[shot]}, ${sizes[img.dataset.size]}`; });
   document.getElementById('locks').className = tablet ? 'tablet' : '';
-  $$('[data-lock]').forEach(box => { box.innerHTML = `<div class="fit">${lockScreen(box.dataset.lock, value('state'), dark, W, H)}</div>`; box.dataset.w = W; box.dataset.h = H; });
+  $$('[data-lock]').forEach(box => { box.innerHTML = `<div class="fit">${lockScreen(box.dataset.lock, value('state'), dark, W, H, value('how') === 'face')}</div>`; box.dataset.w = W; box.dataset.h = H; });
   fit();
 }
 function fit() { $$('[data-lock]').forEach(box => { const z = box.clientWidth / box.dataset.w, fit = box.firstElementChild; fit.style.height = box.dataset.h * z + 'px'; Object.assign(fit.firstElementChild.style, { transform: `scale(${z})`, transformOrigin: '0 0' }); }); }

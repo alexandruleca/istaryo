@@ -4,6 +4,8 @@
   const FINGER = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
     ['M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4', 'M14 13.12c0 2.38 0 6.38-1 8.88', 'M17.29 21.02c.12-.6.43-2.3.5-3.02', 'M2 12a10 10 0 0 1 18-6', 'M2 16h.01',
       'M21.8 16c.2-2 .131-5.354 0-6', 'M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2', 'M8.65 22c.21-.66.45-1.32.57-2', 'M9 6.8a6 6 0 0 1 9 5.2v2'].map(d => `<path d="${d}"/>`).join('') + '</svg>';
+  const FACE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    ['M3 7V5a2 2 0 0 1 2-2h2', 'M17 3h2a2 2 0 0 1 2 2v2', 'M21 17v2a2 2 0 0 1-2 2h-2', 'M7 21H5a2 2 0 0 1-2-2v-2', 'M8 14s1.5 2 4 2 4-2 4-2', 'M9 9h.01', 'M15 9h.01'].map(d => `<path d="${d}"/>`).join('') + '</svg>';
   const AGAIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>';
   // The app's mark, as in res/drawable/istaryo.xml: 64 units wide, its arches centred on (32, 37.85).
   const MARK = 'M3.1 56V37.85A28.9 28.9 0 0 1 60.9 37.85V38M17.55 47V37.85A14.45 14.45 0 0 1 46.45 37.85V56M32 53.4V56';
@@ -69,14 +71,15 @@
   }
 
   const WORDS = {
-    sheet: { button: 'Unlock', hint: '' }, idle: { button: 'Unlock', hint: 'Fingerprint, face or screen lock' },
+    sheet: { button: 'Unlock', hint: '' }, idle: { button: 'Unlock', hint: 'your screen lock' },
     opening: { button: 'Opening…', hint: '' }, failed: { button: 'Try again', hint: 'Ranyar could not start.' },
   };
-  const SHEET = `<div class="scrim"></div><div class="sheet"><b>Ranyar</b><strong>Unlock Ranyar</strong><span class="sensor">${FINGER}</span><small>Touch the fingerprint sensor</small><em>Use PIN</em></div>`;
+  const SHEET = face => `<div class="scrim"></div><div class="sheet"><b>Ranyar</b><strong>Unlock Ranyar</strong><span class="sensor">${face ? FACE : FINGER}</span><small>${face ? 'Looking for your face…' : 'Touch the fingerprint sensor'}</small><em>Use ${face ? 'pattern' : 'PIN'}</em></div>`;
 
-  /** One lock screen: variant a, b or c; state sheet, idle, opening or failed; W x H in dp. */
-  window.lockScreen = (variant, state, dark, W, H) => {
-    const { button, hint } = WORDS[state], icon = state === 'failed' ? AGAIN : FINGER, busy = state === 'opening';
+  /** One lock screen: variant a, b or c; state sheet, idle, opening or failed; W x H in dp; `face` on a device that knows faces, not fingers. */
+  window.lockScreen = (variant, state, dark, W, H, face = false) => {
+    const { button } = WORDS[state], icon = state === 'failed' ? AGAIN : face ? FACE : FINGER,
+      hint = state === 'idle' ? (face ? 'Your face or screen lock' : 'Fingerprint or screen lock') : WORDS[state].hint, busy = state === 'opening';
     const body = {
       a: `${gate(W, H)}<div class="name" style="top:${H * 0.27 + Math.min(W * 0.36, 150) * 0.42}px"><h3>Ranyar</h3><p>${state === 'failed' ? hint : busy ? 'Opening…' : 'Locked'}</p></div>
         <div class="foot"><span class="btn${busy ? ' busy' : ''}">${icon}${button}</span><small>${state === 'idle' ? hint : ''}&nbsp;</small></div>`,
@@ -86,6 +89,6 @@
       c: `${mountain(W, H)}<div class="foot"><h3>Ranyar</h3><small>${busy ? 'The door is opening…' : hint || '&nbsp;'}</small><span class="btn${busy ? ' busy' : ''}">${icon}${button}</span></div>`,
     }[variant];
     return `<div class="lock v-${variant} s-${state} ${dark ? 'dark' : 'light'}${W > H ? ' wide' : ''}" style="width:${W}px;height:${H}px">
-      ${body}<div class="status"><span>19:42</span><span class="dots"><i></i><i></i><i></i></span></div>${state === 'sheet' ? SHEET : ''}<div class="home"></div></div>`;
+      ${body}<div class="status"><span>19:42</span><span class="dots"><i></i><i></i><i></i></span></div>${state === 'sheet' ? SHEET(face) : ''}<div class="home"></div></div>`;
   };
 })();
