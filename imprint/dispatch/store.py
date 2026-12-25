@@ -318,6 +318,11 @@ def save_base_ci(state: dict) -> None:
                      (state['repo'], state['base'], state['workspace'], json.dumps(state)))
 
 
+def forget_base_ci(repo: str, base: str) -> None:
+    with closing(_connect()) as conn, conn:
+        conn.execute('DELETE FROM base_ci WHERE repo = ? AND base = ?', (repo, base))
+
+
 def rotation_last(workspace: str, place: str) -> str | None:
     """The client this device last started in ``workspace`` at ``place``
     (this system: '', else a WSL distribution), where its Rotation goes on
