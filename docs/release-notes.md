@@ -3,6 +3,23 @@ title: Release notes
 description: Changes to expect when upgrading Istaryo.
 ---
 
+## v1.7.0
+
+### Ranyar asks for its own PIN, every half hour at most
+
+- **Ranyar has a PIN of its own**, of 4 to 12 digits, with a keypad on its lock screen. It takes the place of the fingerprint, the face and the device's PIN, pattern or password, and **Use your face** is gone.
+- **One entry covers half an hour**: opening Ranyar again, sending what you share, and what you do on an agent. The next of these after that asks again, and an action says on the lock screen what it is about to send. Before, each of them asked every time.
+- **After this update** Ranyar asks once for your device's screen lock, and then you choose the PIN. **Forgot PIN?** does the same later, and **Devices → Unlocking → Change PIN** changes it.
+- A share still waits for your tap on **Send**, since any app can start one.
+- After four wrong PINs in a row the next one has to wait, from 30 seconds up to half an hour.
+
+Someone who picks up your unlocked phone within that half hour can open Ranyar and answer your agents. The laptop's own switches still decide what the phone may do there ([unlock](android.md#unlock)).
+
+### Dispatcher and Board
+
+- **Land asks again when it cannot tell your remote's default branch.** It could take another branch for the default one and tell you to merge the Task yourself, even once the remote answered again. It now says that it could not confirm the default, and tries again by itself within minutes ([landing](dispatcher/landing.md)).
+- **A chain of squash merges** can be recorded as landed also when a branch changed its name between two pull requests, as long as each one contains the merge before it ([reconcile a landing](dispatcher/reconciliation.md)).
+
 ## v1.6.0
 
 ### Ranyar fits your screen and your devices
