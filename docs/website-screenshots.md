@@ -54,5 +54,5 @@ Ranyar's pages read the same server, so the phone shows the very question the de
 
 - **One cast:** the projects harbor, atlas and lighthouse, the agents Ada and Cy, Alice and Sam, and Northwind as their client.
 - **No internals:** no ids, hashes, scores, paths, environment variables or settings, and no question about Istaryo itself.
-  The Board's Task ids are left out of the pictures, and a picture whose text still holds an id, a hash, a path or a variable is refused.
+  The Board's Task ids and the paired devices' fingerprints are left out of the pictures, and a picture whose text still holds an id, a hash, a fingerprint, a path or a variable is refused.
 - **One story:** what one picture says holds in the others, so change the demo rather than one screen.
