@@ -361,6 +361,68 @@ test('a run the queue refuses says why at once', async ({ page }) => {
   await expect(row(page, 'Cursor').getByRole('button', { name: 'Connect Cursor' })).toBeEnabled();
 });
 
+test('a failed check keeps Disconnect from confirming a stale WSL list', async ({ page }) => {
+  const state = await mockApi(page);
+  state.clients = [
+    { name: 'cursor', label: 'Cursor', connected: true },
+    { name: 'cline', label: 'Cline', connected: false, wsl_places: [{ name: 'WSL Ubuntu-26.04 (bob)', custom: true }] },
+  ];
+  await page.goto('/settings/#connected-agents');
+  await expect(row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' })).toBeEnabled();
+  await expect(row(page, 'Cline').getByRole('button', { name: 'Disconnect in WSL: Cline' })).toBeEnabled();
+
+  // The last list named no custom profile for Cursor. A failed refresh must
+  // not let Disconnect run against that list after one was enrolled.
+  state.unreadable = true;
+  await section(page).getByRole('button', { name: 'Check again' }).click();
+  await expect(section(page)).toContainText('Connected agents could not be checked again');
+  await expect(row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' })).toBeDisabled();
+  await expect(row(page, 'Cline').getByRole('button', { name: 'Disconnect in WSL: Cline' })).toBeDisabled();
+  expect(state.posts).toEqual([]);
+
+  state.clients = [
+    { name: 'cursor', label: 'Cursor', connected: true, wsl_places: [{ name: 'WSL Ubuntu-26.04 (custom home)', custom: true }] },
+    { name: 'cline', label: 'Cline', connected: false, wsl_places: [{ name: 'WSL Ubuntu-26.04 (bob)', custom: true }] },
+  ];
+  state.unreadable = false;
+  await checkAgain(page, state);
+  await expect(row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' })).toBeEnabled();
+  await row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Disconnect Cursor?' });
+  await expect(dialog).toContainText('It is removed in WSL Ubuntu-26.04 (custom home) too.');
+  await expect(dialog).toContainText('run istaryo wsl setup');
+  await expect(dialog.getByRole('button', { name: 'Disconnect' })).toBeEnabled();
+});
+
+test('an open disconnect cannot confirm after the list could not be checked again', async ({ page }) => {
+  const state = await mockApi(page);
+  state.clients = [{ name: 'cursor', label: 'Cursor', connected: true }];
+  await page.goto('/settings/#connected-agents');
+  await row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Disconnect Cursor?' });
+  const confirm = dialog.getByRole('button', { name: 'Disconnect' });
+  await expect(confirm).toBeEnabled();
+
+  // The dialog covers Check again; a focus revalidation is the read that fails.
+  state.unreadable = true;
+  const loads = state.loads;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => state.loads).toBeGreaterThan(loads);
+  await expect(section(page)).toContainText('Connected agents could not be checked again');
+  await expect(confirm).toBeDisabled();
+  expect(state.posts).toEqual([]);
+
+  state.clients = [{ name: 'cursor', label: 'Cursor', connected: true, wsl_places: [{ name: 'WSL Ubuntu-26.04 (custom home)', custom: true }] }];
+  state.unreadable = false;
+  const again = state.loads;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => state.loads).toBeGreaterThan(again);
+  await expect(section(page)).not.toContainText('Connected agents could not be checked again');
+  await expect(dialog).toContainText('It is removed in WSL Ubuntu-26.04 (custom home) too.');
+  await expect(dialog).toContainText('run istaryo wsl setup');
+  await expect(confirm).toBeEnabled();
+});
+
 test('the confirmation follows the list, and waits while it is read', async ({ page }) => {
   const state = await mockApi(page);
   state.clients = [{ name: 'cursor', label: 'Cursor', connected: true }];
