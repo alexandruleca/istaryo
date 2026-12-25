@@ -35,7 +35,11 @@ Look at each picture before you commit it.
 | `reminders` | Reminders, with the one from `echo`, for the guides | light |
 | `recordings` | A new recording, and two finished ones, for the guides | light |
 
-Each is 1600 by 1000 CSS pixels at twice the resolution, except `ranyar-phone`, which has a phone's 412 by 915.
+Each is 1600 by 1000 CSS pixels at twice the resolution, 3200 by 2000 in the file, with two exceptions made on purpose:
+
+- `ranyar-phone` is 412 by 915 CSS pixels at twice the resolution, because a phone app in a desktop's shape would show a layout no phone has.
+- `connected-agents` is a close-up: 1280 by 800 CSS pixels at two and a half times, which gives the same 3200 by 2000, so the list can be read at the size the website shows it.
+
 Keep the names: the website and the guides use them.
 
 ## Where the data comes from
