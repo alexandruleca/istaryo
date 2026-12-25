@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"nhooyr.io/websocket"
@@ -53,7 +55,8 @@ func (s *abortingSocket) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func TestRelayKeepsAClientWhoseFirstReadWasAborted(t *testing.T) {
+func TestRelayKeepsAClientWhoseFirstReadsWereAborted(t *testing.T) {
+	const burst = 8
 	aborted := new(atomic.Int32)
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := websocket.Accept(w, r, nil)
@@ -66,7 +69,7 @@ func TestRelayKeepsAClientWhoseFirstReadWasAborted(t *testing.T) {
 			_ = conn.Write(r.Context(), kind, data)
 		}
 	}))
-	srv.Listener = retryListener{abortingListener{srv.Listener, 2, aborted}}
+	srv.Listener = retryListener{abortingListener{srv.Listener, burst, aborted}}
 	srv.Start()
 	t.Cleanup(srv.Close)
 
@@ -83,8 +86,8 @@ func TestRelayKeepsAClientWhoseFirstReadWasAborted(t *testing.T) {
 	if _, got, err := conn.Read(ctx); err != nil || string(got) != "hello" {
 		t.Fatalf("the relay's answer was %q, %v", got, err)
 	}
-	if aborted.Load() != 2 {
-		t.Fatalf("%d reads were aborted, want 2: the test did not reach the fault", aborted.Load())
+	if aborted.Load() != burst {
+		t.Fatalf("%d reads were aborted, want %d: the test did not reach the fault", aborted.Load(), burst)
 	}
 }
 
@@ -107,9 +110,8 @@ func (s *readsSocket) Read(p []byte) (int, error) {
 
 func TestRelayRetriesOnlyAbortedReads(t *testing.T) {
 	aborted := &net.OpError{Op: "read", Err: os.NewSyscallError("wsarecv", windowsReadAborted)}
-	always := make([]error, 100)
-	for i := range always {
-		always[i] = aborted
+	burst := func(n int, after ...error) []error {
+		return append(slices.Repeat([]error{aborted}, n), after...)
 	}
 	for name, c := range map[string]struct {
 		errs  []error
@@ -117,19 +119,40 @@ func TestRelayRetriesOnlyAbortedReads(t *testing.T) {
 		reads int
 	}{
 		"data":            {nil, nil, 1},
-		"aborted once":    {[]error{aborted}, nil, 2},
-		"always aborted":  {always, windowsReadAborted, 1 + relayReadRetries},
+		"aborted once":    {burst(1), nil, 2},
+		"a burst":         {burst(20), nil, 21},
 		"deadline":        {[]error{os.ErrDeadlineExceeded}, os.ErrDeadlineExceeded, 1},
 		"closed":          {[]error{net.ErrClosed}, net.ErrClosed, 1},
 		"end":             {[]error{io.EOF}, io.EOF, 1},
-		"aborted, closed": {[]error{aborted, net.ErrClosed}, net.ErrClosed, 2},
+		"aborted, closed": {burst(1, net.ErrClosed), net.ErrClosed, 2},
+		"burst, deadline": {burst(20, os.ErrDeadlineExceeded), os.ErrDeadlineExceeded, 21},
 	} {
 		t.Run(name, func(t *testing.T) {
-			inner := &readsSocket{errs: c.errs}
-			n, err := (&retrySocket{inner}).Read(make([]byte, 8))
-			if !errors.Is(err, c.want) || (err == nil) != (n == 4) || inner.reads != c.reads {
-				t.Fatalf("read %d bytes, %v in %d reads; want %v in %d", n, err, inner.reads, c.want, c.reads)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				inner := &readsSocket{errs: c.errs}
+				n, err := (&retrySocket{inner}).Read(make([]byte, 8))
+				if !errors.Is(err, c.want) || (err == nil) != (n == 4) || inner.reads != c.reads {
+					t.Fatalf("read %d bytes, %v in %d reads; want %v in %d", n, err, inner.reads, c.want, c.reads)
+				}
+			})
 		})
 	}
+}
+
+func TestRelayGivesUpASocketWhoseReadsAreAlwaysAborted(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		inner := &readsSocket{errs: slices.Repeat([]error{windowsReadAborted}, 1000)}
+		began := time.Now()
+		_, err := (&retrySocket{inner}).Read(make([]byte, 8))
+		took := time.Since(began)
+		if !errors.Is(err, windowsReadAborted) {
+			t.Fatalf("the read ended with %v, want the aborted read's error", err)
+		}
+		if took < relayRetryFor || took > relayRetryFor+relayRetryPause {
+			t.Fatalf("gave up after %v, want about %v", took, relayRetryFor)
+		}
+		if most := int(relayRetryFor/relayRetryPause) + 10; inner.reads > most {
+			t.Fatalf("read %d times in %v, want %d at most: it spins", inner.reads, took, most)
+		}
+	})
 }
