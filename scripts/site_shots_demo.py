@@ -41,7 +41,9 @@ def _ago(seconds: float):
 def seed() -> dict:
     """Fill the data folder; returns the ids the capture opens."""
     tasks = _board()
-    return {'tasks': tasks, 'chat': _chat(), 'reminder': _reminder(), 'recordings': _recordings()}
+    chat, reminder = _chat()
+    _other_reminders()
+    return {'tasks': tasks, 'chat': chat, 'reminder': reminder, 'recordings': _recordings()}
 
 
 def _board() -> dict:
@@ -106,9 +108,9 @@ def _next_thursday() -> datetime:
     return day + timedelta(days=(3 - day.weekday()) % 7 or 7)
 
 
-def _chat() -> str:
+def _chat() -> tuple[str, str]:
     """A spoken question to Echo, its answer, and the reminder set from it."""
-    from imprint import chat_store
+    from imprint import chat_store, schedule
     demo = _next_thursday()
     with _ago(2 * MINUTE):
         sid = chat_store.create_session(title='The Northwind demo', kind='voice')
@@ -121,16 +123,18 @@ def _chat() -> str:
             '- **The words shown when an upload fails.** Cy wrote them and asks whether the email to Northwind should use them too.\n\n'
             'Showing how long an upload will take comes after the demo, as you agreed with them.')
         chat_store.append_message(sid, 'user', 'Remind me an hour before.')
+        due = demo - timedelta(hours=1)
+        args = {'message': 'Northwind demo at 10:00', 'at': due.isoformat(timespec='minutes')}
+        result = schedule.tool_set_reminder(created_by='voice', **args)
+        chat_store.append_message(sid, 'tool', result, tool_name='set_reminder', tool_args=args)
         chat_store.append_message(sid, 'assistant', f'Done. I will remind you on Thursday, {demo.day} {demo:%B}, at 9:00, on this computer and on your phone.')
-    return sid
+    return sid, schedule.find(args['message'])['id']
 
 
-def _reminder() -> str:
+def _other_reminders() -> None:
     from imprint import schedule
-    due = _next_thursday() - timedelta(hours=1)
     schedule.create('reminder', message='Send Sam the welcome tour', at=f'{datetime.now() + timedelta(days=1):%Y-%m-%d} 14:00', created_by='chat')
     schedule.create('reminder', message='Look at what needs me', at=f'{datetime.now() + timedelta(days=1):%Y-%m-%d} 08:30', recurrence='daily')
-    return schedule.create('reminder', message='Northwind demo at 10:00', at=due.strftime('%Y-%m-%d %H:%M'), created_by='voice')['id']
 
 
 # Who said what on the call the upload decision came from, by second.
