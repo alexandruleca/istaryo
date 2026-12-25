@@ -296,7 +296,7 @@ def _merge_links(folder: dict, remote: str | None, base: str, branch: str | None
     return [{'label': 'Pull request' if '/pull/' in link else 'Compare and merge', 'url': link}]
 
 
-def _refusal_note(state: dict) -> dict | None:
+def _refusal_note(state: dict, workspace: str | None = None) -> dict | None:
     """The latest Deploy / Shepherd refusal note on a Done Task, or Deploy's
     note about the Task's pull request (ADR 0290), if any, with no later
     Deployed note (ADR 0270 / 0274)."""
@@ -305,14 +305,28 @@ def _refusal_note(state: dict) -> dict | None:
     prefixes = ("Imprint's pull request #", f'The approved pull request {pr_landing.CONFLICTS}',
                 pr_landing.UNNAMED, *(f'The Dispatcher on this device {marker}' for marker in refusals))
     note = None
+    failures = []
     for comment in state.get('comments') or []:
         if (comment.get('by') or {}).get('kind') != 'system':
             continue
         text = comment.get('text') or ''
         if _OPEN_PR_NOTE.match(text) or text.startswith(prefixes):
             note = comment
+            if text.startswith(f'The Dispatcher on this device {deploy.FAILED}'):
+                failures.append(comment)
         elif text.startswith('Deployed '):
             note = None
+            failures.clear()
+    # Land says each failure once per move (ADR 0274). A repeated failure can
+    # have a newer run but an older note than the one it replaced.
+    if workspace and len(failures) > 1 and note is failures[-1]:
+        ended = deploy.ended_deploys(state['id'], workspace)
+        last = ended[0] if ended else None
+        if last and last['outcome'] == 'failed' and last['ended_at'] > (note.get('at') or 0):
+            # The run and its note share "to <remote>/<base>: <error>".
+            reason = (last['detail'] or '').removeprefix('could not deploy ').rstrip('.')
+            marker = f'The Dispatcher on this device {deploy.FAILED} {reason}.'
+            return next((n for n in reversed(failures) if n['text'].startswith(marker)), note)
     return note
 
 
@@ -732,7 +746,7 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
             return _on_feature(state)
         return _answer(landed=True, since=since)
 
-    note = _refusal_note(state)
+    note = _refusal_note(state, workspace)
     if note and _OPEN_PR_NOTE.match(note['text']):
         if opened := _open_pr_answer(note, state, workspace, local_remote=url):
             return opened
@@ -777,22 +791,26 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
         pass
 
     # base CI red: reserved until T-8qh61 lands a check.
-    links = _merge_links(folder, remote, into, branch)
+    text = note['text'] if note else ''
+    conflict = 'conflicts with' in text
+    # A branch name in the merge link can itself contain a refusal word such as "denied".
+    connection_failed = deploy.FAILED in text and not conflict and git.unreached(text.partition(' Merge ')[0])
+    if ((not note or connection_failed) and not guards.is_task_branch(base)
+            and _deploy_may_push(folder, into, workspace, remote)):
+        if connection_failed:
+            # Land retries on its own (ADR 0575). Keep the wait measured from Done so
+            # another failed attempt never postpones the not_landed symptom (ADR 0576).
+            return _answer(landed=False, reason=WAITING_DEPLOY, since=since,
+                           action='The connection failed. Land tries again by itself.')
+        return _answer(landed=False, reason=WAITING_DEPLOY, since=since,
+                       links=_merge_links(folder, remote, into, branch))
+
+    links = _links_from_text(text) or _merge_links(folder, remote, into, branch)
     if note:
-        text = note['text']
-        links = _links_from_text(text) or links
-        if deploy.FAILED in text or 'conflicts with' in text:
-            action = 'Reviewed and ready to merge, but Istaryo ' + text.replace(
-                'The Dispatcher on this device ', '', 1)
-            return _answer(landed=False, reason=CONFLICTS if 'conflicts with' in text else WAITING_MERGE,
-                           since=note.get('at') or since, action=action, links=links)
         action = 'Reviewed and ready to merge, but Istaryo ' + text.replace(
             'The Dispatcher on this device ', '', 1)
-        return _answer(landed=False, reason=WAITING_MERGE, since=note.get('at') or since,
-                       action=action, links=links)
-
-    if _deploy_may_push(folder, into, workspace, remote) and not guards.is_task_branch(base):
-        return _answer(landed=False, reason=WAITING_DEPLOY, since=since, links=links)
+        return _answer(landed=False, reason=CONFLICTS if conflict else WAITING_MERGE,
+                       since=note.get('at') or since, action=action, links=links)
 
     action = ACTIONS[WAITING_MERGE]
     if links:

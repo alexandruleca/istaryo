@@ -49,7 +49,13 @@ Merging it on GitHub lands the Task, with a "Deployed" note naming the pull requ
 Closing it unmerged brings the Task back to you, and your next change to the Task opens a new one.
 Without `gh`, or on another host, you get one comment with a link instead ([ADR 0290](../adr/0290-where-deploy-may-not-push-imprint-opens-one-pull-request-per-reviewed-task.md)).
 A deploy whose connection failed is tried again after five minutes, then after twice as long each time, up to an hour, and its record keeps what ssh or WSL said ([ADR 0575](../adr/0575-a-deploy-whose-connection-failed-is-tried-again-after-a-growing-wait.md)).
-A deploy that fails for another reason (a refused push, the base gone from the remote) tells you once, with git's reason, as **Ready to merge** on Needs you; that device tries it again only when the Task's branch or its base moves, here or on the remote, or when you act on the Task (a comment, a move, Ready for pickup), never because time passed, and a failed deploy never counts toward switching the Dispatcher off, which counts only sessions.
+When Land on this device can retry the push, **Waiting to land** shows **waiting for Land** and explains the automatic retry without asking you to merge.
+Mend leaves the Task out of its batch of work waiting for you ([ADR 0576](../adr/0576-one-mending-diagnoses-lands-queue-for-a-project.md)).
+If the connection keeps failing, the [`not_landed` symptom](sessions.md#symptoms) still appears after `dispatch.mend.not_landed_hours` (two hours by default) from when the Task reached Done.
+
+For a refused push, denied permission, a missing repository or a signing failure, **Waiting to land** shows **waiting for your merge** with Git's reason.
+The device tells you once per reason and tries again only when the Task's branch or its base moves, here or on the remote, or when you act on the Task (a comment, a move, Ready for pickup).
+A failed deploy never counts toward switching the Dispatcher off, which counts only sessions.
 A Task made from another Task's branch is never deployed into that branch ([ADR 0274](../adr/0274-a-failed-deploy-waits-and-tells-the-person-once-and-never-switches-the-dispatcher-off.md)).
 
 Land also takes approved GitHub pull requests with no failing checks, matching the approved head and the Task's base.

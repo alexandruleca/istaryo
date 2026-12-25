@@ -286,6 +286,12 @@ def _fetch_base(path: str, remote: str, base: str) -> bool:
     return True
 
 
+def ended_deploys(task: str, workspace: str) -> list[dict]:
+    """This device's completed deploys of the Task, newest first."""
+    return [run for run in store.runs_of(task)
+            if run['role'] in store.LAND_ROLES and run['workspace'] == workspace and run['ended_at'] is not None]
+
+
 def _held(state: dict, workspace: str, history: list[dict], *, probe: bool = False) -> bool:
     """Whether this device's last deploy of the Task failed and nothing moved
     since (ADR 0274): no checkpoint (a new reviewed commit), no move, nothing
@@ -296,8 +302,7 @@ def _held(state: dict, workspace: str, history: list[dict], *, probe: bool = Fal
     one whose connection failed though the remote answers is tried again
     after a wait that doubles (``_retry_after``, ADR 0575). A failure
     recorded before its refs were is tried once more."""
-    ended = [run for run in store.runs_of(state['id'])
-             if run['role'] in store.LAND_ROLES and run['workspace'] == workspace and run['ended_at'] is not None]
+    ended = ended_deploys(state['id'], workspace)
     last = ended[0] if ended else None
     if last is None or last['outcome'] != 'failed':
         return False
