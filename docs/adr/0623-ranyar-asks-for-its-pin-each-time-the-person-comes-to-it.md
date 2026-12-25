@@ -27,6 +27,7 @@ The owner asked the same evening, before a release had it, that the app ask for 
 - **Ranyar's own camera for a share code is part of Ranyar.** Coming back from it does not ask, and Android making the screen anew, as when the theme changes, does not either.
   Android's file picker and camera app are other apps: coming back from them asks, and the draft is kept (ADR 0571).
 - **A share from another app asks after Send,** since Ranyar is not on screen then.
+  That entry is for the share alone.
   Beside an open Ranyar in a split screen the last PIN counts for it too.
 
 ## Rejected alternatives
@@ -52,4 +53,5 @@ The owner asked the same evening, before a release had it, that the app ask for 
 - On an Android 16 x86_64 emulator, a debug build asked after the home screen, after another app, after the screen went off, after leaving from the scanner, for a share right after the PIN, for Ranyar after that share, and after the process was stopped.
   There it did not ask for an agent action while Ranyar stayed on screen, after a theme change, or after a scan, which a stand-in activity returned and which then went on to pair.
 - Playwright covers what **Devices → Unlocking** says.
-- Not run: a physical phone or tablet, a split screen, the file picker and the camera app.
+- There, a file picked for a message arrived in the kept page after the PIN, and Ranyar opened while a share was on its way asked for itself.
+- Not run: a physical phone or tablet, a split screen and the camera app.

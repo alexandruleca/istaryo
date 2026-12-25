@@ -115,7 +115,8 @@ class LockScreenTest {
         assertTrue("askOverPage(null, true," in main)  // Changing it asks for it, also while the last entry counts.
         val share = sources.getValue("ShareActivity.kt")
         assertTrue("button(R.string.share_send) { if (door.open) send(text) else enterPin(text) }" in share)
-        assertTrue("{ passed -> if (passed) send(text) else finish() }" in share)
+        val asked = share.substringAfter("cancel = true) { passed ->").substringBefore("\n        }\n")
+        assertTrue(asked.indexOf("door.leave()") in 0 until asked.indexOf("if (passed) send(text) else finish()"))
         assertEquals(3, Regex("""\bsend\(text""").findAll(share).count())  // Those two and send itself.
     }
 }

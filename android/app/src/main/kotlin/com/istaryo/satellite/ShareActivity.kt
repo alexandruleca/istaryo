@@ -70,7 +70,10 @@ class ShareActivity : Activity() {
         window.setBackgroundDrawable(ColorDrawable(SystemBars.background(SystemBars.night(resources.configuration.uiMode))))
         window.setLayout(MATCH_PARENT, MATCH_PARENT)
         setContentView(door.lock)
-        door.ask(getString(R.string.share_confirm), cancel = true) { passed -> if (passed) send(text) else finish() }
+        door.ask(getString(R.string.share_confirm), cancel = true) { passed ->
+            door.leave()  // It was for this share: Ranyar opened while it is on its way asks for itself.
+            if (passed) send(text) else finish()
+        }
     }
 
     /** Leaving ends this activity, but it outlives the screen going off, which stops the question: ask again. */

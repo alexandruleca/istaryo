@@ -21,6 +21,9 @@ internal class PinDoor(private val activity: Activity, private val again: () -> 
     /** Whether the last PIN still counts and nothing is being asked. */
     val open get() = asking == null && pin.open()
 
+    /** The last PIN counts for nothing more. */
+    fun leave() = pin.leave()
+
     /** Asks once and tells [done]; [reason] says what for, and [cancel] offers a way out. */
     fun ask(reason: String? = null, cancel: Boolean = false, change: Boolean = false, done: (Boolean) -> Unit) {
         stop()
