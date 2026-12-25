@@ -223,7 +223,7 @@ class MainActivity : ComponentActivity() {
         Satellite.executor.execute {
             try {
                 val server = Satellite.python(this).callAttr("open_dashboard", DashboardAssets(assets),
-                    CloudKeys(applicationContext))
+                    CloudKeys(applicationContext), PageSize.real(resources.displayMetrics))
                 val url = server.callAttr("url").toString()
                 runOnUiThread {
                     if (current != generation) {
@@ -264,6 +264,7 @@ class MainActivity : ComponentActivity() {
             settings.allowFileAccess = false
             settings.allowContentAccess = false
             settings.javaScriptEnabled = true
+            settings.useWideViewPort = true  // The page's viewport tag sets its scale (ADR 0617).
             settings.setSupportMultipleWindows(false)
             webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String) {
