@@ -61,6 +61,11 @@ When only an approved pull request could land a Task, Land looks for it before c
 The device remembers a missing, merged or closed pull request across dashboard restarts and skips those checks until the Task or its branch changes ([ADR 0581](../adr/0581-land-keeps-settled-pull-request-answers-across-restarts.md)).
 To ask Land to look again, comment on the Task.
 A lasting refusal (a Task's branch as base, no upstream remote, or a default branch not allowed) waits until the Task changes or you list the base for Land ([ADR 0280](../adr/0280-deploy-skips-settled-prs-and-lasting-refusals-until-the-task-changes.md)).
+When a fresh check of the remote's HEAD fails or names no branch, Land does not push an unlisted base and does not call it the default ([ADR 0618](../adr/0618-land-retries-an-inconclusive-remote-head-check.md)).
+It says once that the default could not be confirmed, and a Dispatcher pass asks again at most every five minutes; a Board read never asks the remote.
+Once a later check names a different default, Land tries the Task again even if a previous note called the base the default, including a note written before this retry.
+A confirmed unlisted default stays refused after that retry.
+A cached or unknown default never grants implicit permission; listing the branch in `dispatch.deploy_branches` still does, and a device that lands only approved pull requests still does not push.
 
 Land checks the oldest waiting Tasks first.
 When the fetched base already contains a Task's work, Land records it as deployed and continues down the list.

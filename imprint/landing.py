@@ -300,8 +300,8 @@ def _refusal_note(state: dict) -> dict | None:
     """The latest Deploy / Shepherd refusal note on a Done Task, or Deploy's
     note about the Task's pull request (ADR 0290), if any, with no later
     Deployed note (ADR 0270 / 0274)."""
-    refusals = (deploy.DEFAULT_REFUSED, deploy.PR_ONLY_REFUSED, deploy.NO_REMOTE, deploy.NOT_HERE,
-                deploy.TASK_BASE, deploy.BASE_GONE, deploy.FAILED)
+    refusals = (deploy.DEFAULT_REFUSED, deploy.DEFAULT_UNKNOWN, deploy.PR_ONLY_REFUSED, deploy.NO_REMOTE,
+                deploy.NOT_HERE, deploy.TASK_BASE, deploy.BASE_GONE, deploy.FAILED)
     prefixes = ("Imprint's pull request #", f'The approved pull request {pr_landing.CONFLICTS}',
                 pr_landing.UNNAMED, *(f'The Dispatcher on this device {marker}' for marker in refusals))
     note = None
@@ -786,6 +786,10 @@ def _landing_of(state: dict, workspace: str, memo: dict, where: dict) -> dict:
                 'The Dispatcher on this device ', '', 1)
             return _answer(landed=False, reason=CONFLICTS if 'conflicts with' in text else WAITING_MERGE,
                            since=note.get('at') or since, action=action, links=links)
+        if deploy.DEFAULT_UNKNOWN in text:
+            action = 'Istaryo ' + text.replace('The Dispatcher on this device ', '', 1)
+            return _answer(landed=False, reason=WAITING_DEPLOY, since=note.get('at') or since,
+                           action=action, links=links)
         action = 'Reviewed and ready to merge, but Istaryo ' + text.replace(
             'The Dispatcher on this device ', '', 1)
         return _answer(landed=False, reason=WAITING_MERGE, since=note.get('at') or since,
