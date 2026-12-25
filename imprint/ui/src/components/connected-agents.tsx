@@ -331,14 +331,14 @@ export function ConnectedAgents() {
                   </Button>
                 ) : client.connected ? (
                   <Button variant="outline" size="sm" className="text-destructive" aria-label={`Disconnect ${client.label}`}
-                    onClick={() => setAsking(client.name)}>
+                    disabled={!!error} onClick={() => setAsking(client.name)}>
                     Disconnect
                   </Button>
                 ) : (
                   <>
                     {client.wsl_places?.length ? (
                       <Button variant="outline" size="sm" className="text-destructive" aria-label={`Disconnect in WSL: ${client.label}`}
-                        onClick={() => setAsking(client.name)}>
+                        disabled={!!error} onClick={() => setAsking(client.name)}>
                         Disconnect in WSL
                       </Button>
                     ) : null}
@@ -401,8 +401,9 @@ export function ConnectedAgents() {
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              {/* Only what the latest list says may be confirmed. */}
-              <Button variant="destructive" disabled={checking || achieved(disconnecting, "disconnect")}
+              {/* A failed refresh keeps the last list, which can omit a WSL
+                  profile enrolled since: confirm only a list that was read. */}
+              <Button variant="destructive" disabled={checking || !!error || achieved(disconnecting, "disconnect")}
                 onClick={() => { run(disconnecting, "disconnect"); setAsking(null); }}>
                 {checking && <Spinner />}
                 Disconnect
