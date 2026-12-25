@@ -351,14 +351,40 @@ test('a stream that fails after the job was accepted leaves the outcome to the j
   expect(reads.count).toBe(1);
 });
 
-test('a run the queue refuses says why at once', async ({ page }) => {
-  await mockApi(page);
+test('a refused connect says why at once and clears on the first check that shows the agent connected', async ({ page }) => {
+  const state = await mockApi(page);
   await page.route('**/api/commands/connect', route => route.fulfill({ status: 409, json: { error: 'An update is being installed' } }));
   await page.goto('/settings/#connected-agents');
-  await row(page, 'Cursor').getByRole('button', { name: 'Connect Cursor' }).click();
-  await expect(row(page, 'Cursor').getByRole('alert')).toContainText('Could not connect: ');
-  await expect(row(page, 'Cursor').getByRole('alert')).toContainText('An update is being installed');
-  await expect(row(page, 'Cursor').getByRole('button', { name: 'Connect Cursor' })).toBeEnabled();
+  const cursor = row(page, 'Cursor');
+  await cursor.getByRole('button', { name: 'Connect Cursor' }).click();
+  await expect(cursor.getByRole('alert')).toContainText('Could not connect: ');
+  await expect(cursor.getByRole('alert')).toContainText('An update is being installed');
+  await expect(cursor.getByRole('button', { name: 'Connect Cursor' })).toBeEnabled();
+
+  set(state, 'cursor', true);
+  await checkAgain(page, state);
+  await expect(cursor.getByRole('button', { name: 'Disconnect Cursor' })).toBeVisible();
+  await expect(cursor.getByRole('alert')).toHaveCount(0);
+});
+
+test('a refused disconnect keeps its reason until the agent is disconnected here and in WSL', async ({ page }) => {
+  const state = await mockApi(page);
+  await page.route('**/api/commands/disconnect', route => route.fulfill({ status: 409, json: { error: 'An update is being installed' } }));
+  await page.goto('/settings/#connected-agents');
+  const claude = row(page, 'Claude Code');
+  await claude.getByRole('button', { name: 'Disconnect Claude Code' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
+  await expect(claude.getByRole('alert')).toContainText('Could not disconnect: ');
+
+  set(state, 'claude-code', false);
+  await checkAgain(page, state);
+  await expect(claude).toContainText('Connected in WSL Ubuntu-26.04');
+  await expect(claude.getByRole('alert')).toContainText('An update is being installed');
+
+  state.clients = state.clients.map(c => c.name === 'claude-code' ? { ...c, wsl_places: [] } : c);
+  await checkAgain(page, state);
+  await expect(claude).not.toContainText('Connected in WSL');
+  await expect(claude.getByRole('alert')).toHaveCount(0);
 });
 
 test('the confirmation follows the list, and waits while it is read', async ({ page }) => {
