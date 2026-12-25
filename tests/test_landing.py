@@ -159,6 +159,34 @@ class LandingReasons(unittest.TestCase):
         answer = self.compute(self.state(commit=work, pushed=True), deploy_on=False)
         self.assertEqual(answer['reason'], landing.WAITING_MERGE)
 
+    def test_only_a_connection_failure_land_can_retry_stops_asking_for_a_merge(self):
+        work = self.branch_work()
+        _git(self.repo, 'push', '-q', 'origin', 'task/abc12-work')
+        url = 'https://github.com/example/shop/compare/dev...task/abc12-access-denied'
+        lost = 'fatal: Could not read from remote repository.'
+
+        def failed(error, *, enabled=True, allowed=True):
+            # Older notes have no sentence about retrying the connection (ADR 0575).
+            note = {'by': {'kind': 'system'}, 'at': time.time(),
+                    'text': f'The Dispatcher on this device could not deploy it to origin/dev: {error} Merge it: {url}'}
+            with patch.object(landing.deploy, '_allowed', return_value=allowed):
+                return self.compute(self.state(commit=work, pushed=True, comments=[note]), deploy_on=enabled)
+
+        self.assertEqual(failed(lost)['reason'], landing.WAITING_DEPLOY)
+        self.assertEqual(failed(lost, enabled=False)['reason'], landing.WAITING_MERGE)
+        self.assertEqual(failed(lost, allowed=False)['reason'], landing.WAITING_MERGE)
+        with patch.object(store, 'pr_only', return_value=True):
+            self.assertEqual(failed(lost)['reason'], landing.WAITING_MERGE)
+        for error in ('remote: error: hook declined', 'gpg failed to sign the data',
+                      f'Permission denied (publickey). {lost}', f'Repository not found. {lost}',
+                      'The Task branch conflicts with origin/dev.'):
+            with self.subTest(error):
+                answer = failed(error)
+                expected = landing.CONFLICTS if 'conflicts with' in error else landing.WAITING_MERGE
+                self.assertEqual(answer['reason'], expected)
+                self.assertIn(error, answer['action'])
+                self.assertEqual(answer['links'], [{'label': 'Compare and merge', 'url': url}])
+
     def test_unknown_here_without_a_folder(self):
         state = self.state(commit='deadbeef' * 5)
         with patch.object(folders, 'resolve', return_value={'ok': False, 'missing': True, 'project': 'shop'}), \

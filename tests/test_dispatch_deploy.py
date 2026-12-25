@@ -9,7 +9,7 @@ import time
 from unittest.mock import Mock, patch
 
 from imprint import cli_tasks, config, config_schema, landing, needs_you, tasks
-from imprint.dispatch import deploy, dispatched, folders, git, guards, prs, status, store, worktrees
+from imprint.dispatch import deploy, dispatched, folders, git, guards, prs, status, store, symptoms, waiting, worktrees
 from imprint.tasks.actors import SYSTEM
 
 from test_adr_landing import name as adr_name, record as adr_record, README as ADR_README, entry, row
@@ -913,6 +913,54 @@ class RefusalTests(DeployCase):
         later = time.time() + deploy.PROBE_EVERY + 1
         with patch.object(deploy, 'time', Mock(time=lambda: later)):
             self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
+
+    def test_connection_failures_wait_for_land_and_still_become_a_symptom(self):
+        self.addCleanup(waiting.reset)
+        self.passed()
+        done = tasks.get(self.task)['status_at']
+        link = 'Merge it: https://github.com/example/shop/compare/dev...task/work'
+        errors = ['ssh: Could not resolve hostname github.com: Temporary failure in name resolution',
+                  'ssh: Connection reset by peer']
+        for attempt, error in enumerate(errors):
+            now = time.time() + attempt * (deploy.PROBE_EVERY + 1)
+            with patch.object(deploy, 'time', Mock(time=lambda: now)), \
+                    patch.object(git, 'fetch_branch', side_effect=git.GitError(error)), \
+                    patch.object(deploy, '_merge_link', return_value=link):
+                self.assertEqual(self.dispatcher.land()['outcome'], 'failed')
+            answer = landing.refresh('default', force=True)[self.task]
+            self.assertEqual(answer['reason'], landing.WAITING_DEPLOY)
+            self.assertEqual(answer['since'], done)
+            [row] = [r for r in needs_you.task_rows('default') if r.get('task') == self.task]
+            self.assertIn('waiting for Land', row['reason'])
+            self.assertIn('connection failed', row['reason'])
+            self.assertIn('again by itself', row['reason'])
+            self.assertNotIn('merge', row['reason'].lower())
+            self.assertEqual(row['links'], [])
+            self.assertEqual(waiting.look('default'), [])
+
+        def stuck(at):
+            return [s['task'] for s in symptoms.compute('default', now=at, ci=symptoms.CACHED)
+                    if s['kind'] == symptoms.NOT_LANDED]
+
+        with patch.dict(os.environ, {'IMPRINT_DISPATCH_MEND_NOT_LANDED_HOURS': '3'}):
+            self.assertEqual(stuck(done + 3 * 3600 - 1), [])
+            self.assertEqual(stuck(done + 3 * 3600), [self.task])
+
+    def test_a_repeated_failure_can_be_newer_than_the_last_note(self):
+        self.passed()
+        refused = 'Permission denied (publickey). fatal: Could not read from remote repository.'
+        lost = 'ssh: Could not resolve hostname github.com'
+        for error in (refused, lost, refused, lost):
+            tasks.comment(self.task, 'Try again', actor=tasks.USER)
+            with patch.object(git, 'fetch_branch', side_effect=git.GitError(error)):
+                self.assertEqual(self.dispatcher.land()['outcome'], 'failed')
+            answer = landing.refresh('default', force=True)[self.task]
+            if error == refused:
+                self.assertEqual(answer['reason'], landing.WAITING_MERGE)
+                self.assertIn(refused, answer['action'])
+            else:
+                self.assertEqual(answer['reason'], landing.WAITING_DEPLOY)
+        self.assertEqual(len(self.notes('failed')), 2)  # one per reason (ADR 0274)
 
     def test_the_wait_doubles_up_to_an_hour_and_only_for_connections(self):
         failed = {'outcome': 'failed', 'detail': 'could not deploy: fatal: Could not read from remote repository.'}
