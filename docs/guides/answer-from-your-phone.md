@@ -37,7 +37,8 @@ There is no iOS app yet, but an iPhone can answer from its browser, with nothing
 
 1. On the computer, open the gear, then **Devices**, and under **Controllers** press **Add a controller**.
 2. Point the iPhone's camera at the code and open the page it offers.
-3. Compare the code on both screens, tick **My phone shows the same code** and press **Pair controller**.
+3. Compare the code on both screens and tick **My phone shows the same code**.
+   Type a name for the iPhone under **Name** and press **Pair controller**.
 4. On the iPhone, set up the passkey the page asks for.
    It confirms each **Allow** with Face ID, Touch ID or the passcode.
 5. On the computer, open **Forge**, then **Live**, and switch on **Remote control** on the card of each agent you want to reach.
