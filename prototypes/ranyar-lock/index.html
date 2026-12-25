@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ranyar: page size and lock screen</title>
+<link rel="stylesheet" href="lock.css">
+<style>
+@font-face { font-family: Inter; src: url(Inter-Variable.ttf); font-weight: 100 900; font-display: swap; }
+:root { --page: #f4f3f1; --ink: #17171a; --soft: #5c5c63; --line: #d9d7d2; --card: #fff; --mark: #9a4b0c; color-scheme: light; }
+:root[data-dark] { --page: #141416; --ink: #ececee; --soft: #a4a4ad; --line: #323237; --card: #1e1e21; --mark: #ffb25e; color-scheme: dark; }
+* { box-sizing: border-box; } body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 Inter, system-ui, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 80px; }
+header { display: flex; flex-wrap: wrap; gap: 16px 32px; justify-content: space-between; align-items: end; }
+h1 { margin: 0; font-size: clamp(26px, 4vw, 38px); line-height: 1.12; letter-spacing: -.03em; font-weight: 650; text-wrap: balance; }
+h2 { margin: 56px 0 6px; font-size: 24px; letter-spacing: -.02em; font-weight: 650; } header + h2 { margin-top: 32px; }
+p { margin: 0; max-width: 68ch; } p + p { margin-top: 10px; } .lead { color: var(--soft); margin-bottom: 20px; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 20px; }
+fieldset { border: 0; margin: 0; padding: 3px; min-width: 0; display: flex; flex-wrap: wrap; gap: 2px; border-radius: 12px; background: var(--line); }
+fieldset label { cursor: pointer; } fieldset input { position: absolute; opacity: 0; }
+fieldset span { display: block; padding: 8px 14px; border-radius: 9px; font-size: 14px; } input:checked + span { background: var(--card); font-weight: 600; } input:focus-visible + span { outline: 2px solid var(--mark); }
+.row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+figure { margin: 0; min-width: 0; } figcaption { margin-top: 14px; } figcaption b { display: block; font-size: 17px; } figcaption span { color: var(--soft); font-size: 14.5px; display: block; }
+.pick { color: var(--mark); font-size: 13px; font-weight: 600; }
+.phone { border-radius: 30px; border: 7px solid #26262a; overflow: hidden; background: #26262a; } .phone img { display: block; width: 100%; height: auto; }
+.shot { container-type: inline-size; } .fit { overflow: hidden; }
+.tablet .row { grid-template-columns: minmax(0, 1fr); max-width: 900px; }
+table { border-collapse: collapse; margin-top: 24px; font-size: 14.5px; } .scroll { overflow-x: auto; } th, td { text-align: left; padding: 8px 22px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; } th { font-weight: 600; } td { font-variant-numeric: tabular-nums; }
+ol { padding-left: 22px; max-width: 68ch; } li + li { margin-top: 8px; }
+@media (max-width: 760px) { main { padding: 20px 16px 60px; } .row { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin-inline: -16px; padding: 0 16px 8px; gap: 16px; } .row figure { flex: 0 0 min(74vw, 300px); scroll-snap-align: center; } .tablet .row figure { flex-basis: 88vw; } }
+</style></head><body><main>
+<header><div><h1>Ranyar: page size and lock screen</h1></div>
+<fieldset aria-label="Colours"><label><input type="radio" name="theme" value="light"><span>Light</span></label><label><input type="radio" name="theme" value="dark"><span>Dark</span></label></fieldset></header>
+
+<h2>Page size</h2>
+<p class="lead">The same 6.1 inch phone, 1080 × 2340 pixels, three times. These are real Ranyar pages with made-up data.</p>
+<div class="bar"><fieldset aria-label="Page"><label><input type="radio" name="shot" value="home" checked><span>Home</span></label><label><input type="radio" name="shot" value="ask"><span>Ask</span></label><label><input type="radio" name="shot" value="agents"><span>Agents</span></label><label><input type="radio" name="shot" value="board"><span>Board</span></label></fieldset></div>
+<div class="row" id="sizes">
+<figure><div class="phone"><img data-size="today" alt="" width="1080" height="2180"></div><figcaption><b>Today</b><span>Android calls this screen 480 dpi. It really has about 425, so everything is drawn 13% too big.</span></figcaption></figure>
+<figure><div class="phone"><img data-size="real" alt="" width="1080" height="2180"></div><figcaption><b>Automatic</b><span>Sized by the pixels the screen really has per inch. Buttons keep 7 mm, a comfortable finger size.</span><span class="pick">My pick as the default</span></figcaption></figure>
+<figure><div class="phone"><img data-size="compact" alt="" width="1080" height="2180"></div><figcaption><b>Compact</b><span>A tenth smaller again, for those who want more on the screen. Buttons are 6.3 mm.</span></figcaption></figure>
+</div>
+<p style="margin-top:22px">Some phones, many Pixels among them, already draw at their real size, and Automatic changes nothing there. That is why the size would also be a choice on the Devices page, beside Theme: <b>Automatic</b>, <b>Compact</b> or <b>Large</b> (today’s size). Android’s own font size setting keeps working in all three.</p>
+
+<h2>Lock screen</h2>
+<p class="lead">Three different designs. The fingerprint sheet belongs to Android and cannot be restyled, so each design keeps its main picture above it. The sheet here is a stand-in; yours looks as your phone draws it.</p>
+<div class="bar">
+<fieldset aria-label="Moment"><label><input type="radio" name="state" value="sheet"><span>Fingerprint sheet up</span></label><label><input type="radio" name="state" value="idle" checked><span>Sheet dismissed</span></label><label><input type="radio" name="state" value="opening"><span>Opening</span></label><label><input type="radio" name="state" value="failed"><span>Could not start</span></label></fieldset>
+<fieldset aria-label="Device"><label><input type="radio" name="device" value="phone" checked><span>Phone</span></label><label><input type="radio" name="device" value="tablet"><span>Tablet</span></label></fieldset></div>
+<div id="locks"><div class="row">
+<figure><div class="phone shot" data-lock="a"></div><figcaption><b>A · The gate</b><span>The app’s mark, its arches running on past the edges. Light travels outwards while it opens. Black and white like the rest of Ranyar.</span></figcaption></figure>
+<figure><div class="phone shot" data-lock="b"></div><figcaption><b>B · The greeting</b><span>Words are the whole screen, by the time of day, with one round button under the thumb. The calmest of the three.</span></figcaption></figure>
+<figure><div class="phone shot" data-lock="c"></div><figcaption><b>C · The door in the mountain</b><span>The mark as a lit door under a night sky, or at dawn in the light theme. The door glows brighter while it opens and goes dark if it could not start.</span><span class="pick">My pick</span></figcaption></figure>
+</div></div>
+<p style="margin-top:22px">None of them shows anything from your memory, your Board or your agents.</p>
+
+<h2>What I need from you</h2>
+<ol><li>Which lock screen: A, B or C, or a mix, such as C’s scene with B’s greeting?</li><li>Is Automatic right as the default size, or should every phone start on Compact?</li></ol>
+</main>
+<script src="lock.js"></script>
+<script>
+const root = document.documentElement, $$ = q => [...document.querySelectorAll(q)], value = name => document.querySelector(`input[name=${name}]:checked`).value;
+const names = { home: 'Home', ask: 'A chat in Ask', agents: 'Agents', board: 'The Board' }, sizes = { today: 'today', real: 'sized automatically', compact: 'compact' };
+document.querySelector(`input[name=theme][value=${matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'}]`).checked = true;
+function draw() {
+  const theme = value('theme'), dark = theme === 'dark', shot = value('shot'), tablet = value('device') === 'tablet', [W, H] = tablet ? [1200, 720] : [360, 780];
+  root.toggleAttribute('data-dark', dark);
+  $$('[data-size]').forEach(img => { img.src = `img/${shot}-${img.dataset.size}-${theme}.png`; img.alt = `${names[shot]}, ${sizes[img.dataset.size]}`; });
+  document.getElementById('locks').className = tablet ? 'tablet' : '';
+  $$('[data-lock]').forEach(box => { box.innerHTML = `<div class="fit">${lockScreen(box.dataset.lock, value('state'), dark, W, H)}</div>`; box.dataset.w = W; box.dataset.h = H; });
+  fit();
+}
+function fit() { $$('[data-lock]').forEach(box => { const z = box.clientWidth / box.dataset.w, fit = box.firstElementChild; fit.style.height = box.dataset.h * z + 'px'; Object.assign(fit.firstElementChild.style, { transform: `scale(${z})`, transformOrigin: '0 0' }); }); }
+addEventListener('change', draw); addEventListener('resize', fit); draw();
+</script></body></html>

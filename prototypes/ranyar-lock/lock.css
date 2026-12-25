@@ -1,0 +1,60 @@
+.lock, .lock * { box-sizing: border-box; }
+.lock { position: relative; overflow: hidden; font-family: Inter, system-ui, sans-serif; background: var(--bg); color: var(--fg); user-select: none; }
+.lock h3, .lock p { margin: 0; max-width: none; } .lock svg { display: block; }
+.lock .art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lock.light { --bg: #fafafa; --fg: #0a0a0a; --soft: #5f5f5f; --btn: #0a0a0a; --btnfg: #fafafa; --bad: #c10007; }
+.lock.dark { --bg: #0a0a0a; --fg: #f2f2f2; --soft: #a3a3a3; --btn: #e8e8e8; --btnfg: #111; --bad: #ff8589; }
+.lock .status { position: absolute; inset: 0 0 auto; height: 34px; padding: 0 22px; display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; }
+.lock .dots { display: flex; gap: 5px; } .lock .dots i { width: 9px; height: 9px; border-radius: 3px; background: currentColor; opacity: .85; }
+.lock .home { position: absolute; bottom: 8px; left: 50%; width: 108px; height: 4px; margin-left: -54px; border-radius: 2px; background: currentColor; opacity: .55; z-index: 5; }
+.lock .btn { display: flex; align-items: center; justify-content: center; gap: 10px; height: 56px; border-radius: 28px; padding: 0 28px; background: var(--btn); color: var(--btnfg); font-size: 16px; font-weight: 600; }
+.lock .btn svg { width: 22px; height: 22px; } .lock .busy { opacity: .55; }
+.lock .foot { position: absolute; inset: auto 0 40px; padding: 0 28px; display: grid; gap: 14px; text-align: center; }
+.lock .foot small { font-size: 13px; color: var(--soft); }
+.lock.wide .foot .btn { width: 320px; justify-self: center; }
+
+/* A: the gate. The mark's arches go on past the edges of the screen. */
+.v-a .ring { opacity: calc(.13 - var(--i) * .008); }
+.v-a.light .ring { opacity: calc(.1 - var(--i) * .006); }
+.v-a .name { position: absolute; inset-inline: 0; text-align: center; }
+.v-a .name h3 { font-size: 32px; font-weight: 650; letter-spacing: -.03em; } .v-a .name p { margin-top: 4px; font-size: 15px; color: var(--soft); }
+.v-a.s-failed .name p { color: var(--bad); }
+.v-a.s-opening .ring { animation: sweep 1.5s calc(var(--i) * .11s) infinite ease-out; }
+@keyframes sweep { 0%, 70%, 100% { opacity: .06; } 22% { opacity: .42; } }
+
+/* B: the greeting. Words are the screen. */
+.v-b .logo { position: absolute; left: 26px; top: 62px; width: 38px; height: 38px; }
+.v-b .say { position: absolute; left: 26px; right: 26px; top: 148px; }
+.v-b .say h3 { font-size: 46px; line-height: 1.06; font-weight: 650; letter-spacing: -.045em; } .v-b .say .soft { color: var(--soft); opacity: .72; }
+.v-b.s-failed .soft { color: var(--bad); opacity: 1; }
+.v-b .touch { position: absolute; inset: auto 26px 48px; display: flex; align-items: center; justify-content: space-between; font-size: 16px; color: var(--soft); }
+.v-b .round { width: 80px; height: 80px; border-radius: 50%; display: grid; place-items: center; background: var(--btn); color: var(--btnfg); } .v-b .round svg { width: 36px; height: 36px; }
+.v-b .bar { display: block; margin-top: 26px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--fg), transparent) 0 0/40% 100% no-repeat; animation: run 1.2s infinite linear; }
+@keyframes run { from { background-position: -60% 0; } to { background-position: 160% 0; } }
+.v-b.wide .logo { left: 72px; top: 76px; width: 52px; height: 52px; } .v-b.wide .say { left: 72px; top: 178px; } .v-b.wide .say h3 { font-size: 76px; } .v-b.wide .touch { inset: auto 72px 64px; gap: 24px; }
+
+/* C: the door in the mountain. */
+.v-c.dark { --sky1: #060914; --sky2: #131b33; --sky3: #2c3554; --moon: #f3efe2; --far: #2b3553; --mid: #222b46; --peak: #2a3350; --lit: #3b4668; --front1: #0c111f; --front2: #06080f;
+  --door1: #2a1a10; --door2: #5b2f12; --frame: #39445f; --ember: #ffb25e; --fg: #f5f1e8; --soft: #aab0c2; --btn: #f5f1e8; --btnfg: #14100a; }
+.v-c.light { --sky1: #cfdcec; --sky2: #ecd9cd; --sky3: #f8e3c8; --moon: #fff6df; --far: #bcc3d4; --mid: #9ba7bf; --peak: #6f7f9d; --lit: #8d9bb5; --front1: #46546f; --front2: #2a3449;
+  --door1: #382414; --door2: #7a431b; --frame: #c3cbdb; --ember: #ffc274; --soft: #ccd4e3; --btn: #fffaf0; --btnfg: #1c2331; }
+.v-c.light { --fg: #1c2434; } .v-c .foot { color: #fbf7ee; } .v-c .home { color: #fbf7ee; }
+.v-c .foot h3 { font-size: 34px; font-weight: 650; letter-spacing: -.03em; } .v-c .foot small { margin-top: -8px; font-size: 14px; } .v-c .foot { bottom: 48px; }
+.v-c .foot .btn { margin-top: 10px; }
+.v-c .ember { color: var(--ember); } .v-c.light .stars { display: none; }
+.v-c .glow { transform-box: fill-box; transform-origin: center; }
+.v-c.s-opening .glow { animation: glow 1.4s infinite alternate ease-in-out; } .v-c.s-opening .road { animation: road 1.4s infinite alternate ease-in-out; }
+.v-c.s-failed .ember { color: #8b7a67; } .v-c.s-failed .glow, .v-c.s-failed .road { opacity: .15; }
+@keyframes glow { to { transform: scale(1.5); opacity: 1; } } @keyframes road { from { opacity: .45; } to { opacity: 1; } }
+
+/* Android's own sheet, drawn as a stand-in: an app cannot restyle it. */
+.lock .scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .45); }
+.lock .sheet { position: absolute; bottom: 0; left: 50%; width: min(100%, 560px); transform: translateX(-50%); height: 318px; padding: 24px 24px 30px; border-radius: 28px 28px 0 0; background: #f1f0f5; color: #1b1b1f;
+  display: flex; flex-direction: column; align-items: center; font-family: Roboto, system-ui, sans-serif; }
+.lock.dark .sheet { background: #1f1f24; color: #e5e1e9; }
+.lock .sheet b { font-size: 13px; font-weight: 500; opacity: .75; } .lock .sheet strong { margin-top: 8px; font-size: 22px; font-weight: 500; }
+.lock .sheet .sensor { margin-top: 34px; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: #dfe0f9; color: #3f4577; } .lock .sheet .sensor svg { width: 38px; }
+.lock.dark .sheet .sensor { background: #3f4577; color: #dfe0f9; }
+.lock .sheet small { margin-top: 12px; font-size: 13px; opacity: .8; } .lock .sheet em { margin-top: auto; align-self: flex-start; font-style: normal; font-size: 14px; font-weight: 600; color: #525a92; } .lock.dark .sheet em { color: #bbc3fa; }
+.s-sheet .home { color: #777; }
+@media (prefers-reduced-motion: reduce) { .lock * { animation: none !important; } }
