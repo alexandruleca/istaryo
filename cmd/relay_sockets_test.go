@@ -12,11 +12,10 @@ import (
 	"time"
 )
 
-// On the Windows CI runner a client's connection to the relay now and then
-// ends within milliseconds of opening, with no close frame and nothing in the
-// test that would end it (T-ptjrp, T-wz39n). The relay ends a client the same
-// way whether the system failed its socket or the relay chose to, so a test
-// that fails prints how each socket of its server ended.
+// The relay ends a client the same way whether the system failed its socket or
+// the relay chose to, so a test that fails prints how each socket of its
+// server ended. This is what showed the aborted reads that relayListener
+// retries; the log sits below the retry and still shows them.
 
 // relayTestServer serves handler until the test ends, and logs its sockets'
 // ends if the test fails.
@@ -24,7 +23,7 @@ func relayTestServer(t *testing.T, handler http.Handler) *httptest.Server {
 	t.Helper()
 	log := &socketLog{began: time.Now()}
 	srv := httptest.NewUnstartedServer(handler)
-	srv.Listener = socketLogListener{srv.Listener, log}
+	srv.Listener = relayListener(socketLogListener{srv.Listener, log})
 	srv.Start()
 	t.Cleanup(func() {
 		srv.Close()

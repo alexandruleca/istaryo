@@ -516,7 +516,7 @@ func Relay(args []string, version string) {
 		IdleTimeout:       time.Minute,
 	}
 	go func() {
-		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
+		if err := server.Serve(relayListener(listener)); err != nil && err != http.ErrServerClosed {
 			output.Fail("Relay error: " + err.Error())
 		}
 	}()
