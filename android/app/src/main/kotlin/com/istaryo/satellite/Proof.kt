@@ -19,10 +19,8 @@ internal enum class Proof(val confirm: Boolean) {
 
     /** What Android's prompt takes for it, by the person's choice about faces (ADR 0616). */
     fun authenticators(context: Context): Int {
-        val features = context.packageManager
         return Faces.accepted(this != FACE && Faces.on(context),
-            features.hasSystemFeature(PackageManager.FEATURE_FACE),
-            features.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT))
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_FACE), Faces.fingerprint(context))
     }
 }
 
@@ -50,6 +48,11 @@ internal object Faces {
     private fun offered(context: Context) = context.packageManager.hasSystemFeature(PackageManager.FEATURE_FACE) &&
         context.getSystemService(BiometricManager::class.java).canAuthenticate(Authenticators.BIOMETRIC_WEAK) !=
             BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE
+
+    fun fingerprint(context: Context) = context.packageManager.hasSystemFeature(PackageManager.FEATURE_FINGERPRINT)
+
+    /** Whether a face opens Ranyar here, which the lock screen says. */
+    fun usable(context: Context) = on(context) && offered(context)
 
     /** What the Devices page shows. */
     fun status(context: Context): String = JSONObject().put("offered", offered(context)).put("on", on(context)).toString()
