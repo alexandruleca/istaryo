@@ -32,6 +32,8 @@ The Mac app and its updates run setup with the short `PATH` macOS gives an app, 
 Official OpenAI documentation describes shared MCP configuration for ChatGPT desktop, Codex CLI and the IDE extension, including local stdio, and user/project configuration scopes. This supersedes the old adapter's advice to publish a local server through an SSE proxy. See [OpenAI MCP documentation](https://learn.chatgpt.com/docs/extend/mcp).
 
 Trust the installed Codex hooks in the client, and again when an update changes them.
+Until then Codex skips them, while **Settings → Connected agents** already says **Connected**, which reads only the MCP registration.
+In a terminal, Codex says **Hooks need review** at each start until you choose **Trust all and continue** (checked with Codex 0.180.0-alpha.5.1 in WSL); `/hooks` opens the list that **Review hooks** shows.
 PostToolUse and UserPromptSubmit deliver what waits for the conversation after a tool call or on the next prompt, on every platform, on Windows from Codex 0.148.0 on; [Comments](tasks.md#comments) says how each client does it.
 PermissionRequest offers a terminal session's approval request to the dashboard and paired devices for 15 s before Codex asks in its terminal ([ADR 0533](adr/0533-the-dashboard-allows-or-denies-a-codex-request-before-codex-asks-in-its-terminal.md)).
 See [ADR 0275](adr/0275-codex-delivers-conversation-notices-after-tool-calls.md), [ADR 0475](adr/0475-the-hook-after-a-tool-call-tells-what-waits-and-replies-stay-clean.md) and the [OpenAI hook documentation](https://learn.chatgpt.com/docs/hooks).
