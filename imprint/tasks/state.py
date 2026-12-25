@@ -294,7 +294,14 @@ def _renamed(state: dict, event: dict) -> dict:
     return state
 
 
-_APPLY = {'renamed': _renamed, 'created': _created, 'comment': _commented, 'claimed': _claimed, 'released': _released, 'checkpoint': _checkpoint, 'edited': _edited, 'appended': _appended, 'moved': _moved, 'tagged': _tagged,
+def _landing_reconciled(state: dict, event: dict) -> dict:
+    if event['actor'] == 'system' and isinstance(event['data'].get('reconciled_landing'), dict):
+        state['landing_commit'] = event['data']['reconciled_landing']
+        state['_landing_at'] = event['recorded_at']
+    return state
+
+
+_APPLY = {'landing_reconciled': _landing_reconciled, 'renamed': _renamed, 'created': _created, 'comment': _commented, 'claimed': _claimed, 'released': _released, 'checkpoint': _checkpoint, 'edited': _edited, 'appended': _appended, 'moved': _moved, 'tagged': _tagged,
           'assigned': _assigned, 'linked': _linked, 'blocked': _blocked, 'unblocked': _unblocked,
           'answered': _answered, 'refinement_promoted': _refinement_promoted}
 

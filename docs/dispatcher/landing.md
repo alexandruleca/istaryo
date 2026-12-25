@@ -22,6 +22,7 @@ If another project's repository holds the work, move the Task to that project.
 If the hash was wrong, correct the checkpoint with the output of `git rev-parse HEAD` on the Task branch.
 
 The flow is **Work → Review → Land** ([ADR 0291](../adr/0291-work-review-land-are-the-dispatchers-flow.md)).
+For work that already shipped through nested squash merges, [reconcile its verified existing landing](reconciliation.md) without replaying a historical shared branch or changing its Handoff.
 With **Land** on, a device merges clean work a Dispatched review passed or that you moved to Done ([ADR 0295](../adr/0295-the-persons-done-means-land-it.md)) into its base and pushes it with Istaryo's own Git commands: a fast-forward when that branch has not moved, else a merge commit with the repository's git identity, never forced, never touching your checkout, and never to the remote's default branch (usually `main`) unless `dispatch.deploy_branches` lists it.
 Land makes that merge in a repository of Istaryo's own, `~/.imprint/merge/<project>.git`, which reads only objects whose content matches their id, never your repository's shared object store ([ADR 0395](../adr/0395-deploy-and-land-merge-in-a-repository-of-imprints-own.md)).
 When your repository signs its commits (`commit.gpgSign`), the merge is signed with its key by your own signing program.
