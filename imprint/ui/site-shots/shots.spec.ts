@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Frame, type Page } from '@playwright/test';
 import { fakePhone } from '../tests/phone-fixtures';
 import { detail, mockPresent, startPresenting } from '../tests/present-fixtures';
+import { answerNative } from '../tests/satellite-fixtures';
 import { PRICING } from '../tests/site-shots-data';
 import { base } from '../tests/ui-fixtures';
 
@@ -214,25 +215,31 @@ test('[present] Alice presents a Northwind page to three visitors', async ({ pag
   await shot(page, 'present');
 });
 
+type LivePrompt = { id: string; answered?: boolean; answered_from?: string | null };
+type LiveAgent = { id: string; prompts?: LivePrompt[] };
+type LivePeer = { report: { agents: LiveAgent[] } };
+
 /** Ranyar's page, its views answered from the demo server: the same Board, agents and Needs you as the desktop's. */
 async function ranyar(page: Page) {
   const read = async (path: string) => (await page.request.get(`/api/${path}`, { headers: { 'X-Imprint-Dashboard': SECRET } })).json();
   const [board, live, needs, features] = await Promise.all(['tasks/board', 'agents/live', 'tasks/needs-you', 'tasks/features'].map(read));
   const now = Date.now() / 1000;
   const laptop = { name: 'alice-laptop', workspace: 'default', last: now - 60, error: '', active: false };
+  const livePeers: LivePeer[] = [{ name: laptop.name, fingerprint: 'alice', online: true, answer_workspaces: ['default'],
+    start_workspaces: ['default'], report: live } as LivePeer];
   const phone = await fakePhone(page, {
     status: { pairs: [laptop], pairing: {}, push: null }, history: [], summary: { state: 'none' },
     peers: [{ id: 'pair-alice', peer: { hostname: laptop.name, fingerprint: 'alice', os: 'linux', user: 'alice' }, workspace: 'default',
       remote_workspace: 'default', relay: '', direction: 'both', enabled: true, lets_peer_answer: true, lets_peer_start: true, state: 'active',
       created_at: now, last_seen: now, last_sync: now - 60, last_checked: now - 60, last_error: '' }],
-    live: [{ name: laptop.name, fingerprint: 'alice', online: true, answer_workspaces: ['default'], start_workspaces: ['default'], report: live }],
+    live: livePeers,
     needs: (needs.rows as { kind: string }[]).filter(row => row.kind !== 'answer'),
     board: { ...board, features: (features.features ?? []).map((entry: { feature: unknown }) => entry.feature) },
     progress: { projects: [], features: [] },
   });
   await foldNeedsYou(page);
   await page.goto('/satellite/#dashboard=unlock');
-  return phone;
+  return { ...phone, live: livePeers };
 }
 
 test.describe(() => {
@@ -240,9 +247,23 @@ test.describe(() => {
   test('[ranyar-phone] the same question, answered from the phone', async ({ page }) => {
     const phone = await ranyar(page);
     await expect(page.getByText(DEMO.question).first()).toBeVisible();
-    // An answer chosen and ready to send: once sent, the question's row no longer shows the answers.
+    // Submit and confirm: Needs you then shows the question answered, which is what S7 is for.
+    page.on('dialog', async dialog => {
+      expect(dialog.message()).toBe('agent');
+      const payload = JSON.parse(dialog.defaultValue()) as {
+        op: string; fingerprint: string; body: { prompt: string; answer: { decision: string; answers: { options: number[] }[] } } };
+      expect(payload).toMatchObject({ op: 'answer', fingerprint: 'alice',
+        body: { prompt: 'paused-upload', answer: { decision: 'answer', answers: [{ options: [0] }] } } });
+      const prompt = phone.live[0].report.agents.find(agent => agent.id === 'ada')?.prompts?.[0];
+      if (prompt) prompt.answered = true;
+      await answerNative(dialog, { state: 'delivered' });
+    });
     await page.getByRole('button', { name: DEMO.options[0] }).click();
     await expect(page.getByRole('button', { name: 'Answer', exact: true })).toBeEnabled();
+    await page.getByRole('button', { name: 'Answer', exact: true }).click();
+    await expect(page.getByTestId('prompt-answered')).toHaveText('Answered · waiting for Claude Code to go on.');
+    await expect(page.getByRole('button', { name: 'Answer', exact: true })).toHaveCount(0);
+    await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
     await shot(page, 'ranyar-phone');
     expect(phone.laptop).toEqual([]);
   });

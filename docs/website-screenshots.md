@@ -26,7 +26,7 @@ Look at each picture before you commit it.
 | `agent` | Ada's conversation, waiting for an answer | light |
 | `present` | A Northwind page presented to three visitors | light |
 | `devices` | `sam-workstation` and Alice's phone, paired with this computer, `alice-laptop` | light |
-| `ranyar-phone` | The question from `agent`, being answered on the phone | light |
+| `ranyar-phone` | The question from `agent`, answered on the phone | light |
 | `ranyar-tablet` | The Board from `board`, on a tablet | light |
 | `connected-agents` | Settings → Connected agents, close up | light |
 | `echo` | A spoken question answered in Chat, and the reminder set from it | light |
