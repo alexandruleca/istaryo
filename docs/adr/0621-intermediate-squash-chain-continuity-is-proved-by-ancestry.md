@@ -1,5 +1,5 @@
 ---
-title: ADR 0620 — Intermediate squash chain continuity is proved by ancestry
+title: ADR 0621 — Intermediate squash chain continuity is proved by ancestry
 description: Reconciliation accepts changed intermediate PR head names when immutable source ancestry and squash contents verify the explicit chain.
 ---
 

@@ -7,7 +7,7 @@ A Task can have shipped through an intermediate squash and a release squash whil
 Later improvements can also make replaying the old branch conflict.
 Use `task_edit(action="reconcile_landing")` to verify that existing integration and record it on a Done Task.
 The action fetches evidence and records a Board event; it makes no merge, moves no Task and preserves the Handoff and any claim.
-[ADR 0618](../adr/0618-existing-nested-squash-landings-are-reconciled-from-verified-pull-request-chains.md) records the workflow, amended by [ADR 0620](../adr/0620-intermediate-squash-chain-continuity-is-proved-by-ancestry.md) for changed intermediate branch names.
+[ADR 0618](../adr/0618-existing-nested-squash-landings-are-reconciled-from-verified-pull-request-chains.md) records the workflow, amended by [ADR 0621](../adr/0621-intermediate-squash-chain-continuity-is-proved-by-ancestry.md) for changed intermediate branch names.
 
 ## Server prerequisite
 
