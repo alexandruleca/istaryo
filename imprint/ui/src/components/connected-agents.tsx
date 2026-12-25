@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/loaders";
-import { getCommandCatalog, getJobDetail, streamCommand, type ClientTarget } from "@/lib/api";
+import { getCommandCatalog, getJobDetail, streamCommand, tailJobStream, type ClientTarget } from "@/lib/api";
 import { useCached } from "@/lib/use-cached";
 
 type Action = "connect" | "disconnect";
@@ -42,11 +42,16 @@ const VERB: Record<Action, { doing: string; failed: string; unknown: string }> =
 // a row it takes to give up: a restarting dashboard answers within seconds.
 const JOB_READ_MS = 2000;
 const JOB_READ_TRIES = 5;
+// How long a row waits for an ended job's log before it goes by what it has.
+const JOB_LOG_MS = 5000;
 
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;]*m/g;
 
 const names = (all: { name: string }[]) => all.map((one) => one.name).join(", ");
+
+/** The WSL profiles a client is connected in: not those whose setup failed. */
+const connectedIn = (client: ClientTarget) => client.wsl_places?.filter((place) => !place.unfinished) ?? [];
 
 /** Whether a client is as the action asks. Disconnecting covers its WSL
  * profiles too, one of which can stay behind when WSL does not answer. */
@@ -169,6 +174,22 @@ export function ConnectedAgents() {
       setRuns((all) => (all[client.name] === ended ? { ...all, [client.name]: told } : all));
     };
     const fail = (reason: string) => tell({ action, state: "failed", reason });
+    /** The ended job's log from its first line, in place of what the row saw
+     * before its stream dropped. */
+    const wholeLog = (id: string) => new Promise<void>((resolve) => {
+      let text = "";
+      const read = () => {
+        clearTimeout(poll);
+        if (text) output = text;
+        resolve();
+      };
+      const log = tailJobStream(id, (ev) => {
+        if (ev.type === "output") text += String(ev.text ?? "");
+        else if (ev.type === "end") read();
+      });
+      streams.current.set(client.name, log);
+      poll = setTimeout(() => { log.abort(); read(); }, JOB_LOG_MS);
+    });
     /** The stream did not say how or why the run ended: it dropped, or the
      * job was cancelled, could not start or printed nothing. Ask the queue
      * and show what it recorded, without running the job again; while the
@@ -188,11 +209,17 @@ export function ConnectedAgents() {
         poll = setTimeout(() => void reconcile(), JOB_READ_MS);
       } else if (job.status === "cancelled") {
         void fail("The run was cancelled.");
-      } else if (job.status === "done") {
-        await finish();
       } else {
-        // What the queue recorded says more than a line of progress.
-        void fail(lastLine(output, "[x]") || job.error?.trim() || runReason(output) || `It ended with exit code ${job.exit_code ?? "unknown"}.`);
+        if (jobId && !lastLine(output, "[x]")) await wholeLog(jobId);
+        if (settled || !alive.current) return;
+        if (job.status === "done") {
+          await finish();
+          return;
+        }
+        // A line of progress is not why it failed.
+        const last = runReason(output);
+        void fail(lastLine(output, "[x]") || job.error?.trim() || lastLine(output, "[!]")
+          || `It ended with exit code ${job.exit_code ?? "unknown"}.${last ? ` Its last message: ${last}` : ""}`);
       }
     };
     const stream = streamCommand(action, { target: client.name }, (ev) => {
@@ -239,7 +266,7 @@ export function ConnectedAgents() {
 
   const connected = clients.filter((c) => c.connected).length;
   const summary = connected === 0
-    ? clients.some((c) => c.wsl_places?.length)
+    ? clients.some((c) => connectedIn(c).length)
       ? "None of them uses Istaryo on this computer, though some are connected in WSL."
       : "None of them uses Istaryo yet."
     : `${connected} of ${clients.length} use Istaryo on this computer.`;
@@ -277,6 +304,8 @@ export function ConnectedAgents() {
           // Without the client's state, a run that finished well has nothing to say yet.
           const row = told?.unread && told.state === "unchanged" ? undefined : told;
           const running = row?.state === "running";
+          const inWsl = connectedIn(client);
+          const halfway = client.wsl_places?.filter((place) => place.unfinished) ?? [];
           return (
             <li key={client.name} aria-label={client.label} aria-busy={running}
               className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
@@ -284,13 +313,16 @@ export function ConnectedAgents() {
               {client.connected ? (
                 <Badge variant="secondary" className="bg-success/10 text-success">Connected</Badge>
               ) : (
-                <span className="text-xs text-muted-foreground">{client.wsl_places?.length ? "Not connected here" : "Not connected"}</span>
+                <span className="text-xs text-muted-foreground">{inWsl.length ? "Not connected here" : "Not connected"}</span>
               )}
-              {client.wsl_places?.length ? (
+              {inWsl.length > 0 && (
                 <span className="text-xs text-muted-foreground">
-                  {client.connected ? "Also in" : "Connected in"} {names(client.wsl_places)}
+                  {client.connected ? "Also in" : "Connected in"} {names(inWsl)}
                 </span>
-              ) : null}
+              )}
+              {halfway.length > 0 && (
+                <span className="text-xs text-destructive">Setup did not finish in {names(halfway)}</span>
+              )}
               <span className="ml-auto flex flex-wrap justify-end gap-2">
                 {running ? (
                   <Button variant="outline" size="sm" disabled>
