@@ -270,7 +270,8 @@ const echo: Page = {
     {
       id: 'can-echo-change-things',
       q: 'Can Echo change my memory?',
-      a: 'Not by voice. There it can only read, set and cancel your reminders and timers, and take a new note when you ask. In Chat, you can also ask it to remember something.',
+      a: 'By voice, only through a job you ask it to schedule, such as re-indexing a folder or learning from your conversations: the job can change your memory when it runs. Until then, you can cancel it on the Reminders page. Otherwise, voice reads your memory, sets and cancels reminders and timers, schedules a question for later, and takes a new note when you ask. In Chat, you can also ask it to remember something.',
+      links: [{ href: '/dashboard/#reminders', text: 'What Echo can schedule' }],
     },
     {
       id: 'reminders-while-off',
