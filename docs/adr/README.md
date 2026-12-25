@@ -428,7 +428,8 @@ The records in force, by area. An amended record is listed with the records that
 - [ADR 0217](0217-the-simple-dashboard-lists-the-board-as-tasks.md) **The simple dashboard lists the Board as Tasks.** A twelfth simple page after Reminders: the Agents page as the Board alone; Sessions stays advanced. Amended by [ADR 0233](0233-live-reads-running-agents-from-local-records-and-transcripts-without-a-model.md) (Live beside the Board) and [ADR 0442](0442-the-dashboard-navigates-by-a-top-row-of-tabs-with-no-sidebar.md) (its tabs are listed by their own names, not as Tasks).
 - [ADR 0216](0216-agents-choose-their-own-names.md) **Agents choose their own names.** A session names itself before its first claim or comment; unique among live sessions, kept across a resume, shown wherever it acts and addressable in comments; a fallback when it does not choose.
 
-- [ADR 0618](0618-existing-nested-squash-landings-are-reconciled-from-verified-pull-request-chains.md) **Existing nested squash landings are reconciled from verified pull request chains.** An explicit Board action verifies merged GitHub PR heads, squash contents and target ancestry, then records an audited landing without changing Handoffs, claims or status.
+- [ADR 0618](0618-existing-nested-squash-landings-are-reconciled-from-verified-pull-request-chains.md) **Existing nested squash landings are reconciled from verified pull request chains.** An explicit Board action verifies merged GitHub PR heads, squash contents and target ancestry, then records an audited landing without changing Handoffs, claims or status. Amended by [ADR 0621](0621-intermediate-squash-chain-continuity-is-proved-by-ancestry.md) (intermediate branch-name continuity).
+- [ADR 0621](0621-intermediate-squash-chain-continuity-is-proved-by-ancestry.md) **Intermediate squash chain continuity is proved by ancestry.** The first PR head matches the Handoff branch; subsequent heads may have different names when each contains the preceding merge and every squash preserves its PR's changes.
 
 ### Artifacts
 
@@ -1321,9 +1322,10 @@ Every record in number order. *Date* is when the decision was made.
 | [0615](0615-a-class-2-face-or-fingerprint-unlocks-ranyar-and-agent-actions-keep-the-strong-one.md) | 2026-12-25 | Amended by [ADR 0616](0616-a-face-counts-for-everything-ranyar-asks-until-the-person-turns-it-off.md) | A Class 2 face or fingerprint unlocks Ranyar, and agent actions keep the strong one |
 | [0616](0616-a-face-counts-for-everything-ranyar-asks-until-the-person-turns-it-off.md) | 2026-12-25 | Accepted | A face counts for everything Ranyar asks until the person turns it off |
 | [0617](0617-ranyar-draws-its-pages-by-the-screens-real-dpi-unless-the-person-picks-another-size.md) | 2026-12-25 | Accepted | Ranyar draws its pages by the screen's real dpi unless the person picks another size |
-| [0618](0618-existing-nested-squash-landings-are-reconciled-from-verified-pull-request-chains.md) | 2026-12-25 | Accepted | Existing nested squash landings are reconciled from verified pull request chains |
+| [0618](0618-existing-nested-squash-landings-are-reconciled-from-verified-pull-request-chains.md) | 2026-12-25 | Amended by [ADR 0621](0621-intermediate-squash-chain-continuity-is-proved-by-ancestry.md) | Existing nested squash landings are reconciled from verified pull request chains |
 | [0619](0619-land-does-not-wait-for-ci-on-a-feature-branch-where-ci-never-runs.md) | 2026-12-25 | Accepted | Land does not wait for CI on a Feature branch where CI never runs |
 | [0620](0620-land-retries-an-inconclusive-remote-head-check.md) | 2026-12-25 | Accepted | Land retries an inconclusive remote HEAD check |
+| [0621](0621-intermediate-squash-chain-continuity-is-proved-by-ancestry.md) | 2026-12-25 | Accepted | Intermediate squash chain continuity is proved by ancestry |
 
 ## How to write and maintain ADRs
 
