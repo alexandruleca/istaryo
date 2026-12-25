@@ -172,6 +172,28 @@ test('a connect that leaves the agent unconnected says why', async ({ page }) =>
   await expect(row(page, 'Cline').getByRole('button', { name: 'Connect Cline' })).toBeEnabled();
 });
 
+// Setup keeps a Codex server the person wrote, including one at an address,
+// and says so with a skip; the numbered steps after it are not the reason
+// the agent stays unconnected (T-6zc8n).
+test('a connect that leaves a user-managed Codex server says why, not the setup instruction', async ({ page }) => {
+  const skip = "Leaving the MCP server in ~/.codex/config.toml as you wrote it. For setup to manage it, remove the entry and run setup again (already done)";
+  await mockApi(page, {
+    'connect-codex': {
+      output: [
+        '[*] Checking Codex MCP registration...',
+        `\u001b[0;32m[-]\u001b[0m ${skip}`,
+        '[*] Next steps:',
+        "[*]   3. Use 'istaryo ingest <dir>' to index your project directories",
+        '',
+      ].join('\n'),
+    },
+  });
+  await page.goto('/settings/#connected-agents');
+  await row(page, 'Codex').getByRole('button', { name: 'Connect Codex' }).click();
+  await expect(row(page, 'Codex').getByRole('status')).toHaveText(`Still not connected: ${skip}`);
+  await expect(row(page, 'Codex').getByRole('button', { name: 'Connect Codex' })).toBeEnabled();
+});
+
 test('a list that cannot load says why and offers to try again', async ({ page }) => {
   const state = await mockApi(page);
   let fail = true;
