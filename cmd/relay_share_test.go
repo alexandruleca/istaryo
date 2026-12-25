@@ -1331,10 +1331,17 @@ func TestShareKeepsALinkMovingPastVisitorsWhoDoNotRead(t *testing.T) {
 		}
 	}
 	st.share.mu.Lock()
-	running, queued := st.share.running[stuck], st.share.queued.Load()
+	running := st.share.running[stuck]
 	st.share.mu.Unlock()
-	if running != 0 || queued != 0 {
-		t.Fatalf("after the cuts %d requests run on the stuck link and %d bytes wait", running, queued)
+	if running != 0 {
+		t.Fatalf("after the cuts %d requests run on the stuck link", running)
+	}
+	// The reading visitor has its last frame a moment before the relay's
+	// handler gives back what that frame held.
+	for limit := time.Now().Add(testtime.Slack(3 * time.Second)); st.share.queued.Load() != 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(limit) {
+			t.Fatalf("after the cuts %d bytes still wait", st.share.queued.Load())
+		}
 	}
 }
 

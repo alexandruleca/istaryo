@@ -39,8 +39,7 @@ func newRemoteTestWith(t *testing.T, set func(*remoteRelay)) *remoteTest {
 	t.Helper()
 	rr := newRemoteRelay()
 	set(rr)
-	srv := httptest.NewServer(relayServer("v1.2.3", relayPage, nil, rr))
-	t.Cleanup(srv.Close)
+	srv := relayTestServer(t, relayServer("v1.2.3", relayPage, nil, rr))
 	return &remoteTest{t: t, rr: rr, srv: srv}
 }
 
@@ -935,8 +934,7 @@ func newRemoteInstance(t *testing.T) *remoteInstance {
 	in := newTestInstance(t, testPeerSecret, handler)
 	in.relayCluster.local = relayProcess{remote: rr}
 	rr.cluster = in.relayCluster
-	srv := httptest.NewServer(handler)
-	t.Cleanup(srv.Close)
+	srv := relayTestServer(t, handler)
 	return &remoteInstance{testInstance: in, rt: &remoteTest{t: t, rr: rr, srv: srv}}
 }
 
