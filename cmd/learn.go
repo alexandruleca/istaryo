@@ -224,9 +224,11 @@ func (g conversationStores) pathContext() []string {
 // computer's store of each client whose conversations are learned
 // (client.store), then each profile registered for WSL with the store in the
 // registered target's recorded directory (client.wslStore). Reading a
-// distribution's mount table may start it, as WSL discovery does.
-// Registrations that cannot be learned are returned as problems instead of
-// stopping the others.
+// distribution's mount table may start it, as WSL discovery does. A
+// registration whose setup did not finish is skipped: Connected agents and
+// the WSL profiles list report that profile disconnected, and its record
+// only says what there is to remove. Registrations that cannot be learned
+// are returned as problems instead of stopping the others.
 func learnStores(project string) ([]conversationStores, []string) {
 	local := conversationStores{label: "this computer"}
 	for _, c := range clients {
@@ -242,6 +244,9 @@ func learnStores(project string) ([]conversationStores, []string) {
 	var problems []string
 	wsl := map[[2]string]int{}
 	for _, r := range records {
+		if r.Unfinished {
+			continue // setup did not finish: the profile counts as disconnected, not as a store to learn
+		}
 		dir, err := wslStoreDir(r.Profile, r.Target)
 		if err != nil || !validDistro(r.Profile.Distribution) || !validLinuxPath(dir) {
 			problems = append(problems, fmt.Sprintf("WSL %s %s: invalid saved WSL profile", r.Profile.Distribution, r.Target))

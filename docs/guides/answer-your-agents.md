@@ -37,7 +37,7 @@ Agents stop when they need a decision or your permission.
 
 Every row but the first is about an agent you opened in its own window.
 
-When an agent simply ends its turn with a question, Live shows the question without buttons: write back with **Message**.
+When an agent simply ends its turn with a question, Live shows the question without buttons: answer it in the agent's own window, where the agent waits for your next prompt.
 
 To answer from your phone, see [Answer your agents from your phone](answer-from-your-phone.md).
 
@@ -51,6 +51,8 @@ To answer from your phone, see [Answer your agents from your phone](answer-from-
 - **The request is gone.**
   Codex and Cursor take it back after a few seconds and ask in their own window instead.
   With Claude Code, somebody has answered there already; the first answer counts.
+- **Codex's requests never show here.**
+  Codex has to trust Istaryo's hooks first: see step 8 of [Install Istaryo and connect your agents](connect-your-agents.md#steps).
 - **An agent on another computer cannot be answered.**
   That computer has to allow it: open **Devices** there (**Devices and sync** in the advanced dashboard), find this computer under **Paired devices** and switch on **Let … answer my agents**.
 

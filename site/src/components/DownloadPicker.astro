@@ -16,24 +16,9 @@ const pubDate = latest?.publishedAt
   : '';
 
 const cards = ([
-  {
-    id: 'macos',
-    label: 'macOS',
-    icon: '',
-    fallbackHint: 'Prefer the CLI? The <code class="font-mono">.tar.gz</code> below contains the same binary — extract and run <code class="font-mono">./bin/imprint setup</code>.',
-  },
-  {
-    id: 'windows',
-    label: 'Windows',
-    icon: '',
-    fallbackHint: 'Prefer the CLI? The <code class="font-mono">.zip</code> below contains the same binary — unzip and run <code class="font-mono">bin\\imprint.exe setup</code>.',
-  },
-  {
-    id: 'linux',
-    label: 'Linux',
-    icon: '',
-    fallbackHint: 'Set it up from a terminal: extract the archive and run <code class="font-mono">./bin/imprint setup</code>.',
-  },
+  { id: 'macos', label: 'macOS' },
+  { id: 'windows', label: 'Windows' },
+  { id: 'linux', label: 'Linux' },
 ] as const).map((card) => {
   const assets = buildsFor(latest, card.id);
   // Null for a processor no build runs on: its visitor gets a note instead.
@@ -128,7 +113,11 @@ const cards = ([
           </div>
         )}
 
-        <div class="mt-4 text-[11px] text-[color:var(--color-text-muted)]/80" set:html={c.fallbackHint} />
+        {c.id === 'linux' && (
+          <p class="mt-4 text-xs text-[color:var(--color-text-muted)]">
+            <a href="#from-the-terminal" class="underline underline-offset-2 hover:text-ink">Set up the archive from a terminal</a>
+          </p>
+        )}
       </div>
     ))}
   </div>
