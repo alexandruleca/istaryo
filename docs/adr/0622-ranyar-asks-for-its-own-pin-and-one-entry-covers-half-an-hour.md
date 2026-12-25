@@ -73,6 +73,8 @@ The owner asked on 2026-12-25 for an app PIN of at least four digits on the new 
 - `LockScreenTest` checks that Android's prompt takes the screen lock alone and only where a PIN is chosen, and that the unlock, agent actions and shares go through the PIN.
 - On an Android 16 x86_64 emulator, a debug build went through: the first PIN after the screen lock; two PINs that differ; opening again within the half hour, also after the process was stopped; the PIN after it and after a restart of the device; five wrong PINs, whose wait went on after the app was stopped; a new PIN from **Devices**; and a share within and after the half hour.
 - There, an agent action was sent from the page to a device that is not paired: at once within the half hour, and after it only with the PIN, while **Cancel** and Back sent nothing and TalkBack's view of the screen left the page out.
+- An independent review then found that a code scanned within the half hour was dropped, that a tap under another app's window reached the page behind the lock screen, and that a share could not take the PIN after the screen went off.
+  On the same emulator each of the three failed in the build before the fix and passed in the one after it; a stand-in activity returned the scan, and the covered tap was made in the app.
 - The end of the half hour was brought about by changing the kept time, not by waiting.
 - Screenshots of the lock screen at 1080×2424 upright and sideways, 1600×2560 upright and sideways, and 720×1280 with text at 150%, in dark and light.
 - Playwright covers **Change PIN** and a browser without the Android host.
