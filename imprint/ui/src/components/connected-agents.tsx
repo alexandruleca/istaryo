@@ -26,7 +26,7 @@ type Action = "connect" | "disconnect";
  * connects nothing). */
 type RowRun = {
   action: Action; state: "running" | "failed" | "unknown" | "unchanged"; reason?: string;
-  /** It failed, or nobody saw it end, although the client is as asked, so the list does not contradict its message. */
+  /** It failed although the client is as asked, or nobody saw it end, so the list does not contradict its message. */
   partly?: boolean;
   /** The client's state could not be read after it ended: the next list that
    * has it says how the run ended. False once a list has. */
@@ -56,11 +56,12 @@ function achieved(client: ClientTarget, action: Action): boolean {
 
 /** A run that ended, given the client as the fresh list has it. Without the
  * client's state nothing says how it ended yet: a client whose settings could
- * not be read is listed as not connected. Only a run that failed, or that
- * nobody saw end, can have done part of what it was asked. */
+ * not be read is listed as not connected. A run that failed can have done
+ * part of what it was asked. One that nobody saw end may still be at it, so a
+ * client that is as asked, now or in a later list, never shows it finished. */
 function judge(run: RowRun, client: ClientTarget | undefined): RowRun {
   if (!client || client.error) return { ...run, unread: true };
-  return { ...run, unread: false, partly: run.state !== "unchanged" && achieved(client, run.action) };
+  return { ...run, unread: false, partly: run.state === "unknown" || (run.state === "failed" && achieved(client, run.action)) };
 }
 
 /** Whether the list has overtaken a judged run's message, whoever changed the client. */

@@ -546,7 +546,9 @@ test('a run cancelled while it ran is not shown as its last output line', async 
 });
 
 test('a row that cannot read its job says the outcome is unknown, and reads the list again', async ({ page }) => {
-  const state = await mockApi(page, { 'connect-cline': { output: '[x] Could not write ~/.cline/mcp.json\n', done: null } });
+  const runs: Record<string, Run> = { 'connect-cline': { output: '[x] Could not write ~/.cline/mcp.json\n', done: null }, 'disconnect-cline': {} };
+  const state = await mockApi(page, runs);
+  runs['disconnect-cline'].then = () => set(state, 'cline', false);
   const reads = await mockJob(page, 'connect-cline', () => ({ status: 502, json: { error: 'Bad gateway' } }));
   await page.clock.install();
   await page.goto('/settings/#connected-agents');
@@ -563,10 +565,20 @@ test('a row that cannot read its job says the outcome is unknown, and reads the 
   expect(reads.count).toBe(5);
   expect(state.posts).toHaveLength(1);
 
-  // The connect had gone through after all: the list shows it.
+  // The job was still going and has now written the server entry. It can fail
+  // after that, so the message stays, also in the lists that follow (T-1pcay).
   set(state, 'cline', true);
-  await section(page).getByRole('button', { name: 'Check again' }).click();
-  await expect(row(page, 'Cline').getByRole('button', { name: 'Disconnect Cline' })).toBeVisible();
+  for (let check = 0; check < 2; check++) {
+    await checkAgain(page, state);
+    await expect(row(page, 'Cline').getByRole('button', { name: 'Disconnect Cline' })).toBeVisible();
+    await expect(row(page, 'Cline').getByRole('alert')).toContainText('Connecting may not have finished');
+  }
+
+  // Another run on the row has the last word.
+  await row(page, 'Cline').getByRole('button', { name: 'Disconnect Cline' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect' }).click();
+  await expect(row(page, 'Cline').getByRole('button', { name: 'Connect Cline' })).toBeVisible();
+  await expect(row(page, 'Cline').getByRole('alert')).toHaveCount(0);
 });
 
 // The agent's server entry is written first, so a connected agent does not

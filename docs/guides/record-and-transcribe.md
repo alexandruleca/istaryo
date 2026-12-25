@@ -19,7 +19,7 @@ In many places it is illegal to record people without their consent.
 4. Tick that everyone on the call knows, and press **Start recording**.
    Allow the microphone, and on a Mac the computer's sound, when you are asked.
 5. The top of the window shows the time on every page.
-   Press **Stop and transcribe** when the meeting ends.
+   When the meeting ends, press **Stop** there, which is only a square in a narrow window, or **Stop and transcribe** on the Recordings page.
 6. When the recording says **Transcribed**, press **Transcript**.
 7. Give the speakers their names and press **Save names**.
    Two speakers with the same name become one.

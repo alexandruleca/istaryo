@@ -43,7 +43,7 @@ From then on they appear under **Paired devices** and need nothing from you.
    **Enter a code instead** takes the text code.
    Unlock Ranyar again when it asks.
 4. On the computer, check the phone's name and press **Accept**.
-5. Back on the phone, check the computer's name and confirm.
+5. Back on the phone, check the computer's name and tap **Pair and sync both ways**.
    The phone sends nothing before you do.
 
 A phone keeps your Board, Notes, Artifacts and reminders, and asks the computer to search your memory or to chat.
