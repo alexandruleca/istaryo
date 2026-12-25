@@ -63,8 +63,16 @@ async function mockApi(page: Page, runs: Record<string, Run> = {}) {
 const section = (page: Page) => page.locator('#connected-agents');
 const row = (page: Page, label: string) => section(page).getByRole('listitem').filter({ hasText: new RegExp(`^${label}`) });
 
-function set(state: { clients: Client[] }, name: string, connected: boolean) {
-  state.clients = state.clients.map(c => (c.name === name ? { ...c, connected } : c));
+function set(state: { clients: Client[] }, name: string, connected: boolean, error?: string) {
+  state.clients = state.clients.map(c => (c.name === name ? { ...c, connected, error } : c));
+}
+
+/** Check again, until its answer is in. */
+async function checkAgain(page: Page, state: { loads: number }) {
+  const loads = state.loads;
+  await section(page).getByRole('button', { name: 'Check again' }).click();
+  await expect.poll(() => state.loads).toBeGreaterThan(loads);
+  await expect(section(page).getByRole('button', { name: 'Check again' })).toBeEnabled();
 }
 
 test('lists every agent the CLI reports, with its state, WSL profiles and errors', async ({ page }) => {
@@ -435,25 +443,98 @@ for (const [connected, title] of [
     await expect(section(page)).toContainText('Connected agents could not be checked again');
     await expect(codex.getByRole('alert')).toHaveText(message);
 
-    const check = async () => {
-      const loads = state.loads;
-      await section(page).getByRole('button', { name: 'Check again' }).click();
-      await expect.poll(() => state.loads).toBeGreaterThan(loads);
-      await expect(section(page).getByRole('button', { name: 'Check again' })).toBeEnabled();
-    };
     state.unreadable = false;
-    await check();
+    await checkAgain(page, state);
     await expect(section(page)).not.toContainText('Connected agents could not be checked again');
     await expect(codex.getByRole('button', { name: connected ? 'Disconnect Codex' : 'Connect Codex' })).toBeVisible();
     await expect(codex.getByRole('alert')).toHaveText(message);
 
     // Connected from a terminal meanwhile, or still.
     set(state, 'codex', true);
-    await check();
+    await checkAgain(page, state);
     await expect(codex.getByRole('button', { name: 'Disconnect Codex' })).toBeVisible();
     await expect(codex.getByRole('alert')).toHaveCount(connected ? 1 : 0);
   });
 }
+
+// The run ends well, but the list cannot be read, so only the next one says
+// whether the agent is connected (T-pegrp).
+test('a run that connected nothing says why once the list can be read again', async ({ page }) => {
+  const runs: Record<string, Run> = { 'connect-codex': { output: '[!] Codex is not installed on this computer; skipped\n' } };
+  const state = await mockApi(page, runs);
+  runs['connect-codex'].then = () => { state.unreadable = true; };
+  await page.goto('/settings/#connected-agents');
+  const codex = row(page, 'Codex');
+  await codex.getByRole('button', { name: 'Connect Codex' }).click();
+  await expect(section(page)).toContainText('Connected agents could not be checked again');
+  await expect(codex.getByRole('button', { name: 'Connect Codex' })).toBeEnabled();
+  await expect(codex.getByRole('status')).toHaveCount(0);
+
+  state.unreadable = false;
+  await checkAgain(page, state);
+  await expect(codex.getByRole('status')).toHaveText('Still not connected: Codex is not installed on this computer; skipped');
+});
+
+test('a message the list has overtaken does not come back', async ({ page }) => {
+  const runs: Record<string, Run> = { 'connect-codex': { output: '[+] Codex configured\n' }, 'connect-cursor': { output: '[x] Could not write its settings\n', exit: 1 } };
+  const state = await mockApi(page, runs);
+  runs['connect-codex'].then = () => { set(state, 'codex', true); state.unreadable = true; };
+  await page.goto('/settings/#connected-agents');
+  await row(page, 'Codex').getByRole('button', { name: 'Connect Codex' }).click();
+  await expect(section(page)).toContainText('Connected agents could not be checked again');
+  state.unreadable = false;
+  await row(page, 'Cursor').getByRole('button', { name: 'Connect Cursor' }).click();
+  await expect(row(page, 'Cursor').getByRole('alert')).toHaveText('Could not connect: Could not write its settings');
+  set(state, 'cursor', true);
+  await checkAgain(page, state);
+  await expect(row(page, 'Cursor').getByRole('button', { name: 'Disconnect Cursor' })).toBeVisible();
+  await expect(row(page, 'Codex').getByRole('button', { name: 'Disconnect Codex' })).toBeVisible();
+
+  // Both disconnected from a terminal.
+  set(state, 'cursor', false);
+  set(state, 'codex', false);
+  await checkAgain(page, state);
+  for (const label of ['Cursor', 'Codex']) {
+    await expect(row(page, label).getByRole('button', { name: `Connect ${label}` })).toBeVisible();
+    await expect(row(page, label).getByRole('alert')).toHaveCount(0);
+    await expect(row(page, label).getByRole('status')).toHaveCount(0);
+  }
+});
+
+// A client whose settings cannot be read is listed as not connected, which
+// says nothing about how the run ended (T-z1jt4).
+test('a run that failed halfway keeps its message when the settings could not be read at once', async ({ page }) => {
+  const runs: Record<string, Run> = { 'connect-codex': { output: '[x] Could not write its instructions\n', exit: 1 } };
+  const state = await mockApi(page, runs);
+  runs['connect-codex'].then = () => set(state, 'codex', false, 'config.toml: permission denied');
+  await page.goto('/settings/#connected-agents');
+  const codex = row(page, 'Codex');
+  await codex.getByRole('button', { name: 'Connect Codex' }).click();
+  await expect(codex).toContainText('Its state could not be read: config.toml: permission denied');
+  await expect(codex.getByRole('alert')).toHaveText('Could not connect: Could not write its instructions');
+
+  set(state, 'codex', true);
+  await checkAgain(page, state);
+  await expect(codex.getByRole('button', { name: 'Disconnect Codex' })).toBeVisible();
+  await expect(codex.getByRole('alert')).toHaveText('Could not connect: Could not write its instructions');
+});
+
+test('a disconnect is not taken as done while the settings cannot be read', async ({ page }) => {
+  const runs: Record<string, Run> = { 'disconnect-codex': { output: '[x] Could not write config.toml\n', exit: 1 } };
+  const state = await mockApi(page, runs);
+  set(state, 'codex', true);
+  await page.goto('/settings/#connected-agents');
+  const codex = row(page, 'Codex');
+  await codex.getByRole('button', { name: 'Disconnect Codex' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Disconnect', exact: true }).click();
+  const message = 'Could not disconnect: Could not write config.toml';
+  await expect(codex.getByRole('alert')).toHaveText(message);
+
+  set(state, 'codex', false, 'config.toml: permission denied');
+  await checkAgain(page, state);
+  await expect(codex).toContainText('Its state could not be read');
+  await expect(codex.getByRole('alert')).toHaveText(message);
+});
 
 test('a run cancelled while it ran is not shown as its last output line', async ({ page }) => {
   const cancelled = { status: 'cancelled', exit_code: 143 };
