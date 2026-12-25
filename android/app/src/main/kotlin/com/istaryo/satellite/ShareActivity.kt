@@ -2,7 +2,6 @@ package com.istaryo.satellite
 
 import android.app.Activity
 import android.content.Intent
-import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -29,11 +28,13 @@ class ShareActivity : Activity() {
         }
         setContentView(status)
         val attempt = CancellationSignal()
+        val proof = Proof.SHARE
         signal = attempt
         BiometricPrompt.Builder(this)
             .setTitle("Send to Istaryo?")
             .setDescription(Shared.preview(text))
-            .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
+            .setAllowedAuthenticators(proof.authenticators)
+            .setConfirmationRequired(proof.confirm)
             .build().authenticate(attempt, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     if (signal !== attempt) return
