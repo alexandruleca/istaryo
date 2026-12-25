@@ -6,15 +6,21 @@ import (
 	"net"
 	"runtime"
 	"syscall"
+	"time"
 )
 
 // windowsReadAborted is ERROR_OPERATION_ABORTED, which package syscall names
 // only on Windows.
 const windowsReadAborted = syscall.Errno(995)
 
-// relayReadRetries is how often one Read starts again. The limit keeps a
-// socket that only ever fails from spinning.
-const relayReadRetries = 5
+// A Read starts again for relayRetryFor at most, so a socket that only ever
+// fails is given up. The limit is a time because aborted reads come in bursts:
+// a busy CI machine aborted seven within 8 ms (T-ptjrp). The pause between
+// tries doubles up to relayRetryPause, so a long burst does not spin.
+const (
+	relayRetryFor   = 2 * time.Second
+	relayRetryPause = 50 * time.Millisecond
+)
 
 // relayListener returns the listener a relay serves its clients from.
 //
@@ -58,11 +64,17 @@ type retrySocket struct{ relaySocket }
 // reports that instead, so neither is retried.
 func (s *retrySocket) Read(p []byte) (int, error) {
 	n, err := s.relaySocket.Read(p)
-	for range relayReadRetries {
+	if n > 0 || !errors.Is(err, windowsReadAborted) {
+		return n, err
+	}
+	pause := time.Millisecond
+	for began := time.Now(); time.Since(began) < relayRetryFor; {
+		time.Sleep(pause)
+		pause = min(2*pause, relayRetryPause)
+		n, err = s.relaySocket.Read(p)
 		if n > 0 || !errors.Is(err, windowsReadAborted) {
 			break
 		}
-		n, err = s.relaySocket.Read(p)
 	}
 	return n, err
 }
