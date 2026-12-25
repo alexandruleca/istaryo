@@ -15,7 +15,7 @@ An iOS version for iPhone and iPad is planned; until then, an iPhone can answer 
 ## Install
 
 You need an **arm64** (arm64-v8a) Android device with **Android 11 or newer** and a screen lock.
-Android 11 is the first version that lets the app's lock accept a strong biometric and the screen lock together ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
+Android 11 is the first version that lets the app accept a strong biometric and the screen lock together ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
 Releases carry no build for other processors.
 
 1. On the phone, download [`istaryo-ranyar-arm64.apk`](https://github.com/alexandruleca/istaryo/releases/latest/download/istaryo-ranyar-arm64.apk) from the latest release.
@@ -32,7 +32,10 @@ The app updates only to an APK signed with the same certificate as the installed
 
 ## Unlock
 
-Ranyar opens only after a strong biometric or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
+Ranyar opens only after your fingerprint, your face or your screen lock, through Android's own prompt ([ADR 0518](adr/0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md)).
+A recognized face opens it without a tap.
+Android lets apps use a face reader only from its Class 2 up ([ADR 0615](adr/0615-a-class-2-face-or-fingerprint-unlocks-ranyar-and-agent-actions-keep-the-strong-one.md)).
+Some phones and tablets have a simpler one that unlocks the device alone, and there Ranyar asks for the PIN, pattern or password.
 When the app leaves the screen it closes the dashboard, and the next opening asks again.
 If Android stops Ranyar while you pick a file or take a picture, unlock again to return to the same draft ([ADR 0571](adr/0571-ranyar-keeps-a-file-input-until-the-person-unlocks-again.md)).
 Leaving Ranyar locks it at once; behind the lock, the page gets up to a second to save the last words of a Note ([ADR 0593](adr/0593-ranyar-locks-at-once-and-removes-the-page-once-a-notes-last-words-are-saved.md)).
@@ -166,7 +169,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   A message close to 16 MB may take a few minutes on a slow connection; a cancelled confirmation, a refusal or an offline laptop leaves the text and the files in the box for another try.
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
   To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
-  Each action needs a fresh biometric or screen-lock confirmation and a live connection.
+  Each action needs a live connection and a fresh confirmation: a strong biometric (Android's Class 3, which most fingerprint sensors are) or the screen lock.
   **Automode**, at the top, has one row per online device: choose **1 h**, **8 h** or **24 h**.
   That device then allows its agents' permission requests by itself, even while the phone is locked ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
   **On until** shows when it ends, with **Turn off** beside it.

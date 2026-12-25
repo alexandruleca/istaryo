@@ -4,7 +4,6 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.hardware.biometrics.BiometricManager.Authenticators
 import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Build
@@ -84,7 +83,7 @@ class MainActivity : ComponentActivity() {
         }
         unlock = Button(this).apply {
             setText(R.string.unlock)
-            setOnClickListener { authenticate("Unlock Ranyar", ::open) }
+            setOnClickListener { authenticate(Proof.UNLOCK, "Unlock Ranyar", ::open) }
         }
         frame.addView(unlock, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         setContentView(frame)
@@ -119,8 +118,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        if (pickerLocked) authenticate("Unlock Ranyar", ::returnToPicker, ::closeDashboard)
-        else authenticate("Unlock Ranyar", ::open)
+        if (pickerLocked) authenticate(Proof.UNLOCK, "Unlock Ranyar", ::returnToPicker, ::closeDashboard)
+        else authenticate(Proof.UNLOCK, "Unlock Ranyar", ::open)
     }
 
     override fun onStop() {
@@ -191,13 +190,14 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun authenticate(title: String, allowed: () -> Unit, denied: () -> Unit = {}) {
+    private fun authenticate(proof: Proof, title: String, allowed: () -> Unit, denied: () -> Unit = {}) {
         val accept = gate.request(allowed) ?: return denied()
         val attempt = CancellationSignal()
         signal = attempt
         BiometricPrompt.Builder(this)
             .setTitle(title)
-            .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
+            .setAllowedAuthenticators(proof.authenticators)
+            .setConfirmationRequired(proof.confirm)
             .build().authenticate(attempt, mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     if (signal !== attempt) return
@@ -351,7 +351,7 @@ class MainActivity : ComponentActivity() {
         val title = AgentActions.title(op, body) ?: return result.cancel()
         val token = replies.ask()
         result.confirm(token)
-        authenticate(title, {
+        authenticate(Proof.AGENT, title, {
             replies.confirmed(token)
             val act = Runnable {
                 val response = try {

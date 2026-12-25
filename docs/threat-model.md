@@ -122,7 +122,8 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
 
 - **A lost phone.** A satellite keeps the Board, Notes, Artifacts, core memories, skills and personas in app-private storage.
   It holds no synchronized memories, facts or source snapshots.
-  The UI requires a strong biometric or screen lock and closes when the Activity stops.
+  The UI requires a biometric of Android's Class 2 or 3, or the screen lock, and closes when the Activity stops.
+  A Class 2 face reader is easier to fool than a Class 3 one, so it opens the UI and confirms a share, and never an action on an agent ([ADR 0615](adr/0615-a-class-2-face-or-fingerprint-unlocks-ranyar-and-agent-actions-keep-the-strong-one.md)).
   The pair secret is wrapped by Android Keystore with a key that background sync can use without another unlock.
   Someone who controls the app process could therefore read the local data and use a pairing.
 - **An untrusted page or app.** The phone binds its dashboard to a random loopback port while unlocked.
