@@ -475,12 +475,13 @@ Settings that currently have no effect say so.
   The row shows that it is working, then the agent's new state.
   A failed run keeps its reason on that row and leaves the other rows as they are; a run that ends without the state it asked for, such as connecting an agent that is not installed, says so with the run's last line.
   A run that was cancelled in the Queue, or could not start, says so.
-  A row whose job stream ends without saying how the run ended asks the queue how the job ended and shows that, without running it again; when the queue does not answer either, the row says that the outcome is unknown, with the run's last message.
+  A row whose job stream ends without saying how the run ended asks the queue how the job ended, reads its whole log for the reason and shows that, without running it again; when the queue does not answer either, the row says that the outcome is unknown, with the run's last message.
   The message of a run that failed or changed nothing goes once a later list shows the state the run asked for.
   After a failure it stays when the first list that could read the agent's state already shows it as asked, because an agent's server entry is written before the rest of its setup.
   An unknown outcome stays whatever the list shows, since the run may still be going, until you connect or disconnect that agent again or leave the page.
   Disconnecting names any agent that shares the agent's settings and would stop using Istaryo too, such as Codex beside ChatGPT Desktop.
   It also removes the agent from its WSL profiles: **WSL profiles** enrolls a distribution's default-user profile again, while a profile for another user or a custom home is enrolled again from the CLI with `istaryo wsl setup` and the same options; the dialog says which is which.
+  A WSL profile whose setup failed reads **Setup did not finish in WSL …** and does not count as connected; **Disconnect in WSL** removes what the setup left there, and **WSL profiles** offers **Enroll** again.
   When a WSL profile stays registered, because WSL did not answer for one, the row keeps **Disconnect in WSL** beside **Connect** so you can try again.
   The simple dashboard links to it from **Settings → App**.
   **Workspaces** creates, switches, edits the roots of, wipes and deletes workspaces, and copies or moves memories between them; wiping and deleting are confirmed by typing, and the default and active workspaces cannot be deleted.

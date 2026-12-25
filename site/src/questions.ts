@@ -72,19 +72,19 @@ const memory: Page = {
     {
       id: 'websites-and-documents',
       q: 'Can it index websites that need JavaScript, or unusual documents?',
-      a: 'Yes, with two optional readers. For pages that need JavaScript, turn on `ingest.use_obscura`, and Istaryo opens each page in a headless browser first. For archives, Apple iWork, ODF and email files, turn on `ingest.use_kreuzberg`. It comes under the Elastic License 2.0, which turning it on accepts: your own and internal use is fine, reselling it as a service is not.',
+      a: 'Yes, with two optional readers, both in the advanced dashboard’s Settings under Ingestion. For pages that need JavaScript, turn on Use obscura, and Istaryo opens each page in a headless browser first. For archives, Apple iWork, ODF and email files, turn on Use kreuzberg. It comes under the Elastic License 2.0, which turning it on accepts: your own and internal use is fine, reselling it as a service is not.',
       links: [{ href: '/configuration/#all-settings', text: 'Both settings' }],
     },
     {
       id: 'bring-back-files',
       q: 'Can it bring back files I lost?',
-      a: 'Often, yes. Istaryo keeps a redacted copy of each file it indexes, and keeps it for a year after the file disappears. In a terminal, `istaryo restore <folder>` shows what it can write back and `--apply` writes it. Code, text, JSON and CSV come back as they were, apart from hidden secrets; PDFs and other documents come back as their text. Only the latest indexed version of a file is kept.',
-      links: [{ href: '/source-memory/', text: 'What is kept' }],
+      a: 'Often, yes. Istaryo keeps a redacted copy of each file it indexes, and keeps it for a year after the file disappears. The docs show how to write a folder or a project back. Code, text, JSON and CSV come back as they were, apart from hidden secrets; PDFs and other documents come back as their text. Only the latest indexed version of a file is kept.',
+      links: [{ href: '/source-memory/#restore-files', text: 'What is kept, and how to restore it' }],
     },
     {
       id: 'older-memories',
       q: 'Do memories from an older version get the improvements too?',
-      a: 'Yes, by themselves. While nothing else runs, Istaryo brings what it stored earlier up to date, a piece at a time, and steps aside for anything you start. You can turn this off with the setting `upkeep.background`.',
+      a: 'Yes, by themselves. While nothing else runs, Istaryo brings what it stored earlier up to date, a piece at a time, and steps aside for anything you start. You can turn this off in Settings: Keep old memories up to date, or Background under Upkeep in the advanced dashboard.',
     },
   ] }],
 };
@@ -201,7 +201,7 @@ const share: Page = {
       {
         id: 'what-is-transferred',
         q: 'What exactly is transferred?',
-        a: 'A one-time sync sends one workspace’s memories, facts and saved sources. Paired devices can also share that workspace’s Board and Artifacts, and the Notes you wrote in it, word for word, unless you turn off `sync.notes`. Core memories, which hold your preferences, go too, with your skills, personas and reminders, whichever workspace you pair. Meeting audio travels only when both devices turn it on.',
+        a: 'A one-time sync sends one workspace’s memories, facts and saved sources. Paired devices can also share that workspace’s Board and Artifacts, and the Notes you wrote in it, word for word, unless you turn off Share notes between my devices (in the advanced dashboard: Notes, under Device sync). Core memories, which hold your preferences, go too, with your skills, personas and reminders, whichever workspace you pair. Meeting audio travels only when both devices turn it on.',
       },
       {
         id: 'only-part',

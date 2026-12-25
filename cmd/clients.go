@@ -127,7 +127,8 @@ type wslFolders struct {
 
 // wslClientFolders lists, for each registration recorded for the client, its
 // folders in that profile's home. Registrations stand for connection there:
-// imprint wsl setup records one and remove or disconnect drops it.
+// imprint wsl setup records one and remove or disconnect drops it. One whose
+// setup did not finish is not connected.
 func wslClientFolders(c client, records []wslRegistration) []wslFolders {
 	if c.wslSkills == nil && c.wslPersonas == nil {
 		return nil
@@ -144,7 +145,7 @@ func wslClientFolders(c client, records []wslRegistration) []wslFolders {
 	var found []wslFolders
 	seen := map[string]bool{}
 	for _, r := range records {
-		if r.Target != c.name || !validDistro(r.Profile.Distribution) {
+		if r.Target != c.name || r.Unfinished || !validDistro(r.Profile.Distribution) {
 			continue
 		}
 		f := wslFolders{Distribution: r.Profile.Distribution, User: r.User,
@@ -175,10 +176,13 @@ func wslClientFolders(c client, records []wslRegistration) []wslFolders {
 // list prints it: "WSL Ubuntu-26.04", with the user or "custom home" after a
 // Custom one. Settings -> WSL profiles and the installer enroll only a
 // distribution's default profile; a Custom one takes imprint wsl setup with
-// the user and home options it was enrolled with.
+// the user and home options it was enrolled with. In an Unfinished one setup
+// failed, so the client is not connected there; disconnecting it removes what
+// setup left.
 type wslPlace struct {
-	Name   string `json:"name"`
-	Custom bool   `json:"custom,omitempty"`
+	Name       string `json:"name"`
+	Custom     bool   `json:"custom,omitempty"`
+	Unfinished bool   `json:"unfinished,omitempty"`
 }
 
 // wslPlaces lists the WSL profiles recorded for a client, for imprint clients.
@@ -188,7 +192,7 @@ func wslPlaces(name string, records []wslRegistration) []wslPlace {
 		if r.Target != name {
 			continue
 		}
-		place := wslPlace{Name: "WSL " + r.Profile.Distribution, Custom: r.User != "" || r.CustomProfile}
+		place := wslPlace{Name: "WSL " + r.Profile.Distribution, Custom: r.User != "" || r.CustomProfile, Unfinished: r.Unfinished}
 		if r.User != "" {
 			place.Name += " (" + r.User + ")"
 		} else if r.CustomProfile {
@@ -253,7 +257,11 @@ func Clients(args []string) {
 		}
 		fmt.Printf("  %-16s %-16s %s\n", s.Label, s.Name, state)
 		for _, place := range s.WSLPlaces {
-			fmt.Printf("  %-16s %-16s connected in %s\n", "", "", place.Name)
+			in := "connected in "
+			if place.Unfinished {
+				in = "setup did not finish in "
+			}
+			fmt.Printf("  %-16s %-16s %s\n", "", "", in+place.Name)
 		}
 	}
 	fmt.Println()

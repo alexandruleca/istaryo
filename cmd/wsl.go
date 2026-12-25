@@ -261,7 +261,8 @@ func listWSL(project string) wslListing {
 // installation registered. The installer's saved selections are not among
 // them: it saves what the person ticked before it registers any, and stops at
 // the first that fails. Each one it does register is in the journal, also
-// after an update, which registers them again.
+// after an update, which registers them again. One whose setup failed is not
+// enrolled, so it can be tried again.
 func enrolledWSL(project string) (map[string]bool, error) {
 	records, err := readWSLRegistrations(project)
 	if err != nil {
@@ -269,7 +270,7 @@ func enrolledWSL(project string) (map[string]bool, error) {
 	}
 	enrolled := map[string]bool{}
 	for _, r := range records {
-		if r.User == "" && !r.CustomProfile {
+		if r.User == "" && !r.CustomProfile && !r.Unfinished {
 			enrolled[r.Profile.Distribution+"|"+r.Target] = true
 		}
 	}

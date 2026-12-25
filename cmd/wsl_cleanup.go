@@ -17,6 +17,9 @@ type wslRegistration struct {
 	User          string     `json:"user,omitempty"`
 	Target        string     `json:"target"`
 	CustomProfile bool       `json:"custom_profile,omitempty"`
+	// Unfinished is set from before setup changes the profile until it has
+	// written all of it: the record then only says what there is to remove.
+	Unfinished bool `json:"unfinished,omitempty"`
 }
 
 func wslRegistrationFile(project string) string {
