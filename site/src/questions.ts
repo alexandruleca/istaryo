@@ -188,7 +188,7 @@ const share: Page = {
       {
         id: 'link-while-off',
         q: 'Does a link work while my computer is off?',
-        a: 'Only while one of your devices that holds the Version is online with Istaryo running; a home server counts. When none is, the visitor reads that you are offline, and the page opens as soon as a device is back.',
+        a: 'Only while a computer that holds the Version is on with Istaryo running; a home server counts. A paired phone can hold the Version and does not answer visitors. When no computer is answering, the visitor reads that you are offline, and the page opens as soon as a computer is back.',
       },
     ] },
     { title: 'Devices and workspaces', questions: [
