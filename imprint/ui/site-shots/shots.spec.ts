@@ -240,6 +240,9 @@ test.describe(() => {
   test('[ranyar-phone] the same question, answered from the phone', async ({ page }) => {
     const phone = await ranyar(page);
     await expect(page.getByText(DEMO.question).first()).toBeVisible();
+    // An answer chosen and ready to send: once sent, the question's row no longer shows the answers.
+    await page.getByRole('button', { name: DEMO.options[0] }).click();
+    await expect(page.getByRole('button', { name: 'Answer', exact: true })).toBeEnabled();
     await shot(page, 'ranyar-phone');
     expect(phone.laptop).toEqual([]);
   });
