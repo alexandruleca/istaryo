@@ -96,6 +96,8 @@ To see which ones use Istaryo, or to connect one you installed later, open Istar
 An agent you installed later inside WSL is enrolled under **Settings → WSL profiles** instead ([below](#clients-inside-wsl)).
 Each row shows an agent, whether it is connected here and in which WSL profiles, and connects or disconnects it.
 The simple dashboard links there from **Settings → App**.
+**Connected** means that the agent's settings name Istaryo's server.
+Codex also runs Istaryo's hooks only once you trust them, which it asks when it next starts in a terminal ([integrations](integrations.md#supported-approach)).
 From a terminal, `istaryo clients` lists the same and `istaryo connect <name>` connects one ([below](#disable-and-uninstall)).
 If setup did not finish, run `istaryo setup`; the macOS package's closing page says the same, after pointing to Connected agents.
 
