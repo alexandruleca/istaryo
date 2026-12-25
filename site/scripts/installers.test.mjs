@@ -46,6 +46,9 @@ test('the processor comes from the browser, then a Mac\'s graphics driver, then 
   assert.equal(await detectArch('macos', {}, driver('Apple GPU')), 'arm64');
   assert.equal(await detectArch('macos', {}, null), 'arm64');
   assert.equal(await detectArch('linux', {}, null), 'amd64');
+  const firefox = (processor) => ({userAgent: `Mozilla/5.0 (X11; Linux ${processor}; rv:146.0) Gecko/20100101 Firefox/146.0`});
+  assert.equal(await detectArch('linux', firefox('aarch64'), null), 'arm64');
+  assert.equal(await detectArch('linux', firefox('x86_64'), null), 'amd64');
 });
 
 test('the download button offers a build only where one runs', () => {
