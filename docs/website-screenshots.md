@@ -35,9 +35,13 @@ Look at each picture before you commit it.
 | `reminders` | Reminders, with the one from `echo`, for the guides | light |
 | `recordings` | A new recording, and two finished ones, for the guides | light |
 
-Each is 1600 by 1000 CSS pixels at twice the resolution, 3200 by 2000 in the file, with two exceptions made on purpose:
+## Picture sizes
 
-- `ranyar-phone` is 412 by 915 CSS pixels at twice the resolution, because a phone app in a desktop's shape would show a layout no phone has.
+The standard capture is 1600×1000 CSS pixels at 2× scale, which produces a 3200×2000 PNG.
+Two pictures are deliberate exceptions.
+
+- `ranyar-phone` (S7) uses 412×915 CSS pixels at 2× scale, which produces an 824×1830 PNG.
+  At 1600 pixels wide, Ranyar would replace the phone's bottom bar with the [tablet sidebar](adr/0537-the-phone-and-tablet-app-navigates-by-a-sidebar-from-1024-px-a-rail-from-768-px-and-a-bottom-bar-below.md) shown in `ranyar-tablet` (S8).
 - `connected-agents` is a close-up: 1280 by 800 CSS pixels at two and a half times, which gives the same 3200 by 2000, so the list can be read at the size the website shows it.
 
 Keep the names: the website and the guides use them.
