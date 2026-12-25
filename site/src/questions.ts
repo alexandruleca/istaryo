@@ -222,7 +222,7 @@ const share: Page = {
       {
         id: 'interrupted',
         q: 'What if a transfer is interrupted?',
-        a: 'Nothing from an unfinished transfer is stored. Paired devices carry on by themselves when both are back; a one-time sync has to be started again.',
+        a: 'Paired devices keep the parts that arrived and send the rest by themselves when both are back. A one-time sync stores nothing from a download that did not finish, so start it again.',
       },
       {
         id: 'without-the-relay',
@@ -309,7 +309,7 @@ const ranyar: Page = {
     {
       id: 'without-a-computer',
       q: 'Does it work without my computer?',
-      a: 'What it keeps does: your Board, Notes, Artifacts, core memories, skills, personas and reminders open offline, and what you change goes when the devices reconnect. Search, your memory and transcripts need a paired computer that is on. Without one, Chat can use a model connection of your own, without your memory.',
+      a: 'What it keeps does: your Board, Notes, Artifacts, core memories, skills, personas and reminders open offline, and what you change goes when the devices reconnect. Your memory, transcripts and Echo need a paired computer that is on. Without one, Search finds exact matches in the Notes, Tasks and Artifacts on the phone, and Chat can use a model connection of your own, without your memory.',
     },
     {
       id: 'who-reads-notifications',
