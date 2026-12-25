@@ -65,7 +65,8 @@ When a fresh check of the remote's HEAD fails or names no branch, Land does not 
 It says once that the default could not be confirmed, and a Dispatcher pass asks again at most every five minutes; a Board read never asks the remote.
 Once a later check names a different default, Land tries the Task again even if a previous note called the base the default, including a note written before this retry.
 A confirmed unlisted default stays refused after that retry.
-A cached or unknown default never grants implicit permission; listing the branch in `dispatch.deploy_branches` still does, and a device that lands only approved pull requests still does not push.
+A cached or unknown default never grants implicit permission; listing the branch in `dispatch.deploy_branches` still does, including after Land already said the default could not be confirmed, and a device that lands only approved pull requests still does not push.
+On such a device an unknown HEAD is the pull-request refusal, not a promise to retry.
 
 Land checks the oldest waiting Tasks first.
 When the fetched base already contains a Task's work, Land records it as deployed and continues down the list.

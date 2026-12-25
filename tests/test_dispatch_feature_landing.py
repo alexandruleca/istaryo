@@ -285,6 +285,10 @@ class FeatureLandingTests(DeployCase):
         return [e['data']['text'] for e in tasks.history(self.task)
                 if deploy.DEFAULT_REFUSED in e['data'].get('text', '')]
 
+    def _pr_only_notes(self):
+        return [e['data']['text'] for e in tasks.history(self.task)
+                if deploy.PR_ONLY_REFUSED in e['data'].get('text', '')]
+
     def test_a_failed_head_check_does_not_label_the_feature_branch_as_the_default(self):
         work = self.passed()
         before = self.remote(self.branch)
@@ -349,6 +353,19 @@ class FeatureLandingTests(DeployCase):
             self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
         self.assertEqual(self.remote(self.branch), work['commit'])
 
+    def test_listing_after_an_unknown_head_lets_land_retry_at_once(self):
+        work = self.passed()
+        with self._head_answer(128, '', 'fatal: Could not read from remote repository.'):
+            self.assertIsNone(self.dispatcher.land())
+            self.assertEqual(len(self._unknown_notes()), 1)
+            config_schema.set_value('dispatch.deploy_branches', self.branch)
+            answer = landing.of(tasks.get(self.task), refresh_cache=True)
+            self.assertEqual(answer['reason'], landing.WAITING_DEPLOY)
+            self.assertNotIn(deploy.DEFAULT_UNKNOWN, answer.get('action') or '')
+            self.assertEqual(self.ids(), [self.task])  # listing clears the hold without waiting for PROBE_EVERY
+            self.assertEqual(self.dispatcher.land()['outcome'], 'deployed')
+        self.assertEqual(self.remote(self.branch), work['commit'])
+
     def test_pr_only_still_refuses_a_feature_push_when_head_cannot_be_read(self):
         self.passed()
         before = self.remote(self.branch)
@@ -356,3 +373,8 @@ class FeatureLandingTests(DeployCase):
             self.assertIsNone(deploy.deploy(tasks.get(self.task), 'default', pr_only=True))
         self.assertEqual(self.remote(self.branch), before)
         self.assertEqual(self._default_notes(), [])
+        self.assertEqual(self._unknown_notes(), [])
+        self.assertEqual(len(self._pr_only_notes()), 1)
+        answer = landing.of(tasks.get(self.task), refresh_cache=True)
+        self.assertIn(deploy.PR_ONLY_REFUSED, answer['action'])
+        self.assertNotIn('try again once a fresh check', answer['action'])

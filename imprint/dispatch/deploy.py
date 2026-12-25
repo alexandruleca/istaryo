@@ -169,7 +169,7 @@ def lined_up(workspace: str, *, pull_requests: bool = False,
             continue  # merged on the first pass that finds them in its base (ADR 0282)
         if _held(state, workspace, history, probe=probe) or \
                 _lasting_hold(state, workspace, history, probe=probe, via=via, remotes=remotes) or \
-                _unknown_default_hold(state, history, probe=probe):
+                _unknown_default_hold(state, workspace, history, probe=probe):
             continue  # failed or lasting refusal, and nothing relevant changed (ADRs 0274, 0280)
         if shared:
             found.append({**state, 'via': via})
@@ -434,14 +434,20 @@ def _lasting_hold(state: dict, workspace: str, history: list[dict], *, probe: bo
     return False
 
 
-def _unknown_default_hold(state: dict, history: list[dict], *, probe: bool = False) -> bool:
+def _unknown_default_hold(state: dict, workspace: str, history: list[dict], *, probe: bool = False) -> bool:
     """Whether Land already said the remote's default could not be confirmed
     and a Dispatcher pass has not yet reached the next HEAD check.
-    A Board read never asks the remote."""
+    A Board read never asks the remote. Listing the base in
+    ``dispatch.deploy_branches`` lets Land retry at once (ADR 0618)."""
     noted = next((event for event in reversed(history)
                   if event['kind'] == 'comment' and event['actor'] == 'system'
                   and DEFAULT_UNKNOWN in event['data'].get('text', '')), None)
     if noted is None or _changed_since(history, noted['recorded_at']):
+        return False
+    text = noted['data'].get('text', '')
+    after = text.split(DEFAULT_UNKNOWN, 1)[-1]
+    base = after[after.find('/') + 1:after.find(')')].strip() if '/' in after and ')' in after else ''
+    if base and base in _listed_branches() and 'land' in store.roles(workspace) and not store.pr_only(workspace):
         return False
     last = max(noted['recorded_at'], _default_asked.get(state['id'], 0.0))
     return not probe or time.time() - last < PROBE_EVERY
@@ -929,8 +935,9 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
         elif not (direct or pr_work):
             if state.get('via') == 'pr':
                 return None  # approval does not authorize a different base or checkpoint
-            if default is None:
+            if default is None and not pr_only:
                 # Unknown is not the default: wait, and never record DEFAULT_REFUSED.
+                # A PR-only device still cannot push once HEAD names another branch.
                 _default_asked[task] = time.time()
                 _say_once(task, workspace, DEFAULT_UNKNOWN,
                           f'The Dispatcher on this device {DEFAULT_UNKNOWN} '
@@ -939,7 +946,7 @@ def deploy(state: dict, workspace: str, *, pr_only: bool = False, start_landing=
                 return None
             how = ('This device lands only approved pull requests into non-default branches' if pr_only else
                    'List it in dispatch.deploy_branches to let Land push there, or merge it yourself')
-            marker = PR_ONLY_REFUSED if pr_only and into != default else DEFAULT_REFUSED
+            marker = PR_ONLY_REFUSED if pr_only and (default is None or into != default) else DEFAULT_REFUSED
             _say_once(task, workspace, marker, f'The Dispatcher on this device {marker} '
                       f'({remote}/{into}). {how}. {_merge_link(folder, remote, into, branch)}')
             return None

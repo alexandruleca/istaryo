@@ -31,7 +31,9 @@ When a fresh answer names another branch, Land tries the Task again through its 
 A confirmed unlisted default stays refused after that retry.
 
 A cached or unknown default never grants implicit permission.
-Listing the branch in `dispatch.deploy_branches` still authorizes a push, and a device that lands only approved pull requests still does not push.
+Listing the branch in `dispatch.deploy_branches` still authorizes a push, including after Land already said the default could not be confirmed: that listing clears the wait at once, and the Board stops showing the unknown-HEAD note.
+A device that lands only approved pull requests still does not push.
+On that device an unknown HEAD is recorded as the pull-request refusal, not as a wait for a later HEAD check that still could not land.
 
 ## Rejected alternatives
 
@@ -43,6 +45,7 @@ Listing the branch in `dispatch.deploy_branches` still authorizes a push, and a 
 ## Consequences
 
 A Task on an unlisted shared Feature branch waits with an accurate note when HEAD cannot be read, and lands on a later pass once HEAD names another default, even if the tips have not moved.
+Listing that branch after the unknown-HEAD note lets Land try on the next pass, without waiting for `PROBE_EVERY`.
 A confirmed default still needs listing in `dispatch.deploy_branches` or a merge by the person.
 Each held default refusal costs one HEAD check per `PROBE_EVERY` on a Dispatcher pass.
 
@@ -53,7 +56,9 @@ Each held default refusal costs one HEAD check per `PROBE_EVERY` on a Dispatcher
 
 ## Validation
 
-On Linux in this session: `tests/test_dispatch_feature_landing.py`, `tests/test_dispatch_deploy.py`, `tests/test_dispatch_pull_requests.py`, `tests/test_landing.py`, `tests/test_dispatch_feature_queue.py`, `tests/test_dispatch_unlanded.py`, `tests/test_dispatch_landed.py` and `tests/test_adr_records.py` passed, with the new cases for a failed HEAD check, a missing symref, recovery with unchanged tips, a prior `DEFAULT_REFUSED`, and a real default branch.
+On Linux in the first work session: `tests/test_dispatch_feature_landing.py`, `tests/test_dispatch_deploy.py`, `tests/test_dispatch_pull_requests.py`, `tests/test_landing.py`, `tests/test_dispatch_feature_queue.py`, `tests/test_dispatch_unlanded.py`, `tests/test_dispatch_landed.py` and `tests/test_adr_records.py` passed, with the new cases for a failed HEAD check, a missing symref, recovery with unchanged tips, a prior `DEFAULT_REFUSED`, and a real default branch.
 `tests/test_dispatch_remote.py` `BlockerBaseTests`: a failed refresh returns None and leaves the cache for Board reads.
+The follow-up added `test_listing_after_an_unknown_head_lets_land_retry_at_once` and asserted that a PR-only unknown HEAD writes `PR_ONLY_REFUSED`.
+In that follow-up session, local `git push` failed with Invalid cross-device link, so the git-fixture modules could not run; `tests/test_adr_records.py`, `tests/test_docs_frontmatter.py`, `tests/test_docs_layout.py` and the other covering modules that do not push passed (176 tests).
 Not run on Windows before landing.
-The worktree could not fetch `origin/dev` in this session (SSH to github.com failed); the branch is from cached `dev` 6aba8eca19af524b0299c1989df306ccd7d710c4.
+The worktree could not fetch `origin/dev` (SSH config permissions); the branch is from cached `dev` 6aba8eca19af524b0299c1989df306ccd7d710c4.
