@@ -939,6 +939,33 @@ class PushAndUpdateTests(unittest.TestCase):
         self.assertEqual(self.request('/api/satellite/change/theme', {'theme': 'sepia'})[0], 400)
         self.assertEqual(self.api('read/status')['theme'], 'dark')
 
+    def test_the_page_comes_at_the_size_the_phone_keeps(self):
+        """The viewport tag carries the scale, so no other size shows first (ADR 0617)."""
+        self._as_phone_owner()
+        page = b'<head><meta name="viewport" content="width=device-width, initial-scale=1"/></head>'
+
+        class Page:
+            def read(self, path):
+                return page if path == 'satellite/index.html' else None
+
+        self.server.close()
+        self.server = app.open_dashboard(Page(), None, .858)
+        self.addCleanup(self.server.close)
+        def drawn(scale):
+            return 200, page.replace(b'initial-scale=1', b'initial-scale=' + scale)
+
+        status = self.api('read/status')
+        self.assertEqual((status['size'], status['scales']), ('auto', {'auto': .858, 'compact': .772, 'large': 1}))
+        self.assertEqual(self.request('/satellite/'), drawn(b'0.858'))
+        with patch.object(sync_pairs, 'request_exchange') as exchange:
+            self.assertIsNone(self.api('change/size', size='compact'))
+            exchange.assert_not_called()
+        self.assertEqual(self.api('read/status')['size'], 'compact')
+        self.assertEqual(self.request('/satellite/'), drawn(b'0.772'))
+        self.assertEqual(self.request('/api/satellite/change/size', {'size': 'huge'})[0], 400)
+        self.assertIsNone(self.api('change/size', size='large'))
+        self.assertEqual(self.request('/satellite/'), (200, page))
+
     def test_the_default_device_is_a_laptop_that_syncs_with_the_phone(self):
         """The Devices page's choice is the phone's sync.home_device (ADR 0614)."""
         from imprint.config_schema import resolve

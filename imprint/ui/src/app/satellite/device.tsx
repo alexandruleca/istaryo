@@ -14,6 +14,7 @@ import { change, hint, PhoneSource, readView, Save } from "./local";
 import { PageCard, SatellitePage } from "./frame";
 import { inSyncAt, type Pair } from "./home";
 import { useWidth, type Page } from "./shell";
+import type { SizeChoice } from "./size";
 
 /** What a tapped notification opens (ADR 0513): an agent's prompt, a Task
  * or an Artifact. A search result or a card on Home opens an Artifact the
@@ -100,7 +101,7 @@ export function Updates({ channel, refresh }: { channel?: string; refresh: () =>
   </PageCard>;
 }
 
-const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its colours, how it unlocks and its updates. What they exchange is encrypted from end to end.";
+const DEVICES = "The laptops this device is paired with and when each last synced, how notifications reach it, its colours and size, how it unlocks and its updates. What they exchange is encrypted from end to end.";
 
 const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -108,24 +109,44 @@ const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: "system", label: "System", icon: Smartphone },
 ];
 
-/** Light, dark, or Android's own Dark theme setting: the phone's ui.satellite_theme (ADR 0573). */
-function Appearance({ theme, choose }: { theme: ThemeChoice; choose: (theme: ThemeChoice) => void }) {
+const SIZES: { value: SizeChoice; label: string }[] = [
+  { value: "auto", label: "Automatic" },
+  { value: "compact", label: "Compact" },
+  { value: "large", label: "Large" },
+];
+
+/** One of three, side by side. */
+function Choices<T extends string>({ legend, name, rows, chosen, choose }: {
+  legend: string; name: string; rows: { value: T; label: string; icon?: typeof Sun }[]; chosen: T; choose: (value: T) => void;
+}) {
+  return <fieldset className="grid gap-1.5">
+    <legend className={cn(hint, "mb-1.5")}>{legend}</legend>
+    <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
+      {rows.map(({ value, label, icon: Icon }) => <label key={value} className={cn(
+        "flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring",
+        chosen === value ? "bg-card font-medium shadow-sm" : "text-muted-foreground")}>
+        <input type="radio" name={name} value={value} checked={chosen === value} className="sr-only"
+          onChange={() => choose(value)} />
+        {Icon && <Icon aria-hidden className="size-4" />}
+        {label}
+      </label>)}
+    </div>
+  </fieldset>;
+}
+
+/** The phone's own look: ui.satellite_theme (ADR 0573) and ui.satellite_size (ADR 0617). */
+export type Look = { theme: ThemeChoice; chooseTheme: (theme: ThemeChoice) => void; size: SizeChoice; chooseSize: (size: SizeChoice) => void };
+
+function Appearance({ theme, chooseTheme, size, chooseSize }: Look) {
   return <PageCard role="article">
     <h2 className="font-semibold">Appearance</h2>
-    <fieldset className="grid gap-1.5">
-      <legend className={cn(hint, "mb-1.5")}>Theme</legend>
-      <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1">
-        {THEMES.map(({ value, label, icon: Icon }) => <label key={value} className={cn(
-          "flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-2 text-sm has-focus-visible:ring-2 has-focus-visible:ring-ring",
-          theme === value ? "bg-card font-medium shadow-sm" : "text-muted-foreground")}>
-          <input type="radio" name="satellite-theme" value={value} checked={theme === value} className="sr-only"
-            onChange={() => choose(value)} />
-          <Icon aria-hidden className="size-4" />
-          {label}
-        </label>)}
-      </div>
-    </fieldset>
+    <Choices legend="Theme" name="satellite-theme" rows={THEMES} chosen={theme} choose={chooseTheme} />
     <p className={hint}>System follows Android&apos;s Dark theme setting. The status and navigation bars follow too.</p>
+    <Choices legend="Size" name="satellite-size" rows={SIZES} chosen={size} choose={chooseSize} />
+    <p className={hint}>
+      Automatic goes by your screen&apos;s real pixels per inch. Compact is a tenth smaller, and Large is Android&apos;s own size.
+      Android&apos;s Display size and Font size settings still apply.
+    </p>
   </PageCard>;
 }
 
@@ -247,7 +268,7 @@ function PairList({ pairs }: { pairs: Pair[] }) {
 type DeviceStatus = { pairs: Pair[]; push?: string | null; channel?: string; laptops?: Laptop[]; home_device?: string };
 
 type DevicesProps = {
-  status?: DeviceStatus; refresh: () => void; homeChanged: () => void; theme: ThemeChoice; chooseTheme: (theme: ThemeChoice) => void;
+  status?: DeviceStatus; refresh: () => void; homeChanged: () => void; look: Look;
 };
 
 /** Devices: pairing first while nothing is paired, behind Pair another device once something is. From 768 px each
@@ -256,7 +277,7 @@ export function Devices(props: DevicesProps) {
   return <PhoneSource api={PAIRINGS}><DevicesPage {...props} /></PhoneSource>;
 }
 
-function DevicesPage({ status, refresh, homeChanged, theme, chooseTheme }: DevicesProps) {
+function DevicesPage({ status, refresh, homeChanged, look }: DevicesProps) {
   const pairs = status?.pairs ?? [];
   const laptops = status?.laptops ?? [];
   const tablet = useWidth(768) === true;
@@ -276,7 +297,7 @@ function DevicesPage({ status, refresh, homeChanged, theme, chooseTheme }: Devic
       {/* With one laptop there is nothing to choose. */}
       {laptops.length > 1 && <DefaultDevice laptops={laptops} kept={status.home_device ?? ""} changed={homeChanged} />}
       <Notifications host={status.push} />
-      <Appearance theme={theme} choose={chooseTheme} />
+      <Appearance {...look} />
       <Unlocking />
       <Updates channel={status.channel} refresh={refresh} />
     </>}

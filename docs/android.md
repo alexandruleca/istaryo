@@ -139,6 +139,9 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   With two or more laptops, **Default device** picks the one Ranyar uses: for [Ask, Search and what you share](#ask-a-laptop-search-chat-and-echo), the memory on Home, new sessions and new recordings ([ADR 0614](adr/0614-the-person-picks-ranyars-default-device-and-recordings-and-new-sessions-follow-it.md)).
   **Automatic** uses the laptop seen last.
   **Appearance** chooses **Light**, **Dark** or **System**, which follows Android's Dark theme setting; the phone keeps the choice ([`ui.satellite_theme`](configuration.md#all-settings)), and Android's status and navigation bars take the page's colours ([ADR 0573](adr/0573-ranyar-keeps-its-theme-on-the-phone-and-androids-bars-follow-the-page.md)).
+  Its **Size** is **Automatic**, which goes by the screen's real pixels per inch, **Compact**, a tenth smaller, or **Large**, Android's own size ([`ui.satellite_size`](configuration.md#all-settings), [ADR 0617](adr/0617-ranyar-draws-its-pages-by-the-screens-real-dpi-unless-the-person-picks-another-size.md)).
+  Many phones and tablets draw apps larger than their screen's real dpi, and Automatic draws Ranyar smaller there, down to 80% of Android's size, so a small tablet can get the tablet's layout.
+  Android's Display size and Font size settings apply on top of each.
   **Unlocking** has the switch for [your face](#unlock).
   [Notifications](#push-notifications) and [Updates](#updates) are here too.
 - **Board.**

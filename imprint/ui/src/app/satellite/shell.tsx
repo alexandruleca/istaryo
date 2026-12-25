@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { Area } from "@/lib/pages";
 import { cn } from "@/lib/utils";
+import { pageScale } from "./size";
 
 /** The name the shell shows: the Android app is Istaryo Ranyar (T-236ps). */
 export const APP_NAME = "Ranyar";
@@ -420,7 +421,7 @@ export function useKeyboard() {
     const tallest = new Map([[window.innerWidth, window.innerHeight]]);
     let frame = 0;
     function update() {
-      const zoomed = !!view && Math.abs(view.scale - 1) >= 0.01;
+      const zoomed = !!view && Math.abs(view.scale - pageScale()) >= 0.01;
       const tall = Math.max(tallest.get(window.innerWidth) ?? 0, window.innerHeight);
       tallest.set(window.innerWidth, tall);
       const shown = view && !zoomed ? view.height : window.innerHeight;

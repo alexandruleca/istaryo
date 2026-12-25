@@ -476,6 +476,6 @@ def share(text, seconds=20):
     return json.dumps(satellite_home.public(item))
 
 
-def open_dashboard(assets, cloud=None):
+def open_dashboard(assets, cloud=None, real_size=1):
     from satellite_http import Dashboard
-    return Dashboard(assets, Pairing(), cloud)
+    return Dashboard(assets, Pairing(), cloud, real_size)

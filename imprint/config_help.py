@@ -701,6 +701,10 @@ HELP: dict[str, dict[str, str]] = {
         "help": "The colours of the Android app, Istaryo Ranyar. \"system\" (the default) follows Android's Dark theme setting; \"light\" and \"dark\" keep the app light or dark whatever Android uses. The Appearance card on the app's Devices page writes it, and it is kept on that device only. Android's status and navigation bars follow the app's colours. The desktop dashboard's own theme is chosen in its top bar and kept per browser.",
         "example": "\"dark\": on a tablet kept on a nightstand, while the rest of Android stays light.",
     },
+    "ui.satellite_size": {
+        "help": "How large the Android app, Istaryo Ranyar, draws its pages. \"auto\" (the default) goes by the screen's real pixels per inch: many phones and tablets draw apps larger than that, and there the app draws itself smaller, down to 80% of Android's size. \"compact\" is a tenth smaller than Automatic, and \"large\" is Android's own size. Android's Display size and Font size settings still make the app larger or smaller with each of them. The Appearance card on the app's Devices page writes it, and it is kept on that device only.",
+        "example": "\"compact\": on a small tablet held close, to see more of the Board at once.",
+    },
     "update.channel": {
         "help": "Which releases `istaryo update` and the dashboard's update check offer. \"stable\" (the default) offers releases from main only; \"dev\" also offers prerelease builds from the dev branch, which are less tested, and stable releases once they are newer. --stable or --dev overrides it for one `istaryo update`.",
         "example": "\"dev\": to try fixes before they reach a stable release, on a machine where occasional breakage is acceptable.",

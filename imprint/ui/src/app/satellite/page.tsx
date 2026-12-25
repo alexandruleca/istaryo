@@ -16,8 +16,9 @@ import { Tokens } from "./tokens";
 import { Recordings, Reminders } from "./meetings";
 import { change, LastExchange, PhoneSource, Save, useLocal } from "./local";
 import { PageCard, SatellitePage, ShellNotices } from "./frame";
-import { Devices, useOpened, type Laptop } from "./device";
+import { Devices, useOpened, type Laptop, type Look } from "./device";
 import { usePhoneTheme } from "./theme";
+import { usePageScale, type SizeChoice } from "./size";
 import type { ThemeChoice } from "@/lib/theme";
 import { StartSheet, type StartTarget } from "./start";
 import { Home, inSyncAt, syncedAt, useActivity, type OpenSessionAt, type Pair, type StartSession } from "./home";
@@ -26,10 +27,10 @@ import {
 } from "./shell";
 
 type Pairing = { stage?: string; session?: string; name?: string; fingerprint?: string; error?: string };
-// `sidebar` and `theme`: the phone's ui.satellite_sidebar and ui.satellite_theme settings, which the page's own origin
-// could not keep (a new port each unlock).
+// `sidebar`, `theme` and `size`: the phone's ui.satellite_* settings, which the page's own origin could not keep (a new
+// port each unlock). `scales`: what each size draws the page at on this screen (ADR 0617).
 type Status = { pairs: Pair[]; pairing: Pairing; push?: string | null; channel?: string; sidebar?: "expanded" | "collapsed";
-  theme?: ThemeChoice; laptops?: Laptop[]; home_device?: string };
+  theme?: ThemeChoice; size?: SizeChoice; scales?: Record<SizeChoice, number>; laptops?: Laptop[]; home_device?: string };
 
 function PairProgress({ pairing, refresh }: { pairing: Pairing; refresh: () => void }) {
   if (pairing.error) return <p role="alert" className="text-sm text-destructive">{pairing.error}</p>;
@@ -77,6 +78,9 @@ export default function Satellite() {
   const [chosen, chooseTheme] = useState<ThemeChoice>();
   const theme = chosen ?? status.data?.theme ?? "system";
   usePhoneTheme(theme);
+  const [picked, chooseSize] = useState<SizeChoice>();
+  const size = picked ?? status.data?.size ?? "auto";
+  usePageScale(status.data?.scales?.[size]);
   // Dialogs, popovers, menus and select lists open in a portal on the body,
   // outside the page frame's 44 px rule; globals.css gives them the same
   // sizes while Ranyar is open (ADR 0559).
@@ -90,13 +94,11 @@ export default function Satellite() {
   // A finished exchange refreshes the lists that wait for one, the shell's Needs-you count among them.
   // Desktop components anywhere in Ranyar read only the phone's views (ADR 0556).
   return <LastExchange.Provider value={(status.data?.pairs || []).map(pair => pair.last).join(",")}>
-    <PhoneSource><App {...status} theme={theme} chooseTheme={chooseTheme} /></PhoneSource>
+    <PhoneSource><App {...status} look={{ theme, chooseTheme, size, chooseSize }} /></PhoneSource>
   </LastExchange.Provider>;
 }
 
-function App({ data, notice, reload, theme, chooseTheme }: ReturnType<typeof useLocal<Status>> & {
-  theme: ThemeChoice; chooseTheme: (theme: ThemeChoice) => void;
-}) {
+function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>> & { look: Look }) {
   const [selected, setSelected] = useState<Page>();
   // A notification opens its item until another page is chosen: a Task on the
   // Board, or an agent's prompt in its session (ADR 0539).
@@ -188,9 +190,14 @@ function App({ data, notice, reload, theme, chooseTheme }: ReturnType<typeof use
     catch (e) { toast.error("This device could not keep the sidebar's choice: " + String(e)); }
   };
   const pickTheme = async (next: ThemeChoice) => {
-    chooseTheme(next);
+    look.chooseTheme(next);
     try { await change("theme", { theme: next }); reload(); }
     catch (e) { toast.error("This device could not keep the theme: " + String(e)); }
+  };
+  const pickSize = async (next: SizeChoice) => {
+    look.chooseSize(next);
+    try { await change("size", { size: next }); reload(); }
+    catch (e) { toast.error("This device could not keep the size: " + String(e)); }
   };
   const sync: SyncState = {
     text: syncText(pairs), spinning: pairs.some(p => p.active),
@@ -249,7 +256,7 @@ function App({ data, notice, reload, theme, chooseTheme }: ReturnType<typeof use
               openArtifact={openArtifactHere} artifacts={() => go("Artifacts")} seeNeeds={seeNeeds} />
           </SatellitePage>}
           {page === "Devices" && <Devices status={data} refresh={reload} homeChanged={() => { reload(); chats.reload(); }}
-            theme={theme} chooseTheme={pickTheme} />}
+            look={{ ...look, chooseTheme: pickTheme, chooseSize: pickSize }} />}
           {page === "Board" && <NeedsSource activity={activity}>
             <Board key={opened?.at} task={opened?.kind === "task" ? opened.id : undefined}
               onOpenEntry={needsOpener(linkTask, openSession)} seeAll={seeNeeds} />
