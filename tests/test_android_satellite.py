@@ -1404,14 +1404,16 @@ class RotationTests(unittest.TestCase):
         self.assertIn('picker.choices.active && !pickerLocked && !isFinishing', stop)
         self.assertIn('dashboard?.put("locked", true)', stop)
         self.assertIn('else closeDashboard()', stop)
-        close = activity[activity.index('private fun closeDashboard()'):activity.index('override fun onDestroy()')]
+        close = activity[activity.index('private fun closeDashboard()'):activity.index('private fun showLock(')]
         # The page is hidden and let go before its last words are waited for (ADR 0593).
         wait = close.index('PageClose(')
         for now in ('web = null', 'dashboard = null', 'view.visibility = View.INVISIBLE'):
             self.assertLess(close.index(now), wait)
         self.assertIn('view.destroy()', close[wait:])
         self.assertIn('it.callAttr("close")', close[wait:])
-        self.assertIn('unlock.visibility = View.VISIBLE', close)
+        self.assertIn('showLock(LockScreen.State.LOCKED)', close)
+        show = activity[activity.index('private fun showLock('):activity.index('private fun hideLock()')]
+        self.assertIn('lock.show(state)', show)
 
     def test_actions_that_wait_long_run_off_the_lifecycle_executor(self):
         activity = (APP.parent / 'kotlin/com/istaryo/satellite/MainActivity.kt').read_text(encoding='utf-8')
