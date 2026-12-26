@@ -124,6 +124,20 @@ test('a word selected in a session stays selected while the agent writes on', as
   expect(await selected(page)).toBe('bucket');
 });
 
+test('a session\'s reply holds its words while one is selected, but not when others take their place', async ({ page }) => {
+  const { log, write } = await openSession(page);
+  const reply = { kind: 'reply', id: '30:r', at: now - 60, open: true };
+  write({ ...reply, text: 'The tests' });
+  await expect(log.getByText('The tests')).toBeVisible();
+  await longPress(page, log, 'tests');
+  write({ ...reply, text: 'The tests pass.' });
+  await expect(log.getByText(WAITS)).toBeVisible();
+  expect(await selected(page)).toBe('tests');
+  write({ ...reply, text: 'One test fails.' });
+  await expect(log.getByText('One test fails.')).toBeVisible();
+  await expect(log.getByText(WAITS)).toHaveCount(0);
+});
+
 test('a word selected in a reply being written stays selected, and the rest shows once it is let go', async ({ page }) => {
   const { reply, write, end } = await openAsk(page);
   await write('The bucket holds');

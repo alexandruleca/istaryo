@@ -74,13 +74,14 @@ function CopyButton({ text, what, className }: { text: string; what: "reply" | "
 }
 
 /** Some of a reply's words. While part of them is selected they stay as they are, and what is written meanwhile waits
- * until the selection goes: React writes a text that grows whole, which would drop the selection. */
+ * until the selection goes: React writes a text that grows whole, which would drop the selection. Other words in
+ * their place, such as another chat's, show at once. */
 function Words({ text, writing }: { text: string; writing: boolean }) {
   const box = useRef<HTMLDivElement>(null);
-  const selected = useSelectedIn(box);
   const [held, setHeld] = useState(text);
-  if (!selected && held !== text) setHeld(text);
-  const shown = selected ? held : text;
+  const holds = useSelectedIn(box) && text.startsWith(held);
+  if (!holds && held !== text) setHeld(text);
+  const shown = holds ? held : text;
   return (
     <>
       {/* The cursor follows the last words while they are written. */}

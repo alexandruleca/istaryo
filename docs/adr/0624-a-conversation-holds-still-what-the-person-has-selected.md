@@ -30,6 +30,7 @@ On the unfixed page, a browser test that holds a word down saw it selected and t
 - **A reply's text holds while part of it is selected.**
   It keeps the words it had, says below them that more was written, and shows the rest once nothing in it is selected.
   Other replies, tool calls and messages go on.
+  Words that do not continue the held ones, such as another chat's in the same place, show at once.
 - **The view does not follow the latest words while something in it is selected**, and goes to them once the selection goes, if the reader was there.
   The person's own send still goes to the latest turn.
 
