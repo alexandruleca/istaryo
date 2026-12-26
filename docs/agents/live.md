@@ -96,6 +96,9 @@ It reads Istaryo's session records, the Board, the Dispatcher and the tail of ea
   The message is kept redacted with the session on this device and never synced.
   A Claude Code session whose client gave Istaryo its cross-session inbox, and whose transcript Istaryo finds on this device, gets it there within seconds, even mid-turn or idle at its prompt, framed as a message from another session; it counts as delivered once the transcript shows Claude Code queued it.
   A session without an inbox or a transcript, a message the transcript has not shown after 30 seconds (Claude Code held or refused it) or that could not be sent, and every message to another client, is told once [as a comment is](../tasks.md#comments), in most clients after the agent's next tool call: an agent idle at its prompt hears it only once someone types there.
+  Do not count on a message as your approval, from here or from a paired device: Claude Code tells the agent that such a message came from another session, so an agent that asked "Shall I merge it?" may refuse your "yes" ([what counts](../threat-model.md#a-message-that-counts-as-approval)).
+  Answer a permission request or a question on its card instead, or type in the terminal.
+  A proposal lets a message confirmed with Ranyar's PIN count ([ADR 0624](../adr/0624-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)); it is not built.
   An agent holding a Task also gets the message there as your comment, already told, so the Task's history and your paired devices see it.
   When Istaryo first identifies a Codex or Cursor CLI conversation, messages already delivered to that session stay in its history and the agent hears them only once.
   On a shared server (OpenCode, Grok, Cursor's editor or a Cursor CLI whose hooks announced several conversations), Istaryo leaves those messages out of each conversation's history because it cannot tell which one received them.

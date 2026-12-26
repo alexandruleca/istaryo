@@ -207,6 +207,27 @@ A controller is a browser the person pairs with one device; it acts for the pers
   The browser can show the short title on the lock screen, even for a message already in flight at revocation.
   Only a fixed client label and event wording appear there, keeping prompt text, commands and session names out.
 
+## A message that counts as approval
+
+Rules such as "merge only after the user approved it" make the person's words in a conversation a permission.
+Allowing a prompt or answering a question from another device goes through the client's own prompt and counts; this section is about messages.
+
+**Today** nothing tells an agent that the person confirmed a message, and whether it takes one as approval depends on the way in, as real runs on 2026-12-26 showed ([ADR 0624](adr/0624-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)):
+
+- **Claude Code's cross-session inbox**, the first way for a session in a terminal, never counts: Claude Code tells the agent that another session sent it.
+- **The notice after a tool call**, the second way, counted in the one run made, because its heading says "From the user".
+  A message from a paired laptop or a browser controller can take it too, and nothing confirmed that one beyond the pairing and its grant.
+- **Terminal sessions of Codex, Cursor, Grok and OpenCode** did not take a notice in an Istaryo reply as approval.
+- **A hosted session** gets the message as the person's next prompt.
+  From another device it starts with `From <device>:`; Claude Code, Codex and OpenCode took that as the person's approval, Cursor and Grok did not.
+
+A Board comment is told with its author's name, and an agent has no tool that sends a session a message as the person.
+
+**Proposed, and not built:** a message sent under Ranyar's PIN, from a phone the person allowed this for on the laptop, would reach Claude Code as their own words, naming the device and the time.
+Every other sender would keep today's ways.
+ADR 0624's security review lists who could try to forge one and what stops them.
+Three risks would stay: programs running as the same user, a compromised phone that claims a PIN nobody entered, and whoever holds the tablet with Ranyar on screen within 30 minutes of the PIN.
+
 ## What Istaryo does not protect against
 
 - **Programs running as the same user.** They can read the data folder, including `data/qdrant.key`, the Board's database and the snapshots, and can act as the person.

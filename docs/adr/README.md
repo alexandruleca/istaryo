@@ -698,6 +698,7 @@ Under consideration; not current behavior.
 - [ADR 0009](0009-model-profiles-and-embedding-identity.md) **Model profiles and embedding identity.** Evaluate local model profiles with explicit embedding identity and safe re-embedding.
 - [ADR 0251](0251-paired-devices-show-each-others-agents-over-a-live-link.md) **Paired devices show each other's agents over a live link.** One encrypted relay room per paired device that sends both ways, keyed by the pair's secret, with a versioned hello and bounded frames; a device pushes its Live report every 3 s while the other watches and serves an agent's conversation on request, for the agents whose workspace a pair both devices have on covers; the Agents page shows each online device's agents as its own.
 - [ADR 0277](0277-the-dashboard-denies-a-cursor-cli-call-before-cursor-asks-in-its-terminal.md) **The dashboard denies a Cursor CLI call before Cursor asks in its terminal.** Cursor's beforeShellExecution and beforeMCPExecution hooks run before its prompt and can refuse but not approve; for a call Cursor will ask about in an attended session, the hook offers it to the dashboard for 10 s, where Deny refuses it with a reason the agent sees and Allow stays in the terminal; Dispatched, print, Run Everything, sandboxed and allowlisted calls go on at once. Amends ADR 0249.
+- [ADR 0624](0624-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md) **A message confirmed with Ranyar's PIN reaches Claude Code as the person's own words.** Only a message sent under the PIN, from a phone whose switch on the laptop is on, is submitted in a terminal session by Istaryo's mod (`$.prompt.submit` with `asUser`), with a first line naming the device, the PIN and the time; hosted sessions get that line too, and every other message goes as before. Waits for the owner's answer to a security Question.
 
 ## Decision log
 
@@ -1328,6 +1329,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0621](0621-intermediate-squash-chain-continuity-is-proved-by-ancestry.md) | 2026-12-25 | Accepted | Intermediate squash chain continuity is proved by ancestry |
 | [0622](0622-ranyar-asks-for-its-own-pin-and-one-entry-covers-half-an-hour.md) | 2026-12-25 | Amended by [ADR 0623](0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md) | Ranyar asks for its own PIN, and one entry covers half an hour |
 | [0623](0623-ranyar-asks-for-its-pin-each-time-the-person-comes-to-it.md) | 2026-12-25 | Accepted | Ranyar asks for its PIN each time the person comes to it |
+| [0624](0624-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md) | 2026-12-26 | Proposed | A message confirmed with Ranyar's PIN reaches Claude Code as the person's own words |
 
 ## How to write and maintain ADRs
 

@@ -176,6 +176,10 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   From 768 px the list takes the desktop Agents page's width.
   Tap one to open it as a chat, in the desktop's conversation view: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny**, or the client's own buttons in a hosted session, answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
+  Those answers count as yours.
+  A message to a session started in a terminal may not, even though you entered your PIN: the agent is not told of the PIN, and Claude Code says that the message came from another session ([what counts as approval](threat-model.md#a-message-that-counts-as-approval)).
+  When an agent asks for your approval in its last message, type it in the terminal, or tell the agent to ask with a question you can answer here.
+  [ADR 0624](adr/0624-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md) proposes to change that; it is not built.
   **Attach**, the paperclip in the box, opens Android's file picker or the camera, as in **Ask**: up to six pictures, text files and documents go with the message, or alone, as chips above it.
   A session Istaryo hosts takes them on a laptop whose release takes files with a message ([ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)); a session started in a terminal gets them as files it can open ([ADR 0601](adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md)).
   A picture is made at most 1568 px on its long side and 2 MB, a text file can be up to 256 KB and a document up to 10 MB, all under 16 MB together; documents need a reader on that laptop, and pictures a client that takes them.
