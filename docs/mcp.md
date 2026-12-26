@@ -4,8 +4,8 @@ description: The full and core MCP tool profiles Istaryo exposes to coding agent
 ---
 ## MCP Tools
 
-Coding-client MCP sessions expose **thirteen core tools** by default: `search`, `recall`, `get_memory`, `read_source`, `store`, `tasks`, `task_edit`, `device_context`, `skills`, `skill_edit`, `artifacts`, `artifact_edit` and `remote_control`, with shorter schemas.
-Run `istaryo config set mcp.tools full` on this device and reconnect the client to expose all 28 tools documented on this page.
+Coding-client MCP sessions expose **fourteen core tools** by default: `search`, `recall`, `get_memory`, `read_source`, `store`, `tasks`, `task_edit`, `device_context`, `skills`, `skill_edit`, `artifacts`, `artifact_edit`, `connectors` and `remote_control`, with shorter schemas.
+Run `istaryo config set mcp.tools full` on this device and reconnect the client to expose all 29 tools documented on this page.
 `IMPRINT_MCP_TOOLS=full` also selects the full profile for a new process.
 Dispatched sessions keep the full tools their prompts need.
 When [Board work on this device](tasks.md#board-work-on-this-device) is off, both profiles omit `tasks` and `task_edit`.
@@ -63,6 +63,21 @@ The switch stays on this device until the session ends.
 The person lists and sets switches with `istaryo rc`, and opens **New session** with remote control on using `istaryo rc start`, for the person to start.
 The [settings](configuration.md#all-settings) apply to new sessions, and [the built-in skill](skills.md#built-in-skills-and-forks) handles requests in plain language.
 [ADR 0527](adr/0527-remote-control-is-a-switch-on-each-agent-session.md) records the switch, and [remote control](sync.md#remote-control-channel) describes the controllers that use it.
+
+### Connectors
+
+`connectors` reads from the services the person signed in to under **Settings → Connectors** ([connectors](connectors.md)).
+
+| Call | Answer |
+|------|---------|
+| `connectors()` | The connectors on this device, with the id of each and whether it is connected. |
+| `connectors(action="tools", connector="<id>")` | The connector's reading tools. Add `tool="<name>"` for one tool's arguments. |
+| `connectors(action="call", connector="<id>", tool="<name>", arguments={…})` | What the service answered, marked as data from outside and cut at 60,000 characters. |
+
+A tool that its server does not mark as reading is refused.
+When a sign-in has ended, the answer says to ask the person, who signs in again in the dashboard.
+Dispatched runs are refused.
+[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the design.
 
 ### Search & retrieval
 
@@ -143,7 +158,7 @@ It preserves the Task's Handoff, claim and status; see [evidence verification an
 | `device_context` | Read-only. The current device and its platform (`platform`: OS and version, architecture, Apple Silicon, WSL distribution, where embeddings run), the process's working directory, the session's workspace and why, and approved roots. See [above](#mcp-tools). |
 
 Workspace tools accept an optional `workspace` argument, with the selection rules [above](#mcp-tools).
-`skills`, `skill_edit`, `use_workspace` and `remote_control` have no such argument.
+`skills`, `skill_edit`, `use_workspace`, `connectors` and `remote_control` have no such argument.
 
 ### Not exposed as MCP
 

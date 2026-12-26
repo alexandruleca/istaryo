@@ -245,6 +245,7 @@ The records in force, by area. An amended record is listed with the records that
 - [ADR 0393](0393-coding-client-mcp-sessions-can-use-a-core-tool-profile.md) **Coding-client MCP sessions can use a core tool profile.** `mcp.tools` advertises ten compact schemas as the core profile. Amended by [ADR 0401](0401-coding-client-mcp-sessions-default-to-the-core-tool-profile.md) (core is the default; desktop apps pin full; Codex forwards Dispatched env vars).
 - [ADR 0401](0401-coding-client-mcp-sessions-default-to-the-core-tool-profile.md) **Coding-client MCP sessions default to the core tool profile.** `mcp.tools` defaults to core once desktop apps pin full, Codex forwards Dispatched env vars, and core-facing hints name only core tools.
 - [ADR 0436](0436-agents-know-the-device-and-platform-they-run-on.md) **Agents know the device and platform they run on.** The MCP handshake carries one line naming the device, its OS and version, architecture, Apple Silicon, the WSL distribution a session runs in (a WSL session counts as Linux) and where embeddings ran when the model last loaded; `device_context` returns the same facts as `platform`, and a Dispatched session's prompt has a `- Device:` line.
+- [ADR 0630](0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) **Agents read connected services through Istaryo's own MCP server.** The person signs in to Gmail, Google Calendar or an MCP server by its address once on a device; one core tool, `connectors`, lists and calls the tools marked as reading, Istaryo's own OAuth client keeps the sign-in in the keychain, and what a connector returns is not learned.
 
 ### The Board
 
@@ -1340,6 +1341,7 @@ Every record in number order. *Date* is when the decision was made.
 | [0627](0627-a-long-press-on-a-link-in-ranyar-offers-to-open-copy-or-share-it.md) | 2026-12-26 | Accepted | A long press on a link in Ranyar offers to open, copy or share it |
 | [0628](0628-ranyar-dictates-through-pauses-until-the-person-stops-it.md) | 2026-12-26 | Accepted | Ranyar dictates through pauses until the person stops it |
 | [0629](0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md) | 2026-12-26 | Accepted | A message confirmed with Ranyar's PIN reaches Claude Code as the person's own words |
+| [0630](0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) | 2026-12-26 | Accepted | Agents read connected services through Istaryo's own MCP server |
 
 ## How to write and maintain ADRs
 

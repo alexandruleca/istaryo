@@ -244,10 +244,24 @@ These risks stay, so turn the switch on only for a phone you trust with approval
 - A compromised phone can claim a PIN that nobody entered, and code running in Ranyar's page can send while the PIN counts.
 - Programs running as the same user on the laptop can act as you: they can change the mod or write one of their own.
 
+## Connectors
+
+A [connector](connectors.md) lets agents read a service the person signed in to, such as their mail.
+
+- **Reading only.** Google is asked for permission to read and nothing else, so its servers refuse a change whoever asks for it.
+  For a server the person added, Istaryo refuses every tool the server does not mark as reading, and that mark is the server's own word.
+- **The sign-in.** The browser returns to a listener on `127.0.0.1` that takes one answer, checks its `state` and closes after ten minutes at most.
+  A sign-in goes only to the server and the token address it was made for, and no redirect is followed.
+- **Who may use it.** Adding, signing in and removing need the dashboard's per-launch secret.
+  Dispatched sessions cannot use connectors at all.
+- **Text from strangers.** A mail or an invitation can carry instructions for the agent that reads it.
+  Istaryo marks each answer as data from outside and does not learn it, but the session that reads it has its other tools too, such as a shell or a browser, and could be talked into sending what it read elsewhere.
+  Keep your client's approvals on in a session that reads mail.
+
 ## What Istaryo does not protect against
 
 - **Programs running as the same user.** They can read the data folder, including `data/qdrant.key`, the Board's database and the snapshots, and can act as the person.
-  They can read the keys of [model connections](configuration.md#model-connections) too, from the keychain or from `data/connection-keys.json`.
+  They can read the keys of [model connections](configuration.md#model-connections) too, from the keychain or from `data/connection-keys.json`, and the sign-ins of [connectors](connectors.md), from the keychain or from `data/connector-secrets.json`.
   A Dispatched session whose client has no OS sandbox, only a per-action check, is such a program for whatever that check allows, Istaryo's merge repository included.
   Istaryo's secrets keep out other users' programs and web pages, not malware in the person's own account.
 - **A compromised paired device.** It is trusted as the person's own device for the datasets the pairing offers. Remove its pairing ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)).

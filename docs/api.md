@@ -484,6 +484,13 @@ available.
 | PUT | `/api/connections/{id}` | Change one; fields left out stay. Without `key` the saved one stays, `""` removes it, and a new host needs it again. |
 | DELETE | `/api/connections/{id}` | Remove one and its key. `stopped` lists the jobs that went back to the local model. |
 | POST | `/api/connections/test` | Ask a server for its models: `{ok, text, models}`. Takes the fields above, with `id` for a saved one, whose key goes only to its own server. |
+| GET | `/api/connectors` | The [connectors](connectors.md) and what can be added: `{connectors, services, google}`. No answer holds a secret. |
+| POST | `/api/connectors` | Add one: `{"service", "name", "url"}`; `service` is `gmail`, `google-calendar` or `server`, and only a server has a name and an address. This and the rest need the per-launch secret. |
+| PUT | `/api/connectors/google` | Save the person's Google client: `{"client_id", "client_secret"}`. Another client ends both Google sign-ins. |
+| POST | `/api/connectors/{id}/sign-in` | Start a sign-in and return the address to open. The browser answers to a listener of its own, not to this API. |
+| DELETE | `/api/connectors/{id}/sign-in` | Stop waiting for it. |
+| POST | `/api/connectors/{id}/sign-out` | Delete the sign-in and ask the service to end it. |
+| DELETE | `/api/connectors/{id}` | Sign out and remove the connector. |
 | GET | `/api/ui` | `{mode, tutorials}`: the dashboard this device shows (`ui.mode`) and whether tutorials start by themselves (`ui.tutorials`), read by the dashboard before it draws its navigation ([ADR 0182](adr/0182-the-dashboard-has-a-simple-and-an-advanced-form.md)). |
 | GET | `/api/settings/simple` | The simple dashboard's settings: groups of items, each a `switch` (`on`), a `choice` (`options`, `selected` or `null` when the stored values match none), a `link`, the `theme` or the `report` of what leaves the computer. `locked` names the environment variable that holds an item's setting. |
 | PUT | `/api/settings/simple/{item}` | Apply one item: `{"on": bool}` for a switch, `{"option": n}` for a choice, which writes every setting of that option. Returns the keys written and the groups again. 400 for a choice the item does not offer or an option that is unavailable here, 404 for an unknown item. |

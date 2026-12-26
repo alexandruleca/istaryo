@@ -50,6 +50,10 @@ _Avoid_: memory (what agents, files and conversations store; the *note journal* 
 An application an agent runs in and that connects to Istaryo, such as Claude Code, Codex or Cursor.
 _Avoid_: harness, tool, app
 
+**Connector**:
+A service the person signs in to once on a device, such as Gmail or an MCP server by its address, so that agents in every Client can read from it through Istaryo.
+_Avoid_: integration, plugin, model connection (a server or company API that Chat, Echo or session recaps use as their model)
+
 **Agent session**:
 One conversation of an agent in a Client, identified by the Client's own conversation id where the Client reports one, otherwise by its Istaryo server process.
 _Avoid_: MCP session, process
