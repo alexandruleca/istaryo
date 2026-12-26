@@ -67,6 +67,8 @@ _PERSON_ACTIONS = (
     ("PUT", re.compile(r"^/api/settings/simple/.+$")),
     # Model connections: a change names where questions go, and the test sends a saved key.
     (_WRITES, re.compile(r"^/api/connections(/.*)?$")),
+    # Connectors: a sign-in gives every agent here the person's mail or calendar to read.
+    (_WRITES, re.compile(r"^/api/connectors(/.*)?$")),
     ("POST", re.compile(r"^/api/update$")),
     # ADR 0386: approving or declining an agent's request to approve a project
     # folder for a workspace, and adding, removing or restoring a workspace's

@@ -174,6 +174,8 @@ from .voice_api import router as voice_router, sessions as voice_sessions
 app.include_router(voice_router)
 from .connections_api import router as connections_router  # noqa: E402
 app.include_router(connections_router)
+from .connectors_api import router as connectors_router  # noqa: E402
+app.include_router(connectors_router)
 from .schedule_api import router as schedule_router
 app.include_router(schedule_router)
 from .person_notes_api import router as notes_router
