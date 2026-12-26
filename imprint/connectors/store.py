@@ -281,7 +281,7 @@ def signed_in(id: str, authority: oauth.Authority, client: Client, port: int, re
         _put(found)
         _access.pop(id, None)
         if tokens.refresh:
-            _access[id] = _sign_in_name(found), tokens
+            _access[id] = _sign_in(found), tokens
         return found
 
 
@@ -340,8 +340,14 @@ def _forget(found: Connector, problem: str = "") -> Connector:
 
 # ── Tokens ───────────────────────────────────────────────────
 
-# This process's access tokens, each with the name of the sign-in it came from.
-_access: dict[str, tuple[str, Tokens]] = {}
+# This process's access tokens, each with the sign-in it came from.
+_access: dict[str, tuple[tuple[str, float], Tokens]] = {}
+
+
+def _sign_in(found: Connector) -> tuple[str, float]:
+    """Which sign-in this is. A later one, perhaps to another account, has the
+    same name, and only the process that made it hears of it."""
+    return _sign_in_name(found), found.signed_in_at
 
 
 def _keep(found: Connector, tokens: Tokens, kept_in: str) -> str:
@@ -367,8 +373,8 @@ def _again(name: str) -> SignInEnded:
 
 
 def _in_memory(found: Connector, refused: str) -> str:
-    name, tokens = _access.get(found.id, ("", None))
-    good = tokens is not None and name == _sign_in_name(found) and tokens.access != refused and _current(tokens)
+    sign_in, tokens = _access.get(found.id, (None, None))
+    good = tokens is not None and sign_in == _sign_in(found) and tokens.access != refused and _current(tokens)
     return tokens.access if good else ""
 
 
@@ -406,11 +412,14 @@ def access_token(id: str, refused: str = "") -> str:
         try:
             tokens = oauth.renew(found.token_endpoint, client_of(found), refresh, found.resource)
         except SignInEnded as error:
+            if isinstance(error, oauth.ClientRefused) and catalog.is_google(found.kind):
+                # The person typed this client in, so a mistake in it can be put right.
+                raise ConnectorError(f"Google does not accept the client ID and secret. Ask the person to enter them again {WHERE}") from error
             _ended(found)
             raise _again(found.name) from error
         if tokens.refresh and tokens.refresh != refresh:
             _put(replace(found, kept_in=_keep(found, tokens, found.kept_in)))
-        _access[id] = _sign_in_name(found), tokens
+        _access[id] = _sign_in(found), tokens
         return tokens.access
 
 

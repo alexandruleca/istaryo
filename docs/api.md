@@ -485,7 +485,7 @@ available.
 | DELETE | `/api/connections/{id}` | Remove one and its key. `stopped` lists the jobs that went back to the local model. |
 | POST | `/api/connections/test` | Ask a server for its models: `{ok, text, models}`. Takes the fields above, with `id` for a saved one, whose key goes only to its own server. |
 | GET | `/api/connectors` | The [connectors](connectors.md) and what can be added: `{connectors, services, google}`. No answer holds a secret. |
-| POST | `/api/connectors` | Add one: `{"service", "name", "url"}`; `service` is `gmail`, `google-calendar` or `server`, and only a server has a name and an address. This and the rest need the per-launch secret. |
+| POST | `/api/connectors` | Add one: `{"kind", "name", "url"}`; `kind` is `gmail`, `google-calendar` or `server`, and only a server has a name and an address. This and the rest need the per-launch secret. |
 | PUT | `/api/connectors/google` | Save the person's Google client: `{"client_id", "client_secret"}`. Another client ends both Google sign-ins. |
 | POST | `/api/connectors/{id}/sign-in` | Start a sign-in and return the address to open. The browser answers to a listener of its own, not to this API. |
 | DELETE | `/api/connectors/{id}/sign-in` | Stop waiting for it. |

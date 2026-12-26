@@ -22,8 +22,9 @@ from starlette.responses import JSONResponse, Response
 
 
 class ConnectorServer:
-    def __init__(self, *, sign_in: bool = True, google: bool = False):
+    def __init__(self, *, sign_in: bool = True, google: bool = False, greets: bool = False):
         self.sign_in, self.google = sign_in, google
+        self.greets = greets  # it answers a first request without a sign-in, as Google's servers do
         self.requests: list[tuple[str, dict]] = []  # (what, its fields)
         self.called: list[str] = []
         self.access: set[str] = set()
@@ -34,6 +35,8 @@ class ConnectorServer:
         self.grants: str | None = None  # the scope a token answer names; None: as asked
         self.gives_refresh = True
         self.expires_in = 3600
+        self.revokes = True
+        self.hides_length = False
         self.metadata: dict = {}
         self.resource_metadata: dict = {}
 
@@ -76,6 +79,11 @@ class ConnectorServer:
             """Always fails."""
             raise ValueError("no such note")
 
+        @mcp.tool(annotations={"readOnlyHint": True})
+        def long(size: int) -> str:
+            """Says a lot."""
+            return "x" * size
+
         @mcp.tool(annotations={"readOnlyHint": False})
         def delete_note(id: str) -> str:
             """Delete a note."""
@@ -96,9 +104,13 @@ class ConnectorServer:
         app = mcp.http_app(path="/mcp")
 
         async def guarded(scope, receive, send):
+            if self.hides_length:
+                send = _without_length(send)
             if scope["type"] == "http" and scope["path"] == "/mcp" and self.sign_in:
                 sent = dict(scope["headers"]).get(b"authorization", b"").decode()
                 self.requests.append(("mcp", {"authorization": sent}))
+                if self.greets and not sent:
+                    return await JSONResponse({"jsonrpc": "2.0", "id": 1, "result": {}})(scope, receive, send)
                 if sent.removeprefix("Bearer ") not in self.access:
                     said = f'Bearer resource_metadata="{self.origin}/.well-known/oauth-protected-resource/mcp", scope="notes:read"'
                     return await Response(status_code=401, headers={"WWW-Authenticate": said})(scope, receive, send)
@@ -108,6 +120,8 @@ class ConnectorServer:
     # ── The OAuth server ─────────────────────────────────────
 
     async def _resource(self, _: Request) -> Response:
+        if not self.sign_in:
+            return Response(status_code=404)
         return JSONResponse({"resource": self.url, "authorization_servers": [self.origin],
                              "scopes_supported": ["notes:read", "notes:write"], **self.resource_metadata})
 
@@ -165,8 +179,17 @@ class ConnectorServer:
     async def _revoke(self, request: Request) -> Response:
         form = {name: values[0] for name, values in parse_qs((await request.body()).decode()).items()}
         self.requests.append(("revoke", form))
-        self.refresh[form["token"]] = False
+        if self.revokes:
+            self.refresh[form["token"]] = False
         return Response(status_code=200)
+
+
+def _without_length(send):
+    async def sending(message):
+        if message["type"] == "http.response.start":
+            message = {**message, "headers": [(name, value) for name, value in message["headers"] if name.lower() != b"content-length"]}
+        await send(message)
+    return sending
 
 
 def browser(page: str, *, change: dict | None = None, host: str = "") -> httpx.Response:

@@ -24,6 +24,7 @@ Open **Settings → Connectors** in the dashboard and choose **Add a connector**
 Then choose **Open the sign-in page**: your browser opens the service's own page, where you sign in and allow it.
 Istaryo never sees your password.
 Use a browser on the computer Istaryo runs on, because the page comes back to an address on that computer.
+For the same reason a sign-in does not work when Istaryo runs in [Docker](docker.md).
 
 A connector is **Connected** until you sign out, remove it, or the service ends the sign-in.
 When a sign-in ends, agents are told to ask you, and Connectors shows **Sign in again**.
@@ -54,7 +55,7 @@ The address must start with `https://`, unless the server runs on this computer.
 
 Istaryo finds out how to sign in from the server itself and registers with it.
 The server must support that: OAuth with a description of its authorization server, dynamic client registration and PKCE.
-A server that needs no sign-in is connected at once.
+A server that describes no sign-in and answers without one is connected at once.
 A server that accepts only a fixed key cannot be connected yet.
 
 When the server offers several permissions, the dialog lists them.

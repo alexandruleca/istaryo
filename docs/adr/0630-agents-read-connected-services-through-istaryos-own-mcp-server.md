@@ -37,20 +37,22 @@ For another server the person picks from the scopes it offers, and names that so
 
 **Signing in.** Istaryo has a small OAuth client of its own: discovery (RFC 9728, RFC 8414), dynamic registration (RFC 7591), PKCE with S256, the `resource` parameter, and the issuer check of RFC 9207.
 Addresses a server names must be encrypted, and may be on this computer only when the server is.
-No redirect is followed.
+No redirect is followed while signing in, and later ones only within the server's own origin.
+A server that greets anyone but describes a sign-in is signed in to: Google's own servers answer `initialize` without one.
 Google's endpoints are fixed in the code.
 The browser returns to a listener on `127.0.0.1` with a port of its own, which takes one answer with the right `state` and closes after ten minutes at most.
 
 **Keeping a sign-in.** Refresh tokens and client secrets are kept as model connection keys are (ADR 0502), in code both now share.
 Each is stored under a name that includes the server and the token endpoint it came from, so a changed address finds no credential.
-Access tokens stay in the memory of the process that asked for them.
+Access tokens stay in the memory of the process that asked for them, each with the sign-in it came from, so that a new sign-in, perhaps to another account, replaces it in every process.
 Renewals hold a lock file, because every client has its own MCP process and a service may take a refresh token used twice for a theft.
 A refused renewal deletes the sign-in and tells the agent to ask the person; no background call opens a browser.
+When Google refuses the person's own client instead, the sign-in stays, since they may have mistyped its secret.
 
 **Who decides.** Adding, signing in, signing out and removing need the dashboard's per-launch secret.
 A Dispatched session can neither change nor use a connector.
 
-**What is learned.** Each answer is wrapped as data from outside, under a number that is new each time.
+**What is learned.** Each answer, an error too, is wrapped as data from outside, under a number that is new each time.
 Learning a session replaces every tool output that carries this mark.
 
 ## Rejected alternatives

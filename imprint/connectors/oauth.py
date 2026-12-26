@@ -36,6 +36,10 @@ class SignInEnded(ConnectorError):
     """The service no longer accepts the sign-in: only a new one helps."""
 
 
+class ClientRefused(SignInEnded):
+    """The service no longer accepts Istaryo's registration, or the person's own client."""
+
+
 @dataclass(frozen=True)
 class Authority:
     """An authorization server: where a sign-in starts, and where its tokens come from."""
@@ -137,7 +141,9 @@ def _ask(method: str, url: str, **request) -> tuple[int, Any, dict[str, str]]:
     import httpx
     host = urlsplit(url).hostname
     try:
-        with httpx.Client(timeout=TIMEOUT, follow_redirects=False) as client, client.stream(method, url, **request) as response:
+        # A proxy is for other computers; one asked for this computer would get what signs in there.
+        with httpx.Client(timeout=TIMEOUT, follow_redirects=False, trust_env=not on_this_computer(url)) as client, \
+                client.stream(method, url, **request) as response:
             body = b""
             for part in response.iter_bytes():
                 body += part
@@ -213,14 +219,15 @@ def _authority(issuer: str, server: str) -> Authority | None:
 
 
 def discover(url: str) -> Found:
-    """How to sign in to the MCP server at ``url``."""
+    """How to sign in to the MCP server at ``url``. Some, Google's among
+    them, greet anyone and ask for the sign-in at the first tool, so a server
+    needs none only when it does not describe one either."""
     status, _, headers = _ask("POST", url, json=_HELLO, headers={"Accept": "application/json, text/event-stream"})
-    if status == 200:
-        return Found()
-    if status != 401:
+    greeted = status == 200
+    if not greeted and status != 401:
         raise ConnectorError(f"There is no MCP server at that address: it answered with {status}" if status != 403 else
                              "The server refuses this computer. Check that it may be reached from here, over a VPN if it needs one")
-    said = _challenge(headers)
+    said = {} if greeted else _challenge(headers)
     parts = urlsplit(url)
     server = f"{parts.scheme}://{parts.netloc}"
     places = [_well_known("oauth-protected-resource", url), _well_known("oauth-protected-resource", server)]
@@ -234,6 +241,8 @@ def discover(url: str) -> Found:
         if status == 200 and answer is not None:
             described = answer
             break
+    if greeted and not described.get("authorization_servers"):
+        return Found()
     resource = described.get("resource") or url
     if not isinstance(resource, str) or not _covers(resource, url):
         raise ConnectorError("The server's description of its sign-in is for another address")
@@ -328,9 +337,12 @@ def renew(token_endpoint: str, client: Client, refresh: str, resource: str) -> T
     status, answer = _token_request(token_endpoint, client, form)
     if status == 200 and answer is not None:
         return _tokens(answer)
-    if _code(answer) in ("invalid_grant", "invalid_client", "unauthorized_client"):
+    code = _code(answer)
+    if code == "invalid_grant":
         raise SignInEnded("The sign-in ended")
-    raise ConnectorError(f"{urlsplit(token_endpoint).hostname} could not renew the sign-in just now ({_code(answer) or status}). Try again later")
+    if code in ("invalid_client", "unauthorized_client"):
+        raise ClientRefused("The service does not accept the client")
+    raise ConnectorError(f"{urlsplit(token_endpoint).hostname} could not renew the sign-in just now ({code or status}). Try again later")
 
 
 def revoke(endpoint: str, client: Client, token: str) -> bool:

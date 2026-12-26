@@ -192,6 +192,13 @@ class SignInTests(ConnectorCase):
             time.sleep(0.05)
         self.fail('the listener is still there')
 
+    def test_a_server_that_greets_anyone_and_describes_a_sign_in_is_signed_in_to(self):
+        self.server.greets = True
+        found = store.add('server', 'Example notes', self.server.url)
+        self.assertEqual((found.open, found.ready, found.offered), (False, False, ('notes:read', 'notes:write')))
+        self.browse(found.id)
+        self.assertIn('Note about tea', calls.call(found.id, 'find_notes', {'query': 'tea'}))
+
     def test_a_server_without_a_sign_in_is_ready_at_once(self):
         with ConnectorServer(sign_in=False) as server:
             found = store.add('server', 'Local tools', server.url)
@@ -306,6 +313,16 @@ class RenewalTests(ConnectorCase):
             calls.call(found.id, 'find_notes', {'query': 'tea'})
         self.assertEqual(asked.call_count, 2)
 
+    def test_a_new_sign_in_replaces_the_token_every_running_process_holds(self):
+        self.server.revokes = False  # as Google while its other service is connected
+        found = self.signed_in()
+        old = store.access_token(found.id)
+        another_process = dict(store._access)
+        store.sign_out(found.id)
+        self.browse(found.id)
+        with patch.object(store, '_access', another_process):
+            self.assertNotEqual(store.access_token(found.id), old)
+
     def test_processes_that_renew_at_once_never_use_a_refresh_token_twice(self):
         found = self.signed_in()
         code = f"from imprint.connectors import store; assert store.access_token({found.id!r})"
@@ -346,7 +363,7 @@ class RenewalTests(ConnectorCase):
 class ReadingTests(ConnectorCase):
     def test_only_tools_marked_as_reading_are_offered_or_called(self):
         found = self.signed_in(scopes=['notes:read', 'notes:write'])
-        self.assertEqual([tool['name'] for tool in calls.tools(found.id)], ['find_notes', 'broken'])
+        self.assertEqual([tool['name'] for tool in calls.tools(found.id)], ['find_notes', 'broken', 'long'])
         for name in ('delete_note', 'unmarked', 'missing'):
             with self.subTest(name=name), self.assertRaisesRegex(ConnectorError, 'no reading tool'):
                 calls.call(found.id, name, {'id': '1'})
@@ -358,6 +375,39 @@ class ReadingTests(ConnectorCase):
             calls.call(found.id, 'broken')
         with patch.object(calls, 'ANSWER_CHARS', 10):
             self.assertRegex(calls.call(found.id, 'find_notes', {'query': 'tea'}), r'^Note about\n\[Cut at 10 of 62 characters')
+
+    def test_an_answer_is_cut_off_at_the_limit_even_when_its_length_is_not_told(self):
+        found = self.signed_in()
+        calls.tools(found.id)
+        for hidden in (False, True):
+            self.server.hides_length = hidden
+            with self.subTest(hidden=hidden), patch.object(calls, 'MAX_BYTES', 20_000):
+                self.assertIn('Note about tea', calls.call(found.id, 'find_notes', {'query': 'tea'}))
+                with self.assertRaisesRegex(ConnectorError, 'The answer is too long'):
+                    calls.call(found.id, 'long', {'size': 40_000})
+
+    def test_calls_take_the_persons_proxy_except_to_this_computer(self):
+        found = self.signed_in()
+        self.restart()
+        with socket.create_server(('127.0.0.1', 0)) as proxy:
+            address = f'http://127.0.0.1:{proxy.getsockname()[1]}'
+            heard = []
+
+            def listen():
+                connection, _ = proxy.accept()
+                with connection:
+                    heard.append(connection.recv(4096).split(b'\r\n')[0])
+                    connection.sendall(b'HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n')
+            waiting = threading.Thread(target=listen, daemon=True)
+            waiting.start()
+            with patch.dict(os.environ, {'HTTP_PROXY': address, 'HTTPS_PROXY': address, 'NO_PROXY': ''}):
+                self.assertIn('Note about tea', calls.call(found.id, 'find_notes', {'query': 'tea'}))
+                self.assertEqual(heard, [])
+                store._put(store.Connector('far', 'Far', 'server', 'https://notes.example/mcp', open=True))
+                with self.assertRaises(ConnectorError):
+                    calls.tools('far')
+            waiting.join(5)
+        self.assertEqual(heard, [b'CONNECT notes.example:443 HTTP/1.1'])
 
     def test_a_server_that_is_away_is_told_at_once(self):
         with socket.socket() as taken:  # bound and not listening, so that no other test's server gets the port
@@ -403,18 +453,28 @@ class ReadingTests(ConnectorCase):
 
     def test_what_a_connector_returned_is_not_learned(self):
         from imprint import conversation_source
-        said = connectors_tool.answer('call', self.signed_in().id, 'find_notes', {'query': 'tea'})
+        found = self.signed_in()
+        said = connectors_tool.answer('call', found.id, 'find_notes', {'query': 'tea'})
+        with self.assertRaisesRegex(ConnectorError, 'answered with an error') as refused:
+            connectors_tool.answer('call', found.id, 'broken')
+        self.assertIn('no such note', str(refused.exception))
+        with self.assertRaisesRegex(ConnectorError, 'no reading tool') as unknown:
+            connectors_tool.answer('call', found.id, 'missing')
+        self.assertNotIn('find_notes', str(unknown.exception))  # a name is the server's own text
         rows = [{'type': 'user', 'message': {'role': 'user', 'content': 'What do my notes say?'}},
                 {'type': 'assistant', 'message': {'role': 'assistant', 'content': [
                     {'type': 'tool_use', 'id': 't1', 'name': 'mcp__imprint__connectors', 'input': {'action': 'call'}},
-                    {'type': 'tool_use', 'id': 't2', 'name': 'Bash', 'input': {'command': 'ls'}}]}},
+                    {'type': 'tool_use', 'id': 't2', 'name': 'Bash', 'input': {'command': 'ls'}},
+                    {'type': 'tool_use', 'id': 't3', 'name': 'mcp__imprint__connectors', 'input': {'action': 'call'}}]}},
                 {'type': 'user', 'message': {'role': 'user', 'content': [
                     {'type': 'tool_result', 'tool_use_id': 't1', 'content': [{'type': 'text', 'text': said}]},
-                    {'type': 'tool_result', 'tool_use_id': 't2', 'content': 'README.md'}]}}]
+                    {'type': 'tool_result', 'tool_use_id': 't2', 'content': 'README.md'},
+                    {'type': 'tool_result', 'tool_use_id': 't3', 'content': str(refused.exception), 'is_error': True}]}}]
         path = self.data / 'session.jsonl'
         path.write_text('\n'.join(json.dumps(row) for row in rows), encoding='utf-8')
         learned = conversation_source.prepare(str(path))['text']
         self.assertNotIn('Note about tea', learned)
+        self.assertNotIn('no such note', learned)
         self.assertIn('what a connector returned is not learned', learned)
         self.assertIn('README.md', learned)
 
@@ -462,6 +522,20 @@ class GoogleTests(ConnectorCase):
         self.assertTrue(store.remove('google-calendar'))
         self.assertEqual(len(self.server.asked('revoke')), 1)
         self.assertEqual([found.id for found in store.every()], ['gmail'])
+
+    def test_a_wrong_google_secret_does_not_cost_the_sign_ins(self):
+        store.save_google_client(GOOGLE_ID, GOOGLE_SECRET)
+        store.add('gmail')
+        self.browse('gmail')
+        store.save_google_client(GOOGLE_ID, 'GOCSPX-mistyped')
+        self.restart()
+        self.server.fail_token = 401, {'error': 'invalid_client'}
+        with self.assertRaisesRegex(ConnectorError, 'does not accept the client ID and secret. Ask the person'):
+            store.access_token('gmail')
+        self.assertTrue(store.get('gmail').ready)
+        self.server.fail_token = None
+        store.save_google_client(GOOGLE_ID, GOOGLE_SECRET)
+        self.assertTrue(store.access_token('gmail'))
 
     def test_another_google_client_ends_the_sign_ins_of_the_first(self):
         store.save_google_client(GOOGLE_ID, GOOGLE_SECRET)

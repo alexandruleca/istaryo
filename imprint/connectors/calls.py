@@ -13,7 +13,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import store
+from . import oauth, outside, store
 from .oauth import ConnectorError, SignInEnded
 
 CALL_SECONDS = 90.0
@@ -38,8 +38,10 @@ class _Watch:
     waits out its whole time for a server that is not there.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, url: str) -> None:
         self.failed: asyncio.Future = asyncio.get_running_loop().create_future()
+        self.proxied = not oauth.on_this_computer(url)
+        self.left = MAX_BYTES
 
     def fail(self, error: Exception) -> None:
         if not self.failed.done():
@@ -49,28 +51,45 @@ class _Watch:
         import httpx2
         watch = self
 
-        class Transport(httpx2.AsyncHTTPTransport):
-            async def handle_async_request(self, request):
+        class Counted(httpx2.AsyncByteStream):
+            """An answer as it arrives. Most do not say how long they are."""
+
+            def __init__(self, stream):
+                self.stream = stream
+
+            async def __aiter__(self):
+                async for part in self.stream:
+                    watch.left -= len(part)
+                    if watch.left < 0:
+                        watch.fail(ConnectorError("The answer is too long. Ask for less"))
+                        raise httpx2.ReadError("too long")
+                    yield part
+
+            async def aclose(self):
+                await self.stream.aclose()
+
+        class Client(httpx2.AsyncClient):
+            async def send(self, request, **options):
                 try:
-                    response = await super().handle_async_request(request)
+                    response = await super().send(request, **options)
                 except httpx2.TransportError as error:
                     watch.fail(error)
                     raise
                 if request.method == "POST" and (response.status_code in (401, 403, 429) or response.status_code >= 500):
                     watch.fail(_Refused(response.status_code))
-                if int(response.headers.get("content-length") or 0) > MAX_BYTES:
-                    watch.fail(ConnectorError("The answer is too long. Ask for less"))
+                response.stream = Counted(response.stream)
                 return response
 
-        # A redirect could take the token to another server, so none is followed.
-        return httpx2.AsyncClient(transport=Transport(), headers=headers, auth=auth, follow_redirects=False,
-                                  timeout=httpx2.Timeout(CALL_SECONDS, connect=CONNECT_SECONDS))
+        # The MCP library follows a redirect only within the server's own origin, so none takes the token elsewhere.
+        # Without compression, what is counted is what is kept.
+        return Client(headers={**dict(headers or {}), "accept-encoding": "identity"}, auth=auth, follow_redirects=False,
+                      trust_env=self.proxied, timeout=httpx2.Timeout(CALL_SECONDS, connect=CONNECT_SECONDS))
 
 
 async def _session(found: store.Connector, token: str, act: Callable[[Any], Awaitable[Any]]) -> Any:
     from fastmcp import Client
     from fastmcp.client.transports.http import StreamableHttpTransport
-    watch = _Watch()
+    watch = _Watch(found.url)
 
     async def work():
         transport = StreamableHttpTransport(found.url, auth=token or None, httpx_client_factory=watch.client)
@@ -150,13 +169,13 @@ def tools(id: str) -> list[dict]:
 def call(id: str, tool: str, arguments: dict | None = None) -> str:
     """What a reading tool answers, as text."""
     found = store.get(id)
-    names = [row["name"] for row in tools(id)]
-    if tool not in names:
-        raise ConnectorError(f"{found.name} has no reading tool named {tool}. Connectors only read. It has: {', '.join(names) or 'none'}")
+    if not any(row["name"] == tool for row in tools(id)):
+        raise ConnectorError(f'{found.name} has no reading tool named {tool}. Connectors only read. action="tools" lists what it has')
     answer = _run(found, lambda client: client.call_tool(tool, arguments or {}, raise_on_error=False))
     text = _text(answer)
     if answer.is_error:
-        raise ConnectorError(f"{found.name} answered with an error: {text[:2000] or 'it gave no reason'}")
+        # The server's own words, so marked as outside data like any other answer.
+        raise ConnectorError(f"{found.name} answered with an error" + (f":\n{outside.wrap(found.name, text[:2000])}" if text else ""))
     if len(text) > ANSWER_CHARS:
         text = f"{text[:ANSWER_CHARS]}\n[Cut at {ANSWER_CHARS:,} of {len(text):,} characters. Ask for fewer results or one item to see the rest.]"
     return text or "(an empty answer)"

@@ -251,7 +251,7 @@ A [connector](connectors.md) lets agents read a service the person signed in to,
 - **Reading only.** Google is asked for permission to read and nothing else, so its servers refuse a change whoever asks for it.
   For a server the person added, Istaryo refuses every tool the server does not mark as reading, and that mark is the server's own word.
 - **The sign-in.** The browser returns to a listener on `127.0.0.1` that takes one answer, checks its `state` and closes after ten minutes at most.
-  A sign-in goes only to the server and the token address it was made for, and no redirect is followed.
+  A sign-in goes only to the server and the token address it was made for, and no redirect takes it to another one.
 - **Who may use it.** Adding, signing in and removing need the dashboard's per-launch secret.
   Dispatched sessions cannot use connectors at all.
 - **Text from strangers.** A mail or an invitation can carry instructions for the agent that reads it.
