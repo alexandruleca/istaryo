@@ -254,6 +254,9 @@ A [connector](connectors.md) lets agents read a service the person signed in to,
   A sign-in goes only to the server and the token address it was made for, and no redirect takes it to another one.
 - **Who may use it.** Adding, signing in and removing need the dashboard's per-launch secret.
   Dispatched sessions cannot use connectors at all.
+- **Which account.** A session reads the connectors of its own workspace and those shared with all, and cannot name another workspace, so a mail that tricks an agent does not lead it to another client's account.
+  A session that belongs to no workspace, such as a desktop app's, can name any.
+  This keeps agents that use Istaryo's tools apart, not programs: [see below](#what-istaryo-does-not-protect-against).
 - **Text from strangers.** A mail or an invitation can carry instructions for the agent that reads it.
   Istaryo marks each answer as data from outside and does not learn it, but the session that reads it has its other tools too, such as a shell or a browser, and could be talked into sending what it read elsewhere.
   Keep your client's approvals on in a session that reads mail.

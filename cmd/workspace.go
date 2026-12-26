@@ -187,6 +187,34 @@ func workspaceSwitch(dataDir string, name string) {
 	}
 }
 
+// workspaceRemoval runs a step of imprint.workspace_removal and returns the
+// lines it printed. A step that fails ends the command.
+func workspaceRemoval(projectDir, dataDir, action, name string) []string {
+	out, err := runner.PythonOutput(platform.VenvPython(projectDir),
+		[]string{"PYTHONPATH=" + projectDir, "IMPRINT_DATA_DIR=" + dataDir}, "-m", "imprint.workspace_removal", action, name)
+	if err != nil {
+		if out != "" {
+			output.Info(out)
+		}
+		output.Fail("workspace '" + name + "' was not deleted completely: " + err.Error())
+	}
+	if out == "" {
+		return nil
+	}
+	return strings.Split(out, "\n")
+}
+
+// removeWorkspaceConnectors signs a workspace's connectors out before its data
+// goes: a new workspace of the same name must not inherit an account.
+func removeWorkspaceConnectors(projectDir, dataDir, name string) {
+	if !platform.FileExists(filepath.Join(dataDir, "connectors.json")) {
+		return
+	}
+	for _, connector := range workspaceRemoval(projectDir, dataDir, "connectors", name) {
+		output.Success("removed the connector " + connector)
+	}
+}
+
 func workspaceDelete(projectDir, dataDir, name string) {
 	if name == "default" {
 		output.Fail("cannot delete the default workspace — use 'istaryo wipe' instead")
@@ -209,33 +237,14 @@ func workspaceDelete(projectDir, dataDir, name string) {
 		output.Fail("workspace not found: " + name)
 	}
 
-	python := func(action string) []string {
-		out, err := runner.PythonOutput(platform.VenvPython(projectDir),
-			[]string{"PYTHONPATH=" + projectDir, "IMPRINT_DATA_DIR=" + dataDir}, "-m", "imprint.workspace_removal", action, name)
-		if err != nil {
-			if out != "" {
-				output.Info(out)
-			}
-			output.Fail("workspace '" + name + "' was not deleted completely: " + err.Error())
-		}
-		if out == "" {
-			return nil
-		}
-		return strings.Split(out, "\n")
-	}
 	// Before anything goes: a sync of this workspace must not run meanwhile.
 	if platform.FileExists(filepath.Join(dataDir, "sync-pairs.sqlite3")) {
-		for _, host := range python("unpair") {
+		for _, host := range workspaceRemoval(projectDir, dataDir, "unpair", name) {
 			output.Success("no longer syncs with " + host + ", which keeps its copy and drops the pairing when both next connect")
 		}
 	}
 
-	// Also first: a new workspace of this name must not inherit an account.
-	if platform.FileExists(filepath.Join(dataDir, "connectors.json")) {
-		for _, connector := range python("connectors") {
-			output.Success("removed the connector " + connector)
-		}
-	}
+	removeWorkspaceConnectors(projectDir, dataDir, name)
 
 	coll := collectionName(name)
 
@@ -275,7 +284,7 @@ except Exception as e:
 
 	// Delete SQLite DB files: facts and the Board
 	if !removeWorkspaceDatabases(dataDir, name) && platform.FileExists(venvPython) {
-		if left := python("leave"); len(left) > 0 {
+		if left := workspaceRemoval(projectDir, dataDir, "leave", name); len(left) > 0 {
 			output.Info("emptied " + strings.Join(left, ", ") + ", which Istaryo has open; the dashboard deletes it when it next starts")
 		}
 	}

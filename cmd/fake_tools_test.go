@@ -86,6 +86,18 @@ func fakeTool(log string, args []string) int {
 			fmt.Println(`"gmail 046999a92fdaafd0"`)
 			fmt.Println(`"google client 123-abc.apps.googleusercontent.com"`)
 		}
+	case len(args) == 4 && args[0] == "-m" && args[1] == "imprint.workspace_removal":
+		record(args[2] + " " + args[3])
+		if args[2] == "connectors" {
+			fmt.Println("Work mail")
+			if os.Getenv("IMPRINT_FAKE_CONNECTORS") == "refused" {
+				fmt.Println("The keychain is locked")
+				return 1
+			}
+		}
+	case len(args) == 2 && args[0] == "-c" && strings.Contains(args[1], "delete_collection"):
+		record("delete memories")
+		fmt.Println("deleted")
 	case len(args) > 0 && args[0] == "install" && slices.Contains(args, "--dry-run"):
 		files, excluded := fakeInstallFiles(args)
 		installed, outdated := fakeVenv(), strings.Split(os.Getenv("IMPRINT_FAKE_OUTDATED"), ",")

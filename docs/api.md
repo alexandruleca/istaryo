@@ -484,9 +484,10 @@ available.
 | PUT | `/api/connections/{id}` | Change one; fields left out stay. Without `key` the saved one stays, `""` removes it, and a new host needs it again. |
 | DELETE | `/api/connections/{id}` | Remove one and its key. `stopped` lists the jobs that went back to the local model. |
 | POST | `/api/connections/test` | Ask a server for its models: `{ok, text, models}`. Takes the fields above, with `id` for a saved one, whose key goes only to its own server. |
-| GET | `/api/connectors` | The [connectors](connectors.md) and what can be added: `{connectors, services, google}`. No answer holds a secret. |
-| POST | `/api/connectors` | Add one: `{"kind", "name", "url"}`; `kind` is `gmail`, `google-calendar` or `server`, and only a server has a name and an address. This and the rest need the per-launch secret. |
-| PUT | `/api/connectors/google` | Save the person's Google client: `{"client_id", "client_secret"}`. Another client ends both Google sign-ins. |
+| GET | `/api/connectors` | The [connectors](connectors.md) of the open workspace and the shared ones, and what can be added: `{workspace, workspaces, connectors, elsewhere, services, google_clients}`. `elsewhere` has the name and workspace of the others, `google_clients` each client ID with the names in `used_by`. No answer holds a secret. |
+| POST | `/api/connectors` | Add one to a workspace: `{"kind", "name", "workspace", "url", "google"}`; `kind` is `gmail`, `google-calendar` or `server`. A server has a `url`; a Google service has `google`, `{"client_id", "client_secret"}`, without the secret for a client that is there already. This and the rest need the per-launch secret. |
+| PUT | `/api/connectors/{id}/shared` | `{"shared": true}` gives it to every workspace, `{"shared": false, "workspace"}` to one. |
+| PUT | `/api/connectors/google/{client_id}` | Replace a Google client: `{"client_id", "client_secret"}`. Another ID ends the sign-ins of the connectors that used it; the same ID with a new secret keeps them. |
 | POST | `/api/connectors/{id}/sign-in` | Start a sign-in and return the address to open. The browser answers to a listener of its own, not to this API. |
 | DELETE | `/api/connectors/{id}/sign-in` | Stop waiting for it. |
 | POST | `/api/connectors/{id}/sign-out` | Delete the sign-in and ask the service to end it. |

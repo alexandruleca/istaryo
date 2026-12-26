@@ -1,6 +1,6 @@
 ---
 title: Connectors
-description: Sign in to Gmail, Google Calendar or an MCP server once, and every agent that uses Istaryo on this computer can read from it.
+description: Sign in to Gmail, Google Calendar or an MCP server once, and your agents on this computer can read from it, in one workspace or in all of them.
 ---
 
 A **connector** is a service you sign in to once, so that your agents can read from it through Istaryo.
@@ -21,6 +21,7 @@ You can connect:
 ## Add a connector
 
 Open **Settings → Connectors** in the dashboard and choose **Add a connector**.
+Give it a name your agents will know it by, such as "Work mail".
 Then choose **Open the sign-in page**: your browser opens the service's own page, where you sign in and allow it.
 Istaryo never sees your password.
 Use a browser on the computer Istaryo runs on, because the page comes back to an address on that computer.
@@ -29,9 +30,25 @@ For the same reason a sign-in does not work when Istaryo runs in [Docker](docker
 A connector is **Connected** until you sign out, remove it, or the service ends the sign-in.
 When a sign-in ends, agents are told to ask you, and Connectors shows **Sign in again**.
 
+### One workspace or all of them
+
+A connector belongs to the [workspace](workspaces.md) that is open when you add it, and only the agents of that workspace can use it.
+So an agent that works in one client's workspace does not reach the mail of another client.
+
+Turn on **Shared with all workspaces** beside a connector to give it to the agents of every workspace.
+Turn it off, and it belongs to the workspace that is open.
+You see the switch once you have more than one workspace.
+
+You can add the same service as often as you have accounts, each under its own name.
+A name can be used once on a computer, in whichever workspace.
+Below the list, Connectors names those of the other workspaces: open their workspace to change them.
+
+Deleting a workspace signs out and removes its connectors, and keeps the shared ones.
+`istaryo wipe` keeps connectors, except that `istaryo wipe --all` removes those of every workspace it deletes.
+
 ### Gmail and Google Calendar
 
-Google lets only programs it knows read mail and calendars, so you make a client of your own once, for both services.
+Google lets only programs it knows read mail and calendars, so you make a client of your own once for each Google account, for both services.
 It belongs to you, and no one else's mail or quota depends on it.
 
 1. In the dialog choose **Gmail** or **Google Calendar**, then **Open Google's setup for personal use**, with the Google account you want to read.
@@ -40,6 +57,9 @@ It belongs to you, and no one else's mail or quota depends on it.
    Without that, Google refuses Istaryo's requests.
 3. Copy the client ID and the client secret into the dialog and choose **Continue**.
 4. Choose **Open the sign-in page**, sign in with the same account and allow reading.
+
+For the second service of that account, choose it under **Google account**, and there is nothing to copy.
+For another account choose **Another Google account** and repeat the steps with it: Google lets a client for personal use sign in only the account that made it.
 
 Istaryo asks for reading alone: `gmail.readonly` for Gmail and `calendar.readonly` for Google Calendar.
 The two are separate sign-ins, so you can have one without the other.
@@ -65,6 +85,8 @@ Those whose names sound like changing things start unticked, because agents only
 
 Ask an agent about something kept there, such as "what is on my calendar tomorrow?".
 Agents use one tool, [`connectors`](mcp.md#connectors), to see which connectors there are, which reading tools each has, and to call them.
+An agent sees the connectors of the workspace its project belongs to and the shared ones, and cannot name another workspace.
+A desktop app that belongs to no workspace, such as Claude Desktop, uses the default one, or the workspace you ask it to use.
 [Dispatched sessions](dispatcher/sessions.md), which run without you, cannot use connectors.
 
 A tool counts as reading when its server marks it so (`readOnlyHint`).
@@ -85,8 +107,9 @@ For a server you added, the mark is that server's word, so add only servers you 
   Neither is synced to paired devices.
 
 **Sign out** deletes the sign-in here and asks the service to end it.
-Google ends every sign-in of your client at once, so while its other service is still connected, Istaryo only deletes the sign-in here.
+Google ends every sign-in of a client at once, so while another connector still uses the same client, Istaryo only deletes the sign-in here.
 **Remove** does the same and takes the connector off the list.
+A Google client goes with the last connector that uses it.
 [Uninstalling](installation.md#uninstall) Istaryo removes all of them.
 
-[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the reasons.
+[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the reasons, and [ADR 0631](adr/0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) those for workspaces.

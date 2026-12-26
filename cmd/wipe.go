@@ -162,7 +162,7 @@ func wipeEverything(projectDir, dataDir string, force bool) {
 		"artifacts/         (Artifact files)",
 		"wal*.jsonl         (write-ahead logs)",
 		".sessions/         (session state)",
-		"workspace.json     (workspace config)",
+		"workspace.json     (workspace config, with the connectors of every workspace but default)",
 		"extraction-results.sqlite3 (documents found to have no text)",
 		"grok_sessions/, opencode_sessions/ (conversations read from those clients)",
 		"source-snapshots.sqlite3 (redacted sources and chunk manifests)",
@@ -187,7 +187,14 @@ func wipeEverything(projectDir, dataDir string, force bool) {
 		}
 	}
 
-	// Stop Qdrant first
+	// Every workspace but default goes with workspace.json.
+	for _, name := range readWorkspaceConfig(dataDir).Known {
+		if name != "default" {
+			removeWorkspaceConnectors(projectDir, dataDir, name)
+		}
+	}
+
+	// Stop Qdrant before its files go
 	venvPython := platform.VenvPython(projectDir)
 	if platform.FileExists(venvPython) {
 		envVars := []string{

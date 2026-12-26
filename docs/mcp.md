@@ -24,7 +24,7 @@ An explicit `IMPRINT_WORKSPACE` in the client environment wins.
 Cursor's entry forwards it from the session and ignores an empty value or an unexpanded reference ([ADR 0264](adr/0264-cursors-imprint-entry-forwards-the-sessions-workspace-and-dispatcher-run.md)).
 Otherwise Istaryo uses the project's approved `.imprint/workspace.json`, then the most specific approved root, then `workspace.unassigned`, which follows the active workspace unless set.
 Another window's workspace switch leaves a running session alone.
-An explicit tool `workspace` wins for that call.
+An explicit tool `workspace` wins for that call, except in [`connectors`](#connectors).
 See [workspace per project](workspaces.md#workspace-per-project).
 
 On a [shared Cursor host](workspaces.md#shared-cursor-hosts), each workspace tool uses the calling conversation's approved project file or most specific approved root.
@@ -70,14 +70,16 @@ The [settings](configuration.md#all-settings) apply to new sessions, and [the bu
 
 | Call | Answer |
 |------|---------|
-| `connectors()` | The connectors on this device, with the id of each and whether it is connected. |
+| `connectors(action="list")` | The connectors this workspace's agents can use, with the id of each and whether it is connected. |
 | `connectors(action="tools", connector="<id>")` | The connector's reading tools. Add `tool="<name>"` for one tool's arguments. |
 | `connectors(action="call", connector="<id>", tool="<name>", arguments={…})` | What the service answered, marked as data from outside and cut at 60,000 characters. |
 
+A session gets the connectors of its workspace and those shared with all.
+Unlike the other tools, this one refuses a session that belongs to a workspace and passes another one as `workspace`; one that belongs to none, such as a desktop app's, may name any.
 A tool that its server does not mark as reading is refused.
 When a sign-in has ended, the answer says to ask the person, who signs in again in the dashboard.
 Dispatched runs are refused.
-[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the design.
+[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the design and [ADR 0631](adr/0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) the workspaces.
 
 ### Search & retrieval
 
@@ -158,7 +160,8 @@ It preserves the Task's Handoff, claim and status; see [evidence verification an
 | `device_context` | Read-only. The current device and its platform (`platform`: OS and version, architecture, Apple Silicon, WSL distribution, where embeddings run), the process's working directory, the session's workspace and why, and approved roots. See [above](#mcp-tools). |
 
 Workspace tools accept an optional `workspace` argument, with the selection rules [above](#mcp-tools).
-`skills`, `skill_edit`, `use_workspace`, `connectors` and `remote_control` have no such argument.
+`connectors` accepts it only where the session has no workspace of its own ([above](#connectors)).
+`skills`, `skill_edit`, `use_workspace` and `remote_control` have no such argument.
 
 ### Not exposed as MCP
 

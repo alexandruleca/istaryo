@@ -72,13 +72,17 @@ export function Connectors() {
             In other workspaces: {list.format(data.elsewhere.map((other) => `${other.name} (${other.workspace})`))}.
           </p>
         )}
-        {data?.google_clients?.map((client) => (
-          <p key={client.id} className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-            <span className="wrap-anywhere">Google client of {list.format(client.used_by)}: {client.id}</span>
-            <Button variant="link" size="xs" className="px-0" aria-label={`Change the Google client of ${list.format(client.used_by)}`}
-              onClick={() => setOpen({ on: "google", id: client.id })}>Change it</Button>
-          </p>
-        ))}
+        {!!data?.google_clients?.length && (
+          <div>
+            {data.google_clients.map((client) => (
+              <p key={client.id} className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+                <span className="wrap-anywhere">Google client of {list.format(client.used_by)}: {client.id}</span>
+                <Button variant="link" size="xs" className="px-0" aria-label={`Change the Google client of ${list.format(client.used_by)}`}
+                  onClick={() => setOpen({ on: "google", id: client.id })}>Change it</Button>
+              </p>
+            ))}
+          </div>
+        )}
         {!!data?.connectors?.length && (
           <p className="max-w-2xl text-xs text-muted-foreground">
             Istaryo does not save what a connector returns. An agent&apos;s own replies are learned as usual, including what it tells you from your mail or calendar.
@@ -163,9 +167,10 @@ function freeName(title: string, listing: Listing): string {
   return name;
 }
 
-/** The Google client whose account has no connector of this kind here yet, or "" for another account. */
+/** The Google client of an account that agents here read already, but not this kind of it; "" for another account. */
 function likelyClient(kind: string, listing: Listing): string {
-  return listing.google_clients.find((client) => !listing.connectors.some((found) => found.kind === kind && found.google_client === client.id))?.id ?? "";
+  const uses = (client: string) => listing.connectors.filter((found) => found.google_client === client);
+  return listing.google_clients.find(({ id }) => uses(id).length && !uses(id).some((found) => found.kind === kind))?.id ?? "";
 }
 
 function AddDialog({ listing, onClose, onAdded }: { listing: Listing; onClose: () => void; onAdded: (next: Listing, id: string) => void }) {

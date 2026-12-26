@@ -489,7 +489,7 @@ Settings that currently have no effect say so.
   The simple dashboard links to it from **Settings → App**.
   **Workspaces** creates, switches, edits the roots of, wipes and deletes workspaces, and copies or moves memories between them; wiping and deleting are confirmed by typing, and the default and active workspaces cannot be deleted.
   **Model connections** holds the servers and company APIs that Chat, Echo and session recaps can use ([how to add one](configuration.md#model-connections)).
-  **Connectors** holds the services agents can read from, such as Gmail, with the sign-in of each ([connectors](connectors.md)). The simple dashboard has it too.
+  **Connectors** holds the services agents can read from, such as Gmail, with the sign-in of each and a switch to share it with all workspaces ([connectors](connectors.md)). The simple dashboard has it too.
   **WSL profiles** appears only on a Windows installation; macOS and Linux omit it from navigation and settings search and ignore its deep link.
   On Windows it checks each distribution's clients (checking starts stopped distributions) and enrolls or removes them through the queue.
 

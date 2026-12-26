@@ -16,7 +16,7 @@ const SERVICES = [
 ];
 
 /** The routes of connectors_api.py. `finish` is the browser coming back from the sign-in page. */
-async function connectors(page: Page, { rows = [] as Row[], workspaces = 1, elsewhere = [] as { name: string; workspace: string }[], confirmed = true } = {}) {
+async function connectors(page: Page, { rows = [] as Row[], workspaces = 1, elsewhere = [] as { name: string; workspace: string; google_client: string }[], confirmed = true } = {}) {
   const requests: { method: string; path: string; body: Record<string, unknown> | null }[] = [];
   const change = (id: string, rest: Partial<Row>) => { rows = rows.map(found => (found.id === id ? { ...found, ...rest } : found)); };
   await page.context().route('https://id.example/**', route => route.fulfill({ contentType: 'text/html', body: '<h1>Allow Istaryo?</h1>' }));
@@ -43,10 +43,11 @@ async function connectors(page: Page, { rows = [] as Row[], workspaces = 1, else
     }
     if (path.endsWith('/sign-out')) { change(id, { ready: false }); more = { confirmed }; }
     if (method === 'DELETE' && !path.endsWith('/sign-in')) { rows = rows.filter(found => found.id !== id); more = { confirmed }; }
-    const clients = [...new Set(rows.map(found => found.google_client).filter(Boolean))];
+    const everything = [...rows, ...elsewhere];
+    const clients = [...new Set(everything.map(found => found.google_client).filter(Boolean))];
     await route.fulfill({ json: {
-      workspace: 'default', workspaces, connectors: rows, elsewhere, services: SERVICES,
-      google_clients: clients.map(client => ({ id: client, used_by: rows.filter(found => found.google_client === client).map(found => found.name) })), ...more,
+      workspace: 'default', workspaces, connectors: rows, elsewhere: elsewhere.map(({ name, workspace }) => ({ name, workspace })), services: SERVICES,
+      google_clients: clients.map(client => ({ id: client, used_by: everything.filter(found => found.google_client === client).map(found => found.name) })), ...more,
     } });
   });
   return { requests, finish: (id: string, rest: Partial<Row>) => change(id, { waiting: false, ...rest }) };
@@ -134,7 +135,7 @@ test('a second Google account gets its own client, and a calendar takes the one 
 
 test('a connector is for one workspace, or shared with all of them', async ({ page }) => {
   await base(page, { mode: 'simple', tutorials: false });
-  const { requests } = await connectors(page, { workspaces: 2, rows: [row({ ready: true, google_client: CLIENT })], elsewhere: [{ name: 'Gmail 2', workspace: 'work' }] });
+  const { requests } = await connectors(page, { workspaces: 2, rows: [row({ ready: true, google_client: CLIENT })], elsewhere: [{ name: 'Gmail 2', workspace: 'work', google_client: OTHER }] });
   await page.goto('/connectors/');
   await expect(page.getByText('In other workspaces: Gmail 2 (work).')).toBeVisible();
   const shared = page.getByRole('switch', { name: 'Share Gmail with all workspaces' });
@@ -152,6 +153,11 @@ test('a connector is for one workspace, or shared with all of them', async ({ pa
   // A name another workspace has is taken as well.
   await page.getByRole('button', { name: 'Add a connector' }).click();
   await expect(page.getByRole('dialog').getByLabel('Name')).toHaveValue('Gmail 3');
+  // Another workspace's account can be chosen, and is never the suggestion.
+  const account = page.getByRole('dialog').getByRole('combobox', { name: 'Google account' });
+  await expect(account).toHaveText('Another Google account');
+  await account.click();
+  await expect(page.getByRole('option')).toHaveText(['The account of Gmail', 'The account of Gmail 2', 'Another Google account']);
 });
 
 test('a server is added by its address and asked only for the chosen permissions', async ({ page }) => {
@@ -219,7 +225,7 @@ test('signing out and removing are confirmed, and say when the service did not',
 test('the page fits a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await base(page, { mode: 'simple', tutorials: false });
-  await connectors(page, { workspaces: 2, elsewhere: [{ name: 'A second mailbox with a long name', workspace: 'a-workspace-with-a-long-name' }], rows: [row({ ready: true, google_client: '123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com' }), row({ id: 'notes', name: 'A server with quite a long name of its own', kind: 'server', ready: true, url: 'https://a-long-host-name.example.org/some/longer/path/mcp', granted: ['notes:read', 'calendar.events.freebusy:read'] })] });
+  await connectors(page, { workspaces: 2, elsewhere: [{ name: 'A second mailbox with a long name', workspace: 'a-workspace-with-a-long-name', google_client: OTHER }], rows: [row({ ready: true, google_client: '123456789012-abcdefghijklmnopqrstuvwxyz012345.apps.googleusercontent.com' }), row({ id: 'notes', name: 'A server with quite a long name of its own', kind: 'server', ready: true, url: 'https://a-long-host-name.example.org/some/longer/path/mcp', granted: ['notes:read', 'calendar.events.freebusy:read'] })] });
   await page.goto('/connectors/');
   await expect(page.getByRole('listitem').filter({ hasText: 'A server with' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);

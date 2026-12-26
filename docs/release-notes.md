@@ -8,8 +8,10 @@ description: Changes to expect when upgrading Istaryo.
 ### Connectors: your mail and calendar for your agents
 
 - **Sign in once, and every agent on that computer can read from it.** Open **Settings → Connectors** and add Gmail, Google Calendar or an MCP server by its address. Claude Code, Codex, Cursor and the other connected apps then read from it through Istaryo, Claude Desktop and ChatGPT desktop included ([connectors](connectors.md)).
+- **Each workspace has its own connectors**, so an agent that works in one client's workspace does not reach another client's mail. Turn on **Shared with all workspaces** for one that every agent may use ([one workspace or all](connectors.md#one-workspace-or-all-of-them)).
+- **Several accounts of one service** work side by side, each under a name of its own, such as "Gmail" and "Work mail".
 - **Agents can only read.** They cannot send, change or delete anything through a connector, and sessions the Dispatcher starts cannot use one.
-- **For Google you make a client of your own first**, for both services together. The dialog has the steps, and it takes a few minutes ([Gmail and Google Calendar](connectors.md#gmail-and-google-calendar)).
+- **For Google you make a client of your own first**, one for each account and for both services together. The dialog has the steps, and it takes a few minutes ([Gmail and Google Calendar](connectors.md#gmail-and-google-calendar)).
 - **Istaryo does not learn what a connector returns.** Your agents' own replies are learned as usual, including what they tell you from your mail. The sign-in stays on that computer, in its keychain on Windows and macOS.
 - A mail can hold instructions meant for an agent. Keep your client's approvals on in a session that reads mail ([what to watch for](threat-model.md#connectors)).
 - This is the first version. Signing in to Google was tested against a stand-in, not yet with a real Google account.

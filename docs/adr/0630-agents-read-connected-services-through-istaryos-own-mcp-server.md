@@ -3,9 +3,10 @@ title: ADR 0630 — Agents read connected services through Istaryo's own MCP ser
 description: The person signs in to Gmail, Google Calendar or an MCP server once on a device, and every client there reads from it with one tool of Istaryo's; nothing can be changed through it, and what it returns is not learned.
 ---
 
-- Status: Accepted
+- Status: Amended
 - Date: 2026-12-26
 - Scope: one device, reading only; changes with the person's approval and calls from paired devices are separate work
+- Amended by: [ADR 0631](0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) — which agents get a connector, and how many Google clients there are
 - Related: [ADR 0355](0355-the-dashboard-api-accepts-browser-requests-only-from-its-own-origin.md) and [ADR 0367](0367-the-dashboard-api-refuses-other-sites-requests-and-acts-on-no-get.md) (what the dashboard's routes refuse), [ADR 0401](0401-coding-client-mcp-sessions-default-to-the-core-tool-profile.md) (core tools), [ADR 0502](0502-the-person-adds-model-connections-with-their-own-address-and-key.md) (where keys are kept), [ADR 0588](0588-uninstall-removes-model-connection-keys-with-the-data.md) (uninstall), [connectors](../connectors.md)
 
 ## Context
