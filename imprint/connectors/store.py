@@ -1,6 +1,8 @@
 """The person's connectors and their sign-ins.
 
-The list is ``connectors.json`` in the data directory. What signs in, a
+The list is ``connectors.json`` in the data directory. Each connector belongs
+to one workspace or is shared with all of them, and its name is its own on
+this computer, so that sharing one never makes two alike. What signs in, a
 refresh token or a program's secret, is kept apart from it
 (``credential_store``) and is never in what ``public`` returns. Access tokens
 stay in the memory of the process that asked for them.
@@ -47,6 +49,7 @@ class Connector:
     name: str
     kind: str
     url: str
+    workspace: str = ""  # whose agents may use it, "" for those of every workspace
     scopes: tuple[str, ...] = ()  # what a sign-in asks for
     offered: tuple[str, ...] = ()  # what the server says there is to ask for
     open: bool = False  # the server needs no sign-in
@@ -130,6 +133,19 @@ def get(id: str) -> Connector:
     return found
 
 
+def visible(workspace: str) -> list[Connector]:
+    """What the agents of a workspace may use: its own connectors and the shared ones."""
+    return [found for found in every() if found.workspace in ("", workspace)]
+
+
+def _known(workspace: Any) -> str:
+    """The workspace a change names, or else the one open in the dashboard."""
+    workspace = str(workspace or "") or config.get_active_workspace()
+    if workspace not in config.get_known_workspaces():
+        raise ConnectorError(f"There is no workspace named {workspace} any more. Reload the page")
+    return workspace
+
+
 def _put(found: Connector) -> None:
     known = every()
     rows = [found if other.id == found.id else other for other in known]
@@ -141,9 +157,6 @@ def _write(connectors: list[Connector]) -> None:
 
 
 # ── Credentials ──────────────────────────────────────────────
-
-_GOOGLE_SECRET = "google client"
-
 
 def _sign_in_name(found: Connector) -> str:
     """What a sign-in is kept under: its connector, the server it is for and
@@ -157,40 +170,69 @@ def _secret_name(found: Connector) -> str:
     return f"{_sign_in_name(found)} client"
 
 
-def google_client() -> tuple[str, str]:
-    """The client ID of the person's own Google Cloud project, and where its secret is."""
-    row = read_json(_path()).get("google")
-    row = row if isinstance(row, dict) else {}
-    return str(row.get("client_id") or ""), str(row.get("secret_in") or "")
+_GOOGLE_ID = re.compile(r"[\w-]{1,200}\.apps\.googleusercontent\.com", re.A)
 
 
-def save_google_client(client_id: Any, secret: Any) -> None:
-    from ..dispatch import stopgaps
-    stopgaps.refuse_dispatched("changing a connector")
+def google_clients() -> dict[str, str]:
+    """The IDs of the person's own Google clients, and where the secret of
+    each is. A client for personal use signs in only the Google account that
+    made it, so there is one for each account."""
+    kept = read_json(_path()).get("google")
+    return {id: str(secret_in) for id, secret_in in kept.items() if _GOOGLE_ID.fullmatch(id)} if isinstance(kept, dict) else {}
+
+
+def _google_secret_name(client_id: str) -> str:
+    return f"google client {client_id}"
+
+
+def _typed_google_client(client_id: Any, secret: Any) -> tuple[str, str]:
     client_id, secret = str(client_id or "").strip(), str(secret or "").strip()
-    if not re.fullmatch(r"[\w-]{1,200}\.apps\.googleusercontent\.com", client_id, re.A):
+    if not _GOOGLE_ID.fullmatch(client_id):
         raise ConnectorError("A Google client ID ends in .apps.googleusercontent.com. Copy it from the client you made in Google Cloud")
     if not re.fullmatch(r"[\x21-\x7e]{1,500}", secret):
         raise ConnectorError("Paste the client secret as Google shows it")
+    return client_id, secret
+
+
+def _keep_google_client(client_id: str, secret: str) -> None:
+    clients = google_clients()
+    clients[client_id] = _secrets.save(_google_secret_name(client_id), secret, clients.get(client_id, ""))
+    write_json(_path(), {**read_json(_path()), "google": clients})
+
+
+def _drop_google_client(client_id: str) -> None:
+    clients = google_clients()
+    _secrets.delete(_google_secret_name(client_id), clients.pop(client_id, ""))
+    write_json(_path(), {**read_json(_path()), "google": clients})
+
+
+def change_google_client(client_id: Any, new_id: Any, secret: Any) -> None:
+    """Replace a Google client, or only its secret, for every connector that
+    uses it. A sign-in belongs to the client that made it, so another client
+    ends them."""
+    from ..dispatch import stopgaps
+    stopgaps.refuse_dispatched("changing a connector")
+    new_id, secret = _typed_google_client(new_id, secret)
     with _locked():
-        before, kept_in = google_client()
-        kept_in = _secrets.save(_GOOGLE_SECRET, secret, kept_in)
-        write_json(_path(), {**read_json(_path()), "google": {"client_id": client_id, "secret_in": kept_in}})
-        if before and before != client_id:
-            # A sign-in belongs to the client that made it.
-            for found in every():
-                if catalog.is_google(found.kind) and found.kept_in:
-                    _forget(found, "The Google client changed")
+        if client_id not in google_clients():
+            raise KeyError("That Google client is no longer here. Reload the page")
+        _keep_google_client(new_id, secret)
+        if new_id == client_id:
+            return
+        for found in every():
+            if catalog.is_google(found.kind) and found.client_id == client_id:
+                _put(replace(_forget(found, "The Google client changed") if found.kept_in else found, client_id=new_id))
+        _drop_google_client(client_id)
 
 
 def client_of(found: Connector) -> Client:
     """As whom Istaryo renews this connector's sign-in."""
     if catalog.is_google(found.kind):
-        client_id, kept_in = google_client()
-        secret = _secrets.read(_GOOGLE_SECRET, kept_in) if client_id else ""
+        secret = _secrets.read(_google_secret_name(found.client_id), google_clients().get(found.client_id, ""))
         if not secret:
-            raise ConnectorError(f"Set up the Google client first, {WHERE}")
-        return Client(client_id, secret, "client_secret_post")
+            raise ConnectorError(f"The Google client of {found.name} is not on this computer. Ask the person to remove {found.name} "
+                                 f"and add it again {WHERE}")
+        return Client(found.client_id, secret, "client_secret_post")
     return Client(found.client_id, _secrets.read(_secret_name(found), found.secret_in), found.client_method)
 
 
@@ -221,27 +263,56 @@ def _to_ask(said: oauth.Found) -> tuple[str, ...]:
     return tuple(scope for scope in named if not _CHANGES.search(scope)) or named
 
 
-def add(kind: Any, name: Any = "", url: Any = "") -> Connector:
-    """Add a connector. A server is asked how to sign in to it first."""
+def add(kind: Any, name: Any = "", url: Any = "", workspace: Any = "", google: Any = None) -> Connector:
+    """Add a connector to a workspace. A server is asked how to sign in to it
+    first. ``google`` names the client a Google service signs in with: its
+    ``client_id``, and its ``client_secret`` unless Istaryo has it."""
     from ..dispatch import stopgaps
     stopgaps.refuse_dispatched("adding a connector")
     service = catalog.SERVICES.get(str(kind))
     if service is None:
         raise ConnectorError("Unknown kind of connector")
+    workspace, secret = _known(workspace), ""
+    name = _clean_name(name or ("" if kind == "server" else service.title))
+    if not _id(name):
+        raise ConnectorError("Use at least one letter or number in the name")
+    _refuse_taken(_id(name), workspace)
     if service.url:
-        found = Connector(str(kind), service.title, str(kind), service.url, scopes=service.scopes)
+        google = google if isinstance(google, dict) else {}
+        client_id = str(google.get("client_id") or "").strip()
+        if google.get("client_secret") or client_id not in google_clients():
+            client_id, secret = _typed_google_client(client_id, google.get("client_secret"))
+        found = Connector(_id(name), name, str(kind), service.url, workspace, scopes=service.scopes, client_id=client_id)
     else:
-        name, url = _clean_name(name), oauth.clean_url(url)
-        if not _id(name):
-            raise ConnectorError("Use at least one letter or number in the name")
+        url = oauth.clean_url(url)
         said = oauth.discover(url)
-        found = Connector(_id(name), name, str(kind), url, scopes=_to_ask(said),
+        found = Connector(_id(name), name, str(kind), url, workspace, scopes=_to_ask(said),
                           offered=tuple(dict.fromkeys((*said.needed, *said.offered))), open=said.authority is None)
     with _locked():
-        if any(other.id == found.id for other in every()):
-            raise ConnectorError(f"There is already a connector named {found.name}")
+        _refuse_taken(found.id, workspace)
+        if secret:
+            _keep_google_client(found.client_id, secret)
         _put(found)
     return found
+
+
+def _refuse_taken(id: str, workspace: str) -> None:
+    other = next((other for other in every() if other.id == id), None)
+    if other is not None:
+        where = f" in the workspace {other.workspace}" if other.workspace not in ("", workspace) else ""
+        raise ConnectorError(f"There is already a connector named {other.name}{where}. Choose another name")
+
+
+def share(id: str, shared: Any, workspace: Any = "") -> Connector:
+    """Let the agents of every workspace use a connector, or only those of one."""
+    from ..dispatch import stopgaps
+    stopgaps.refuse_dispatched("sharing a connector")
+    if not isinstance(shared, bool):
+        raise ConnectorError("Say whether the connector is shared")
+    with _locked():
+        found = replace(get(id), workspace="" if shared else _known(workspace))
+        _put(found)
+        return found
 
 
 def choose_scopes(id: str, scopes: Any) -> Connector:
@@ -264,9 +335,11 @@ def signed_in(id: str, authority: oauth.Authority, client: Client, port: int, re
     with _locked():
         before = get(id)
         google = catalog.is_google(before.kind)
+        if google and before.client_id != client.id:
+            raise ConnectorError("The Google client changed during the sign-in. Start again")
         found = replace(before, granted=before.scopes if tokens.scopes is None else tokens.scopes, resource=resource,
                         token_endpoint=authority.token_endpoint, revocation_endpoint=authority.revocation_endpoint,
-                        client_id="" if google else client.id, client_method="" if google else client.method,
+                        client_id=client.id, client_method="" if google else client.method,
                         port=0 if google else port, signed_in_at=time.time(), problem="")
         moved = _sign_in_name(before) != _sign_in_name(found)
         if moved:
@@ -297,21 +370,40 @@ def sign_out(id: str) -> tuple[Connector, bool]:
 
 
 def remove(id: str) -> bool:
-    """Delete a connector and its sign-in; whether its service confirmed the sign-out."""
+    """Delete a connector and its sign-in, and its Google client with the last
+    connector that uses it; whether its service confirmed the sign-out."""
     from ..dispatch import stopgaps
     stopgaps.refuse_dispatched("removing a connector")
     with _locked():
         found = get(id)
         confirmed = _revoke(found)
         _forget(found)
+        if catalog.is_google(found.kind) and not _others_of(found):
+            _drop_google_client(found.client_id)
         _write([other for other in every() if other.id != id])
         return confirmed
+
+
+def remove_workspace(workspace: str) -> Iterator[tuple[str, bool]]:
+    """Remove the connectors of a workspace that is being deleted, before
+    another one can take its name. Shared ones stay. The name of each as it
+    goes, and whether its service confirmed the sign-out."""
+    if not workspace:
+        raise ValueError("Name the workspace")
+    for found in every():
+        if found.workspace == workspace:
+            yield found.name, remove(found.id)
+
+
+def _others_of(found: Connector) -> list[Connector]:
+    """The other connectors that use the same Google client."""
+    return [other for other in every() if other.id != found.id and catalog.is_google(other.kind) and other.client_id == found.client_id]
 
 
 def _revoke(found: Connector) -> bool:
     if not found.kept_in:
         return True
-    if catalog.is_google(found.kind) and any(other.id != found.id and catalog.is_google(other.kind) and other.kept_in for other in every()):
+    if catalog.is_google(found.kind) and any(other.kept_in for other in _others_of(found)):
         return False  # Google would end the other connector's sign-in with this one
     if not found.revocation_endpoint:
         return False
@@ -333,7 +425,8 @@ def _forget(found: Connector, problem: str = "") -> Connector:
     """Delete the sign-in from this computer, keeping the connector."""
     _drop_credentials(found)
     _access.pop(found.id, None)
-    found = replace(found, granted=(), kept_in="", secret_in="", client_id="", client_method="none", port=0, signed_in_at=0.0, problem=problem)
+    found = replace(found, granted=(), kept_in="", secret_in="", client_id=found.client_id if catalog.is_google(found.kind) else "",
+                    client_method="none", port=0, signed_in_at=0.0, problem=problem)
     _put(found)
     return found
 
@@ -429,6 +522,7 @@ def public(found: Connector) -> dict:
     """A connector as the dashboard shows it; never what signs in."""
     service = catalog.SERVICES[found.kind]
     return {"id": found.id, "name": found.name, "kind": found.kind, "url": found.url, "reads": service.reads,
+            "shared": not found.workspace, "google_client": found.client_id if catalog.is_google(found.kind) else "",
             "scopes": list(found.scopes), "offered": list(found.offered), "granted": list(found.granted), "open": found.open,
             "ready": found.ready, "kept_in": found.kept_in, "signed_in_at": found.signed_in_at or None, "problem": found.problem}
 
@@ -441,7 +535,7 @@ def forget_all() -> Iterator[str]:
     if _keychain() is None:
         return
     entries = [(_sign_in_name(found), found.kept_in) for found in every()] + [(_secret_name(found), found.secret_in) for found in every()]
-    for name, kept_in in [*entries, (_GOOGLE_SECRET, google_client()[1])]:
+    for name, kept_in in [*entries, *((_google_secret_name(id), secret_in) for id, secret_in in google_clients().items())]:
         if kept_in != KEYCHAIN:
             continue
         try:

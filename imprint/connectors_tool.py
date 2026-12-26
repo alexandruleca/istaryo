@@ -7,22 +7,24 @@ import re
 from .connectors import calls, outside, store
 from .dispatch import stopgaps
 
-_NONE = f"There are no connectors. The person adds them {store.WHERE}: Gmail, Google Calendar, or an MCP server by its address."
+_NONE = f"This workspace has no connectors. The person adds them {store.WHERE}: Gmail, Google Calendar, or an MCP server by its address."
 
 
-def answer(action: str, connector: str = "", tool: str = "", arguments: dict | None = None) -> str:
-    """Raises ValueError, KeyError and PermissionError with a message for the agent."""
+def answer(action: str, connector: str = "", tool: str = "", arguments: dict | None = None, *, workspace: str) -> str:
+    """For an agent of ``workspace``, which hears nothing of another one's
+    connectors. Raises ValueError, KeyError and PermissionError with a message for the agent."""
     stopgaps.refuse_dispatched("using a connector")
     if action == "list":
-        return "\n".join(_line(found) for found in store.every()) or _NONE
+        return "\n".join(_line(found) for found in store.visible(workspace)) or _NONE
     if not connector:
         raise ValueError("Name the connector. action=\"list\" shows them")
+    chosen = _find(connector, workspace)
     if action == "call":
         if not tool:
             raise ValueError(f"Name the tool. action=\"tools\", connector=\"{connector}\" lists them")
-        return outside.wrap(store.get(connector).name, calls.call(connector, tool, arguments))
+        return outside.wrap(chosen.name, calls.call(connector, tool, arguments))
     listed = calls.tools(connector)
-    name = store.get(connector).name
+    name = chosen.name
     if tool:
         found = next((row for row in listed if row["name"] == tool), None)
         if found is None:
@@ -32,6 +34,13 @@ def answer(action: str, connector: str = "", tool: str = "", arguments: dict | N
         return f"{name} marks none of its tools as reading, so there is nothing to call. Connectors only read."
     lines = "\n".join(f"- {row['name']}({', '.join(row['input'].get('properties') or {})}): {_first(row['description'])}" for row in listed)
     return outside.wrap(name, lines) + f"\nFor one tool's arguments in full: action=\"tools\", connector=\"{connector}\", tool=\"…\"."
+
+
+def _find(connector: str, workspace: str) -> store.Connector:
+    found = next((found for found in store.visible(workspace) if found.id == connector), None)
+    if found is None:
+        raise KeyError(f"There is no connector named {connector}")
+    return found
 
 
 def _line(found: store.Connector) -> str:

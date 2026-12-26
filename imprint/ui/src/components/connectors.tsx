@@ -15,10 +15,11 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import { Spinner } from "@/components/loaders";
 import { PageHeader } from "@/components/split-page";
 import {
-  addConnector, cancelSignIn, getConnectors, removeConnector, saveGoogleClient, signOutConnector, startSignIn,
+  addConnector, cancelSignIn, changeGoogleClient, getConnectors, removeConnector, shareConnector, signOutConnector, startSignIn,
   type Connector, type Connectors as Listing,
 } from "@/lib/api";
 import { useCached } from "@/lib/use-cached";
@@ -29,21 +30,24 @@ const isGoogle = (kind: string) => kind === "gmail" || kind === "google-calendar
 /** Google's own page for a client that only its maker uses: a program on this computer, for agents. */
 const GOOGLE_SETUP = "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true";
 const POLL_MS = 1500;
+const list = new Intl.ListFormat("en");
 
-type Open = { on: "add" } | { on: "google" } | { on: "sign-in" | "sign-out" | "remove"; id: string };
+type Open = { on: "add" } | { on: "google" | "sign-in" | "sign-out" | "remove"; id: string };
 
 /** The services the person signed in to, which their agents read through Istaryo (imprint/connectors). */
 export function Connectors() {
   const [open, setOpen] = useState<Open | null>(null);
-  const listing = useCached("connectors", getConnectors, { global: true, persist: false, revalidateOnJobs: false });
+  const listing = useCached("connectors", getConnectors, { persist: false, revalidateOnJobs: false, workspaceOf: (answer) => answer.workspace });
   const { data } = listing;
+  const several = (data?.workspaces ?? 1) > 1;
   const at = open && "id" in open ? data?.connectors?.find((found) => found.id === open.id) : undefined;
+  const client = data?.google_clients?.find((found) => found.id === (open?.on === "google" ? open.id : at?.google_client));
   const close = () => setOpen(null);
 
   return (
     <div className="mx-auto w-full max-w-4xl pb-10">
       <PageHeader title="Connectors" count={data?.connectors?.length}
-        description="Services you sign in to once, so that every agent using Istaryo on this computer can read from them. Agents can only read: nothing is sent, changed or deleted."
+        description={`Services you sign in to once, so that ${several ? `the agents of the workspace ${data?.workspace}` : "your agents on this computer"} can read from them. Agents can only read: nothing is sent, changed or deleted.`}
         actions={<Button data-tour="connectors-new" onClick={() => setOpen({ on: "add" })} disabled={!data?.services}><Plus />Add a connector</Button>} />
       <div className="space-y-4 px-4 sm:px-8">
         {listing.error && !data ? <p role="alert" className="text-sm text-destructive">Connectors could not load: {listing.error.message}</p>
@@ -57,15 +61,24 @@ export function Connectors() {
             </Empty>
           ) : (
             <ul aria-label="Connectors" data-tour="connectors-list" className="divide-y divide-border rounded-lg border border-border">
-              {data.connectors.map((found) => <Row key={found.id} connector={found} onOpen={(on) => setOpen({ on, id: found.id })} />)}
+              {data.connectors.map((found) => (
+                <Row key={found.id} connector={found} workspace={several || found.shared ? data.workspace : ""}
+                  onOpen={(on) => setOpen({ on, id: found.id })} onShared={listing.mutate} />
+              ))}
             </ul>
           )}
-        {data?.google?.client_id && (
-          <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-            <span className="wrap-anywhere">Google client: {data.google.client_id}</span>
-            <Button variant="link" size="xs" className="px-0" onClick={() => setOpen({ on: "google" })}>Change it</Button>
+        {!!data?.elsewhere?.length && (
+          <p className="text-xs wrap-anywhere text-muted-foreground">
+            In other workspaces: {list.format(data.elsewhere.map((other) => `${other.name} (${other.workspace})`))}.
           </p>
         )}
+        {data?.google_clients?.map((client) => (
+          <p key={client.id} className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            <span className="wrap-anywhere">Google client of {list.format(client.used_by)}: {client.id}</span>
+            <Button variant="link" size="xs" className="px-0" aria-label={`Change the Google client of ${list.format(client.used_by)}`}
+              onClick={() => setOpen({ on: "google", id: client.id })}>Change it</Button>
+          </p>
+        ))}
         {!!data?.connectors?.length && (
           <p className="max-w-2xl text-xs text-muted-foreground">
             Istaryo does not save what a connector returns. An agent&apos;s own replies are learned as usual, including what it tells you from your mail or calendar.
@@ -80,18 +93,34 @@ export function Connectors() {
           setOpen(added && !added.open ? { on: "sign-in", id } : null);
         }} />
       )}
-      {open?.on === "google" && data && <GoogleDialog onClose={close} onSaved={(next) => { listing.mutate(next); toast.success("Saved the Google client"); close(); }} />}
+      {open?.on === "google" && client && <GoogleDialog client={client} onClose={close} onSaved={(next) => { listing.mutate(next); toast.success("Saved the Google client"); close(); }} />}
       {open?.on === "sign-in" && at && <SignInDialog key={at.id} connector={at} refresh={listing.refresh} onClose={close} />}
       {(open?.on === "sign-out" || open?.on === "remove") && at && (
-        <EndDialog connector={at} remove={open.on === "remove"} onClose={close} onEnded={(next) => { listing.mutate(next); close(); }} />
+        <EndDialog connector={at} remove={open.on === "remove"} alike={client?.used_by.filter((name) => name !== at.name) ?? []} onClose={close} onEnded={(next) => { listing.mutate(next); close(); }} />
       )}
     </div>
   );
 }
 
-function Row({ connector, onOpen }: { connector: Connector; onOpen: (on: "sign-in" | "sign-out" | "remove") => void }) {
+/** `workspace` is the open one, where a connector goes that is no longer shared; "" when there is no other. */
+function Row({ connector, workspace, onOpen, onShared }: {
+  connector: Connector; workspace: string; onOpen: (on: "sign-in" | "sign-out" | "remove") => void; onShared: (next: Listing) => void;
+}) {
   const Icon = ICONS[connector.kind] ?? Plug;
   const { ready, problem, name } = connector;
+  const [busy, setBusy] = useState(false);
+
+  async function share(shared: boolean) {
+    setBusy(true);
+    try {
+      onShared(await shareConnector(connector.id, shared, workspace));
+    } catch (e) {
+      toast.error(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3">
       <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -107,6 +136,12 @@ function Row({ connector, onOpen }: { connector: Connector; onOpen: (on: "sign-i
         {problem && (
           <p className="flex items-start gap-1 text-xs text-warning"><CircleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />{problem}. Agents cannot read it until you sign in again.</p>
         )}
+        {workspace && (
+          <label className="flex w-fit items-center gap-2 pt-1 text-xs text-muted-foreground">
+            <Switch checked={connector.shared} disabled={busy} onCheckedChange={(on) => void share(on)} aria-label={`Share ${name} with all workspaces`} />
+            {connector.shared ? "Shared with all workspaces" : `Only in the workspace ${workspace}`}
+          </label>
+        )}
       </div>
       <div className="flex items-center gap-1">
         {!connector.open && (ready
@@ -120,22 +155,45 @@ function Row({ connector, onOpen }: { connector: Connector; onOpen: (on: "sign-i
 
 // ── Adding ───────────────────────────────────────────────────
 
+/** The service's name, with a number when a connector has it already. */
+function freeName(title: string, listing: Listing): string {
+  const taken = new Set([...listing.connectors, ...listing.elsewhere].map((found) => found.name.toLowerCase()));
+  let name = title;
+  for (let count = 2; taken.has(name.toLowerCase()); count++) name = `${title} ${count}`;
+  return name;
+}
+
+/** The Google client whose account has no connector of this kind here yet, or "" for another account. */
+function likelyClient(kind: string, listing: Listing): string {
+  return listing.google_clients.find((client) => !listing.connectors.some((found) => found.kind === kind && found.google_client === client.id))?.id ?? "";
+}
+
 function AddDialog({ listing, onClose, onAdded }: { listing: Listing; onClose: () => void; onAdded: (next: Listing, id: string) => void }) {
   const id = useId();
-  const services = listing.services.filter((service) => service.id === "server" || !listing.connectors.some((found) => found.kind === service.id));
+  const { services, workspace } = listing;
+  const suggested = (kind: string) => (isGoogle(kind) ? freeName(services.find((service) => service.id === kind)!.title, listing) : "");
   const [kind, setKind] = useState(services[0]?.id ?? "server");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(() => suggested(kind));
   const [url, setUrl] = useState("");
+  const [account, setAccount] = useState(() => likelyClient(kind, listing));
   const [client, setClient] = useState({ id: "", secret: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const asksGoogle = isGoogle(kind) && !listing.google.ready;
+  const accounts = [
+    ...listing.google_clients.map((known) => ({ value: known.id, label: `The account of ${list.format(known.used_by)}` })),
+    { value: "", label: "Another Google account" },
+  ];
+
+  function choose(next: string) {
+    if (!name || name === suggested(kind)) setName(suggested(next));
+    setKind(next); setAccount(likelyClient(next, listing)); setError("");
+  }
 
   async function add() {
     setBusy(true); setError("");
     try {
-      if (asksGoogle) await saveGoogleClient(client.id, client.secret);
-      const next = await addConnector(kind === "server" ? { kind, name, url } : { kind });
+      const next = await addConnector({ kind, name, workspace,
+        ...(isGoogle(kind) ? { google: account ? { client_id: account } : { client_id: client.id, client_secret: client.secret } } : { url }) });
       onAdded(next, next.id);
     } catch (e) {
       setError(message(e));
@@ -155,7 +213,7 @@ function AddDialog({ listing, onClose, onAdded }: { listing: Listing; onClose: (
             <Field>
               <FieldLabel htmlFor={`${id}-kind`}>Service</FieldLabel>
               <Select items={services.map((service) => ({ value: service.id, label: service.title }))} value={kind}
-                onValueChange={(value) => { setKind(value as string); setError(""); }}>
+                onValueChange={(value) => choose(value as string)}>
                 <SelectTrigger id={`${id}-kind`} className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent alignItemWithTrigger={false}>
                   {services.map((service) => <SelectItem key={service.id} value={service.id}>{service.title}</SelectItem>)}
@@ -166,21 +224,32 @@ function AddDialog({ listing, onClose, onAdded }: { listing: Listing; onClose: (
                   : `${services.find((service) => service.id === kind)?.reads}.`}
               </FieldDescription>
             </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
+              <Input id={`${id}-name`} value={name} maxLength={60} required placeholder="Example app"
+                aria-describedby={`${id}-name-help`} onChange={(event) => setName(event.target.value)} />
+              <FieldDescription id={`${id}-name-help`} className="text-xs">Your agents call it by this name, so say whose it is when you have several.</FieldDescription>
+            </Field>
             {kind === "server" && (
-              <>
-                <Field>
-                  <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
-                  <Input id={`${id}-name`} value={name} maxLength={60} required placeholder="Example app" onChange={(event) => setName(event.target.value)} />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor={`${id}-url`}>Address</FieldLabel>
-                  <Input id={`${id}-url`} value={url} required inputMode="url" spellCheck={false} autoComplete="off" placeholder="https://app.example.org/mcp"
-                    aria-describedby={`${id}-url-help`} onChange={(event) => setUrl(event.target.value)} />
-                  <FieldDescription id={`${id}-url-help`} className="text-xs">It usually ends in /mcp.</FieldDescription>
-                </Field>
-              </>
+              <Field>
+                <FieldLabel htmlFor={`${id}-url`}>Address</FieldLabel>
+                <Input id={`${id}-url`} value={url} required inputMode="url" spellCheck={false} autoComplete="off" placeholder="https://app.example.org/mcp"
+                  aria-describedby={`${id}-url-help`} onChange={(event) => setUrl(event.target.value)} />
+                <FieldDescription id={`${id}-url-help`} className="text-xs">It usually ends in /mcp.</FieldDescription>
+              </Field>
             )}
-            {asksGoogle && <GoogleFields client={client} onChange={setClient} />}
+            {isGoogle(kind) && accounts.length > 1 && (
+              <Field>
+                <FieldLabel htmlFor={`${id}-account`}>Google account</FieldLabel>
+                <Select items={accounts} value={account} onValueChange={(value) => { setAccount(value as string); setError(""); }}>
+                  <SelectTrigger id={`${id}-account`} className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    {accounts.map((known) => <SelectItem key={known.value} value={known.value}>{known.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </Field>
+            )}
+            {isGoogle(kind) && !account && <GoogleFields client={client} onChange={setClient} />}
           </FieldGroup>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
@@ -200,7 +269,7 @@ function GoogleFields({ client, onChange }: { client: GoogleClient; onChange: (n
   return (
     <>
       <div className="space-y-2 rounded-lg border border-border bg-muted/40 p-3 text-sm">
-        <p className="font-medium">Once, for Gmail and Google Calendar together</p>
+        <p className="font-medium">Once for each Google account</p>
         <ol className="list-decimal space-y-1 pl-5 text-muted-foreground">
           <li><a href={GOOGLE_SETUP} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-foreground underline underline-offset-2">Open Google&apos;s setup for personal use<ExternalLink className="size-3" aria-hidden /></a> with the account to read, in a new project.</li>
           <li>Make a client of the type <span className="text-foreground">Desktop app</span>, with <span className="text-foreground">Use this client for an AI-powered agent</span> ticked.</li>
@@ -219,15 +288,17 @@ function GoogleFields({ client, onChange }: { client: GoogleClient; onChange: (n
   );
 }
 
-function GoogleDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (next: Listing) => void }) {
-  const [client, setClient] = useState({ id: "", secret: "" });
+function GoogleDialog({ client: { id, used_by }, onClose, onSaved }: {
+  client: Listing["google_clients"][number]; onClose: () => void; onSaved: (next: Listing) => void;
+}) {
+  const [client, setClient] = useState({ id, secret: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function save() {
     setBusy(true); setError("");
     try {
-      onSaved(await saveGoogleClient(client.id, client.secret));
+      onSaved(await changeGoogleClient(id, client.id, client.secret));
     } catch (e) {
       setError(message(e));
       setBusy(false);
@@ -240,7 +311,7 @@ function GoogleDialog({ onClose, onSaved }: { onClose: () => void; onSaved: (nex
         <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); if (!busy) void save(); }}>
           <DialogHeader>
             <DialogTitle>Change the Google client</DialogTitle>
-            <DialogDescription>With another client ID you sign in to Gmail and Google Calendar again. A new secret for the same client keeps your sign-ins.</DialogDescription>
+            <DialogDescription>With another client ID you sign in to {list.format(used_by)} again. A new secret for the same client keeps your sign-ins.</DialogDescription>
           </DialogHeader>
           <FieldGroup className="gap-4"><GoogleFields client={client} onChange={setClient} /></FieldGroup>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -338,7 +409,10 @@ function SignInDialog({ connector, refresh, onClose }: { connector: Connector; r
 
 // ── Ending ───────────────────────────────────────────────────
 
-function EndDialog({ connector, remove, onClose, onEnded }: { connector: Connector; remove: boolean; onClose: () => void; onEnded: (next: Listing) => void }) {
+/** `alike` are the other connectors that sign in with the same Google client. */
+function EndDialog({ connector, remove, alike, onClose, onEnded }: {
+  connector: Connector; remove: boolean; alike: string[]; onClose: () => void; onEnded: (next: Listing) => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { id, name } = connector;
@@ -350,8 +424,9 @@ function EndDialog({ connector, remove, onClose, onEnded }: { connector: Connect
       const done = remove ? `Removed ${name}` : `Signed out of ${name}`;
       if (next.confirmed) toast.success(done, { icon: <CircleCheck className="size-4" aria-hidden /> });
       else toast.warning(done, {
-        description: isGoogle(connector.kind) ? "Google may still list Istaryo until you also sign out of its other service, or remove it in your Google Account."
-          : "Its server did not confirm it. You can also end the sign-in there.",
+        description: !isGoogle(connector.kind) ? "Its server did not confirm it. You can also end the sign-in there."
+          : alike.length ? `Google may still list Istaryo until you also sign out of ${list.format(alike)}, or remove it in your Google Account.`
+          : "Google did not confirm it. You can also remove Istaryo in your Google Account.",
       });
       onEnded(next);
     } catch (e) {
@@ -366,7 +441,8 @@ function EndDialog({ connector, remove, onClose, onEnded }: { connector: Connect
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">{remove ? `Remove ${name}?` : `Sign out of ${name}?`}</AlertDialogTitle>
           <AlertDialogDescription>
-            Agents can no longer read it{connector.open ? "" : ", and its sign-in is deleted from this computer"}. Nothing changes at the service itself.
+            Agents{connector.shared ? " of every workspace" : ""} can no longer read it{connector.open ? "" : ", and its sign-in is deleted from this computer"}. Nothing changes at the service itself.
+            {remove && isGoogle(connector.kind) && !alike.length && " Its Google client is deleted from this computer too, so keep the client ID and secret if you want to add it again."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

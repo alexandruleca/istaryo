@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 
+from . import config
 from .connections_api import _answer
 from .connectors import catalog, sign_in, store
 
@@ -14,10 +15,15 @@ router = APIRouter(prefix="/api/connectors")
 
 
 def _listed(**more) -> dict:
-    client_id, secret_in = store.google_client()
-    return {**more, "connectors": [{**store.public(found), **sign_in.state(found.id)} for found in store.every()],
+    """The open workspace's connectors and the shared ones; of the others only
+    whose they are, since their names are taken too."""
+    workspace, known = config.get_active_workspace(), config.get_known_workspaces()
+    everything = store.every()
+    return {**more, "workspace": workspace, "workspaces": len(known),
+            "connectors": [{**store.public(found), **sign_in.state(found.id)} for found in everything if found.workspace in ("", workspace)],
+            "elsewhere": [{"name": found.name, "workspace": found.workspace} for found in everything if found.workspace not in ("", workspace)],
             "services": [{"id": id, "title": service.title, "reads": service.reads} for id, service in catalog.SERVICES.items()],
-            "google": {"client_id": client_id, "ready": bool(client_id and secret_in)}}
+            "google_clients": [{"id": id, "used_by": [found.name for found in everything if found.client_id == id]} for id in store.google_clients()]}
 
 
 @router.get("")
@@ -27,16 +33,24 @@ async def listed():
 
 @router.post("")
 async def add(request: Request):
-    return await _answer(request, lambda fields: _listed(id=store.add(fields.get("kind"), fields.get("name"), fields.get("url")).id))
+    return await _answer(request, lambda fields: _listed(id=store.add(
+        fields.get("kind"), fields.get("name"), fields.get("url"), fields.get("workspace"), fields.get("google")).id))
 
 
-# Before the routes with an id. No connector is called "google": a server's name could give that id, but not this method.
-@router.put("/google")
-async def google(request: Request):
-    def save(fields: dict) -> dict:
-        store.save_google_client(fields.get("client_id"), fields.get("client_secret"))
+@router.put("/google/{client_id}")
+async def google(client_id: str, request: Request):
+    def change(fields: dict) -> dict:
+        store.change_google_client(client_id, fields.get("client_id"), fields.get("client_secret"))
         return _listed()
-    return await _answer(request, save)
+    return await _answer(request, change)
+
+
+@router.put("/{id}/shared")
+async def share(id: str, request: Request):
+    def change(fields: dict) -> dict:
+        store.share(id, fields.get("shared"), fields.get("workspace"))
+        return _listed()
+    return await _answer(request, change)
 
 
 @router.post("/{id}/sign-in")

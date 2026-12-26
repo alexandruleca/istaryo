@@ -139,9 +139,7 @@ func connectorEntries(raw []byte) (entries []keychainEntry, err error) {
 			KeptIn        string `json:"kept_in"`
 			SecretIn      string `json:"secret_in"`
 		} `json:"connectors"`
-		Google struct {
-			SecretIn string `json:"secret_in"`
-		} `json:"google"`
+		Google map[string]string `json:"google"` // client ID: where its secret is
 	}
 	err = json.Unmarshal(raw, &list)
 	add := func(keptIn, name string) {
@@ -155,6 +153,8 @@ func connectorEntries(raw []byte) (entries []keychainEntry, err error) {
 		add(connector.KeptIn, name)
 		add(connector.SecretIn, name+" client")
 	}
-	add(list.Google.SecretIn, "google client")
+	for client, keptIn := range list.Google {
+		add(keptIn, "google client "+client)
+	}
 	return entries, err
 }

@@ -83,7 +83,7 @@ func TestUninstallConnectionKeys(t *testing.T) {
 				list = `{"connections": secret-in-json`
 			}
 			// The digest binds a sign-in to these addresses; tests/test_connectors.py has the same one.
-			connectors := `{"google":{"client_id":"id","secret_in":"keychain"},"connectors":[
+			connectors := `{"google":{"123-abc.apps.googleusercontent.com":"keychain"},"connectors":[
 				{"id":"gmail","kept_in":"keychain","secret_in":"","url":"https://mcp.example/mcp","token_endpoint":"https://id.example/token"},
 				{"id":"notes","kept_in":"file","secret_in":"file","url":"https://notes.example/mcp","token_endpoint":"https://id.example/token"}]}`
 			if mode == "file" {
@@ -133,18 +133,18 @@ func TestUninstallConnectionKeys(t *testing.T) {
 			}
 			failed := mode == "broken" || mode == "missing"
 			for phrase, shown := range map[string]bool{
-				"[!] Istaryo model connection ":     failed || mode == "crash" || mode == "refused" || mode == "corrupt",
-				"Python could not finish":           failed || mode == "crash",
-				"keychain did not confirm":          mode == "refused",
-				"first https://api.example.org:443": failed || mode == "refused",
-				"second http://::1:8080":            failed || mode == "crash",
-				"[!] Istaryo connector ":            failed || mode == "refused",
-				`"gmail 046999a92fdaafd0"`:          failed || mode == "refused",
-				`"google client"`:                   failed || mode == "refused",
-				"notes ":                            false,
-				"local http://":                     false,
-				"none https://":                     false,
-				"secret-":                           false,
+				"[!] Istaryo model connection ":                      failed || mode == "crash" || mode == "refused" || mode == "corrupt",
+				"Python could not finish":                            failed || mode == "crash",
+				"keychain did not confirm":                           mode == "refused",
+				"first https://api.example.org:443":                  failed || mode == "refused",
+				"second http://::1:8080":                             failed || mode == "crash",
+				"[!] Istaryo connector ":                             failed || mode == "refused",
+				`"gmail 046999a92fdaafd0"`:                           failed || mode == "refused",
+				`"google client 123-abc.apps.googleusercontent.com"`: failed || mode == "refused",
+				"notes ":        false,
+				"local http://": false,
+				"none https://": false,
+				"secret-":       false,
 			} {
 				if strings.Contains(string(out), phrase) != shown {
 					t.Errorf("expected %q shown=%t in:\n%s", phrase, shown, out)

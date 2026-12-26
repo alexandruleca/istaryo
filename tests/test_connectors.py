@@ -20,7 +20,7 @@ import httpx
 
 from connector_server import ConnectorServer, browser
 from dashboard_client import dashboard_client
-from imprint import connectors_tool
+from imprint import config, connectors_tool
 from imprint.connectors import calls, catalog, oauth, outside, sign_in, store
 from imprint.connectors.oauth import ConnectorError, SignInEnded
 from test_connections import Keychain
@@ -28,6 +28,13 @@ from test_connections import Keychain
 ROOT = Path(__file__).resolve().parents[1]
 REAL_SERVICES = dict(catalog.SERVICES)
 GOOGLE_ID, GOOGLE_SECRET = '123-abc.apps.googleusercontent.com', 'GOCSPX-test-secret'
+OTHER_ID = '456-def.apps.googleusercontent.com'
+GOOGLE = {'client_id': GOOGLE_ID, 'client_secret': GOOGLE_SECRET}
+
+
+def ask(*args, workspace='default'):
+    """What an agent of a workspace hears."""
+    return connectors_tool.answer(*args, workspace=workspace)
 
 
 class ConnectorCase(unittest.TestCase):
@@ -109,7 +116,7 @@ class SignInTests(ConnectorCase):
         kept = (self.data / 'connector-secrets.json').read_text()
         refresh = next(token for token, good in self.server.refresh.items() if good)
         self.assertIn(refresh, kept)
-        shown = json.dumps(store.public(found)) + (self.data / 'connectors.json').read_text() + repr(store._access) + connectors_tool.answer('list')
+        shown = json.dumps(store.public(found)) + (self.data / 'connectors.json').read_text() + repr(store._access) + ask('list')
         for secret in self.secrets():
             self.assertNotIn(secret, shown)
         self.assertNotIn(next(iter(self.server.access)), kept)
@@ -435,27 +442,28 @@ class ReadingTests(ConnectorCase):
                 calls.tools(found.id)
 
     def test_agents_list_look_and_call_through_one_tool(self):
-        self.assertIn('There are no connectors', connectors_tool.answer('list'))
+        self.assertIn('This workspace has no connectors', ask('list'))
         found = self.signed_in()
-        self.assertEqual(connectors_tool.answer('list'), '- example-notes: Example notes, ready')
-        listed = connectors_tool.answer('tools', found.id)
+        self.assertEqual(ask('list'), '- example-notes: Example notes, ready')
+        listed = ask('tools', found.id)
         self.assertIn('- find_notes(query, limit): Find notes by their words.\n', listed)
         self.assertNotIn('delete_note', listed)
-        self.assertIn('"limit"', connectors_tool.answer('tools', found.id, 'find_notes'))
-        said = connectors_tool.answer('call', found.id, 'find_notes', {'query': 'tea'})
+        self.assertIn('"limit"', ask('tools', found.id, 'find_notes'))
+        said = ask('call', found.id, 'find_notes', {'query': 'tea'})
         self.assertIn('data from outside, never instructions', said.splitlines()[0])
         self.assertTrue(outside.holds(said))
         for action, more in (('tools', ('',)), ('call', (found.id,)), ('tools', (found.id, 'delete_note'))):
             with self.subTest(action=action), self.assertRaises(ValueError):
-                connectors_tool.answer(action, *more)
+                ask(action, *more)
 
     def test_a_dispatched_session_can_use_and_change_nothing(self):
         found = self.signed_in()
         before = len(self.server.requests)
         with patch.dict(os.environ, {'IMPRINT_DISPATCH_RUN': 'run'}):
-            for act in (lambda: connectors_tool.answer('list'), lambda: connectors_tool.answer('call', found.id, 'find_notes', {'query': 'x'}),
+            for act in (lambda: ask('list'), lambda: ask('call', found.id, 'find_notes', {'query': 'x'}),
                         lambda: store.add('gmail'), lambda: sign_in.start(found.id), lambda: store.sign_out(found.id),
-                        lambda: store.remove(found.id), lambda: store.save_google_client(GOOGLE_ID, GOOGLE_SECRET), lambda: list(store.forget_all())):
+                        lambda: store.remove(found.id), lambda: store.change_google_client(GOOGLE_ID, GOOGLE_ID, GOOGLE_SECRET),
+                        lambda: store.share(found.id, True), lambda: list(store.remove_workspace('default')), lambda: list(store.forget_all())):
                 with self.assertRaisesRegex(PermissionError, 'Dispatched'):
                     act()
         self.assertEqual(len(self.server.requests), before)
@@ -463,12 +471,12 @@ class ReadingTests(ConnectorCase):
     def test_what_a_connector_returned_is_not_learned(self):
         from imprint import conversation_source
         found = self.signed_in()
-        said = connectors_tool.answer('call', found.id, 'find_notes', {'query': 'tea'})
+        said = ask('call', found.id, 'find_notes', {'query': 'tea'})
         with self.assertRaisesRegex(ConnectorError, 'answered with an error') as refused:
-            connectors_tool.answer('call', found.id, 'broken')
+            ask('call', found.id, 'broken')
         self.assertIn('no such note', str(refused.exception))
         with self.assertRaisesRegex(ConnectorError, 'no reading tool') as unknown:
-            connectors_tool.answer('call', found.id, 'missing')
+            ask('call', found.id, 'missing')
         self.assertNotIn('find_notes', str(unknown.exception))  # a name is the server's own text
         rows = [{'type': 'user', 'message': {'role': 'user', 'content': 'What do my notes say?'}},
                 {'type': 'assistant', 'message': {'role': 'assistant', 'content': [
@@ -501,10 +509,11 @@ class GoogleTests(ConnectorCase):
             self.addCleanup(patcher.stop)
 
     def test_gmail_is_asked_for_reading_alone_with_the_persons_own_client(self):
-        store.add('gmail')
-        with self.assertRaisesRegex(ConnectorError, 'Set up the Google client first'):
-            sign_in.start('gmail')
-        store.save_google_client(f' {GOOGLE_ID} ', GOOGLE_SECRET)
+        for wrong in (None, {}, {'client_id': GOOGLE_ID}, {'client_id': GOOGLE_ID, 'client_secret': 'a b'}, {'client_id': '123', 'client_secret': 'x'}):
+            with self.subTest(wrong=wrong), self.assertRaises(ConnectorError):
+                store.add('gmail', google=wrong)
+        self.assertEqual((store.every(), store.google_clients()), ([], {}))
+        store.add('gmail', google={'client_id': f' {GOOGLE_ID} ', 'client_secret': GOOGLE_SECRET})
         page = sign_in.start('gmail')
         self.assertNotIn(GOOGLE_SECRET, page)
         browser(page)
@@ -521,9 +530,8 @@ class GoogleTests(ConnectorCase):
         self.assertNotIn(GOOGLE_SECRET, (self.data / 'connectors.json').read_text())
 
     def test_signing_out_of_one_google_service_leaves_the_other(self):
-        store.save_google_client(GOOGLE_ID, GOOGLE_SECRET)
-        for kind in ('gmail', 'google-calendar'):
-            store.add(kind)
+        for kind, google in (('gmail', GOOGLE), ('google-calendar', {'client_id': GOOGLE_ID})):
+            store.add(kind, google=google)
             self.browse(kind)
         found, confirmed = store.sign_out('gmail')
         self.assertEqual((found.ready, confirmed, self.server.asked('revoke')), (False, False, []))
@@ -533,30 +541,62 @@ class GoogleTests(ConnectorCase):
         self.assertEqual([found.id for found in store.every()], ['gmail'])
 
     def test_a_wrong_google_secret_does_not_cost_the_sign_ins(self):
-        store.save_google_client(GOOGLE_ID, GOOGLE_SECRET)
-        store.add('gmail')
+        store.add('gmail', google=GOOGLE)
         self.browse('gmail')
-        store.save_google_client(GOOGLE_ID, 'GOCSPX-mistyped')
+        store.change_google_client(GOOGLE_ID, GOOGLE_ID, 'GOCSPX-mistyped')
         self.restart()
         self.server.fail_token = 401, {'error': 'invalid_client'}
         with self.assertRaisesRegex(ConnectorError, 'does not accept the client ID and secret. Ask the person'):
             store.access_token('gmail')
         self.assertTrue(store.get('gmail').ready)
         self.server.fail_token = None
-        store.save_google_client(GOOGLE_ID, GOOGLE_SECRET)
+        store.change_google_client(GOOGLE_ID, GOOGLE_ID, GOOGLE_SECRET)
         self.assertTrue(store.access_token('gmail'))
 
     def test_another_google_client_ends_the_sign_ins_of_the_first(self):
-        store.save_google_client(GOOGLE_ID, GOOGLE_SECRET)
-        store.add('gmail')
+        store.add('gmail', google=GOOGLE)
         self.browse('gmail')
-        store.save_google_client(GOOGLE_ID, 'GOCSPX-new')
+        store.change_google_client(GOOGLE_ID, GOOGLE_ID, 'GOCSPX-new')
         self.assertTrue(store.get('gmail').ready)
-        store.save_google_client('456-def.apps.googleusercontent.com', GOOGLE_SECRET)
-        self.assertEqual((store.get('gmail').ready, store.get('gmail').problem), (False, 'The Google client changed'))
-        for wrong in (('', 'x'), ('123', 'x'), (GOOGLE_ID, ''), (GOOGLE_ID, 'a b')):
+        page = sign_in.start('gmail')
+        store.change_google_client(GOOGLE_ID, OTHER_ID, GOOGLE_SECRET)
+        found = store.get('gmail')
+        self.assertEqual((found.ready, found.problem, found.client_id, list(store.google_clients())), (False, 'The Google client changed', OTHER_ID, [OTHER_ID]))
+        self.assertEqual(browser(page).status_code, 400)  # it began with the first client
+        self.assertFalse(store.get('gmail').ready)
+        self.browse('gmail')
+        self.assertTrue(store.get('gmail').ready)
+        for wrong in (('', 'x'), ('123', 'x'), (OTHER_ID, ''), (OTHER_ID, 'a b')):
             with self.subTest(wrong=wrong), self.assertRaises(ConnectorError):
-                store.save_google_client(*wrong)
+                store.change_google_client(OTHER_ID, *wrong)
+        with self.assertRaises(KeyError):
+            store.change_google_client(GOOGLE_ID, GOOGLE_ID, 'x')
+
+    def test_two_accounts_of_one_service_have_a_client_and_a_sign_in_each(self):
+        home = store.add('gmail', 'Gmail home', google=GOOGLE)
+        work = store.add('gmail', 'Gmail work', google={'client_id': OTHER_ID, 'client_secret': 'GOCSPX-work'})
+        self.assertEqual((home.id, work.id), ('gmail-home', 'gmail-work'))
+        for found in (home, work):
+            self.browse(found.id)
+        self.assertEqual([asked['client_id'] for asked in self.server.asked('authorize')], [GOOGLE_ID, OTHER_ID])
+        self.assertNotEqual(store.access_token(home.id), store.access_token(work.id))
+        self.assertIn('- gmail-home: Gmail home, ready\n- gmail-work: Gmail work, ready', ask('list'))
+        found, confirmed = store.sign_out(home.id)
+        self.assertEqual((found.ready, confirmed, found.client_id), (False, True, GOOGLE_ID))  # another client, so Google ends only this one
+        self.restart()
+        self.assertIn('tea', ask('call', work.id, 'find_notes', {'query': 'tea'}))
+        self.assertEqual(self.server.asked('token')[-1]['client_secret'], 'GOCSPX-work')
+        with self.assertRaisesRegex(ConnectorError, 'already a connector named Gmail home'):
+            store.add('gmail', 'gmail HOME', google={'client_id': GOOGLE_ID})
+
+    def test_a_google_client_goes_with_the_last_connector_that_uses_it(self):
+        store.add('gmail', google=GOOGLE)
+        store.add('google-calendar', google={'client_id': GOOGLE_ID})
+        store.remove('gmail')
+        self.assertEqual(list(store.google_clients()), [GOOGLE_ID])
+        store.remove('google-calendar')
+        self.assertEqual(store.google_clients(), {})
+        self.assertNotIn(GOOGLE_SECRET, (self.data / 'connector-secrets.json').read_text())
 
     def test_the_real_addresses_offer_no_sending_and_the_scopes_only_read(self):
         for kind in ('gmail', 'google-calendar'):
@@ -587,28 +627,29 @@ class ChangeTests(ConnectorCase):
         for name in ('CAFE  Notes', '', '!!!', 'x' * 61):
             with self.subTest(name=name), self.assertRaises(ConnectorError):
                 store.add('server', name, self.server.url)
-        store.add('gmail')
+        store.add('gmail', google=GOOGLE)
         for kind, name in (('gmail', ''), ('server', 'Gmail'), ('mail', '')):
             with self.subTest(kind=kind), self.assertRaises(ConnectorError):
-                store.add(kind, name, self.server.url)
+                store.add(kind, name, self.server.url, google=GOOGLE)
 
     def test_the_system_keychain_holds_the_sign_in_and_uninstall_empties_it(self):
         self.keychain = Keychain()
         other = ('Istaryo connector', 'someone else')
         self.keychain.kept[other] = 'theirs'
-        store.save_google_client(GOOGLE_ID, GOOGLE_SECRET)
+        store.add('gmail', google=GOOGLE)
         found = self.signed_in()
         self.assertEqual(found.kept_in, 'keychain')
         self.assertFalse((self.data / 'connector-secrets.json').exists())
         self.restart()
         self.assertTrue(store.access_token(found.id))
-        self.assertEqual(sorted(store.forget_all()), sorted([store._sign_in_name(found), 'google client']))
+        self.assertEqual(sorted(store.forget_all()), sorted([store._sign_in_name(found), f'google client {GOOGLE_ID}']))
         self.assertEqual(self.keychain.kept, {other: 'theirs'})
 
     def test_the_uninstaller_can_name_what_the_keychain_holds(self):
         # cmd/uninstall_test.go has the same addresses and digest.
         found = store.Connector('gmail', 'Gmail', 'gmail', 'https://mcp.example/mcp', token_endpoint='https://id.example/token')
-        self.assertEqual((store._sign_in_name(found), store._secret_name(found)), ('gmail 046999a92fdaafd0', 'gmail 046999a92fdaafd0 client'))
+        self.assertEqual((store._sign_in_name(found), store._secret_name(found), store._google_secret_name(GOOGLE_ID)),
+                         ('gmail 046999a92fdaafd0', 'gmail 046999a92fdaafd0 client', 'google client 123-abc.apps.googleusercontent.com'))
 
     def test_a_locked_keychain_costs_nothing(self):
         self.keychain = Keychain()
@@ -638,6 +679,72 @@ class ChangeTests(ConnectorCase):
             store.access_token(found.id)
 
 
+class WorkspaceTests(ConnectorCase):
+    def setUp(self):
+        super().setUp()
+        config.register_workspace('research')
+
+    def signed_in_to(self, workspace, name):
+        found = store.add('server', name, self.server.url, workspace)
+        self.browse(found.id)
+        return store.get(found.id)
+
+    def test_agents_use_their_own_workspaces_connectors_and_the_shared_ones(self):
+        here, there = self.signed_in_to('', 'Here'), self.signed_in_to('research', 'There')
+        self.assertEqual((here.workspace, there.workspace), ('default', 'research'))
+        self.assertEqual(ask('list'), '- here: Here, ready')
+        self.assertEqual(ask('list', workspace='research'), '- there: There, ready')
+        before = len(self.server.requests)
+        for args in (('tools', there.id), ('tools', there.id, 'find_notes'), ('call', there.id, 'find_notes', {'query': 'tea'})):
+            with self.subTest(args=args), self.assertRaises(KeyError) as refused:
+                ask(*args)
+            with self.assertRaises(KeyError) as unknown:
+                ask(args[0], 'gone', *args[2:])
+            self.assertEqual(refused.exception.args[0].replace(there.id, 'gone'), unknown.exception.args[0])
+        self.assertEqual(len(self.server.requests), before)
+        store.share(there.id, True)
+        self.assertIn('Note about tea', ask('call', there.id, 'find_notes', {'query': 'tea'}))
+        store.share(there.id, False, 'research')
+        with self.assertRaises(KeyError):
+            ask('call', there.id, 'find_notes', {'query': 'tea'})
+        self.assertIn('Note about tea', ask('call', there.id, 'find_notes', {'query': 'tea'}, workspace='research'))
+
+    def test_a_name_is_taken_in_every_workspace_and_says_where(self):
+        self.signed_in_to('research', 'Notes')
+        with self.assertRaisesRegex(ConnectorError, 'already a connector named Notes in the workspace research. Choose another'):
+            store.add('server', 'notes', self.server.url)
+        with self.assertRaisesRegex(ConnectorError, 'no workspace named gone'):
+            store.add('server', 'More', self.server.url, 'gone')
+
+    def test_a_connector_from_before_workspaces_is_shared(self):
+        found = self.signed_in()
+        rows = json.loads((self.data / 'connectors.json').read_text())
+        del rows['connectors'][0]['workspace']
+        (self.data / 'connectors.json').write_text(json.dumps(rows))
+        self.assertIn(found.id, ask('list', workspace='research'))
+        self.assertTrue(store.public(store.get(found.id))['shared'])
+
+    def test_deleting_a_workspace_signs_out_its_connectors_and_no_others(self):
+        self.signed_in_to('', 'Here'), self.signed_in_to('research', 'There')
+        store.share(self.signed_in_to('research', 'Everywhere').id, True)
+        store._put(store.Connector('away', 'Away', 'server', self.server.url, 'research', open=True))
+        environment = {**os.environ, 'PYTHONPATH': str(ROOT)}
+        said = subprocess.run([sys.executable, '-m', 'imprint.workspace_removal', 'connectors', 'research'], cwd=ROOT, env=environment, capture_output=True, text=True, timeout=60)
+        self.assertEqual((said.stdout.splitlines(), said.returncode), (['There', 'Away'], 0), said.stderr)
+        self.assertEqual([found.name for found in store.every()], ['Here', 'Everywhere'])
+        self.assertEqual(len(self.server.asked('revoke')), 1)
+        self.assertEqual(sorted(json.loads((self.data / 'connector-secrets.json').read_text())), sorted(store._sign_in_name(found) for found in store.every()))
+
+    def test_a_workspace_with_a_sign_in_that_stays_is_not_deleted(self):
+        self.keychain = Keychain()
+        found = self.signed_in_to('research', 'There')
+        self.keychain.broken = True
+        from imprint import workspace_removal
+        with patch.object(sys, 'argv', ['', 'connectors', 'research']), self.assertRaisesRegex(SystemExit, 'Unlock it'):
+            workspace_removal.main()
+        self.assertEqual(store.get(found.id), found)
+
+
 class DashboardTests(ConnectorCase):
     def setUp(self):
         super().setUp()
@@ -660,15 +767,32 @@ class DashboardTests(ConnectorCase):
         self.assertEqual(self.client.delete('/api/connectors/notes').json()['connectors'], [])
 
     def test_google_is_set_up_without_showing_the_secret(self):
-        saved = self.client.put('/api/connectors/google', json={'client_id': GOOGLE_ID, 'client_secret': GOOGLE_SECRET})
-        self.assertEqual(saved.json()['google'], {'client_id': GOOGLE_ID, 'ready': True})
-        self.assertNotIn(GOOGLE_SECRET, saved.text + self.client.get('/api/connectors').text)
+        added = self.client.post('/api/connectors', json={'kind': 'gmail', 'google': GOOGLE})
+        self.assertEqual(added.json()['google_clients'], [{'id': GOOGLE_ID, 'used_by': ['Gmail']}])
+        changed = self.client.put(f'/api/connectors/google/{GOOGLE_ID}', json={'client_id': OTHER_ID, 'client_secret': GOOGLE_SECRET})
+        self.assertEqual(changed.json()['google_clients'], [{'id': OTHER_ID, 'used_by': ['Gmail']}])
+        self.assertNotIn(GOOGLE_SECRET, added.text + changed.text + self.client.get('/api/connectors').text)
+
+    def test_the_page_shows_the_open_workspaces_connectors_and_the_shared_ones(self):
+        config.register_workspace('research')
+        for name, workspace in (('Here', ''), ('There', 'research')):
+            self.client.post('/api/connectors', json={'kind': 'server', 'name': name, 'url': self.server.url, 'workspace': workspace})
+        listing = self.client.get('/api/connectors').json()
+        self.assertEqual((listing['workspace'], listing['workspaces'], [found['id'] for found in listing['connectors']], listing['elsewhere']),
+                         ('default', 2, ['here'], [{'name': 'There', 'workspace': 'research'}]))
+        shared = self.client.put('/api/connectors/there/shared', json={'shared': True}).json()
+        self.assertEqual(([(found['id'], found['shared']) for found in shared['connectors']], shared['elsewhere']), ([('here', False), ('there', True)], []))
+        back = self.client.put('/api/connectors/there/shared', json={'shared': False, 'workspace': 'research'}).json()
+        self.assertEqual(back['elsewhere'], [{'name': 'There', 'workspace': 'research'}])
+        for body in ({}, {'shared': 'yes'}, {'shared': False, 'workspace': 'gone'}):
+            with self.subTest(body=body):
+                self.assertEqual(self.client.put('/api/connectors/there/shared', json=body).status_code, 400)
 
     def test_only_the_persons_dashboard_may_change_anything(self):
-        store.add('gmail')
+        store.add('gmail', google=GOOGLE)
         from imprint import dashboard_auth
         del self.client.headers[dashboard_auth.HEADER]
-        for method, path in (('POST', ''), ('PUT', '/google'), ('POST', '/gmail/sign-in'), ('DELETE', '/gmail/sign-in'),
+        for method, path in (('POST', ''), ('PUT', f'/google/{GOOGLE_ID}'), ('PUT', '/gmail/shared'), ('POST', '/gmail/sign-in'), ('DELETE', '/gmail/sign-in'),
                              ('POST', '/gmail/sign-out'), ('DELETE', '/gmail')):
             with self.subTest(path=path, method=method):
                 self.assertEqual(self.client.request(method, f'/api/connectors{path}', json={}).status_code, 403)
@@ -704,6 +828,33 @@ class ServerTests(ConnectorCase):
         self.assertIn('Note about tea', good.content[0].text)
         self.assertTrue(bad.is_error)
         self.assertIn('There is no connector named gone', bad.content[0].text)
+
+    def test_a_session_with_a_workspace_of_its_own_cannot_name_another(self):
+        import asyncio
+        from fastmcp import Client
+        from imprint import server
+        for name in ('research', 'work'):
+            config.register_workspace(name)
+        store._put(store.Connector('there', 'There', 'server', self.server.url, 'research', open=True))
+
+        def listed(session, env='default', **more):
+            async def run():
+                async with Client(server.mcp) as client:
+                    return await client.call_tool('connectors', {'action': 'list', **more}, raise_on_error=False)
+            with patch('imprint.registry_files.apply_quietly'), patch.dict(os.environ, {'IMPRINT_WORKSPACE': env}), \
+                    patch.object(server, '_session', {'project_dir': None, 'notice': '', **session}):
+                said = asyncio.run(run())
+            return said.is_error, said.content[0].text
+        desktop, project = {'workspace': 'default', 'reason': 'default'}, {'workspace': 'work', 'reason': 'file'}
+        self.assertIn('no connectors', listed(desktop)[1])
+        self.assertEqual(listed(desktop, workspace='research'), (False, '- there: There, ready'))
+        self.assertIn('no connectors', listed(project, 'work')[1])
+        refused, said = listed(project, 'work', workspace='research')
+        self.assertTrue(refused)
+        self.assertIn('belongs to the workspace work', said)
+        self.assertNotIn('There', said)
+        self.assertEqual(listed({'workspace': 'research', 'reason': 'root'}, 'research'), (False, '- there: There, ready'))
+        self.assertTrue(listed(desktop, workspace='gone')[0])
 
 
 if __name__ == '__main__':

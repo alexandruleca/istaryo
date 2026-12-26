@@ -84,7 +84,7 @@ func fakeTool(log string, args []string) int {
 		record("forget sign-ins")
 		if os.Getenv("IMPRINT_TEST_UNINSTALL") != "refused" {
 			fmt.Println(`"gmail 046999a92fdaafd0"`)
-			fmt.Println(`"google client"`)
+			fmt.Println(`"google client 123-abc.apps.googleusercontent.com"`)
 		}
 	case len(args) > 0 && args[0] == "install" && slices.Contains(args, "--dry-run"):
 		files, excluded := fakeInstallFiles(args)

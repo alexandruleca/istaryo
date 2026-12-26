@@ -213,6 +213,9 @@ func workspaceDelete(projectDir, dataDir, name string) {
 		out, err := runner.PythonOutput(platform.VenvPython(projectDir),
 			[]string{"PYTHONPATH=" + projectDir, "IMPRINT_DATA_DIR=" + dataDir}, "-m", "imprint.workspace_removal", action, name)
 		if err != nil {
+			if out != "" {
+				output.Info(out)
+			}
 			output.Fail("workspace '" + name + "' was not deleted completely: " + err.Error())
 		}
 		if out == "" {
@@ -224,6 +227,13 @@ func workspaceDelete(projectDir, dataDir, name string) {
 	if platform.FileExists(filepath.Join(dataDir, "sync-pairs.sqlite3")) {
 		for _, host := range python("unpair") {
 			output.Success("no longer syncs with " + host + ", which keeps its copy and drops the pairing when both next connect")
+		}
+	}
+
+	// Also first: a new workspace of this name must not inherit an account.
+	if platform.FileExists(filepath.Join(dataDir, "connectors.json")) {
+		for _, connector := range python("connectors") {
+			output.Success("removed the connector " + connector)
 		}
 	}
 
