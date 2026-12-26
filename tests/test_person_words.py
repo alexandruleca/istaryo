@@ -1,4 +1,4 @@
-"""A message confirmed with Ranyar's PIN as the person's own words (ADR 0624):
+"""A message confirmed with Ranyar's PIN as the person's own words (ADR 0629):
 only the live link confirms one, for a phone whose switches are on; Istaryo's
 Claude Code mod gets it from the dashboard server's memory; and every other
 message goes as before."""

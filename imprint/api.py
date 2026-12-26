@@ -290,7 +290,7 @@ async def _start_queue_dispatcher():
     # Skills and personas: written into the clients, edits there taken back (ADR 0169).
     from . import registry_files
     app.state.registry_pass = asyncio.create_task(registry_files.loop())
-    # Istaryo's Claude Code mod is there while a paired phone's switch asks for it (ADR 0624).
+    # Istaryo's Claude Code mod is there while a paired phone's switch asks for it (ADR 0629).
     from . import person_words_mod
     app.state.person_words_mod = asyncio.create_task(person_words_mod.run())
     # New releases install by themselves when nothing would be interrupted (ADR 0175).
@@ -2705,7 +2705,7 @@ async def api_sync_cancel(request: Request):
 
 @app.post("/api/agents/person-words")
 async def api_agents_person_words(request: Request):
-    """Istaryo's Claude Code mod (ADR 0624), through its helper: ``{ticket,
+    """Istaryo's Claude Code mod (ADR 0629), through its helper: ``{ticket,
     busy}`` for the next message the person confirmed on their phone, ``{text,
     receipt}`` or ``{}``, and ``{receipt, sent}`` once the session started on it
     or refused it. It hands over what the live link confirmed already and

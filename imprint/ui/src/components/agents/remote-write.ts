@@ -9,7 +9,7 @@ export type Written = { kind: "prompt"; prompt: HostedPrompt } | { kind: "messag
 export const promptsTo = (agent: LiveAgent, remote: boolean) => remote && isHosted(agent);
 
 /** Whether the agent takes what the person sends from this phone under Ranyar's PIN as their own words, an approval
- * too (ADR 0624): where the device's switch is on, a hosted session, and a Claude Code one in a terminal. */
+ * too (ADR 0629): where the device's switch is on, a hosted session, and a Claude Code one in a terminal. */
 export const ownWords = (agent: LiveAgent, workspaces: string[] | undefined) => !!agent.workspace
   && !!workspaces?.includes(agent.workspace) && (isHosted(agent) || agent.client === "claude-code");
 

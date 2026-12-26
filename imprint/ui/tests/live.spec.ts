@@ -550,7 +550,7 @@ test("automode is a phone's own grant beside answering, and Live shows it on wit
   expect(ended).toEqual([{ fingerprint: 'pppppppp' }]);
 });
 
-// Own words (ADR 0624): what the person sends from a phone under its PIN counts as theirs only behind a switch of
+// Own words (ADR 0629): what the person sends from a phone under its PIN counts as theirs only behind a switch of
 // its own, which needs answering on, and which a device without Ranyar never shows.
 test("what I confirm on a phone counts as my own words only behind its own switch", async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });

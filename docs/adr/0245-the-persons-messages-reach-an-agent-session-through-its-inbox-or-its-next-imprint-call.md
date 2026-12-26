@@ -10,7 +10,7 @@ description: The person messages any running agent session on this device from L
   - [ADR 0240](0240-the-persons-comments-reach-a-working-agent-after-its-next-tool-call.md) — its notice registry gains a `msg:` source, and Claude Code's cross-session inbox, which it rejected for comments, carries the person's messages first
 - Amended by:
   - [ADR 0601](0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md) — a message may carry files, and one with files is kept until they go
-  - [ADR 0624](0624-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md) — a message confirmed with Ranyar's PIN goes first to a mod in the Claude Code session, which submits it as the person's own words
+  - [ADR 0629](0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md) — a message confirmed with Ranyar's PIN goes first to a mod in the Claude Code session, which submits it as the person's own words
 - Related: [ADR 0222](0222-only-clients-with-a-sandbox-or-a-check-of-each-action-are-dispatched.md) (Dispatched sessions' flags, unchanged), [ADR 0244](0244-an-agents-whole-conversation-shows-in-a-side-panel-while-it-is-open.md) (the trail that shows the messages)
 
 ## Context

@@ -16,7 +16,7 @@ const FAILURES = { answer: "Could not change agent access", start: "Could not ch
  * message and stop this device's agents (ADR 0252); "start" lets it start new sessions here (ADR 0531);
  * "automode" lets it have this device allow its agents' permission requests for a while (ADR 0554);
  * "dispatch" lets it read and change this device's Dispatcher roles and limits (ADR 0610);
- * "words" has agents take what the person sends from Ranyar under its PIN as their own words, approvals too (ADR 0624). */
+ * "words" has agents take what the person sends from Ranyar under its PIN as their own words, approvals too (ADR 0629). */
 export function AgentAccessSwitch({ peer, onChanged, grant = "answer" }: {
   peer: PairedDevice; onChanged: () => Promise<unknown>; grant?: keyof typeof ACTIONS;
 }) {

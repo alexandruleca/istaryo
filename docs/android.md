@@ -177,7 +177,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Tap one to open it as a chat, in the desktop's conversation view: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny**, or the client's own buttons in a hosted session, answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
   Those answers count as yours.
-  A message counts as yours too, an approval such as "yes, merge it" included, once you turn on **Take what I confirm on `<device>` as my own words** for this phone on the laptop, under **Devices**, beside **Let `<device>` answer my agents** ([ADR 0624](adr/0624-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
+  A message counts as yours too, an approval such as "yes, merge it" included, once you turn on **Take what I confirm on `<device>` as my own words** for this phone on the laptop, under **Devices**, beside **Let `<device>` answer my agents** ([ADR 0629](adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
   It then holds for each message you send while your PIN counts, and the agent reads which phone sent it and when you entered the PIN.
   The line under the message box says so before you send.
   It reaches the sessions Istaryo hosts and Claude Code in a terminal; restart the Claude Code sessions that were open when you turned the switch on.

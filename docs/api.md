@@ -743,7 +743,7 @@ OpenAPI schema at `/openapi.json` always matches the running container.
 `lets_peer_answer` and `lets_peer_start` (**Let `<device>` start sessions here**, [ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)) change the local grant for this pair only and return the updated `peers` list.
 `lets_peer_automode` (**Let `<device>` turn on automode**, [ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)) needs `lets_peer_answer` beside it; turning either off ends an automode that device turned on.
 `lets_peer_dispatch` (**Let `<device>` control this Dispatcher**, [ADR 0610](adr/0610-a-paired-device-controls-this-dispatcher-only-when-the-person-allows-it-here.md)) lets that device read and change this one's Dispatcher over the live link.
-`takes_peer_words` (**Take what I confirm on `<device>` as my own words**, [ADR 0624](adr/0624-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)) counts beside `lets_peer_answer`, and is a 400 for a device that does not run Ranyar.
+`takes_peer_words` (**Take what I confirm on `<device>` as my own words**, [ADR 0629](adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)) counts beside `lets_peer_answer`, and is a 400 for a device that does not run Ranyar.
 `POST /api/agents/person-words` is for Istaryo's mod in Claude Code only: `{ticket, busy}` answers `{text, receipt}` or `{}`, and `{receipt, sent}` answers `{settled}`.
 Forget and remove require prior user confirmation (the literal `true`) and cover
 every paired workspace with that device. Forget revokes and reports remote

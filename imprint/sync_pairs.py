@@ -242,7 +242,7 @@ def set_lets_peer_dispatch(pair_id, allowed):
 
 
 def set_takes_peer_words(pair_id, allowed):
-    """"Take what I confirm on <device> as my own words" (ADR 0624): local
+    """"Take what I confirm on <device> as my own words" (ADR 0629): local
     consent, as :func:`set_lets_peer_answer`, which it needs beside it. Only
     for a phone or tablet, whose app asks for the PIN that confirms."""
     if allowed is True and not satellite.paired_with(get(pair_id)):

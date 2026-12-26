@@ -376,7 +376,7 @@ def codex_permission_request(payload, data_dir):
 
 
 def person_words(payload, data_dir):
-    """The helper of Istaryo's Claude Code mod (ADR 0624): bring its question
+    """The helper of Istaryo's Claude Code mod (ADR 0629): bring its question
     to the dashboard server of this data folder and print the answer. That
     server alone knows which messages the person confirmed; with none running
     there is no answer."""

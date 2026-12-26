@@ -178,7 +178,7 @@ class DashboardTests(unittest.TestCase):
             send.assert_not_called()
 
     def test_only_the_native_side_says_that_the_pin_confirmed_a_message(self):
-        """ADR 0624: what the page wrote about a confirmation never leaves the
+        """ADR 0629: what the page wrote about a confirmation never leaves the
         phone, and only a message carries the PIN's age."""
         claimed = {'agent': 'a', 'text': 'yes', 'confirmed': {'pin_age': 0}}
         with patch.object(live_link, 'call', return_value={'state': 'delivered'}) as send:

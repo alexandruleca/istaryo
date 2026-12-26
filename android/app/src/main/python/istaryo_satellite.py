@@ -438,7 +438,7 @@ class Pairing:
 AGENT_OPS = ('answer', 'message', 'stop', 'prompt', 'cancel', 'start', 'automode')  # automode: ADR 0554
 
 
-# What the person writes to an agent, which the laptop may take as their own words (ADR 0624).
+# What the person writes to an agent, which the laptop may take as their own words (ADR 0629).
 WORDS_OPS = ('message', 'prompt')
 
 

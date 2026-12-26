@@ -1,4 +1,4 @@
-"""Istaryo's mod in Claude Code (ADR 0624), which submits what the person
+"""Istaryo's mod in Claude Code (ADR 0629), which submits what the person
 confirmed with Ranyar's PIN as their own words (:mod:`imprint.person_words`).
 
 It is there only while a paired phone's "Take what I confirm on <device> as my

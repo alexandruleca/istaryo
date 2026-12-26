@@ -142,7 +142,7 @@ class Scope:
     starts: frozenset[str] = frozenset()       # "Let <device> start sessions here" on sending pairs (ADR 0531)
     autos: frozenset[str] = frozenset()        # "Let <device> turn on automode" beside answers, on sending pairs (ADR 0554)
     dispatches: frozenset[str] = frozenset()   # "Let <device> control this Dispatcher" on sending pairs (ADR 0610)
-    words: frozenset[str] = frozenset()        # "Take what I confirm on <device> as my own words" beside answers (ADR 0624)
+    words: frozenset[str] = frozenset()        # "Take what I confirm on <device> as my own words" beside answers (ADR 0629)
 
     def told(self) -> dict:
         """What the other device hears of it: the ids only."""
@@ -569,7 +569,7 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
     if not any(pair in theirs['receives'] and pair in scope.answers and here == workspace for pair, here in scope.sends):
         raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} answer its agents in this workspace")
     from . import person_words
-    # The one place that takes a message as confirmed by the person (ADR 0624): never by what the message says alone.
+    # The one place that takes a message as confirmed by the person (ADR 0629): never by what the message says alone.
     trusted = any(pair in theirs['receives'] and pair in scope.words and here == workspace for pair, here in scope.sends)
     words = person_words.confirmed(body.get('confirmed'), link.plan.hostname) if trusted else None
     return act(agent, op, body, link.plan.hostname, files=True, words=words)
@@ -602,7 +602,7 @@ def act(agent: dict, op: str, body: dict, source: str, *, files: bool = False, w
     ``files``: whether ``source`` may send some with a message, as a paired
     device may (ADR 0596). Those of any other are refused, never dropped.
     ``words``: that the person confirmed a message or prompt on their phone
-    (ADR 0624), which only ``_act`` says; a ``confirmed`` in ``body`` counts for nothing here."""
+    (ADR 0629), which only ``_act`` says; a ``confirmed`` in ``body`` counts for nothing here."""
     from . import agent_messages, config, permission_prompts
     workspace = agent['workspace']
     agent_id = agent['id']

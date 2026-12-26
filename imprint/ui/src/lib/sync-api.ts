@@ -164,7 +164,7 @@ export interface PairedDevice {
   lets_peer_automode?: boolean;
   /** "Let <device> control this Dispatcher" (ADR 0610): local, off by default, never synced. */
   lets_peer_dispatch?: boolean;
-  /** "Take what I confirm on <device> as my own words" (ADR 0624): local, off by default, never synced; needs
+  /** "Take what I confirm on <device> as my own words" (ADR 0629): local, off by default, never synced; needs
    * lets_peer_answer, and only for Ranyar. */
   takes_peer_words?: boolean;
   /** The other device is Ranyar, the phone and tablet app, which alone turns automode on and asks for a PIN. */

@@ -184,7 +184,7 @@ With the switch off, the peer can still read the requests and choices.
 The first accepted answer counts, whether it comes from the host or a paired device, and a remote answer names the device in the conversation ([ADR 0252](../adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
 With the switch on, the peer's message box also sends the session a prompt, which is your next turn: it starts one at once when the session is idle and waits for the turn that runs, as a message typed here does.
 Its **Stop** stops the running turn as **Stop and send now** does, answering the requests it waits on as cancelled, and leaves the session open.
-A message sent from Ranyar under its PIN says so in its first line instead, where this device takes that phone's messages as your own words ([ADR 0624](../adr/0624-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
+A message sent from Ranyar under its PIN says so in its first line instead, where this device takes that phone's messages as your own words ([ADR 0629](../adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
 The conversation names the device on its prompts and on a turn it stopped ([ADR 0530](../adr/0530-istaryo-hosts-claude-code-and-codex-so-every-client-can-run-remote-ready.md)).
 A controller does the same from the controller page with its `write` and `stop` permissions, for a session whose **Remote control** switch is on ([sync](../sync.md#remote-control-channel)).
 

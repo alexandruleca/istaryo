@@ -1576,7 +1576,7 @@ async def main():
 
         while line := await asyncio.to_thread(sys.stdin.readline):
             op, body = json.loads(line)
-            pin_age = body.pop('pin_age', None)  # Android's, beside what the page wrote (ADR 0624)
+            pin_age = body.pop('pin_age', None)  # Android's, beside what the page wrote (ADR 0629)
             if body.get('attachments'):
                 status, staged = await asyncio.to_thread(stage, body.pop('attachments'))
                 if status != 200:  # refused on the phone, before Android would ask
@@ -1915,7 +1915,7 @@ class TwoDeviceTests(unittest.TestCase):
         self.assertEqual(request('conversation', {'agent': 'nobody'}), {'refused': 'That agent is not shared with this device'})
 
     def test_what_the_person_confirmed_with_the_pin_is_their_own_words_only_where_the_laptop_takes_it(self):
-        """ADR 0624 over a local relay, from the native confirmation to the
+        """ADR 0629 over a local relay, from the native confirmation to the
         hosted session: a message sent under the PIN says who sent it, where
         and when once the laptop's switch for that phone is on. Without the
         PIN, without the switch, or when only the page claims it, it arrives as

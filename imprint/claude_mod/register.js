@@ -1,4 +1,4 @@
-// Istaryo's mod for Claude Code: submits what the person confirmed with Ranyar's PIN as their own words (ADR 0624).
+// Istaryo's mod for Claude Code: submits what the person confirmed with Ranyar's PIN as their own words (ADR 0629).
 //
 // Istaryo writes this file into ~/.claude/skills/istaryo-ranyar while a phone's "Take what I confirm on ... as my own
 // words" is on, and removes it with the last one. It submits nothing but what the dashboard server on this computer

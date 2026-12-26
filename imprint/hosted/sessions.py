@@ -397,7 +397,7 @@ class Session:
         ``files`` are uploads as Chat takes them (ADR 0596): a message with one
         that is refused is not sent, and nothing of it is kept. ``words``: that
         the person confirmed it on their phone (``person_words.Confirmed``,
-        ADR 0624), which its first line then says in place of the device's name."""
+        ADR 0629), which its first line then says in place of the device's name."""
         text = _message(text, files=bool(files))
         with self._lock:
             self._open()   # before the work of reading its files

@@ -22,7 +22,7 @@ cannot be told apart), and one that could not be written is ``failed``;
 both go to the notice path.
 
 One the person confirmed with Ranyar's PIN goes first to Istaryo's mod in the
-session (``person_words``, ADR 0624), which submits it as the person's own
+session (``person_words``, ADR 0629), which submits it as the person's own
 words. Until its time is up the inbox and the notices leave it alone (state
 ``person``, shown as waiting; ``inbox_at`` is when the time is up); then it goes
 as any other. That state only delays: it never makes a message confirmed.
@@ -483,7 +483,7 @@ def mark(message_id: str, state: str, note: str | None = None) -> None:
 
 def hold(message_id: str, until: float) -> bool:
     """Keep a message from the inbox and the notices until then, while Istaryo's
-    mod submits it (ADR 0624); False when it went one of those ways already."""
+    mod submits it (ADR 0629); False when it went one of those ways already."""
     with agent_activity.connection() as conn:
         held = conn.execute("UPDATE agent_messages SET inbox_at = ? WHERE id = ? AND state = 'person' AND inbox_at > ?",
                             (until, message_id, time.time())).rowcount
@@ -504,7 +504,7 @@ def let_go(message_id: str) -> None:
 
 def in_own_words(message_id: str, at: float | None = None) -> None:
     """The session's turn started on the message, submitted as the person's own
-    words (ADR 0624): delivered and seen so, also when it came another way first."""
+    words (ADR 0629): delivered and seen so, also when it came another way first."""
     at = at or time.time()
     with agent_activity.connection() as conn:
         conn.execute("UPDATE agent_messages SET state = 'delivered', via = 'person', delivered_at = ?, seen_at = ?, note = NULL"
@@ -577,7 +577,7 @@ def by_inbox(board_session: str, now: float | None = None) -> None:
         return
     now = time.time() if now is None else now
     with agent_activity.connection() as conn:
-        # One kept for Istaryo's mod whose time is up goes as any other (ADR 0624).
+        # One kept for Istaryo's mod whose time is up goes as any other (ADR 0629).
         rows = [dict(r) for r in conn.execute("SELECT * FROM agent_messages WHERE board_session = ? AND (state IN"
                                               " ('waiting', 'inbox') OR (state = 'person' AND inbox_at <= ?)) ORDER BY sent_at",
                                               (board_session, now)).fetchall()]

@@ -1,5 +1,5 @@
 ---
-title: ADR 0624 — A message confirmed with Ranyar's PIN reaches Claude Code as the person's own words
+title: ADR 0629 — A message confirmed with Ranyar's PIN reaches Claude Code as the person's own words
 description: A message the person sends from Ranyar under its PIN, to a device that takes that phone's messages as theirs, is submitted in a terminal Claude Code session by a mod of Istaryo's as the person's own words, naming the device, the PIN and the time; every other message goes as before and approves nothing.
 ---
 

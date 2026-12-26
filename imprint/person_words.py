@@ -1,5 +1,5 @@
 """Messages the person confirmed with Ranyar's PIN, on their way to a Claude Code
-session as the person's own words (ADR 0624).
+session as the person's own words (ADR 0629).
 
 Claude Code takes what its cross-session inbox brings as another session's, so
 an agent rightly refuses a "yes, merge it" from there. A mod of Istaryo's

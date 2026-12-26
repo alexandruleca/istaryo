@@ -369,7 +369,7 @@ Questions, plans, mode switches and Cursor CLI calls still wait for the person.
 The switch needs the answer switch, defaults to off, is set only here and is never synced.
 Turning either switch off, or **Turn off** on Live, ends automode ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).
 
-For such a phone or tablet, **Take what I confirm on `<device>` as my own words** has this device's agents take each message you send there under Ranyar's PIN as yours, an approval too ([ADR 0624](adr/0624-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
+For such a phone or tablet, **Take what I confirm on `<device>` as my own words** has this device's agents take each message you send there under Ranyar's PIN as yours, an approval too ([ADR 0629](adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
 It needs **Let `<device>` answer my agents** beside it, defaults to off, is set only here and is never synced.
 While it is on, Istaryo keeps a mod named `istaryo-ranyar` in the `skills` folder of each connected Claude Code profile; restart the sessions that were open before.
 

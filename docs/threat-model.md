@@ -212,7 +212,7 @@ A controller is a browser the person pairs with one device; it acts for the pers
 Rules such as "merge only after the user approved it" make the person's words in a conversation a permission.
 Allowing a prompt or answering a question from another device goes through the client's own prompt and counts; this section is about messages.
 
-Whether an agent takes a message as approval depends on the way in, as real runs on 2026-12-26 showed ([ADR 0624](adr/0624-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)):
+Whether an agent takes a message as approval depends on the way in, as real runs on 2026-12-26 showed ([ADR 0629](adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)):
 
 - **Confirmed with Ranyar's PIN**: a message sent from Ranyar while its PIN counts, to a device where **Take what I confirm on `<device>` as my own words** is on for that phone, counts as yours.
   A mod of Istaryo's submits it in a Claude Code session in a terminal, and a hosted session gets it as its next prompt.
