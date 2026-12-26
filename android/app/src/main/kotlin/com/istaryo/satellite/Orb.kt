@@ -1,11 +1,8 @@
 package com.istaryo.satellite
 
 import android.annotation.SuppressLint
-import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import android.util.Log
 import java.util.UUID
@@ -87,8 +84,6 @@ internal data class RingLayout(val x: Float, val y: Float, val actions: List<Pai
 /** Whether the person wants the floating button, where it rests, and what they have already looked at. */
 @SuppressLint("UseKtx") // The app does not depend on core-ktx for its edit { } helper.
 internal object Orb {
-    private var watching = false
-
     private fun prefs(context: Context) = context.getSharedPreferences("orb", Context.MODE_PRIVATE)
 
     /** Off until the person turns it on, as on the desktop (ADR 0174). */
@@ -99,7 +94,7 @@ internal object Orb {
 
     fun turn(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("on", on).apply()
-        if (on) start(context) else context.stopService(Intent(context, OrbService::class.java))
+        if (on) start(context, asked = true) else stop(context)
     }
 
     fun place(context: Context) = prefs(context).run { OrbPlace(getBoolean("right", true), getFloat("down", OrbPlace().down)) }
@@ -112,11 +107,17 @@ internal object Orb {
 
     fun lastLook(context: Context) = prefs(context).getLong("looked", 0)
 
-    /** Starts the button's service if it is wanted and allowed. [boot]: from a broadcast, where Android lets only a
-     * foreground service start. Elsewhere Ranyar is or was just on screen, and a plain start cannot end the app when
-     * the service is stopped before it is up. */
-    fun start(context: Context, boot: Boolean = false) {
-        if (!on(context) || !allowed(context)) return
+    private fun stop(context: Context) = context.stopService(Intent(context, OrbService::class.java))
+
+    /** Starts the button's service if the person wants it and Android lets it show, or was [asked] to let it just now:
+     * the service then waits for that. [boot]: from a broadcast, where Android lets only a foreground service start.
+     * Elsewhere Ranyar is on screen, and a plain start cannot end the app when the service is stopped before it is up. */
+    fun start(context: Context, boot: Boolean = false, asked: Boolean = false) {
+        if (!on(context)) return
+        if (!asked && !allowed(context)) {
+            stop(context)
+            return
+        }
         val service = Intent(context, OrbService::class.java)
         try {
             if (boot) context.startForegroundService(service) else context.startService(service)
@@ -124,24 +125,5 @@ internal object Orb {
             // Ranyar's next opening starts it.
             Log.w("Istaryo", "The floating button could not start (${error.javaClass.simpleName})")
         }
-    }
-
-    /** Shows the button once the person allows it in Android's settings, also when they do not come back to Ranyar. */
-    fun awaitAllowed(context: Context) {
-        if (watching) return
-        watching = true
-        val app = context.applicationContext
-        val main = Handler(Looper.getMainLooper())
-        val ops = app.getSystemService(AppOpsManager::class.java)
-        ops.startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, app.packageName, object : AppOpsManager.OnOpChangedListener {
-            override fun onOpChanged(op: String?, name: String?) {
-                main.post {
-                    if (!watching || !allowed(app)) return@post
-                    watching = false
-                    ops.stopWatchingMode(this)
-                    start(app)
-                }
-            }
-        })
     }
 }

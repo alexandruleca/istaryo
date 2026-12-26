@@ -219,7 +219,7 @@ function FloatingButton() {
       <Switch checked={state.on} onCheckedChange={on => setState(floating(on ? "on" : "off"))} />
     </label>
     {state.on && !state.allowed && <div role="status" className="grid gap-2">
-      <p>Android does not let Ranyar show over other apps yet. Allow it under <b>Display over other apps</b>.</p>
+      <p>Android does not let Ranyar show over other apps yet. In its <b>Display over other apps</b> list, choose Ranyar and allow it.</p>
       <div><Button className="min-h-11" variant="outline" onClick={() => setState(floating("allow"))}>Open Android&apos;s setting</Button></div>
     </div>}
     <p className={hint}>

@@ -4,7 +4,6 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -45,8 +44,6 @@ internal class OrbView(context: Context, private val hands: Hands? = null) : Vie
         /** Dragged by this much since the finger went down. */
         fun dragged(dx: Float, dy: Float)
         fun dropped()
-        /** The screen was turned or resized. */
-        fun turned()
     }
 
     private val dp = resources.displayMetrics.density
@@ -143,11 +140,6 @@ internal class OrbView(context: Context, private val hands: Hands? = null) : Vie
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         if (hands != null) systemGestureExclusionRects = listOf(Rect(0, 0, width, height))
-    }
-
-    override fun onConfigurationChanged(config: Configuration) {
-        super.onConfigurationChanged(config)
-        post { hands?.turned() }
     }
 
     companion object {

@@ -4,15 +4,18 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.AppOpsManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.drawable.Icon
 import android.hardware.display.DisplayManager
@@ -43,6 +46,12 @@ class OrbService : Service() {
     private var ring: OrbRing? = null
     private var slide: ValueAnimator? = null
 
+    // The person allows it in Android's settings, or takes that back. Without this service Android would have
+    // frozen the app by then, and it would hear of neither.
+    private val permission = AppOpsManager.OnOpChangedListener { _, _ ->
+        main.post { if (running === this) follow((application as IstaryoApp).screen.visible) }
+    }
+
     private val receiver = object : BroadcastReceiver() {
         // The home button and the screen going off leave the app under the ring, so they close it as well.
         override fun onReceive(context: Context, intent: Intent) = if (intent.action == RECOUNT) recount() else closeRing()
@@ -67,13 +76,17 @@ class OrbService : Service() {
             Orb.keep(this@OrbService, place)
             settle(place)
         }
+    }
 
-        override fun turned() {
+    // Asked of the windows' context, not of the button: Android tells a window it hides, as under its own settings, nothing.
+    private val turning = object : ComponentCallbacks {
+        override fun onConfigurationChanged(config: Configuration) {
             closeRing()
             slide?.cancel()
             val (x, y) = Orb.place(this@OrbService).corner(area(), size())
             move(x, y)
         }
+        @Deprecated("Android's own", ReplaceWith("")) override fun onLowMemory() {}
     }
 
     override fun onBind(intent: Intent?) = null
@@ -84,12 +97,15 @@ class OrbService : Service() {
         screen = createDisplayContext(getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY))
             .createWindowContext(LayoutParams.TYPE_APPLICATION_OVERLAY, null)
         windows = screen.getSystemService(WindowManager::class.java)
+        screen.registerComponentCallbacks(turning)
         val filter = IntentFilter(RECOUNT).apply {
             @Suppress("DEPRECATION") // Apps may no longer send it; Android still does when the person goes home.
             addAction(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
             addAction(Intent.ACTION_SCREEN_OFF)
         }
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED) else registerReceiver(receiver, filter)
+        getSystemService(AppOpsManager::class.java)
+            .startWatchingMode(AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, packageName, permission)
         // The button first: from Android 15 its window is what lets this service come to the foreground
         // when Android restarts it while Ranyar is away.
         if (!(application as IstaryoApp).screen.visible) show()
@@ -109,6 +125,8 @@ class OrbService : Service() {
     override fun onDestroy() {
         running = null
         hide()
+        screen.unregisterComponentCallbacks(turning)
+        getSystemService(AppOpsManager::class.java).stopWatchingMode(permission)
         unregisterReceiver(receiver)
         super.onDestroy()
     }
@@ -141,12 +159,12 @@ class OrbService : Service() {
     }
 
     private fun show() {
+        if (!Orb.allowed(this)) return hide()
         if (orb != null) return
-        if (!Orb.allowed(this)) return stopSelf()
         val view = OrbView(screen, hands)
         val (x, y) = Orb.place(this).corner(area(), size())
         at = window(size(), LayoutParams.FLAG_NOT_FOCUSABLE).apply { this.x = x; this.y = y }
-        if (!add(view, at)) return stopSelf()
+        if (!add(view, at)) return
         orb = view
         recount()
     }
@@ -203,7 +221,8 @@ class OrbService : Service() {
         val items = listOf(
             RingItem(R.drawable.ic_orb_open, getString(R.string.orb_open)) { go(QuickAction.OPEN) },
             // A recording holds the microphone: Echo opens without listening.
-            RingItem(R.drawable.ic_orb_echo, getString(R.string.orb_echo)) { go(if (since == null) QuickAction.TALK else QuickAction.ASK) },
+            if (since == null) RingItem(R.drawable.ic_orb_echo, getString(R.string.orb_echo)) { go(QuickAction.TALK) }
+            else RingItem(R.drawable.ic_orb_echo, getString(R.string.orb_ask)) { go(QuickAction.ASK) },
             // The microphone may start only from an app on screen, after the page's question about consent (ADR 0523).
             if (since == null) RingItem(R.drawable.ic_orb_record, getString(R.string.orb_record), red = true) { go(QuickAction.RECORD) }
             else RingItem(R.drawable.ic_orb_stop, getString(R.string.orb_stop), stop = true, act = ::stopRecording),
@@ -261,7 +280,9 @@ class OrbService : Service() {
         private var running: OrbService? = null
 
         /** Ranyar came on screen or left it. */
-        fun follow(ranyarShows: Boolean) = running?.run { if (ranyarShows) hide() else show() }
+        fun follow(ranyarShows: Boolean) {
+            running?.run { if (ranyarShows) hide() else show() }
+        }
 
         /** What the button shows may have changed; from any thread. */
         fun refresh() {

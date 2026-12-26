@@ -483,7 +483,7 @@ class MainActivity : ComponentActivity() {
     private fun floatingButton(action: String?): String {
         if (action == "on" || action == "off") Orb.turn(this, action == "on")
         if (!Orb.allowed(this) && (action == "on" || action == "allow")) {
-            Orb.awaitAllowed(this)
+            Orb.start(this, asked = true)
             try {
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.fromParts("package", packageName, null)))
             } catch (_: ActivityNotFoundException) {

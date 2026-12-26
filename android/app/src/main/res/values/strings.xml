@@ -34,6 +34,7 @@
     <string name="orb_close">Close quick actions</string>
     <string name="orb_open">Open Ranyar</string>
     <string name="orb_echo">Talk to Echo</string>
+    <string name="orb_ask">Open Ask</string>
     <string name="orb_record">New recording</string>
     <string name="orb_stop">Stop recording</string>
     <string name="orb_stop_time">Stop recording · %1$s</string>
