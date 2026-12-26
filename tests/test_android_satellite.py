@@ -73,7 +73,7 @@ class DashboardTests(unittest.TestCase):
         client = http.client.HTTPConnection(self.server.host, timeout=slack(10))
         try:
             auth = {'Origin': self.server.origin, 'X-Imprint-Dashboard': self.server.token}
-            client.request('GET' if body is None else 'POST', path, None if body is None else json.dumps(body),
+            client.request('GET' if body is None else 'POST', path, body if body is None or isinstance(body, bytes) else json.dumps(body),
                            {**auth, **headers})
             response = client.getresponse()
             return response.status, response.read()
@@ -103,11 +103,12 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(self.request('/api/satellite/ask/home', {})[0], 200)
 
     def test_only_chat_allows_uploads_above_two_mib_and_stops_before_sixteen(self):
-        # Refuse by declared size before reading a byte, even on a slow client.
+        # Refuse by declared size before reading a byte, even on a slow client. None is sent:
+        # one left unread when the server closes can cost Windows the answer.
         for route, size in [('ask/home', (2 << 20) + 1), ('change/comment', (2 << 20) + 1), ('staged/drop', (2 << 20) + 1),
                             ('chat', 16 << 20), ('staged/add', 16 << 20)]:
             with self.subTest(route=route):
-                status, error = self.request('/api/satellite/' + route, {}, **{'Content-Length': str(size)})
+                status, error = self.request('/api/satellite/' + route, b'', **{'Content-Length': str(size)})
                 self.assertEqual(status, 413)
                 if size == 16 << 20:
                     self.assertIn('16 MB', json.loads(error)['error'])
