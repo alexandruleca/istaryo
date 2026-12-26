@@ -1,12 +1,12 @@
 ---
-title: ADR 0624 — A conversation holds still what the person has selected
+title: ADR 0626 — A conversation holds still what the person has selected
 description: While part of a reply is selected its words stay as they are and the view does not scroll; what is written meanwhile shows once the selection goes, and Markdown's components are made once so a render replaces no text.
 ---
 
 - Status: Accepted
 - Date: 2026-12-26
 - Scope: the conversation view shared by the dashboard's Chat, Live's panel and Ranyar's Ask and agent sessions; checked in Chromium with real long presses, not yet on an Android device; Task T-ejd1s
-- Related: [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md), [ADR 0625](0625-a-long-press-on-a-link-in-ranyar-offers-to-open-copy-or-share-it.md), [Android](../android.md#page-by-page), [dashboard](../dashboard.md)
+- Related: [ADR 0539](0539-the-phone-and-tablet-app-opens-each-agent-session-as-a-chat-read-over-the-live-link.md), [ADR 0627](0627-a-long-press-on-a-link-in-ranyar-offers-to-open-copy-or-share-it.md), [Android](../android.md#page-by-page), [dashboard](../dashboard.md)
 
 ## Context
 

@@ -390,7 +390,7 @@ class MainActivity : ComponentActivity() {
         }, "istaryo-download").start()
     }
 
-    /** Share on a link held down (ADR 0625): the person picks the app in Android's share sheet. What stopped it, or nothing. */
+    /** Share on a link held down (ADR 0627): the person picks the app in Android's share sheet. What stopped it, or nothing. */
     private fun shareLink(address: String?): String {
         if (address == null || !PageLoads.shares(address)) return "Ranyar cannot share this link"
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, address), null))

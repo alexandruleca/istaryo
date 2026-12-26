@@ -1,12 +1,12 @@
 ---
-title: ADR 0625 — A long press on a link in Ranyar offers to open, copy or share it
+title: ADR 0627 — A long press on a link in Ranyar offers to open, copy or share it
 description: Ranyar's page answers the WebView's contextmenu event on a link with its own menu; Open does what a tap does, Copy copies the address as written, and Share asks the app through a share-link prompt to open Android's share sheet for one web address.
 ---
 
 - Status: Accepted
 - Date: 2026-12-26
 - Scope: every link of Ranyar's page, outside Artifact frames; the menu is checked in Chromium, Android's share sheet not yet on a device; Task T-ejd1s
-- Related: [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md), [ADR 0553](0553-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md), [ADR 0624](0624-a-conversation-holds-still-what-the-person-has-selected.md), [Android](../android.md#page-by-page)
+- Related: [ADR 0518](0518-android-hosts-the-satellite-dashboard-only-while-unlocked.md), [ADR 0553](0553-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md), [ADR 0626](0626-a-conversation-holds-still-what-the-person-has-selected.md), [Android](../android.md#page-by-page)
 
 ## Context
 
