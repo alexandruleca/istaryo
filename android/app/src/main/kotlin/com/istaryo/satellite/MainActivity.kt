@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -67,6 +68,8 @@ class MainActivity : ComponentActivity() {
     // Echo and recordings ask for the microphone through one request.
     private val microphone = Microphone(this)
     private val echo = Echo(this, microphone)
+    private val dictation = Dictation(SystemRecognizer(this), microphone::use, { ms, run -> main.postDelayed(run, ms) },
+        SystemClock::elapsedRealtime, ::keepScreenOn, ::deliver)
     private val picker = AttachmentPicker(this)
     private var pickerLocked = false
     // The theme the page said it shows, for Android's bars; null until it does.
@@ -144,6 +147,7 @@ class MainActivity : ComponentActivity() {
         door.stop()
         back.isEnabled = false
         echo.stop()
+        dictation.close("Dictation stopped when you left Ranyar.")
         stopService(Intent(this, SyncService::class.java))
         // A file callback belongs to this WebView. Keep it hidden and deny the
         // page's requests until a fresh unlock. A second stop closes it normally.
@@ -227,6 +231,7 @@ class MainActivity : ComponentActivity() {
     /** The PIN over the open page, which goes on behind the lock and shows again whatever the answer. */
     private fun askOverPage(reason: String?, change: Boolean, allowed: () -> Unit, denied: () -> Unit) {
         val accept = gate.request(allowed) ?: return denied()
+        dictation.stop(why = "Dictation stopped while Ranyar asked for your PIN.")
         window.insetsController?.hide(WindowInsets.Type.ime())
         showLock(LockScreen.State.LOCKED)
         back.isEnabled = true
@@ -343,10 +348,17 @@ class MainActivity : ComponentActivity() {
                     } else if (!ownPage(view) || url.substringBefore('#') != page) {
                         result.cancel()
                     } else if (message == "listen") {
-                        echo.listen(result)
+                        if (dictation.active) result.confirm(JSONObject().put("error", "Stop dictation before you talk to Echo.").toString())
+                        else echo.listen(result)
                     } else if (message == "speak" || message == "hush") {
-                        if (message == "speak" && value != null) echo.speak(value) else echo.hush()
+                        // An answer read aloud would be written down as the person's words.
+                        if (message == "speak" && value != null && !dictation.active) echo.speak(value) else echo.hush()
                         result.confirm("")
+                    } else if (message == "dictate") {
+                        dictate(result)
+                    } else if (message == "stop-dictation" && value != null) {
+                        result.confirm("")
+                        dictation.stop(value)
                     } else if (message == "scan") {
                         result.confirm("")
                         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -378,6 +390,17 @@ class MainActivity : ComponentActivity() {
             }
         }.also { frame.addView(it); it.loadUrl(url) }
     }
+
+    /** Answered at once, so the page stays usable: each phrase, and the end, reaches it under the token (ADR 0624). */
+    private fun dictate(result: JsPromptResult) {
+        val token = UUID.randomUUID().toString()
+        result.confirm(token)
+        echo.hush()
+        dictation.start(token, if (RecorderService.holdsMicrophone) "Stop the recording before dictating." else null)
+    }
+
+    private fun keepScreenOn(on: Boolean) = if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
     /** Copies a download into Downloads on a thread of its own: an hour of audio must not hold up the recorder or alarms. */
     private fun saveDownload(address: String, name: String, mime: String?) {
@@ -446,6 +469,7 @@ class MainActivity : ComponentActivity() {
     private fun record(payload: String, result: JsPromptResult) {
         val request = runCatching { JSONObject(payload) }.getOrNull()
         if (request == null || !request.optBoolean("consent") || recordAsked != null) return result.cancel()
+        if (dictation.active) return result.confirm("Stop dictation before you record a meeting.")
         val title = request.optString("title")
         val asked = title to result
         recordAsked = asked

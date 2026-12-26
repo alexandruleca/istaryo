@@ -22,6 +22,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { absoluteTime, clockTime, useNow } from "@/components/timestamp";
 import type { BoardTask, ConversationPart, LiveAgent, LiveDevice, NeedsYouRow, TaskDetails, TokenUse } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { AndroidDictate } from "./dictate";
 import { hint, request, useLocal } from "./local";
 import type { Activity } from "./home";
 import { useWidth } from "./shell";
@@ -501,7 +502,7 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
       composer={<SessionComposer onSend={send} attach={attach} busy={busy} disabled={!!refusal}
         running={!!stop && (stopping || !stopOff)} onStop={stop && (stopping || !stopOff) ? () => void stopIt() : undefined} sendWhileRunning
         label={`Message to ${name}`} placeholder={`Message ${name}`} sendLabel="Send" stopLabel={stopping ? "Stopping…" : stop === "turn" ? "Stop the turn" : "Stop run"}
-        voice={false} maxLength={4000} footnote={<p data-testid="message-note">{refusal ?? arrives(agent, true)}</p>} />} />
+        dictation={AndroidDictate} maxLength={4000} footnote={<p data-testid="message-note">{refusal ?? arrives(agent, true)}</p>} />} />
     <SessionSheet open={details} onOpenChange={setDetails} peer={peer} agent={agent} trail={trail} stop={stop} stopOff={stopOff}
       onStop={() => void stopIt()} openTask={openTask} />
   </>;

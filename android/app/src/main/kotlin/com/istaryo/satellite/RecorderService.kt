@@ -59,6 +59,7 @@ class RecorderService : Service() {
         }
         if (recorder != null || starting) return
         starting = true
+        holdsMicrophone = true
         Satellite.background.execute {
             val begun = try {
                 JSONObject(Satellite.python(this).callAttr("begin_recording", title, consent).toString())
@@ -118,6 +119,7 @@ class RecorderService : Service() {
             // Stopped before the first audio was written: nothing to keep.
         }
         media.release()
+        holdsMicrophone = false
         wake?.let { if (it.isHeld) it.release() }
         wake = null
         Log.i(TAG, "Recording stopped after ${seconds.toInt()} s")
@@ -141,6 +143,7 @@ class RecorderService : Service() {
 
     private fun done() {
         starting = false
+        holdsMicrophone = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -171,6 +174,10 @@ class RecorderService : Service() {
     }
 
     companion object {
+        /** A meeting is being recorded: dictation is refused until it stops. Read and set on the main thread. */
+        var holdsMicrophone = false
+            private set
+
         const val START = "com.istaryo.satellite.RECORD"
         const val STOP = "com.istaryo.satellite.STOP_RECORDING"
         const val TITLE = "title"
