@@ -2653,7 +2653,7 @@ async def api_sync_peers():
 
 @app.post('/api/sync/peers/{pair_id}')
 async def api_sync_peer_control(pair_id: str, request: Request):
-    from .sync_pairs import (end, forget, remove, set_enabled, set_lets_peer_answer, set_lets_peer_automode,
+    from .sync_pairs import (end, forget, remove, rename, set_enabled, set_lets_peer_answer, set_lets_peer_automode,
                              set_lets_peer_dispatch, set_lets_peer_start, pairs)
     try:
         body = await request.json()
@@ -2667,6 +2667,8 @@ async def api_sync_peer_control(pair_id: str, request: Request):
             remove(pair_id, confirmed=body.get('confirm') is True)
         elif body.get('action') == 'enabled':
             set_enabled(pair_id, body.get('enabled'))
+        elif body.get('action') == 'name':
+            rename(pair_id, body.get('name'))
         elif body.get('action') == 'lets_peer_answer':
             set_lets_peer_answer(pair_id, body.get('enabled'))
         elif body.get('action') == 'lets_peer_start':
@@ -2676,7 +2678,7 @@ async def api_sync_peer_control(pair_id: str, request: Request):
         elif body.get('action') == 'lets_peer_dispatch':
             set_lets_peer_dispatch(pair_id, body.get('enabled'))
         else:
-            raise ValueError('action must be enabled, lets_peer_answer, lets_peer_start, lets_peer_automode, '
+            raise ValueError('action must be enabled, name, lets_peer_answer, lets_peer_start, lets_peer_automode, '
                              'lets_peer_dispatch, end, end_here, forget or remove')
         return {'peers': pairs(public=True)}
     except ValueError as exc:

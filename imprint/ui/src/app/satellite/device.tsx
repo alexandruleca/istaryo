@@ -216,6 +216,7 @@ const PAIRINGS: LocalApi = {
   controlPairedDevice: async (id, action, enabled) => {
     await change("peer", action === "enabled" ? { id, action, enabled } : { id, action, confirm: true });
   },
+  renamePairedDevice: async (id, name) => { await change("peer", { id, action: "name", name }); },
 };
 
 /** A device card's Sync now: an exchange with that pairing at once. */

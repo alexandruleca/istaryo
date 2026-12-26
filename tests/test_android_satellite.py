@@ -42,6 +42,8 @@ class SetupTests(unittest.TestCase):
             app.setup(folder, None, None, '', 'Kitchen tablet')
             self.assertEqual(os.environ['IMPRINT_DEVICE_NAME'], 'Kitchen tablet')
             self.assertEqual(device.device_name(), 'Kitchen tablet')
+            app.set_name('Hall tablet')  # renamed in Android's settings while the app runs
+            self.assertEqual(device.device_name(), 'Hall tablet')
             app.setup(folder, None)
             self.assertEqual(device.device_name(), 'localhost')
 
@@ -1030,6 +1032,13 @@ class PushAndUpdateTests(unittest.TestCase):
             self.assertEqual([p['name'] for p in self.api('read/status')['pairs']], ['Old box'])
             self.assertEqual(refused(id=studio['id'], action='sync'), 'Resume automatic sync with this device first')
             self.api('change/peer', id=studio['id'], action='enabled', enabled=True)
+            # A name for the laptop on this phone, which its pages show from then on.
+            self.api('change/peer', id=studio['id'], action='name', name='Desk')
+            self.assertEqual(next(p for p in self.api('read/peers') if p['id'] == studio['id'])['peer'],
+                             {'fingerprint': 'studio', 'hostname': 'Desk', 'own_name': 'Studio PC', 'os': 'Windows', 'user': 'a'})
+            self.assertIn('Desk', [p['name'] for p in self.api('read/status')['pairs']])
+            self.assertIn('at most 64', refused(id=studio['id'], action='name', name='x' * 65))
+            self.api('change/peer', id=studio['id'], action='name', name='')
             # Forgetting and removing need the card's confirmation, as on the desktop.
             self.assertIn('confirmation', refused(id=studio['id'], action='forget'))
             self.api('change/peer', id=studio['id'], action='forget', confirm=True)

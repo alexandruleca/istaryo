@@ -64,7 +64,7 @@ import secrets
 import sqlite3
 import sys
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Awaitable, Callable
 
 import websockets
@@ -119,14 +119,16 @@ class Refused(LinkError):
 
 @dataclass(frozen=True)
 class Plan:
-    """Where and how to meet one paired device. A change restarts its link."""
+    """Where and how to meet one paired device. A change restarts its link,
+    but for a change of its names, which the open link takes (ADR 0624)."""
 
     fingerprint: str
     room: str
     secret: str
     relay: str
     provider: bool
-    hostname: str
+    hostname: str = field(compare=False)  # what it calls itself: what it is told, and what records of its actions say
+    given: str = field(default='', compare=False)  # the person's name for it on this device
 
 
 @dataclass(frozen=True)
@@ -182,6 +184,7 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
     or forgotten gets none. What crosses it is narrowed further to the pairs
     the other device has on as well (``Link.workspaces``).
     """
+    from . import sync_pairs
     by_peer: dict[str, list[dict]] = {}
     for record in records:
         by_peer.setdefault(record['peer']['fingerprint'], []).append(record)
@@ -205,8 +208,10 @@ def plans(records: list[dict], me: str) -> dict[str, tuple[Plan, Scope]]:
         if not scope.sends or not scope.receives:
             continue
         first = active[0]
+        peer = first['peer']
         found[fingerprint] = (Plan(fingerprint, room_for(first), first['secret'], first['relay'], me < fingerprint,
-                                   sync_ws._printable(first['peer'].get('hostname') or fingerprint, 128)), scope)
+                                   sync_ws._printable(sync_pairs.own_name(peer) or fingerprint, 128),
+                                   given=peer['hostname'] if 'own_name' in peer else ''), scope)
     return found
 
 
@@ -355,33 +360,26 @@ async def _claim(link: 'Link', body: dict):
     return await asyncio.to_thread(_take_claim, link, body)
 
 
-def _remember_satellite(fingerprint: str, is_satellite: bool, hostname: str = '',
-                        peer_pairs: frozenset[str] = frozenset()) -> bool:
-    """Write what a live hello said, satellite or not, into this device's
-    records of every pair with that device, as a paired handshake would, so
-    the Dispatcher in any process leaves a satellite out before its first
-    sync completes (ADR 0511). Ask for an exchange on the two-way pairs
-    the satellite has open too. Return whether the authenticated greeting
-    supplied a name for an Android pairing saved as localhost."""
+def _remember_device(fingerprint: str, is_satellite: bool, name='',
+                     peer_pairs: frozenset[str] = frozenset()) -> str:
+    """Write what a live hello said, its name and satellite or not, into this
+    device's records of every pair with that device, as a paired handshake
+    would, so the Dispatcher in any process leaves a satellite out before its
+    first sync completes (ADR 0511). Ask for an exchange on the two-way pairs
+    the satellite has open too. Return the name, "" when it says nothing."""
     from . import sync_pairs
-    renamed = False
+    heard = ''
     try:
         for record in sync_pairs.pairs():
-            peer = record['peer']
-            if peer['fingerprint'] != fingerprint:
-                continue
-            if (is_satellite and peer.get('os') == 'android' and peer.get('hostname') == 'localhost'
-                    and hostname.strip() and hostname != 'localhost'):
-                sync_pairs.update(record['id'], peer_satellite=True, peer={**peer, 'hostname': hostname})
-                renamed = True
-            elif record.get('peer_satellite', False) is not is_satellite:
+            if record['peer']['fingerprint'] == fingerprint and record.get('peer_satellite', False) is not is_satellite:
                 sync_pairs.update(record['id'], peer_satellite=is_satellite)
+        heard = sync_pairs.heard_name(fingerprint, name)
         if is_satellite and peer_pairs and not satellite.enabled():
             sync_pairs.request_exchange(peer_pairs, satellite_hello=fingerprint)
     except (sqlite3.Error, OSError, ValueError) as error:  # the link still knows; the next hello or sync writes it
-        print(f'[imprint] live link could not update satellite details for {fingerprint[:8]}: {error}',
+        print(f'[imprint] live link could not keep what {fingerprint[:8]} said of itself: {error}',
               file=sys.stderr, flush=True)
-    return renamed
+    return heard
 
 
 def _take_claim(link: 'Link', body: dict) -> dict:
@@ -936,7 +934,6 @@ class Link:
     def __init__(self, plan: Plan, scope: Scope, identity: dict, *, report: Callable[[], dict] | None = None):
         self.plan, self.scope, self.identity, self._report = plan, scope, identity, report
         self.theirs: dict | None = None  # the other device's pairs, from its hello and later frames
-        self.name = plan.hostname
         self.online = False
         self.since = self.seen_at = self.report_at = None
         self.report: dict | None = None
@@ -968,6 +965,11 @@ class Link:
         self._told: dict | None = None   # the pairs the other device last heard of
         self._telling: asyncio.Task | None = None
         self._socket = None  # the last connection to the relay, closed once a session ends
+
+    @property
+    def name(self) -> str:
+        """What this device's pages and messages call the other one."""
+        return self.plan.given or self.plan.hostname
 
     def state(self) -> dict:
         # Grants use the sender's workspace names. Read marks belong to the
@@ -1157,15 +1159,13 @@ class Link:
             self.peer_satellite = theirs.get('satellite') is True
             self.claims = theirs.get('claims') is True and not self.peer_satellite
             self.takes_files = theirs.get('attachments') is True and not self.peer_satellite
-            renamed = await asyncio.to_thread(_remember_satellite, plan.fingerprint, self.peer_satellite,
-                                              peer['hostname'], pairs['sends'] & pairs['receives'])
-            if renamed and plan.hostname == 'localhost':
-                # Actions use the saved pair name. Keep this link on the updated plan.
-                self.plan = replace(plan, hostname=peer['hostname'])
+            heard = await asyncio.to_thread(_remember_device, plan.fingerprint, self.peer_satellite,
+                                            peer['hostname'] or theirs.get('name'), pairs['sends'] & pairs['receives'])
+            if heard:
+                self.plan = replace(self.plan, hostname=heard)  # still equal, so the link stays
             serves = theirs.get('serves')
             self.serves = frozenset(op for op in HOME_OPS if isinstance(serves, list) and op in serves)
             self._offered = tuple(hello.get('serves', ()))
-            self.name = sync_ws._printable(theirs.get('name') or self.name, 128)
             self.online, self.since, self.seen_at, self.error = True, time.time(), time.time(), ''
             self._sync_watch()
             self._announce()  # the pairs may have changed since the hello
@@ -1827,6 +1827,8 @@ async def manage(*, tick: float = TICK, report: Callable[[], dict] | None = None
                     if link is None:
                         link = _links[fingerprint] = Link(plan, scope, identity, report=report)
                         tasks[fingerprint] = asyncio.create_task(link.run())
+                    # Equal but for the names, the other device's and this one's, which may have changed.
+                    link.plan, link.identity = plan, identity
                     link.set_scope(scope)
                     link.want_watch(every is not None, every)
                 stopping = {task for task in stopping if not task.done()}

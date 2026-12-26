@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowLeft, ArrowLeftRight, ArrowRight, CircleStop, Link2, MonitorSmartphone, MoreHorizontal, Pause, Play, RefreshCw, Search, Trash2, Unlink } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowLeftRight, ArrowRight, CircleStop, Link2, MonitorSmartphone, MoreHorizontal, Pause, Pencil, Play, RefreshCw, Search, Trash2, Unlink } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -28,6 +28,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Pager } from "@/components/review/pager";
 import { Spinner } from "@/components/loaders";
 import { AgentAccessSwitches } from "@/components/agent-access-switch";
+import { RenameDevice } from "@/components/rename-device";
 import { useApi } from "@/lib/data-source";
 import type { PairedDevice, PairedDeviceAction } from "@/lib/sync-api";
 import { useCached } from "@/lib/use-cached";
@@ -215,6 +216,9 @@ export function PairedDevices({ onPair, syncNow, platform = false, grants = true
   // The question the confirmation dialog asks, kept while it animates closed.
   const [confirm, setConfirm] = useState<{ peer: PairedDevice; action: keyof typeof CONFIRM } | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // The device being named, kept while its dialog animates closed; `at` starts each one afresh.
+  const [renaming, setRenaming] = useState<{ peer: PairedDevice; at: number } | null>(null);
+  const [renameOpen, setRenameOpen] = useState(false);
   const asked = CONFIRM[confirm?.action ?? "forget"];
   const [query, setQuery] = useState("");
   const [show, setShow] = useState<Show>("all");
@@ -266,7 +270,7 @@ export function PairedDevices({ onPair, syncNow, platform = false, grants = true
   const needle = query.trim().toLowerCase();
   const filtered = peers.filter((peer) => (
     (show === "all" || (show === "attention" ? needsAttention(peer) : show === "paused" ? !peer.enabled && peer.state === "active" : peer.enabled && peer.state === "active"))
-    && (!needle || [peer.peer.hostname, peer.workspace, peer.remote_workspace, peer.relay, peer.peer.fingerprint]
+    && (!needle || [peer.peer.hostname, peer.peer.own_name, peer.workspace, peer.remote_workspace, peer.relay, peer.peer.fingerprint]
       .some((field) => field?.toLowerCase().includes(needle)))
   ));
   const pages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
@@ -426,6 +430,9 @@ export function PairedDevices({ onPair, syncNow, platform = false, grants = true
                           <CircleStop /> Drop this pairing now…
                         </DropdownMenuItem>
                       ) : (<>
+                        <DropdownMenuItem onClick={() => { setRenaming({ peer, at: Date.now() }); setRenameOpen(true); }}>
+                          <Pencil /> Rename…
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => void change(peer, "enabled")}>
                           {peer.enabled ? <Pause /> : <Play />} {peer.enabled ? "Pause automatic sync" : "Resume automatic sync"}
                         </DropdownMenuItem>
@@ -455,6 +462,10 @@ export function PairedDevices({ onPair, syncNow, platform = false, grants = true
           </div>
         )}
         </>
+      )}
+      {renaming && (
+        <RenameDevice key={renaming.at} peer={renaming.peer} open={renameOpen} onOpenChange={setRenameOpen}
+          onRenamed={async () => mutate(await getPairedDevices())} />
       )}
       <AlertDialog open={confirmOpen} onOpenChange={(open) => { if (!open && !busy) setConfirmOpen(false); }}>
         <AlertDialogContent aria-busy={busy}>

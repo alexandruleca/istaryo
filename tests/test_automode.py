@@ -51,7 +51,7 @@ class StateCase(unittest.TestCase):
 class StateTests(StateCase):
     def test_a_phone_turns_it_on_for_its_hours_and_it_ends_by_itself(self):
         self.assertEqual(automode.turn_on(B, 'Pixel', 1, NOW), {'on': True, 'since': NOW, 'until': NOW + 3600, 'at': NOW})
-        self.assertEqual(automode.public(NOW + 10), [{'fingerprint': B, 'device': 'Pixel', 'since': NOW,
+        self.assertEqual(automode.public(NOW + 10), [{'fingerprint': B, 'device': 'host-b', 'since': NOW,
                                                       'until': NOW + 3600, 'workspaces': ['default']}])
         self.assertEqual(automode.view(B, NOW + 3601), {'on': False, 'since': None, 'until': None, 'at': NOW + 3601})
 
@@ -66,7 +66,12 @@ class StateTests(StateCase):
         on = automode.turn_on(B, 'Pixel', 1, NOW)
         later = automode.turn_on(B, 'Renamed', 8, NOW + 600, extend=True)
         self.assertEqual(later, {'on': True, 'since': NOW, 'until': on['until'] + 8 * 3600, 'at': NOW + 600})
-        self.assertEqual(automode.public(NOW + 3600)[0]['device'], 'Pixel')
+        self.assertEqual(automode.entries(NOW + 3600)[B]['device'], 'Pixel')
+
+    def test_this_dashboard_names_the_phone_as_the_person_does(self):
+        automode.turn_on(B, 'Pixel', 1, NOW)
+        sync_pairs.rename('p1', 'My phone')
+        self.assertEqual(automode.public(NOW + 10)[0]['device'], 'My phone')
 
     def test_extend_stops_at_a_day_from_now_and_never_shortens(self):
         automode.turn_on(B, 'Pixel', 8, NOW)
@@ -282,7 +287,7 @@ class LinkOpTests(LinkHarness):
         self.assertEqual(phone.state()['automode_workspaces'], [])
         with self.assertRaises(LinkError) as refused:
             await phone.request('automode', {'on': True, 'hours': 8})
-        self.assertIn("doesn't let host-b turn on automode", str(refused.exception))
+        self.assertIn("doesn't let device-b turn on automode", str(refused.exception))
 
         sync_pairs.set_lets_peer_automode('p1', True)
         laptop.set_scope(plans(sync_pairs.pairs(), A)[B][1])
@@ -292,7 +297,7 @@ class LinkOpTests(LinkHarness):
         on = await phone.request('automode', {'on': True, 'hours': 8})
         self.assertTrue(on['on'])
         self.assertAlmostEqual(on['until'] - on['since'], 8 * 3600)
-        self.assertEqual(automode.public()[0]['device'], 'host-b')
+        self.assertEqual(automode.public()[0]['device'], 'device-b')
         phone.want_watch(True)
         self.assertTrue(await until(lambda: (phone.report or {}).get('automode', {}).get('on') is True))
         self.assertGreaterEqual(phone.report['automode']['at'], on['at'], 'the report says when it was read, after the answer')

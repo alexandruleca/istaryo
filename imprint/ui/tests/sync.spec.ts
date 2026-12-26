@@ -65,6 +65,68 @@ test('paired-device actions pause and require confirmation to forget both device
   await expect(page.getByRole('menuitem')).toHaveText(['Remove from this device…']);
 });
 
+test('a paired device takes a name on this device alone, and an empty one shows its own again', async ({ page }) => {
+  const own = 'Example Tab 5 (8.8", 2025)';
+  type Named = { hostname: string; own_name?: string; fingerprint: string };
+  const unnamed: Named = { hostname: own, fingerprint: 'bbbbbbbb' };
+  const pairing = (id: string, workspace: string) => ({
+    id, peer: unnamed,
+    workspace, remote_workspace: 'default', relay: 'wss://relay.example.com', direction: 'both', enabled: true,
+    state: 'active', created_at: Date.now() / 1000, last_sync: null, last_seen: null, last_error: '',
+  });
+  let peers = [pairing('pair-1', 'team'), pairing('pair-2', 'home')];
+  const changes: Record<string, unknown>[] = [];
+  let refuse = true;
+  await page.route('**/api/sync/peers', route => route.fulfill({ json: { peers } }));
+  await page.route('**/api/sync/peers/pair-1', async route => {
+    const body = route.request().postDataJSON();
+    changes.push(body);
+    if (refuse) {
+      refuse = false;
+      return route.fulfill({ status: 400, json: { error: 'Unknown pairing' } });
+    }
+    // As sync_pairs.rename: every pairing with that device.
+    peers = peers.map(p => ({ ...p, peer: body.name ? { ...unnamed, hostname: body.name, own_name: own } : unnamed }));
+    await route.fulfill({ json: { peers } });
+  });
+  await page.goto('/sync/');
+  const rename = async (now: string) => {
+    await page.getByRole('button', { name: `Actions for ${now}` }).first().click();
+    await page.getByRole('menuitem', { name: 'Rename…' }).click();
+  };
+  const dialog = page.getByRole('dialog', { name: 'Rename paired device' });
+  const name = dialog.getByRole('textbox', { name: 'Device name' });
+  await rename(own);
+  await expect(name).toHaveValue(own);
+  await expect(dialog).toContainText(`Leave it empty to show the device's own name, ${own}.`);
+  await name.fill(' Kitchen tablet ');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Unknown pairing');
+  await expect(name).toHaveValue(' Kitchen tablet ');
+  await name.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('Kitchen tablet', { exact: true })).toHaveCount(2);
+  expect(changes).toEqual([{ action: 'name', name: 'Kitchen tablet' }, { action: 'name', name: 'Kitchen tablet' }]);
+
+  await rename('Kitchen tablet');
+  await expect(name).toHaveValue('Kitchen tablet');
+  await expect(dialog).toContainText(own);
+  await name.fill('');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(own, { exact: true })).toHaveCount(2);
+  expect(changes.at(-1)).toEqual({ action: 'name', name: '' });
+
+  // Saving its own name as it stands gives it none, so a later change of its own still shows.
+  await rename(own);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(changes.at(-1)).toEqual({ action: 'name', name: '' });
+  await rename(own);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(changes).toHaveLength(4);
+});
+
 test('one workspace can stop syncing, and its pairing can be dropped here without waiting', async ({ page }) => {
   let peers = [{
     id: 'pair-1', peer: { hostname: 'workstation', fingerprint: 'bbbbbbbb', user: 'bob', os: 'linux' },

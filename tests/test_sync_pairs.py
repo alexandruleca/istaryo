@@ -17,6 +17,7 @@ from websockets.asyncio.server import serve
 from websockets.protocol import State
 
 from imprint import cli_sync, config, satellite, sync_delta, sync_pairs, sync_ws
+from imprint.artifacts import shapes
 from imprint.sync_pair_lock import owner
 from test_sync_live import Relay, EXPORT, STATS
 from emulation import slack, until
@@ -659,6 +660,99 @@ class PairedSyncTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.json()['peers'][0]['state'], 'forget_pending')
         asyncio.run(run())
+
+    def test_each_exchange_brings_the_name_the_other_device_has_now(self):
+        async def run(endpoint, relay):
+            await self.initial(endpoint)
+            await self.repeat()
+            for name in ('Kitchen tablet', 'Hall tablet'):  # the second with nothing left to sync
+                self.identities['a']['hostname'], self.identities['b']['hostname'] = name + ' a', name + ' b'
+                await self.repeat()
+                self.assertEqual([self.record(side)['peer']['hostname'] for side in ('a', 'b')], [name + ' b', name + ' a'])
+        self.scenario(run)
+
+    def test_an_older_release_is_named_by_its_greeting_and_never_by_the_name_given_here(self):
+        """It sends no name in the paired exchange. The provider reads one in its greeting; the other side has none."""
+        exchange = sync_pairs.exchange
+
+        class Older:
+            def __init__(self, channel):
+                self.channel = channel
+
+            async def send(self, message):
+                await self.channel.send({key: value for key, value in message.items() if key != 'name'})
+
+            def __getattr__(self, name):
+                return getattr(self.channel, name)
+
+        async def run(endpoint, relay):
+            await self.initial(endpoint)
+            token = self.side.set('b')
+            sync_pairs.rename(sync_pairs.pairs()[0]['id'], 'The study PC')
+            self.side.reset(token)
+            self.identities['a']['hostname'], self.identities['b']['hostname'] = 'new-a', 'new-b'
+
+            async def older(channel, *args, **kwargs):
+                return await exchange(Older(channel), *args, **kwargs)
+            with patch.object(sync_pairs, 'exchange', older):
+                await self.repeat()
+            self.assertEqual(self.record('a')['peer']['hostname'], 'new-b')
+            peer = self.record('b')['peer']
+            self.assertEqual((peer['hostname'], peer['own_name']), ('The study PC', 'device-a'))
+        self.scenario(run)
+
+    def test_a_name_given_here_stays_here_in_every_pairing_until_it_is_cleared(self):
+        async def run(endpoint, relay):
+            await self.initial(endpoint)
+            first = self.record('a')
+            sync_pairs.save({**sync_pairs.offer('from-a', self.identities['b'], sync_ws.SyncPolicy(), 'other', endpoint),
+                             'enabled': False})
+            grants = {key: value for key, value in sync_pairs.get(first['id']).items() if key != 'peer'}
+            sync_pairs.rename(first['id'], 'Kitchen tablet')
+            self.assertEqual({p['peer']['hostname'] for p in sync_pairs.pairs(public=True)}, {'Kitchen tablet'})
+            self.assertEqual(sync_pairs.names(), {'b' * 8: 'Kitchen tablet'})
+            self.assertEqual(shapes.device_names()['b' * 8], 'Kitchen tablet')
+            self.assertEqual({k: v for k, v in sync_pairs.get(first['id']).items() if k != 'peer'}, grants)
+            self.identities['b']['hostname'] = 'renamed-b'
+            await self.repeat(pair_id=first['id'])
+            self.assertEqual([(p['peer']['hostname'], p['peer']['own_name']) for p in sync_pairs.pairs()],
+                             [('Kitchen tablet', 'renamed-b')] * 2)
+            self.assertNotIn('Kitchen tablet', json.dumps(self.record('b')))
+            # Pairing the same workspace again and another one both keep it.
+            for workspace in ('from-b', 'third'):
+                sync_pairs.save(sync_pairs.offer('from-a', self.identities['b'], sync_ws.SyncPolicy(), workspace, endpoint))
+            self.assertEqual({(p['peer']['hostname'], p['peer']['own_name']) for p in sync_pairs.pairs()},
+                             {('Kitchen tablet', 'renamed-b')})
+            self.assertEqual(len(sync_pairs.pairs()), 3)
+            sync_pairs.rename(sync_pairs.pairs()[0]['id'], '  ')
+            self.assertEqual({(p['peer']['hostname'], 'own_name' in p['peer']) for p in sync_pairs.pairs()},
+                             {('renamed-b', False)})
+        self.scenario(run)
+
+    def test_the_dashboard_and_the_command_name_a_device_and_refuse_what_is_no_name(self):
+        from imprint.api import app
+        record = sync_pairs.offer('from-a', self.identities['b'], sync_ws.SyncPolicy(), 'from-b', sync_ws.parse_relay(None))
+        sync_pairs.save(record)
+
+        async def post(body, pair_id=record['id']):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://127.0.0.1:8420', headers=person_headers(app)) as client:
+                return await client.post('/api/sync/peers/' + pair_id, json=body)
+        named = asyncio.run(post({'action': 'name', 'name': 'Kitchen\u202e tablet'}))
+        self.assertEqual((named.status_code, named.json()['peers'][0]['peer']['hostname']), (200, 'Kitchen tablet'))
+        for body in ({'action': 'name'}, {'action': 'name', 'name': 7}, {'action': 'name', 'name': 'x' * 65}):
+            with self.subTest(body=body):
+                self.assertEqual(asyncio.run(post(body)).status_code, 400)
+        self.assertEqual(asyncio.run(post({'action': 'name', 'name': 'x'}, 'unknown')).status_code, 400)
+        self.assertEqual(sync_pairs.pairs()[0]['peer']['hostname'], 'Kitchen tablet')
+
+        def cli(*args):
+            out = io.StringIO()
+            with patch('sys.argv', ['istaryo sync', 'rename', record['id'], *args]), contextlib.redirect_stdout(out):
+                cli_sync.main()
+            return out.getvalue()
+        self.assertIn('calls it Study laptop. It calls itself device-b.', cli('Study', 'laptop'))
+        self.assertIn('calls it device-b. That is its own name.', cli())
+        self.assertEqual(sync_pairs.pairs()[0]['peer'], record['peer'])
 
     def test_http_ends_one_pairing_and_leaves_the_others(self):
         from imprint.api import app

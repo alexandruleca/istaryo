@@ -73,7 +73,7 @@ With an older one, the phone stops before anything is sent and says which device
 3. Check each device before approving the other one.
    The phone shows the laptop's name and fingerprint and asks before it shares its own data, and the laptop asks you to accept the phone.
    The laptop shows the phone's device name in the approval prompt and on **Devices and sync**.
-   On most phones, you can find it under **Settings → About → Device name**.
+   On most phones, you can find it under **Settings → About → Device name**, and change it there: the laptop shows the new name after Ranyar next starts a sync ([names of paired devices](sync.md#names-of-paired-devices)).
    If the name is blank, Ranyar uses the manufacturer and model.
 4. Keep both apps open through the first exchange.
    **Devices** shows when each laptop last synced, and **Sync now** asks for another exchange.
@@ -140,7 +140,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   A phone keeps the short Home, without the memory.
 - **Devices** opens on pairing while nothing is paired, then keeps it behind **Pair another device** ([ADR 0560](adr/0560-the-phone-and-tablet-app-shows-and-changes-its-own-pairings-on-the-desktops-paired-device-cards.md)).
   From 768 px each pairing shows on the desktop's device card: the laptop's name, fingerprint and platform, its state, the workspaces, the relay, and its last sync with what moved.
-  Its actions menu has **Sync now**, **Pause automatic sync**, **Stop syncing this workspace**, **Forget on both devices** and **Remove from this device**, each acting on the phone's own pairing as the laptop's would; use the last for a laptop that was reset or sold.
+  Its actions menu has **Sync now**, **Rename…** (a name for the laptop on this tablet alone), **Pause automatic sync**, **Stop syncing this workspace**, **Forget on both devices** and **Remove from this device**, each acting on the phone's own pairing as the laptop's would; use the last for a laptop that was reset or sold.
   The phone runs no agents, so the switches that let a device answer or start its agents are left out.
   On a phone the page keeps its short list of laptops and when each last synced.
   With two or more laptops, **Default device** picks the one Ranyar uses: for [Ask, Search and what you share](#ask-a-laptop-search-chat-and-echo), the memory on Home, new sessions and new recordings ([ADR 0614](adr/0614-the-person-picks-ranyars-default-device-and-recordings-and-new-sessions-follow-it.md)).
