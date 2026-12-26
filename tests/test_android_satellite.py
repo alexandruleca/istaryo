@@ -215,7 +215,7 @@ class DashboardTests(unittest.TestCase):
         reply, send = act('prompt', {'text': '', 'staged': staged}, {'return_value': {'prompt': {'state': 'sent'}}})
         self.assertEqual(reply, {'prompt': {'state': 'sent'}})
         body = {'agent': 'h1', 'text': '', 'attachments': [photo, note]}
-        send.assert_called_once_with('laptop', 'prompt', body, satellite_staged.wait(body))
+        send.assert_called_once_with('laptop', 'prompt', body, live_link.action_wait(body))
         # They went with it: the same action again sends nothing.
         reply, send = act('prompt', {'text': '', 'staged': staged})
         self.assertEqual(reply, {'error': satellite_staged.GONE})
@@ -288,8 +288,8 @@ class DashboardTests(unittest.TestCase):
         """Over the 10 s of other actions and the laptop's own 60 s: about three
         minutes at 1 Mbit/s for a message near the 16 MB limit."""
         near = {'text': 'x', 'attachments': [{'name': 'a.pdf', 'mime': 'application/pdf', 'data': 'A' * (15 << 20)}]}
-        self.assertGreaterEqual(satellite_staged.wait(near), live_link.UPLOAD_TIMEOUT + 120)
-        self.assertEqual(satellite_staged.wait({'text': 'x'}), live_link.REQUEST_TIMEOUT)
+        self.assertGreaterEqual(live_link.action_wait(near), live_link.UPLOAD_TIMEOUT + 120)
+        self.assertEqual(live_link.action_wait({'text': 'x'}), live_link.REQUEST_TIMEOUT)
 
     def test_start_options_are_asked_of_their_device_and_its_refusal_or_an_earlier_release_say_why(self):
         """ADR 0542: the start sheet's options come from the device that would
@@ -1468,7 +1468,7 @@ class RotationTests(unittest.TestCase):
             staged = satellite_staged.add({'attachments': [file]})
             app.confirmed_action(json.dumps({'op': 'message', 'fingerprint': 'laptop', 'body': {'agent': 'a', 'staged': staged}}))
         body = {'agent': 'a', 'attachments': [file]}
-        send.assert_called_once_with('laptop', 'message', body, live_link.UPLOAD_TIMEOUT + 4 / satellite_staged.UPLOAD_RATE)
+        send.assert_called_once_with('laptop', 'message', body, live_link.UPLOAD_TIMEOUT + 4 / live_link.UPLOAD_RATE)
 
 
 class WorkerTests(unittest.TestCase):

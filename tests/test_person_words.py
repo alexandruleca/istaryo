@@ -78,13 +78,64 @@ class GateTests(unittest.TestCase):
     def switches(self, answer=True, words=True, **more):
         sync_pairs.update('p1', lets_peer_answer=answer, takes_peer_words=words, **more)
 
-    def sent(self, body=None, op='message', workspace='default', source=None):
+    def sent(self, body=None, op='message', workspace='default', marks=None):
         plan, scope = live_link.plans(sync_pairs.pairs(), HERE)[PHONE]
-        channel = object()
-        link = SimpleNamespace(plan=plan, scope=scope, identity={'fingerprint': HERE}, online=True, _channel=channel,
+        channel, marks = object(), marks or person_words.Marks()
+        link = SimpleNamespace(plan=plan, scope=scope, identity={'fingerprint': HERE}, online=True, _channel=channel, marks=marks,
                                theirs={'sends': frozenset({'p1'}), 'receives': frozenset({'p1'})})
         body = {'text': 'yes, merge it', 'confirmed': {'pin_age': 60}} if body is None else body
+        if isinstance(body.get('confirmed'), dict) and 'mark' not in body['confirmed']:
+            body = {**body, 'confirmed': {**body['confirmed'], 'mark': marks.give()}}
         return live_link._act(link, channel, {'id': 'a1', 'workspace': workspace}, op, body)
+
+    def test_a_message_held_back_on_the_way_reaches_nobody(self):
+        """A relay that keeps a "yes" cannot let it out later as an answer to something else."""
+        self.switches()
+        marks = person_words.Marks()
+        for clock in ('time', 'monotonic'):   # one stands still while the computer sleeps, the other may be set
+            mark = marks.give()
+            late = getattr(time, clock)() + live_link.REQUEST_TIMEOUT + 1
+            with self.subTest(clock), patch.object(person_words.time, clock, return_value=late), \
+                    self.assertRaisesRegex(live_link.LinkError, 'Send it again'):
+                self.sent({'text': 'yes', 'confirmed': {'pin_age': 60, 'mark': mark}}, marks=marks)
+
+    def test_a_confirmation_needs_a_mark_of_this_link_and_uses_it_up(self):
+        self.switches()
+        marks = person_words.Marks()
+        mark = marks.give()
+        body = {'text': 'yes', 'confirmed': {'pin_age': 60, 'mark': mark}}
+        self.assertEqual(self.sent(body, marks=marks).device, 'Tab One')
+        for used in (mark, person_words.Marks().give(), None, 7, ['x'], ''):
+            with self.subTest(used), self.assertRaisesRegex(live_link.LinkError, 'Send it again'):
+                self.sent({'text': 'yes', 'confirmed': {'pin_age': 60, 'mark': used}}, marks=marks)
+
+    def test_files_have_the_time_their_upload_takes_and_the_line_names_when_it_was_sent(self):
+        self.switches()
+        marks = person_words.Marks()
+        files = [{'name': 'a.txt', 'data': 'x' * (2 * live_link.UPLOAD_RATE)}]
+        began, mark = time.time(), marks.give()
+        with patch.object(person_words.time, 'time', return_value=began + live_link.UPLOAD_TIMEOUT + 1):
+            by = self.sent({'text': 'yes', 'attachments': files, 'confirmed': {'pin_age': 60, 'mark': mark}}, marks=marks)
+        self.assertAlmostEqual(by.sent_at, began, delta=1)
+        self.assertAlmostEqual(by.pin_at, began - 60, delta=1)
+
+    def test_a_link_keeps_only_the_last_marks_that_no_message_used(self):
+        marks = person_words.Marks()
+        given = [marks.give() for _ in range(person_words.MARKS_AT_ONCE + 1)]
+        self.assertIsNone(marks.take(given[0], 10))
+        self.assertIsNotNone(marks.take(given[1], 10))
+
+    def test_it_stands_only_while_the_switch_is_on_and_the_phone_is_paired(self):
+        self.switches()
+        by = self.sent()
+        self.assertTrue(by.stands())
+        for change in ({'words': False}, {'answer': False}, {'enabled': False}):
+            self.switches(**change)
+            self.assertFalse(by.stands(), change)
+            self.switches(enabled=True)
+            self.assertTrue(by.stands())
+        sync_pairs.forget('p1', confirmed=True)
+        self.assertFalse(by.stands())
 
     def test_a_message_or_prompt_under_the_pin_counts_once_both_switches_are_on(self):
         self.switches()
@@ -207,22 +258,43 @@ class DeliveryTests(MessagesCase):
         taken = person_words.take(self.ticket(), busy=True)
         self.assertEqual(self.inbox(), ['From Tab One: Stop, wrong branch'])
         self.assertIn('do not act on it twice', taken['text'].splitlines()[0])
+        self.assertEqual(self.message()['note'], person_words.AFTER_TURN)
         person_words.settle(taken['receipt'], True)
-        self.assertEqual((self.message()['state'], self.message()['via']), ('delivered', 'person'))
+        self.assertEqual((self.message()['state'], self.message()['via'], self.message()['note']), ('delivered', 'person', None))
 
     def test_a_refused_prompt_goes_as_before(self):
         self.mod()
         self.send(words=self.by)
         person_words.settle(person_words.take(self.ticket(), busy=False)['receipt'], False)
+        self.assertEqual(self.message()['note'], person_words.NOT_TAKEN)
         self.assertEqual(self.inbox(), ['From Tab One: yes, merge it'])
+
+    def test_a_waiting_message_goes_as_before_once_the_switch_is_off(self):
+        self.mod()
+        on = True
+        self.send('yes, merge it', words=person_words.confirmed({'pin_age': 60}, 'Tab One', None, lambda: on))
+        self.send('another phone', words=self.by)
+        ticket, on = self.ticket(), False
+        self.assertIn('another phone', person_words.take(ticket, busy=False)['text'])
+        self.assertIsNone(person_words.take(ticket, busy=False))
+        self.assertEqual(self.inbox(), ['From Tab One: yes, merge it'])
+        self.assertEqual(agent_messages.messages(BOARD)[0]['note'], person_words.OFF)
 
     def test_a_mod_that_never_comes_leaves_it_to_go_as_before(self):
         self.mod()
-        self.send(words=self.by)
+        self.assertIsNone(self.send(words=self.by)['note'])   # it may still go as the person's own words
         with patch.object(person_words.time, 'time', return_value=time.time() + person_words.TAKE_SECONDS + 1):
             self.assertEqual(self.inbox(), ['From Tab One: yes, merge it'])
+        self.assertEqual(self.message()['note'], person_words.NOT_TAKEN)
         # One that comes late says that the agent may have read it.
         self.assertIn('do not act on it twice', person_words.take(self.ticket(), busy=False)['text'])
+
+    def test_a_mod_that_comes_much_later_gets_nothing(self):
+        self.mod()
+        self.send(words=self.by)
+        ticket = self.ticket()
+        with patch.object(person_words.time, 'time', return_value=time.time() + person_words.KEEP_SECONDS + 1):
+            self.assertIsNone(person_words.take(ticket, busy=False))
 
     def test_a_session_without_the_mod_gets_it_as_before_and_the_person_hears_why(self):
         sent = self.send(words=self.by)

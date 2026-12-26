@@ -22,9 +22,6 @@ from imprint import chat_attachments, live_link
 
 KEEP_FOR = 600.0   # seconds staged files wait for their confirmation
 AT_ONCE = 2        # messages whose files wait at once, each under chat_attachments.MAX_REQUEST
-# What the phone counts on sending at least, about 1 Mbit/s: a message close to
-# 16 MB then waits about three minutes beyond what the laptop takes to read it.
-UPLOAD_RATE = 128 << 10
 
 GONE = 'The attached files are no longer on this phone: send the message again.'
 
@@ -102,12 +99,3 @@ def attached(op: str, body: dict) -> dict:
         drop(body['staged'].get('id') if isinstance(body['staged'], dict) else None)
         raise ValueError('Only a message or a prompt takes files')
     return {**{key: value for key, value in body.items() if key != 'staged'}, 'attachments': take(body['staged'])}
-
-
-def wait(body: dict) -> float:
-    """How long a confirmed action waits for its answer: with files, the
-    laptop's own allowance and their upload at UPLOAD_RATE."""
-    timeout = live_link.action_timeout(body)
-    if body.get('attachments'):
-        timeout += sum(len(item['data']) for item in body['attachments']) / UPLOAD_RATE
-    return timeout

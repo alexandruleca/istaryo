@@ -71,6 +71,11 @@ The owner was asked whether a message sent from the tablet under Ranyar's PIN ma
 - **The laptop decides, in one place.**
   `live_link` takes the confirmation only over the authenticated live link, from a peer that paired as a satellite, with both switches on for the agent's workspace when the message arrives, and with an age of at most 30 minutes.
   Otherwise the message goes as before.
+- **It counts only just after it was sent.**
+  Right before each confirmed message the phone asks the laptop for a mark, op `mark`, and the message names it.
+  A mark counts once, on its own link, for as long as the phone waits for the answer: 10 seconds, or with files 60 seconds and their upload at 128 KB a second.
+  A message that comes later, or without such a mark, is refused and reaches nobody, as the phone told the person already.
+  The laptop measures this by its own clocks, and the times in the first line count from the mark.
 - **Terminal Claude Code gets it from a mod of Istaryo's.**
   The mod calls `$.prompt.submit({ text, asUser: true })`, which Claude Code documents as sending text "as the user's own words".
   The first switch turned on writes the mod to `istaryo-ranyar` in the `skills` folder of each connected Claude Code profile, WSL profiles too, where Claude Code loads it at a session's start.
@@ -85,7 +90,8 @@ The owner was asked whether a message sent from the tablet under Ranyar's PIN ma
   No database row and no file makes a message confirmed.
 - **A message that the mod does not take goes as before.**
   That is after 10 seconds without the mod, after 30 seconds when an idle session did not start on it, at once when the session refuses the prompt, and at once in a session that runs without the mod.
-  In a session without the mod the message says that it did not go as the person's own words, and to restart the session.
+  Both switches are read again when the mod asks for the message, which it can do for a minute; with one off by then it goes as before too.
+  The person then reads on the message that it did not go as their own words, why, and what helps.
 - **During a turn the agent gets it twice.**
   The inbox brings it at once as before, so "stop, wrong branch" is not delayed.
   The mod submits it when the turn has ended, with a first line that says the agent may have read it already and must not act on it twice.
@@ -111,6 +117,8 @@ The owner was asked whether a message sent from the tablet under Ranyar's PIN ma
   Another laptop's dashboard asks for nothing that confirms the person.
   A controller sends messages without its passkey today; it could join once the passkey signs the message, in a record of its own.
 - **Have the phone sign the message with a Keystore key.** It proves nothing more: whoever controls Ranyar's process could have it signed.
+- **Send the phone's own time and refuse an old one.** The phone's clock may be wrong by more than the delay to catch.
+- **Send a message that came late as an unconfirmed one.** The phone has said that it got no answer, and some hosted clients take `From <device>:` as approval as well.
 
 ## Security review
 
@@ -119,13 +127,13 @@ The [threat model](../threat-model.md#a-message-that-counts-as-approval) keeps t
 | Who | What stops it |
 |---|---|
 | Another agent, through Istaryo's MCP tools | No tool sends a message to a session or marks one as confirmed |
-| An agent that reads or writes the ticket files, or calls the mod's route | A ticket gives out a message that the live link confirmed already, and one it made up gives nothing. It can take a message away, which then goes as before, and cannot add one |
+| An agent that reads or writes the ticket files, or calls the mod's route | A ticket gives out a message that the live link confirmed already, and one it made up gives nothing. It can take a message away, and even report it as delivered, and cannot add one |
 | A Claude Code session writing to the inbox | Claude Code frames it as another session's |
 | A Board comment, here or synced | It is told as a comment with its author, and never enters this way |
 | A paired laptop | The switch is off, and refused for a device that is not a satellite, so its claim is ignored |
 | A browser controller, also forwarded by a paired device | Its request takes another path, which carries no confirmation |
 | A visitor of a public link | It has no way to send a message to a session |
-| The relay | It forwards sealed frames and holds no key |
+| The relay | It forwards sealed frames and holds no key. One it keeps back is refused once the phone has stopped waiting for its answer |
 | Text shown in Ranyar's page | It sends nothing by itself, and native code drops a confirmation the page wrote |
 
 What is left:
@@ -139,11 +147,12 @@ What is left:
 ## Consequences
 
 - An answer from the tablet counts where the agent waits for it, without a new prompt on either side.
-- The laptop needs a Claude Code that runs mods. With mods off, in safe mode, in an older version, or in a session started before the switch was on, messages go as before, and each says so.
+- The laptop needs a Claude Code that runs mods. With mods off, in safe mode, in an older version, or in a session started before the switch was on, messages go as before, and each says that it did.
 - After the person stops a turn with Esc, Claude Code refuses a mod's prompts until they type there, so the message goes as before.
 - A message sent during a turn costs a second, short turn.
 - The transcript names the plugin as the source of the prompt.
-- With files, the PIN's time in the first line can be late by as long as the files took to arrive.
+- A confirmed message costs one more exchange with the laptop before it goes.
+- With files, a relay can still keep one back for as long as their upload may take, up to about three minutes for 16 MB.
 - The phone needs the Ranyar release that tells the PIN's age; until then its messages go as before.
 - The notice after a tool call can still count as an approval in Claude Code although nothing confirmed it. This record does not change it; T-ek4gt asks whether its wording should say so.
 
@@ -179,5 +188,10 @@ With what was built:
 - `claude plugin validate` accepts the mod.
   Its first version passed the tests and did not load, because Claude Code refuses a module that passes `$` to a function declared inside another; a test now checks that.
 - The Python tests of the check, the delivery, the mod's folder and the mod itself in Node, and of a phone and a laptop over a local relay with a hosted session; the Kotlin tests of the PIN's age; the browser tests of the switch and of Ranyar's message box.
+
+After an independent review tried to forge an approval on the same day, and found that a relay could keep a confirmed message back and that a waiting one outlived its switch:
+
+- The Python tests of the marks, of a message held back, of the switch turned off meanwhile and of the reasons the person reads. The tests of a message held back and of the switch fail with those checks taken out.
+- A phone and a laptop over a local relay, with a hosted session: a confirmed message still counts, now with its mark.
 
 Not run: Ranyar's release build on a device; native Windows and macOS; the desktop app and the VS Code extension; Claude Code in WSL with Istaryo on Windows, where the helper goes through `imprint-wsl`; the notice hooks of Codex, Grok and OpenCode; whether Cursor reads its hook's text, which one run left open.

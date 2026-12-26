@@ -236,6 +236,7 @@ What could forge a confirmed message, and what stops it:
 - **A paired laptop or a browser controller** is not taken at its word: the switch can be turned on only for a phone or tablet that runs Ranyar, and a controller's messages carry no confirmation.
 - **Ranyar's page** cannot say it: the native code that asks for the PIN adds the confirmation and drops one the page wrote.
 - **The relay** forwards sealed frames and holds no key.
+  It cannot keep your "yes" and let it out when the agent asks something else: a confirmed message that arrives after the phone stopped waiting for its answer, usually 10 seconds, is refused.
 
 These risks stay, so turn the switch on only for a phone you trust with approvals:
 

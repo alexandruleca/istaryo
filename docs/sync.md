@@ -527,12 +527,14 @@ It carries another device's agents, token use and what waits for you there, clai
   The dashboard forwards them at `POST /api/agents/remote/{fingerprint}/{id}/actions/prompt` and `…/cancel`.
 - **Own words.** A phone adds `confirmed: {"pin_age": seconds}` to a `message` or `prompt` sent while Ranyar's PIN counts ([ADR 0629](adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
   The device takes it only from a peer that paired as a satellite, with **Let `<device>` answer my agents** and **Take what I confirm on `<device>` as my own words** on for the agent's workspace, and with an age of at most 30 minutes; otherwise the message goes as any other.
+  Right before it the phone asks for a mark, op `mark`, which answers `{mark}`, and sends it in `confirmed` as `mark`.
+  With both switches on, a confirmation whose mark is missing, used, or older than the phone waits for its answer has the whole message refused, so a relay cannot let one out later.
   `words` in the hello's and each pairs frame's `pairs` lists the sending pairs with both on, and is missing from an earlier release.
 - **Files with a message.** `prompt` and `message` take `attachments` as the [messages API](api.md) does ([ADR 0601](adr/0601-a-session-in-a-terminal-gets-a-messages-files-as-paths.md), [ADR 0596](adr/0596-a-hosted-session-takes-images-and-files-with-a-message.md)).
   A device that takes them says `attachments: true` in its hello.
   To one that does not, this device sends nothing of the message and says to update that device.
   A browser controller sends none.
-- **The ops.** A device answers `watch`, `live`, `trail` and `claim`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start`, and the asking device's own, need **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
+- **The ops.** A device answers `watch`, `live`, `trail`, `claim` and `mark`, and under the grant `answer`, `message`, `stop`, `prompt`, `cancel` and a controller's `forward`; a forwarded `start_options` or `start`, and the asking device's own, need **Let `<device>` start sessions here** instead ([ADR 0531](adr/0531-a-controller-or-paired-device-starts-a-session-on-a-device-that-lets-it.md)).
   `automode` takes `{on: true, hours}` for 1, 8 or 24 hours.
   With `extend: true` it adds those hours to the current end, up to 24 hours from now, or starts automode if it is off ([ADR 0565](adr/0565-automode-also-runs-for-a-day-and-the-phone-extends-it-without-turning-it-off.md)).
   The device refuses `extend` with any other value or with `on: false`.

@@ -10,7 +10,8 @@ Nothing of a report is stored: links, reports and their state live in this proce
 Under the person's grant (ADR 0252) a device also answers ``answer``,
 ``message`` and ``stop`` for its agents, and ``prompt`` and ``cancel`` for
 its hosted sessions (ADR 0530); a ``prompt``, or a ``message`` to a hosted
-session, may carry files (ADR 0596). Under its grant "Let <device> start sessions
+session, may carry files (ADR 0596). A phone asks for a ``mark`` before a
+message its PIN confirms, which counts only just after it (ADR 0629). Under its grant "Let <device> start sessions
 here" it answers ``start_options`` and ``start`` (ADRs 0531, 0542). It
 refuses an op it does not know, and the link stays.
 
@@ -70,7 +71,7 @@ from typing import Awaitable, Callable
 import websockets
 from websockets.asyncio.client import connect as ws_connect
 
-from . import chat_replies, satellite, sync_ws
+from . import chat_replies, person_words, satellite, sync_ws
 from .chat_attachments import MAX_REQUEST, TOO_LARGE
 from .device import device_name
 from .message_paths import hidden_in
@@ -85,7 +86,8 @@ UPLOAD_FRAME_LIMIT = MAX_REQUEST + 1024  # room for the live-link request id and
 SOCKET_LIMIT = UPLOAD_FRAME_LIMIT + 16   # the sealed frame also carries its authentication tag
 REQUEST_TIMEOUT = 10.0
 UPLOAD_TIMEOUT = 60.0    # for a message with files: megabytes to send, and their text to read there
-FILE_OPS = ('prompt', 'message')  # what may carry files to an agent
+UPLOAD_RATE = 128 << 10  # what a phone counts on sending a second at least, about 1 Mbit/s
+FILE_OPS = ('prompt', 'message')  # what may carry files to an agent, and a phone's confirmation (ADR 0629)
 HELLO_WAIT = 30.0        # for the other device's live hello, once the key exchange is done
 AT_ONCE = 8              # requests from one device handled at the same time
 STREAMS = 2              # Chat replies have their own slots
@@ -286,6 +288,15 @@ def _compact(value) -> str:
 def action_timeout(body: dict) -> float:
     """How long to wait for the answer to an action on an agent."""
     return UPLOAD_TIMEOUT if body.get('attachments') else REQUEST_TIMEOUT
+
+
+def action_wait(body: dict) -> float:
+    """How long a phone waits for the answer to an action confirmed on it: with
+    files, the laptop's own allowance and their upload at UPLOAD_RATE."""
+    files = body.get('attachments')
+    sizes = [len(item['data']) for item in files if isinstance(item, dict) and isinstance(item.get('data'), str)] \
+        if isinstance(files, list) else []
+    return action_timeout(body) + sum(sizes) / UPLOAD_RATE
 
 
 def _upload(message: dict, size: int) -> bool:
@@ -566,11 +577,30 @@ def _act(link: 'Link', channel, agent: dict, op: str, body: dict) -> dict:
     workspace = agent['workspace']
     if not any(pair in theirs['receives'] and pair in scope.answers and here == workspace for pair, here in scope.sends):
         raise LinkError(f"{device_name()} doesn't let {link.plan.hostname} answer its agents in this workspace")
-    from . import person_words
     # The one place that takes a message as confirmed by the person (ADR 0629): never by what the message says alone.
     trusted = any(pair in theirs['receives'] and pair in scope.words and here == workspace for pair, here in scope.sends)
-    words = person_words.confirmed(body.get('confirmed'), link.plan.hostname) if trusted else None
+    claim, words = body.get('confirmed'), None
+    if trusted and op in FILE_OPS and isinstance(claim, dict):
+        # The phone has given up on one that comes later, and told the person so.
+        sent_at = link.marks.take(claim.get('mark'), action_wait(body))
+        if sent_at is None:
+            raise LinkError(person_words.LATE)
+        words = person_words.confirmed(claim, link.plan.hostname, sent_at,
+                                       lambda: _takes_words(link.identity['fingerprint'], link.plan.fingerprint, workspace))
     return act(agent, op, body, link.plan.hostname, files=True, words=words)
+
+
+def _takes_words(me: str, fingerprint: str, workspace: str) -> bool:
+    """Whether this device takes that phone's messages in ``workspace`` as the person's own words now."""
+    from . import sync_pairs
+    found = plans(sync_pairs.pairs(), me).get(fingerprint)
+    return found is not None and any(pair in found[1].words and here == workspace for pair, here in found[1].sends)
+
+
+@handler('mark')
+async def _mark(link: 'Link', body: dict):
+    """What a phone names in the message it sends next, so that one held back on the way does not count (ADR 0629)."""
+    return {'mark': link.marks.give()}
 
 
 # Why an attached session (started in a terminal) takes neither, and what to do instead (ADR 0530).
@@ -947,6 +977,7 @@ class Link:
     def __init__(self, plan: Plan, scope: Scope, identity: dict, *, report: Callable[[], dict] | None = None):
         self.plan, self.scope, self.identity, self._report = plan, scope, identity, report
         self.theirs: dict | None = None  # the other device's pairs, from its hello and later frames
+        self.marks = person_words.Marks()  # for the messages a phone's PIN confirms (ADR 0629)
         self.online = False
         self.since = self.seen_at = self.report_at = None
         self.report: dict | None = None
@@ -1474,6 +1505,12 @@ class Link:
             return [part async for part in self.chat(body or {}, timeout)]
         if not self.online:
             raise LinkError(f'{self.name} is offline')
+        if op in FILE_OPS and body and isinstance(body.get('confirmed'), dict) and self._granted('words'):
+            began = time.monotonic()
+            answer = await self.request('mark', timeout=timeout)
+            mark = answer.get('mark') if isinstance(answer, dict) else None
+            body = {**body, 'confirmed': {**body['confirmed'], 'mark': mark}}
+            timeout -= time.monotonic() - began
         if op in FILE_OPS and body and body.get('attachments'):
             if not self.takes_files:  # an earlier release would deliver the text and drop them (ADR 0596)
                 raise Refused(f'{self.name} runs an earlier Istaryo, which takes no files with a message: update it')

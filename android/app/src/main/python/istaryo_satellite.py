@@ -468,7 +468,7 @@ def confirmed_action(payload, pin_age=None):
     except ValueError as error:
         return json.dumps({'error': str(error)})
     # A start may wait for that device to start a WSL distribution first, and files for their upload.
-    wait = satellite_agents.START_WAIT if op == 'start' else satellite_staged.wait(body)
+    wait = satellite_agents.START_WAIT if op == 'start' else live_link.action_wait(body)
     try:
         return json.dumps(live_link.call(request['fingerprint'], op, body, wait))
     except (live_link.LinkError, TimeoutError) as error:

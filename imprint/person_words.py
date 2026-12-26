@@ -9,7 +9,8 @@ server's side of that:
 
 - ``live_link`` alone makes a :class:`Confirmed`, for a message a phone sent
   under its PIN over the authenticated link, with both of this device's
-  switches for that phone on. Nothing else in Istaryo does.
+  switches for that phone on, just after a mark this device gave it
+  (:class:`Marks`). Nothing else in Istaryo does.
 - :func:`offer` keeps the message in this process's memory and rings the
   session's bell, ``data/person-words/<session>.json``. The bell holds a random
   ticket and nothing of the message: neither it nor a database row makes a
@@ -34,25 +35,36 @@ import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 FOLDER = 'person-words'
 PIN_SECONDS = 30 * 60       # what one entry of Ranyar's PIN covers (AppPin.OPEN_MS, ADR 0623)
 JUST_NOW = 5.0              # a PIN entered this shortly before was entered for the message
 TAKE_SECONDS = 10.0         # for the mod to see the bell and its helper to start, in WSL through Windows
 SUBMIT_SECONDS = 30.0       # for an idle session to start its turn on it
-KEEP_SECONDS = 10 * 60      # how long one the mod never took may still be taken
+KEEP_SECONDS = 60.0         # how long one the mod never took may still be taken
+MARKS_AT_ONCE = 16          # marks of one link that no message has used yet
 _SESSION = re.compile(r'[A-Za-z0-9-]{8,128}')
 NO_MOD = ("It went as a message from this device, not as your own words: this session runs without Istaryo's mod. "
           'Restart the session to load it.')
+NOT_TAKEN = ('It went as a message from this device, not as your own words: the session did not take it as yours. '
+             'After Esc stopped a turn it does so once someone has typed there; otherwise send it again.')
+AFTER_TURN = 'It went as a message from this device at once, and goes again as your own words when the turn ends.'
+OFF = ('It went as a message from this device, not as your own words: the computer no longer takes what you confirm '
+       'here as yours.')
+NOTES = (NO_MOD, NOT_TAKEN, AFTER_TURN, OFF)
+LATE = 'Your message took too long to get there, so it was not passed on. Send it again.'
 
 
 @dataclass(frozen=True)
 class Confirmed:
-    """That the person sent a message from ``device`` at ``sent_at``, under the PIN entered there at ``pin_at``."""
+    """That the person sent a message from ``device`` at ``sent_at``, under the PIN entered there at ``pin_at``.
+    ``stands`` says whether this device still takes that device's messages so, read again before the mod gets it."""
 
     device: str
     pin_at: float
     sent_at: float
+    stands: Callable[[], bool] = field(default=lambda: True, compare=False, repr=False)
 
     def line(self, *, again: bool = False) -> str:
         """The first line the agent reads. ``again``: it may have had the message already, as another session's."""
@@ -73,15 +85,44 @@ def _at(moment: float) -> str:
     return time.strftime('%Y-%m-%d %H:%M', time.localtime(moment))
 
 
-def confirmed(claim, device: str, now: float | None = None) -> Confirmed | None:
-    """What a phone's ``confirmed`` field says, ``{"pin_age": seconds}``, or
-    None when it is not one PIN's. The age, not a time: the phone's clock may
-    be wrong. Only for a caller that has checked who sent it (``live_link``)."""
+class Marks:
+    """What this device gave one linked phone to send a confirmed message with.
+
+    A phone asks for a mark right before each such message, and the message
+    names it. So this device knows by its own clocks how long the message
+    travelled: a relay that keeps a "yes" back cannot let it out hours later,
+    when the agent asks something else, as said just now."""
+
+    def __init__(self) -> None:
+        self._given: dict[str, tuple[float, float]] = {}
+
+    def give(self) -> str:
+        mark = secrets.token_urlsafe(16)
+        self._given[mark] = (time.monotonic(), time.time())
+        while len(self._given) > MARKS_AT_ONCE:
+            self._given.pop(next(iter(self._given)), None)
+        return mark
+
+    def take(self, mark, within: float) -> float | None:
+        """When the mark was given, once; None when that was more than ``within`` seconds ago or never."""
+        given = self._given.pop(mark, None) if isinstance(mark, str) else None
+        if given is None:
+            return None
+        # The first clock may stand still while the computer sleeps, and the second may be set.
+        passed = max(time.monotonic() - given[0], time.time() - given[1])
+        return given[1] if passed <= within else None
+
+
+def confirmed(claim, device: str, now: float | None = None, stands: Callable[[], bool] = lambda: True) -> Confirmed | None:
+    """What a phone's ``confirmed`` field says, ``{"pin_age": seconds}`` when
+    it sent the message (``now``), or None when it is not one PIN's. The age,
+    not a time: the phone's clock may be wrong. Only for a caller that has
+    checked who sent it, and when (``live_link``)."""
     age = claim.get('pin_age') if isinstance(claim, dict) else None
     if isinstance(age, bool) or not isinstance(age, (int, float)) or not 0 <= age <= PIN_SECONDS:
         return None
     now = time.time() if now is None else now
-    return Confirmed(device, now - age, now)
+    return Confirmed(device, now - age, now, stands)
 
 
 # ── The messages that wait for the mod ────────────────────────────────
@@ -151,10 +192,14 @@ def take(ticket, busy: bool) -> dict | None:
         found = _sessions[session].waiting.pop(0)
         if not _sessions[session].waiting:
             _forget(session)
-        receipt = secrets.token_urlsafe(24)
+    if not found.by.stands():   # the switch went off, or the phone was forgotten, since it came
+        agent_messages.let_go(found.message, OFF)
+        return take(ticket, busy)
+    receipt = secrets.token_urlsafe(24)
+    with _lock:
         _taken[receipt] = (found.message, time.time())
     if busy:
-        agent_messages.let_go(found.message)
+        agent_messages.let_go(found.message, AFTER_TURN)
         again = True
     else:
         again = not agent_messages.hold(found.message, time.time() + SUBMIT_SECONDS)
@@ -171,7 +216,7 @@ def settle(receipt, sent: bool) -> bool:
     if sent:
         agent_messages.in_own_words(message[0])
     else:
-        agent_messages.let_go(message[0])
+        agent_messages.let_go(message[0], NOT_TAKEN)
     return True
 
 

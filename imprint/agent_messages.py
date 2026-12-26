@@ -209,7 +209,8 @@ def send(board_session: str, text: str | None, *, remote_device: str | None = No
         modded = own and person_words.ready(board_session)
         message = {'id': message_id, 'board_session': board_session, 'text': text, 'sent_at': time.time(),
                    'state': 'person' if modded else 'waiting', 'via': None, 'delivered_at': None, 'seen_at': None,
-                   'note': person_words.NO_MOD if own and not modded else None,
+                   # Why it did not go as the person's own words, for as long as it has not.
+                   'note': (person_words.NOT_TAKEN if modded else person_words.NO_MOD) if own else None,
                    'task': copy_to_task(board_session, workspace, _task_copy(text, kept)) if workspace else None,
                    'workspace': workspace, 'files': json.dumps(kept, ensure_ascii=False) if kept else None}
         with agent_activity.connection() as conn:
@@ -234,7 +235,7 @@ def send(board_session: str, text: str | None, *, remote_device: str | None = No
                                words)
         except (OSError, ValueError) as error:
             print(f'[imprint] the message goes as any other: {error}', file=sys.stderr, flush=True)
-            let_go(message_id)
+            let_go(message_id, person_words.NOT_TAKEN)
     notices.poke([message['board_session']])
     return _view(message)
 
@@ -300,7 +301,7 @@ def _view(row) -> dict:
     """A message as the dashboard and paired devices see it: its files without their paths."""
     message = dict(row)
     if message['state'] == 'person':
-        message['state'] = 'waiting'
+        message['state'], message['note'] = 'waiting', None
     files = _files(message)
     del message['files']
     if files:
@@ -458,7 +459,7 @@ def _settle(keys: list[str], session: str, via: str, at: float, *, workspace: st
 
 
 def _files_note(conn: sqlite3.Connection, message_id: str) -> str | None:
-    from .person_words import NO_MOD
+    from .person_words import NOTES
     row = conn.execute('SELECT id, files, note FROM agent_messages WHERE id = ?', (message_id,)).fetchone()
     try:
         why = _unreachable(row) if row else None
@@ -466,7 +467,7 @@ def _files_note(conn: sqlite3.Connection, message_id: str) -> str | None:
         return None
     if why:
         return f'Its files did not reach the agent. {why}'
-    return NO_MOD if row and row['note'] == NO_MOD else None
+    return row['note'] if row and row['note'] in NOTES else None
 
 
 def mark(message_id: str, state: str, note: str | None = None) -> None:
@@ -491,11 +492,14 @@ def hold(message_id: str, until: float) -> bool:
     return bool(held)
 
 
-def let_go(message_id: str) -> None:
-    """Send a message kept for Istaryo's mod as any other, now."""
+def let_go(message_id: str, note: str) -> None:
+    """Send a message kept for Istaryo's mod as any other, now, with why (``person_words.NOTES``)."""
+    from .person_words import NOTES
     with agent_activity.connection() as conn:
         conn.execute("UPDATE agent_messages SET state = 'waiting', inbox_at = NULL WHERE id = ? AND state = 'person'",
                      (message_id,))
+        conn.execute(f"UPDATE agent_messages SET note = ? WHERE id = ? AND note IN ({','.join('?' * len(NOTES))})",
+                     (note, message_id, *NOTES))
         row = conn.execute('SELECT board_session FROM agent_messages WHERE id = ?', (message_id,)).fetchone()
         conn.commit()
     if row:
