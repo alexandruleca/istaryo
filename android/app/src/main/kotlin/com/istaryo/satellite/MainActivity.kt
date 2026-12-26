@@ -2,6 +2,7 @@ package com.istaryo.satellite
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -347,6 +348,8 @@ class MainActivity : ComponentActivity() {
                     } else if (message == "speak" || message == "hush") {
                         if (message == "speak" && value != null) echo.speak(value) else echo.hush()
                         result.confirm("")
+                    } else if (message == "open-link") {
+                        result.confirm(openLink(value))
                     } else if (message == "scan") {
                         result.confirm("")
                         scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
@@ -440,6 +443,18 @@ class MainActivity : ComponentActivity() {
             "install" -> Updates.offer(this)
         }
         result.confirm(Updates.status(this))
+    }
+
+    /** A web link the person tapped, in Android's browser; what stopped it, or nothing. The page itself never navigates (ADR 0553). */
+    private fun openLink(address: String?): String {
+        if (!PageLoads.leaves(address)) return "Ranyar cannot open this link"
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            ""
+        } catch (_: ActivityNotFoundException) {
+            "No app on this device opens web links"
+        }
     }
 
     /** The page asked to record; the meeting's consent was confirmed there (ADR 0523). */

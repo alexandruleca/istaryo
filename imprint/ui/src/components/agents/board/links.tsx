@@ -3,6 +3,7 @@
 import { Fragment, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
+import { LinkedText } from "@/components/linked-text";
 import { cn } from "@/lib/utils";
 
 /** A Task id where text mentions one: T- and five of the Board's id characters. */
@@ -71,10 +72,11 @@ export function TaskLink({ id, onOpen, className }: { id: string; onOpen: (id: s
   );
 }
 
-/** Plain text with every Task id in it a link to that Task. */
+/** Plain text with every Task id in it a link to that Task, and every web address a link. */
 export function TaskRefs({ text, onOpen }: { text: string; onOpen: (id: string) => void }) {
-  const parts = text.split(new RegExp(`(${TASK_ID.source})`, "g"));
-  return <>{parts.map((part, i) => (i % 2 ? <TaskLink key={i} id={part} onOpen={onOpen} /> : <Fragment key={i}>{part}</Fragment>))}</>;
+  // Addresses first: one may hold a Task's id.
+  return <LinkedText text={text} rest={(rest) => rest.split(new RegExp(`(${TASK_ID.source})`, "g")).map((part, i) =>
+    i % 2 ? <TaskLink key={i} id={part} onOpen={onOpen} /> : <Fragment key={i}>{part}</Fragment>)} />;
 }
 
 /** The address a Markdown link to a Task carries, for the link renderer to

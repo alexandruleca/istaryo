@@ -291,6 +291,10 @@ def draw_version_id() -> str:
     return 'v' + ''.join(secrets.choice(ID_ALPHABET) for _ in range(VERSION_ID_LENGTH))
 
 
+class Deleted(LookupError):
+    """The Artifact was deleted, here or on a paired device."""
+
+
 def uid_of(conn: sqlite3.Connection | None, ref: str) -> str:
     artifact_id = artifact_ref(ref)
     row = conn.execute('SELECT uid FROM artifacts WHERE id = ?', (artifact_id,)).fetchone() if conn else None
@@ -298,7 +302,9 @@ def uid_of(conn: sqlite3.Connection | None, ref: str) -> str:
         deleted = conn.execute("SELECT 1 FROM events e WHERE kind = 'deleted' AND EXISTS ("
                                "SELECT 1 FROM events c WHERE c.artifact = e.artifact AND c.kind = 'created' "
                                "AND json_extract(c.data, '$.id') = ?)", (artifact_id,)).fetchone() if conn else None
-        raise LookupError(f'Artifact {artifact_id} was deleted' if deleted else f'No Artifact {artifact_id}')
+        if deleted:
+            raise Deleted(f'Artifact {artifact_id} was deleted')
+        raise LookupError(f'No Artifact {artifact_id}')
     return row['uid']
 
 

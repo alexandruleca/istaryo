@@ -10,7 +10,8 @@ import { TaskDrawer } from "./task-drawer";
 // and the Features tab share it; only the open tab is mounted.
 const TASK_EVENT = "imprint:board-task";
 
-function linkedTask(): string | null {
+/** The Task the address names. */
+export function linkedTask(): string | null {
   return new URLSearchParams(window.location.search).get("task");
 }
 

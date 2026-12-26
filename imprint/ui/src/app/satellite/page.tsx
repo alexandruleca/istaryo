@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
-import { linkTask } from "@/components/agents/board/task-sheet";
+import { linkedTask, linkTask } from "@/components/agents/board/task-sheet";
 import { cn } from "@/lib/utils";
 import { Board } from "./work";
 import { linkReason, Needs, needsOpener, NeedsSource, type NeedsKind } from "./needs";
@@ -12,11 +12,12 @@ import { Chat, ChatHistory, Find, Shares, useChats, type ChatRef } from "./ask";
 import type { KeptSearch } from "@/components/memory-search";
 import { Artifacts, Core, Skills } from "./library";
 import { Notes } from "./notes";
+import { useLinks, type LinkTarget } from "./links";
 import { Tokens } from "./tokens";
 import { Recordings, Reminders } from "./meetings";
 import { change, LastExchange, PhoneSource, Save, useLocal } from "./local";
 import { PageCard, SatellitePage, ShellNotices } from "./frame";
-import { Devices, useOpened, type Laptop, type Look } from "./device";
+import { Devices, useOpened, type Laptop, type Look, type Opened } from "./device";
 import { usePhoneTheme } from "./theme";
 import { usePageScale, type SizeChoice } from "./size";
 import type { ThemeChoice } from "@/lib/theme";
@@ -65,6 +66,9 @@ type Focus = "composer";
 // On a phone an open Artifact (artifacts/viewer.tsx) fills the screen: its bar stands in for the shell's top bar, and
 // the bottom bar steps aside as in a chat. Tailwind finds classes as written, so each is spelled out whole.
 const VIEWER_FILLS_PHONE = "max-md:has-[[data-artifact-viewer]]:[&>header]:hidden max-md:has-[[data-artifact-viewer]]:[&>nav]:hidden";
+
+/** The page that shows each kind of item. */
+const PAGE_OF: Record<Opened["kind"], Page> = { agent: "Agents", artifact: "Artifacts", note: "Notes", task: "Board" };
 
 // What a card, a running session or a notification opens, told apart by when.
 const stamped = <T extends object>(target: T) => ({ ...target, at: Date.now() });
@@ -125,7 +129,7 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
   const [searchKept, setSearchKept] = useState<KeptSearch>();
   const keepSearch = useCallback((search: KeptSearch) => { searched.current = search; }, []);
   const pairs = data?.pairs || [];
-  const page: Page = opened ? (opened.kind === "agent" ? "Agents" : opened.kind === "artifact" ? "Artifacts" : "Board")
+  const page: Page = opened ? PAGE_OF[opened.kind]
     : selected || (data && !pairs.length ? "Devices" : "Home");
   const target: SessionTarget | undefined = page !== "Agents" ? undefined
     : opened?.kind === "agent" ? { prompt: opened.id, at: opened.at } : session;
@@ -176,7 +180,23 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
   const openTask = (id: string) => openItem("task", id);
   // An Artifact whose Back returns to the page shown now (Home's Newest Artifacts, Search's matches).
   const openArtifactHere = (id: string) => openItem("artifact", id, page);
+  // A link's item opens over the chat, session or Task it stands in, which stays as it was for the Back.
+  const openLink = (link: LinkTarget) => {
+    if (link.kind === "page") return go(link.page);
+    setMenu(false);
+    setDetails(false);
+    // On the Board that is the Task shown now, however it was opened.
+    const task = linkedTask();
+    const behind = page !== "Board" ? opened ?? null : task ? stamped({ kind: "task" as const, id: task }) : null;
+    setOpened(stamped({ ...link, from: page, behind }));
+  };
+  useLinks(openLink);
   const openedFrom = opened?.from;
+  const goBack = (name: Page) => {
+    if (opened?.behind === undefined) return returnTo(name);
+    if (!opened.behind) setSelected(name);
+    setOpened(opened.behind ?? undefined);
+  };
   // Needs you, on the reason Home's or the Board's list was tapped on, as the desktop's address names it.
   const seeNeeds = (kind?: NeedsKind) => { go("Needs you"); linkReason(kind); };
   const startSession: StartSession = peer => { setMenu(false); setStarting(stamped({ fingerprint: peer.fingerprint })); };
@@ -286,7 +306,7 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
           {page === "Search" && <Find openArtifact={openArtifactHere} kept={searchKept} keep={keepSearch} />}
           {page === "Shared" && <Shares />}
           {page === "Notes" && <SatellitePage title="Notes" description={NOTES} width="full" layout="editor">
-            <div className="min-h-0 flex-1"><Notes /></div>
+            <div className="min-h-0 flex-1"><Notes key={opened?.at} open={opened?.kind === "note" ? opened.id : undefined} /></div>
           </SatellitePage>}
           {page === "More" && <SatellitePage title="More" description={MORE_TEXT} width="narrow">
             <MoreList go={go} counts={counts} />
@@ -294,7 +314,7 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
           {page === "Recordings" && <Recordings />}
           {page === "Reminders" && <Reminders />}
           {page === "Artifacts" && <Artifacts key={opened?.at} open={opened?.kind === "artifact" ? opened.id : undefined}
-            from={opened?.kind === "artifact" && openedFrom ? { page: openedFrom, go: () => returnTo(openedFrom) } : undefined} />}
+            version={opened?.version} from={opened?.kind === "artifact" && openedFrom ? { page: openedFrom, go: () => goBack(openedFrom) } : undefined} />}
           {page === "Tokens" && <Tokens />}
           {page === "Core memories" && <Core />}
           {page === "Skills and personas" && <Skills />}

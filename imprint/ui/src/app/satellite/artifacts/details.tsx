@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Timestamp } from "@/components/timestamp";
+import { LinkedText } from "@/components/linked-text";
 import { Markdown } from "@/components/markdown";
 import { ArtifactThumb, authorName, kindOf, ProjectDot } from "@/components/artifacts/artifact-card";
 import type { ArtifactCard, ArtifactComment, ArtifactComments, ArtifactVersion } from "@/lib/api";
@@ -22,6 +23,8 @@ import { change, useLocal } from "../local";
 export type Opened = ArtifactCard & {
   version: string; path: string; files: string[]; type: string; image: string | null; text: string | null;
   versions: ArtifactVersion[]; discussion: ArtifactComments;
+  /** The Version asked for, when this device does not have it: the latest is shown in its place. */
+  absent?: string | null;
 };
 
 /** A Comment's text, as imprint/artifacts/comments.py takes it. */
@@ -82,7 +85,8 @@ function CommentItem({ comment, label, shown, now }: { comment: ArtifactComment;
           </span>
         </div>
         {where && <p className="text-xs text-muted-foreground">{where}</p>}
-        <p className="text-sm break-words whitespace-pre-wrap">{comment.text}</p>
+        {/* A visitor's words are nobody's this device knows: an address in them stays text. */}
+        <p className="text-sm break-words whitespace-pre-wrap">{visitorName(comment) === null ? <LinkedText text={comment.text} /> : comment.text}</p>
         {(resolved || comment.addressed.length > 0) && (
           <div className="flex flex-wrap gap-1">
             {resolved && comment.resolved && <Badge variant="secondary">Resolved <Timestamp seconds={comment.resolved.at} now={now} /></Badge>}

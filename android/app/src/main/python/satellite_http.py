@@ -99,11 +99,27 @@ def artifact(body, files=None):
     the Version read (``discussion``, the desktop's ArtifactComments). Each
     Version's ``view`` is where this server shows its files to the page's
     frames, under the unlock's ``files`` secret (satellite_files); None
-    without one or when the Version was pruned."""
+    without one or when the Version was pruned. A link can name a Version
+    sync has not brought here: the latest is read instead, with the one
+    asked for in ``absent``."""
     from imprint.artifacts import demos, shapes
     from imprint.artifacts.deck import every_file
     from imprint.artifacts.files import as_text
-    state, version, item, data = artifacts.read_file(body['id'], body.get('version'), body.get('path', ''))
+    from imprint.artifacts.state import version_of
+    from imprint.artifacts.store import Deleted
+    asked, absent = body.get('version'), None
+    try:
+        held = artifacts.get(body['id'])
+    except Deleted:
+        raise
+    except LookupError:
+        raise LookupError(f'{body["id"]} is not on this device. If its workspace syncs here, it opens after the next sync.') from None
+    if asked and not body.get('path'):
+        try:
+            version_of(held, asked)
+        except LookupError:
+            asked, absent = None, asked
+    state, version, item, data = artifacts.read_file(body['id'], asked, body.get('path', ''))
     workspace, names = workspace_name(None), shapes.device_names()
     image = item['type'].startswith('image/')
     return {**shapes.card(state, workspace, names, len(demos.demos_of(state, workspace))),
@@ -115,7 +131,7 @@ def artifact(body, files=None):
             'versions': [{**shapes.version(state, v, workspace, names),
                           'view': satellite_files.address(files, state['id'], v) if files else None}
                          for v in reversed(state['versions'])],
-            'discussion': shapes.comments(state, workspace, version, names)}
+            'discussion': shapes.comments(state, workspace, version, names), 'absent': absent}
 
 
 def artifact_thumbnail(artifact_id, version):

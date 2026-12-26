@@ -89,11 +89,13 @@ function whole(opened: Opened | undefined): Opened | undefined {
   return { ...opened, versions: opened.versions.map((v) => v.view ? { ...v, view: new URL(v.view, window.location.href).href } : v) };
 }
 
-/** The open Artifact. `close` goes back to the library, or to the page named
- * by `back` ("Back to Home") when it was opened from there. */
-export function ArtifactViewer({ id, close, back = "All Artifacts" }: { id: string; close: () => void; back?: string }) {
+/** The open Artifact, at its latest Version or at the `initial` one a link named. `close` goes back to the library,
+ * or to the page named by `back` ("Back to Home") when it was opened from there. */
+export function ArtifactViewer({ id, initial, close, back = "All Artifacts" }: {
+  id: string; initial?: string; close: () => void; back?: string;
+}) {
   // The Version opened; the latest, as it changes, until the person opens another.
-  const [version, setVersion] = useState<string>();
+  const [version, setVersion] = useState(initial);
   const local = useLocal<Opened>("artifact", version ? { id, version } : { id }, "sync");
   // While another Version loads, the one shown stays.
   const [kept, setKept] = useState<Opened>();
@@ -183,8 +185,11 @@ export function ArtifactViewer({ id, close, back = "All Artifacts" }: { id: stri
       </ArtifactTextReader.Provider>
     </StageBox>
   );
-  const older = !latest && (
-    <div role="status" className="flex shrink-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-amber-500/30 bg-amber-50 px-3 py-1 text-xs text-amber-950 dark:bg-amber-950/50 dark:text-amber-100">
+  const notice = "flex shrink-0 flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-amber-500/30 bg-amber-50 px-3 py-1 text-xs text-amber-950 dark:bg-amber-950/50 dark:text-amber-100";
+  const older = opened.absent ? (
+    <p role="status" className={cn(notice, "py-2")}>The Version this link names is not on this device yet. This is the latest here, v{shown.number}.</p>
+  ) : !latest && (
+    <div role="status" className={notice}>
       <span>You are looking at v{shown.number}. The latest is v{opened.number}.</span>
       <Button size="sm" variant="outline" className="h-11 rounded-full" onClick={() => openVersion(undefined)}>Open the latest</Button>
     </div>

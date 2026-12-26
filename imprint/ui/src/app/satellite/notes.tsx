@@ -137,11 +137,12 @@ function AndroidDictate({ field, onActive }: {
   </div>;
 }
 
-export function Notes() {
+/** `open` names the Note a link opened. */
+export function Notes({ open }: { open?: string }) {
   const filter = useNotesQuery();
   const list = useLocalNotes(filter);
   // It stays while another page is shown, where words of a Note that was left may still wait.
   useEffect(() => { window.ranyarSaveNotes = () => saveDrafts(true); }, []);
-  return <NotesView workspace="satellite" store={SATELLITE_NOTES} filter={filter} list={list}
+  return <NotesView workspace="satellite" store={SATELLITE_NOTES} filter={filter} list={list} wanted={open}
     projects={Object.keys(list.data?.projects ?? {})} dictation={AndroidDictate} headingLevel={2} />;
 }

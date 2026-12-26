@@ -265,6 +265,20 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Pinning a Comment to a spot, resolving it and sharing stay on the laptop, a Demo plays only there, and a diagram needs the network to draw.
   The phone's own server shows each Version's files to the viewer at an address only the page knows, in a sandbox that cannot reach the page or its data ([ADR 0553](adr/0553-the-phone-serves-an-artifacts-files-to-its-frames-under-a-per-version-key-at-an-opaque-origin.md)).
 
+### Links
+
+A link in a chat, an agent's session, a Task, a Note or a Comment opens where Ranyar can show it, since a laptop's dashboard address, such as `http://127.0.0.1:8420/artifacts/?id=A-r7k2m`, leads nowhere on the phone:
+
+- **An Artifact, a Task or a Note** opens on Ranyar's own page, an Artifact at the Version the link names.
+  An Artifact's **Back** returns to the chat, session or Task you came from.
+  When the Artifact has not reached the phone, the page says so; when only that Version is missing, it shows the latest one here and says so.
+- **A page both have**, such as the Board or **Needs you**, opens in Ranyar.
+- **Another address on the laptop**, such as its settings or a program you run there, does not open: Ranyar says that it opens on your laptop and offers to copy it.
+- **Any other `http` or `https` address** opens in your browser, or in the app Android opens it with, and Ranyar asks for [its PIN](#unlock) when you come back.
+
+The links of an Artifact written in Markdown work the same way; those of an HTML page, a deck or a canvas do not leave the sandbox it is shown in.
+An address in a visitor's Comment on an Artifact stays plain text.
+
 ### Start a session on a device
 
 **New session on a device** in the sidebar, a device card's **New session** on Home and the **+** in an open session's header open one sheet ([ADR 0542](adr/0542-a-paired-device-starts-a-session-through-its-own-live-link-op-and-the-phone-confirms-each-start-natively.md)):

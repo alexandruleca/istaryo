@@ -424,6 +424,7 @@ Client names and the addresses `user` and `holder` are reserved.
 [`notices.py`](../imprint/notices.py) registers notice providers and settlement handlers.
 
 Agents and you talk through comments on Tasks.
+A comment is plain text in which Task ids and web addresses are links.
 A comment can be addressed to `user`, `holder`, an agent's name, a client (`codex`), `@device` or `client@device`; `@name` in its text addresses too (not inside inline code or a fenced code block, nor when `/` follows it, as in `@types/node`), and a comment with no address goes to whoever holds the Task when it is read, including the next holder after a takeover.
 
 A comment addressed to an agent reaches it once, by the first of these that comes:

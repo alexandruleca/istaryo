@@ -132,6 +132,7 @@ Remote search, push and updates below cover those features as built ([ADR 0512](
 - **An untrusted page or app.** The phone binds its dashboard to a random loopback port while unlocked.
   Each data request needs the local origin and a fresh per-unlock credential.
   The WebView blocks external navigation, and HTML Artifact previews run in a sandbox without scripts.
+  A [link you tap](android.md#links) leaves only through the app, which takes the request from the page itself, never from an Artifact's frame, and hands Android nothing but an `http` or `https` address.
 - **Pairing.** The QR contains the same private share code as the text on screen.
   Check the other device before approving, since every laptop paired to this phone shares its local workspace.
   Removing its pairing from a laptop ([ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)) cuts it off from sync and the live link, but the data already on the phone stays there.
