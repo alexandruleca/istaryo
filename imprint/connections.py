@@ -17,7 +17,6 @@ import json
 import logging
 import os
 import sys
-import tempfile
 import threading
 import uuid
 from collections.abc import Iterator
@@ -27,7 +26,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from . import config, config_schema
-from .text_files import read_text
+from .credential_store import CredentialStore, KEYCHAIN, KeychainRefused, read_json, system_keychain, write_json
 
 log = logging.getLogger("imprint.connections")
 
@@ -41,7 +40,7 @@ CONTEXT = 65536
 # what chat.max_tokens gives the local model.
 MAX_TOKENS = 4096
 NAME_CHARS = 60
-KEY_CHARS = 1000  # Windows keeps at most 2,560 bytes, as UTF-16
+KEY_CHARS = 1000
 CHECK_TIMEOUT = 10
 CONNECT_TIMEOUT = 5
 PROBE_TIMEOUT = 3
@@ -97,31 +96,6 @@ def _keys_path() -> Path:
     return config.get_data_dir() / "connection-keys.json"
 
 
-def _read(path: Path) -> dict:
-    try:
-        found = json.loads(read_text(path))
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as error:
-        raise ValueError(f"cannot read {path}: {error}") from error
-    if not isinstance(found, dict):
-        raise ValueError(f"{path} must hold a JSON object")
-    return found
-
-
-def _write(path: Path, value: dict) -> None:
-    """Replace the file whole; ``mkstemp`` makes it readable by its owner only."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(dir=path.parent, suffix=".tmp")
-    try:
-        with os.fdopen(fd, "wb") as file:
-            file.write((json.dumps(value, indent=2, ensure_ascii=False) + "\n").encode())
-        os.replace(name, path)
-    except BaseException:
-        Path(name).unlink(missing_ok=True)
-        raise
-
-
 def _parse(row: Any) -> Connection | None:
     if not isinstance(row, dict):
         return None
@@ -134,7 +108,7 @@ def _parse(row: Any) -> Connection | None:
 
 def every() -> list[Connection]:
     """The connections, in the order they were added."""
-    rows = _read(_path()).get("connections", [])
+    rows = read_json(_path()).get("connections", [])
     return [found for row in rows if (found := _parse(row))] if isinstance(rows, list) else []
 
 
@@ -171,23 +145,14 @@ def used_by(id: str) -> list[str]:
 
 
 def _store(connections: list[Connection]) -> None:
-    _write(_path(), {"connections": [asdict(found) for found in connections]})
+    write_json(_path(), {"connections": [asdict(found) for found in connections]})
 
 
 # ── Keys ─────────────────────────────────────────────────────
 
-def _keychain():
-    """The system's keychain, or None to use the owner-only file. Linux
-    always uses the file: its keyrings need an unlocked desktop session, and
-    the server often runs without one."""
-    if sys.platform not in ("win32", "darwin"):
-        return None
-    try:
-        import keyring
-        found = keyring.get_keyring()
-        return found if found.priority > 0 else None
-    except Exception:  # noqa: BLE001 — a keychain that cannot start is one we do without
-        return None
+# A name of its own, so that a test never reaches the machine's real keychain.
+_keychain = system_keychain
+_keys = CredentialStore(SERVICE, _keys_path, "key", lambda: _keychain())
 
 
 def _key_name(found: Connection) -> str:
@@ -199,42 +164,12 @@ def _key_name(found: Connection) -> str:
 
 
 def _save_key(found: Connection, key: str) -> str:
-    """Store the key and say where it went. A key that was in the keychain
-    is only ever replaced there, so that none is left behind in it."""
-    chain, name = _keychain(), _key_name(found)
-    if chain is not None:
-        try:
-            chain.set_password(SERVICE, name, key)
-            _drop_from_file(name)
-            return "keychain"
-        except Exception as error:  # noqa: BLE001 — said in the log and in the dashboard, which shows where a key is
-            if found.key_in == "keychain":
-                raise ValueError("The system keychain did not take the new key. Unlock it and try again") from error
-            log.warning("the system keychain did not take a connection's key (%s); it goes in %s",
-                        type(error).__name__, _keys_path())
-    _write(_keys_path(), {**_read(_keys_path()), name: key})
-    return "file"
-
-
-def _drop_from_file(name: str) -> None:
-    keys = _read(_keys_path())
-    if keys.pop(name, None) is not None:
-        _write(_keys_path(), keys)
-
-
-def _delete_from_keychain(chain, name: str) -> None:
-    """A data directory copied from another computer can name an absent key."""
-    try:
-        if chain.get_password(SERVICE, name) is not None:
-            chain.delete_password(SERVICE, name)
-    except Exception as error:  # noqa: BLE001 — locked, or refused
-        raise ValueError("The system keychain did not let the key be deleted. Unlock it and try again") from error
+    """Store the key and say where it went."""
+    return _keys.save(_key_name(found), key, found.key_in)
 
 
 def _delete_key(found: Connection) -> None:
-    if found.key_in == "keychain" and (chain := _keychain()) is not None:
-        _delete_from_keychain(chain, _key_name(found))
-    _drop_from_file(_key_name(found))
+    _keys.delete(_key_name(found), found.key_in)
 
 
 def forget_keys() -> Iterator[str]:
@@ -245,14 +180,13 @@ def forget_keys() -> Iterator[str]:
     """
     from .dispatch import stopgaps
     stopgaps.refuse_dispatched("removing model connection keys")
-    chain = _keychain()
-    if chain is None:
+    if _keychain() is None:
         return
     for found in every():
-        if found.key_in != "keychain":
+        if found.key_in != KEYCHAIN:
             continue
         try:
-            _delete_from_keychain(chain, _key_name(found))
+            _delete_key(found)
         except ValueError:
             continue
         yield found.id
@@ -268,22 +202,15 @@ def key_of(found: Connection) -> str:
     entered for another server since ``found`` was read."""
     gone = (f"The key of {found.name} for {found.host} is not there. If you just changed the connection, ask again. "
             "Otherwise enter it again in Settings, under Model connections")
-    if found.key_in == "keychain":
-        chain = _keychain()
+    if found.key_in:
         try:
-            key = chain.get_password(SERVICE, _key_name(found)) if chain is not None else None
-        except Exception as error:  # noqa: BLE001
-            log.warning("the system keychain did not give a connection's key (%s)", type(error).__name__)
+            key = _keys.read(_key_name(found), found.key_in)
+        except KeychainRefused as error:
             raise KeyUnavailable(f"The key of {found.name} could not be read from the system keychain. Unlock it and ask again, "
                                  "or enter it again in Settings, under Model connections") from error
         if not key:
             raise KeyUnavailable(gone)
         return key
-    if found.key_in == "file":
-        key = _read(_keys_path()).get(_key_name(found))
-        if not key:
-            raise KeyUnavailable(gone)
-        return str(key)
     return os.environ.get(KINDS[found.kind].key_env, "") if KINDS[found.kind].key_env else ""
 
 

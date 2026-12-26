@@ -48,7 +48,7 @@ test('the top row opens each area, and the row below lists the open page and its
   await page.goto('/queue/');
   await expect(main(page).getByRole('link')).toHaveText(['Istaryo', ...TAB_AREAS]);
   await expect(page.locator('aside')).toHaveCount(0);
-  await expect(row(page, 'Settings').getByRole('link')).toHaveText(['Settings', 'Devices and sync', 'Queue', 'Commands']);
+  await expect(row(page, 'Settings').getByRole('link')).toHaveText(['Settings', 'Devices and sync', 'Connectors', 'Queue', 'Commands']);
   await expect(row(page, 'Settings').getByRole('link', { name: 'Queue' })).toHaveAttribute('aria-current', 'page');
   await expect(gear(page)).toHaveAttribute('aria-current', 'true');
 
@@ -209,7 +209,7 @@ test("the gear holds this device's pages and the installed version, and closes o
   await expect(row(page, 'Imprint').getByRole('link')).not.toHaveCount(0);
   await gear(page).press('Enter');
   const menu = page.getByRole('menu');
-  await expect(menu.getByRole('menuitem')).toHaveText(['Settings', 'Devices and sync', 'Queue', 'Commands']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Settings', 'Devices and sync', 'Connectors', 'Queue', 'Commands']);
   await expect(menu).toContainText('Istaryo v1.2.3');
   await page.keyboard.press('Escape');
   await expect(menu).toHaveCount(0);
@@ -229,9 +229,9 @@ test('the simple dashboard has its plain names and shorter lists', async ({ page
   // Echo is the area; the page where it talks is Voice, so one name never means both.
   await expect(row(page, 'Echo').getByRole('link')).toHaveText(['Chat', 'Voice', 'Reminders', 'Recordings']);
   await gear(page).click();
-  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Settings', 'Devices']);
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Settings', 'Devices', 'Connectors']);
   await page.getByRole('menuitem', { name: 'Devices' }).click();
-  await expect(row(page, 'Settings').getByRole('link')).toHaveText(['Settings', 'Devices']);
+  await expect(row(page, 'Settings').getByRole('link')).toHaveText(['Settings', 'Devices', 'Connectors']);
   await main(page).getByRole('link', { name: 'Forge' }).click();
   await expect(row(page, 'Forge').getByRole('link')).toHaveText(['Live', 'Needs you', 'Board', 'Features', 'Skills']);
   await main(page).getByRole('link', { name: 'Istaryo home' }).click();

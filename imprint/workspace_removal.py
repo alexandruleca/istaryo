@@ -1,5 +1,6 @@
 """What deleting a workspace still has to do around its files: end its
-pairings first, and clear the stores another process keeps open.
+pairings and sign its connectors out first, and clear the stores another
+process keeps open.
 
 On Windows an open file cannot be deleted, and the dashboard, like every MCP
 server, keeps the facts store of each workspace it has read open. Deleting a
@@ -110,11 +111,21 @@ def finish() -> None:
 
 
 def main() -> None:
-    """``python -m imprint.workspace_removal unpair|leave <workspace>``, for ``istaryo workspace delete``."""
+    """``python -m imprint.workspace_removal unpair|connectors|leave <workspace>``, for ``istaryo workspace delete``."""
+    from .text_files import utf8_output
+    utf8_output()  # connector names and host names, which `istaryo` reads through a pipe
     action, workspace = sys.argv[1:]
     if action == 'unpair':
         from .sync_pairs import end_workspace
         lines = [record['peer'].get('hostname') or record['id'] for record in end_workspace(workspace)]
+    elif action == 'connectors':
+        from .connectors.store import remove_workspace
+        try:
+            for name, confirmed in remove_workspace(workspace):
+                print(name + ('' if confirmed else ' (its service did not confirm the sign-out; you can end it there)'), flush=True)
+        except ValueError as error:  # a locked keychain: the workspace stays, and so does what is left
+            raise SystemExit(str(error)) from None
+        return
     elif action == 'leave':
         lines = leave(workspace)
     else:

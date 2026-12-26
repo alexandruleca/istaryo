@@ -1,10 +1,11 @@
 "use client";
 
 import { useId, useState, type ReactNode } from "react";
+import Link from "next/link";
 import {
-  Bot, BookOpen, Brain, Check, Clock, Eye, FlaskConical, Globe, Hammer, Hourglass, KanbanSquare, LayoutGrid, Library, List,
+  Bot, BookOpen, Brain, Check, ChevronRight, Clock, Eye, FlaskConical, Globe, Hammer, Hourglass, KanbanSquare, LayoutGrid, Library, List,
   MessageCircleQuestion, MessageSquare, MessagesSquare, Monitor, Moon, MoreHorizontal, PencilLine, RotateCw, Send, Split, Square,
-  Terminal, type LucideIcon,
+  TabletSmartphone, Terminal, Zap, type LucideIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -20,10 +21,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList } from "@/components/ui/tabs";
 import { Hint } from "@/components/hint";
 import { CountTab } from "@/components/review/review-header";
-import { AgentAccessSwitches } from "@/components/agent-access-switch";
+import { letsAct } from "@/components/agent-access-switch";
 import { openAgentsTab } from "@/lib/agents-tab";
 import { getPairedDevices } from "@/lib/sync-api";
-import { absoluteTime, useNow } from "@/components/timestamp";
+import { useNow } from "@/components/timestamp";
 import {
   endAutomode, getLive, type AgentMessage, type Automode, type LiveAgent, type LiveDevice, type LiveReport, type LiveTokens,
 } from "@/lib/api";
@@ -370,8 +371,9 @@ function AutomodeOn({ entries, onChanged }: { entries: Automode[]; onChanged: ()
   return (
     <>
       {entries.map((entry) => (
-        <Alert key={entry.fingerprint} role="status">
-          <AlertTitle>Automode is on from {entry.device} until {absoluteTime(entry.until)}</AlertTitle>
+        <Alert key={entry.fingerprint} role="status" className="border-warning/30 bg-warning/10 has-data-[slot=alert-action]:pr-24 *:[svg]:text-warning">
+          <Zap aria-hidden />
+          <AlertTitle>Automode is on from {entry.device} until {new Date(entry.until * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}</AlertTitle>
           <AlertDescription>
             This device allows its agents&apos; permission requests without asking, once each,
             in {entry.workspaces.join(", ") || "no workspace now"}. Questions, plans and Cursor CLI calls still wait for you.
@@ -395,17 +397,26 @@ function AutomodeOn({ entries, onChanged }: { entries: Automode[]; onChanged: ()
   );
 }
 
+/** Which paired devices the person lets act on this one, and the way to Devices, where that is chosen. */
 function AgentAccess() {
   const pairs = useCached("paired-devices", getPairedDevices, { global: true, revalidateOnJobs: false });
-  const eligible = pairs.data?.filter((p) => p.state === "active") ?? [];
-  if (!eligible.length) return null;
+  const active = pairs.data?.filter((pair) => pair.state === "active") ?? [];
+  if (!active.length) return null;
+  // By device: one can be paired in several workspaces.
+  const names = [...new Map(active.filter(letsAct).map((pair) => [pair.peer.fingerprint || pair.peer.hostname, pair.peer.hostname])).values()];
+  const who = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more`] : names;
   return (
-    <section aria-label="Access to this device’s agents" className="grid gap-2 rounded-xl border border-border p-3">
-      <p className="text-xs text-muted-foreground">Paired devices you allow can approve commands, answer questions, send messages,
-        prompt the sessions you host here, and stop their turns and Dispatched runs. Starting new sessions here, from that device
-        or a phone paired with it, has its own switch. A separate switch lets a phone turn on automode for 1, 8 or 24 hours
-        and extend it up to 24 hours from now. In automode this device allows its agents&apos; permission requests by itself.</p>
-      {eligible.map((peer) => <AgentAccessSwitches key={peer.id} peer={peer} onChanged={pairs.refresh} />)}
+    <section aria-label="Access to this device’s agents" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+      <p className="flex min-w-0 items-start gap-2">
+        <TabletSmartphone className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span className="min-w-0">
+          {who.length === 0 ? "No paired device may act on this one."
+            : <>You let <span className="font-medium text-foreground">{new Intl.ListFormat("en-GB").format(who)}</span> act on this device.</>}
+        </span>
+      </p>
+      <Link href="/sync/" className="inline-flex items-center gap-0.5 rounded-sm font-medium text-foreground underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+        Choose what paired devices may do <ChevronRight className="size-3.5" aria-hidden />
+      </Link>
     </section>
   );
 }

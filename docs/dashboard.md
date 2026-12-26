@@ -441,7 +441,10 @@ Leaving the page does not cancel the job.
   The serving device accepts or rejects each request; a push asks before it sends ([sync](sync.md)).
   Serving two-way with automatic sync also shows the code as a QR for [Istaryo Ranyar](android.md#pair-with-a-laptop), the Android app, to scan, with a link to where to get the app.
 - **Paired devices** lists devices paired for automatic sync, with their state and when each was last seen, and counts pairings, devices and those that need attention (removal pending, not seen for a week, or a failed connection).
-  More than eight pairings are searched (device, workspace, relay), filtered by state and paged.
+  A device is one row, however many workspaces it is paired in; each of them then has its own state, sync line and actions menu.
+  More than eight devices are searched (device, workspace, relay), filtered by state and paged.
+  **What `<device>` may do here**, in each row, says what you allow that device on this one, and opens the switches: a row for each permission with its explanation, and a switch for each workspace.
+  All are off until you turn them on here ([what each one allows](agents/live.md)).
   Automatic sync can be paused and resumed; a device can be forgotten on both devices or removed from this one, each confirmed first ([ADR 0020](adr/0020-explicit-pairing-and-automatic-workspace-sync.md), [ADR 0073](adr/0073-remove-a-pairing-from-one-device.md)).
 - **Controllers**, below them, are the browsers that drive this device's agents from a phone or another computer ([ADR 0528](adr/0528-a-browser-paired-by-qr-controls-remote-sessions-and-approves-with-a-passkey.md)).
   **Add a controller** shows a QR code valid for 10 minutes; once a browser proves it holds the token, the dialog shows a 6-character code, and the person ticks that the phone shows the same one, names the controller and chooses its permissions and workspaces.
@@ -489,6 +492,7 @@ Settings that currently have no effect say so.
   The simple dashboard links to it from **Settings → App**.
   **Workspaces** creates, switches, edits the roots of, wipes and deletes workspaces, and copies or moves memories between them; wiping and deleting are confirmed by typing, and the default and active workspaces cannot be deleted.
   **Model connections** holds the servers and company APIs that Chat, Echo and session recaps can use ([how to add one](configuration.md#model-connections)).
+  **Connectors** holds the services agents can read from, such as Gmail, with the sign-in of each and a switch to share it with all workspaces ([connectors](connectors.md)). The simple dashboard has it too.
   **WSL profiles** appears only on a Windows installation; macOS and Linux omit it from navigation and settings search and ignore its deep link.
   On Windows it checks each distribution's clients (checking starts stopped distributions) and enrolls or removes them through the queue.
 

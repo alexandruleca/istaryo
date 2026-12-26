@@ -16,9 +16,10 @@ from imprint import chat, read_api, server
 # chat offers its own write tools and recall would nest a model in a model.
 # Board tools act as an agent session (ADR 0210), and mend_repair and mend_decide require a running mending (ADRs 0313, 0491).
 # Artifacts are published by agent sessions; the dashboard shows them on its own page (ADR 0410).
+# Connectors are for the person's agents: Chat answers from memory, and may do so with a company's model.
 NOT_FOR_CHAT = {"store", "delete", "purge_sources", "kg_edit", "ingest_url", "ingest_content",
                 "use_workspace", "device_context", "recall", "skill_edit", "tasks", "task_edit", "mend_repair", "mend_decide",
-                "artifacts", "artifact_edit", "remote_control"}
+                "artifacts", "artifact_edit", "connectors", "remote_control"}
 
 
 class NativeReadImportsTests(unittest.TestCase):

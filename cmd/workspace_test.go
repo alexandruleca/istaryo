@@ -2,8 +2,14 @@ package cmd
 
 import (
 	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/hunter/imprint/internal/platform"
 )
 
 func TestSwitchTargetCreatesOnlyWhenAskedTo(t *testing.T) {
@@ -86,5 +92,60 @@ func TestPickWorkspaceOffersKnownProposedAndNew(t *testing.T) {
 	}
 	if _, _, err := pick(""); err == nil {
 		t.Error("end of input chose a workspace")
+	}
+}
+
+// A new workspace of the same name must not find the accounts of the deleted
+// one, so a connector that stays keeps the workspace and its data.
+func TestAWorkspacesConnectorsAreSignedOutBeforeItsDataGoes(t *testing.T) {
+	if data := os.Getenv("IMPRINT_TEST_WORKSPACE_DELETE"); data != "" {
+		t.Setenv("IMPRINT_FAKE_TOOL_LOG", filepath.Join(data, "calls"))
+		if os.Getenv("IMPRINT_TEST_WIPE") != "" {
+			wipeEverything(filepath.Join(data, "runtime"), data, true)
+		} else {
+			workspaceDelete(filepath.Join(data, "runtime"), data, "work")
+		}
+		return
+	}
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, connectors, calls, said string
+		left                          []string
+		fails                         bool
+		wipe                          string
+	}{
+		{"with a connector", "kept", "connectors work,unpair work,delete memories", "removed the connector Work mail", []string{"default"}, false, ""},
+		{"when one stays", "refused", "connectors work", "The keychain is locked", []string{"default", "work"}, true, ""},
+		{"without connectors", "", "delete memories", "workspace 'work' deleted", []string{"default"}, false, ""},
+		{"wiping everything", "kept", "connectors work,stop Qdrant", "removed the connector Work mail", []string{"default"}, false, "1"},
+		{"wiping when one stays", "refused", "connectors work", "The keychain is locked", []string{"default", "work"}, true, "1"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			data := t.TempDir()
+			copyFile(t, self, platform.VenvBin(filepath.Join(data, "runtime"), "python"))
+			if err := writeWorkspaceConfig(data, workspaceConfig{Active: "default", Known: []string{"default", "work"}}); err != nil {
+				t.Fatal(err)
+			}
+			if c.connectors != "" {
+				writeCleanupFixture(t, filepath.Join(data, "connectors.json"), "{}")
+				writeCleanupFixture(t, filepath.Join(data, "sync-pairs.sqlite3"), "")
+			}
+			child := exec.Command(self, "-test.run=^TestAWorkspacesConnectorsAreSignedOutBeforeItsDataGoes$")
+			child.Env = append(os.Environ(), "IMPRINT_TEST_WORKSPACE_DELETE="+data, "IMPRINT_FAKE_CONNECTORS="+c.connectors, "IMPRINT_TEST_WIPE="+c.wipe, "NO_COLOR=1")
+			out, err := child.CombinedOutput()
+			if (err != nil) != c.fails || !strings.Contains(string(out), c.said) {
+				t.Errorf("err=%v, want failure %v and %q in:\n%s", err, c.fails, c.said, out)
+			}
+			calls, _ := os.ReadFile(filepath.Join(data, "calls"))
+			if got := strings.Join(strings.Fields(strings.ReplaceAll(string(calls), " ", "_")), ","); got != strings.ReplaceAll(c.calls, " ", "_") {
+				t.Errorf("calls %q, want %q", got, c.calls)
+			}
+			if known := readWorkspaceConfig(data).Known; !slices.Equal(known, c.left) {
+				t.Errorf("workspaces left %v, want %v", known, c.left)
+			}
+		})
 	}
 }

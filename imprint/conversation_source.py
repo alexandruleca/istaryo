@@ -12,6 +12,7 @@ import json
 import re
 
 from . import transcripts
+from .connectors import outside
 from .message_paths import hidden
 from .source_memory import document
 
@@ -50,6 +51,8 @@ def prepare(path: str) -> dict:
         if not isinstance(text, str) or not text:
             return
         text = hidden(text)
+        if role == 'tool' and outside.holds(text):
+            text = '[what a connector returned is not learned]'
         if role == 'user' and kind == 'message':
             turn += 1
         meta = {'event': len(events), 'role': role, 'kind': kind, 'turn': turn}

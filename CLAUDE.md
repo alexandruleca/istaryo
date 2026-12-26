@@ -43,6 +43,7 @@ Read the page for an area before changing it.
 | Queue, locks, upkeep | `imprint/queue.py` | [queue](docs/queue.md) |
 | Workspaces and root approval | `imprint/workspace_policy.py` | [workspaces](docs/workspaces.md#workspaces) |
 | MCP server and its tools | `imprint/server.py` | [MCP](docs/mcp.md) |
+| Connectors: Gmail, Google Calendar and MCP servers the person signs in to | `imprint/connectors/`, `imprint/connectors_tool.py`, `imprint/connectors_api.py` | [connectors](docs/connectors.md) |
 | Core memories, Organize, Recordings, Reminders, Chat, simple mode | `imprint/core_memories.py`, `imprint/organize.py`, `imprint/recordings.py`, `imprint/schedule.py`, `imprint/chat_replies.py`, `imprint/ui_mode.py` | [dashboard](docs/dashboard.md), [audio](docs/audio-ingestion.md) |
 | Skills and personas | `imprint/registry.py` | [skills](docs/skills.md) |
 | Artifacts, Public links, Presentations | `imprint/artifacts/` | [artifacts](docs/artifacts.md) |
@@ -58,8 +59,8 @@ Read the page for an area before changing it.
 
 ## Tools, settings and commands
 
-- **MCP tools:** coding sessions list thirteen core tools including `remote_control`.
-  `istaryo config set mcp.tools full` and a reconnect expose all 28, among them `mend_repair` and `mend_decide`.
+- **MCP tools:** coding sessions list fourteen core tools including `remote_control`.
+  `istaryo config set mcp.tools full` and a reconnect expose all 29, among them `mend_repair` and `mend_decide`.
   [MCP](docs/mcp.md) describes each one.
   `search` loads the session context (`wake_up`) on its first call.
 - **Settings:** `istaryo config set <key> <value>` writes `data/config.json`; an environment variable wins over it, and it wins over the default.

@@ -290,7 +290,8 @@ workspaces, then sending, receiving or storing records, with how many of how
 many and a progress bar. Any process's worker keeps this on the pairing record,
 so the dashboard shows it whether the dashboard or `istaryo sync watch` runs the
 sync. The Devices and sync page has a tab each for paired devices, live sync and snapshots;
-the address keeps the open one (`/sync/#live`). Each device's actions
+the address keeps the open one (`/sync/#live`). A device paired in several workspaces
+is one row with a line for each. Each pairing's actions
 menu (**⋯**) holds **Rename…** ([its name](#names-of-paired-devices)), **Pause automatic sync**, which stops workspace transfers
 from either side, **Resume automatic sync**, which needs no new code, **Stop
 syncing this workspace…**, **Forget on both devices…** and **Remove from this

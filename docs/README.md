@@ -42,7 +42,7 @@ Every other page is reference, and the website lists it under **Reference**.
 
 **Istaryo Imprint** is the memory engine: search, recall, ingest, learn, snapshots and restore; later mentions on a page may say Imprint for that engine alone.
 [Notes](notes.md) that the person writes,
-[Browser extension](browser-extension.md) (Capture), [MCP tools](mcp.md), [indexing and retrieval](indexing-retrieval.md), [chunking](chunking.md), [source memory](source-memory.md), [tagging](tagging.md), [embeddings](embeddings.md) and [audio ingestion](audio-ingestion.md).
+[Browser extension](browser-extension.md) (Capture), [MCP tools](mcp.md), [connectors](connectors.md) (Gmail, Google Calendar and other MCP servers), [indexing and retrieval](indexing-retrieval.md), [chunking](chunking.md), [source memory](source-memory.md), [tagging](tagging.md), [embeddings](embeddings.md) and [audio ingestion](audio-ingestion.md).
 
 ## Istaryo Echo
 

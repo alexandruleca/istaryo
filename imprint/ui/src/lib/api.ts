@@ -1014,6 +1014,68 @@ export async function removeConnection(id: string) {
   return fetchAPI<ModelConnections & { stopped: string[] }>(`/api/connections/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+/** A service agents read through Istaryo (imprint/connectors). What signs in is never sent here. `offered` is
+ * what a server says can be asked for, `scopes` what the next sign-in asks, `granted` what the last one gave. */
+export type Connector = {
+  id: string; name: string; kind: string; url: string; reads: string;
+  /** Agents of every workspace use it, not only those of the open one. */
+  shared: boolean;
+  /** The person's own Google client it signs in with. */
+  google_client: string;
+  scopes: string[]; offered: string[]; granted: string[];
+  /** It needs no sign-in. */
+  open: boolean;
+  /** Agents can read it. */
+  ready: boolean;
+  kept_in: "" | "keychain" | "file"; signed_in_at: number | null;
+  /** Why it must be signed in to again. */
+  problem: string;
+  /** A sign-in waits for the browser; `error` is what went wrong with the last one. */
+  waiting: boolean; error: string;
+};
+export type Connectors = {
+  /** The open workspace, and how many there are. */
+  workspace: string; workspaces: number;
+  /** Those of the open workspace and the shared ones. */
+  connectors: Connector[];
+  /** Those of the other workspaces, whose names are taken as well. */
+  elsewhere: { name: string; workspace: string }[];
+  services: { id: string; title: string; reads: string }[];
+  /** One for each Google account; `used_by` has the names of its connectors, in any workspace. */
+  google_clients: { id: string; used_by: string[] }[];
+};
+export async function getConnectors() {
+  return fetchAPI<Connectors>("/api/connectors");
+}
+/** `google` names the client a Google service signs in with; its secret only when Istaryo does not have it yet. */
+export async function addConnector(fields: {
+  kind: string; name: string; workspace: string; url?: string; google?: { client_id: string; client_secret?: string };
+}) {
+  return fetchAPI<Connectors & { id: string }>("/api/connectors", { method: "POST", body: JSON.stringify(fields) });
+}
+/** Another client ID ends the sign-ins of the connectors that used `id`. */
+export async function changeGoogleClient(id: string, client_id: string, client_secret: string) {
+  return fetchAPI<Connectors>(`/api/connectors/google/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify({ client_id, client_secret }) });
+}
+/** For the agents of every workspace, or only for those of `workspace`. */
+export async function shareConnector(id: string, shared: boolean, workspace: string) {
+  return fetchAPI<Connectors>(`/api/connectors/${encodeURIComponent(id)}/shared`, { method: "PUT", body: JSON.stringify({ shared, workspace }) });
+}
+/** Begins a sign-in; `url` is the service's page for it. */
+export async function startSignIn(id: string, scopes?: string[]) {
+  return fetchAPI<{ url: string }>(`/api/connectors/${encodeURIComponent(id)}/sign-in`, { method: "POST", body: JSON.stringify({ scopes }) });
+}
+export async function cancelSignIn(id: string) {
+  return fetchAPI<Connectors>(`/api/connectors/${encodeURIComponent(id)}/sign-in`, { method: "DELETE" });
+}
+/** `confirmed`: the service said it forgot the sign-in too. */
+export async function signOutConnector(id: string) {
+  return fetchAPI<Connectors & { confirmed: boolean }>(`/api/connectors/${encodeURIComponent(id)}/sign-out`, { method: "POST" });
+}
+export async function removeConnector(id: string) {
+  return fetchAPI<Connectors & { confirmed: boolean }>(`/api/connectors/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 export async function getConfig() {
   return fetchAPI<{ settings: ConfigSetting[] }>("/api/config");
 }

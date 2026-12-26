@@ -438,7 +438,7 @@ HELP: dict[str, dict[str, str]] = {
     },
     # ── Recall ───────────────────────────────────────────────────────────
     "mcp.tools": {
-        "help": "Which tools every new coding-client Istaryo MCP session on this device lists. \"core\" (the default) lists thirteen tools including remote_control, with shorter schemas, so every request carries fewer tokens; the other tools are refused there. \"full\" lists every Istaryo tool. Claude Desktop and OpenClaw registrations pin full so those apps keep ingestion and graph tools; Dispatched sessions always get the full list. Clients read it when they connect, so reconnect after changing it.",
+        "help": "Which tools every new coding-client Istaryo MCP session on this device lists. \"core\" (the default) lists fourteen tools including remote_control, with shorter schemas, so every request carries fewer tokens; the other tools are refused there. \"full\" lists every Istaryo tool. Claude Desktop and OpenClaw registrations pin full so those apps keep ingestion and graph tools; Dispatched sessions always get the full list. Clients read it when they connect, so reconnect after changing it.",
         "example": "full: when agents need file_chunks, neighbors, graph_scope, ingest_content or use_workspace as MCP tools.",
     },
     "recall.llm": {

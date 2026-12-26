@@ -177,7 +177,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Tap one to open it as a chat, in the desktop's conversation view: its conversation, read on its laptop while it is open, ends with the permission request or question waiting for you, and a box below sends it a message, or a prompt to a session Istaryo hosts.
   **Allow** and **Deny**, or the client's own buttons in a hosted session, answer the request, and **Stop** stops a hosted session's turn or a Dispatched run.
   Those answers count as yours.
-  A message counts as yours too, an approval such as "yes, merge it" included, once you turn on **Take what I confirm on `<device>` as my own words** for this phone on the laptop, under **Devices**, beside **Let `<device>` answer my agents** ([ADR 0629](adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
+  A message counts as yours too, an approval such as "yes, merge it" included, once you turn on **Take what I confirm on `<device>` as my own words** for this phone on the laptop, under **Devices**, in the same list as **Let `<device>` answer my agents** ([ADR 0629](adr/0629-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)).
   It then holds for each message you send while your PIN counts, and the agent reads which phone sent it and when you entered the PIN.
   The line under the message box says so before you send.
   It reaches the sessions Istaryo hosts and Claude Code in a terminal; restart the Claude Code sessions that were open when you turned the switch on.
@@ -189,7 +189,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   The files wait on the phone, in the app's memory only, until the message goes; the lock screen says how many go when it asks for your PIN; they leave the phone once sent, when you cancel, when the app locks and when it restarts ([ADR 0602](adr/0602-ranyar-stages-a-messages-files-on-the-phone-and-its-confirmation-names-them-by-id-and-count.md)).
   A message close to 16 MB may take a few minutes on a slow connection; a cancelled confirmation, a refusal or an offline laptop leaves the text and the files in the box for another try.
   **Session details**, the **i** in its header, shows its device, project, folder, branch, how it runs, its Task, the files it changed, and **Stop**.
-  To act from the phone, turn on the phone's **Let … answer my agents** switch under **Paired devices** in the laptop's **Devices and sync** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
+  To act from the phone, open **What `<phone>` may do here** under **Paired devices** in the laptop's **Devices and sync**, and turn on **Let … answer my agents** ([ADR 0252](adr/0252-a-device-lets-a-paired-device-answer-its-agents-only-when-the-person-allows-it.md)).
   Each action needs a live connection, and your PIN if you entered it more than half an hour ago ([Unlock](#unlock)).
   **Automode**, at the top, has one row per online device: choose **1 h**, **8 h** or **24 h**.
   That device then allows its agents' permission requests by itself, even while the phone is locked ([ADR 0554](adr/0554-a-phone-turns-on-automode-in-which-its-device-allows-its-agents-requests-for-an-hour-or-eight.md)).

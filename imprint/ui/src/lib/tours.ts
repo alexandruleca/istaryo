@@ -218,9 +218,20 @@ export const TOURS: Tour[] = [
       { target: "page-header", only: "advanced", title: "Devices and sync",
         body: "Share a workspace with another device. Sessions are end-to-end encrypted, through the public relay or your own." },
       { target: "devices-tabs", only: "simple", title: "Paired devices, and connecting one",
-        body: "Paired devices lists the computers that stay in step by themselves. Connect a device pairs a new one: one computer shows a code, the other enters it." },
+        body: "Paired devices lists the computers that stay in step by themselves, and what you let each one do here. Connect a device pairs a new one: one computer shows a code, the other enters it." },
       { target: "devices-tabs", only: "advanced", title: "Paired devices, Live sync, Snapshots",
-        body: "Paired devices sync by themselves, and Controllers below them are the browsers that drive your agents from a phone. Live sync runs one session with a code. Snapshots move memory as a file, without a network." },
+        body: "Paired devices sync by themselves, and each has the switches for what it may do here. Controllers below them are the browsers that drive your agents from a phone. Live sync runs one session with a code. Snapshots move memory as a file, without a network." },
+    ],
+  },
+  {
+    id: "/connectors", page: "/connectors",
+    steps: [
+      { target: "page-header", title: "Connectors",
+        body: "Services such as Gmail and Google Calendar that your agents can read through Istaryo. You sign in once, and every tool connected to Istaryo on this computer can use it." },
+      { target: "connectors-new", title: "Add a connector",
+        body: "Choose a service, or give the address of an MCP server. Its own page then opens in your browser to ask you." },
+      { target: "connectors-list", optional: true, title: "What agents can read",
+        body: "Each one says whether it is connected. Sign out or remove it here at any time." },
     ],
   },
   {

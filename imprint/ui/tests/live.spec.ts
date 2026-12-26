@@ -459,7 +459,10 @@ test("the viewer can act in the permitted workspace and an open panel follows re
   await expect(panel.getByRole('button', { name: 'Stop' })).toBeDisabled();
 });
 
-test("Devices and Agents edit the same local grant", async ({ page }) => {
+/** Opens what a paired device may do here, on the Devices page. */
+const openAccess = (page: Page, host: string) => page.getByRole('button', { name: `What ${host} may do here` }).click();
+
+test("Devices has a device's local grants, and Agents says whom they let act", async ({ page }) => {
   await base(page, { mode: 'advanced', tutorials: false });
   await mockLive(page, linked());
   const peer = {
@@ -479,31 +482,98 @@ test("Devices and Agents edit the same local grant", async ({ page }) => {
     return route.fulfill({ json: { peers: [peer] } });
   });
   await page.goto('/sync/');
-  // The visible label alone names it, with the pair's workspace: one device can be paired in several.
+  const access = page.getByRole('button', { name: 'What buildbox may do here' });
+  await expect(access).toContainText('Nothing allowed');
+  await expect(page.getByRole('switch')).toHaveCount(0);
+  // From the keyboard: open the list, then on to the first switch and turn it on.
+  await access.focus();
+  await page.keyboard.press('Enter');
+  await expect(access).toHaveAttribute('aria-expanded', 'true');
+  // Its name has the pair's workspace, since one device can be paired in several, and its description what it allows.
   const grant = page.getByRole('switch', { name: 'Let buildbox answer my agents · default', exact: true });
-  await expect(grant).toHaveAccessibleName('Let buildbox answer my agents · default');
+  await expect(grant).toHaveAccessibleDescription(/^It can approve commands, answer questions, send messages/);
   await expect(grant).not.toBeChecked();
-  await grant.click();
+  await page.keyboard.press('Tab');
+  await expect(grant).toBeFocused();
+  await page.keyboard.press('Space');
   await expect(grant).toBeChecked();
-  await page.goto('/agents/#live');
-  await expect(grant).toHaveAccessibleName('Let buildbox answer my agents · default');
-  await expect(grant).toBeChecked();
-  await grant.click();
-  await expect(grant).not.toBeChecked();
-  expect(peer.lets_peer_answer).toBe(false);
-
-  // Starting sessions here is a grant of its own (ADR 0531), on both pages, apart from answering.
+  await expect(access).toContainText('Allowed: answer');
+  // Starting sessions here is a grant of its own (ADR 0531), apart from answering.
   const start = page.getByRole('switch', { name: 'Let buildbox start sessions here · default', exact: true });
   await expect(start).not.toBeChecked();
   await start.click();
   await expect(start).toBeChecked();
+  await expect(access).toContainText('Allowed: answer, start sessions');
+
+  // Agents has no switch: it names the device, with the way to Devices.
+  await page.goto('/agents/#live');
+  const summary = page.getByRole('region', { name: 'Access to this device’s agents' });
+  await expect(summary).toContainText('You let buildbox act on this device.');
+  await expect(page.getByRole('switch', { name: /buildbox/ })).toHaveCount(0);
+  await summary.getByRole('link', { name: 'Choose what paired devices may do' }).click();
+  await expect(page).toHaveURL(/\/sync\/$/);
+  await access.click();
+  await expect(grant).toBeChecked();
+  await grant.click();
   await expect(grant).not.toBeChecked();
-  await page.goto('/sync/');
   await expect(start).toBeChecked();
   await start.click();
   await expect(start).not.toBeChecked();
+  await expect(access).toContainText('Nothing allowed');
+  await page.goto('/agents/#live');
+  await expect(summary).toContainText('No paired device may act on this one.');
   expect([peer.lets_peer_answer, peer.lets_peer_start]).toEqual([false, false]);
-  expect(actions).toEqual(['lets_peer_answer', 'lets_peer_answer', 'lets_peer_start', 'lets_peer_start']);
+  expect(actions).toEqual(['lets_peer_answer', 'lets_peer_start', 'lets_peer_answer', 'lets_peer_start']);
+});
+
+// A grant is a pair's, and a device is one row however many workspaces it is paired in.
+test('a device paired in two workspaces is one row, with a switch, a state and actions for each', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await base(page, { mode: 'simple', tutorials: false });
+  await mockLive(page, report(agents(), []));
+  const pair = (id: string, workspace: string, extra: Record<string, unknown> = {}) => ({
+    id, peer: { hostname: 'Tablet', fingerprint: 'tttttttt', os: 'android', user: 'user' }, peer_satellite: true,
+    workspace, remote_workspace: workspace, relay: 'wss://relay.example', direction: 'both', enabled: true, state: 'active',
+    created_at: now, last_seen: now, last_sync: null, last_error: '', lets_peer_answer: true, ...extra,
+  });
+  const peers = [pair('one', 'default', { takes_peer_words: true }), pair('two', 'personal', { enabled: false, lets_peer_answer: false }),
+    pair('three', 'archive', { direction: 'receive', lets_peer_answer: false })];
+  const changed: string[] = [];
+  await page.route('**/api/sync/peers', route => route.fulfill({ json: { peers } }));
+  await page.route(/\/api\/sync\/peers\/\w+$/, route => {
+    const { action, enabled } = route.request().postDataJSON();
+    const id = new URL(route.request().url()).pathname.split('/').at(-1)!;
+    changed.push(`${id} ${action} ${enabled}`);
+    Object.assign(peers.find((peer) => peer.id === id)!, { [action]: enabled });
+    return route.fulfill({ json: { peers } });
+  });
+  await page.goto('/sync/');
+  await expect(page.getByLabel('Pairings')).toHaveText('3 pairings · 1 device');
+  const card = page.getByRole('region', { name: 'Paired devices' }).getByRole('listitem');
+  await expect(card).toHaveCount(1);
+  await expect(card.getByRole('group', { name: 'Workspace default' })).toContainText('Active');
+  await expect(card.getByRole('group', { name: 'Workspace personal' })).toContainText('Paused');
+  const access = card.getByRole('button', { name: 'What Tablet may do here' });
+  await expect(access).toContainText('default: answer, confirm in your name');
+  await expect(access).not.toContainText('personal');
+  await access.click();
+  await expect(card).toContainText('In archive this device only receives from Tablet, so nothing can be turned on there.');
+  const answer = (workspace: string) => card.getByRole('switch', { name: `Let Tablet answer my agents · ${workspace}`, exact: true });
+  await expect(answer('default')).toBeChecked();
+  await expect(answer('archive')).toBeDisabled();
+  await expect(answer('archive')).toHaveAttribute('title', 'This pair only receives from the other device');
+  const words = card.getByRole('switch', { name: 'Take what I confirm on Tablet as my own words · personal', exact: true });
+  await expect(words).toBeDisabled();
+  await expect(words).toHaveAccessibleDescription(/counts as your approval.* Let Tablet answer your agents first in personal\./);
+  await answer('personal').click();
+  await expect(words).toBeEnabled();
+  await expect(answer('default')).toBeChecked();
+  expect(changed).toEqual(['two lets_peer_answer true']);
+  // Nothing sticks out of a phone's width.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await card.getByRole('button', { name: 'Actions for Tablet · personal' }).click();
+  await page.getByRole('menuitem', { name: 'Resume automatic sync' }).click();
+  await expect.poll(() => changed.at(-1)).toBe('two enabled true');
 });
 
 // Automode (ADR 0554): a phone may turn it on only behind a switch of its own, which needs answering on, and Live
@@ -533,7 +603,8 @@ test("automode is a phone's own grant beside answering, and Live shows it on wit
     data.automode = [];
     return route.fulfill({ json: { automode: [] } });
   });
-  await page.goto('/agents/#live');
+  await page.goto('/sync/');
+  await openAccess(page, 'Pixel');
   const automode = page.getByRole('switch', { name: 'Let Pixel turn on automode · default', exact: true });
   await expect(automode).toBeDisabled();
   await expect(automode).toHaveAttribute('title', 'Let Pixel answer your agents first');
@@ -543,6 +614,7 @@ test("automode is a phone's own grant beside answering, and Live shows it on wit
   await expect(automode).toBeChecked();
   expect(actions).toEqual([['lets_peer_answer', true], ['lets_peer_automode', true]]);
 
+  await page.goto('/agents/#live');
   const banner = page.getByRole('status').filter({ hasText: 'Automode is on from Pixel' });
   await expect(banner).toContainText("allows its agents' permission requests without asking, once each, in default");
   await banner.getByRole('button', { name: 'Turn off' }).click();
@@ -570,7 +642,9 @@ test("what I confirm on a phone counts as my own words only behind its own switc
     (pixel as Record<string, unknown>)[body.action] = body.enabled;
     return route.fulfill({ json: { peers: [pixel, buildbox] } });
   });
-  await page.goto('/agents/#live');
+  await page.goto('/sync/');
+  await openAccess(page, 'Pixel');
+  await openAccess(page, 'buildbox');
   await expect(page.getByRole('switch', { name: 'Let buildbox answer my agents · default', exact: true })).toBeVisible();
   await expect(page.getByRole('switch', { name: /own words/ })).toHaveCount(1);
   const words = page.getByRole('switch', { name: 'Take what I confirm on Pixel as my own words · default', exact: true });

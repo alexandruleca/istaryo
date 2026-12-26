@@ -196,6 +196,10 @@ If the keychain refuses or the installed Python cannot finish, uninstall continu
 Look for `Istaryo model connection` and remove any remaining entries that match the listed connection ID and server address.
 The warning never includes the key itself.
 
+**[Connector](connectors.md) sign-ins** go the same way, from the keychain and from `connector-secrets.json`.
+Their entries are named `Istaryo connector`.
+Uninstall does not tell the services, so also remove Istaryo's access there, for Google under your account's third-party connections; signing out in **Settings → Connectors** first does both.
+
 On Windows, use **Windows Settings → Apps → Istaryo → Uninstall** or the Start menu uninstaller.
 After Windows' confirmation, **Yes** deletes your data and keys, **No** keeps them and **Cancel** stops.
 A silent uninstall (`unins000.exe /VERYSILENT`) deletes them unless you add `/KEEPDATA`.

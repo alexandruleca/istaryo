@@ -4,8 +4,8 @@ description: The full and core MCP tool profiles Istaryo exposes to coding agent
 ---
 ## MCP Tools
 
-Coding-client MCP sessions expose **thirteen core tools** by default: `search`, `recall`, `get_memory`, `read_source`, `store`, `tasks`, `task_edit`, `device_context`, `skills`, `skill_edit`, `artifacts`, `artifact_edit` and `remote_control`, with shorter schemas.
-Run `istaryo config set mcp.tools full` on this device and reconnect the client to expose all 28 tools documented on this page.
+Coding-client MCP sessions expose **fourteen core tools** by default: `search`, `recall`, `get_memory`, `read_source`, `store`, `tasks`, `task_edit`, `device_context`, `skills`, `skill_edit`, `artifacts`, `artifact_edit`, `connectors` and `remote_control`, with shorter schemas.
+Run `istaryo config set mcp.tools full` on this device and reconnect the client to expose all 29 tools documented on this page.
 `IMPRINT_MCP_TOOLS=full` also selects the full profile for a new process.
 Dispatched sessions keep the full tools their prompts need.
 When [Board work on this device](tasks.md#board-work-on-this-device) is off, both profiles omit `tasks` and `task_edit`.
@@ -24,7 +24,7 @@ An explicit `IMPRINT_WORKSPACE` in the client environment wins.
 Cursor's entry forwards it from the session and ignores an empty value or an unexpanded reference ([ADR 0264](adr/0264-cursors-imprint-entry-forwards-the-sessions-workspace-and-dispatcher-run.md)).
 Otherwise Istaryo uses the project's approved `.imprint/workspace.json`, then the most specific approved root, then `workspace.unassigned`, which follows the active workspace unless set.
 Another window's workspace switch leaves a running session alone.
-An explicit tool `workspace` wins for that call.
+An explicit tool `workspace` wins for that call, except in [`connectors`](#connectors).
 See [workspace per project](workspaces.md#workspace-per-project).
 
 On a [shared Cursor host](workspaces.md#shared-cursor-hosts), each workspace tool uses the calling conversation's approved project file or most specific approved root.
@@ -63,6 +63,24 @@ The switch stays on this device until the session ends.
 The person lists and sets switches with `istaryo rc`, and opens **New session** with remote control on using `istaryo rc start`, for the person to start.
 The [settings](configuration.md#all-settings) apply to new sessions, and [the built-in skill](skills.md#built-in-skills-and-forks) handles requests in plain language.
 [ADR 0527](adr/0527-remote-control-is-a-switch-on-each-agent-session.md) records the switch, and [remote control](sync.md#remote-control-channel) describes the controllers that use it.
+
+### Connectors
+
+`connectors` reads from the services the person signed in to under **Settings → Connectors** ([connectors](connectors.md)).
+
+| Call | Answer |
+|------|---------|
+| `connectors(action="list")` | The connectors this workspace's agents can use, with the id of each and whether it is connected. |
+| `connectors(action="tools", connector="<id>")` | The connector's reading tools. Add `tool="<name>"` for one tool's arguments. |
+| `connectors(action="call", connector="<id>", tool="<name>", arguments={…})` | What the service answered, marked as data from outside and cut at 60,000 characters. |
+
+A session gets the connectors of its workspace and those shared with all.
+Unlike the other tools, this one refuses a session in a project that passes another workspace than its own; one outside any project, such as a desktop app's, may name any.
+On a [shared Cursor host](workspaces.md#shared-cursor-hosts), a conversation without an approved workspace is refused, unless this device has only one.
+A tool that its server does not mark as reading is refused.
+When a sign-in has ended, the answer says to ask the person, who signs in again in the dashboard.
+Dispatched runs are refused.
+[ADR 0630](adr/0630-agents-read-connected-services-through-istaryos-own-mcp-server.md) records the design and [ADR 0631](adr/0631-a-connector-belongs-to-one-workspace-until-the-person-shares-it-with-all.md) the workspaces.
 
 ### Search & retrieval
 
@@ -143,6 +161,7 @@ It preserves the Task's Handoff, claim and status; see [evidence verification an
 | `device_context` | Read-only. The current device and its platform (`platform`: OS and version, architecture, Apple Silicon, WSL distribution, where embeddings run), the process's working directory, the session's workspace and why, and approved roots. See [above](#mcp-tools). |
 
 Workspace tools accept an optional `workspace` argument, with the selection rules [above](#mcp-tools).
+`connectors` accepts another workspace than the session's own only outside a project ([above](#connectors)).
 `skills`, `skill_edit`, `use_workspace` and `remote_control` have no such argument.
 
 ### Not exposed as MCP
