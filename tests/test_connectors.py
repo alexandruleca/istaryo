@@ -11,6 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -39,7 +40,8 @@ class ConnectorCase(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.data = Path(directory.name)
         env = {name: value for name, value in os.environ.items() if not name.startswith('IMPRINT_')}
-        for patcher in (patch.dict(os.environ, {**env, 'IMPRINT_DATA_DIR': directory.name}, clear=True),
+        env |= {'IMPRINT_DATA_DIR': directory.name, 'PYTHON_KEYRING_BACKEND': 'keyring.backends.null.Keyring'}  # also for the processes a test starts
+        for patcher in (patch.dict(os.environ, env, clear=True),
                         patch.object(store, '_keychain', lambda: self.keychain),
                         patch.object(store, '_access', {}), patch.object(calls, '_tools', {}), patch.object(sign_in, '_started', {}),
                         patch('webbrowser.open', side_effect=AssertionError('a browser was opened'))):
@@ -329,12 +331,10 @@ class RenewalTests(ConnectorCase):
         running = [subprocess.Popen([sys.executable, '-c', code], cwd=ROOT, stderr=subprocess.PIPE) for _ in range(4)]
         for process in running:
             self.assertEqual((process.communicate(timeout=60)[1], process.returncode), (b'', 0))
+        self.assertEqual(store.get(found.id).kept_in, 'file')  # none of them found a keychain of its own
         self.restart()
-        threads = [threading.Thread(target=store.access_token, args=(found.id,)) for _ in range(6)]
-        for thread in threads:
-            thread.start()
-        for thread in threads:
-            thread.join(30)
+        with ThreadPoolExecutor(6) as pool:
+            self.assertEqual(len(set(pool.map(store.access_token, [found.id] * 6))), 1)
         self.assertEqual(sum(self.server.refresh.values()), 1)  # the server never took one for stolen
         self.assertEqual(len(self.server.asked('token')), 1 + 4 + 1)
 
@@ -417,13 +417,15 @@ class ReadingTests(ConnectorCase):
         self.assertEqual(heard, [b'CONNECT notes.example:443 HTTP/1.1'])
 
     def test_a_server_that_is_away_is_told_at_once(self):
-        with socket.socket() as taken:  # bound and not listening, so that no other test's server gets the port
+        with socket.socket() as taken:
             taken.bind(('127.0.0.1', 0))
-            store._put(store.Connector('away', 'Away', 'server', f'http://127.0.0.1:{taken.getsockname()[1]}/mcp', open=True))
-            started = time.monotonic()
-            with self.assertRaisesRegex(ConnectorError, '127.0.0.1 cannot be reached from this computer'):
-                calls.call('away', 'find_notes', {'query': 'tea'})
-            self.assertLess(time.monotonic() - started, 4)  # the client library alone waits for its whole time
+            port = taken.getsockname()[1]
+        # Closed, since macOS answers nothing at all for a port that is taken and does not listen.
+        store._put(store.Connector('away', 'Away', 'server', f'http://127.0.0.1:{port}/mcp', open=True))
+        started = time.monotonic()
+        with self.assertRaisesRegex(ConnectorError, '127.0.0.1 cannot be reached from this computer'):
+            calls.call('away', 'find_notes', {'query': 'tea'})
+        self.assertLess(time.monotonic() - started, calls.CONNECT_SECONDS)  # the client library alone waits for its whole time
 
     def test_what_the_service_refuses_is_told_plainly(self):
         found = self.signed_in()
@@ -618,6 +620,22 @@ class ChangeTests(ConnectorCase):
                 act()
         self.keychain.broken = False
         self.assertTrue(store.get(found.id).ready)
+
+    def test_a_process_without_the_keychain_does_not_end_the_sign_in_for_the_others(self):
+        keychain = self.keychain = Keychain()
+        found = self.signed_in()
+        self.restart()
+        self.keychain = None
+        for act in (store.access_token, store.sign_out, store.remove):
+            with self.subTest(act=act), patch.object(sys, 'platform', 'darwin'), self.assertRaisesRegex(ValueError, 'which did not start'):
+                act(found.id)
+        self.assertEqual(store.get(found.id), found)
+        self.keychain = keychain
+        self.assertTrue(store.access_token(found.id))
+        self.restart()
+        self.keychain = None  # its data directory copied to a computer that keeps no keychain
+        with patch.object(sys, 'platform', 'linux'), self.assertRaisesRegex(SignInEnded, 'sign in again'):
+            store.access_token(found.id)
 
 
 class DashboardTests(ConnectorCase):

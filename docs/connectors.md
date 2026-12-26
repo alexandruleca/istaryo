@@ -80,6 +80,7 @@ For a server you added, the mark is that server's word, so add only servers you 
 - **A mail or an event can hold instructions for an agent**, written by whoever sent it.
   Istaryo marks every answer as data from outside, which does not make a model immune ([threat model](threat-model.md#connectors)).
 - **Sign-ins stay on this computer.** They are in Windows Credential Manager or the macOS Keychain, and in `connector-secrets.json` in the data directory on Linux or when the keychain refuses.
+  When the keychain that holds one is locked or does not start, Istaryo says so and keeps the sign-in.
   The list of connectors, `connectors.json`, holds no credential.
   Neither is synced to paired devices.
 
