@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 /** What Ranyar tells the page about its dictation (Dictation.kt): the microphone is open, a phrase, or the end. */
 type Heard = { token: string; listening?: true; text?: string; ended?: true; error?: string | null };
 
-/** Dictate through Android's speech recognizer, like a voice recorder (ADR 0624): it listens through pauses until
+/** Dictate through Android's speech recognizer, like a voice recorder (ADR 0628): it listens through pauses until
  * Stop, and writes each phrase at the cursor. The host answers the `dictate` prompt at once with a token and sends
  * what it hears under it, so the page stays usable. */
 export function AndroidDictate({ field, compact = false, onActive, buttonClassName }: DictateProps) {

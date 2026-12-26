@@ -1,5 +1,5 @@
 ---
-title: ADR 0624 — Ranyar dictates through pauses until the person stops it
+title: ADR 0628 — Ranyar dictates through pauses until the person stops it
 description: Dictation in Ranyar's Notes, Ask and agent message boxes is a session of Android's speech recognizer that the app starts again after each pause, with segmented results from Android 13, and it hands the page each phrase under a token until the person taps Stop, leaves the page or locks the app.
 ---
 

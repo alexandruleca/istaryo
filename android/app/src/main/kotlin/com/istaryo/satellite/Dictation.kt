@@ -3,7 +3,7 @@ package com.istaryo.satellite
 import android.speech.SpeechRecognizer
 import org.json.JSONObject
 
-/** Dictation like a voice recorder (ADR 0624): it listens through pauses until the person stops it, and hands the
+/** Dictation like a voice recorder (ADR 0628): it listens through pauses until the person stops it, and hands the
  * page each phrase as it is heard. Android's recognizer ends at a pause, so each turn of it that ends starts the next.
  * The page starts it with a token, which every event names. Every call belongs to the main thread. */
 internal class Dictation(

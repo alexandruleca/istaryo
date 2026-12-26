@@ -391,7 +391,7 @@ class MainActivity : ComponentActivity() {
         }.also { frame.addView(it); it.loadUrl(url) }
     }
 
-    /** Answered at once, so the page stays usable: each phrase, and the end, reaches it under the token (ADR 0624). */
+    /** Answered at once, so the page stays usable: each phrase, and the end, reaches it under the token (ADR 0628). */
     private fun dictate(result: JsPromptResult) {
         val token = UUID.randomUUID().toString()
         result.confirm(token)

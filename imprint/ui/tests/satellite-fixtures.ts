@@ -164,7 +164,7 @@ export function native(page: Page, reply: (payload: NativePayload) => unknown) {
   return payloads;
 }
 
-/** Ranyar's side of dictation (ADR 0624): it answers `dictate` at once with a token, and the test says what the
+/** Ranyar's side of dictation (ADR 0628): it answers `dictate` at once with a token, and the test says what the
  * person says. Other prompts go to `others`. */
 export function dictation(page: Page, others: (dialog: Dialog) => Promise<unknown> = dialog => dialog.accept('')) {
   const tell = (token: string, detail: object) => page.evaluate(detail => {
