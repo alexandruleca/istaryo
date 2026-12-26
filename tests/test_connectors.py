@@ -386,6 +386,13 @@ class ReadingTests(ConnectorCase):
                 with self.assertRaisesRegex(ConnectorError, 'The answer is too long'):
                     calls.call(found.id, 'long', {'size': 40_000})
 
+    def test_a_compressed_answer_cannot_get_past_the_limit(self):
+        found = self.signed_in()
+        calls.tools(found.id)
+        self.server.compresses = True
+        with self.assertRaisesRegex(ConnectorError, 'compressed'):
+            calls.call(found.id, 'long', {'size': 40_000})
+
     def test_calls_take_the_persons_proxy_except_to_this_computer(self):
         found = self.signed_in()
         self.restart()

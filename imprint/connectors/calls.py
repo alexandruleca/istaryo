@@ -77,11 +77,13 @@ class _Watch:
                     raise
                 if request.method == "POST" and (response.status_code in (401, 403, 429) or response.status_code >= 500):
                     watch.fail(_Refused(response.status_code))
+                if response.headers.get("content-encoding", "identity").lower() != "identity":
+                    watch.fail(ConnectorError("The server sent a compressed answer, which was not asked for"))
                 response.stream = Counted(response.stream)
                 return response
 
         # The MCP library follows a redirect only within the server's own origin, so none takes the token elsewhere.
-        # Without compression, what is counted is what is kept.
+        # What is counted is what is kept only without compression, so an answer that comes compressed all the same is refused.
         return Client(headers={**dict(headers or {}), "accept-encoding": "identity"}, auth=auth, follow_redirects=False,
                       trust_env=self.proxied, timeout=httpx2.Timeout(CALL_SECONDS, connect=CONNECT_SECONDS))
 

@@ -12,6 +12,7 @@ import secrets
 import socket
 import threading
 import time
+import zlib
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import httpx
@@ -37,6 +38,7 @@ class ConnectorServer:
         self.expires_in = 3600
         self.revokes = True
         self.hides_length = False
+        self.compresses = False  # also for a client that asked for no compression
         self.metadata: dict = {}
         self.resource_metadata: dict = {}
 
@@ -106,6 +108,8 @@ class ConnectorServer:
         async def guarded(scope, receive, send):
             if self.hides_length:
                 send = _without_length(send)
+            if self.compresses:
+                send = _compressed(_without_length(send))
             if scope["type"] == "http" and scope["path"] == "/mcp" and self.sign_in:
                 sent = dict(scope["headers"]).get(b"authorization", b"").decode()
                 self.requests.append(("mcp", {"authorization": sent}))
@@ -182,6 +186,20 @@ class ConnectorServer:
         if self.revokes:
             self.refresh[form["token"]] = False
         return Response(status_code=200)
+
+
+def _compressed(send):
+    packer = zlib.compressobj(wbits=31)  # gzip
+
+    async def sending(message):
+        if message["type"] == "http.response.start":
+            message = {**message, "headers": [*message["headers"], (b"content-encoding", b"gzip")]}
+        elif message["type"] == "http.response.body":
+            more = message.get("more_body", False)
+            body = packer.compress(message.get("body", b"")) + packer.flush(zlib.Z_SYNC_FLUSH if more else zlib.Z_FINISH)
+            message = {**message, "body": body}
+        await send(message)
+    return sending
 
 
 def _without_length(send):
