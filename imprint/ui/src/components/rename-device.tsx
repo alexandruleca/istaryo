@@ -12,7 +12,7 @@ import type { PairedDevice } from "@/lib/sync-api";
 /** As sync_pairs.NAME_CHARS. */
 const NAME_CHARS = 64;
 
-/** The person's name for a paired device, kept on this device alone (ADR 0623); an empty one shows the device's own. */
+/** The person's name for a paired device, kept on this device alone (ADR 0624); an empty one shows the device's own. */
 export function RenameDevice({ peer, open, onOpenChange, onRenamed }: {
   peer: PairedDevice; open: boolean; onOpenChange: (open: boolean) => void; onRenamed: () => Promise<unknown>;
 }) {

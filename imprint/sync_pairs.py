@@ -116,7 +116,7 @@ def names() -> dict[str, str]:
 def own_name(peer: dict) -> str:
     """What a paired device calls itself. ``hostname`` is what this device
     calls it: the same, until the person names it here (:func:`rename`).
-    A text that leaves this device says this one (ADR 0623)."""
+    A text that leaves this device says this one (ADR 0624)."""
     return peer.get('own_name', peer.get('hostname')) or ''
 
 
@@ -155,7 +155,7 @@ def rename(pair_id, name):
 
 def heard_name(fingerprint: str, name) -> str:
     """Keep the name a device gave itself in an authenticated greeting, in
-    every pairing with it (ADR 0623). A name given here stays. Returns the
+    every pairing with it (ADR 0624). A name given here stays. Returns the
     name kept, or "" for one that says nothing: blank, or the ``localhost``
     of an Android device that was not asked for its own."""
     name = _tidy(name)[:128] if isinstance(name, str) else ''

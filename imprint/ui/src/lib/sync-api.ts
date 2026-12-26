@@ -152,7 +152,7 @@ export type SyncApprovalDecision = "accept" | "reject";
 export interface PairedDevice {
   id: string;
   /** `hostname` is what this device calls it; `own_name`, there only once the person named it here, is what it
-   * calls itself (ADR 0623). */
+   * calls itself (ADR 0624). */
   peer: { hostname: string; own_name?: string; fingerprint: string; os: string; user: string };
   workspace: string;
   remote_workspace: string;
@@ -221,7 +221,7 @@ export async function controlPairedDevice(id: string, action: PairedDeviceAction
   if (!res.ok) throw new Error(refusalMessage(res.status, await res.json().catch(() => ({})), "Could not update paired device"));
 }
 
-/** Name a paired device on this device alone, in every pairing with it; "" shows its own name again (ADR 0623). */
+/** Name a paired device on this device alone, in every pairing with it; "" shows its own name again (ADR 0624). */
 export async function renamePairedDevice(id: string, name: string): Promise<void> {
   const res = await fetch(`${API_BASE}/api/sync/peers/${encodeURIComponent(id)}`, {
     method: "POST", headers: { "Content-Type": "application/json", ...personHeaders() },

@@ -1,5 +1,5 @@
 ---
-title: ADR 0623 — A paired device shows its current name, or the one the person gives it here
+title: ADR 0624 — A paired device shows its current name, or the one the person gives it here
 description: Every authenticated greeting and paired exchange brings the name the other device has now, and the person can give a paired device a name of their own, which stays on the device where they gave it and outside every text that leaves it.
 ---
 

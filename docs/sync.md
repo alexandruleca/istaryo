@@ -437,7 +437,7 @@ On a computer it is the host name, or `IMPRINT_DEVICE_NAME` when that is set.
 **Rename…** gives a paired device a name of your own, up to 64 characters.
 Only the device where you give it shows it, in every workspace the two share, and nothing syncs it.
 It stays when the other device changes its own name or you pair it again; leave the field empty to return to the device's own.
-Records of what that device did here, refusals it reads and reasons written on a Task keep using its own name, since other devices can read them ([ADR 0623](adr/0623-a-paired-device-shows-its-current-name-or-the-one-the-person-gives-it-here.md)).
+Records of what that device did here, refusals it reads and reasons written on a Task keep using its own name, since other devices can read them ([ADR 0624](adr/0624-a-paired-device-shows-its-current-name-or-the-one-the-person-gives-it-here.md)).
 
 ### Encrypted Board notifications
 

@@ -35,7 +35,7 @@ def setup(files_dir, keys, host=None, zone='', device_name=''):
 
 def set_name(name):
     """The name this device has in Android's settings now, which every sync
-    says to the paired devices (ADR 0623)."""
+    says to the paired devices (ADR 0624)."""
     os.environ['IMPRINT_DEVICE_NAME'] = str(name or '')
 
 

@@ -120,7 +120,7 @@ class Refused(LinkError):
 @dataclass(frozen=True)
 class Plan:
     """Where and how to meet one paired device. A change restarts its link,
-    but for a change of its names, which the open link takes (ADR 0623)."""
+    but for a change of its names, which the open link takes (ADR 0624)."""
 
     fingerprint: str
     room: str

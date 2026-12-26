@@ -88,7 +88,7 @@ def peers(workspace: str, now: float | None = None) -> list[dict]:
 
 def _name(pair: dict) -> str:
     """What ``pair``'s device calls itself: a run that ends for one of these
-    reasons says so on the Task, which every paired device reads (ADR 0623)."""
+    reasons says so on the Task, which every paired device reads (ADR 0624)."""
     from .. import sync_pairs
     return sync_pairs.own_name(pair['peer']) or pair['id']
 
