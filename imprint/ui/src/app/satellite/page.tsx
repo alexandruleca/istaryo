@@ -18,7 +18,7 @@ import { Recordings, Reminders } from "./meetings";
 import { LinkMenu } from "./link-menu";
 import { change, LastExchange, PhoneSource, Save, useLocal } from "./local";
 import { PageCard, SatellitePage, ShellNotices } from "./frame";
-import { Devices, useOpened, type Laptop, type Look, type Opened } from "./device";
+import { Devices, useAddress, type Laptop, type Look, type Opened, type QuickAction } from "./device";
 import { usePhoneTheme } from "./theme";
 import { usePageScale, type SizeChoice } from "./size";
 import type { ThemeChoice } from "@/lib/theme";
@@ -107,7 +107,7 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
   const [selected, setSelected] = useState<Page>();
   // A notification opens its item until another page is chosen: a Task on the
   // Board, or an agent's prompt in its session (ADR 0539).
-  const [opened, setOpened] = useOpened();
+  const [opened, setOpened] = useState<Opened>();
   // The agent session open in Agents, and its details sheet.
   const [session, setSession] = useState<SessionTarget>();
   const [details, setDetails] = useState(false);
@@ -122,6 +122,8 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
   const [moves, setMoves] = useState(0);
   const chats = useChats();
   const [asking, setAsking] = useState<{ chat: ChatRef | null; open: boolean }>({ chat: null, open: false });
+  // The floating button's Talk to Echo: Ask listens as soon as it shows, once.
+  const [talking, setTalking] = useState(false);
   // The start sheet, on the device it was opened for, if any (ADR 0542).
   const [starting, setStarting] = useState<StartTarget>();
   // What Search shows, as it last told; and what it shows again on the Back from an Artifact opened from its
@@ -203,6 +205,15 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
   const startSession: StartSession = peer => { setMenu(false); setStarting(stamped({ fingerprint: peer.fingerprint })); };
   const newSession = () => { setMenu(false); setStarting(stamped({})); };
   const openChat = (chat: ChatRef | null) => { go("Ask", chat ? undefined : "composer"); setAsking({ chat, open: true }); };
+  const openQuick = (action: QuickAction) => {
+    if (action === "record") return go("Recordings");
+    if (action === "agents") return go("Agents");
+    if (action === "needs") return seeNeeds();
+    go("Ask", action === "ask" ? "composer" : undefined);
+    setAsking({ chat: null, open: true });
+    setTalking(action === "talk");
+  };
+  useAddress(setOpened, openQuick);
   const closeMenu = useCallback(() => setMenu(false), []);
   const fold = async (next: boolean) => {
     setFolded(next);
@@ -301,7 +312,7 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
           {/* An open chat keeps its frame, so the conversation is not drawn again; only the header leaves. */}
           {page === "Ask" && <SatellitePage title={asking.open ? undefined : "Ask"} description={ASK} layout="conversation" width="reading">
             <Chat chat={asking.chat} open={asking.open} onOpen={chat => setAsking({ chat, open: true })}
-              onKept={chat => setAsking(a => ({ ...a, chat }))} onChanged={chats.reload} go={go}
+              onKept={chat => setAsking(a => ({ ...a, chat }))} onChanged={chats.reload} go={go} talking={talking} onTalking={() => setTalking(false)}
               history={<ChatHistory list={chats.list} current={asking.chat} open={openChat} />} />
           </SatellitePage>}
           {page === "Search" && <Find openArtifact={openArtifactHere} kept={searchKept} keep={keepSearch} />}

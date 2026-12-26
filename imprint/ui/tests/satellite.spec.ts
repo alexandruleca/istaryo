@@ -50,6 +50,7 @@ async function phone(page: Page, grant = true, opened = '', extra: Record<string
     'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; sandbox allow-scripts" } }));
   await page.goto('/satellite/#dashboard=unlock' + opened);
   // A notification opens an agent's session at its prompt, or a Task on the Board (ADR 0539).
+  if (opened.startsWith('&open=page:')) return { calls, writes };
   const heading = opened.startsWith('&open=agent:') ? 'Field agent' : opened.startsWith('&open=task:') ? 'Board' : 'Ranyar';
   await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
   expect(page.url()).not.toContain('unlock');
@@ -155,6 +156,7 @@ test('Devices names the push service and offers updates only through the Android
   page.on('dialog', async dialog => {
     // The PIN's card on the same page asks the host too (ADR 0622).
     if (dialog.message() === 'pin') return dialog.accept(JSON.stringify({ minutes: 30 }));
+    if (dialog.message() === 'floating-button') return dialog.dismiss();
     expect(dialog.message()).toBe('update');
     asked.push(dialog.defaultValue());
     const ready = asked.includes('check') ? '0.82.0' : null;
@@ -175,12 +177,32 @@ test('Devices names the push service and offers updates only through the Android
   expect(writes).toEqual([['update-channel', { channel: 'dev' }]]);
 });
 
+/** The floating button over other apps opens Ranyar with one of its actions in the address, as a notification does. */
+const OPENS: [string, RegExp][] = [['record', /^Recordings$/], ['agents', /^Agents$/], ['needs', /^Needs you$/]];
+for (const [action, heading] of OPENS) {
+  test(`the floating button's ${action} opens its page after the PIN and once Ranyar is open`, async ({ page }) => {
+    await phone(page, true, '&open=page:' + action, { recordings: { recordings: [], devices: [] } });
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+    expect(page.url()).not.toContain('open=');
+    await page.getByRole('button', { name: 'Notes' }).first().click();
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toHaveCount(0);
+    await page.evaluate(name => { window.location.hash = 'open=page:' + name; }, action);
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+  });
+}
+
+test('an unknown page in the address opens Home', async ({ page }) => {
+  await phone(page, true, '&open=page:devices');
+  await expect(page.getByRole('heading', { name: 'Ranyar', level: 1 })).toBeVisible();
+});
+
 test('without the Android host the Devices page leaves updates out', async ({ page }) => {
   await phone(page);
   page.on('dialog', dialog => dialog.dismiss());
   await more(page, 'Devices');
   await expect(page.getByRole('heading', { name: 'Notifications' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Updates' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Floating button' })).toHaveCount(0);
 });
 
 const meeting = { id: 'r1', title: 'Standup', project: 'meetings', status: 'ready', started_at: 1900000000, duration: 754, error: '',

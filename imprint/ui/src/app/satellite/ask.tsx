@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
 import { AudioLines, Search, Share2, Type, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -153,9 +153,11 @@ function footnote(home: Home | undefined, chat: ChatRef | null) {
       : "No laptop is reachable. Open Istaryo on your laptop, or add a cloud key below.";
 }
 
-export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
+export function Chat({ chat, open, onOpen, onKept, onChanged, go, history, talking, onTalking }: {
   chat: ChatRef | null; open: boolean; onOpen: (chat: ChatRef | null) => void; onKept: (chat: ChatRef) => void;
   onChanged: () => void; go: (page: "Search" | "Shared") => void; history?: ReactNode;
+  /** The person already asked to talk, on the floating button: listen at once, and tell `onTalking`. */
+  talking: boolean; onTalking: () => void;
 }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
@@ -301,6 +303,9 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
     setTalked(n => n + 1);
     await send(heard.text, true);
   }
+
+  const startTalking = useEffectEvent(() => { onTalking(); void talk(); });
+  useEffect(() => { if (talking) startTalking(); }, [talking]);
 
   // The chat as the shared conversation view shows it: replies as Markdown
   // with their tool calls as rows (three or more in a row fold into one),
