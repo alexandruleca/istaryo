@@ -15,6 +15,7 @@ from imprint.dispatch import dispatched, guards, loop, status, store
 
 from test_dispatch_api import DispatchApiCase
 from test_dispatch_loop import LoopCase
+from wall_clock import next_tick
 
 
 class StoreTests(LoopCase):
@@ -210,7 +211,7 @@ class StoreTests(LoopCase):
     def test_switching_on_a_role_already_on_keeps_when_it_was_switched_on(self):
         store.set_roles('default', {'work'})
         first = store.last_switched_on()
-        time.sleep(0.01)
+        next_tick()
         store.set_roles('default', {'work', 'review'})
         with closing(sqlite3.connect(str(config.get_data_dir() / 'dispatch.sqlite3'))) as conn:
             at = dict(conn.execute("SELECT role, changed_at FROM roles WHERE workspace = 'default'").fetchall())

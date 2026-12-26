@@ -2,7 +2,6 @@
 
 import io
 import os
-import time
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
@@ -13,6 +12,7 @@ from imprint.tasks.actors import SYSTEM
 from test_dispatch_guards import _from_another_device
 from test_dispatch_loop import LoopCase
 from test_needs_you import NeedsYouCase
+from wall_clock import next_tick
 
 ANVIL = tasks.agent('conversation:worker', name='anvil', client='codex')
 
@@ -114,7 +114,7 @@ class CountsStartAgainTests(LoopCase):
             dispatched.run(self.task)
             dispatched.run(self.task)
         self.assertIn('user', tasks.get(self.task)['assignees'])
-        time.sleep(0.01)
+        next_tick()
         tasks.ready_for_pickup(self.task)
         with patch.dict(os.environ, {'FAKE_MODE': 'fail'}):
             dispatched.run(self.task)  # one failure after the hand-back: the Task stays with the agents
@@ -128,7 +128,7 @@ class CountsStartAgainTests(LoopCase):
             _from_another_device(self.task, {'run': f'b-{n}', 'role': 'work', 'outcome': 'failed', 'started': True})
         guards.after_failure({'task': self.task, 'workspace': 'default'})
         self.assertIn('user', tasks.get(self.task)['assignees'])
-        time.sleep(0.01)
+        next_tick()
         tasks.assign(self.task, remove=['user'])
         self.assertEqual(guards.run_ends(self.task, 'default'), {})
         _from_another_device(self.task, {'run': 'b-2', 'role': 'review', 'outcome': 'returned', 'started': True})

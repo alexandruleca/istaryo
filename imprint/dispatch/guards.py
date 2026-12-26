@@ -1196,15 +1196,13 @@ def after_review(run: dict, outcome: str) -> None:
         status_at = state.get('status_at')
         if status_at is None:
             raise PermissionError(f"{state['id']} is no longer at this return's Ready placement")
-        for event in history:
-            if event['recorded_at'] != status_at:
-                continue
-            if (event['kind'] == 'moved' and event.get('session') in ours
-                    and event['data'].get('status') == 'ready'
-                    and event['recorded_at'] >= run['started_at']):
-                return
+        # The clock moves in steps (16 ms on Windows), so the review's comment
+        # can carry the time of its move: look only at what sets Ready.
+        placed = next((event for event in reversed(history) if event['recorded_at'] == status_at
+                       and event['data'].get('status') == 'ready'), None)
+        if (placed is None or placed['kind'] != 'moved' or placed.get('session') not in ours
+                or status_at < run['started_at']):
             raise PermissionError(f"{state['id']} is no longer at this return's Ready placement")
-        raise PermissionError(f"{state['id']} is no longer at this return's Ready placement")
 
     try:
         tasks.assign(run['task'], add=['user'], actor=SYSTEM, workspace=run['workspace'],

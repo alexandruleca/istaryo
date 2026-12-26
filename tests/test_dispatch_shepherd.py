@@ -14,6 +14,7 @@ from imprint.tasks.actors import SYSTEM
 from test_dispatch_deploy import DeployCase, _out
 from test_dispatch_loop import LoopCase
 from test_dispatch_run import _git
+from wall_clock import next_tick
 
 PR = {'number': 7, 'url': 'https://github.com/alex/shop/pull/7', 'state': 'OPEN', 'isDraft': False,
       'reviewDecision': 'APPROVED', 'baseRefName': 'dev', 'statusCheckRollup': [{'conclusion': 'SUCCESS'}]}
@@ -119,6 +120,7 @@ class MergeTests(DeployCase):
                 self.assertEqual((checked.call_count, asked.call_count), (2, 2))
             for settled in (None, {**PR, 'state': 'MERGED'}, {**PR, 'state': 'CLOSED'}):
                 with self.subTest(answer=settled), patch.object(prs, 'pull_request', return_value=settled) as asked:
+                    next_tick()
                     tasks.comment(self.task, 'Look again', actor=tasks.USER)  # the Task changed: ask once more
                     checked.reset_mock()
                     self.assertEqual(deploy.candidates('default', pull_requests=True), [])
@@ -304,7 +306,7 @@ class HandBackTests(LoopCase):
         for _ in range(guards.SHEPHERD_HANDBACKS):
             self.stopped_by_rounds()
             self.assertEqual(dispatched.run(self.task, role='review', handback=True)['outcome'], 'handed-back')
-            time.sleep(0.01)
+            next_tick()
         self.stopped_by_rounds()
         self.assertEqual(loop.handbacks('default'), [])
 

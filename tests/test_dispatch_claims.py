@@ -21,6 +21,7 @@ from imprint.dispatch import claimcheck, dispatched, loop, status, store
 from imprint.tasks import travel
 
 from test_dispatch_run import DispatchCase
+from wall_clock import next_tick
 
 
 def _pair(*, seen=0.0, workspace='default'):
@@ -411,6 +412,7 @@ class LinkedDeviceTests(DispatchCase):
 
     def held_there(self, renewed_ago=0.0, heard_ago=16 * 60):
         """A session on buildbox holds the Task; this device last heard of it ``heard_ago`` seconds ago."""
+        next_tick()  # the claim comes after what this device did to the Task
         uid, now = travel.uid(self.task), time.time()
         claim = {'type': 'event', 'id': 'e' * 32, 'task': uid, 'kind': 'claimed', 'hlc': f'{int(now * 1000):013d}.0000',
                  'device': 'device-b', 'actor': 'agent', 'session': 'conversation:b1', 'agent': 'runeforge',
@@ -475,6 +477,7 @@ class LinkedDeviceTests(DispatchCase):
         self.assertIn('keeps failing', store.claim_hold('default')['reason'])
 
     def test_a_blocker_made_on_the_linked_device_keeps_the_client_from_starting(self):
+        next_tick()  # the link comes after the Task was made here
         now, blocker = time.time(), 'b' * 32
 
         def answer(task, sent):

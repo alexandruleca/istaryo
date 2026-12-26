@@ -9,6 +9,7 @@ from imprint import tasks
 from imprint.dispatch import dispatched, guards
 
 from test_dispatch_loop import LoopCase
+from wall_clock import next_tick
 
 
 class PromptTests(LoopCase):
@@ -22,7 +23,7 @@ class PromptTests(LoopCase):
         self.assertIn("The person's comments on this Task since its last Dispatched run", self.prompt())
 
         tasks.move(self.task, 'ready', actor=tasks.USER)
-        time.sleep(0.01)
+        next_tick()
         tasks.comment(self.task, 'Round the total to cents.', actor=tasks.USER)
         agent = tasks.agent('conversation:someone', name='anvil', client='codex')
         tasks.comment(self.task, 'I looked at this too.', actor=agent)  # not the person's
@@ -191,6 +192,7 @@ class QuestionTests(LoopCase):
     def test_the_persons_answer_reaches_the_next_runs_prompt(self):
         with patch.dict(os.environ, {'FAKE_MODE': 'ask'}):
             dispatched.run(self.task)
+        next_tick()
         tasks.answer(self.task, option=1)
         dispatched.run(self.task)
         prompt = self.prompt()

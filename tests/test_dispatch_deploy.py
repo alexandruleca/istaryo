@@ -15,6 +15,7 @@ from imprint.tasks.actors import SYSTEM
 from test_adr_landing import name as adr_name, record as adr_record, README as ADR_README, entry, row
 from test_dispatch_loop import LoopCase
 from test_dispatch_run import _git
+from wall_clock import next_tick
 
 
 def adr_index(records: dict, current: list[int]) -> str:
@@ -810,6 +811,7 @@ class RefusalTests(DeployCase):
         runs = []
         for attempt in range(4):
             runs.append(self.dispatcher.land())
+            next_tick()
             tasks.comment(self.task, f'Try again ({attempt})', actor=tasks.USER)  # lets it go on the next pass
         self.assertEqual([r['outcome'] for r in runs], ['failed'] * 4)
         self.assertEqual(store.roles('default'), {'land', 'work', 'review'})
