@@ -212,21 +212,33 @@ A controller is a browser the person pairs with one device; it acts for the pers
 Rules such as "merge only after the user approved it" make the person's words in a conversation a permission.
 Allowing a prompt or answering a question from another device goes through the client's own prompt and counts; this section is about messages.
 
-**Today** nothing tells an agent that the person confirmed a message, and whether it takes one as approval depends on the way in, as real runs on 2026-12-26 showed ([ADR 0624](adr/0624-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)):
+Whether an agent takes a message as approval depends on the way in, as real runs on 2026-12-26 showed ([ADR 0624](adr/0624-a-message-confirmed-with-ranyars-pin-reaches-claude-code-as-the-persons-own-words.md)):
 
-- **Claude Code's cross-session inbox**, the first way for a session in a terminal, never counts: Claude Code tells the agent that another session sent it.
+- **Confirmed with Ranyar's PIN**: a message sent from Ranyar while its PIN counts, to a device where **Take what I confirm on `<device>` as my own words** is on for that phone, counts as yours.
+  A mod of Istaryo's submits it in a Claude Code session in a terminal, and a hosted session gets it as its next prompt.
+  Its first line names the phone, the PIN and the time.
+- **Claude Code's cross-session inbox**, the first way for any other message to a session in a terminal, never counts: Claude Code tells the agent that another session sent it.
 - **The notice after a tool call**, the second way, counted in the one run made, because its heading says "From the user".
   A message from a paired laptop or a browser controller can take it too, and nothing confirmed that one beyond the pairing and its grant.
 - **Terminal sessions of Codex, Cursor, Grok and OpenCode** did not take a notice in an Istaryo reply as approval.
-- **A hosted session** gets the message as the person's next prompt.
-  From another device it starts with `From <device>:`; Claude Code, Codex and OpenCode took that as the person's approval, Cursor and Grok did not.
+- **A hosted session** gets any other message from another device with `From <device>:` before it; Claude Code, Codex and OpenCode took that as the person's approval, Cursor and Grok did not.
 
 A Board comment is told with its author's name, and an agent has no tool that sends a session a message as the person.
 
-**Proposed, and not built:** a message sent under Ranyar's PIN, from a phone the person allowed this for on the laptop, would reach Claude Code as their own words, naming the device and the time.
-Every other sender would keep today's ways.
-ADR 0624's security review lists who could try to forge one and what stops them.
-Three risks would stay: programs running as the same user, a compromised phone that claims a PIN nobody entered, and whoever holds the tablet with Ranyar on screen within 30 minutes of the PIN.
+What could forge a confirmed message, and what stops it:
+
+- **Another agent, a Board comment or a visitor of a public link** has no way to send one.
+  The live link alone marks a message as confirmed, and keeps that in the dashboard server's memory: a database row, a file or the text of a message never does.
+  The file that tells the mod of a waiting message holds a random ticket, which gives out what was confirmed already and confirms nothing.
+- **A paired laptop or a browser controller** is not taken at its word: the switch can be turned on only for a phone or tablet that runs Ranyar, and a controller's messages carry no confirmation.
+- **Ranyar's page** cannot say it: the native code that asks for the PIN adds the confirmation and drops one the page wrote.
+- **The relay** forwards sealed frames and holds no key.
+
+These risks stay, so turn the switch on only for a phone you trust with approvals:
+
+- Whoever holds the phone with Ranyar on screen within 30 minutes of the PIN can approve.
+- A compromised phone can claim a PIN that nobody entered, and code running in Ranyar's page can send while the PIN counts.
+- Programs running as the same user on the laptop can act as you: they can change the mod or write one of their own.
 
 ## What Istaryo does not protect against
 

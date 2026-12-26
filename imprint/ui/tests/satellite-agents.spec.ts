@@ -358,7 +358,7 @@ test.describe('on a landscape tablet', () => {
     const note = page.getByTestId('message-note');
     await expect(note).toHaveText('Goes as a message: it hears it after its next tool call.');
     data.live = [{ ...laptop, words_workspaces: ['team'] }];
-    await expect(note).toHaveText('Sent under your PIN, it counts as your own words. Goes as a message: it hears it after its next tool call.',
+    await expect(note).toHaveText('Sent under your PIN, it counts as your own words: it starts its next turn now, or when the current one ends.',
       { timeout: 8000 });
   });
 

@@ -15,7 +15,7 @@ export const ownWords = (agent: LiveAgent, workspaces: string[] | undefined) => 
 
 /** How the text will arrive, said under the message box before it is sent. */
 export function arrives(agent: LiveAgent, remote: boolean, own = false): string {
-  if (own) return `Sent under your PIN, it counts as your own words. ${arrives(agent, remote)}`;
+  if (own) return "Sent under your PIN, it counts as your own words: it starts its next turn now, or when the current one ends.";
   if (promptsTo(agent, remote)) return "Goes as a prompt: it starts its next turn now, or when the current one ends.";
   return "Goes as a message: it hears it after its next tool call.";
 }
