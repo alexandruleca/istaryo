@@ -17,8 +17,11 @@ import type { SizeChoice } from "./size";
 
 /** What a tapped notification opens (ADR 0513): an agent's prompt, a Task
  * or an Artifact. A search result or a card on Home opens an Artifact the
- * same way; `from`, the page whose card opened it, is where its Back returns. */
-export type Opened = { kind: "agent" | "task" | "artifact"; id: string; at: number; from?: Page };
+ * same way; `from`, the page whose card opened it, is where its Back returns.
+ * A link opens a Note too, and an Artifact at the `version` it names; `behind`
+ * is what was open where the link stood, null for nothing, and Back shows it again. */
+export type Opened = { kind: "agent" | "task" | "artifact" | "note"; id: string; at: number; from?: Page;
+  version?: string; behind?: Opened | null };
 
 /** The Android host adds `open=agent:<prompt>` or `open=task:<id>` to the
  * address's fragment, at unlock or later while the page is open. The page

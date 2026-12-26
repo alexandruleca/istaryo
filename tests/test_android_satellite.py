@@ -661,6 +661,20 @@ class DashboardTests(unittest.TestCase):
                          {'type': None, 'image': None, 'missing': 'No Artifact A-zzzzz'})
         self.assertEqual(self.request('/api/satellite/read/artifact-thumbnail', {'version': 'v1'})[0], 400)
 
+    def test_a_link_to_a_version_or_artifact_not_here_yet_shows_the_latest_or_says_so(self):
+        made = artifacts.create(title='Pricing', description='Plans and prices. Compare them.', files={'index.html': '<p>Plans</p>'})
+        here, read = made['latest'], '/api/satellite/read/artifact'
+        view = self.api('read/artifact', id=made['id'], version='v0000000000')
+        self.assertEqual((view['version'], view['absent']), (here, 'v0000000000'))
+        self.assertIsNone(self.api('read/artifact', id=made['id'], version=here)['absent'])
+        # A file is read from the Version it is asked of, or not at all.
+        self.assertEqual(self.request(read, {'id': made['id'], 'version': 'v0000000000', 'path': 'index.html'})[0], 400)
+        status, body = self.request(read, {'id': 'A-zzzzz'})
+        self.assertEqual((status, json.loads(body)['error']),
+                         (400, 'A-zzzzz is not on this device. If its workspace syncs here, it opens after the next sync.'))
+        artifacts.delete(made['id'])
+        self.assertEqual(json.loads(self.request(read, {'id': made['id']})[1])['error'], f'Artifact {made["id"]} was deleted')
+
     def test_an_artifact_lists_its_versions_and_comments_with_author_time_version_and_spot(self):
         made = artifacts.create(title='Pricing', description='Plans and prices. Compare them.',
                                 files={'index.html': '<p>Plans</p><p>Prices</p>'})

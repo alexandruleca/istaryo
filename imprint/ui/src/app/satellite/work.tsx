@@ -7,6 +7,7 @@ import { BoardView } from "@/components/agents/board/board";
 import { TaskStatistics } from "@/components/agents/board/statistics";
 import { linkTask } from "@/components/agents/board/task-sheet";
 import type { NeedsYouEntry } from "@/components/home/needs-you";
+import { LinkedText } from "@/components/linked-text";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -72,6 +73,8 @@ export function Detail({ id, close }: { id: string; close: () => void }) {
   const { data, notice, reload } = useLocal<TaskDetails>("task", { id });
   const task = data?.task;
   const question = data?.question;
+  // The address names the Task shown, as the tablet's drawer does, for a link's Back.
+  useEffect(() => { linkTask(id); return () => linkTask(null); }, [id]);
   return <>
     <Back close={close} />
     {notice}
@@ -79,8 +82,8 @@ export function Detail({ id, close }: { id: string; close: () => void }) {
       <PageCard role="article">
         <p className={hint}>{id} · {task.project} · {task.priority}</p>
         <h2 className="text-lg font-semibold">{task.title}</h2>
-        <p className="whitespace-pre-wrap">{task.description}</p>
-        {task.acceptance.map((item, i) => <p key={i}>• {item}</p>)}
+        <p className="whitespace-pre-wrap"><LinkedText text={task.description} /></p>
+        {task.acceptance.map((item, i) => <p key={i}>• <LinkedText text={item} /></p>)}
         {task.blocked && !question && <p>Blocked · {task.blocked.reason}</p>}
         {task.kind !== "feature" && <Save label="Move Task" submit={fields => change("move", { id, ...fields })} done={reload}>
           <select key={task.status} className="h-11 rounded-lg border bg-background px-2" name="status" aria-label="Status" defaultValue={task.status}>
@@ -98,7 +101,7 @@ export function Detail({ id, close }: { id: string; close: () => void }) {
       </PageCard>}
       <PageCard>
         <h2 className="font-semibold">Comments</h2>
-        {task.comments.map(comment => <p className="border-t pt-3 whitespace-pre-wrap" key={comment.id}>{comment.text}</p>)}
+        {task.comments.map(comment => <p className="border-t pt-3 whitespace-pre-wrap" key={comment.id}><LinkedText text={comment.text} /></p>)}
         <Save label="Add comment" submit={fields => change("comment", { id, ...fields })} done={reload}>
           <Textarea required name="text" aria-label="Comment" placeholder="Reply to this Task" />
         </Save>

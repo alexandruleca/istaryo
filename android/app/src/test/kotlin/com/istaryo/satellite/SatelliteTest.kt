@@ -15,6 +15,15 @@ class SatelliteTest {
         assertEquals("Lenovo TB-J616F", deviceName("  ", "LENOVO", "Lenovo TB-J616F"))
     }
 
+    @Test fun onlyAWebAddressWithAHostGoesToAndroidsBrowser() {
+        for (url in listOf("https://example.org/guide?a=1#top", "http://192.0.2.20:8080/", "HTTPS://Example.org", "https://bücher.example/ä"))
+            assertTrue(url, PageLoads.leaves(url))
+        for (url in listOf(null, "", "https://", "https:///x", "http://?x", "intent://scan/#Intent;end", "file:///data/x", "content://x/y",
+            "javascript:alert(1)", "tel:112", "mailto:ada@example.org", " https://example.org", "https://example.org/a b",
+            "https://example.org/\n", "https://\\example.org", "https://example.org/" + "a".repeat(8192)))
+            assertFalse("$url", PageLoads.leaves(url))
+    }
+
     @Test fun thePageLoadsOnlyItsOriginAndThePinnedMermaidAndOnlyFramesMoveAmongArtifactFiles() {
         val origin = "http://127.0.0.1:41234/"
         val file = origin + "artifact/" + "0".repeat(64) + "/A-abcde/vabcdefghij/index.html"
