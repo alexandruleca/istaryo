@@ -304,7 +304,7 @@ export function Chat({ chat, open, onOpen, onKept, onChanged, go, history }: {
   // The chat as the shared conversation view shows it: replies as Markdown
   // with their tool calls as rows (three or more in a row fold into one),
   // where each came from, and a cursor while one is written.
-  const shown: Shown[] = turns.map((turn, i) => turn.role === "user" ? { role: "user", text: turn.content, attachments: turn.attachments } : {
+  const shown: Shown[] = turns.map((turn, i) => turn.role === "user" ? { role: "user", text: turn.content, attachments: turn.attachments, copy: true } : {
     role: "assistant", steps: turn.steps, streaming: busy && i === turns.length - 1,
     source: turn.source, note: turn.notes.join(" ") || undefined, error: turn.error, stopped: turn.stopped,
     analysis: busy && i === turns.length - 1 && !turn.steps.length ? status || "Writing…" : undefined,

@@ -196,6 +196,11 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Questions, plans and Cursor CLI calls still wait for you.
   If you turn off automode or either switch on the laptop, the phone shows the change at the next report.
   History keeps only what names each session, never its conversation, for 7 days ([ADR 0540](adr/0540-the-phone-keeps-the-agent-sessions-it-saw-without-their-conversations-for-history.md)).
+- **Selecting and copying** work the same in **Ask** and in a session.
+  Hold a word to select it, drag its handles to extend it, and tap **Copy** in Android's toolbar.
+  The reply you select in stays as it is, and the page does not scroll, until you let the selection go; what was written meanwhile then shows ([ADR 0624](adr/0624-a-conversation-holds-still-what-the-person-has-selected.md)).
+  **Copy** under each message and reply copies the whole of it.
+  Hold a link, on any page, to open it, copy its address or share it with another app ([ADR 0625](adr/0625-a-long-press-on-a-link-in-ranyar-offers-to-open-copy-or-share-it.md)).
 - **Tokens**, in the sidebar and under **More** on a phone, is the desktop's [Tokens](agents/tokens.md) tab for the agents on your paired devices.
   It shows today, the last 7 days and the output tokens per second of the agents working now, 30 days by client, and the last 7 days by device, client and model.
   The phone runs no agents, so it adds up your paired devices' live reports as a laptop does, and reads them again every 15 seconds ([ADR 0569](adr/0569-devices-keep-daily-token-use-and-share-it-over-the-live-link.md)).

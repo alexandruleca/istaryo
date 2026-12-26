@@ -10,6 +10,9 @@ package com.istaryo.satellite
 object PageLoads {
     const val MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js"
 
+    /** Whether the page may hand `url` to Android's share sheet: one web address, and nothing else. */
+    fun shares(url: String) = url.length <= 8192 && Regex("https?://\\S+", RegexOption.IGNORE_CASE).matches(url)
+
     /** Whether the WebView fetches `url`; anything else gets an empty answer. */
     fun loads(url: String, origin: String) = url.startsWith(origin) || url == MERMAID
 

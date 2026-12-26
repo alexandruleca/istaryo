@@ -14,6 +14,7 @@ import { Artifacts, Core, Skills } from "./library";
 import { Notes } from "./notes";
 import { Tokens } from "./tokens";
 import { Recordings, Reminders } from "./meetings";
+import { LinkMenu } from "./link-menu";
 import { change, LastExchange, PhoneSource, Save, useLocal } from "./local";
 import { PageCard, SatellitePage, ShellNotices } from "./frame";
 import { Devices, useOpened, type Laptop, type Look } from "./device";
@@ -307,6 +308,7 @@ function App({ data, notice, reload, look }: ReturnType<typeof useLocal<Status>>
     {/* A started session opens in the session view, which looks for it until a Live report names it. */}
     <StartSheet target={starting} setTarget={setStarting} peers={activity.peers} preferred={data?.home_device}
       started={(peer, agent) => openSession({ fingerprint: peer.fingerprint, agent })} />
+    <LinkMenu />
     {/* Toasts show just under the header (h-14, 56 px), over what is only read: the bottom holds the message and
         comment boxes and a phone's bottom bar, where a toast sat over Send, and the header holds Back and Menu
         (T-0t41h). A toast's action, such as Notes' Undo, is a touch target too. */}

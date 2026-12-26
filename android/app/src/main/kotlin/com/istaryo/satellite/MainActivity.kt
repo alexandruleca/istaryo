@@ -367,6 +367,8 @@ class MainActivity : ComponentActivity() {
                     } else if (message == "stop-recording") {
                         startService(Intent(this@MainActivity, RecorderService::class.java).setAction(RecorderService.STOP))
                         result.confirm("")
+                    } else if (message == "share-link") {
+                        result.confirm(shareLink(value))
                     } else result.cancel()
                     return true
                 }
@@ -386,6 +388,13 @@ class MainActivity : ComponentActivity() {
             val saved = runCatching { Downloads.save(app, address, name, mime?.takeIf { it.isNotBlank() } ?: "audio/webm") }.isSuccess
             runOnUiThread { notice(if (saved) "Saved $name in Downloads." else "Could not save the audio. Try again.") }
         }, "istaryo-download").start()
+    }
+
+    /** Share on a link held down (ADR 0625): the person picks the app in Android's share sheet. What stopped it, or nothing. */
+    private fun shareLink(address: String?): String {
+        if (address == null || !PageLoads.shares(address)) return "Ranyar cannot share this link"
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, address), null))
+        return ""
     }
 
     /** The prompt is answered at once with a token, so the page goes on while the person

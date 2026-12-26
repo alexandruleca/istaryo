@@ -32,6 +32,15 @@ class SatelliteTest {
         assertFalse(PageLoads.stops(file, origin.trimEnd('/'), mainFrame = false))
     }
 
+    @Test fun onlyAWebAddressIsShared() {
+        assertTrue(PageLoads.shares("https://example.org/limits?from=chat#top"))
+        assertTrue(PageLoads.shares("HTTP://example.org"))
+        for (other in listOf("", "https://", "intent://scan/#Intent;end", "file:///sdcard/a", "javascript:alert(1)",
+                "https://example.org/ and more", "https://example.org/\nmore", " https://example.org/"))
+            assertFalse(other, PageLoads.shares(other))
+        assertFalse(PageLoads.shares("https://example.org/" + "a".repeat(8192)))
+    }
+
     @Test fun onlyARecordingsAudioFromThePagesOriginIsSavedUnderTheNameTheDashboardGives() {
         val origin = "http://127.0.0.1:41234/"
         val audio = "recording-audio/" + "0".repeat(64) + "/" + "a".repeat(32)

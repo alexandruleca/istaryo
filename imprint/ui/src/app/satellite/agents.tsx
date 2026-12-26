@@ -494,7 +494,7 @@ export function AgentSession({ peer, agent, ended, focus, changed, details, setD
 
   return <>
     <ConversationView ref={view} scroll="page" scrollKey={peer.fingerprint + agent.id}
-      turns={agentTurns(trail.rows, { client: clientName(agent.client), message: m => <MessageMeta message={m} from="From this device" /> })}
+      turns={agentTurns(trail.rows, { client: clientName(agent.client), message: m => <MessageMeta message={m} from="From this device" />, copy: true })}
       now={now} label={`Conversation with ${name}`}
       before={<TrailNotes trail={trail} remote={peer} />}
       prompt={asks}

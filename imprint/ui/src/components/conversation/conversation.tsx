@@ -1,8 +1,10 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, ChevronRight, CircleAlert, Copy, History, Info, RotateCcw } from "lucide-react";
+import { toast } from "sonner";
+import { copyText } from "@/components/agents/board/links";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -13,6 +15,7 @@ import type { ChatSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { TurnAttachments } from "./attach";
 import { QuestionCard } from "./question-card";
+import { useSelectedIn } from "./selection";
 import { SetupProgress } from "./setup-progress";
 import { ActionRow, ToolRun, ToolStepRow } from "./tool-row";
 import { groupSteps, toolRunning } from "./tool-runs";
@@ -42,7 +45,7 @@ function ThinkingIndicator() {
   );
 }
 
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, what, className }: { text: string; what: "reply" | "message"; className?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <Tooltip>
@@ -51,13 +54,14 @@ function CopyButton({ text }: { text: string }) {
           <Button
             variant="ghost"
             size="icon-xs"
-            className="pointer-coarse:size-11"
-            aria-label={copied ? "Copied" : "Copy reply"}
+            // A full touch target that takes the room of its line: the gaps around it carry the rest.
+            className={cn("pointer-coarse:-my-2.5 pointer-coarse:size-11", className)}
+            aria-label={copied ? "Copied" : `Copy ${what}`}
             onClick={() => {
-              navigator.clipboard.writeText(text).then(() => {
+              copyText(text).then(() => {
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1500);
-              }).catch(() => {});
+              }, () => toast.error(`Could not copy the ${what}`, { description: "Select it and copy it instead." }));
             }}
           />
         }
@@ -66,6 +70,27 @@ function CopyButton({ text }: { text: string }) {
       </TooltipTrigger>
       <TooltipContent>{copied ? "Copied" : "Copy"}</TooltipContent>
     </Tooltip>
+  );
+}
+
+/** Some of a reply's words. While part of them is selected they stay as they are, and what is written meanwhile waits
+ * until the selection goes: React writes a text that grows whole, which would drop the selection. */
+function Words({ text, writing }: { text: string; writing: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const selected = useSelectedIn(box);
+  const [held, setHeld] = useState(text);
+  if (!selected && held !== text) setHeld(text);
+  const shown = selected ? held : text;
+  return (
+    <>
+      {/* The cursor follows the last words while they are written. */}
+      <div ref={box} data-cursor={writing ? "" : undefined}>
+        <Markdown text={shown} className="leading-relaxed break-words" />
+      </div>
+      {shown !== text && (
+        <p role="status" className="mt-1 text-xs text-muted-foreground">More was written. It shows once nothing here is selected.</p>
+      )}
+    </>
   );
 }
 
@@ -109,12 +134,7 @@ function Reply({ turn, last, now, onRetry, onAnswer }: {
     }
     const { step, index: i } = part;
     if (step.kind === "text") {
-      // The cursor follows the last words while they are written.
-      blocks.push({ key: i, node: (
-        <div data-cursor={turn.streaming && step === lastStep ? "" : undefined}>
-          <Markdown text={step.text} className="leading-relaxed break-words" />
-        </div>
-      ) });
+      blocks.push({ key: i, node: <Words text={step.text} writing={turn.streaming && step === lastStep} /> });
     } else if (step.kind === "question") {
       blocks.push({ key: step.id, node: <QuestionCard step={step} live={turn.streaming && last} onAnswer={onAnswer} /> });
     } else if (step.kind === "action") {
@@ -150,7 +170,7 @@ function Reply({ turn, last, now, onRetry, onAnswer }: {
     blocks.push({ key: "actions", node: (
       <div className={cn("flex items-center gap-1 transition-opacity",
         !last && copy && "opacity-0 focus-within:opacity-100 group-hover/reply:opacity-100 pointer-coarse:opacity-100")}>
-        {copy && <CopyButton text={text} />}
+        {copy && <CopyButton text={text} what="reply" className="pointer-coarse:-ml-3.5" />}
         {turn.at && now && <Timestamp seconds={turn.at} now={now} className="text-[11px] text-muted-foreground" />}
       </div>
     ) });
@@ -168,19 +188,20 @@ function Reply({ turn, last, now, onRetry, onAnswer }: {
  * it, and how far it got beneath. */
 function UserBubble({ turn, now }: { turn: UserTurn; now?: Date }) {
   const Shell = turn.label ? "article" : "div";
+  const meta = (turn.meta || (turn.at && now)) && (
+    <p className="max-w-[85%] px-2 text-right text-[11px] text-muted-foreground">
+      {turn.meta}
+      {turn.meta && turn.at && now && " · "}
+      {turn.at && now && <Timestamp seconds={turn.at} now={now} />}
+    </p>
+  );
   return (
     <Shell aria-label={turn.label} className="flex min-w-0 flex-col items-end gap-1">
       {!!turn.attachments?.length && <TurnAttachments attachments={turn.attachments} />}
       {(turn.text || !turn.attachments?.length) && (
         <div className="max-w-[85%] rounded-3xl bg-muted px-4 py-2.5 text-sm whitespace-pre-wrap break-words">{turn.text}</div>
       )}
-      {(turn.meta || (turn.at && now)) && (
-        <p className="max-w-[85%] px-2 text-right text-[11px] text-muted-foreground">
-          {turn.meta}
-          {turn.meta && turn.at && now && " · "}
-          {turn.at && now && <Timestamp seconds={turn.at} now={now} />}
-        </p>
-      )}
+      {turn.copy && turn.text ? <div className="flex max-w-full items-center">{meta}<CopyButton text={turn.text} what="message" /></div> : meta}
     </Shell>
   );
 }

@@ -220,6 +220,7 @@ Your own notes: [Notes](notes.md) says what they are, who can read them and how 
   A model that reads no pictures refuses one with the reason and a link to the chat settings.
   A sent message shows its pictures, which open full size, and its other files, which download.
 - The conversation reads as ChatGPT's does: your messages in bubbles, replies as plain Markdown with a cursor while one is written, and **Jump to latest** once you scroll up.
+  A reply you select text in stays as it is until you let the selection go, then shows what was written meanwhile ([ADR 0624](adr/0624-a-conversation-holds-still-what-the-person-has-selected.md)).
   The **+** in the message box holds **New chat**, **Talk with Echo** and **Chat settings**.
   Enter sends and Shift+Enter adds a line; on a touch screen Enter adds a line and **Send** sends.
   Live's conversation panel and the [phone and tablet app](android.md#what-the-phone-does) use the same view, and the message boxes of [agents' conversations](#agents) attach files the same way.
