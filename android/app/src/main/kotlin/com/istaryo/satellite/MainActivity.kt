@@ -152,6 +152,8 @@ class MainActivity : ComponentActivity() {
         echo.stop()
         dictation.close("Dictation stopped when you left Ranyar.")
         stopService(Intent(this, SyncService::class.java))
+        // What waited until now was there to see, and the floating button counts from here.
+        if (web != null && !pickerLocked) Orb.looked(this)
         // A file callback belongs to this WebView. Keep it hidden and deny the
         // page's requests until a fresh unlock. A second stop closes it normally.
         if (picker.choices.active && !pickerLocked && !isFinishing) {
@@ -162,11 +164,7 @@ class MainActivity : ComponentActivity() {
             web?.visibility = View.INVISIBLE
             web?.onPause()
             showLock(LockScreen.State.LOCKED)
-        } else {
-            // What waited until now was there to see, and the floating button counts from here.
-            if (web != null && !pickerLocked) Orb.looked(this)
-            closeDashboard()
-        }
+        } else closeDashboard()
         super.onStop()
     }
 
