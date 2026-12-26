@@ -16,6 +16,12 @@ description: Changes to expect when upgrading Istaryo.
 
 Restart your agents' sessions after the update, so that they see the new `connectors` tool.
 
+### What your devices may do, in one place
+
+- **Devices** now shows each paired device once, with its workspaces together. Open **What `<device>` may do here** below its name to see what you allow it, each switch with its own explanation ([paired devices](dashboard.md#devices-and-sync)).
+- The long list of switches on **Live** is gone. Live names the devices you let act on this one, with a link to Devices. The automode notice and its **Turn off** stay there.
+- Nothing you allowed has changed.
+
 ### Smaller changes
 
 - Text from some PDFs, tables above all, keeps spaces between words that were lost before.

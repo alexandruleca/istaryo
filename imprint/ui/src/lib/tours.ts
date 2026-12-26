@@ -218,9 +218,9 @@ export const TOURS: Tour[] = [
       { target: "page-header", only: "advanced", title: "Devices and sync",
         body: "Share a workspace with another device. Sessions are end-to-end encrypted, through the public relay or your own." },
       { target: "devices-tabs", only: "simple", title: "Paired devices, and connecting one",
-        body: "Paired devices lists the computers that stay in step by themselves. Connect a device pairs a new one: one computer shows a code, the other enters it." },
+        body: "Paired devices lists the computers that stay in step by themselves, and what you let each one do here. Connect a device pairs a new one: one computer shows a code, the other enters it." },
       { target: "devices-tabs", only: "advanced", title: "Paired devices, Live sync, Snapshots",
-        body: "Paired devices sync by themselves, and Controllers below them are the browsers that drive your agents from a phone. Live sync runs one session with a code. Snapshots move memory as a file, without a network." },
+        body: "Paired devices sync by themselves, and each has the switches for what it may do here. Controllers below them are the browsers that drive your agents from a phone. Live sync runs one session with a code. Snapshots move memory as a file, without a network." },
     ],
   },
   {
