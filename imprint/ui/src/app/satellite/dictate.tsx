@@ -66,7 +66,8 @@ export function AndroidDictate({ field, compact = false, onActive, buttonClassNa
       {phase === "starting" ? "Starting…" : phase === "listening" ? "Listening…" : "Writing the last words…"}</span>}
     {problem && <span role="alert" className="text-balance">{problem}</span>}
     <Button type="button" aria-label={label} title={label} disabled={phase === "finishing"}
-      variant={active ? "destructive" : compact ? "ghost" : "default"} size={compact ? "icon" : "icon-lg"}
+      // Red once the microphone is open: what is said before that is lost.
+      variant={phase === "listening" ? "destructive" : compact ? "ghost" : "default"} size={compact ? "icon" : "icon-lg"}
       className={buttonClassName ?? "size-12 rounded-full shadow-sm"} onClick={active ? stop : start}>
       {active ? <Square className="size-3.5 fill-current" /> : <Mic className="size-5" />}
     </Button>

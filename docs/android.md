@@ -202,7 +202,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   A device that is offline, or whose report is more than 30 seconds old, is listed with its last report time: the days it last sent still count, but it adds nothing to the live rate.
   A device whose release does not send token figures yet is listed as having none.
   On a phone the tables leave out the new and cached columns; tap a column of the chart for its day.
-- **Ask** holds [your chats](#ask-a-laptop-search-chat-and-echo), answered by a laptop, and Echo's **Talk**; its **+** menu opens **Search** and **Shared**.
+- **Ask** holds [your chats](#ask-a-laptop-search-chat-and-echo), answered by a laptop, Echo's **Talk** and a microphone to [dictate](#dictate) the question; its **+** menu opens **Search** and **Shared**.
   Ask and an open chat take the width of the desktop's Chat column, with the desktop's conversation view and message box.
 - **Search**, in the sidebar, under **More** on a phone and in the message box's **+** menu, is the laptop's **Search** page: the query, the project, memory type and method filters, and up to 20 result cards with their match, project and type ([ADR 0558](adr/0558-a-satellite-gets-search-results-as-memory-nodes-and-opens-one-memory-at-a-time.md)).
   A result carries only a snippet; opening one reads that memory from the laptop that found it, up to 32 000 characters.
@@ -218,7 +218,7 @@ Home, Devices, the Board, core memories, and skills and personas keep their comp
   Notes save as you type even offline, keep the last ten versions and tell you when another device also edited the note.
   The project filter and picker use the projects of notes on this phone.
   A project you pick here or on a paired laptop travels with the Note, and Organize respects your choice on both devices ([ADR 0586](adr/0586-a-notes-project-travels-with-the-note.md)).
-  Tap the microphone under the text to dictate one phrase at the cursor with Android's speech recognizer.
+  The microphone under the text [dictates](#dictate) at the cursor until you stop it.
   **Summarize** and **Tidy up** ask a laptop ([below](#ask-a-laptop-search-chat-and-echo)).
 - **Recordings** is the laptop's Recordings page on the phone's own recordings: each one with its title, state, length and project, and **New recording** to [record a meeting](#record-a-meeting).
   Its **Transcript** opens the laptop's transcript dialog, by speaker; renaming speakers stays on the laptop, and so does the count of memories a recording made.
@@ -320,6 +320,7 @@ A request is never sent to two laptops, and the laptop answers only from the wor
   Android's speech recognizer turns the question into text, preferring recognition on the phone, Chat answers, and Android's text-to-speech reads the answer.
   Without a speech pack on the phone for its language, Talk asks the recognizer once more without that preference, which may send the audio to the recognizer's online service.
   Talk needs a speech recognition service on the phone, such as the one in Google's app.
+  It sends what you said at once; to speak a question and read it before you send it, [dictate](#dictate).
 - In a Note, **Summarize** and **Tidy up** ask the laptop's Notes model, and show only while a laptop that can answer is reachable.
   The phone keeps the summary beside the note and saves the tidied text, keeping your words as a version for **Bring back my words**.
   A note you leave untitled is named by a laptop with the local model, a few minutes after it syncs there.
@@ -344,6 +345,35 @@ Then it asks for [your PIN](#unlock).
 A single link goes to the home device, which fetches it from public addresses only, redacts it and stores it in memory; other text is stored as text.
 The share waits up to 20 seconds for a laptop and says where it went; without one, it waits on the phone and goes at a later sync.
 **Shared**, in Ask's **+** menu, lists your shares and takes a web page or some text to send the same way ([page by page](#page-by-page)).
+
+## Dictate
+
+The microphone under a [Note](notes.md), in Ask's message box and in the message box of an agent's session writes what you say at the cursor.
+It works like a voice recorder ([ADR 0624](adr/0624-ranyar-dictates-through-pauses-until-the-person-stops-it.md)):
+
+1. Tap **Start dictation** and speak once the button turns red.
+   Allow the microphone the first time.
+2. Pause as long as you like.
+   Each phrase is written after you finish it, and you can type, move the cursor and scroll meanwhile.
+3. Tap **Stop dictation**.
+   The last words are still written.
+
+A message waits in its box until you tap **Send**, which is off while dictation listens.
+
+Dictation also ends when you leave the note or the page, when Ranyar locks or asks for your PIN, and when Android's recognizer keeps failing; Ranyar says why when it ends by itself.
+It does not start while a [recording](#record-a-meeting) runs, and while you dictate, Ranyar refuses a new recording and **Talk**, and does not read Echo's answers aloud.
+The screen stays on while you dictate.
+Ten minutes after your last words Android's own screen timeout counts again, so a dictation you forgot ends when the screen goes off.
+
+It uses Android's speech recognizer, as Talk does: on the phone when that has a speech pack for its language, otherwise perhaps through the recognizer's online service.
+Its limits are the recognizer's:
+
+- It listens in turns, and words said in the moment between two turns are lost.
+  Before Android 13, and with a recognizer that does not support longer sessions, a turn ends at each pause; otherwise after about five seconds of silence.
+  Pause for a moment before you go on.
+- Some recognizers play a sound at the start of each turn.
+- Words of a phrase you have not finished are lost when you leave the page or lock the phone; tap **Stop dictation** first to keep them.
+- Dictating for long uses more battery, and mobile data when the recognizer works online.
 
 ## Record a meeting
 
